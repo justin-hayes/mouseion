@@ -55,7 +55,7 @@ func countingTagAnalyzer(calls *int) *analyzertest.Fake {
 
 func makeCurrentAnalyzedBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner string) (domain.Book, domain.SourceMaterial) {
 	t.Helper()
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Current retry guard", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Current retry guard", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner, "current-retry-guard", book.Title, "Guten Tag.", "sha256:current-retry-guard")
 	require.NoError(t, err)
@@ -777,7 +777,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "analysis-without-selection")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "No selection", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "No selection", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "no-selection", book.Title, "Guten Tag.", "sha256:no-selection")
 	require.NoError(t, err)
@@ -820,7 +820,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "analysis-finalization-cancel")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Finalization cancel", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Finalization cancel", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-cancel", book.Title, "Guten Tag.", "sha256:finalization-cancel")
 	require.NoError(t, err)
@@ -1253,7 +1253,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "journey-lifecycle")
 	require.NoError(t, err)
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Journey lifecycle", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Journey lifecycle", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "journey-lifecycle", "Journey lifecycle", "Haus.", "sha256:journey-lifecycle")
 	require.NoError(t, err)
@@ -1415,7 +1415,7 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 	service := NewService(pool, riverClient)
 
 	newBook := func(title string) domain.Book {
-		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, bookErr)
 		return book
 	}
@@ -1499,7 +1499,7 @@ func TestSubmitReadingBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Read Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Read Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "read-book", book.Title, "Guten Tag.", "sha256:read-book")
 	require.NoError(t, err)
@@ -1823,7 +1823,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 
 	t.Run("completed run replays publication", func(t *testing.T) {
 		source := newSource(t, "retry-completed")
-		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Retry publication", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Retry publication", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, bookErr)
 		require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -2452,7 +2452,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 
 	t.Run("completed retry surfaces publication enqueue failure", func(t *testing.T) {
 		source := putSource(t, "retry-completed-enqueue")
-		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Retry publication failure", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		book, bookErr := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Retry publication failure", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, bookErr)
 		require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, source.ID)

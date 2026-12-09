@@ -44,6 +44,10 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
+	// Production is the Production card to show now, if one is chosen: a Keep
+	// going card for a Mature word (ADR 0166). At most one of Card, Production
+	// and Reported is set.
+	Production *studyProductionCardView
 	// Offer is how many words the day's New-word batch holds; zero means no
 	// batch is on offer. ShortBatch is true when the batch holds fewer words
 	// than a full batch because more are still being prepared.
@@ -291,6 +295,9 @@ func (h *Handler) pageSourceNotices(ctx context.Context, owner string, view stud
 // Wiktionary-derived data too.
 func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 	if view.Card != nil && view.Card.Forms != "" {
+		return true
+	}
+	if view.Production != nil && view.Production.Forms != "" {
 		return true
 	}
 	return view.IdiomsInStudy || (h.services.Study != nil && h.services.Study.IdiomsActive(view.Language))

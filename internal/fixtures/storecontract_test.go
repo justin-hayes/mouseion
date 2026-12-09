@@ -49,19 +49,11 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if language == "" {
 		language = storecontract.Language
 	}
-	if seed.LanguageUnknown {
-		// An empty source language is how the fixtures shelf reports an unchosen language.
-		language = ""
-	}
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()
 	if seed.MetadataOnly {
-		languageState, languageTag := domain.LanguageChosen, language
-		if seed.LanguageUnknown {
-			languageState, languageTag = domain.LanguageUnknown, ""
-		}
 		h.store.myBooks = append(h.store.myBooks, domain.MyBook{
-			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", LanguageState: languageState, LanguageTag: languageTag},
+			Book: domain.Book{ID: bookID, OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language},
 		})
 		if seed.SourceIdentifier != "" {
 			h.store.aliases = append(h.store.aliases, domain.BookAlias{
@@ -175,6 +167,14 @@ func (h *contractHarness) ImportPreviouslyRead(owner, bookID string) (domain.Rea
 	return h.store.ImportPreviouslyRead(context.Background(), owner, bookID)
 }
 
+func (h *contractHarness) CreateBook(book domain.Book) (domain.Book, error) {
+	return h.store.CreateBook(context.Background(), book)
+}
+
+func (h *contractHarness) UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error) {
+	return h.store.UpdateBookMetadata(context.Background(), owner, bookID, title, author, languageTag)
+}
+
 func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(context.Background(), owner, bookID)
 }
@@ -205,6 +205,25 @@ func (h *contractHarness) BookState() storecontract.BookStateStore         { ret
 func (h *contractHarness) Classical() storecontract.ClassicalStore         { return h }
 func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
+	return h
+}
+
+func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
+	return h.store.ListStudyProduction(context.Background(), owner, language)
+}
+
+func (h *contractHarness) RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error {
+	return h.store.RecordStudyProductionGrade(context.Background(), owner, record)
+}
+
+func (h *contractHarness) ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error) {
+	return h.store.ListStudyProductionReviewLog(context.Background(), owner, productionID)
+}
+
+func (h *contractHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	return h.store.ListStudyProductionSentenceUses(context.Background(), owner, language)
+}
 func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

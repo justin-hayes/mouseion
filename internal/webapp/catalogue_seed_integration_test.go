@@ -16,7 +16,7 @@ func seedWebappToReadBook(t *testing.T, ctx context.Context, store *persistence.
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, Author: author, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: language,
+		LanguageTag: language,
 	})
 	require.NoError(t, err)
 	return book

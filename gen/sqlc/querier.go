@@ -12,16 +12,22 @@ import (
 )
 
 type Querier interface {
+	// The production log records the sentence used as the review log does: the
+	// word's Study material always, and the Review context a Review-context
+	// sentence came from. A context is written only when it belongs to the word.
+	// No row means the Production progress is not the learner's.
+	AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error)
 	// The review log records the kind of card shown and, for a Review-context card,
 	// the context itself. A context is written only when it belongs to the word,
 	// agrees with its Learned meaning and is unused: marking it used is the same
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	// Book identity and My Books evidence queries. The read models select from
-	// the my_books_evidence view (last defined in 000066 over the shared
-	// source_material_evidence view, with the membership filter removed in 000141)
-	// so the composed projection and its analysis status/state classification are
-	// one SQL artifact instead of Go string stitching.
+	// the my_books_evidence view (last defined in 000146, which dropped the
+	// retired language state; 000141 removed the membership filter, over the
+	// shared source_material_evidence view) so the composed projection and its
+	// analysis status/state classification are one SQL artifact instead of Go
+	// string stitching.
 	BookExists(ctx context.Context, arg BookExistsParams) (bool, error)
 	// Whether the Book has a Reading completion on or after a status date, the
 	// condition a backfill Finished report defers to. completed_at is a timestamptz
@@ -558,6 +564,9 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
+	// Creates a word's Production progress at its first grade. A word that is not
+	// the learner's, or that already has Production progress, returns no row.
+	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
 	// Stores one assessed occurrence of a word. An occurrence already assessed for
 	// the word returns no row: the conflict names no index, so one-ahead
 	// preparation stores nothing twice.
@@ -821,7 +830,7 @@ type Querier interface {
 	// feature and never refuses an Add.
 	// Legacy classical source rows are counted from the shared definition in
 	// ListLegacyClassicalSourceCandidates, not from a second predicate here.
-	ListLegacyLanguageRows(ctx context.Context, languageTag pgtype.Text) ([]ListLegacyLanguageRowsRow, error)
+	ListLegacyLanguageRows(ctx context.Context, languageTag string) ([]ListLegacyLanguageRowsRow, error)
 	// Sentence selection and review queries.
 	ListLemmaReviewOccurrences(ctx context.Context, arg ListLemmaReviewOccurrencesParams) ([]ListLemmaReviewOccurrencesRow, error)
 	// The unit rune span each text spine file of a generated Library file holds, in
@@ -1084,6 +1093,18 @@ type Querier interface {
 	// Every learner and Study language with progress, so the Study-day rollover
 	// plans each one. A language is included whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
+	// #3506). Production progress is a word's second, separate FSRS memory; a
+	// production grade never writes Study progress or the review log.
+	// A learner's Production progress in one study language, oldest first. The
+	// language lives on the Study progress the row belongs to.
+	ListStudyProduction(ctx context.Context, arg ListStudyProductionParams) ([]StudyProductionProgress, error)
+	ListStudyProductionReviewLog(ctx context.Context, arg ListStudyProductionReviewLogParams) ([]StudyProductionReviewLog, error)
+	// Each sentence the owner's Production log has shown in the study language, and
+	// when a production card last showed it: the word's Study material under
+	// 'introducing', a Review context under 'review-context'. The card's rotation
+	// reads this; the log is its only record (ADR 0166 decision 8).
+	ListStudyProductionSentenceUses(ctx context.Context, arg ListStudyProductionSentenceUsesParams) ([]ListStudyProductionSentenceUsesRow, error)
 	// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
@@ -1276,6 +1297,7 @@ type Querier interface {
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
 	// the item moves its due time without racing a grade.
@@ -1295,7 +1317,7 @@ type Querier interface {
 	// The most recently created Book with a chosen language. No Book is ever
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
-	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error)
+	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
 	// Makes the Book's pending Library file current, recording the content revision
 	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)
@@ -1449,6 +1471,7 @@ type Querier interface {
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)
 	UpdateCorpusArtifactHash(ctx context.Context, arg UpdateCorpusArtifactHashParams) error
 	UpdateExampleSentenceText(ctx context.Context, arg UpdateExampleSentenceTextParams) error
+	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error

@@ -49,9 +49,6 @@ type BookSeed struct {
 	// Occurrences are the observed tokens the Book's analysis contributes to
 	// lemma review, in sentence order. Each one becomes its own sentence.
 	Occurrences []OccurrenceSeed
-	// LanguageUnknown reports that the Book's language is not chosen, so it
-	// cannot be imported as previously read.
-	LanguageUnknown bool
 	// MetadataOnly reports a Book with no acquired source, as a chosen Book
 	// looks before its EPUB is acquired.
 	MetadataOnly bool
@@ -157,6 +154,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Classical() ClassicalStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
+	StudyProduction() StudyProductionStore
 	StudyLanguageSettings() StudyLanguageSettingStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
@@ -177,6 +175,12 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 type BookStateStore interface {
 	// GetBookDetail returns the Book with its projection bucket.
 	GetBookDetail(owner, bookID string) (domain.MyBook, error)
+	// CreateBook creates a To Read Book with active My Books membership,
+	// refusing a Book the domain does not validate (spec #3543).
+	CreateBook(book domain.Book) (domain.Book, error)
+	// UpdateBookMetadata replaces a Book's title, author and Book language,
+	// refusing a candidate the domain does not validate.
+	UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error)
 	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
 	// read in one transition. It refuses any other bucket with
@@ -306,6 +310,30 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
 }
 
+// StudyProductionStore is the Production progress, log and grade surface under
+// test (ADR 0166): a word's second FSRS memory, created by its first grade and
+// never read by Study progress. The append-only trigger is SQL behavior with no
+// contract seam; the migration test covers it. Deleting a word's Study progress
+// takes its Production progress with it, as both stores show.
+type StudyProductionStore interface {
+	// ListStudyProduction returns each word's Production progress in the study
+	// language, oldest first.
+	ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error)
+	// RecordStudyProductionGrade appends the production review-log row and
+	// stores the word's Production memory, creating the progress at a first
+	// grade. A card graded twice is domain.ErrStudyStale; a word that is not
+	// the learner's is domain.ErrNotFound.
+	RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error
+	// ListStudyProductionReviewLog returns a Production progress's graded
+	// reviews, oldest first.
+	ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error)
+	// ListStudyProductionSentenceUses returns, by Production progress ID, each
+	// sentence its log has shown and when a production card last showed it: the
+	// word's Study material under introducing, a Review context under its own
+	// id. It is the card's rotation, read from the log.
+	ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error)
+}
+
 // Store is the Current reading surface under test.
 type Store interface {
 	GetCurrentReadingAcrossLanguages(owner string) (domain.CurrentReading, error)
@@ -384,6 +412,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
+	scenarios = append(scenarios, studyProductionScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, positionThinningScenarios()...)

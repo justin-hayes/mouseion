@@ -41,7 +41,7 @@ type chapterSetup struct {
 // analysis worker leave it.
 func seedChapterBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, key string, text storecontract.BookTextSeed) (domain.Book, domain.SourceMaterial) {
 	t.Helper()
-	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Chapter " + key, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+	book, err := store.CreateBook(ctx, domain.Book{OwnerID: owner, Title: "Chapter " + key, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	fullText, units := text.Extracted()
 	source, err := store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{OwnerID: owner, Language: "de", SourceIdentifier: "chapter-" + key, Title: book.Title, MediaType: "application/epub+zip", Content: []byte(key), FullText: fullText, DocumentDigest: text.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile}, units)

@@ -13,7 +13,7 @@ func TestFeatureReading(t *testing.T) {
 	ago := func(age time.Duration) time.Time { return now.Add(-age) }
 	startedBook := func(id, language string, lastRead *time.Time) MyBook {
 		return MyBook{
-			Book:          Book{ID: id, OwnerID: "owner", Title: id, LanguageState: LanguageChosen, LanguageTag: language},
+			Book:          Book{ID: id, OwnerID: "owner", Title: id, LanguageTag: language},
 			ReadingBucket: ReadingBucketStarted,
 			LastRead:      lastRead,
 		}

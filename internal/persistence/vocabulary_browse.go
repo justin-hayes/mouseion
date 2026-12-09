@@ -71,7 +71,7 @@ const vocabularyBrowseSQL = `
 WITH all_books AS (
   SELECT b.id::text AS id, b.title,
     EXISTS (SELECT 1 FROM current_analysis_identity cai WHERE cai.owner_id=b.owner_id AND cai.book_id=b.id) AS analyzed
-  FROM books b WHERE b.owner_id=$1 AND b.language_state='chosen' AND b.language_tag=$2
+  FROM books b WHERE b.owner_id=$1 AND b.language_tag=$2
 ), scope_books AS (
   SELECT * FROM all_books WHERE
     ($8<>'' AND id=$8) OR

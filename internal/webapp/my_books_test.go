@@ -87,7 +87,7 @@ func TestReadingRowsShowLastReadFromDeviceVisits(t *testing.T) {
 
 func TestMyBooksMetadataOnlyGridItemExposesOnlySupportedActions(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
+	book := domain.MyBook{Book: domain.Book{ID: "metadata-book", OwnerID: "owner", Title: "A book without an EPUB", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", []domain.MyBook{book}, "", "", MyBooksBrowseState{}).Render(context.Background(), &output))
 	html := output.String()
@@ -324,7 +324,7 @@ func TestMyBooksOmitsEvidenceAndAcquisitionState(t *testing.T) {
 	}
 	books := make([]domain.MyBook, 0, len(states))
 	for i, state := range states {
-		book := domain.MyBook{Book: domain.Book{ID: "book-" + string(rune('a'+i)), OwnerID: "owner", Title: "Book " + string(rune('A'+i)), LanguageState: domain.LanguageChosen, LanguageTag: "de"}}
+		book := domain.MyBook{Book: domain.Book{ID: "book-" + string(rune('a'+i)), OwnerID: "owner", Title: "Book " + string(rune('A'+i)), LanguageTag: "de"}}
 		if state != domain.BookNotAcquired {
 			signals := testNotAnalyzed
 			revision := "revision"
@@ -386,7 +386,7 @@ func TestMyBooksListUsesNativeListAndStablePresentationStates(t *testing.T) {
 	for _, content := range []string{`<div class="library-book__identity-link"`, "A very long title that remains fully visible", "An author with a name", "To Read"} {
 		assert.Contains(t, item, content)
 	}
-	assert.NotContains(t, item, "More actions", "a To Read Book with no chosen language has no action to offer")
+	assert.NotContains(t, item, "More actions", "a To Read Book with no language tag has no action to offer")
 	assert.Equal(t, 1, strings.Count(item, `class="library-book__identity-link"`), "cover and title must share one identity link")
 	assert.Less(t, strings.Index(item, `class="book-cover-media"`), strings.Index(item, "A very long title"))
 	assert.Less(t, strings.Index(item, "A very long title"), strings.Index(item, "An author with a name"))
@@ -398,8 +398,8 @@ func TestMyBooksBrowseResultsOmitUnfilteredCountAndRedundantHeading(t *testing.T
 	t.Parallel()
 	state := MyBooksBrowseState{Enabled: true, LanguageLabel: "German", AllCount: 2, ScopeTotal: 2, Total: 2}
 	books := []domain.MyBook{
-		{Book: domain.Book{ID: "book-one", OwnerID: "owner", Title: "One", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
-		{Book: domain.Book{ID: "book-two", OwnerID: "owner", Title: "Two", LanguageTag: "de", LanguageState: domain.LanguageChosen}},
+		{Book: domain.Book{ID: "book-one", OwnerID: "owner", Title: "One", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "book-two", OwnerID: "owner", Title: "Two", LanguageTag: "de"}},
 	}
 	var output bytes.Buffer
 	require.NoError(t, MyBooksPage(domain.User{Username: "learner"}, "csrf", books, "", "", state).Render(context.Background(), &output))
@@ -535,7 +535,7 @@ func TestRetiredMetadataRefreshRouteIsUnsupported(t *testing.T) {
 func TestMyBookMarginEvidenceShowsRegisteredReadingUnit(t *testing.T) {
 	t.Parallel()
 	registered := domain.MyBook{
-		Book:        domain.Book{ID: "greek", Title: "Anabasis", Author: "Xenophon", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		Book:        domain.Book{ID: "greek", Title: "Anabasis", Author: "Xenophon", LanguageTag: "grc"},
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
 	assert.Equal(t, notPreparedYetNote, myBookMarginEvidence(registered, time.Time{}), "unprepared registered Book is called out")
@@ -547,7 +547,7 @@ func TestMyBookMarginEvidenceShowsRegisteredReadingUnit(t *testing.T) {
 func TestMyBookRowRendersRegisteredEditionAndPreparation(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:        domain.Book{ID: "greek", Title: "Anabasis", Author: "Xenophon", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		Book:        domain.Book{ID: "greek", Title: "Anabasis", Author: "Xenophon", LanguageTag: "grc"},
 		ReadingUnit: &domain.BookReadingUnit{EditionLabel: "Marchant 1904"},
 	}
 	var output bytes.Buffer
@@ -562,7 +562,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 	t.Parallel()
 	edition := func(id, label string) domain.MyBook {
 		return domain.MyBook{
-			Book: domain.Book{ID: id, OwnerID: "owner", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+			Book: domain.Book{ID: id, OwnerID: "owner", Title: "Anabasis", LanguageTag: "grc"},
 			ReadingUnit: &domain.BookReadingUnit{
 				WorkKey: "xenophon-anabasis", WorkTitle: "Anabasis", WorkAuthor: "Xenophon", EditionLabel: label,
 			},
@@ -597,7 +597,7 @@ func TestMyBooksTellsTwoEditionsOfOneWorkApartAsOrdinaryRows(t *testing.T) {
 func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:                  domain.Book{ID: "ready", OwnerID: "owner", Title: "Ready", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:                  domain.Book{ID: "ready", OwnerID: "owner", Title: "Ready", LanguageTag: "de"},
 		Acquired:              &domain.SourceMaterialSummary{Signals: testAnalyzed},
 		ReadingBucket:         domain.ReadingBucketStarted,
 		CoverageMatureTokens:  974,
@@ -620,7 +620,7 @@ func TestMyBookRowShowsReadyCoverageAsFigures(t *testing.T) {
 func TestMyBookRowWithoutCoverageShowsNoFigures(t *testing.T) {
 	t.Parallel()
 	book := domain.MyBook{
-		Book:          domain.Book{ID: "updating", OwnerID: "owner", Title: "Updating", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:          domain.Book{ID: "updating", OwnerID: "owner", Title: "Updating", LanguageTag: "de"},
 		Acquired:      &domain.SourceMaterialSummary{Signals: testAnalyzed},
 		ReadingBucket: domain.ReadingBucketToRead,
 	}
@@ -685,7 +685,6 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 	})
 	t.Run("a Preparing row is unchanged", func(t *testing.T) {
 		book := started(&lastRead)
-		book.Book.LanguageState = domain.LanguageChosen
 		book.Book.LanguageTag = "grc"
 		book.ReadingUnit = &domain.BookReadingUnit{WorkTitle: "Preparing Work"}
 		book.ClassicalPreparation = &domain.ClassicalPreparationStatus{State: domain.ClassicalPreparationQueued}
@@ -697,7 +696,7 @@ func TestMyBookRowShowsLastReadOnlyOnStartedRows(t *testing.T) {
 
 func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
+	book := domain.MyBook{Book: domain.Book{ID: "menu-book", OwnerID: "owner", Title: "Menu book", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketToRead}
 	var output bytes.Buffer
 	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))
 	html := output.String()
@@ -713,7 +712,7 @@ func TestMyBookRowMoreActionsIsANativeMenu(t *testing.T) {
 
 func TestMyBookRowOmitsMoreActionsWhenItHasNone(t *testing.T) {
 	t.Parallel()
-	book := domain.MyBook{Book: domain.Book{ID: "started-book", OwnerID: "owner", Title: "Started book", LanguageState: domain.LanguageChosen, LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketStarted}
+	book := domain.MyBook{Book: domain.Book{ID: "started-book", OwnerID: "owner", Title: "Started book", LanguageTag: "de"}, ReadingBucket: domain.ReadingBucketStarted}
 	require.False(t, book.CanMarkPreviouslyRead())
 	var output bytes.Buffer
 	require.NoError(t, MyBookRow("csrf", book, time.Time{}, nil, false, nil).Render(context.Background(), &output))

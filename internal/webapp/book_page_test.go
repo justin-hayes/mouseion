@@ -114,7 +114,7 @@ func TestBookProvenanceSaysPendingAndPushedInLocalTime(t *testing.T) {
 func TestBookKeyFiguresShowOnlyTheFiguresTheBookHas(t *testing.T) {
 	t.Parallel()
 	analysed := domain.MyBook{
-		Book:                  domain.Book{ID: "book", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:                  domain.Book{ID: "book", LanguageTag: "de"},
 		Acquired:              &domain.SourceMaterialSummary{Signals: testAnalyzed},
 		CoverageMatureTokens:  974,
 		CoverageInStudyTokens: 981,
@@ -215,7 +215,7 @@ func TestBookDocumentDigestKeepsBothEnds(t *testing.T) {
 func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 	t.Parallel()
 	named := func(tag string) domain.MyBook {
-		return domain.MyBook{Book: domain.Book{LanguageState: domain.LanguageChosen, LanguageTag: tag}}
+		return domain.MyBook{Book: domain.Book{LanguageTag: tag}}
 	}
 	for _, test := range []struct {
 		name string
@@ -233,9 +233,6 @@ func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 			require.Equal(t, test.want, bookLanguageName(named(test.tag)))
 		})
 	}
-	t.Run("no Book language", func(t *testing.T) {
-		require.Equal(t, "No Book language", bookLanguageName(domain.MyBook{}))
-	})
 	t.Run("an unparseable tag is shown as it is", func(t *testing.T) {
 		require.Equal(t, "!!", bookLanguageName(named("!!")))
 	})
@@ -253,7 +250,7 @@ func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *test
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	analysed := domain.MyBook{
-		Book:                 domain.Book{ID: "book", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:                 domain.Book{ID: "book", LanguageTag: "de"},
 		Acquired:             &domain.SourceMaterialSummary{Signals: testAnalyzed, AnalysisRunID: "run-1"},
 		CoverageMatureTokens: 10, CoverageTotalTokens: 100,
 	}
@@ -289,7 +286,7 @@ func TestBookDetailOffersNoRecoveryForAnUnavailableBook(t *testing.T) {
 	signals := testFailed
 	signals.FailureCode = domain.BookPreparationCodeDependencyParsingUnavailable
 	book := domain.MyBook{
-		Book:     domain.Book{ID: "book", Title: "Le livre indisponible", LanguageState: domain.LanguageChosen, LanguageTag: "fr"},
+		Book:     domain.Book{ID: "book", Title: "Le livre indisponible", LanguageTag: "fr"},
 		Acquired: &domain.SourceMaterialSummary{Signals: signals},
 	}
 	state := domain.ClassifyBookState(book, now, ready)
@@ -336,7 +333,7 @@ func TestBookAnalysisCardShowsADeviceFileFailureNoticeOnlyWhileItFailed(t *testi
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Book:        domain.Book{ID: "book-1", Title: "Anabasis", LanguageState: domain.LanguageChosen, LanguageTag: "grc"},
+		Book:        domain.Book{ID: "book-1", Title: "Anabasis", LanguageTag: "grc"},
 		ReadingUnit: &domain.BookReadingUnit{WorkTitle: "Anabasis"},
 	}
 	render := func(book domain.MyBook) string {
@@ -372,7 +369,7 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
 	book := domain.MyBook{
-		Book:            domain.Book{ID: "book", LanguageState: domain.LanguageChosen, LanguageTag: "de"},
+		Book:            domain.Book{ID: "book", LanguageTag: "de"},
 		ReadingBucket:   domain.ReadingBucketToRead,
 		EPUBAcquisition: &domain.EPUBAcquisitionStatus{State: domain.JobLifecycleRunning, Since: since},
 	}

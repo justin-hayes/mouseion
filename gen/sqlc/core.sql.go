@@ -817,7 +817,7 @@ func (q *Queries) ListSupportedLanguages(ctx context.Context) ([]SupportedLangua
 const mostRecentlyActivatedStudyLanguage = `-- name: MostRecentlyActivatedStudyLanguage :one
 SELECT b.language_tag
 FROM books b
-WHERE b.owner_id = $1 AND b.language_state = 'chosen' AND b.language_tag <> ''
+WHERE b.owner_id = $1 AND b.language_tag <> ''
 ORDER BY b.created_at DESC, b.updated_at DESC, b.id DESC
 LIMIT 1
 `
@@ -825,9 +825,9 @@ LIMIT 1
 // The most recently created Book with a chosen language. No Book is ever
 // restored (ADR 0167), so creation time stands in for the retired membership
 // activation time.
-func (q *Queries) MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (pgtype.Text, error) {
+func (q *Queries) MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error) {
 	row := q.db.QueryRow(ctx, mostRecentlyActivatedStudyLanguage, ownerID)
-	var language_tag pgtype.Text
+	var language_tag string
 	err := row.Scan(&language_tag)
 	return language_tag, err
 }

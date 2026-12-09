@@ -28,12 +28,13 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
 	})
 	store := openIntegrationStore(t, ctx, databaseURL)
+	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "drop-opds-structure-owner")
 	require.NoError(t, err)
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner.ID, Title: "Kept", Author: "Author",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
 	// The new writers stopped filling book_membership, but this schema still

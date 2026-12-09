@@ -463,12 +463,12 @@ a provider, and is absent rather than guessed when no label precedes.
 _Avoid_: speaker detection, dialogue tag, character id.
 
 **Book language**:
-A book's chosen language tag, or its absence recorded as an unknown-language
-state. A chosen tag is stored in one canonical base form — lowercased, with `_`
-as `-` and region subtags collapsed, so `de_DE` and `de-de` are the same as `de`.
-Chosen book languages are the raw material from which a learner's study
-languages are derived. A Book without a chosen language belongs to no study
-language partition; a Catalog entry without a language is never offered.
+The one language tag every Book has. A tag is stored in one canonical base
+form — lowercased, with `_` as `-` and region subtags collapsed, so `de_DE` and
+`de-de` are the same as `de`. Chosen book languages are the raw material from
+which a learner's study languages are derived, and a Book's tag is never absent,
+so every Book belongs to a study language partition. A Catalog entry without a
+language is never offered.
 _Avoid_: detected language, inferred language (nothing is ever inferred from
 content).
 
@@ -850,10 +850,9 @@ only its Reading status shows. **Wait**: preparation queued, running or not
 started yet (Reading's Preparing). **Maybe stuck**: an Orphaned analysis run,
 an interrupted analysis, an Analysis publication failure, or work Taking longer
 than usual. **Retry**: a failed download, analysis, Classical preparation or
-re-analysis, or content unavailable. **Dead end**: only a new push from Calibre,
-a resync from Calibre, or choosing the Book's language helps (an unusable,
-oversize or missing pushed file, the legacy no-language and not-on-the-server
-states).
+re-analysis, or content unavailable. **Dead end**: only a new push from Calibre
+or a resync from Calibre helps (an unusable, oversize or missing pushed file,
+the legacy not-on-the-server state).
 **Stopped**: a cancelled analysis. **Unavailable**: cannot be prepared and
 nothing in Mouseion or Calibre fixes it (a language this server cannot analyse,
 a refused Classical source and the legacy Classical catalog-unavailable state);
@@ -1235,9 +1234,9 @@ Gloss explains the word).
 
 **Keep going**:
 An optional stream a language's Study offers once its Today is Done. Each
-item is the one most worth the learner's time next, an Early review or a new
-word, and it ends by itself when nothing left is worth studying. It is never
-part of Today's finish line (ADR 0164).
+item is the one most worth the learner's time next, an Early review, a
+Production card or a new word, and it ends by itself when nothing left is worth
+studying. It is never part of Today's finish line (ADR 0164).
 _Avoid_: extra study, bonus round, review ahead, custom study, session (which
 any Study visit is).
 
@@ -1307,13 +1306,13 @@ learner knows. Only Today's reviews, and an Already-known answer when a word is
 introduced, change it.
 _Avoid_: mastery, card state, Known.
 
-**Production progress** (proposed):
+**Production progress**:
 A learner's separate graded record of producing one Mature word, kept beside
 its Study progress and never changing it. It claims no knowledge (ADR 0166).
 _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
-**Production card** (proposed):
+**Production card**:
 A Keep going card that asks the learner to produce a Mature word from a
 sentence Study has shown for it, with the word blanked and the sentence's
 translation as the cue (ADR 0166).

@@ -524,7 +524,7 @@ func (h *Handler) openBookInMyBooks(w http.ResponseWriter, r *http.Request, book
 		return
 	}
 	language := canonicalization.NormalizeLanguage(book.Book.LanguageTag)
-	if book.Book.LanguageState != domain.LanguageChosen || language == "" {
+	if language == "" {
 		http.NotFound(w, r)
 		return
 	}

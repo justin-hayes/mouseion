@@ -45,6 +45,11 @@ type Index struct {
 	// head-template genitive and gender when every matching source entry agrees
 	// (issue #3478). Empty for an index built before the table.
 	greekNounForms map[string]greekNounForms
+	// greekVerbForms maps an Ancient Greek verb's ancient-greek/1 key to its five
+	// principal parts after the present (a missing part is empty) when every
+	// matching source entry agrees (issue #3481). Empty for an index built before
+	// the table.
+	greekVerbForms map[string][]string
 	// skippedGreekHeadwords counts source headwords whose ancient-greek/1 key
 	// was not admissible and were therefore not indexed.
 	skippedGreekHeadwords int
@@ -144,6 +149,7 @@ func OpenIndex(ctx context.Context, path string) (*Index, error) {
 		index.loadIdiomAvailability,
 		index.loadGreekEntries,
 		index.loadGreekNounForms,
+		index.loadGreekVerbForms,
 		index.loadAncientGreekLSJ,
 		index.loadLatinLS,
 	}
@@ -223,8 +229,13 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	} else if len(ordered) > 0 {
 		result.Gender, result.Article, result.Plural = ordered[0].Gender, ordered[0].Article, ordered[0].Plural
 	}
-	if language == ancientGreekLanguage && upos == "NOUN" {
-		i.attachGreekNounForms(&result, lemma)
+	if language == ancientGreekLanguage {
+		switch upos {
+		case "NOUN":
+			i.attachGreekNounForms(&result, lemma)
+		case "VERB":
+			i.attachGreekVerbForms(&result, lemma)
+		}
 	}
 	return result, true, nil
 }

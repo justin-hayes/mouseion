@@ -118,7 +118,6 @@ func TestListBookPreparationJobsKeepsAcquisitionEvidenceHonest(t *testing.T) {
 		OwnerID:            f.owner,
 		Title:              "Legacy acquisition book",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
@@ -144,7 +143,6 @@ func TestListBookPreparationJobsKeepsAcquisitionEvidenceHonest(t *testing.T) {
 		OwnerID:            f.owner,
 		Title:              "No catalog identity Book",
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen,
 		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
@@ -222,7 +220,6 @@ func TestListBookPreparationJobsPlacesAcquisitionFailureOnTheLatestJob(t *testin
 			OwnerID:            f.owner,
 			Title:              title,
 			MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState:      domain.LanguageChosen,
 			LanguageTag:        "de",
 		})
 		require.NoError(t, err)
@@ -536,7 +533,7 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title,
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
 	source, err := store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
@@ -587,7 +584,7 @@ func seedJoinedLibraryFile(t *testing.T, ctx context.Context, f bookPreparationF
 	book, err := f.store.CreateBook(ctx, domain.Book{
 		OwnerID: f.owner, Title: title,
 		MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState:      domain.LanguageChosen, LanguageTag: "de",
+		LanguageTag:        "de",
 	})
 	require.NoError(t, err)
 	source, err := f.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{

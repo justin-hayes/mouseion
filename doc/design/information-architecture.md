@@ -130,8 +130,7 @@ stays in Your books, so it can be opened there as well. A row shows the cover,
 title and author, a Status pill, how far the Book is read, coverage ("<Mature>%
 Mature · <In study>% in study") or its evidence note, and a row actions menu
 (Mark as previously read). Coverage labels evidence; it
-never ranks Books or points to a next Book. A Book without a chosen language is
-not listed.
+never ranks Books or points to a next Book.
 
 A learner who has not started a Book and has not finished the three setup
 steps sees the **onboarding checklist** (add a book, connect an e-reader, learn

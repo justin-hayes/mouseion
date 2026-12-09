@@ -1,8 +1,9 @@
 -- Book identity and My Books evidence queries. The read models select from
--- the my_books_evidence view (last defined in 000066 over the shared
--- source_material_evidence view, with the membership filter removed in 000141)
--- so the composed projection and its analysis status/state classification are
--- one SQL artifact instead of Go string stitching.
+-- the my_books_evidence view (last defined in 000146, which dropped the
+-- retired language state; 000141 removed the membership filter, over the
+-- shared source_material_evidence view) so the composed projection and its
+-- analysis status/state classification are one SQL artifact instead of Go
+-- string stitching.
 
 -- name: BookExists :one
 SELECT EXISTS(
@@ -26,7 +27,6 @@ SELECT b.id::text,
        b.title,
        b.author,
        b.metadata_provenance,
-       b.language_state,
        COALESCE(b.language_tag, '') AS language_tag,
        b.created_at,
        b.updated_at
@@ -104,7 +104,7 @@ LEFT JOIN LATERAL (
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = sqlc.arg('language'))
+    OR book_language_tag = sqlc.arg('language')
   )
   AND (
     NOT sqlc.arg('has_cursor')::boolean
@@ -122,7 +122,7 @@ SELECT count(*) FROM my_books_evidence e
 WHERE e.book_owner_id = sqlc.arg('owner')
   AND (
     sqlc.arg('language')::text = ''
-    OR (book_language_state = 'chosen' AND book_language_tag = sqlc.arg('language'))
+    OR book_language_tag = sqlc.arg('language')
   );
 
 -- name: CountMyBooksAll :one

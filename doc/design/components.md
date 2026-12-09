@@ -231,6 +231,16 @@ and forms rather than introducing a second card pattern.
   need it; otherwise, and for an introduction, the Study card's own reason.
   A same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
   discard's **Undo** work as on Today and keep the learner in Keep going.
+- **Production card.** A Mature word may be served a Production card in the
+  same card layout: the sentence's translation above it, every marked span of
+  the word blanked at a fixed width (a separable verb's verb and particles, or
+  a multiword token, each its own blank) and the word's part of speech below.
+  The answer shows the sentence with each span marked, the Gloss, citation
+  headword and forms line, and the card offers only **Again** and **Got it**;
+  Already known, Discard and the reports belong to the recognition card. Show
+  answer keeps the learner in Keep going and names the card and sentence it
+  reveals, as the recognition card does; a card no longer eligible falls back
+  to the next one. See [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **Ending view.** When nothing left is worth the time Keep going leaves the
   focus layout for the ordinary page and says "Nothing worth studying now", with
   **Back to Study**; a discard's Undo is shown there when the discard left
@@ -1304,7 +1314,7 @@ beside it keep the Book's own.
   only when the Started Books span two or more languages (ADR 0155 §5); with
   one language no label renders anywhere.
 - The hero and cards show the pill; a row adds "· {language}" to its meta line
-  before "read {relative time}". A Book without a chosen language has no label.
+  before "read {relative time}".
   Each label carries `data-book-language` with the code, never a `lang`.
 - Styles in `internal/webapp/styles/building-blocks.css`; the hero's spacing
   for the pill is in `internal/webapp/styles/reading.css`, and the row's meta

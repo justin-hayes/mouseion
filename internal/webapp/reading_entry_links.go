@@ -7,11 +7,7 @@ import (
 )
 
 func bookStudyLanguage(detail domain.MyBook) string {
-	language := strings.TrimSpace(detail.Book.LanguageTag)
-	if language == "" && detail.Acquired != nil {
-		language = strings.TrimSpace(detail.Acquired.Source.Language)
-	}
-	return language
+	return strings.TrimSpace(detail.Book.LanguageTag)
 }
 
 // readingBookURLForBook links to a Book's row on the one Reading page.

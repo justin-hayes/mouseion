@@ -26,7 +26,7 @@ templ AlsoReadingCards(csrf string, cards []readingBookView, showLanguageLabels 
 // actions that do not change the study language.
 templ AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool) {
 	{{ language := readingBookLanguage(item) }}
-	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book)) }}
+	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Language, canonicalBookAuthor(item.Book)) }}
 	{{ coverage := currentReadingCoverageFor(item) }}
 	<li class="also-reading-card" data-book-id={ readingBookID(item) }>
 		<div class="also-reading-card__cover">

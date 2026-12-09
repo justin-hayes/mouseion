@@ -25,20 +25,20 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "browse-bob")
 	require.NoError(t, err)
-	create := func(owner, title, state, tag, provenance string) domain.Book {
-		input, createErr := newTestBook(domain.Book{OwnerID: owner, Title: title, MetadataProvenance: provenance, LanguageState: state, LanguageTag: tag})
+	create := func(owner, title, tag, provenance string) domain.Book {
+		input, createErr := newTestBook(domain.Book{OwnerID: owner, Title: title, MetadataProvenance: provenance, LanguageTag: tag})
 		require.NoError(t, createErr)
 		book, createErr := store.CreateBook(ctx, input)
 		require.NoError(t, createErr)
 		return book
 	}
 
-	percent := create(alice.ID, "100% real", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	create(alice.ID, "German Upper", domain.LanguageChosen, "DE", domain.MetadataProvenanceCatalogueSync)
-	create(alice.ID, "German Lower", domain.LanguageChosen, "de", domain.MetadataProvenanceCatalogueSync)
-	metadataDampf := create(alice.ID, "Metadata Donaudampf", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	authorBook := create(alice.ID, "The Lost Daughter", domain.LanguageChosen, "it", domain.MetadataProvenanceCatalogueSync)
-	_, err = store.UpdateBookMetadata(ctx, alice.ID, authorBook.ID, authorBook.Title, "Elena Ferrante", authorBook.LanguageState, authorBook.LanguageTag)
+	percent := create(alice.ID, "100% real", "fr", domain.MetadataProvenanceCatalogueSync)
+	create(alice.ID, "German Upper", "DE", domain.MetadataProvenanceCatalogueSync)
+	create(alice.ID, "German Lower", "de", domain.MetadataProvenanceCatalogueSync)
+	metadataDampf := create(alice.ID, "Metadata Donaudampf", "fr", domain.MetadataProvenanceCatalogueSync)
+	authorBook := create(alice.ID, "The Lost Daughter", "it", domain.MetadataProvenanceCatalogueSync)
+	_, err = store.UpdateBookMetadata(ctx, alice.ID, authorBook.ID, authorBook.Title, "Elena Ferrante", authorBook.LanguageTag)
 	require.NoError(t, err)
 	acquiredSource := putBookSource(t, ctx, store, alice.ID, "browse-acquired", "Acquired Donaudampf", []byte("browse-content"), "browse content")
 	acquiredID, err := store.ResolveOrCreateBookForAcquisition(ctx, alice.ID, acquiredSource.SourceIdentifier, acquiredSource.Language, acquiredSource.Title)
@@ -46,11 +46,11 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	err = store.LinkSourceToBook(ctx, alice.ID, acquiredID, acquiredSource.ID)
 	require.NoError(t, err)
 	for i := range 26 {
-		create(alice.ID, fmt.Sprintf("Page %02d", i), domain.LanguageChosen, "it", domain.MetadataProvenanceCatalogueSync)
+		create(alice.ID, fmt.Sprintf("Page %02d", i), "it", domain.MetadataProvenanceCatalogueSync)
 	}
-	tieA := create(alice.ID, "Same title", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	tieB := create(alice.ID, "Same title", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
-	create(bob.ID, "Metadata Donaudampf", domain.LanguageUnknown, "", domain.MetadataProvenanceCatalogueSync)
+	tieA := create(alice.ID, "Same title", "fr", domain.MetadataProvenanceCatalogueSync)
+	tieB := create(alice.ID, "Same title", "fr", domain.MetadataProvenanceCatalogueSync)
+	create(bob.ID, "Metadata Donaudampf", "fr", domain.MetadataProvenanceCatalogueSync)
 
 	result, err := store.ListMyBooksBrowse(ctx, alice.ID, "Donaudampf", "", "", false, 0, 25)
 	require.NoError(t, err)
@@ -92,17 +92,16 @@ func TestMyBooksBrowseFiltersCountsPagingAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, deResult.Total, "German filter")
 	for _, item := range deResult.Items {
-		assert.Equal(t, domain.LanguageChosen, item.Book.LanguageState, "a study language never returns a Book whose language is not chosen: %+v", item)
 		assert.Equal(t, "de", item.Book.LanguageTag)
 	}
-	unknownScope, err := store.ListMyBooksBrowse(ctx, alice.ID, "", domain.LanguageUnknown, "", false, 0, 25)
+	unknownScope, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "unknown", "", false, 0, 25)
 	require.NoError(t, err)
 	assert.Zero(t, unknownScope.Total, "the retired unknown scope is no longer a language")
 	assert.Empty(t, unknownScope.Items)
 	unknown, err := store.ListMyBooksBrowse(ctx, alice.ID, "Donaudampf", "", "", false, 0, 25)
 	require.NoError(t, err)
 	assert.Equal(t, 2, unknown.Total)
-	assert.Contains(t, []string{metadataDampf.ID, acquiredID}, unknown.Items[0].Book.ID, "a language-less Book is still a chosen Book")
+	assert.Contains(t, []string{metadataDampf.ID, acquiredID}, unknown.Items[0].Book.ID, "an unfiltered collection spans every Book language")
 
 	page, err := store.ListMyBooksBrowse(ctx, alice.ID, "", "", "", false, 25, 25)
 	require.NoError(t, err)
@@ -124,7 +123,7 @@ func TestMyBooksBrowseUsesKeysetBatchesAcrossLargeCollection(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "browse-keyset")
 	require.NoError(t, err)
 	for i := range 260 {
-		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: fmt.Sprintf("Batch Book %03d", i), MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageUnknown})
+		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: fmt.Sprintf("Batch Book %03d", i), MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, createErr)
 		_, createErr = store.CreateBook(ctx, input)
 		require.NoError(t, createErr)
@@ -305,7 +304,7 @@ func TestMyBooksBrowseRejectsInvalidDispositionAndClampsPagination(t *testing.T)
 	owner, err := store.CreateUser(ctx, "browse-pagination")
 	require.NoError(t, err)
 	for _, title := range []string{"Alpha", "Beta", "Gamma"} {
-		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: domain.LanguageChosen, LanguageTag: "de"})
+		input, createErr := newTestBook(domain.Book{OwnerID: owner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 		require.NoError(t, createErr)
 		_, createErr = store.CreateBook(ctx, input)
 		require.NoError(t, createErr)

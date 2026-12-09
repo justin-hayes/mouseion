@@ -253,7 +253,18 @@ them. The hour is a pilot constant, not a learner setting.
     ὁ, ἡ"), and a plural-only noun the plural article ("Ἀθῆναι, Ἀθηνῶν, αἱ").
     Vowel-length marks are stripped, a missing gender or genitive is left out,
     and entries that share a lemma but disagree give no line. Ancient Greek
-    verbs, adjectives and proper nouns show none.
+    adjectives and proper nouns show none.
+  - An Ancient Greek verb shows its headword and five principal parts after it,
+    joined by " · " ("λύω · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"): future,
+    aorist, perfect active, perfect middle/passive and aorist passive, each the
+    first first-person singular indicative of Kaikki's plain `future`, `aorist`
+    or `perfect` conjugation table ([ADR 0170](../adr/0170-ancient-greek-verb-principal-parts.md)).
+    Dialect, Koine and contracted tables are ignored, and only the first form of
+    a slot shows. A future or aorist with no active form shows its middle form
+    ("ἀκούω · ἀκούσομαι · …"); the perfect active never does. A missing part
+    shows "—" in its slot, and a verb with none of the five shows no line.
+    Vowel-length marks are stripped, and entries that share a lemma but disagree
+    give no line.
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen"). An Italian verb shows its first three parts
     comma-separated and its auxiliary, when it has one, in parentheses
@@ -391,11 +402,12 @@ Boost keeps its Study progress and is ordered like any other.
   **Keep going**: an optional stream that serves one item at a time. Today,
   its finish line and New-word batches are unchanged, and Keep going is never
   part of the finish line. It is per language.
-- **What it serves.** Each pull serves the highest-scoring item among the
-  language's words in study that are not yet due and, under Acquiring, new
-  words whose Study material is ready. Same-day repeats of words it
-  introduced or that were answered Again in it come first.
-  - Both kinds of item are scored as expected memory gained per second, times
+- **What it serves.** Each pull serves the highest-scoring item: an Early
+  review of a word in study that is not yet due, a Production card for a
+  Mature word (below), or, under Acquiring, a new word whose Study material
+  is ready. Same-day repeats of words it introduced or that were answered
+  Again in it come first.
+  - All kinds of item are scored as expected memory gained per second, times
     the word's reading weight.
   - A review scores the memory gain FSRS predicts for reviewing it now, over
     the expected seconds a review takes.
@@ -413,8 +425,11 @@ Boost keeps its Study progress and is ordered like any other.
     `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
     `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
     (`ln(1 + 1.7)`), `KeepGoingStopScore` ≈ 0.0097 a second (half an unweighted
-    new word's), `KeepGoingContextPlanLimit` 10, `DistinctFormWeight` 1.5 and
-    `UpcomingDistinctFormWeight` 2.
+    new word's), `KeepGoingContextPlanLimit` 10, `DistinctFormWeight` 1.5,
+    `UpcomingDistinctFormWeight` 2, `KeepGoingProductionSeconds` 12,
+    `KeepGoingFirstProductionReviews` 4.4, `KeepGoingFirstProductionCost`
+    12 + 4.4 × 12 ≈ 65, `KeepGoingFirstProductionGain` 0.80 and
+    `KeepGoingFirstProductionsPerDay` 10.
 - **Early reviews.** A review of a word not yet due is an **Early review**. It
   is graded and scheduled like any review, so it moves the word's next due date
   and shrinks later due sets.
@@ -435,15 +450,15 @@ Boost keeps its Study progress and is ordered like any other.
   total: at 100 or more reviews forecast for the next Study day no more than
   10 new words that day, at 150 or more none. Today offers a batch only while
   the day's count leaves room for a full one, so the two paths share the cap.
-- **Study status.** Acquiring offers Early reviews and new words, Maintaining
-  Early reviews only, and Paused no Keep going.
+- **Study status.** Acquiring offers Early reviews, Production cards and new
+  words, Maintaining Early reviews and Production cards, and Paused no Keep
+  going.
 - **How it ends.** When nothing left is worth the time, Keep going says
   "Nothing worth studying now" and ends. **End session** ends it at any time.
 
 ### Production cards
 
-*Proposed in [ADR 0166](../adr/0166-production-cards-in-keep-going.md); not
-yet built.*
+Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 
 - **What they are.** Keep going may serve a **Production card** for a Mature
   word: a sentence Study has shown for it (its Study material or a used Review
@@ -453,12 +468,13 @@ yet built.*
   **Again** or **Got it**; Got it means they recalled the word, in any form.
   Nothing is typed. The answer shows the sentence with the word marked, its
   Gloss, citation headword and forms line.
-- **Which sentence.** The one used least recently for production, avoiding the
-  sentence shown in the word's latest recognition review. A sentence without a
-  translation is never used.
+- **Which sentence.** The one used least recently for production, a never-used
+  sentence first of all; among equally recent sentences it avoids the sentence
+  shown in the word's latest recognition review when another is equally recent.
+  A sentence without a translation is never used.
 - **Which words.** Mature words only, in every Study language. Idioms get none,
-  and a word that stops being Mature, or is held, withdrawn or Discarded, gets
-  none until it is eligible again.
+  and a word that stops being Mature, or is held, withdrawn, re-introducing or
+  Discarded, gets none until it is eligible again.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
   the word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,
@@ -822,8 +838,8 @@ Study will serve them, with parity to the modern languages:
 - One shared Today across several languages.
 - Browsing upcoming words and saving words for later.
 - Progress per meaning, and "this word also means...".
-- Audio. (Production cards, also left out of the pilot, are proposed for
-  Keep going in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
+- Audio. (Production cards, also left out of the pilot, are built in Keep
+  going; see [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
 - External frequency lists.
 
 ### After the pilot: the cutover

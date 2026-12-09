@@ -92,7 +92,7 @@ func AlsoReadingCard(csrf string, item readingBookView, showLanguageLabels bool)
 		}
 		ctx = templ.ClearChildren(ctx)
 		language := readingBookLanguage(item)
-		plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book))
+		plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Language, canonicalBookAuthor(item.Book))
 		coverage := currentReadingCoverageFor(item)
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<li class=\"also-reading-card\" data-book-id=\"")
 		if templ_7745c5c3_Err != nil {

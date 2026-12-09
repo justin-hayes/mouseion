@@ -57,6 +57,14 @@ The Python lint also covers security (`S`, flake8-bandit) and complexity
 explicitly in `nlp/pyproject.toml`; a function that genuinely needs more carries
 a justified `# noqa` rather than a raised limit.
 
+Ruff's `C901` counts cyclomatic complexity, which ignores nesting, while
+SonarQube Cloud's `python:S3776` counts cognitive complexity, which charges for
+it. `make python-complexity` closes that gap: it runs a pinned complexipy over
+`nlp/src`, `nlp/scripts` and the Calibre plugin source at Sonar's limit of 15,
+the Python counterpart of `gocognit` in `.golangci.yml`. Tests are exempt, as
+they are for `gocognit`. `make lint` runs it, and so does CI on Python changes.
+Split a function it flags rather than suppressing it.
+
 ## Common commands
 
 | Command | Purpose |
@@ -69,7 +77,8 @@ a justified `# noqa` rather than a raised limit.
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
-| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
@@ -173,10 +182,20 @@ build tag is not analysed.
   migrated once per migration set and every test gets its own clone, so tests
   are isolated and packages run in parallel. Without Docker, set
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
-  reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL major
-  version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
+  reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
+  major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
   container, which tested against PostgreSQL 16.
-  A reused container keeps the settings it was created with, so recreate it the
+  The harness cleans up after itself: whenever it prepares a template, under the
+  same server-wide lock, it drops `mouseion_t_*` test databases that have no
+  open connection and are older than 6 hours (abandoned by a killed test
+  process), and `mouseion_tmpl_*` templates other than the requested one that
+  are older than 24 hours (superseded by a migration change or another
+  worktree). Age is the database's creation time on disk
+  (`pg_stat_file`), the clone runs under the same lock, and nothing is forced,
+  so a database in use is skipped; a run that needs a dropped template rebuilds
+  it. Only those two name prefixes are touched, so it is safe on an external
+  server, whose role needs the privilege to read `pg_stat_file` (a failed
+  cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
   `make test-integration-shared` runs the shared-database runner. CI's
   "Integration tests" job runs the suite under the race detector with

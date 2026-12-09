@@ -229,7 +229,7 @@ func TestMyBooksNonClassicalRowsKeepTheirSearchFiltersAndPaging(t *testing.T) {
 	for _, title := range []string{"Zweites Buch", "Erstes Buch"} {
 		_, err := store.CreateBook(ctx, domain.Book{
 			OwnerID: learner.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-			LanguageState: domain.LanguageChosen, LanguageTag: "de",
+			LanguageTag: "de",
 		})
 		require.NoError(t, err)
 	}

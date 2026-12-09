@@ -28,20 +28,16 @@ func TestMyBookWorkflowBucketIsTheProjectionBucket(t *testing.T) {
 }
 
 func TestMyBookCanMarkPreviouslyReadOnlyForToRead(t *testing.T) {
-	chosen := func(book MyBook) MyBook {
-		book.Book.LanguageState = LanguageChosen
-		return book
-	}
 	tests := []struct {
 		name string
 		book MyBook
 		want bool
 	}{
-		{name: "To Read", book: chosen(MyBook{ReadingBucket: ReadingBucketToRead}), want: true},
-		{name: "Started", book: chosen(MyBook{ReadingBucket: ReadingBucketStarted}), want: false},
-		{name: "On hold", book: chosen(MyBook{ReadingBucket: ReadingBucketOnHold}), want: false},
-		{name: "Read", book: chosen(MyBook{ReadingBucket: ReadingBucketRead}), want: false},
-		{name: "unchosen language", book: MyBook{ReadingBucket: ReadingBucketToRead}, want: false},
+		{name: "To Read", book: MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead}, want: true},
+		{name: "Started", book: MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketStarted}, want: false},
+		{name: "On hold", book: MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketOnHold}, want: false},
+		{name: "Read", book: MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketRead}, want: false},
+		{name: "no language tag", book: MyBook{ReadingBucket: ReadingBucketToRead}, want: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

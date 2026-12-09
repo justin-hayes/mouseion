@@ -118,7 +118,7 @@ func seedBrowseBook(t *testing.T, ctx context.Context, store *PostgresStore, own
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync,
-		LanguageState: domain.LanguageChosen, LanguageTag: language,
+		LanguageTag: language,
 	})
 	require.NoError(t, err)
 	suffix := "browse-" + book.ID

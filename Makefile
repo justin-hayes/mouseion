@@ -46,7 +46,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-integration-shared test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -277,7 +277,18 @@ koreader-plugin-check: koreader-plugin-setup
 	cd koreader && luacheck .
 	cd koreader && busted
 
-lint: lint-go calibre-plugin-check koreader-plugin-check
+# Cognitive complexity of the Python sources, at SonarQube Cloud's python:S3776
+# limit of 15 (the Python counterpart of gocognit in .golangci.yml). Ruff's C901
+# counts cyclomatic complexity, which ignores nesting, so a nested function can
+# pass ruff and still fail Sonar. Tests are exempt, as gocognit exempts
+# _test.go. complexipy is pinned and run by uv, outside the NLP environment.
+COMPLEXIPY_VERSION := 9.0.0
+COMPLEXIPY_PATHS := nlp/src nlp/scripts calibre-plugin/mouseion_push
+
+python-complexity:
+	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+
+lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src

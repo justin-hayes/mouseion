@@ -82,6 +82,14 @@ func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string) (domain.Rea
 	return h.store.ImportPreviouslyRead(h.ctx, owner, bookID)
 }
 
+func (h *postgresHarness) CreateBook(book domain.Book) (domain.Book, error) {
+	return h.store.CreateBook(h.ctx, book)
+}
+
+func (h *postgresHarness) UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error) {
+	return h.store.UpdateBookMetadata(h.ctx, owner, bookID, title, author, languageTag)
+}
+
 func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
 	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID)
 }
@@ -104,6 +112,25 @@ func (h *postgresHarness) BookState() storecontract.BookStateStore         { ret
 func (h *postgresHarness) Classical() storecontract.ClassicalStore         { return h }
 func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
+	return h
+}
+
+func (h *postgresHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
+	return h.store.ListStudyProduction(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) RecordStudyProductionGrade(owner string, record domain.StudyProductionGradeRecord) error {
+	return h.store.RecordStudyProductionGrade(h.ctx, owner, record)
+}
+
+func (h *postgresHarness) ListStudyProductionReviewLog(owner, productionID string) ([]domain.StudyProductionReviewLog, error) {
+	return h.store.ListStudyProductionReviewLog(h.ctx, owner, productionID)
+}
+
+func (h *postgresHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
+	return h.store.ListStudyProductionSentenceUses(h.ctx, owner, language)
+}
 func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }
@@ -192,12 +219,8 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	if language == "" {
 		language = storecontract.Language
 	}
-	languageState, languageTag := domain.LanguageChosen, language
-	if seed.LanguageUnknown {
-		languageState, languageTag = domain.LanguageUnknown, ""
-	}
 	if seed.MetadataOnly {
-		book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
+		book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: "Contract Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 		require.NoError(t, err)
 		if seed.SourceIdentifier != "" {
 			require.NoError(t, h.store.AddBookAlias(h.ctx, owner, book.ID, domain.AliasStrongBibliographic, domain.NamespaceSourceIdentifier, seed.SourceIdentifier))
@@ -224,7 +247,7 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			require.NoError(t, h.store.FillContentRevisionDocumentDigest(h.ctx, owner, source.ContentRevisionID, digest, domain.DocumentDigestOriginLibraryFile))
 		}
 	}
-	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageState: languageState, LanguageTag: languageTag})
+	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
 	if seed.SourceIdentifier != "" {

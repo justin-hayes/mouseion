@@ -117,7 +117,7 @@ func TestAddClassicalReadingUnitsRefusesLegacyGreekRows(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "classical-legacy-owner")
 	require.NoError(t, err)
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, classicalAddDefinitions()))
-	_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'chosen', 'grc')`, owner.ID)
+	_, err = pool.Exec(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_tag) VALUES ($1, 'Legacy Greek', 'catalog_sync', 'grc')`, owner.ID)
 	require.NoError(t, err)
 
 	_, err = store.AddClassicalReadingUnits(ctx, owner.ID, []string{"work-1"})

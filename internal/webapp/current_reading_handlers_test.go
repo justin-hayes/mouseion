@@ -93,7 +93,7 @@ func TestMyBooksCurrentReadingControlsAndReadingLink(t *testing.T) {
 func TestMyBooksPinsTheCurrentReadingAboveItsBooks(t *testing.T) {
 	t.Parallel()
 	current := testReadingBook("goal", "Goal book", testAnalyzed)
-	current.Book.Source.Language = "de"
+	current.Language = "de"
 	current.Coverage = &domain.AnalysisCoverage{
 		AnalyzableTokenCount: 1000, MatureTokenCount: 925, InStudyTokenCount: 950,
 	}

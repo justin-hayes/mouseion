@@ -75,9 +75,8 @@ func TestStoreStudyLanguagesDeriveFromFixtureBooks(t *testing.T) {
 		{Source: domain.SourceMaterial{OwnerID: "another-owner", Language: "fr"}},
 	}
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{OwnerID: OwnerID, LanguageState: domain.LanguageChosen, LanguageTag: "pt-BR"}},
-		{Book: domain.Book{OwnerID: OwnerID, LanguageState: domain.LanguageUnknown, LanguageTag: ""}},
-		{Book: domain.Book{OwnerID: "another-owner", LanguageState: domain.LanguageChosen, LanguageTag: "nl"}},
+		{Book: domain.Book{OwnerID: OwnerID, LanguageTag: "pt-BR"}},
+		{Book: domain.Book{OwnerID: "another-owner", LanguageTag: "nl"}},
 	}
 
 	languages, err := store.ListStudyLanguages(context.Background(), OwnerID)
@@ -128,7 +127,7 @@ func TestStoreMyBooksBrowseUsesCanonicalLanguageIdentity(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageState: domain.LanguageChosen, LanguageTag: "de-DE"}},
+		{Book: domain.Book{ID: "regional", OwnerID: OwnerID, Title: "Regional", LanguageTag: "de-DE"}},
 	}
 	result, err := store.ListMyBooksBrowse(context.Background(), OwnerID, "", "DE_de", "", false, 0, 10)
 	require.NoError(t, err)
@@ -162,10 +161,10 @@ func TestStoreMyBooksBrowseSearchesTitlesAndPages(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-alpha", OwnerID: OwnerID, Title: "Alpha", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-alpha-two", OwnerID: OwnerID, Title: "ALPHA two", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-beta", OwnerID: OwnerID, Title: "Beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-alphabet", OwnerID: OwnerID, Title: "alphabet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alpha", OwnerID: OwnerID, Title: "Alpha", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alpha-two", OwnerID: OwnerID, Title: "ALPHA two", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-beta", OwnerID: OwnerID, Title: "Beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-alphabet", OwnerID: OwnerID, Title: "alphabet", LanguageTag: "de"}},
 	}
 	search, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "  ALPHA ", "de", "", false, 0, 25)
 	require.NoError(t, err)
@@ -215,8 +214,8 @@ func TestStoreMyBooksBrowseCountsSkipUnchosenMembers(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "unchosen-de", OwnerID: OwnerID, Title: "Unchosen", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "unchosen-it", OwnerID: OwnerID, Title: "Unchosen Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
+		{Book: domain.Book{ID: "unchosen-de", OwnerID: OwnerID, Title: "Unchosen", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "unchosen-it", OwnerID: OwnerID, Title: "Unchosen Italian", LanguageTag: "it"}},
 	}
 	store.unchosen[fixtureBookKey(OwnerID, "unchosen-de")] = true
 	store.unchosen[fixtureBookKey(OwnerID, "unchosen-it")] = true
@@ -236,10 +235,10 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageState: domain.LanguageUnknown}},
-		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageState: domain.LanguageChosen, LanguageTag: "it"}},
+		{Book: domain.Book{ID: "browse-de-toread", OwnerID: OwnerID, Title: "To Read", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-de-read", OwnerID: OwnerID, Title: "Read", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-unknown", OwnerID: OwnerID, Title: "Unknown", LanguageTag: "fr"}},
+		{Book: domain.Book{ID: "browse-it-toread", OwnerID: OwnerID, Title: "Italian", LanguageTag: "it"}},
 	}
 	store.importedHistory[fixtureBookKey(OwnerID, "browse-de-read")] = domain.ReadingCompletion{
 		OwnerID: OwnerID, BookID: "browse-de-read", CompletedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
@@ -270,13 +269,13 @@ func TestStoreMyBooksBrowseCountsWorkflow(t *testing.T) {
 
 	deOnly, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
-	t.Run("the active language excludes an unchosen Book", func(t *testing.T) {
+	t.Run("the active language excludes another language's Book", func(t *testing.T) {
 		assert.Equal(t, 2, deOnly.Total)
 		assert.Equal(t, 2, deOnly.ScopeTotal)
 		assert.Equal(t, []string{"browse-de-read", "browse-de-toread"}, fixtureBookIDs(deOnly.Items))
 	})
 
-	unknownScope, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", domain.LanguageUnknown, "", false, 0, 25)
+	unknownScope, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "unknown", "", false, 0, 25)
 	require.NoError(t, err)
 	t.Run("the retired unknown scope is no longer a language", func(t *testing.T) {
 		assert.Zero(t, unknownScope.Total)
@@ -291,10 +290,10 @@ func TestStoreMyBooksBrowseOrdersDeterministically(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "browse-lower", OwnerID: OwnerID, Title: "beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-upper", OwnerID: OwnerID, Title: "Beta", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-tie-b", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "browse-tie-a", OwnerID: OwnerID, Title: "Tie", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-lower", OwnerID: OwnerID, Title: "beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-upper", OwnerID: OwnerID, Title: "Beta", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-tie-b", OwnerID: OwnerID, Title: "Tie", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "browse-tie-a", OwnerID: OwnerID, Title: "Tie", LanguageTag: "de"}},
 	}
 	result, err := store.ListMyBooksBrowse(t.Context(), OwnerID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
@@ -310,9 +309,9 @@ func TestStoreMyBooksProjectsReadingHistoryEvidence(t *testing.T) {
 	store := NewStore()
 	store.books = nil
 	store.myBooks = []domain.MyBook{
-		{Book: domain.Book{ID: "history-imported", OwnerID: OwnerID, Title: "Imported", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "history-finished", OwnerID: OwnerID, Title: "Finished", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
-		{Book: domain.Book{ID: "history-quiet", OwnerID: OwnerID, Title: "Quiet", LanguageState: domain.LanguageChosen, LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-imported", OwnerID: OwnerID, Title: "Imported", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-finished", OwnerID: OwnerID, Title: "Finished", LanguageTag: "de"}},
+		{Book: domain.Book{ID: "history-quiet", OwnerID: OwnerID, Title: "Quiet", LanguageTag: "de"}},
 	}
 	importedAt := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
 	store.importedHistory[fixtureBookKey(OwnerID, "history-imported")] = domain.ReadingCompletion{
@@ -558,12 +557,14 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 		BookID: "fixture-untagged-book",
 	})
 
-	t.Run("a source with a blank language is unchosen", func(t *testing.T) {
-		book, err := store.GetBook(ctx, OwnerID, "fixture-untagged-book")
-		require.NoError(t, err)
-		assert.Equal(t, domain.LanguageUnknown, book.LanguageState)
-		assert.Empty(t, book.LanguageTag)
-		assert.Equal(t, "Untagged", book.Title)
+	t.Run("a source with a blank language is an error", func(t *testing.T) {
+		_, err := store.GetBook(ctx, OwnerID, "fixture-untagged-book")
+		require.Error(t, err, "a source without a Book language names no Book")
+	})
+
+	t.Run("a source with a blank language makes the collection listing fail", func(t *testing.T) {
+		_, err := store.ListMyBooksWithEvidence(ctx, OwnerID)
+		require.Error(t, err, "a source without a Book language names no Book")
 	})
 
 	t.Run("a source with no resolved Book ID is addressed by its source ID", func(t *testing.T) {
@@ -578,6 +579,152 @@ func TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing(t *testing.T) {
 	})
 }
 
+// TestReadPathsReportASourceWithoutABookLanguage holds spec #3543 for a store
+// that somehow holds a source with no Book language: every read path that
+// assembles the owner's Books reports an error, so the source never surfaces as
+// a Book with no language.
+func TestReadPathsReportASourceWithoutABookLanguage(t *testing.T) {
+	ctx := t.Context()
+	const (
+		blankSourceID = "fixture-blank-language-source"
+		blankBookID   = "fixture-blank-language-book"
+		blankDigest   = "fixture-blank-language-digest"
+	)
+	blankStore := func(t *testing.T) *Store {
+		t.Helper()
+		store := NewStore()
+		store.books = append(store.books, domain.SourceMaterialSummary{
+			Source: domain.SourceMaterial{ID: blankSourceID, OwnerID: OwnerID, Title: "Blank language"},
+			BookID: blankBookID,
+		})
+		return store
+	}
+
+	t.Run("Book detail", func(t *testing.T) {
+		_, err := blankStore(t).GetBookDetail(ctx, OwnerID, BookID)
+		require.Error(t, err)
+	})
+	t.Run("Collection browser", func(t *testing.T) {
+		_, err := blankStore(t).ListMyBooksBrowse(ctx, OwnerID, "", "", "", false, 0, 25)
+		require.Error(t, err)
+	})
+	t.Run("Book cover", func(t *testing.T) {
+		_, err := blankStore(t).GetBookCoverResource(ctx, OwnerID, BookID)
+		require.Error(t, err)
+		cover, err := NewStore().GetBookCoverResource(ctx, OwnerID, BookID)
+		require.NoError(t, err)
+		assert.Equal(t, BookID, cover.BookID)
+	})
+	t.Run("Book preparation jobs", func(t *testing.T) {
+		_, err := blankStore(t).ListBookPreparationJobs(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Books in preparation", func(t *testing.T) {
+		_, err := blankStore(t).BooksInPreparation(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Confirmed document links", func(t *testing.T) {
+		_, err := blankStore(t).ListConfirmedDocumentLinks(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Ambiguous documents", func(t *testing.T) {
+		store := blankStore(t)
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: blankDigest}: {}}
+		store.bookDocumentDigests = []fixtureBookDigest{
+			{owner: OwnerID, bookID: blankBookID, digest: blankDigest},
+			{owner: OwnerID, bookID: BookID, digest: blankDigest},
+		}
+		_, err := store.ListAmbiguousDocuments(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Ambiguous document names a Book outside My Books", func(t *testing.T) {
+		store := NewStore()
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: "fixture-ghost-digest"}: {}}
+		store.bookDocumentDigests = []fixtureBookDigest{
+			{owner: OwnerID, bookID: "fixture-ghost-book", digest: "fixture-ghost-digest"},
+			{owner: OwnerID, bookID: BookID, digest: "fixture-ghost-digest"},
+		}
+		documents, err := store.ListAmbiguousDocuments(ctx, OwnerID)
+		require.NoError(t, err)
+		require.Len(t, documents, 1)
+		assert.Contains(t, documents[0].Candidates, domain.AmbiguousCandidate{BookID: "fixture-ghost-book", Title: "fixture-ghost-book"})
+	})
+	t.Run("Mark previously read", func(t *testing.T) {
+		require.Error(t, blankStore(t).MarkBookPreviouslyRead(ctx, OwnerID, blankBookID))
+	})
+	t.Run("Import previously read", func(t *testing.T) {
+		_, err := blankStore(t).ImportPreviouslyRead(ctx, OwnerID, blankBookID)
+		require.Error(t, err)
+	})
+	t.Run("Classical previously read", func(t *testing.T) {
+		store := blankStore(t)
+		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.Error(t, err, "the new Book's assertion assembles the owner's Books")
+		_, err = store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.Error(t, err, "the existing Book's assertion assembles the owner's Books")
+	})
+	t.Run("Classical previously read is idempotent", func(t *testing.T) {
+		store := NewStore()
+		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.NoError(t, err)
+		result, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-odyssey")
+		require.NoError(t, err)
+		assert.False(t, result.Changed, "a Book already read keeps its existing state")
+	})
+	t.Run("Current reading", func(t *testing.T) {
+		_, err := blankStore(t).GetCurrentReadingAcrossLanguages(ctx, OwnerID)
+		require.Error(t, err)
+	})
+	t.Run("Link unlinked document", func(t *testing.T) {
+		require.Error(t, blankStore(t).LinkUnlinkedDocument(ctx, OwnerID, "missing", blankBookID))
+	})
+	t.Run("Resolve ambiguous document", func(t *testing.T) {
+		store := blankStore(t)
+		store.kosyncProgress = map[kosyncKey]fixtureKosyncDocument{{owner: OwnerID, document: blankDigest}: {}}
+		require.Error(t, store.ResolveAmbiguousDocument(ctx, OwnerID, blankDigest, blankBookID))
+	})
+	t.Run("Resolve by alias", func(t *testing.T) {
+		store := blankStore(t)
+		store.aliases = []domain.BookAlias{{OwnerID: OwnerID, Namespace: "isbn", Value: "978", BookID: BookID}}
+		_, _, err := store.ResolveBookByAlias(ctx, OwnerID, "isbn", "978")
+		require.Error(t, err)
+		normal := NewStore()
+		normal.aliases = []domain.BookAlias{{OwnerID: OwnerID, Namespace: "isbn", Value: "978", BookID: BookID}}
+		resolved, found, err := normal.ResolveBookByAlias(ctx, OwnerID, "isbn", "978")
+		require.NoError(t, err)
+		assert.True(t, found)
+		assert.Equal(t, BookID, resolved.ID)
+	})
+	t.Run("Book in reading", func(t *testing.T) {
+		store := blankStore(t)
+		_, ok := store.bookInReadingLocked(OwnerID, blankBookID)
+		assert.False(t, ok)
+		store.unchosen[fixtureBookKey(OwnerID, BookID)] = true
+		_, ok = store.bookInReadingLocked(OwnerID, BookID)
+		assert.False(t, ok, "an unchosen Book is not in Reading")
+	})
+	t.Run("Update an unknown Book", func(t *testing.T) {
+		_, err := NewStore().UpdateBookMetadata(ctx, OwnerID, "missing", "Title", "Author", "de")
+		require.ErrorIs(t, err, domain.ErrNotFound)
+	})
+}
+
+// TestShippedFixturesCarryABookLanguage holds spec #3543: every Book the
+// fixtures ship, and every source they derive one from, carries a canonical
+// Book language, so no scenario starts from a Book the stores would refuse.
+func TestShippedFixturesCarryABookLanguage(t *testing.T) {
+	store := NewStore()
+	for _, source := range store.books {
+		language, err := fixtureSourceBookLanguage(source)
+		require.NoError(t, err, "source %q", source.Source.ID)
+		assert.Equal(t, language, normalizeFixtureLanguage(source.Source.Language), "source %q", source.Source.ID)
+	}
+	for _, book := range store.myBooks {
+		assert.NotEmpty(t, book.Book.LanguageTag, "Book %q", book.Book.ID)
+		assert.Equal(t, book.Book.LanguageTag, normalizeFixtureLanguage(book.Book.LanguageTag), "Book %q", book.Book.ID)
+	}
+}
+
 // TestStoreStudyLanguagesIgnoreTagsThatNormalizeAway holds that a raw tag which
 // trims to something but canonicalizes to no base language never becomes a study
 // language.
@@ -587,7 +734,7 @@ func TestStoreStudyLanguagesIgnoreTagsThatNormalizeAway(t *testing.T) {
 		Source: domain.SourceMaterial{ID: "fixture-empty-tag-source", OwnerID: OwnerID, Language: "-"},
 	})
 	store.myBooks = append(store.myBooks, domain.MyBook{
-		Book: domain.Book{ID: "fixture-empty-tag-book", OwnerID: OwnerID, LanguageState: domain.LanguageChosen, LanguageTag: "-"},
+		Book: domain.Book{ID: "fixture-empty-tag-book", OwnerID: OwnerID, LanguageTag: "-"},
 	})
 
 	languages, err := store.ListStudyLanguages(t.Context(), OwnerID)

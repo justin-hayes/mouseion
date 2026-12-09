@@ -211,8 +211,14 @@ jobs:
           .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts
           .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src
 
+      # Cognitive complexity at SonarQube Cloud's python:S3776 limit, so it
+      # fails here before the quality gate (make python-complexity).
+      - name: Python cognitive complexity
+        if: needs.changes.outputs.python == 'true'
+        run: make python-complexity
+
       # Ruff findings in the JSON format SonarQube Cloud imports. Enforcement
-      # stays with the step above, so findings do not fail this one; a missing
+      # stays with the Python lint step, so findings do not fail this one; a missing
       # or empty report does.
       - name: Ruff report for SonarQube Cloud
         if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}

@@ -414,11 +414,8 @@ func readingPath() string {
 	return "/reading"
 }
 
-// myBookStudyLanguage is the language a Book belongs to, empty until chosen.
+// myBookStudyLanguage is the language a Book belongs to.
 func myBookStudyLanguage(book domain.MyBook) string {
-	if book.Book.LanguageState != domain.LanguageChosen {
-		return ""
-	}
 	return canonicalization.NormalizeLanguage(book.Book.LanguageTag)
 }
 

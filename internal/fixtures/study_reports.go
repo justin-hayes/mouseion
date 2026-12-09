@@ -6,6 +6,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -368,9 +369,24 @@ func (s *Store) nextStudyProgressIDLocked() string {
 	return fmt.Sprintf("fixture-study-progress-%d", s.studyProgressSeq)
 }
 
-// removeStudyProgressLocked drops a word's Study progress. The caller holds
-// s.mu.
+// removeStudyProgressLocked drops a word's Study progress, and the Production
+// progress and production review log that exist only because of it, as the
+// foreign keys cascade. The caller holds s.mu.
 func (s *Store) removeStudyProgressLocked(owner, id string) {
+	production := map[string]bool{}
+	for i := range s.studyProduction {
+		if s.studyProduction[i].OwnerID == owner && s.studyProduction[i].ProgressID == id {
+			production[s.studyProduction[i].ID] = true
+		}
+	}
+	if len(production) > 0 {
+		s.studyProduction = slices.DeleteFunc(s.studyProduction, func(item domain.ProductionProgress) bool {
+			return item.OwnerID == owner && production[item.ID]
+		})
+		s.studyProductionLog = slices.DeleteFunc(s.studyProductionLog, func(entry domain.StudyProductionReviewLog) bool {
+			return entry.OwnerID == owner && production[entry.ProductionID]
+		})
+	}
 	for i := range s.studyProgress {
 		if s.studyProgress[i].OwnerID == owner && s.studyProgress[i].ID == id {
 			s.studyProgress = append(s.studyProgress[:i], s.studyProgress[i+1:]...)

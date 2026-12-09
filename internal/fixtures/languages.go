@@ -103,7 +103,7 @@ func (s *Store) ListStudyLanguages(_ context.Context, owner string) ([]domain.St
 		out = addFixtureStudyLanguage(out, seen, displayNames, book.Source.Language)
 	}
 	for _, book := range s.myBooks {
-		if book.Book.OwnerID != owner || book.Book.LanguageState != domain.LanguageChosen || strings.TrimSpace(book.Book.LanguageTag) == "" {
+		if book.Book.OwnerID != owner || strings.TrimSpace(book.Book.LanguageTag) == "" {
 			continue
 		}
 		out = addFixtureStudyLanguage(out, seen, displayNames, book.Book.LanguageTag)

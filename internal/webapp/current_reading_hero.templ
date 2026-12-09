@@ -5,7 +5,7 @@ package webapp
 // coverage and the lifecycle actions (#2843). showLanguageLabels names the
 // Book's language beside the eyebrow when Reading spans two or more languages.
 templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels bool) {
-	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Book.Source.Language, canonicalBookAuthor(item.Book)) }}
+	{{ plate := newTitlePlate(currentReadingHeroTitle(item), readingUnitOriginalTitle(item.ReadingUnit), item.Language, canonicalBookAuthor(item.Book)) }}
 	{{ status, needsAction := currentReadingHeroStatusFor(item) }}
 	{{ language := readingBookLanguage(item) }}
 	<article id={ readingBookAnchorID(readingBookID(item)) } tabindex="-1" data-focus-anchor class="current-hero">

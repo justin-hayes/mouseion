@@ -125,7 +125,7 @@ func TestEPUBAcquisitionFailureNeverOverridesAnAnalysisInEffect(t *testing.T) {
 func TestMyBookClassificationCarriesEPUBAcquisition(t *testing.T) {
 	t.Parallel()
 	book := MyBook{
-		Book:          Book{LanguageState: LanguageChosen, LanguageTag: "de"},
+		Book:          Book{LanguageTag: "de"},
 		ReadingBucket: ReadingBucketToRead,
 		EPUBAcquisition: &EPUBAcquisitionStatus{
 			Stage: BookPreparationStageFetch, Code: BookPreparationCodeSourceDownloadFailed,
@@ -411,7 +411,7 @@ func TestBookEvidenceClassificationCurrentReadingOffersRetryForShadowedRun(t *te
 		assert.True(t, current.ReAnalysisShadowed(), "current reading under %s keeps the newer run as secondary", run)
 	}
 
-	mybook := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, IsCurrentReading: true, Acquired: &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}}}
+	mybook := MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, IsCurrentReading: true, Acquired: &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunFailed}}}
 	assert.Equal(t, RecoveryRetryAnalysis, mybook.Classification().Recovery, "My Books offers the Current reading retry")
 	assert.Equal(t, CurrentReadingEligible, mybook.Classification().Eligibility)
 
@@ -501,12 +501,12 @@ func TestSourceMaterialSummaryEvidenceDelegatesToClassification(t *testing.T) {
 	assert.Equal(t, BookNotAcquired, (MyBook{}).EvidenceState())
 }
 
-func TestMyBookClassificationUsesBucketAndChosenLanguage(t *testing.T) {
+func TestMyBookClassificationUsesBucketAndLanguage(t *testing.T) {
 	acquired := &SourceMaterialSummary{Signals: AnalysisSignals{Content: ContentCurrentEPUB, Published: PublishedCurrent, LatestRun: RunCompleted}}
-	book := MyBook{Book: Book{LanguageState: LanguageChosen, LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: acquired}
+	book := MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: acquired}
 
 	assert.Equal(t, CurrentReadingEligible, book.Classification().Eligibility)
-	assert.Equal(t, CurrentReadingNoChosenLanguage, MyBook{Book: Book{LanguageTag: "de"}, ReadingBucket: ReadingBucketToRead, Acquired: acquired}.Classification().Eligibility)
+	assert.Equal(t, CurrentReadingNoChosenLanguage, MyBook{ReadingBucket: ReadingBucketToRead, Acquired: acquired}.Classification().Eligibility)
 	assert.Equal(t, CurrentReadingNotToRead, MyBook{Book: book.Book, ReadingBucket: ReadingBucketRead, Acquired: acquired}.Classification().Eligibility)
 }
 
@@ -644,7 +644,7 @@ func TestClassicalPreparationNeverOverridesAnalysisInEffect(t *testing.T) {
 func TestMyBookClassificationCarriesClassicalPreparation(t *testing.T) {
 	t.Parallel()
 	book := MyBook{
-		Book:                 Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
+		Book:                 Book{LanguageTag: "grc"},
 		ReadingBucket:        ReadingBucketToRead,
 		ReadingUnit:          &BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 1},
 		ClassicalPreparation: &ClassicalPreparationStatus{Stage: BookPreparationStageFetch, CurrentRevision: 1},
@@ -654,7 +654,7 @@ func TestMyBookClassificationCarriesClassicalPreparation(t *testing.T) {
 	assert.Equal(t, RecoveryRetryAcquisition, classification.Recovery)
 
 	withdrawn := MyBook{
-		Book:          Book{LanguageState: LanguageChosen, LanguageTag: "grc"},
+		Book:          Book{LanguageTag: "grc"},
 		ReadingBucket: ReadingBucketToRead,
 		ReadingUnit:   &BookReadingUnit{ReadingUnitKey: "greek-1", Revision: 1, Withdrawn: true},
 	}
