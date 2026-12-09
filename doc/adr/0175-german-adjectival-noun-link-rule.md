@@ -1,4 +1,4 @@
-# ADR 0174: The German Adjectival-noun link rule
+# ADR 0175: The German Adjectival-noun link rule
 
 Status: **Accepted; implemented by [#3572](https://github.com/justin-hayes/mouseion/issues/3572)** · Date: 2026-12-09 · Author: Justin + OpenCode
 

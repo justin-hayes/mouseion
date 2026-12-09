@@ -1,6 +1,6 @@
 # ADR 0172: German Adjectival nouns are their own words
 
-Status: **Accepted; lookup and forms line implemented by [#3572](https://github.com/justin-hayes/mouseion/issues/3572) ([#3575](https://github.com/justin-hayes/mouseion/issues/3575), [#3576](https://github.com/justin-hayes/mouseion/issues/3576)); decision 3 amended by [ADR 0174](0174-german-adjectival-noun-link-rule.md); collision recovery follows in [#3573](https://github.com/justin-hayes/mouseion/issues/3573)** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; lookup and forms line implemented by [#3572](https://github.com/justin-hayes/mouseion/issues/3572) ([#3575](https://github.com/justin-hayes/mouseion/issues/3575), [#3576](https://github.com/justin-hayes/mouseion/issues/3576)); decision 3 amended by [ADR 0175](0175-german-adjectival-noun-link-rule.md); collision recovery follows in [#3573](https://github.com/justin-hayes/mouseion/issues/3573)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Follows the analysis identity of
 [ADR 0107](0107-analysis-pipeline-identity-and-analysis-updates.md) and the
