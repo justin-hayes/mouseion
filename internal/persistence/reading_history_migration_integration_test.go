@@ -149,6 +149,22 @@ func moveApplicationMigrationsTo(t *testing.T, databaseURL string, version uint)
 	require.NoError(t, migrateApplicationTo(databaseURL, version))
 }
 
+// postgresBefore returns a test database holding the application schema before
+// migration version. Tests that name the same version share one template.
+func postgresBefore(t *testing.T, ctx context.Context, version uint) (string, *pgxpool.Pool) {
+	t.Helper()
+	return testutil.PostgresAt(t, ctx, fmt.Sprintf("application before migration %06d", version),
+		func(url string) error { return migrateApplicationBefore(url, version) })
+}
+
+// postgresAt returns a test database holding the application schema through
+// migration version. Tests that name the same version share one template.
+func postgresAt(t *testing.T, ctx context.Context, version uint) (string, *pgxpool.Pool) {
+	t.Helper()
+	return testutil.PostgresAt(t, ctx, fmt.Sprintf("application through migration %06d", version),
+		func(url string) error { return migrateApplicationTo(url, version) })
+}
+
 // migrateApplicationBefore builds a database at the highest embedded migration
 // version below version, so a test does not assume migration versions are
 // contiguous. It returns an error so it can also be a testutil.Postgres setup

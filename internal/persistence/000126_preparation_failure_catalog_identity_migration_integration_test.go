@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,9 +20,7 @@ const preparationFailureCatalogIdentityMigration = 126
 func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, preparationFailureCatalogIdentityMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-drop-owner")
@@ -64,9 +61,7 @@ func TestPreparationFailureCatalogIdentityDropKeepsStageAndCode(t *testing.T) {
 func TestPreparationFailureCatalogIdentityDropRefusesRowsThatStillNameOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, preparationFailureCatalogIdentityMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, preparationFailureCatalogIdentityMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "preparation-failure-guard-owner")

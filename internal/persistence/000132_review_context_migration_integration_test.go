@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,9 +18,7 @@ const reviewContextsMigration uint = 132
 func TestReviewContextMigrationKeepsOldReviewRowsAndRecordsNewOnes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, reviewContextsMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, reviewContextsMigration)
 
 	owner := insertMigrationUser(t, ctx, pool, "review-context-owner")
 	material := insertMigrationMaterial(t, ctx, pool, owner)

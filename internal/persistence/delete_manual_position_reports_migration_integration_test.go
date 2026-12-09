@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/require"
 )
@@ -21,9 +20,7 @@ const deleteManualPositionReportsMigration = 118
 func TestDeleteManualPositionReportsMigrationDeletesOnlyManualReports(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, deleteManualPositionReportsMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, deleteManualPositionReportsMigration)
 
 	var owner, device, book string
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users(username) VALUES ('manual-report-migration-owner') RETURNING id::text`).Scan(&owner))
