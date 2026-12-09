@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -41,6 +42,10 @@ var serverURL struct {
 // that migrate built once per migration set. Tests therefore neither share
 // state nor wait for one another, and package processes run concurrently.
 //
+// The template is identified by migrate's function name, so migrate must be a
+// named function. An anonymous function (a closure) fails the test: pass it to
+// PostgresAt with a key that states the schema it builds.
+//
 // It starts (or reuses) a named PostgreSQL container unless an external test
 // server was explicitly configured. If Testcontainers cannot reach Docker, it
 // preserves the legacy localhost fallback. An external server's role needs the
@@ -48,10 +53,58 @@ var serverURL struct {
 // including River's schema.
 func Postgres(t *testing.T, ctx context.Context, migrate func(string) error) (string, *pgxpool.Pool) {
 	t.Helper()
+	key, err := namedMigrateKey(migrate)
+	require.NoError(t, err)
+	return postgresWithKey(t, ctx, key, migrate)
+}
 
+// PostgresAt is Postgres for a migrate function that is not a named function,
+// such as a closure that stops the schema at one migration. key states the
+// schema state migrate builds, for example "application before migration
+// 000125". Tests that pass the same key share one template, so the key must
+// determine the schema completely: never reuse one for different migrate
+// behaviour, and never let migrate depend on a variable the key does not
+// name. The template's identity also covers the embedded migrations and the
+// migration library versions, so key need not name those.
+func PostgresAt(t *testing.T, ctx context.Context, key string, migrate func(string) error) (string, *pgxpool.Pool) {
+	t.Helper()
+	explicit, err := explicitMigrateKey(key)
+	require.NoError(t, err)
+	return postgresWithKey(t, ctx, explicit, migrate)
+}
+
+// explicitMigrateKey returns the template key for a caller-stated key, and an
+// error, telling the caller how to fix the call, for an empty one.
+func explicitMigrateKey(key string) (string, error) {
+	if strings.TrimSpace(key) == "" {
+		return "", errors.New("testutil.PostgresAt needs a non-empty key that states the schema state, " +
+			`for example "application before migration 000125"`)
+	}
+	return "key:" + key, nil
+}
+
+// closureName matches the runtime name of an anonymous function, such as
+// "pkg.TestFoo.func1", "pkg.TestFoo.func1.2", or, for a function literal in a
+// range-over-function loop, "pkg.TestFoo-range1".
+var closureName = regexp.MustCompile(`\.func\d+(\.|$)|-range\d+`)
+
+// namedMigrateKey returns the template key for a named migrate function and an
+// error, telling the caller how to fix the call, for an anonymous one.
+func namedMigrateKey(migrate func(string) error) (string, error) {
+	name := runtime.FuncForPC(reflect.ValueOf(migrate).Pointer()).Name()
+	if closureName.MatchString(name) {
+		return "", fmt.Errorf("testutil.Postgres was given an anonymous migrate function (%s), "+
+			"which cannot identify its template; call testutil.PostgresAt with a key that states "+
+			`the schema state it builds, for example "application before migration 000125"`, name)
+	}
+	return "func:" + name, nil
+}
+
+func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func(string) error) (string, *pgxpool.Pool) {
+	t.Helper()
 	adminURL := integrationServerURL(t, ctx)
 	name := testDatabasePrefix + randomHex(t)
-	if err := createDatabase(ctx, adminURL, name, migrate); err != nil {
+	if err := createDatabase(ctx, adminURL, name, key, migrate); err != nil {
 		t.Fatalf("create integration database: %v", err)
 	}
 	Cleanup(t, "integration database", func() error {
@@ -131,14 +184,14 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 }
 
 // createDatabase clones name from the template database for migrate.
-func createDatabase(ctx context.Context, adminURL, name string, migrate func(string) error) (err error) {
+func createDatabase(ctx context.Context, adminURL, name, key string, migrate func(string) error) (err error) {
 	admin, err := pgx.Connect(ctx, adminURL)
 	if err != nil {
 		return fmt.Errorf("open integration server: %w", err)
 	}
 	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
 
-	template := templateDatabaseName(migrate)
+	template := templateDatabaseName(key)
 	// The clone runs under the template lock too, so a concurrent run's
 	// cleanup cannot drop the template between its preparation and its use.
 	unlock, err := lockTemplates(ctx, admin)
@@ -350,12 +403,12 @@ func installDatabaseWorkExtension(ctx context.Context, templateURL string) (err 
 	return nil
 }
 
-// templateDatabaseName identifies the schema migrate installs: the migrate
-// function, the embedded migrations, and the migration library versions
-// (River's schema comes from its module version).
-func templateDatabaseName(migrate func(string) error) string {
+// templateDatabaseName identifies the schema a template holds: the caller's
+// key, the embedded migrations, and the migration library versions (River's
+// schema comes from its module version).
+func templateDatabaseName(key string) string {
 	h := sha256.New()
-	h.Write([]byte(runtime.FuncForPC(reflect.ValueOf(migrate).Pointer()).Name() + "\n"))
+	h.Write([]byte(key + "\n"))
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, dep := range info.Deps {
 			if strings.HasPrefix(dep.Path, "github.com/riverqueue/") || strings.HasPrefix(dep.Path, "github.com/golang-migrate/") {

@@ -273,3 +273,47 @@ func TestInstallDatabaseWorkExtensionReportsAnUnreachableDatabase(t *testing.T) 
 	err := installDatabaseWorkExtension(context.Background(), "://bad")
 	require.ErrorContains(t, err, "open template database")
 }
+
+func TestNamedMigrateKeyAcceptsANamedFunction(t *testing.T) {
+	t.Parallel()
+	key, err := namedMigrateKey(migrateFreshTemplate)
+	require.NoError(t, err)
+	require.Contains(t, key, "migrateFreshTemplate")
+}
+
+func TestNamedMigrateKeyRejectsAnAnonymousFunction(t *testing.T) {
+	t.Parallel()
+	_, err := namedMigrateKey(func(string) error { return nil })
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "testutil.PostgresAt")
+	require.Contains(t, err.Error(), "key")
+}
+
+func TestNamedMigrateKeyRejectsARangeOverFuncClosure(t *testing.T) {
+	t.Parallel()
+	var err error
+	for range func(yield func(int) bool) { yield(1) } {
+		_, err = namedMigrateKey(func(string) error { return nil })
+	}
+	require.Error(t, err)
+}
+
+func TestExplicitMigrateKeyRejectsABlankKey(t *testing.T) {
+	t.Parallel()
+	_, err := explicitMigrateKey("  ")
+	require.ErrorContains(t, err, "non-empty key")
+}
+
+func TestExplicitMigrateKeyKeepsAKeyApartFromAFunctionName(t *testing.T) {
+	t.Parallel()
+	key, err := explicitMigrateKey("application before migration 000125")
+	require.NoError(t, err)
+	require.Equal(t, "key:application before migration 000125", key)
+}
+
+func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
+	t.Parallel()
+	first := templateDatabaseName("key:a")
+	require.Equal(t, first, templateDatabaseName("key:"+"a"))
+	require.NotEqual(t, templateDatabaseName("key:a"), templateDatabaseName("key:b"))
+}

@@ -195,6 +195,17 @@ build tag is not analysed.
   server, whose role needs the privilege to read `pg_stat_file` (a failed
   cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
+  A test that needs the whole schema calls `testutil.Postgres(t, ctx, persistence.Migrate)`.
+  A test that needs a partial schema state, such as the application schema
+  before migration 000125, calls `testutil.PostgresAt(t, ctx, key, migrate)`
+  with a key that states that state; `Postgres` rejects an anonymous migrate
+  function, because a closure's runtime name cannot identify its schema. Tests
+  that pass the same key share one template, so the key must determine the
+  schema completely and `migrate` must not depend on a variable the key does
+  not name. The template's identity also hashes the embedded migrations and the
+  River and golang-migrate versions, so changing either builds a fresh
+  template. In `internal/persistence`, `postgresBefore` and `postgresAt` build
+  the key from a migration version.
   CI's "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the

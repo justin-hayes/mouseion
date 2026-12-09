@@ -6,7 +6,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,9 +17,7 @@ const reviewContextScanMigration uint = 133
 func TestReviewContextScanMigrationAddsTheScanTable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, reviewContextScanMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, reviewContextScanMigration)
 
 	t.Run("the scan table is not there before the migration", func(t *testing.T) {
 		var table string

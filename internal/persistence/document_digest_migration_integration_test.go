@@ -40,9 +40,7 @@ func zipMagicPadded(seed, n int) []byte {
 func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationTo(url, documentDigestStructuralMigration)
-	})
+	databaseURL, pool := postgresAt(t, ctx, documentDigestStructuralMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, "document-digest-backfill")
 	require.NoError(t, err)
