@@ -11,12 +11,12 @@ of document has one home:
 
 | Document | Location | Role |
 | --- | --- | --- |
-| Product summary | [`product.md`](product.md) | Lean present-state summary: pipeline, stack, and the ADR index. |
+| Product summary | [`product.md`](product.md) | Lean present-state summary: pipeline and stack. |
 | Domain glossary | [`CONTEXT.md`](../CONTEXT.md) | The ubiquitous language used in code, UI, and documentation. |
 | Architecture | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | How the system is built: processes, pipelines, jobs, data model, and code map. |
 | Linguistic design | [`linguistics.md`](linguistics.md) | The linguistic decisions behind analysis, selection, and evidence, with evaluation and limitations. |
 | Third-party data register | [`third-party-data.md`](third-party-data.md) | Every third-party Analysis resource and Source content layer, with its terms and flags (ADR 0111). |
-| Decisions | [`adr/`](adr/) | Accepted architecture and product-boundary decisions. |
+| Decisions | [`adr/`](adr/) | Accepted architecture and product-boundary decisions; the directory is its own index, listed with `make adrs`. |
 | Feature specifications | [`features/`](features/) | Behavior, motivation, and scope of individual features. |
 | Design | [`design/`](design/) | Principles, design system, and information architecture. |
 | Research and evidence | [`research/`](research/), [`evidence/`](evidence/), [`reviews/`](reviews/) | Source surveys and reproducible measurements that informed decisions. |
@@ -36,7 +36,7 @@ The flow is one-way: exploration → repository, at promotion events only.
 
 1. Work that is still being shaped stays outside the repository.
 2. When a requirement or decision stabilizes, record it as an ADR and update
-   `product.md` only if the present-state summary changed.
+   the present-state summary in `product.md` only if it changed.
 3. ADRs are edited only in the repository. A changed decision gets a new ADR
    that amends or supersedes the earlier one; the earlier record is kept.
 4. If the same decision appears in two places, the repository is

@@ -1,6 +1,6 @@
 # ADR 0057: Retire the Language view panel
 
-Status: Accepted · Date: 2026-09-10 · Supersedes: ADR 0042
+Status: **Accepted** · Date: 2026-09-10 · Supersedes: ADR 0042
 
 ## Context
 

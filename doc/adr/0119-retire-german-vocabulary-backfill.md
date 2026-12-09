@@ -1,6 +1,6 @@
 # ADR 0119: Retire the German vocabulary backfill
 
-Status: **Accepted** · Date: 2026-11-21 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2531)** · Date: 2026-11-21 · Author: Justin + OpenCode
 
 Amended 2026-11-21 by [ADR 0120](0120-retire-catalogue-alias-backfill.md): the
 catalogue alias backfill named in the consequences was also retired, so no

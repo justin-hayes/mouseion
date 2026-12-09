@@ -218,8 +218,8 @@ background jobs, the data model, and a map of the code.
 
 ## Engineering practices
 
-- **148 architecture decision records**, indexed with their current status in
-  [`doc/product.md`](doc/product.md#architecture-decision-records). Superseded
+- **Architecture decision records** in [`doc/adr/`](doc/adr/), each file carrying
+  its own status; `make adrs` lists them, current decisions first. Superseded
   decisions are kept and linked to the decisions that replaced them.
 - **A domain glossary** ([`CONTEXT.md`](CONTEXT.md)) used consistently in code,
   interface, and documentation.
