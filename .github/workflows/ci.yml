@@ -47,11 +47,8 @@ jobs:
       - name: Test the budget report
         run: tools/budget-report_test.sh
 
-      - name: Test the ADR check
-        run: tools/adr_test.sh
-
       - name: Check ADR files
-        run: tools/adr.sh check doc/adr
+        run: make check-adr
 
       - name: Classify changes
         id: classify
