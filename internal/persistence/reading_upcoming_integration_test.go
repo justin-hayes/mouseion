@@ -715,6 +715,37 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 	require.NotNil(t, byBook[otherTwo.book.ID].LastRead)
 }
 
+// The Current reading is one across every study language (ADR 0155) but orders
+// only in its own (spec #3261): while it is in Italian, German has no tier 1 or
+// 2, and a German Started Book's upcoming text still places its words in tier 3.
+func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-other-language")
+	require.NoError(t, err)
+	started := newUpcomingBook(t, ctx, store, owner.ID, "started", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "started", "zukunft zukunft", 0, 15)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:started", 0, 0, "zukunft zukunft", noun("zukunft", 0, 7), noun("zukunft", 8, 15))})
+	italian, err := store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "Lettura", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "it"})
+	require.NoError(t, err)
+	seedProjectionCurrent(t, ctx, store, owner.ID, italian.ID)
+	require.Equal(t, italian.ID, projectionCurrentBook(t, ctx, store, owner.ID),
+		"the Italian Book with a qualifying Reading day is the one Current reading")
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
+
+	assert.Empty(t, signals.CurrentBookID, "a Current reading in another language gives German no tier 1 or 2")
+	assert.Empty(t, signals.UpcomingCurrent, "a Current reading in another language gives German no tier 1 or 2")
+	require.Len(t, signals.UpcomingOther, 1, "the German Started Book's upcoming text places its words in tier 3")
+	assert.Equal(t, started.book.ID, signals.UpcomingOther[0].BookID)
+	assert.Equal(t, 2, signals.UpcomingOther[0].Counts[started.word("zukunft")])
+	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: started.book.ID},
+		domain.StudyPlacementOf(started.word("zukunft"), signals))
+}
+
 func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
