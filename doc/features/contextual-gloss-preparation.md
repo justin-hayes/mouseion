@@ -3,7 +3,7 @@
 Status: **Implemented; target-only alignment v22 reviewed, verdicts awaiting operator confirmation** · Date: 2026-09-27 · Scope revised: 2026-12-09 · Decisions:
 [ADR 0079](../adr/0079-contextual-glosses-require-llm.md),
 [ADR 0112](../adr/0112-gloss-is-lemma-sense-in-citation-form.md),
-[ADR 0173](../adr/0173-modern-contextual-gloss-target-only-alignment.md)
+[ADR 0174](../adr/0174-modern-contextual-gloss-target-only-alignment.md)
 
 The FreeDict/PanLex source expansion in the original plan was canceled
 (#1263–#1265). The implemented path uses the existing Wiktionary/Kaikki index
@@ -14,7 +14,7 @@ The Gloss contract was revised by #2325 (ADR 0112) after prompt
 temperature" for *kalt*), sentence-inflected Glosses ("rested my wrist" for
 *poggiare*), and Glosses of the wrong word ("to watch television" for *sehen* in
 a *fernsehen* sentence). The citation-form rules, the `lemma_mismatch` outcome
-and the review gate below are implemented. #3583 (ADR 0173) then tightened the
+and the review gate below are implemented. #3583 (ADR 0174) then tightened the
 English target alignment; the current prompt is
 `translation-v22-target-only-alignment`.
 
@@ -71,13 +71,13 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   English words that render the target itself, never its subject, object,
   complements or modifiers; where English renders the target with a function
   word, only that word. Articles English needs are allowed, and the array is
-  empty when no alignment is reliable (ADR 0173, adopting #2779's Greek and
+  empty when no alignment is reliable (ADR 0174, adopting #2779's Greek and
   Latin rule). The validator checks only that the alignment is safe, not its
   width.
 - The prompt contract has its own version, so cached results from an earlier
   version are never reused. A new version does not re-prepare existing Study
   material: rows prepared under an earlier version keep their Gloss and
-  alignment until their next preparation (ADR 0173). The evidence-assisted passes for Ancient Greek and
+  alignment until their next preparation (ADR 0174). The evidence-assisted passes for Ancient Greek and
   Latin have their own prompt versions.
 - Collect local English meaning evidence for `de`, `it`, `el`, and `fr` from the
   Wiktionary/Kaikki index. Gather a **bounded** candidate payload for the target
@@ -173,7 +173,7 @@ one-to-three-word cue would mislead, especially for function words or idioms.
       (#2354).
 - [x] The English target alignment covers only the target's own words, under
       `translation-v22-target-only-alignment`; existing Study material is not
-      re-prepared (#3583, ADR 0173). v22 passed the
+      re-prepared (#3583, ADR 0174). v22 passed the
       [Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md) on drafted
       verdicts awaiting operator confirmation, and the
       [German highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)

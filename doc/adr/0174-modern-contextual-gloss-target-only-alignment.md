@@ -1,4 +1,4 @@
-# ADR 0173: The modern contextual Gloss aligns only the target's own English words
+# ADR 0174: The modern contextual Gloss aligns only the target's own English words
 
 Status: **Accepted; implemented (#3583)** · Date: 2026-12-09 · Author: Justin + OpenCode
 

@@ -98,7 +98,7 @@ func TestCitationFormPassContractsAreRecordedExactly(t *testing.T) {
 
 // TestModernContractSharesTheAlignmentRule proves the modern contextual-Gloss
 // contract carries the same tightened alignment rule as the Greek and Latin
-// passes (#3583, ADR 0173).
+// passes (#3583, ADR 0174).
 func TestModernContractSharesTheAlignmentRule(t *testing.T) {
 	for _, rule := range citationFormAlignmentRules {
 		t.Run(rule, func(t *testing.T) {

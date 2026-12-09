@@ -22,7 +22,7 @@ const (
 	// contextualGlossPromptVersion pins the modern contextual-Gloss contract
 	// shared by de, it, el and fr. v22 adopts #2779's target-alignment rule:
 	// the English target alignment covers only the words that render the
-	// target itself (ADR 0173). v18 to v21 are Greek and Latin pass versions.
+	// target itself (ADR 0174). v18 to v21 are Greek and Latin pass versions.
 	contextualGlossPromptVersion = "translation-v22-target-only-alignment"
 	// latinEvidenceAssistedPassPromptVersion pins the strict Classical Latin
 	// evidence-assisted pass contract: the representative sentence, its passage

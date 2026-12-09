@@ -11,7 +11,7 @@ Status: **Gate passed on drafted verdicts — awaiting operator confirmation** (
 - Rubric: [doc/reviews/README.md](README.md)
 
 v22 changes only the English target-alignment rule of the modern
-contextual-Gloss contract (ADR 0173); the Gloss wording is v17's, unchanged.
+contextual-Gloss contract (ADR 0174); the Gloss wording is v17's, unchanged.
 This review checks that the alignment wording does not regress the Gloss. The
 case set does not judge alignments; the
 [repeat highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)

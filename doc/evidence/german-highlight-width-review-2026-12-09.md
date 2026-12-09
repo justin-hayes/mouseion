@@ -1,6 +1,6 @@
 # German highlight width review on v22, 2026-12-09
 
-Issue: [#3583](https://github.com/justin-hayes/mouseion/issues/3583), the repeat that [`german-highlight-width-review-2026-12-08.md`](german-highlight-width-review-2026-12-08.md) (#2800) asked for. #2800 found that the modern contextual-Gloss contract, `translation-v17-clause-lemma-mismatch`, gave 4 over-wide German highlights, 1 miss and 4 article-only additions in 50 words. [ADR 0173](../adr/0173-modern-contextual-gloss-target-only-alignment.md) applies #2779's alignment rule to that contract as `translation-v22-target-only-alignment`. This review measures v22 the same way, and runs v17 on the same words as a control.
+Issue: [#3583](https://github.com/justin-hayes/mouseion/issues/3583), the repeat that [`german-highlight-width-review-2026-12-08.md`](german-highlight-width-review-2026-12-08.md) (#2800) asked for. #2800 found that the modern contextual-Gloss contract, `translation-v17-clause-lemma-mismatch`, gave 4 over-wide German highlights, 1 miss and 4 article-only additions in 50 words. [ADR 0174](../adr/0174-modern-contextual-gloss-target-only-alignment.md) applies #2779's alignment rule to that contract as `translation-v22-target-only-alignment`. This review measures v22 the same way, and runs v17 on the same words as a control.
 
 ## Question
 
@@ -91,7 +91,7 @@ All four over-wide highlights from #2800 are now tight. The v17 control on this 
 
 ## Recommendation
 
-**Ship v22, subject to the owner accepting the empty-alignment reading above.** It narrows highlights as #2800 asked, and keeps the miss rate at 1 of 50. Its main run stored 2 empty highlights against 0 in #2800 and in the v17 control; the repeats attribute both to the validator's uniqueness rule, not to v22. Existing Study material keeps its v17 highlights; it is not re-prepared (ADR 0173). Review contexts are prepared by the learned-meaning agreement contracts and are unchanged.
+**Ship v22, subject to the owner accepting the empty-alignment reading above.** It narrows highlights as #2800 asked, and keeps the miss rate at 1 of 50. Its main run stored 2 empty highlights against 0 in #2800 and in the v17 control; the repeats attribute both to the validator's uniqueness rule, not to v22. Existing Study material keeps its v17 highlights; it is not re-prepared (ADR 0174). Review contexts are prepared by the learned-meaning agreement contracts and are unchanged.
 
 ## Words
 

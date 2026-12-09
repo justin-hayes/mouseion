@@ -1,6 +1,6 @@
 # ADR 0136: Study replaces Known vocabulary and the Prepared deck
 
-Status: **Accepted; implemented (the Study cutover, §8, PR #2803); retired tables dropped (#2746); amended by ADR 0141 (§2), ADR 0146 (§1, §3), ADR 0153 (§4, §5); §5's My Books page is named Reading since #2855** ·
+Status: **Accepted; implemented (the Study cutover, §8, PR #2803); retired tables dropped (#2746); amended by ADR 0141 (§2), ADR 0146 (§1, §3), ADR 0153 (§4, §5), ADR 0173 (modern-language Study material sends dictionary senses); §5's My Books page is named Reading since #2855** ·
 Date: 2026-11-26 · Author: Justin + OpenCode
 
 §2 amended by [ADR 0141](0141-boosts-order-new-words-the-current-reading-is-a-focus.md): the Current reading no longer comes first and Target coverage retires; Boosts order new words.
