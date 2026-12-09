@@ -46,10 +46,13 @@ cards open in a focus layout: the main navigation gives way to a header with
 **End session** (back to the overview) and the batch's progress, so one card is
 on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
-surface, in two phases each Study day:
+surface, in three phases each Study day:
 
 1. **Today's reviews**, graded.
-2. **New-word batches**, optional.
+2. **Primer batches**, optional: words coming up in the Current reading that
+   the learner has never met, without a sentence (ADR 0178, proposed; not yet
+   implemented).
+3. **New-word batches**, optional.
 
 Today finishes once the reviews are answered and the day's batches are taken
 or declined.
@@ -310,8 +313,51 @@ them. The hour is a pilot constant, not a learner setting.
 Today shows how many due reviews remain. It is finished once every review due
 at the start of the Study day is answered, including the same-day repeats those
 reviews cause. It stays finished until the next Study day, even if more
-material becomes ready. New-word introductions and their repeats come after the
-finish line and are never part of it.
+material becomes ready. Primer cards, New-word introductions and their repeats
+come after the finish line and are never part of it.
+
+### Primer batches
+
+Proposed in
+[ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md);
+not yet implemented. A **Primer word** is a word coming up in the Current
+reading that the learner has never met. Study offers it on a **Primer card**,
+without any sentence, so the next stretch of reading is easier. Priming creates
+no Study progress and claims no knowledge: a Primer word is not in study, and
+nothing it does reaches FSRS, the forecast, the finish line or coverage.
+
+- **Which words.** A word occurs at least `UpcomingMinCount` (2) times in the
+  **Primer horizon**, the next 5,000 word tokens of the Current reading's
+  Upcoming text, counted as Upcoming text counts them. When the Current reading
+  is in another language, the language's most recently read Started Book takes
+  its place. The learner has no Encounter and no resolved Lookup of the word in
+  any Book of the language. It passes the Study frequency floor, is not in
+  study, Discarded or held, and is a word, never an Idiom. Primer words rank by
+  their count in the Primer horizon, then by the soonest first occurrence, then
+  by tier 5's order.
+- **Which languages.** Only an Acquiring language whose card policy is the
+  modern-language provider route. Latin and Ancient Greek are deferred.
+- **Offer.** After the reviews and before New-word batches, Today offers up to
+  2 Primer batches of 10 words a Study day, each taken or declined with one tap.
+  The backlog brake does not apply, because priming adds no reviews, and they
+  do not count against the New-word cap. A batch contains only words whose
+  Study material is ready, and a word is in at most one batch a Study day. The
+  day is Done once its Primer and New-word batches are taken or declined;
+  Primer cards never appear in Keep going.
+- **The card.** The front shows the citation headword, with its article for a
+  noun where the language has one (*der Hund*), and the New-word reason. The
+  back shows the Gloss of the word's Study material, the part-of-speech line and
+  the forms line. There is no sentence, translation, "Met N×" line or source
+  Book.
+- **Answers.** Again brings the card back later in its batch until Got it; the
+  answers feed no schedule. **Discard** is offered with its usual undo.
+  Already known and Study reports are not.
+- **Across days.** Got it at a word's first showing retires it from priming.
+  A word first answered Again, or left unanswered in a taken batch, may be
+  offered again on a later Study day. Priming a word ends when the learner first
+  meets it in Read text, it enters study, it is Discarded, or it stops
+  qualifying. A primed word that is then met is introduced through the usual
+  new-word order, with no extra boost.
 
 ### New-word batches
 
@@ -543,6 +589,19 @@ when one is ready.
   meanwhile the batch uses other ready words. Material for a word already in
   study is never replaced by this rule, and a Study material refresh keeps the
   same occurrence.
+- **Primer words** (ADR 0178, proposed; not yet implemented). A Primer word's
+  Study material is prepared from its soonest upcoming occurrence that passes
+  the sentence-quality gate, the Idiom-avoiding search and the lemma-mismatch
+  move-on, so its sentence is unread when it is prepared. It is never *shown*
+  from outside Read text: the Primer card shows only its Gloss, and no surface
+  shows its sentence, translation or alignment, or introduces the word, until
+  that sentence is Read text. A learner reading in order meets the word first
+  at that sentence, so the material usually serves the introduction too; a word
+  met first elsewhere is prepared again before it is offered, as above. Primer
+  material has its own lane, about one day's Primer offer (20 words) ahead,
+  queued by the same triggers in an Acquiring language, and neither lane holds
+  the other's window. A word with no passing upcoming sentence is not primed
+  and is not marked unpreparable for it.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,
@@ -695,7 +754,8 @@ picks one of two kinds and may add a note.
 Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
-on one of its reviews in Today.
+on one of its reviews in Today, and a word on its Primer card (ADR 0178,
+proposed).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
   everywhere", and sits beside **Report**, not in its place: a wrong identity
@@ -770,7 +830,11 @@ report, or an Idiom.
 Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
-- not in study, where a Discarded word counts;
+- not in study, where a Discarded word counts; once Primer batches ship
+  (ADR 0178, proposed), this row splits into words **primed** before that
+  moment (a Primer card of theirs was answered) and words **not primed**.
+  Primer words are chosen for being frequent in the coming text, so the two rows
+  are not matched groups and the comparison is indicative only;
 - in study, not Mature;
 - Mature, in a form Study has shown;
 - Mature, in a Distinct form Study has not shown;

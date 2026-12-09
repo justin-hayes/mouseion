@@ -1143,7 +1143,7 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's due reviews, then New-word batches. A Mature
+surface: Today's due reviews, then Primer batches, then New-word batches. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
 studies vocabulary. New words come from the reading tiers:
@@ -1195,8 +1195,8 @@ never offers it again until the learner restores it. It claims no knowledge:
 it is never Mature by being discarded, and its tokens leave the analyzable-token
 total of Mature coverage. A Discarded item that was in study keeps its Study
 progress but is held, getting no reviews, so restoring it resumes
-where it was. The learner discards an item when Study introduces it or on one
-of its reviews, by its vocabulary identity, so another part of speech of the
+where it was. The learner discards an item when Study introduces it, on one
+of its reviews or on its Primer card, by its vocabulary identity, so another part of speech of the
 same lemma stays a separate item.
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
 report's ending), Already known (a claim of knowledge), Occurrence exclusion
@@ -1209,8 +1209,9 @@ _Avoid_: calendar day, session.
 
 **Today**:
 The graded part of Study with a daily finish line: it is finished once the
-reviews due at the start of the Study day are answered. New words are offered
-in New-word batches afterwards and are never part of the finish line. Once
+reviews due at the start of the Study day are answered. Primer words and new
+words are offered in Primer batches and New-word batches afterwards and are
+never part of the finish line. Once
 finished, Today stays finished until the next Study day.
 _Avoid_: session, queue, daily deck.
 
@@ -1220,6 +1221,32 @@ learner may take or decline. Taking one introduces its words. A daily cap
 limits how many are offered, and fewer, or none, are offered when the
 forecast review load is high.
 _Avoid_: daily new allowance, new-card limit, quota.
+
+**Primer word**:
+A word coming up often in the next stretch of the Current reading's Upcoming
+text that the learner has never met, which Study offers on a **Primer card**,
+without any context, before they reach it (ADR 0178). It is not in study:
+priming creates no Study progress and claims no knowledge. It stops being a
+Primer word once the learner meets it in **Read text**, it enters study, it is
+**Discarded**, it is no longer coming up often enough, or the learner answered
+Got it the first time a Primer card showed it. When the Current reading is in another language, the language's most
+recently read Started Book supplies its Primer words.
+_Avoid_: pre-learning word, pre-read list, preview (an incipit), flashcard.
+
+**Primer card**:
+The card for a **Primer word**: the word on the front, and on the back the
+Gloss of its **Study material** with its grammatical notes, never a sentence.
+The learner answers Again or Got it, which decides only whether the card returns
+in its batch and whether the word is primed again on a later Study day; it may
+also Discard the word.
+_Avoid_: preview card, introduction card (a new word's first card).
+
+**Primer batch**:
+A fixed-size group of **Primer words** that Today offers after its reviews and
+before its **New-word batches**, which the learner may take or decline, under a
+daily cap of its own. Only an Acquiring language offers them, and they are never
+part of Today's finish line or Keep going.
+_Avoid_: primer session, pre-reading round, warm-up.
 
 **New-word reason**:
 Why Study offered a new word, shown on its introduction card before the answer,
@@ -1332,7 +1359,9 @@ relearning reviews: the one complete study context that introduces it,
 together with that context's Gloss and translation. A Mature review uses a
 Review context instead when one is ready. It is prepared one word at a time,
 shortly before Today needs it, from current evidence with the learner's Lemma
-corrections and Occurrence exclusions applied.
+corrections and Occurrence exclusions applied. A Primer word's Study material is
+prepared from a sentence the learner has not yet read; its Primer card shows only
+its Gloss, and Today introduces the word only once that sentence is Read text.
 _Avoid_: card, deck.
 
 **Study material refresh**:
