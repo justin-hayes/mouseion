@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 )
 
 // migrateFreshTemplate stands in for an application migration, so a test can
@@ -258,7 +260,161 @@ func TestACleanedUpTemplateIsRebuiltTransparently(t *testing.T) {
 	require.NoError(t, cleanupDatabases(ctx, f.admin, f.policy))
 	require.False(t, f.exists(t, template))
 
+	completeTemplates.Delete(template) // as cloneTemplate does when a clone finds it gone
 	require.NoError(t, ensureTemplateDatabase(ctx, f.admin, f.url, template, migrateFreshTemplate))
+	require.True(t, f.exists(t, template))
+}
+
+// templateFixture is a template name unique to one test, with its removal
+// registered, for tests of how templates are built and cloned.
+func templateFixture(t *testing.T) (adminURL, template string) {
+	t.Helper()
+	adminURL = integrationServerURL(t, context.Background())
+	template = templateDatabasePrefix + "fx_" + randomHex(t)
+	Cleanup(t, "template fixture", func() error { return dropTemplate(adminURL, template) })
+	return adminURL, template
+}
+
+// dropTemplate removes template and its entry in completeTemplates.
+func dropTemplate(adminURL, template string) (err error) {
+	completeTemplates.Delete(template)
+	admin, err := pgx.Connect(context.Background(), adminURL)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
+	if _, err = admin.Exec(context.Background(),
+		"ALTER DATABASE "+quoteIdent(template)+" WITH is_template false"); err != nil {
+		return nil // never built, or already gone
+	}
+	_, err = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+quoteIdent(template)+" WITH (FORCE)")
+	return err
+}
+
+func connect(t *testing.T, url string) *pgx.Conn {
+	t.Helper()
+	conn, err := pgx.Connect(context.Background(), url)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
+	return conn
+}
+
+func TestDifferentTemplatesBuildAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	urlA, templateA := templateFixture(t)
+	_, templateB := templateFixture(t)
+	started := map[string]chan struct{}{templateA: make(chan struct{}), templateB: make(chan struct{})}
+	// Each build waits for the other to start, which only happens when
+	// neither blocks the other.
+	build := func(own, other string) func(string) error {
+		return func(string) error {
+			close(started[own])
+			select {
+			case <-started[other]:
+				return nil
+			case <-time.After(20 * time.Second):
+				return errors.New("the other template's build never started")
+			}
+		}
+	}
+	var group errgroup.Group
+	for _, pair := range [][2]string{{templateA, templateB}, {templateB, templateA}} {
+		group.Go(func() error {
+			admin, err := pgx.Connect(ctx, urlA)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = admin.Close(context.Background()) }() //nolint:errcheck // test connection
+			return ensureTemplateDatabase(ctx, admin, urlA, pair[0], build(pair[0], pair[1]))
+		})
+	}
+	require.NoError(t, group.Wait())
+}
+
+func TestConcurrentRequestsBuildAMissingTemplateOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	adminURL, template := templateFixture(t)
+	var builds atomic.Int32
+	migrate := func(url string) error {
+		builds.Add(1)
+		time.Sleep(200 * time.Millisecond) // let the other requests queue behind the lock
+		return migrateFreshTemplate(url)
+	}
+	var group errgroup.Group
+	for range 6 {
+		group.Go(func() error {
+			admin, err := pgx.Connect(ctx, adminURL)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = admin.Close(context.Background()) }() //nolint:errcheck // test connection
+			return ensureTemplateDatabase(ctx, admin, adminURL, template, migrate)
+		})
+	}
+	require.NoError(t, group.Wait())
+	require.EqualValues(t, 1, builds.Load())
+}
+
+func TestACompleteTemplateIsClonedWithoutALock(t *testing.T) {
+	t.Parallel()
+	adminURL, template := templateFixture(t)
+	admin := connect(t, adminURL)
+	require.NoError(t, ensureTemplateDatabase(context.Background(), admin, adminURL, template, migrateFreshTemplate))
+	// Another session holds the template's lock, as a build would.
+	holder := connect(t, adminURL)
+	unlock, err := lockTemplate(context.Background(), holder, template)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, unlock()) })
+
+	name := testDatabasePrefix + randomHex(t)
+	Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, name, template, migrateFreshTemplate))
+}
+
+func TestACloneRebuildsATemplateDroppedMidRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	adminURL, template := templateFixture(t)
+	require.NoError(t, ensureTemplateDatabase(ctx, connect(t, adminURL), adminURL, template, migrateFreshTemplate))
+	first := testDatabasePrefix + randomHex(t)
+	second := testDatabasePrefix + randomHex(t)
+	for _, name := range []string{first, second} {
+		Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
+	}
+	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, first, template, migrateFreshTemplate))
+
+	// Another run's cleanup drops the template; this process still believes
+	// it complete.
+	admin := connect(t, adminURL)
+	_, err := admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template false")
+	require.NoError(t, err)
+	_, err = admin.Exec(ctx, "DROP DATABASE "+quoteIdent(template))
+	require.NoError(t, err)
+
+	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, second, template, migrateFreshTemplate))
+	cloneURL, err := withDatabase(adminURL, second)
+	require.NoError(t, err)
+	var exists bool
+	require.NoError(t, connect(t, cloneURL).QueryRow(ctx, `SELECT to_regclass('fresh_probe') IS NOT NULL`).Scan(&exists))
+	require.True(t, exists)
+}
+
+func TestCleanupKeepsATemplateThatIsBeingBuilt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCleanupFixture(t)
+	template := f.create(t, f.policy.templatePrefix+"building", true)
+	age()
+	holder := connect(t, f.url)
+	unlock, err := lockTemplate(ctx, holder, template)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, unlock()) })
+
+	require.NoError(t, cleanupDatabases(ctx, f.admin, f.policy))
 	require.True(t, f.exists(t, template))
 }
 
