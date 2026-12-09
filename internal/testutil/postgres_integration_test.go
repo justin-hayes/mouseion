@@ -403,6 +403,28 @@ func TestACloneRebuildsATemplateDroppedMidRun(t *testing.T) {
 	require.True(t, exists)
 }
 
+func TestATemplateIsNotVisibleWhileItIsBeingBuilt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	adminURL, template := templateFixture(t)
+	admin := connect(t, adminURL)
+	exists := func() bool {
+		var found bool
+		require.NoError(t, admin.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, template).Scan(&found))
+		return found
+	}
+	var duringBuild bool
+	migrate := func(url string) error {
+		duringBuild = exists()
+		return migrateFreshTemplate(url)
+	}
+	builder := connect(t, adminURL)
+	require.NoError(t, ensureTemplateDatabase(ctx, builder, adminURL, template, migrate))
+	require.False(t, duringBuild)
+	require.True(t, exists())
+}
+
 func TestCleanupKeepsATemplateThatIsBeingBuilt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

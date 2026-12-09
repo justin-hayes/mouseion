@@ -341,6 +341,20 @@ func dropCandidate(ctx context.Context, admin *pgx.Conn, policy cleanupPolicy, n
 			return err
 		}
 		defer func() { err = errors.Join(err, unlock()) }()
+		// The listing is stale: another run may have dropped this template and
+		// published a fresh one under the name while this waited. Judge the
+		// database that exists now.
+		err = admin.QueryRow(ctx, `
+SELECT d.datistemplate FROM pg_database d
+WHERE d.datname = $1
+  AND (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - make_interval(secs => $2)`,
+			name, policy.tmplAge.Seconds()).Scan(&isTemplate)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if isTemplate {
 		// A template cannot be dropped until it stops being one.
@@ -418,21 +432,29 @@ func buildTemplateDatabase(ctx context.Context, admin *pgx.Conn, adminURL, templ
 	if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(template)+" WITH (FORCE)"); err != nil {
 		return err
 	}
-	if _, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(template)); err != nil {
+	// Build under a scratch name and rename once complete, so the template's
+	// own name never exists half built: a process with a stale entry in
+	// completeTemplates clones without a lock and must never find a partial
+	// database there.
+	building := template + "_b" + randomSuffix()
+	if _, err = admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(building)); err != nil {
 		return err
 	}
-	templateURL, err := withDatabase(adminURL, template)
+	buildingURL, err := withDatabase(adminURL, building)
 	if err != nil {
 		return err
 	}
-	if err = migrate(templateURL); err != nil {
+	if err = migrate(buildingURL); err != nil {
 		return fmt.Errorf("migrate template database: %w", err)
 	}
-	if installErr := installDatabaseWorkExtension(ctx, templateURL); installErr != nil {
+	if installErr := installDatabaseWorkExtension(ctx, buildingURL); installErr != nil {
 		return installErr
 	}
-	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template true"); err != nil {
+	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(building)+" WITH is_template true"); err != nil {
 		return err
+	}
+	if _, err = admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(building)+" RENAME TO "+quoteIdent(template)); err != nil {
+		return fmt.Errorf("complete template database: %w", err)
 	}
 	completeTemplates.Store(template, true)
 	return nil
@@ -530,9 +552,12 @@ func quoteIdent(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 func randomHex(t *testing.T) string {
 	t.Helper()
+	return randomSuffix()
+}
+
+func randomSuffix() string {
+	// rand.Read never returns an error (Go 1.24+); it crashes the program instead.
 	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatalf("random integration database name: %v", err)
-	}
+	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
