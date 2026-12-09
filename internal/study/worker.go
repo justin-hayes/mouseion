@@ -135,13 +135,17 @@ type MaterialWorker struct {
 	// Idioms makes a word's sentence prefer one where the word is not part of
 	// an Idiom candidate; nil leaves the choice unchanged (ADR 0137 §3).
 	Idioms *IdiomAvoidance
+	// Dictionary supplies a modern-language word's candidate senses for its
+	// contextual Gloss request (ADR 0173). Nil sends the request without them.
+	Dictionary enrichment.LexicalProvider
 }
 
 // AddMaterialWorker registers the worker with its dependencies. evidence is
-// nil when no source-evidence language can be prepared, and idioms is nil when
-// no language's idiom switch is on.
-func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enricher, evidence *SourceEvidence, idioms *IdiomAvoidance) {
-	river.AddWorker(workers, &MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: idioms})
+// nil when no source-evidence language can be prepared, idioms is nil when
+// no language's idiom switch is on, and dictionary is nil when none is
+// configured.
+func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enricher, evidence *SourceEvidence, idioms *IdiomAvoidance, dictionary enrichment.LexicalProvider) {
+	river.AddWorker(workers, &MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary})
 }
 
 // Work prepares the record's sentence, Gloss and translation. A word with no
@@ -227,6 +231,7 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 		Language: material.Language, CanonicalLemma: material.CanonicalLemma, UPOS: material.UPOS,
 		TargetWord:      evidence.target,
 		ExampleSentence: evidence.sentence,
+		CandidateSenses: w.modernCandidateSenses(ctx, material, evidence),
 	})
 	switch {
 	case errors.Is(err, enrichment.ErrExternalNotConfigured):
