@@ -85,6 +85,9 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 	case "grc":
 		return ancientGreekNounForms(strings.TrimSpace(headword), entry)
 	}
+	if language == "de" && entry.AdjectivalNoun {
+		return germanAdjectivalNounForms(strings.TrimSpace(headword), entry.HasFemaleEquivalent)
+	}
 	article, plural := strings.TrimSpace(entry.Article), strings.TrimSpace(entry.Plural)
 	if article == "" && plural == "" {
 		return ""
@@ -94,6 +97,22 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 		line += ", " + withArticle(pluralArticle(language, entry.Gender), plural)
 	}
 	return line
+}
+
+// germanAdjectivalNounForms is a German Adjectival noun's three shapes, built
+// from the weak headword (ADR 0172 decision 4): the weak singular with its
+// article, the strong masculine after ein and the weak plural. The article is
+// "der/die" when Kaikki records a female equivalent and "der" alone when it does
+// not. The dictionary's own article and plural are ignored for these words.
+func germanAdjectivalNounForms(headword string, hasFemaleEquivalent bool) string {
+	if headword == "" {
+		return ""
+	}
+	article := "der"
+	if hasFemaleEquivalent {
+		article = "der/die"
+	}
+	return withArticle(article, headword) + ", ein " + headword + "r, die " + headword + "n"
 }
 
 // frenchNounForms applies ADR 0102's French article rule to a noun's dictionary
