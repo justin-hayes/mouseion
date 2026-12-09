@@ -1161,6 +1161,9 @@ type Querier interface {
 	// token's effective lemma, part of speech and exclusion, read as Study material
 	// reads them, so the caller can tell whether the token still belongs to the
 	// word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	// The current analyses of the contexts' Books are resolved once, up front
+	// (#3606): joined per context, the planner built the identity across every
+	// Book and probed the sentences of each.
 	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
 	// The Review-context scans of the owner's words in the study language, each
 	// with the word's last lapse: its newest "again" review; the Unix epoch means

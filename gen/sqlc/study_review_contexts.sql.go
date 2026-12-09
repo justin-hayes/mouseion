@@ -123,6 +123,12 @@ func (q *Queries) InsertStudyReviewContext(ctx context.Context, arg InsertStudyR
 }
 
 const listStudyReviewContextCurrentSentences = `-- name: ListStudyReviewContextCurrentSentences :many
+WITH current_books AS MATERIALIZED (
+  SELECT ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
+    FROM current_analysis_identity ca
+   WHERE ca.owner_id = $1::uuid
+     AND ca.book_id IN (SELECT DISTINCT rc.book_id FROM study_review_context rc WHERE rc.owner_id = $1::uuid)
+)
 SELECT c.id::text AS context_id,
        c.progress_id::text AS progress_id,
        c.agreement,
@@ -163,15 +169,21 @@ SELECT c.id::text AS context_id,
     SELECT ca.analysis_run_id, ca.corpus_id, ct.sentence_ordinal, ct.token_ordinal,
            cs.unit_id, ct.start_offset, ct.end_offset, cs.sentence_text,
            (csu.start_offset + ct.start_offset)::bigint AS book_start_offset
-      FROM current_analysis_identity ca
-      JOIN corpus_sentences cs ON cs.owner_id = ca.owner_id AND cs.analysis_run_id = ca.analysis_run_id
-       AND cs.corpus_id = ca.corpus_id AND cs.unit_id = ss.unit_id
-      JOIN source_material_units csu ON csu.owner_id = ca.owner_id AND csu.source_material_id = ca.source_material_id
+      FROM current_books ca
+      -- The run is the owner's and fixes the corpus, so neither is stated here:
+      -- with them the planner combined two indexes, reading every sentence of
+      -- the run, for what the unit-offset index answers alone.
+      JOIN corpus_sentences cs ON cs.analysis_run_id = ca.analysis_run_id
+       AND cs.unit_id = ss.unit_id
+       -- Only the sentences that can hold the token (#3606): a token lies within
+       -- its sentence's offsets, as Study material reads rely on (#3451).
+       AND cs.start_offset <= st.start_offset AND cs.end_offset >= st.end_offset
+      JOIN source_material_units csu ON csu.owner_id = c.owner_id AND csu.source_material_id = ca.source_material_id
        AND csu.snapshot_id = ca.snapshot_id AND csu.unit_id = cs.unit_id
       JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
        AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
        AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
-     WHERE ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+     WHERE ca.book_id = c.book_id
      ORDER BY ct.sentence_ordinal, ct.token_ordinal
      LIMIT 1
   ) cur ON true
@@ -253,6 +265,9 @@ type ListStudyReviewContextCurrentSentencesRow struct {
 // token's effective lemma, part of speech and exclusion, read as Study material
 // reads them, so the caller can tell whether the token still belongs to the
 // word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+// The current analyses of the contexts' Books are resolved once, up front
+// (#3606): joined per context, the planner built the identity across every
+// Book and probed the sentences of each.
 func (q *Queries) ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyReviewContextCurrentSentences, arg.Owner, arg.Language, arg.Progress)
 	if err != nil {
