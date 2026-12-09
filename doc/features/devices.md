@@ -214,11 +214,14 @@ occurrence, so a word looked up again at the same occurrence, whichever word was
 sent, is one card that takes its date, Device and strings from its newest
 Lookup. Each card shows the selection (or the word) emphasised in its context,
 the word when it differs, the Device and the date.
-The section is absent when the Book has none. For a Book with a current
-completed analysis, each Lookup is also tied to the word the learner selected
-in its sentence: the list then shows the sentence with the surface emphasised
-and the word, linked to its Concordance, or "no word" for a proper noun or an
-excluded occurrence. A Lookup that could not be tied keeps its raw strings and
+The section is absent when the Book has no listable Lookup, which includes
+every stored one being a resolved occurrence with no word. For a Book with a
+current completed analysis, each Lookup is also tied to the word the learner
+selected in its sentence: the list then shows the sentence with the surface
+emphasised and the word, linked to its Concordance. A proper noun, a particle
+or an excluded occurrence is no word and is not listed at all, so a later Lemma
+correction brings it back; a Multiword Lookup is listed while at least one of
+its words is a word. A Lookup that could not be tied keeps its raw strings and
 says why, with "Needs the Book's text: add it to To Read" for a Book that has
 no text. How a Lookup resolves is in
 [`reading-workflow.md`](reading-workflow.md#lookups-resolve-to-a-word-in-the-books-text). A Lookup is a signal only: it

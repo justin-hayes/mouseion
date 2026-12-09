@@ -365,11 +365,15 @@ display only: it never changes Study, an order or a bucket.
   the analysis as soon as the Book has its text, without a new resolution.
 - **The word shown.** The occurrence's effective vocabulary identity is read
   whenever the Lookups are listed, never stored, so a confirmed correction to
-  the lemma changes the word shown and an excluded occurrence shows **no
-  word**. A proper noun, a particle, a function word (ADR 0140) or a
-  speaker label of the snapshot's recorded structure is such an occurrence: it
-  is listed, resolved to its sentence, but is no word and is not counted. An
-  imported classical word shows its citation headword, as the word list does.
+  the lemma changes the word shown and an excluded occurrence is not listed at
+  all. A proper noun, a particle, a function word (ADR 0140) or a speaker label
+  of the snapshot's recorded structure is such an occurrence: it is not listed
+  and is not counted, and a later correction that gives it a word brings it
+  back. A Multiword Lookup is listed while at least one of its words is a word.
+  Unresolved and not-yet-tried Lookups stay listed. The list drops the others
+  before it pages, so a page stays full and "more" stays true only when another
+  listed card follows. An imported classical word shows its citation headword,
+  as the word list does.
 - **Counts are per occurrence.** "looked up N×" on the Book's word list, the
   language-wide and per-identity Lookup counts that order Study, and the Study
   evidence page's Lookup events count each occurrence once, however many times

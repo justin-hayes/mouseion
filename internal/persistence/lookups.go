@@ -85,9 +85,11 @@ func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 // and whether more follow. Repeats of one occurrence are one card, which takes
 // its date, Device and raw strings from its newest Lookup. A resolved Lookup's
 // occurrence is the token it resolved to in the Book's current analysis; one
-// with no token is keyed by its digest, selection and context. The list is read
-// whole and merged and paged here, because the merge depends on the resolution
-// the Book's current analysis gives.
+// with no token is keyed by its digest, selection and context. A resolved
+// occurrence that names no word is left out, so a later Lemma correction brings
+// it back. The list is read whole and merged, filtered and paged here, because
+// the merge and the word depend on the resolution the Book's current analysis
+// gives.
 func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
 	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID})
 	if err != nil {
@@ -117,6 +119,9 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 			DeviceName: row.DeviceName, Resolution: resolution,
 		})
 	}
+	// A resolved occurrence with no word is not listed; unresolved and not-yet-
+	// tried Lookups stay. Drop them before the page is cut so pages stay full.
+	merged = slices.DeleteFunc(merged, func(lookup domain.BookLookup) bool { return !lookup.Resolution.Listed() })
 	if offset > len(merged) {
 		offset = len(merged)
 	}

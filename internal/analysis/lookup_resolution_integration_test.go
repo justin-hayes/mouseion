@@ -353,18 +353,57 @@ func TestALookupInAPersonEntityHasNoWordUntilALemmaCorrection(t *testing.T) {
 
 	page, err := f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
 	require.NoError(t, err)
-	require.Len(t, page.Lookups, 1)
-	require.True(t, page.Lookups[0].Resolution.Resolved)
-	require.Nil(t, page.Lookups[0].Resolution.Identity, "a person name is no word to open")
+	require.Empty(t, page.Lookups, "a resolved person name is not listed until it is a word")
 
 	_, err = f.pool.Exec(f.ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
 		VALUES($1,$2,$3,$4,$5,10,15,'rose','german','1',false)`, f.owner, f.book, f.corpus, f.run, f.unit)
 	require.NoError(t, err)
 	page, err = f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
 	require.NoError(t, err)
-	require.Len(t, page.Lookups, 1)
+	require.Len(t, page.Lookups, 1, "a Lemma correction restores the word")
 	require.NotNil(t, page.Lookups[0].Resolution.Identity)
 	require.Equal(t, "rose", page.Lookups[0].Resolution.Identity.CanonicalLemma)
+}
+
+// A Multiword Lookup is listed while one of its words is a word, and is left
+// out when none is.
+func TestAMultiwordLookupIsListedOnlyWhileOneOfItsWordsIsAWord(t *testing.T) {
+	t.Parallel()
+	f := newLookupFixture(t)
+	f.sentence(t, "das", "Haus", "am", "See")
+	// "Haus am" is one Multiword token over the two words, as a contraction's
+	// expansion is.
+	_, err := f.pool.Exec(f.ctx, `INSERT INTO corpus_multiword_tokens(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,written_form,start_offset,end_offset)
+		VALUES($1,$2,$3,0,1,2,'Haus am',10,25)`, f.owner, f.run, f.corpus)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(f.ctx, `INSERT INTO lookup_resolutions(lookup_id,analysis_run_id,unit_id,span_start,span_end,sentence_ordinal,token_ordinal)
+		SELECT id,$2,$3,10,15,0,1 FROM lookups WHERE owner_id=$1`, f.owner, f.run, f.unit)
+	require.NoError(t, err)
+	exclude := func(start, end int64) {
+		t.Helper()
+		_, err := f.pool.Exec(f.ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+			VALUES($1,$2,$3,$4,$5,$6,$7,NULL,NULL,NULL,true)`, f.owner, f.book, f.corpus, f.run, f.unit, start, end)
+		require.NoError(t, err)
+	}
+
+	page, err := f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, page.Lookups, 1)
+	require.Len(t, page.Lookups[0].Resolution.Words, 2, "the card names both words")
+	require.NotNil(t, page.Lookups[0].Resolution.Words[0].Identity)
+	require.NotNil(t, page.Lookups[0].Resolution.Words[1].Identity)
+
+	exclude(20, 25) // "am"
+	page, err = f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, page.Lookups, 1, "one word kept is enough to list it")
+	require.NotNil(t, page.Lookups[0].Resolution.Words[0].Identity)
+	require.Nil(t, page.Lookups[0].Resolution.Words[1].Identity, "the excluded word is no word")
+
+	exclude(10, 15) // "Haus"
+	page, err = f.store.BookLookups(f.ctx, f.owner, f.book, 0, 10)
+	require.NoError(t, err)
+	require.Empty(t, page.Lookups, "a Multiword with no word kept is left out")
 }
 
 // secondAnalysedBook makes another Book of the owner with a current completed

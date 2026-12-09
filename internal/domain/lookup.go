@@ -119,6 +119,26 @@ type LookupWord struct {
 	Identity *LookupIdentity
 }
 
+// Listed reports whether the Book's Lookups list shows this Lookup. A Lookup
+// that is not yet tried, or tried and unresolved, is listed; a resolved one only
+// when its occurrence names a word, which for a Multiword token means at least
+// one of its words does. A resolved occurrence with no word is left out, so a
+// later Lemma correction can bring it back.
+func (r LookupResolution) Listed() bool {
+	if !r.Resolved {
+		return true
+	}
+	if len(r.Words) > 0 {
+		for _, word := range r.Words {
+			if word.Identity != nil {
+				return true
+			}
+		}
+		return false
+	}
+	return r.Identity != nil
+}
+
 // BookLookup is a Lookup of a Book's linked digest with the name of the Device
 // that sent it and its resolution.
 type BookLookup struct {

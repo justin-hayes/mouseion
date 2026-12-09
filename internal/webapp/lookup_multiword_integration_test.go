@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,20 +35,17 @@ func TestLookupOnAnAnalysisWithoutMultiwordTokensResolvesToTheOneWord(t *testing
 	assert.NotContains(t, item, "data-lookup-multiword")
 }
 
-// TestLookupOnAMultiwordTokenListsItsWordsInOrder resolves a plugin Lookup of
+// TestLookupOnAMultiwordTokenWithNoWordIsNotListed resolves a plugin Lookup of
 // zum in "Er geht zum Haus." analysed with zum expanded to zu + dem (which
-// share its span), and a Lookup of Haus in the same sentence.
-func TestLookupOnAMultiwordTokenListsItsWordsInOrder(t *testing.T) {
+// share its span and are both function words), and a Lookup of Haus in the same
+// sentence.
+func TestLookupOnAMultiwordTokenWithNoWordIsNotListed(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
 	detail := zumLookups(t, s, analyzeZumBook(t, s, "lookupmwt", zumMultiword)).detail(t)
 
-	t.Run("the Lookup of zum lists zu and dem in order", func(t *testing.T) {
-		item := lookupItem(detail, "zum")
-		assert.Contains(t, item, "data-lookup-multiword")
-		zu, dem := strings.Index(item, ">zu<"), strings.Index(item, ">dem<")
-		assert.GreaterOrEqual(t, zu, 0, item)
-		assert.Greater(t, dem, zu, "dem follows zu: %s", item)
+	t.Run("the Lookup of zum names no word, so it is not listed", func(t *testing.T) {
+		assert.Empty(t, lookupItem(detail, "zum"))
 	})
 
 	t.Run("a Lookup outside any Multiword token behaves as before", func(t *testing.T) {

@@ -191,9 +191,7 @@ func TestPluginLookupsResolveToTheirOccurrencesAfterTheJob(t *testing.T) {
 	assert.Contains(t, detail, `term=haus&amp;upos=NOUN`, "the word links like the word list")
 	assert.Contains(t, detail, `data-lookup-unresolved="ambiguous"`)
 	assert.Contains(t, detail, `data-lookup-unresolved="not_found"`)
-	berlin := lookupItem(detail, "Berlin")
-	assert.Contains(t, berlin, "no word", "a proper noun is listed but is no word")
-	assert.NotContains(t, berlin, "data-lookup-resolved-word")
+	assert.Empty(t, lookupItem(detail, "Berlin"), "a proper noun is a resolved occurrence with no word, so it is not listed")
 	brücke := lookupItem(detail, "Brücke")
 	assert.Contains(t, brücke, "Über die <mark>Brücke</mark>", "umlauts do not shift the span")
 	assert.Contains(t, brücke, `data-lookup-resolved-word`)
@@ -245,7 +243,7 @@ func TestAConfirmedCorrectionChangesTheWordALookupShows(t *testing.T) {
 	assert.NotContains(t, detail, `term=haus&amp;upos=NOUN`)
 }
 
-func TestAnExcludedOccurrenceShowsNoWord(t *testing.T) {
+func TestAnExcludedOccurrenceIsNotListedUntilACorrection(t *testing.T) {
 	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookupJSON{Digest: lookupsDigest, Word: "Haus", Selection: "Haus", ContextBefore: "ging er nicht darauf ein. Das", ContextAfter: "am See ist alt.", LookedUpAt: 1790000001}))
@@ -261,7 +259,14 @@ func TestAnExcludedOccurrenceShowsNoWord(t *testing.T) {
 		WHERE cai.book_id = $2`, s.alice.ID, s.book.ID)
 	require.NoError(t, err)
 
-	assert.Contains(t, lookupItem(s.detail(t), "Haus"), "no word")
+	assert.Empty(t, lookupItem(s.detail(t), "Haus"), "an excluded occurrence is not listed")
+
+	// A Lemma correction gives the occurrence a word, so it is listed again.
+	_, err = s.store.Pool().Exec(t.Context(), `UPDATE occurrence_lemma_corrections SET excluded = false, canonical_lemma = 'heim', normalization_profile = 'test', normalization_version = '1'
+		WHERE owner_id = $1 AND book_id = $2`, s.alice.ID, s.book.ID)
+	require.NoError(t, err)
+
+	assert.Contains(t, lookupItem(s.detail(t), "Haus"), `term=heim&amp;upos=NOUN`, "the correction brings it back")
 }
 
 func TestALookupOfABookWithNoTextOrAnalysisSaysWhy(t *testing.T) {
@@ -308,7 +313,7 @@ func TestAResolutionAgainstAnotherAnalysisIsStale(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 	s.link(t)
 	s.resolve(t)
-	require.Contains(t, s.detail(t), "no word")
+	require.Empty(t, lookupItem(s.detail(t), "Berlin"), "a proper noun names no word, so its resolved Lookup is not listed")
 
 	// A second completed analysis becomes the Book's current one.
 	var other string
@@ -317,7 +322,8 @@ func TestAResolutionAgainstAnotherAnalysisIsStale(t *testing.T) {
 	_, err := s.store.Pool().Exec(t.Context(), `UPDATE book_current_analyses SET analysis_run_id=$2 WHERE book_id=$1`, s.book.ID, other)
 	require.NoError(t, err)
 
-	assert.NotContains(t, s.detail(t), "no word", "a resolution made against the earlier analysis is not shown as resolved")
+	assert.NotEmpty(t, lookupItem(s.detail(t), "Berlin"), "a resolution made against the earlier analysis is not shown, so the Lookup is listed with its raw strings")
+	assert.NotContains(t, s.detail(t), "data-lookup-resolved-word")
 }
 
 // TestADictionaryRetryOfOneOccurrenceShowsOneCardAndCountsOnce holds the merge
