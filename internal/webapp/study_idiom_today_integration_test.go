@@ -177,9 +177,15 @@ func TestStudyTodayCountsAnIdiomStillBeingPrepared(t *testing.T) {
 	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
+	// The page counts an Idiom whose material job is between attempts, a state
+	// the prepare step never leaves: it retries at once and ends ready or
+	// exhausted. The real River client leaves the failed attempt visible.
 	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		return s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0, "words or the Idiom still preparing"
+		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
+			return true, ""
+		}
+		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
 	})
 
 	assert.Equal(t, 1, s.counts().Preparing, "the pending Idiom counts as an item")
@@ -207,9 +213,13 @@ func TestStudyTodayAPendingIdiomDoesNotHoldTheNoteUpWhileTheSwitchIsOff(t *testi
 	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
+	// As above: the page must see an Idiom still on a failed, retryable job.
 	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		return s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0, "words or the Idiom still preparing"
+		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
+			return true, ""
+		}
+		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
 	})
 	on.Store(false)
 
