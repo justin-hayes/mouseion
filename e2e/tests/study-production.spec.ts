@@ -24,6 +24,7 @@ test.describe('Production cards', () => {
     await expect(page.locator('.study-card__blank')).toBeVisible();
     await expect(page.locator('#study-production-sentence')).not.toContainText('Haus');
     await expect(page.locator('#study-production-translation')).toHaveText('Here stands the house in the sentence.');
+    await expect(page.locator('#study-production-translation mark')).toHaveText('house');
     await expect(page.locator('#study-production-pos')).toHaveText('Noun');
     await expect(page.locator('#study-production-headword')).toBeHidden();
     const sentenceBox = await page.locator('#study-production-sentence').boundingBox();

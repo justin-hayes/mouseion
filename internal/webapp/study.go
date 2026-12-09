@@ -127,8 +127,9 @@ type cardFace struct {
 	// Segments are the sentence with every marked word marked: an Idiom's
 	// matched words, or a separable verb's verb and particles. Empty, a word's
 	// single target is marked through Before, Target and After.
-	// Idiom marks an Idiom's card: TranslationHTML is the translation with its aligned
-	// excerpts emphasised in the In-study tint (owned, escaped markup).
+	// Idiom marks an Idiom's card: TranslationHTML is the translation with its
+	// aligned excerpts emphasised in the In-study tint (owned, escaped markup).
+	// A Production card sets TranslationHTML for its cue too.
 	Idiom           bool
 	Segments        []sentenceSegment
 	TranslationHTML string

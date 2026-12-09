@@ -19,7 +19,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
 					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionBlank)
 				</p>
-				<p id="study-production-translation" class="study-card__translation study-card__cue">{ view.Production.Translation }</p>
+				<p id="study-production-translation" class="study-card__translation study-card__cue">@templ.Raw(view.Production.TranslationHTML)</p>
 				if view.Production.PartOfSpeech != "" {
 					<p id="study-production-pos" class="study-card__pos">{ view.Production.PartOfSpeech }</p>
 				}
