@@ -103,3 +103,74 @@ field set pinned as above, recorded in
 A changed prompt, provider or field set fails closed again until it is
 re-recorded, and so does any other language, including Latin. Recording this
 assessment has no runtime effect until Greek's Study switch is turned on (#2767).
+
+## Addendum, 2026-12-09: `fluency-agreement-source-evidence-v3`
+
+Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
+[#3597](https://github.com/justin-hayes/mouseion/issues/3597), spec #3594.
+[ADR 0176](../adr/0176-german-agreement-target-only-alignment.md) adopted #2779's
+target-only alignment rule for the learned-meaning agreement contracts as
+`fluency-agreement-v3` (German) and `fluency-agreement-source-evidence-v3` (this
+source-evidence variant). This addendum asks for the same disposition, for
+Ancient Greek only, under the new prompt version.
+
+The symbols in the base document have since been renamed. The prompt is
+`learnedMeaningAgreementSourceEvidenceSystemPrompt` in
+`internal/enrichment/learned_meaning_agreement.go`, the record is
+`learnedMeaningAgreementSourceEvidenceGreekAssessment` in
+`internal/enrichment/provider_assessment.go`, and the test is
+`TestSourceEvidenceLearnedMeaningAgreementAssessmentsAreRecordedForGreekAndLatinOnly`
+in `internal/enrichment/learned_meaning_agreement_test.go`.
+
+**What changed in the system prompt.** One rule; nothing else in the prompt
+changed. The old alignment instruction:
+
+> sentence_translation_targets is an ordered array of exact plain-text
+> excerpt(s) from sentence_translation that identify only the target word; use
+> an empty array when no reliable alignment exists.
+
+is replaced by the modern contextual-Gloss contract's wording (v22, #3583):
+
+> sentence_translation_targets is an ordered array of exact plain-text
+> excerpt(s) from sentence_translation that identify only the English words that
+> render the target itself, never its subject, object, complements or modifiers;
+> use one excerpt for a contiguous phrase, multiple excerpts only for a
+> confident discontinuous correspondence, and an empty array when no reliable
+> alignment exists. Where the English renders the target with a function word
+> (for example "with" for ἔχων), only that word is highlighted.
+
+The example word is ἔχων, the Greek function word the Greek evidence-assisted
+pass already names. This prompt is shared by Ancient Greek and Classical Latin,
+so one example serves both languages; Greek's was chosen to keep the shared
+agreement and the Greek pass aligned. The example is fixed prompt text, not
+learner data. Articles are not forbidden, and the instruction to return an empty
+array when no alignment is reliable is kept. The reason, Gloss and
+sentence-translation instructions are unchanged.
+
+**Unchanged.** The field set is the same ten fields, including `learned_senses`
+and `context_senses`, and the answer shape is the same five fields. No dictionary
+sense ID is transmitted, native or handle. The transport is the configured
+OpenAI-compatible Chat Completions endpoint. `TestSourceEvidenceAgreementSharesTheAlignmentRule`
+and `TestSourceEvidenceLearnedMeaningAgreementRequestStatesTheAlignmentRule`
+prove the rules above are in the prompt and the old instruction is gone;
+`TestSourceEvidenceLearnedMeaningAgreementRequestSendsBothSidesCitedSenses` proves
+the field set.
+
+**Nothing new is transmitted.** The request carries the same fields from the
+same sources. No learner identity, Book title, review history, passage context
+or lexical discriminator is added. The only new text is the fixed
+system-prompt wording quoted above.
+
+**Disposition, if approved.** The disposition above, for Ancient Greek only,
+with the provider, the new prompt version
+(`fluency-agreement-source-evidence-v3`) and the unchanged field set pinned in
+`learnedMeaningAgreementSourceEvidenceGreekAssessment`
+(`internal/enrichment/provider_assessment.go`, ticket #3597). The gate refuses
+`fluency-agreement-source-evidence-v2`, which this addendum supersedes.
+
+**Runtime effect once recorded.** The version change and both source-evidence
+records land in the same PR, so the gate never refuses v3 on `main`:
+Review-context preparation for Ancient Greek and Classical Latin continues, and
+each new Review context sends the v3 prompt. Existing Review contexts are not
+re-prepared, so they keep their v2 alignments; there is no migration, backfill or
+invalidation.
