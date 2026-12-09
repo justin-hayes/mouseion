@@ -941,7 +941,10 @@ type Querier interface {
 	// learner decision on it, so the caller counts the Lookups by effective
 	// vocabulary identity. Repeats of one occurrence are listed once, with the
 	// occurrence's newest Lookup time: a dictionary retry counts once, and an
-	// evidence event takes the newest time. A non-empty books keeps only those
+	// evidence event takes the newest time. A Lookup of a Multiword token is one
+	// occurrence however it resolved, and carries the token's word range so the
+	// caller counts each of its words (-1 when the token is a single word). A
+	// non-empty books keeps only those
 	// Books; an empty one lists every Book. A Lookup with no resolution, an
 	// unresolved one or a stale one is not listed.
 	ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error)
