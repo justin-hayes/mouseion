@@ -1,6 +1,6 @@
 # Fluency agreement source-evidence payload assessment (Latin)
 
-Status: **Drafted, pending Justin's approval in the PR** · 2026-11-26 · the
+Status: **Recorded** · 2026-11-26 · Justin approved, in PR #2771, the
 `fluency-agreement-source-evidence-v2` payload for Classical Latin, for personal
 use of the locally produced Study surface.
 
@@ -111,8 +111,8 @@ nothing is sent for it. The prompt then tells the provider to judge against
 
 ## Disposition
 
-Pending Justin's approval in the PR. If approved: "approved for personal use of
-the locally produced Study surface", for Classical Latin only, with the provider,
+Approved in PR #2771 for personal use of the locally produced Study surface, for
+Classical Latin only, with the provider,
 prompt contract (`fluency-agreement-source-evidence-v2`) and field set pinned as
 above, recorded in `fluencyAgreementSourceEvidenceLatinAssessment`
 (`internal/enrichment/provider_assessment.go`) and proved by
@@ -126,7 +126,8 @@ runtime effect until Latin's Study switch is turned on (#2768).
 
 ## Addendum, 2026-12-09: `fluency-agreement-source-evidence-v3`
 
-Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
+Status: **Recorded** · 2026-12-09 · Justin approved `fluency-agreement-source-evidence-v3` for Classical Latin in PR
+[#3602](https://github.com/justin-hayes/mouseion/pull/3602) · ticket
 [#3597](https://github.com/justin-hayes/mouseion/issues/3597), spec #3594.
 [ADR 0176](../adr/0176-learned-meaning-agreement-target-only-alignment.md) adopted #2779's
 target-only alignment rule for the learned-meaning agreement contracts as
@@ -182,7 +183,7 @@ same sources. No learner identity, Book title, review history, passage context
 or lexical discriminator is added. The only new text is the fixed
 system-prompt wording quoted above.
 
-**Disposition, if approved.** The disposition above, for Classical Latin only,
+**Disposition.** The disposition above, for Classical Latin only,
 with the provider, the new prompt version
 (`fluency-agreement-source-evidence-v3`) and the unchanged field set pinned in
 `learnedMeaningAgreementSourceEvidenceLatinAssessment`

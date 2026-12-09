@@ -1,6 +1,6 @@
 # Fluency agreement source-evidence payload assessment (Ancient Greek)
 
-Status: **Drafted, pending Justin's approval in the PR** · 2026-11-26 · the
+Status: **Recorded** · 2026-11-26 · Justin approved, in PR #2770, the
 `fluency-agreement-source-evidence-v2` payload for Ancient Greek, for personal
 use of the locally produced Study surface.
 
@@ -93,7 +93,8 @@ drop the IDs before recording, so `-v2` is the contract assessed here.
 
 ## Disposition
 
-Pending Justin's approval in the PR. If approved, it is for Ancient Greek only,
+Approved in PR #2770 for personal use of the locally produced Study surface, for
+Ancient Greek only,
 with the provider, prompt contract (`fluency-agreement-source-evidence-v2`) and
 field set pinned as above, recorded in
 `fluencyAgreementSourceEvidenceGreekAssessment`
@@ -106,7 +107,8 @@ assessment has no runtime effect until Greek's Study switch is turned on (#2767)
 
 ## Addendum, 2026-12-09: `fluency-agreement-source-evidence-v3`
 
-Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
+Status: **Recorded** · 2026-12-09 · Justin approved `fluency-agreement-source-evidence-v3` for Ancient Greek in PR
+[#3602](https://github.com/justin-hayes/mouseion/pull/3602) · ticket
 [#3597](https://github.com/justin-hayes/mouseion/issues/3597), spec #3594.
 [ADR 0176](../adr/0176-learned-meaning-agreement-target-only-alignment.md) adopted #2779's
 target-only alignment rule for the learned-meaning agreement contracts as
@@ -161,7 +163,7 @@ same sources. No learner identity, Book title, review history, passage context
 or lexical discriminator is added. The only new text is the fixed
 system-prompt wording quoted above.
 
-**Disposition, if approved.** The disposition above, for Ancient Greek only,
+**Disposition.** The disposition above, for Ancient Greek only,
 with the provider, the new prompt version
 (`fluency-agreement-source-evidence-v3`) and the unchanged field set pinned in
 `learnedMeaningAgreementSourceEvidenceGreekAssessment`
