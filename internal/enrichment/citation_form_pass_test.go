@@ -107,6 +107,20 @@ func TestModernContractSharesTheAlignmentRule(t *testing.T) {
 	}
 }
 
+// TestGermanAgreementSharesTheAlignmentRule proves the learned-meaning
+// agreement contract, which prepares German Review contexts, carries the same
+// tightened alignment rule as the modern contextual-Gloss contract (#3596, ADR
+// 0176).
+func TestGermanAgreementSharesTheAlignmentRule(t *testing.T) {
+	for _, rule := range citationFormAlignmentRules {
+		t.Run(rule, func(t *testing.T) {
+			require.Contains(t, learnedMeaningAgreementSystemPrompt, rule)
+		})
+	}
+	require.NotContains(t, learnedMeaningAgreementSystemPrompt, "identify only the target word")
+	require.Contains(t, learnedMeaningAgreementSystemPrompt, "an empty array when no reliable alignment exists")
+}
+
 // TestModernAndAgreementContractsArePinnedByteForByte pins the modern
 // contextual-Gloss contract, German's learned-meaning agreement contract and its
 // source-evidence variant by the SHA-256 of their system prompts and their
@@ -117,7 +131,7 @@ func TestModernAndAgreementContractsArePinnedByteForByte(t *testing.T) {
 		name, prompt, hash string
 	}{
 		{"modern contextual Gloss", contextualGlossSystemPrompt, "97313b7c0e7b2c097f7156b2a98533240f506fe444705a64f3fa4e7c71c7ca8f"},
-		{"learned-meaning agreement", learnedMeaningAgreementSystemPrompt, "250b76d75a294df28c6c612b7519414527676d975f5c27cdb8d2b35e49be3560"},
+		{"learned-meaning agreement", learnedMeaningAgreementSystemPrompt, "d04316ab724955c81ffea9e8182eb4f7026629496e6fd837b33eff20ed2fb95a"},
 		{"learned-meaning agreement, source evidence", learnedMeaningAgreementSourceEvidenceSystemPrompt, "27979bd063f2d59e78557fb160203a5fdcba836dcf5f7371a1a7cbee94619825"},
 	}
 	for _, tc := range tests {
@@ -127,7 +141,7 @@ func TestModernAndAgreementContractsArePinnedByteForByte(t *testing.T) {
 	}
 	versions := []struct{ name, got, want string }{
 		{"modern contextual Gloss version", contextualGlossPromptVersion, "translation-v22-target-only-alignment"},
-		{"learned-meaning agreement version", learnedMeaningAgreementPromptVersion, "fluency-agreement-v2"},
+		{"learned-meaning agreement version", learnedMeaningAgreementPromptVersion, "fluency-agreement-v3"},
 		{"learned-meaning agreement, source evidence version", learnedMeaningAgreementSourceEvidencePromptVersion, "fluency-agreement-source-evidence-v2"},
 	}
 	for _, tc := range versions {

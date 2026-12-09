@@ -74,3 +74,71 @@ pinned as above. Recorded on 2026-11-26 in `fluencyAgreementAssessment`
 
 A changed prompt, provider or field set fails closed again until it is
 re-recorded, and so does any other language.
+
+## Addendum, 2026-12-09: `fluency-agreement-v3`
+
+Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
+[#3596](https://github.com/justin-hayes/mouseion/issues/3596), spec #3594.
+[#3595](https://github.com/justin-hayes/mouseion/issues/3595) measured this
+contract on real Review-context preparation and found two over-wide German
+highlights in 53 answers; [ADR 0176](../adr/0176-german-agreement-target-only-alignment.md)
+adopts #2779's target-only alignment rule as `fluency-agreement-v3`. This
+addendum asks for the same disposition, for German only, under the new prompt
+version.
+
+The symbols in the base document have since been renamed. The prompt is
+`learnedMeaningAgreementSystemPrompt` in
+`internal/enrichment/learned_meaning_agreement.go`, the record is
+`learnedMeaningAgreementAssessment` in
+`internal/enrichment/provider_assessment.go`, and the test is
+`TestLearnedMeaningAgreementAssessmentIsRecordedForGermanOnly` in
+`internal/enrichment/learned_meaning_agreement_test.go`.
+
+**What changed in the system prompt.** One rule; nothing else in the prompt
+changed. The old alignment instruction:
+
+> sentence_translation_targets is an ordered array of exact plain-text
+> excerpt(s) from sentence_translation that identify only the target word; use
+> an empty array when no reliable alignment exists.
+
+is replaced by the modern contextual-Gloss contract's wording (v22, #3583):
+
+> sentence_translation_targets is an ordered array of exact plain-text
+> excerpt(s) from sentence_translation that identify only the English words that
+> render the target itself, never its subject, object, complements or modifiers;
+> use one excerpt for a contiguous phrase, multiple excerpts only for a
+> confident discontinuous correspondence, and an empty array when no reliable
+> alignment exists. Where the English renders the target with a function word
+> (for example "with" for a participle meaning "having"), only that word is
+> highlighted.
+
+The example word is fixed prompt text, not learner data. It is language-neutral
+because the contract serves German, Italian, Modern Greek and French. Articles
+are not forbidden, and the instruction to return an empty array when no
+alignment is reliable is kept. The reason, Gloss and sentence-translation
+instructions are unchanged.
+
+**Unchanged.** The field set is the same eight fields and the answer shape is
+the same five fields. The transport is the configured OpenAI-compatible Chat
+Completions endpoint. `TestGermanAgreementSharesTheAlignmentRule` and
+`TestLearnedMeaningAgreementRequestStatesTheAlignmentRule` prove the rules above
+are in the prompt and the old instruction is gone;
+`TestLearnedMeaningAgreementRequestSendsOnlyTheAssessedFields` proves the field
+set.
+
+**Nothing new is transmitted.** The request carries the same fields from the
+same sources. No learner identity, Book title, review history, passage context
+or lexical discriminator is added. The only new text is the fixed
+system-prompt wording quoted above.
+
+**Disposition, if approved.** The disposition above, for German only, with the
+provider, the new prompt version (`fluency-agreement-v3`) and the unchanged
+field set pinned in `learnedMeaningAgreementAssessment`
+(`internal/enrichment/provider_assessment.go`, ticket #3596). The gate refuses
+`fluency-agreement-v2`, which this addendum supersedes.
+
+**Runtime effect once recorded.** The version change and this record land in the
+same PR, so the gate never refuses v3 on `main`: Review-context preparation for
+German continues, and each new Review context sends the v3 prompt. Existing
+Review contexts are not re-prepared, so they keep their v2 alignments; there is
+no migration, backfill or invalidation.
