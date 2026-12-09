@@ -9,7 +9,13 @@
 # differs from the file name, and a missing Status: line or one with no bold
 # status. A well-formed directory exits 0 silently.
 #
+# `list` prints one line per ADR: number, title and status as written. Current
+# decisions come first in number order, then superseded ones; a status starting
+# with 'Superseded' (case-insensitive) is superseded, while 'Partially
+# superseded' stays current. `--current` lists only current decisions.
+#
 # Usage: tools/adr.sh check [adr-directory]
+#        tools/adr.sh list [--current] [adr-directory]
 #   The directory defaults to doc/adr at this script's repository root, so the
 #   caller's working directory does not matter.
 set -euo pipefail
@@ -19,11 +25,29 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 usage() {
   cat <<'EOF' >&2
 Usage: tools/adr.sh check [adr-directory]
+       tools/adr.sh list [--current] [adr-directory]
 
 Checks every ADR for a unique number, a matching '# ADR NNNN:' title line and
-a bold Status: line, reporting every violation at once. The directory defaults
-to doc/adr at the repository root.
+a bold Status: line, reporting every violation at once; a well-formed directory
+exits 0 silently.
+
+Lists every ADR's number, title and status as written, current decisions first
+in number order and superseded ones after. An ADR is superseded when its status
+starts with 'Superseded' (case-insensitive); 'Partially superseded' stays
+current. --current lists only current decisions.
+
+The directory defaults to doc/adr at the repository root.
 EOF
+}
+
+# read_adr_files <dir> sets the global adr_files array to the top-level ADR
+# files, ordered by file name so number order is the listing order.
+read_adr_files() {
+  adr_files=()
+  mapfile -d '' -t adr_files < <(
+    find "$1" -mindepth 1 -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]-*' -print0 |
+      LC_ALL=C sort -z
+  )
 }
 
 # parse_adr <file> sets adr_number, adr_title and adr_status, and appends each
@@ -81,16 +105,13 @@ check() {
     return 1
   fi
 
-  local -a files=() violations=()
+  local -a violations=()
   local -A files_by_number=()
   local file number error
 
-  mapfile -d '' -t files < <(
-    find "$adir" -mindepth 1 -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]-*' -print0 |
-      LC_ALL=C sort -z
-  )
+  read_adr_files "$adir"
 
-  for file in "${files[@]}"; do
+  for file in "${adr_files[@]}"; do
     parse_adr "$file"
     for error in "${adr_errors[@]}"; do
       violations+=("$file: $error")
@@ -116,6 +137,50 @@ check() {
   fi
 }
 
+list() {
+  local current_only=0
+  while [[ ${1:-} == -* ]]; do
+    case $1 in
+      --current) current_only=1 ;;
+      *)
+        echo "Unknown option: $1" >&2
+        usage
+        return 2
+        ;;
+    esac
+    shift
+  done
+  if (($# > 1)); then
+    usage
+    return 2
+  fi
+
+  local adir=${1:-$root/doc/adr}
+  if [[ ! -d $adir ]]; then
+    echo "ADR directory not found: $adir" >&2
+    return 1
+  fi
+
+  local -a current=() superseded=()
+  local file line
+  read_adr_files "$adir"
+  for file in "${adr_files[@]}"; do
+    parse_adr "$file"
+    line=$(printf '%s  %s — %s' "$adr_number" "$adr_title" "$adr_status")
+    if [[ ${adr_status,,} == superseded* ]]; then
+      superseded+=("$line")
+    else
+      current+=("$line")
+    fi
+  done
+  if ((${#current[@]} > 0)); then
+    printf '%s\n' "${current[@]}"
+  fi
+  if ((!current_only)) && ((${#superseded[@]} > 0)); then
+    printf '%s\n' "${superseded[@]}"
+  fi
+}
+
 case ${1:-} in
   check)
     shift
@@ -124,6 +189,10 @@ case ${1:-} in
       exit 2
     fi
     check "${1:-}"
+    ;;
+  list)
+    shift
+    list "$@"
     ;;
   *)
     usage
