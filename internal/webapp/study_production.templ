@@ -3,10 +3,11 @@ package webapp
 import "fmt"
 
 // StudyProductionCard is Keep going's Production card (ADR 0166): a Mature
-// word's sentence with the word blanked, its translation above and its part of
-// speech below. Show answer reveals the sentence with the word marked, its
-// Gloss, citation headword and forms line. Already known, Discard and the
-// reports belong to the word's recognition card and are not offered here.
+// word's sentence with the word blanked, its translation below it and its part
+// of speech below the translation. Show answer reveals the sentence with the
+// word marked, its Gloss, citation headword and forms line. Already known,
+// Discard and the reports belong to the word's recognition card and are not
+// offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
@@ -15,10 +16,10 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.Reason != nil {
 					@studyCardReasonView(view.Production.Reason)
 				}
-				<p id="study-production-translation" class="study-card__translation study-card__cue">{ view.Production.Translation }</p>
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
 					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionBlank)
 				</p>
+				<p id="study-production-translation" class="study-card__translation study-card__cue">{ view.Production.Translation }</p>
 				if view.Production.PartOfSpeech != "" {
 					<p id="study-production-pos" class="study-card__pos">{ view.Production.PartOfSpeech }</p>
 				}
