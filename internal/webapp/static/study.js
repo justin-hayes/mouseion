@@ -16,7 +16,7 @@
   var ANSWER_SELECTOR = '[data-study-answer]';
   // The question-side parts an answer replaces: a Production card's blanks,
   // and its part-of-speech hint, which the headword row takes over.
-  var REPLACED_SELECTOR = '[data-study-blank]';
+  var REPLACED_SELECTOR = '[data-study-replaced]';
 
   // A shortcut never fires while the learner types or uses another control's
   // own keys, or with a modifier held, so browser and assistive-technology

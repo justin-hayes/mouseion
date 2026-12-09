@@ -82,7 +82,7 @@ function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [
       if (selector === 'button[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
-      if (selector === '[data-study-blank]') return blanks;
+      if (selector === '[data-study-replaced]') return blanks;
       if (selector === 'button') return allButtons;
       return [];
     },

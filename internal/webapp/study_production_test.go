@@ -25,8 +25,8 @@ func renderProductionCard(t *testing.T, before, target, after string, showAnswer
 func TestStudyProductionTargetFillsTheBlankWithoutAddingSpace(t *testing.T) {
 	t.Parallel()
 	const (
-		blank       = `<span class="study-card__blank" data-study-blank><span class="sr-only">Blank</span></span>`
-		blankHidden = `<span class="study-card__blank" data-study-blank hidden><span class="sr-only">Blank</span></span>`
+		blank       = `<span class="study-card__blank" data-study-replaced><span class="sr-only">Blank</span></span>`
+		blankHidden = `<span class="study-card__blank" data-study-replaced hidden><span class="sr-only">Blank</span></span>`
 	)
 
 	t.Run("the blank keeps the word's neighbours flush before the answer", func(t *testing.T) {

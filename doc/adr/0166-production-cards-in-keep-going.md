@@ -40,6 +40,10 @@ without touching Today.
    only: its due set, finish line, counts and batches are unchanged.
 
 3. **A Production card is a sentence cloze over a sentence Study has shown.**
+   The **Before the answer** and **After the answer** presentation below is
+   superseded by the
+   [2026-12-09 amendment](#amendment-2026-12-09-one-face-and-the-english-target-alignment);
+   the rest of this decision stands.
    - **Before the answer:** a sentence Study has shown for the word, its Study
      material or a used Review context, with every part of the word blanked (a
      separable verb or multiword token included). Above it is the sentence's
@@ -201,5 +205,6 @@ card's target, and the sentence is not repeated. The part-of-speech hint becomes
 the headword row ("headword / POS · forms"), and the Gloss follows beneath it.
 There is no back panel, divider or second sentence. The reveal script hides the
 blanks the answer fills and moves focus to the revealed answer; without the
-script the server renders the same revealed card. The grades stay outside the
-face, as before.
+script the server renders the same revealed card, and Show answer's address
+names the answer region so the browser's focus navigation starts there. The
+grades stay outside the face, as before.
