@@ -252,6 +252,13 @@ body.focus-shell {
   margin: 0;
 }
 
+/* A Production card's answer belongs to its one face: the headword row, then
+   the Meaning beneath it, with no panel, divider or tint of its own. */
+.study-card__answer--production {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .study-card__answer > div {
   display: flex;
   min-width: 0;

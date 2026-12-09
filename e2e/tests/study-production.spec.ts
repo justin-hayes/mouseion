@@ -39,7 +39,7 @@ test.describe('Production cards', () => {
 
     // Show answer fills the blank in place: the word shows where the blank was
     // and the sentence is not repeated.
-    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
+    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
     await expect(sentence.locator('.study-card__blank')).toBeHidden();
     const target = sentence.locator('.study-card__target');
     await expect(target).toBeVisible();
@@ -48,9 +48,26 @@ test.describe('Production cards', () => {
     const targetBox = await target.boundingBox();
     expect(targetBox!.x).toBeGreaterThanOrEqual(blankBox!.x - 1);
     expect(targetBox!.x).toBeLessThan(blankBox!.x + blankBox!.width);
+
+    // The answer reads as one face: the part-of-speech hint gives way to the
+    // headword row, the Meaning follows beneath it, and there is no back
+    // panel, divider or tinted answer background.
+    await expect(page.locator('#study-production-pos')).toBeHidden();
+    await expect(page.locator('.study-card__face #study-production-answer')).toHaveCount(1);
     await expect(page.locator('#study-production-headword')).toBeVisible();
     await expect(page.locator('#study-production-headword')).toHaveText('Haus');
+    await expect(page.locator('#study-production-gloss')).toBeVisible();
     await expect(page.locator('#study-production-gloss')).toHaveText('a building');
+    await expect(page.locator('.study-card__back')).toHaveCount(0);
+    const headwordBox = await page.locator('#study-production-headword').boundingBox();
+    const glossBox = await page.locator('#study-production-gloss').boundingBox();
+    expect(glossBox!.y).toBeGreaterThan(headwordBox!.y);
+    const answerStyle = await page.locator('#study-production-answer').evaluate(el => {
+      const style = getComputedStyle(el);
+      return { borderTopWidth: style.borderTopWidth, backgroundColor: style.backgroundColor };
+    });
+    expect(answerStyle.borderTopWidth).toBe('0px');
+    expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     // Got it grades only the Production progress and stays in Keep going.
     await page.getByRole('button', { name: 'Got it' }).click();

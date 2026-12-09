@@ -14,7 +14,9 @@
   var TYPING_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
   var REVEAL_FORM_SELECTOR = 'form[data-study-reveal-form]';
   var ANSWER_SELECTOR = '[data-study-answer]';
-  var BLANK_SELECTOR = '[data-study-blank]';
+  // The question-side parts an answer replaces: a Production card's blanks,
+  // and its part-of-speech hint, which the headword row takes over.
+  var REPLACED_SELECTOR = '[data-study-blank]';
 
   // A shortcut never fires while the learner types or uses another control's
   // own keys, or with a modifier held, so browser and assistive-technology
@@ -55,7 +57,7 @@
       answer.hidden = false;
     });
     if (hidden === 0) return false;
-    doc.querySelectorAll(BLANK_SELECTOR).forEach(function (blank) {
+    doc.querySelectorAll(REPLACED_SELECTOR).forEach(function (blank) {
       blank.hidden = true;
     });
     var actions = form.closest?.('.study-session__actions--reveal');
@@ -65,10 +67,12 @@
       form.remove?.();
     }
     history?.replaceState?.(null, '', formAddress(form));
-    var back = doc.querySelector('.study-card__back');
-    if (back) {
-      back.setAttribute('tabindex', '-1');
-      back.focus?.();
+    // Focus the revealed answer: a recognition card's back panel, or the
+    // Production card's answer region, since that card has no back panel.
+    var answer = doc.querySelector('.study-card__back') || doc.querySelector('.study-card__answer-region');
+    if (answer) {
+      answer.setAttribute('tabindex', '-1');
+      answer.focus?.();
     }
     return true;
   }
