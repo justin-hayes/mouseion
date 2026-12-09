@@ -21,7 +21,7 @@ import (
 // word is due and no batch is on offer, so Today is Done and Keep going is open.
 func newProductionHarness(t *testing.T) *studyHarness {
 	t.Helper()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t, germanAdjectivalNounsFormat)})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.seedBook("production",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
