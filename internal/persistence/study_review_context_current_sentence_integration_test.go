@@ -61,16 +61,23 @@ func TestReviewContextCurrentSentencesFindEachTokenInItsOwnSentence(t *testing.T
 	found, err := store.studyReviewContextSentences(ctx, owner.ID, "de", "")
 	require.NoError(t, err)
 	require.Len(t, found, 40)
-	for _, row := range found {
-		source := row.source
-		sentence := source.SentenceOrdinal
-		assert.Equal(t, sentence, row.current.SentenceOrdinal, "a token in a unit of many sentences is found in its own sentence")
-		assert.Equal(t, int64(4), row.current.TokenOrdinal)
-		assert.Equal(t, fmt.Sprintf("epub-unit-v1:%d:scale-0-%d", sentence/230, sentence/230), row.current.UnitID)
-		assert.Equal(t, (sentence%230)*60+4*6, row.current.StartOffset)
-		assert.Equal(t, row.current.StartOffset+5, row.current.EndOffset)
-		assert.Equal(t, fmt.Sprintf("Satz %d", sentence), row.currentSentence)
+	type location struct {
+		Sentence, Token, Start, End int64
+		Unit, Text                  string
 	}
+	var want, got []location
+	for _, row := range found {
+		n := row.source.SentenceOrdinal
+		want = append(want, location{
+			Sentence: n, Token: 4, Start: (n%230)*60 + 4*6, End: (n%230)*60 + 4*6 + 5,
+			Unit: fmt.Sprintf("epub-unit-v1:%d:scale-0-%d", n/230, n/230), Text: fmt.Sprintf("Satz %d", n),
+		})
+		got = append(got, location{
+			Sentence: row.current.SentenceOrdinal, Token: row.current.TokenOrdinal, Start: row.current.StartOffset,
+			End: row.current.EndOffset, Unit: row.current.UnitID, Text: row.currentSentence,
+		})
+	}
+	assert.Equal(t, want, got, "every token is found in its own sentence of a unit of many sentences")
 }
 
 // TestReviewContextCurrentSentenceFollowsTheTokenToAnotherSentenceOrdinal holds
