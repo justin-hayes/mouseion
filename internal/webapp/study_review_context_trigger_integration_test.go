@@ -101,13 +101,12 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
 	s.makeReviewDue(word.ID)
 
+	// The step never works a day-rollover job, so this test runs a client to
+	// work the rollover the test inserts.
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	_, err := s.client.Insert(s.ctx, study.DayRolloverArgs{}, &river.InsertOpts{Queue: study.Queue})
 	require.NoError(t, err)
 
@@ -190,19 +189,13 @@ func TestStudyAnalysisPublicationPreparesReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
 	s.makeReviewDue(word.ID)
 	book := s.seedBook("published", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 
-	// Publishing a Book's analysis queues a plan; the plan prepares the word's
-	// Review context, without Today being opened.
+	// Publishing a Book's analysis queues a plan; the step works it and the
+	// plan prepares the word's Review context, without Today being opened.
 	require.NoError(t, (&analysis.BrowseCountsRebuildWorker{Pool: s.store.Pool()}).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{
 		Args: analysis.BrowseCountsRebuildArgs{OwnerID: s.owner.ID, BookID: book.ID, RunID: s.currentRun(book.ID)}}))
-	testutil.Eventually(t, 60*time.Second, "a Review context after a publication", func() (bool, string) {
-		return s.readyReviewContext(word.ID), "the context is still being prepared"
-	})
+	s.prepare("de")
+	require.True(t, s.readyReviewContext(word.ID), "the publication's plan prepared the Review context")
 }

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -64,13 +63,10 @@ func TestLatinStudyIntroducesAWordWithItsCitedEntry(t *testing.T) {
 	s.provider.citeLast = true
 	s.seedBookIn("la", "gallic", testutil.CorpusWord{Lemma: latinStudyLemma, UPOS: "VERB", Occurrences: 3})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/la/study", s.cookies).Code)
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "Latin material to settle", func() (bool, string) {
-		counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "la")
-		require.NoError(t, err)
-		return s.planJobs() == 0 && counts.Preparing == 0 && counts.Ready+counts.Unpreparable > 0, "the Latin material is still preparing"
-	})
+	s.prepare("la")
+	counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "la")
+	require.NoError(t, err)
+	require.Positive(t, counts.Ready+counts.Unpreparable, "the Latin material is prepared")
 
 	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "la")
 	require.NoError(t, err)
