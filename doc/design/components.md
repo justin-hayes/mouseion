@@ -235,8 +235,9 @@ and forms rather than introducing a second card pattern.
 - **Production card.** A Mature word may be served a Production card in the
   same card layout: the sentence with every marked span of the word blanked at
   a fixed width (a separable verb's verb and particles, or a multiword token,
-  each its own blank), the sentence's translation below it as the cue, and the
-  word's part of speech below the translation.
+  each its own blank), the sentence's translation below it as the cue with its
+  English target alignment emphasised, and the word's part of speech below the
+  translation.
   The answer shows the sentence with each span marked, the Gloss, citation
   headword and forms line, and the card offers only **Again** and **Got it**;
   Already known, Discard and the reports belong to the recognition card. Show
