@@ -1554,6 +1554,18 @@ verb's lemma. For German, the full lemma is the vocabulary identity; the
 analyzer's base form is preserved as the raw lemma.
 _Avoid_: compound lemma (ambiguous with lexical compounding), prefixed lemma.
 
+**Adjectival noun**:
+A German noun formed from an adjective that keeps adjective endings: *der
+Reiche*, *ein Reicher*, *die Reichen* ("the rich"), *der Geistliche*. It is its
+own vocabulary identity, separate from both the adjective (*reich*) and any noun
+spelled like it (*das Reich*, "empire"). It is cited in its weak form
+(*Reiche*), and its meaning is the gender-neutral one (*rich person*, not *rich
+woman*). The analysis may not be able to tell an
+occurrence apart from that noun, as with *den Armen* (the poor, or arms); such an
+occurrence keeps the analyzer's identity, and the learner fixes it with a
+Wrong-word report.
+_Avoid_: noun form, nominalization (also covers *das Lesen*), substantive.
+
 **Lemma**:
 The citation form an analyzer assigns to a token (for example `stehen`), the
 raw input from which a language-specific normalization profile derives the
@@ -1742,8 +1754,9 @@ _Avoid_: definition, first sense, Gloss.
 
 **Forms line**:
 A word's key dictionary forms, shown on a Study card's answer side after its
-part of speech, such as a noun's article and plural, a verb's principal parts or
-an Ancient Greek adjective's feminine and neuter.
+part of speech, such as a noun's article and plural, a verb's principal parts,
+an Ancient Greek adjective's feminine and neuter, or an Adjectival noun's
+"der/die Reiche, ein Reicher, die Reichen".
 Its forms are Wiktionary-derived in every language, including Ancient Greek,
 whose Meaning evidence stays LSJ-only.
 _Avoid_: inflection table, paradigm, Forms found (Concordance's forms seen in
