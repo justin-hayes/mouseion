@@ -1422,14 +1422,36 @@ def greek_adjective_forms_list(text: str | None) -> list[str]:
     return forms
 
 
+def greek_adjective_template_forms(template: object) -> tuple[list[str], list[str]] | None:
+    """Return a grc-adj template's feminines and neuters, or None for another template.
+
+    A template whose neuter (or, for three endings, feminine) is missing or not
+    plain Greek gives empty lists, so it is stored with no forms.
+    """
+    if not isinstance(template, dict):
+        return None
+    name = template.get("name")
+    three = name in GREEK_ADJECTIVE_THREE_ENDING_TEMPLATES
+    if not three and name not in GREEK_ADJECTIVE_TWO_ENDING_TEMPLATES:
+        return None
+    expansion = template.get("expansion")
+    match = GREEK_ADJECTIVE_HEAD.search(expansion) if isinstance(expansion, str) else None
+    if match is None or (match.group("gender") == "m") != three:
+        return [], []
+    neuters = greek_adjective_forms_list(match.group("neuter"))
+    feminines = greek_adjective_forms_list(match.group("feminine")) if three else []
+    if not neuters or (three and not feminines):
+        return [], []
+    return feminines, neuters
+
+
 def greek_adjective_forms_for_item(item: dict) -> list[tuple[str, str, str, str]]:
     """One row per distinct grc-adj head template of a Wiktextract adjective entry.
 
-    A template whose neuter (or, for three endings, feminine) is missing or not
-    plain Greek, such as an indeclinable adjective's, still gives a row, with no
-    forms: it then disagrees with any readable template of the same lemma, so
-    the card shows no line rather than half of one. An inflected-form entry carries
-    no grc-adj template, so it gives none.
+    A template that cannot be read, such as an indeclinable adjective's, still
+    gives a row, with no forms: it then disagrees with any readable template of
+    the same lemma, so the card shows no line rather than half of one. An
+    inflected-form entry carries no grc-adj template, so it gives none.
     """
     word = item.get("word")
     if item.get("pos") != "adj" or not isinstance(word, str) or not word.strip():
@@ -1438,26 +1460,14 @@ def greek_adjective_forms_for_item(item: dict) -> list[tuple[str, str, str, str]
     etymology_number = greek_etymology_number(item)
     rows: list[tuple[str, str, str, str]] = []
     for template in item.get("head_templates") or []:
-        if not isinstance(template, dict):
+        forms = greek_adjective_template_forms(template)
+        if forms is None:
             continue
-        name = template.get("name")
-        three = name in GREEK_ADJECTIVE_THREE_ENDING_TEMPLATES
-        if not three and name not in GREEK_ADJECTIVE_TWO_ENDING_TEMPLATES:
-            continue
-        expansion = template.get("expansion")
-        match = GREEK_ADJECTIVE_HEAD.search(expansion) if isinstance(expansion, str) else None
-        feminines: list[str] = []
-        neuters: list[str] = []
-        if match is not None and (match.group("gender") == "m") == three:
-            neuters = greek_adjective_forms_list(match.group("neuter"))
-            feminines = greek_adjective_forms_list(match.group("feminine")) if three else []
-            if not neuters or (three and not feminines):
-                feminines, neuters = [], []
         row = (
             headword,
             etymology_number,
-            json.dumps(feminines, ensure_ascii=False, separators=(",", ":")),
-            json.dumps(neuters, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(forms[0], ensure_ascii=False, separators=(",", ":")),
+            json.dumps(forms[1], ensure_ascii=False, separators=(",", ":")),
         )
         if row not in rows:
             rows.append(row)
