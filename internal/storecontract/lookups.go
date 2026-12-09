@@ -265,9 +265,11 @@ func lookupScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, page.Lookups, 2, "two occurrences are two Lookups, however alike")
 			assert.Equal(t, []string{"Text", "Text"}, lookupWords(page))
-			for _, card := range page.Lookups {
-				assert.True(t, card.Resolution.Resolved)
+			resolved := make([]bool, len(page.Lookups))
+			for i, card := range page.Lookups {
+				resolved[i] = card.Resolution.Resolved
 			}
+			assert.Equal(t, []bool{true, true}, resolved)
 		},
 	}, {
 		Name: "a Book's Lookups are paged after repeats merge",
@@ -313,12 +315,13 @@ func lookupScenarios() []Scenario {
 			require.Len(t, listed.Lookups, 1, "a resolved word is listed")
 			require.NotNil(t, listed.Lookups[0].Resolution.Identity)
 
-			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{Tried: true, Resolved: true})
+			h.Seeds().SeedLookupDecision(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{Tried: true, Resolved: true})
 			hidden, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
 			require.NoError(t, err)
 			assert.Empty(t, hidden.Lookups, "a resolved occurrence with no word leaves no card")
+			assert.Zero(t, hidden.Total, "an all-hidden Book has no listed card")
 
-			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{
+			h.Seeds().SeedLookupDecision(t, owner, bookID, kosyncDigest, "item-1", positionEpoch, domain.LookupResolution{
 				Tried: true, Resolved: true, Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "heim", UPOS: "NOUN"},
 			})
 			restored, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
@@ -342,7 +345,7 @@ func lookupScenarios() []Scenario {
 
 			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
 
-			h.Seeds().SeedLookupResolution(t, owner, bookID, kosyncDigest, "of", positionEpoch.Add(2*time.Minute), domain.LookupResolution{Tried: true, Resolved: true})
+			h.Seeds().SeedLookupDecision(t, owner, bookID, kosyncDigest, "of", positionEpoch.Add(2*time.Minute), domain.LookupResolution{Tried: true, Resolved: true})
 
 			first, err := h.Lookups().BookLookups(owner, bookID, 0, 1)
 			require.NoError(t, err)
@@ -356,6 +359,40 @@ func lookupScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Empty(t, past.Lookups, "a page past the visible cards is empty")
 			assert.False(t, past.More)
+		},
+	}, {
+		Name: "a Multiword Lookup is listed while one of its words is a word, and hidden when none is",
+		Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+			// The unit reads "Text of item-0".
+			bookID := seedBook(t, h, BookSeed{Text: &BookTextSeed{DocumentDigest: kosyncDigest, Units: []UnitSeed{{SpineIndex: 0}}}})
+			pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+			recordLookups(t, h, owner, device, lookupOf("Text", "Text of", "", "item-0", positionEpoch))
+			require.NoError(t, h.Lookups().ResolveBookLookups(owner, bookID))
+
+			// "Text of" is one Multiword token: Text is kept and of names no word.
+			kept := &domain.LookupIdentity{Language: Language, CanonicalLemma: "text", UPOS: "NOUN"}
+			h.Seeds().SeedLookupDecision(t, owner, bookID, kosyncDigest, "Text", positionEpoch, domain.LookupResolution{
+				Tried: true, Resolved: true, Identity: kept,
+				Words: []domain.LookupWord{{Surface: "Text", Identity: kept}, {Surface: "of"}},
+			})
+
+			page, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, page.Lookups, 1, "one kept word is enough to list the card")
+			require.Len(t, page.Lookups[0].Resolution.Words, 2)
+			require.True(t, page.Lookups[0].Resolution.Listed())
+			require.NotNil(t, page.Lookups[0].Resolution.Words[0].Identity)
+			require.Nil(t, page.Lookups[0].Resolution.Words[1].Identity)
+
+			h.Seeds().SeedLookupDecision(t, owner, bookID, kosyncDigest, "Text", positionEpoch, domain.LookupResolution{
+				Tried: true, Resolved: true,
+				Words: []domain.LookupWord{{Surface: "Text"}, {Surface: "of"}},
+			})
+			hidden, err := h.Lookups().BookLookups(owner, bookID, 0, 10)
+			require.NoError(t, err)
+			assert.Empty(t, hidden.Lookups, "a Multiword that keeps no word is not listed")
 		},
 	}, {
 		Name: "a Lookup is not tried until it is resolved, and then says why it could not be resolved",

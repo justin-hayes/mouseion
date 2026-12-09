@@ -56,12 +56,12 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
  ORDER BY ct.sentence_ordinal, ct.token_ordinal
  LIMIT $4`, s.owner.ID, word, runID, occurrencesNeeded)
 	require.NoError(t, err)
+	t.Cleanup(func() { rows.Close() })
 	for rows.Next() {
 		var at occurrence
 		require.NoError(t, rows.Scan(&at.sentence, &at.token, &at.start, &at.end))
 		occurrences = append(occurrences, at)
 	}
-	rows.Close()
 	require.NoError(t, rows.Err())
 	require.Len(t, occurrences, occurrencesNeeded, "the Book has as many occurrences of %q as Lookups seeded", word)
 	digest := "studylookups" + book.ID[:8]

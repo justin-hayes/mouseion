@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -340,6 +339,10 @@ func TestStudyEvidenceListsOneLookupEventPerOccurrenceAtItsNewestTime(t *testing
 		}
 	}
 	require.Len(t, lookups, 1, "one event per occurrence, whatever the number of Lookups")
-	assert.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), lookups[0].Identity)
-	assert.True(t, lookups[0].At.Equal(first.Add(30*time.Minute)), "the occurrence's newest Lookup time")
+	t.Run("the event names the occurrence's identity", func(t *testing.T) {
+		require.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), lookups[0].Identity)
+	})
+	t.Run("the event takes the occurrence's newest Lookup time", func(t *testing.T) {
+		require.True(t, lookups[0].At.Equal(first.Add(30*time.Minute)))
+	})
 }

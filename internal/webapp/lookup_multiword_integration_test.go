@@ -45,12 +45,12 @@ func TestLookupOnAMultiwordTokenWithNoWordIsNotListed(t *testing.T) {
 	detail := zumLookups(t, s, analyzeZumBook(t, s, "lookupmwt", zumMultiword)).detail(t)
 
 	t.Run("the Lookup of zum names no word, so it is not listed", func(t *testing.T) {
-		assert.Empty(t, lookupItem(detail, "zum"))
+		require.Empty(t, lookupItem(detail, "zum"))
 	})
 
 	t.Run("a Lookup outside any Multiword token behaves as before", func(t *testing.T) {
 		item := lookupItem(detail, "Haus")
-		assert.Contains(t, item, `term=haus&amp;upos=NOUN`)
-		assert.NotContains(t, item, "data-lookup-multiword")
+		require.Contains(t, item, `term=haus&amp;upos=NOUN`)
+		require.NotContains(t, item, "data-lookup-multiword")
 	})
 }

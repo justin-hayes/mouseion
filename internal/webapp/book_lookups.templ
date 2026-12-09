@@ -22,7 +22,7 @@ templ BookLookups(view bookLookupsView, language string) {
 			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			<p role="alert">The Lookups could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
-	} else if len(view.Page.Lookups) > 0 || view.Number > 1 {
+	} else if view.Page.Total > 0 || len(view.Page.Lookups) > 0 {
 		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
 			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
 			if len(view.Page.Lookups) == 0 {

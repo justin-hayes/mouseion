@@ -348,15 +348,15 @@ display only: it never changes Study, an order or a bucket.
   it, preferring one that covers the whole surface. A match inside text the
   analysis dropped, such as a Distributor's front matter, has no occurrence and
   is **not found**.
-- **One card per occurrence.** Lookups that name the same occurrence are one
-  Lookup when the list is read, whichever word each sent: a dictionary retry of
-  the lemma after the inflected form found nothing is not a second Lookup. It
+- **One card per occurrence.** Lookups that name the same occurrence show as
+  one card when the list is read, whichever word each sent: a dictionary retry
+  of the lemma after the inflected form found nothing is not a second card. It
   takes its date, Device and raw strings from its newest Lookup, so the list
   stays newest first. A resolved Lookup's occurrence is the token it resolved to
   in the Book's current analysis; a Lookup that is unresolved or not tried yet
   has no token, and Lookups of the same Document digest with the same selection,
-  context before and context after are one Lookup. Two occurrences of one word
-  stay two Lookups.
+  context before and context after show as one card. Two occurrences of one word
+  stay two cards.
 - **Why a Lookup stays unresolved.** Each unresolved Lookup records a reason:
   **no link** (its document is linked to no Book), **no text** (the Book has
   no acquired text, as a Previously read Book added by its title alone),

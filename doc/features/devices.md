@@ -213,7 +213,10 @@ revoked Device's Lookups stay, under its name. Book detail lists them in a
 occurrence, so a word looked up again at the same occurrence, whichever word was
 sent, is one card that takes its date, Device and strings from its newest
 Lookup. Each card shows the selection (or the word) emphasised in its context,
-the word when it differs, the Device and the date.
+the word when it differs, the Device and the date. Counts count each occurrence
+once too: the Book's word list "looked up N×", the Study counts that order new
+words, and the Study evidence page's Lookups. A dictionary retry therefore
+counts once, not twice.
 The section is absent when the Book has no listable Lookup, which includes
 every stored one being a resolved occurrence with no word. For a Book with a
 current completed analysis, each Lookup is also tied to the word the learner

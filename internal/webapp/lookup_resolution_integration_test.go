@@ -350,6 +350,10 @@ func TestADictionaryRetryOfOneOccurrenceShowsOneCardAndCountsOnce(t *testing.T) 
 	require.Equal(t, 1, strings.Count(detail, "<li data-lookup>"), "the retry is the same occurrence, so one card")
 	item := lookupItem(detail, "entbehrungsreiche")
 	require.NotEmpty(t, item)
-	assert.Contains(t, item, `term=entbehrungsreiche&amp;upos=NOUN`)
-	assert.Contains(t, setup.words(t, ""), "looked up 1×", "one occurrence is one Lookup in the word list")
+	t.Run("the card shows the word it resolved to", func(t *testing.T) {
+		require.Contains(t, item, `term=entbehrungsreiche&amp;upos=NOUN`)
+	})
+	t.Run("the word list counts the occurrence once", func(t *testing.T) {
+		require.Contains(t, setup.words(t, ""), "looked up 1×")
+	})
 }
