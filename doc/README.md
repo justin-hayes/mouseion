@@ -8,8 +8,7 @@
 3. [Linguistic design notes](linguistics.md) — how the text is selected and
    annotated, what counts as a word, how coverage, vocabulary, and example
    sentences are chosen, and how the results are evaluated.
-4. [Product summary](product.md) — the current pipeline, stack, and the index of
-   every architecture decision.
+4. [Product summary](product.md) — the current pipeline and stack.
 5. [Domain glossary](../CONTEXT.md) — the vocabulary used consistently in code,
    interface, and documentation (Book, Reading, Current reading, Device,
    Study, Mature, Corpus, Concordance, and so on).
@@ -94,7 +93,7 @@ ones rather than rewriting them. A short path through the most representative:
 
 | Directory | Contents |
 | --- | --- |
-| [`adr/`](adr/) | Architecture decision records, indexed in [`product.md`](product.md#architecture-decision-records). |
+| [`adr/`](adr/) | Architecture decision records; each file's title and `Status:` line are its index entry, listed with `make adrs`. |
 | [`features/`](features/) | Feature specifications: behavior, motivation, and scope. |
 | [`design/`](design/README.md) | Design principles, design system, information architecture, and workflows; [`design/redesign/`](design/redesign/README.md) holds the dated "Lesepult" redesign handoff the current interface implements. |
 | [`research/`](research/) | Source surveys, for example [Modern Greek NLP options](research/modern-greek-nlp.md). |
