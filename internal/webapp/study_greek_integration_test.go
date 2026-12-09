@@ -207,7 +207,9 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 
 	answer := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
 	assert.Contains(t, answer, "word (gloss)", "the Meaning row")
-	assert.Contains(t, answer, "He sees the <mark>word</mark>.", "the Translation row emphasises its English target alignment")
+	t.Run("the Translation row emphasises its English target alignment", func(t *testing.T) {
+		require.Contains(t, answer, "He sees the <mark>word</mark>.")
+	})
 	assert.Contains(t, answer, `id="study-headword"`, "the Word row")
 	assert.Regexp(t, `id="study-headword"[^>]*>λόγος</dd>`, answer, "the Word row shows the word-final ς")
 	assert.Regexp(t, `<span lang="grc">\s*λόγος\s*</span>`, answer, "the Dictionary headword shows ς")

@@ -190,7 +190,7 @@ templ StudyCard(csrf string, view studyPageView) {
 			}
 		</div>
 		if !view.Card.ShowAnswer {
-			@studyRevealForm(view) {
+			@studyRevealForm(view, "") {
 				@studyVisitFields(view)
 			}
 		}
@@ -232,10 +232,12 @@ templ studyCardReasonView(reason *studyCardReason) {
 // the answer page's address, and the workflow's own hidden fields as children.
 // Without the script it loads the answer page. The address is the page on
 // screen, so Show answer keeps a Keep going card in Keep going, and it carries
-// the card's identity so the answer page reveals that card.
-templ studyRevealForm(view studyPageView) {
+// the card's identity so the answer page reveals that card. focusTarget, when
+// set, is the id of the revealed answer the address names as its fragment, so
+// without the script the browser's focus navigation starts at the answer.
+templ studyRevealForm(view studyPageView, focusTarget string) {
 	<div class="study-session__actions study-session__actions--reveal">
-		<form method="get" action={ templ.SafeURL(studyRevealAction(view)) } data-study-reveal-form>
+		<form method="get" action={ templ.SafeURL(studyRevealAction(view, focusTarget)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
 			if view.KeepGoing && view.Card != nil {
 				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
@@ -246,12 +248,17 @@ templ studyRevealForm(view studyPageView) {
 	</div>
 }
 
-// studyRevealAction is the page Show answer loads.
-func studyRevealAction(view studyPageView) string {
+// studyRevealAction is the page Show answer loads, with the revealed answer's
+// fragment where the card names one.
+func studyRevealAction(view studyPageView, focusTarget string) string {
+	action := studyLanguagePath(pageKindStudy, view.Language)
 	if view.KeepGoing {
-		return studyLanguagePath(pageKindStudyKeepGoing, view.Language)
+		action = studyLanguagePath(pageKindStudyKeepGoing, view.Language)
 	}
-	return studyLanguagePath(pageKindStudy, view.Language)
+	if focusTarget != "" {
+		action += "#" + focusTarget
+	}
+	return action
 }
 
 // studyRevealButton is a card's Show answer, with Space as its shortcut.

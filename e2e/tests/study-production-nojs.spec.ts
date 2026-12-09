@@ -1,7 +1,8 @@
 import { expect, signIn, test } from '../support/test';
 
-// Without JavaScript Show answer is an ordinary GET: the server renders the
-// revealed Production card as one face, with its answer focused (ticket #3589).
+// Without JavaScript Show answer is an ordinary GET whose address names the
+// revealed answer. The server renders the single-face Production card and the
+// browser moves its focus navigation start point to the answer (ticket #3589).
 test.use({ javaScriptEnabled: false });
 
 test('Show answer renders the single-face Production card and focuses its answer', async ({ page }) => {

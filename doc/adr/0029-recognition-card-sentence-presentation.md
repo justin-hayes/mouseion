@@ -1,6 +1,6 @@
 # ADR 0029: Recognition-card sentence presentation
 
-Status: **Accepted; amended by ADRs 0062, 0064, 0067, 0068, 0069 and 0080; retired by ADR 0136 (recognition cards removed with the Prepared deck)** · Date: 2026-08-27 · Author: Justin + Hermes
+Status: **Accepted; amended by ADRs 0062, 0064, 0067, 0068, 0069 and 0080; decision 5 amended 2026-12-09; retired by ADR 0136 (recognition cards removed with the Prepared deck)** · Date: 2026-08-27 · Author: Justin + Hermes
 
 > **Amendment (2026-12-09):** The validated English target alignment of
 > decision 5 is now emphasised in the In-study tint rather than bold

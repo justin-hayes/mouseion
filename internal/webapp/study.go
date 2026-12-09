@@ -752,7 +752,7 @@ func (h *Handler) markIdiomCard(ctx context.Context, owner string, card domain.S
 	}
 	forms := matchedSurfaces(sentences[material.SentenceOrdinal].Tokens, material.MatchedTokenOrdinals)
 	if len(forms) > 0 {
-		view.markIdiom(material.Sentence, forms, material.SentenceTranslation, material.SentenceTranslationTargets)
+		view.markIdiom(material.Sentence, forms)
 	}
 	return nil
 }
@@ -1148,7 +1148,7 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		contextKind, contextID = domain.ReviewContextReview, context.ID
 	}
 	if card.Progress.IsIdiom() {
-		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord), card.Material.SentenceTranslation, card.Material.SentenceTranslationTargets)
+		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord))
 	}
 	corrected := card.Progress.Corrected()
 	return &studyCardView{

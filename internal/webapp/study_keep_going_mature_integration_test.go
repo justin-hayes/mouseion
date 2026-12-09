@@ -44,7 +44,9 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	}
 	assert.Contains(t, page, marked, "the card shows the Review context's sentence")
 	assert.Contains(t, page, context.Gloss, "the card shows the context's own Gloss")
-	assert.Contains(t, page, "A <mark>translation</mark>.", "the card emphasises the Review context's own English target alignment")
+	t.Run("the card emphasises the Review context's own English target alignment", func(t *testing.T) {
+		require.Contains(t, page, "A <mark>translation</mark>.")
+	})
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the context's Book")
 
 	form := s.keepGoingForm(word)

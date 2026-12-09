@@ -105,7 +105,9 @@ func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
 	assert.Contains(t, back, `id="study-headword"`)
 	assert.Contains(t, back, `id="study-kind"`)
 	assert.Contains(t, back, "the idiom mit dem haus")
-	assert.Contains(t, back, "<mark>mit</mark> <mark>dem</mark> <mark>haus</mark>", "the translation's aligned excerpts are emphasised")
+	t.Run("the translation's aligned excerpts are emphasised", func(t *testing.T) {
+		require.Contains(t, back, "<mark>mit</mark> <mark>dem</mark> <mark>haus</mark>")
+	})
 	assert.NotContains(t, back, "Morphology")
 	assert.Contains(t, back, `value="unsuitable_context" checked`, "Report offers Unsuitable context")
 	assert.NotContains(t, back, "wrong_word", "never Wrong word")

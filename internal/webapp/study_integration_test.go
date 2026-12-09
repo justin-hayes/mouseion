@@ -659,7 +659,9 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	page = getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, "(gloss)")
 	assert.Contains(t, page, `id="study-translation"`)
-	assert.Contains(t, page, "<mark>"+first.CanonicalLemma+"</mark>", "the translation emphasises its English target alignment")
+	t.Run("the answer's translation emphasises its English target alignment", func(t *testing.T) {
+		require.Contains(t, page, "<mark>"+first.CanonicalLemma+"</mark>")
+	})
 	assert.Contains(t, page, `id="study-headword"`)
 	assert.Contains(t, page, `value="got-it"`)
 	assert.Contains(t, page, `value="again"`)
@@ -718,6 +720,28 @@ func TestStudyIntroductionCardLeavesAnInvalidEnglishTargetAlignmentUnemphasised(
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, "Anna is not with the "+card.CanonicalLemma+".", "the translation is shown plain")
 	assert.NotContains(t, page, "<mark>"+card.CanonicalLemma+"</mark>", "an unusable alignment is never guessed")
+}
+
+// TestStudyRecognitionCardEmphasisesItsEnglishTargetOnTheAnswerSide holds the
+// spec's rule for recognition cards: the translation's emphasis appears only on
+// the answer side, never on the question side.
+func TestStudyRecognitionCardEmphasisesItsEnglishTargetOnTheAnswerSide(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	card := s.currentCard()
+	emphasis := "<mark>" + card.CanonicalLemma + "</mark>"
+
+	front := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	answerStart := strings.Index(front, `<div class="study-card__back" data-study-answer hidden>`)
+	require.NotEqual(t, -1, answerStart, "the card has a hidden answer region")
+	require.NotContains(t, front[:answerStart], emphasis, "the question side never emphasises the translation")
+	require.Contains(t, front[answerStart:], emphasis, "the hidden answer side emphasises the English target alignment")
+
+	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, answer, emphasis, "the revealed answer keeps the emphasis")
 }
 
 func (s *studyHarness) progressByID(id string) domain.StudyProgress {

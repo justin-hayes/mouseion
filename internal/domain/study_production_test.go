@@ -96,7 +96,10 @@ func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T
 	assert.Equal(t, material.Sentence, note.Sentence)
 	assert.Equal(t, material.TargetWord, note.TargetWord)
 	assert.Equal(t, material.SentenceTranslation, note.SentenceTranslation)
-	assert.Equal(t, material.SentenceTranslationTargets, note.SentenceTranslationTargets, "the material's alignment travels with its translation")
+	t.Run("the material's alignment travels with its translation", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, material.SentenceTranslationTargets, note.SentenceTranslationTargets)
+	})
 	assert.Equal(t, material.Gloss, note.Gloss)
 	assert.Equal(t, material.MatchedTokenOrdinals, note.MatchedTokenOrdinals, "a separable verb's marks travel with the sentence")
 
@@ -106,7 +109,10 @@ func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T
 	assert.Equal(t, used.Sentence, context.Sentence)
 	assert.Equal(t, used.TargetWord, context.TargetWord)
 	assert.Equal(t, used.SentenceTranslation, context.SentenceTranslation)
-	assert.Equal(t, used.SentenceTranslationTargets, context.SentenceTranslationTargets, "the context's alignment travels with its translation")
+	t.Run("the context's alignment travels with its translation", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, used.SentenceTranslationTargets, context.SentenceTranslationTargets)
+	})
 	assert.Equal(t, used.Gloss, context.Gloss)
 	assert.Equal(t, used.BookID, context.BookID)
 	assert.Equal(t, used.CorpusID, context.CorpusID)
