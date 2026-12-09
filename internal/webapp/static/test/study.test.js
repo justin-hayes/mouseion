@@ -70,7 +70,7 @@ function submit(target) {
   };
 }
 
-function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], blanks = [], back = null, readyState = 'complete' } = {}) {
+function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], blanks = [], back = null, answerRegion = null, readyState = 'complete' } = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -88,6 +88,7 @@ function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [
     },
     querySelector(selector) {
       if (selector === '.study-card__back') return back;
+      if (selector === '.study-card__answer-region') return answerRegion;
       return null;
     },
     addEventListener(name, fn) { listeners[name] = fn; },
@@ -243,6 +244,17 @@ test('the reveal form hides the blanks its answer fills in place', () => {
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, true);
   assert.deepEqual(blanks.map((blank) => blank.hidden), [true, true]);
+});
+
+test("a Production card's reveal focuses its answer region", () => {
+  const answerRegion = fakeBack();
+  const doc = fakeDocument({ answers: [{ hidden: true }], answerRegion });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(answerRegion.attrs.tabindex, '-1');
+  assert.equal(answerRegion.focused, 1);
 });
 
 test("the reveal form's history entry is the address it would have loaded", () => {

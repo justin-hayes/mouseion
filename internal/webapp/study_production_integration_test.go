@@ -168,10 +168,11 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `<span class="study-card__blank" data-study-blank><span class="sr-only">Blank</span></span>`, "the word is blanked")
 		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>`, "the word is present but hidden before the answer")
-		require.Contains(t, page, `id="study-production-pos"`, "the part of speech follows the sentence")
+		require.Contains(t, page, `id="study-production-pos" class="study-card__pos" data-study-blank`, "the part of speech follows the sentence and gives way to the headword row on reveal")
 		require.Less(t, strings.Index(page, `id="study-production-sentence"`), strings.Index(page, `id="study-production-translation"`), "the sentence is above the translation")
 		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
 		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the translation")
+		require.Contains(t, page, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1" hidden>`, "the answer is hidden in the card's one face")
 	})
 	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
 		t.Parallel()
@@ -212,6 +213,10 @@ func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
 	assert.Contains(t, revealed, "a building")
 	assert.Contains(t, revealed, `id="study-production-forms"`, "the answer gives the forms line")
 	assert.Contains(t, revealed, "das Haus, die Häuser")
+	assert.NotContains(t, revealed, `id="study-production-pos"`, "the part-of-speech hint is replaced by the headword row")
+	assert.NotContains(t, revealed, `class="study-card__back"`, "the Production card has no back panel")
+	assert.Contains(t, revealed, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1" autofocus>`, "the answer is in the same face and takes focus without the script")
+	assert.Less(t, strings.Index(revealed, `id="study-production-headword"`), strings.Index(revealed, `id="study-production-gloss"`), "the Meaning follows the headword row")
 }
 
 func TestStudyKeepGoingProductionGradeWritesOnlyProductionState(t *testing.T) {

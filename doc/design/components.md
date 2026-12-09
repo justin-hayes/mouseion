@@ -237,13 +237,17 @@ and forms rather than introducing a second card pattern.
   a fixed width (a separable verb's verb and particles, or a multiword token,
   each its own blank), the sentence's translation below it as the cue with its
   English target alignment emphasised, and the word's part of speech below the
-  translation.
-  The answer shows the sentence with each span marked, the Gloss, citation
-  headword and forms line, and the card offers only **Again** and **Got it**;
-  Already known, Discard and the reports belong to the recognition card. Show
-  answer keeps the learner in Keep going and names the card and sentence it
-  reveals, as the recognition card does; a card no longer eligible falls back
-  to the next one. See [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
+  translation. Show answer fills each blank in place with the word as the
+  sentence uses it, marked with the In-study target, so the sentence is never
+  repeated. The part-of-speech hint gives way to the headword row — the
+  citation headword, then its part of speech and forms — with the Meaning
+  beneath it in the same face, and no back panel, divider or tinted answer
+  background; focus moves to the revealed answer. The card offers only
+  **Again** and **Got it**; Already known, Discard and the reports belong to
+  the recognition card. Show answer keeps the learner in Keep going and names
+  the card and sentence it reveals, as the recognition card does; a card no
+  longer eligible falls back to the next one. See
+  [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **Ending view.** When nothing left is worth the time Keep going leaves the
   focus layout for the ordinary page and says "Nothing worth studying now", with
   **Back to Study**; a discard's Undo is shown there when the discard left

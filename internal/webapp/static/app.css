@@ -6453,6 +6453,10 @@
     gap: 1.25rem var(--space-10);
     margin: 0;
   }
+  .study-card__answer--production {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .study-card__answer > div {
     display: flex;
     min-width: 0;
