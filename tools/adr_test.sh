@@ -230,6 +230,8 @@ adr "$dir/0006-partial.md" "# ADR 0006: Partial" "Status: **Partially superseded
 run_list "$dir"
 expect_list_ok "a well-formed directory lists with exit 0"
 expect_line_count "one line per ADR" 6
+expect_line_before "current ADRs keep number order" "0002  Tracer" "0004  New"
+expect_line_before "current ADRs keep number order to the end" "0004  New" "0006  Partial"
 expect_line_before "current ADR 0002 precedes superseded ADR 0001" "0002  Tracer" "0001  Old"
 expect_line_before "partially superseded ADR 0006 stays current" "0006  Partial" "0001  Old"
 expect_line_before "upper-case SUPERSEDED is superseded" "0004  New" "0003  Uppercase"
