@@ -1,6 +1,6 @@
 # ADR 0115: The idiom review gate grades severity and tolerates a few near-misses
 
-Status: **Accepted** · Date: 2026-11-08 · Author: Justin + OpenCode
+Status: **Accepted (#2389)** · Date: 2026-11-08 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in
 [#2389](https://github.com/justin-hayes/mouseion/issues/2389). Amends the

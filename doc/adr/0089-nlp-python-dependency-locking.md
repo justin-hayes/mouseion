@@ -1,6 +1,6 @@
 # ADR 0089: Lock and install NLP Python dependencies with uv
 
-Status: **Accepted** · Date: 2026-10-11 · Author: Justin + opencode
+Status: **Accepted; implemented** · Date: 2026-10-11 · Author: Justin + opencode
 
 Tracked by [issue #1784](https://github.com/justin-hayes/mouseion/issues/1784), under parent [#1776](https://github.com/justin-hayes/mouseion/issues/1776). The implementation ticket follows this decision.
 

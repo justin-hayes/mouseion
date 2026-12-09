@@ -1,6 +1,6 @@
 # ADR 0101: Ancient Greek cards from source evidence, with an optional evidence-assisted provider pass
 
-Status: **Accepted; implemented** · Date: 2026-10-17 · Author: Justin + opencode · Amended by [ADR 0104](0104-compact-lsj-definition-outline.md), [ADR 0105](0105-greek-evidence-assisted-pass-always-on.md) and [ADR 0133](0133-per-language-card-policy.md) (lookup rule and dictionary entry display per card policy) and [ADR 0168](0168-ancient-greek-noun-forms-line.md) (Kaikki supplies the noun forms line; LSJ stays the only meaning evidence)
+Status: **Accepted; implemented (#2168–#2172)** · Date: 2026-10-17 · Author: Justin + opencode · Amended by [ADR 0104](0104-compact-lsj-definition-outline.md), [ADR 0105](0105-greek-evidence-assisted-pass-always-on.md) and [ADR 0133](0133-per-language-card-policy.md) (lookup rule and dictionary entry display per card policy) and [ADR 0168](0168-ancient-greek-noun-forms-line.md) (Kaikki supplies the noun forms line; LSJ stays the only meaning evidence)
 
 Amended 2026-11-28 by [issue #2808](https://github.com/justin-hayes/mouseion/issues/2808) (part of [#2805](https://github.com/justin-hayes/mouseion/issues/2805)): the unused Greek unit import (`ancientgreek.Import`) was deleted, so the pinned translation is no longer "imported by the existing Greek operator command". The live path is Classical preparation.
 
