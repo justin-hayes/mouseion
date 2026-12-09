@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -27,15 +28,6 @@ import (
 // its context job. A job that keeps queueing more work therefore fails the test
 // instead of hanging it.
 const maxPreparationJobs = 200
-
-// preparationKinds are the three Study preparation jobs the prepare step works.
-// The day-rollover job is deliberately absent: its day boundary is scheduled and
-// is never run early.
-var preparationKinds = []string{
-	(study.PlanPreparationArgs{}).Kind(),
-	(study.PrepareMaterialArgs{}).Kind(),
-	(study.PrepareReviewContextArgs{}).Kind(),
-}
 
 // runnablePreparationStates are the states a preparation job can be worked in.
 // A retryable job and one scheduled for a retry are run at once, as the harness
@@ -65,6 +57,23 @@ type preparationWorkers struct {
 	plan          *rivertest.Worker[study.PlanPreparationArgs, pgx.Tx]
 	material      *rivertest.Worker[study.PrepareMaterialArgs, pgx.Tx]
 	reviewContext *rivertest.Worker[study.PrepareReviewContextArgs, pgx.Tx]
+
+	// byKind maps each kind the prepare step works to its test worker. The
+	// day-rollover job is deliberately absent: its day boundary is scheduled
+	// and is never run early. A new preparation kind is added here once.
+	byKind map[string]prepareJob
+}
+
+// prepareJob works one fetched job with its kind's test worker.
+type prepareJob func(context.Context, testing.TB, pgx.Tx, *rivertype.JobRow) (*rivertest.WorkResult, error)
+
+// kinds lists the job kinds the prepare step works.
+func (w preparationWorkers) kinds() []string {
+	kinds := make([]string, 0, len(w.byKind))
+	for kind := range w.byKind {
+		kinds = append(kinds, kind)
+	}
+	return kinds
 }
 
 // newPreparationWorkers builds a test worker for each worker the harness
@@ -75,11 +84,17 @@ type preparationWorkers struct {
 func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
 	t.Helper()
 	driver := riverpgxv5.New(store.Pool())
-	return preparationWorkers{
+	workers := preparationWorkers{
 		plan:          rivertest.NewWorker(t, driver, config, plan),
 		material:      rivertest.NewWorker(t, driver, config, material),
 		reviewContext: rivertest.NewWorker(t, driver, config, reviewContext),
 	}
+	workers.byKind = map[string]prepareJob{
+		(study.PlanPreparationArgs{}).Kind():      workers.plan.WorkJob,
+		(study.PrepareMaterialArgs{}).Kind():      workers.material.WorkJob,
+		(study.PrepareReviewContextArgs{}).Kind(): workers.reviewContext.WorkJob,
+	}
+	return workers
 }
 
 // prepare leaves the learner's Study material settled for language without a
@@ -144,6 +159,7 @@ func (s *studyHarness) nextPreparationJob() (pgx.Tx, *rivertype.JobRow, bool) {
 		attemptedBy []string
 		state       string
 	)
+	preparationKinds := s.preparation.kinds()
 	job := &rivertype.JobRow{}
 	err = tx.QueryRow(s.ctx, `
 SELECT id, attempt, COALESCE(attempted_by, '{}'), args, kind, state::text, priority, scheduled_at, max_attempts
@@ -181,20 +197,11 @@ func (s *studyHarness) workPreparationJob(tx pgx.Tx, job *rivertype.JobRow) (*ri
 			_ = tx.Rollback(s.ctx) //nolint:errcheck // best-effort rollback of a discarded transaction
 		}
 	}()
-	var (
-		result  *rivertest.WorkResult
-		workErr error
-	)
-	switch job.Kind {
-	case (study.PlanPreparationArgs{}).Kind():
-		result, workErr = s.preparation.plan.WorkJob(s.ctx, s.t, tx, job)
-	case (study.PrepareMaterialArgs{}).Kind():
-		result, workErr = s.preparation.material.WorkJob(s.ctx, s.t, tx, job)
-	case (study.PrepareReviewContextArgs{}).Kind():
-		result, workErr = s.preparation.reviewContext.WorkJob(s.ctx, s.t, tx, job)
-	default:
+	work, ok := s.preparation.byKind[job.Kind]
+	if !ok {
 		return nil, fmt.Errorf("unexpected preparation job kind %q", job.Kind)
 	}
+	result, workErr := work(s.ctx, s.t, tx, job)
 	if result == nil {
 		return nil, fmt.Errorf("work preparation job %d: %w", job.ID, workErr)
 	}
@@ -206,12 +213,13 @@ func (s *studyHarness) workPreparationJob(tx pgx.Tx, job *rivertype.JobRow) (*ri
 }
 
 // pendingStudyJobs names every Study preparation job that has not settled: its
-// kind, state, attempt count, last error, and the word or progress it prepares.
-// The empty string means none remains.
+// kind, owner, state, attempt count, last error, and the word or progress it
+// prepares. The empty string means none remains.
 func (s *studyHarness) pendingStudyJobs() string {
 	s.t.Helper()
 	rows, err := s.store.Pool().Query(s.ctx, `
 SELECT j.kind, j.state::text, j.attempt, j.max_attempts,
+       COALESCE(j.args ->> 'owner_id', ''),
        COALESCE(j.errors[array_length(j.errors, 1)] ->> 'error', ''),
        COALESCE(m.canonical_lemma, p.canonical_lemma, ''),
        COALESCE(j.args ->> 'language', '')
@@ -220,19 +228,19 @@ SELECT j.kind, j.state::text, j.attempt, j.max_attempts,
   LEFT JOIN study_progress p ON p.id::text = j.args ->> 'progress_id'
  WHERE j.kind = ANY($1::text[]) AND j.state::text = ANY($2::text[]) AND j.args ->> 'owner_id' = $3
  ORDER BY j.priority, j.scheduled_at, j.id`,
-		preparationKinds, livePreparationStates, s.owner.ID)
+		s.preparation.kinds(), livePreparationStates, s.owner.ID)
 	require.NoError(s.t, err)
 	defer rows.Close()
 	var report []string
 	for rows.Next() {
-		var kind, state, lastError, word, language string
+		var kind, state, owner, lastError, word, language string
 		var attempt, maxAttempts int
-		require.NoError(s.t, rows.Scan(&kind, &state, &attempt, &maxAttempts, &lastError, &word, &language))
+		require.NoError(s.t, rows.Scan(&kind, &state, &attempt, &maxAttempts, &owner, &lastError, &word, &language))
 		subject := "language=" + language
 		if word != "" {
 			subject = "word=" + word
 		}
-		line := fmt.Sprintf("%s state=%s attempt=%d/%d %s", kind, state, attempt, maxAttempts, subject)
+		line := fmt.Sprintf("%s owner=%s state=%s attempt=%d/%d %s", kind, owner, state, attempt, maxAttempts, subject)
 		if lastError != "" {
 			line += fmt.Sprintf(" last_error=%q", lastError)
 		}
@@ -240,6 +248,18 @@ SELECT j.kind, j.state::text, j.attempt, j.max_attempts,
 	}
 	require.NoError(s.t, rows.Err())
 	return strings.Join(report, "; ")
+}
+
+// planThenSetMaterialAttempts plans the learner's Study material, then sets every
+// queued material job's attempt budget. A test uses it to hand the prepare step a
+// job that spends its attempts, or one that keeps retrying.
+func (s *studyHarness) planThenSetMaterialAttempts(maxAttempts int) {
+	s.t.Helper()
+	require.NoError(s.t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	_, err := s.store.Pool().Exec(s.ctx,
+		`UPDATE river_job SET max_attempts=$3 WHERE kind=$1 AND args->>'owner_id'=$2`,
+		(study.PrepareMaterialArgs{}).Kind(), s.owner.ID, maxAttempts)
+	require.NoError(s.t, err)
 }
 
 // TestStudyPrepareSettlesChainedPreparationInOneCall holds that the planning
@@ -285,22 +305,18 @@ func TestStudyPrepareKeepsTheOutcomeOfAnExhaustedJob(t *testing.T) {
 	s := newStudyHarness(t)
 	s.provider.failures["haus"] = 1000
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	_, err := s.store.Pool().Exec(s.ctx,
-		`UPDATE river_job SET max_attempts=1 WHERE kind=$1 AND args->>'owner_id'=$2`,
-		(study.PrepareMaterialArgs{}).Kind(), s.owner.ID)
-	require.NoError(t, err)
+	s.planThenSetMaterialAttempts(1)
 
 	prepareErr := s.prepareErr("de")
 	require.ErrorContains(t, prepareErr, "used its attempts")
 
 	var state string
-	var errors int
+	var errorCount int
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
 		`SELECT state::text, array_length(errors, 1) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2`,
-		(study.PrepareMaterialArgs{}).Kind(), s.owner.ID).Scan(&state, &errors))
+		(study.PrepareMaterialArgs{}).Kind(), s.owner.ID).Scan(&state, &errorCount))
 	require.Equal(t, string(rivertype.JobStateDiscarded), state)
-	require.Equal(t, 1, errors, "the failed attempt's error is recorded")
+	require.Equal(t, 1, errorCount, "the failed attempt's error is recorded")
 	require.Equal(t, domain.StudyMaterialPending, s.materialByLemma()["haus"].State, "the word is left pending, as River leaves it")
 }
 
@@ -325,11 +341,7 @@ func TestStudyPrepareFailsWhenPreparationDoesNotConverge(t *testing.T) {
 	s := newStudyHarness(t)
 	s.provider.failures["haus"] = 100000
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-	_, err := s.store.Pool().Exec(s.ctx,
-		`UPDATE river_job SET max_attempts=$3 WHERE kind=$1 AND args->>'owner_id'=$2`,
-		(study.PrepareMaterialArgs{}).Kind(), s.owner.ID, maxPreparationJobs+1)
-	require.NoError(t, err)
+	s.planThenSetMaterialAttempts(maxPreparationJobs + 1)
 
 	prepareErr := s.prepareErr("de")
 	require.ErrorContains(t, prepareErr, "did not converge")

@@ -92,6 +92,8 @@ func TestStudyNeverIntroducesAWordFromOutsideReadText(t *testing.T) {
 	// Move the Reading position past zukunft's sentence, and plan again.
 	s.moveCurrentReadingPosition(t, reading, 4)
 	s.prepare("de")
+	require.Equal(t, domain.StudyMaterialReady, s.materialByLemma()["zukunft"].State,
+		"the word is prepared once its sentence is read")
 	assert.Equal(t, int64(3), s.materialByLemma()["zukunft"].SentenceOrdinal,
 		"the passing sentence is used once the position has moved")
 
@@ -130,6 +132,8 @@ func TestStudyDoesNotRetryAWaitingWordWhileTheReadingEvidenceIsUnchanged(t *test
 	s.moveCurrentReadingPosition(t, reading, 2)
 	s.prepare("de")
 	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the word exactly once more")
+	require.Equal(t, domain.StudyMaterialReady, s.materialByLemma()["zukunft"].State,
+		"the word is prepared once its sentence is read")
 	assert.Equal(t, int64(1), s.materialByLemma()["zukunft"].SentenceOrdinal)
 }
 
@@ -162,6 +166,9 @@ func TestStudyDoesNotRetryAWaitingIdiomWhileTheReadingEvidenceIsUnchanged(t *tes
 	assert.Equal(t, 2, s.materialJobCount(waiting.ID), "the moved position queues the Idiom exactly once more")
 
 	s.prepare("de")
+	ready, ok := s.idiomMaterial()
+	require.True(t, ok)
+	require.Equal(t, domain.StudyMaterialReady, ready.State, "the Idiom is prepared once its sentence is read")
 }
 
 // With the whole head of the stream waiting, the preparation window reaches the

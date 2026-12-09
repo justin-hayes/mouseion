@@ -230,7 +230,10 @@ func TestStudyRefreshStaleAfterAFurtherAnalysisUpdateIsRefreshedAgain(t *testing
 	// The next planning completes the now-stale refresh and refreshes the word
 	// again from the sentence it left current.
 	s.prepare("de")
+	s.page()
 	refreshed := s.word("haus")
+	require.NotEqual(t, haus.MaterialID, refreshed.MaterialID, "the word moved onto its second refresh")
+	require.Equal(t, wholeAgain, s.material(refreshed.MaterialID).Sentence, "the second refresh uses the sentence the analysis left current")
 	assert.Equal(t, original.Gloss, refreshed.LearnedMeaning, "the meanings agree")
 	assert.False(t, refreshed.Corrected())
 }
