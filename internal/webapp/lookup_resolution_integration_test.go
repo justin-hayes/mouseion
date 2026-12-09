@@ -319,3 +319,31 @@ func TestAResolutionAgainstAnotherAnalysisIsStale(t *testing.T) {
 
 	assert.NotContains(t, s.detail(t), "no word", "a resolution made against the earlier analysis is not shown as resolved")
 }
+
+// TestADictionaryRetryOfOneOccurrenceShowsOneCardAndCountsOnce holds the merge
+// at the page: the plugin sends the inflected form and then the lemma, with the
+// same selection and context; both resolve to one occurrence, so Book detail
+// shows one card and the word list counts one Lookup.
+func TestADictionaryRetryOfOneOccurrenceShowsOneCardAndCountsOnce(t *testing.T) {
+	t.Parallel()
+	s := newLookupsSetup(t)
+	book, source, runID := seedTextBook(t, t.Context(), s.store, s.alice.ID, "retry", "Das entbehrungsreiche Leben war hart.")
+	setup := &resolutionSetup{lookupsSetup: s, book: book, source: source, runID: runID}
+	status, body := s.postAsAlice(t, lookupBatchJSON(t,
+		lookupJSON{Digest: lookupsDigest, Word: "entbehrungsreiche", Selection: "entbehrungsreiche", ContextBefore: "Das ", ContextAfter: " Leben war hart.", LookedUpAt: 1790000001},
+		// The dictionary retry: the lemma, with the same text still selected.
+		lookupJSON{Digest: lookupsDigest, Word: "entbehrungsreich", Selection: "entbehrungsreiche", ContextBefore: "Das ", ContextAfter: " Leben war hart.", LookedUpAt: 1790000006},
+	))
+	require.Equal(t, http.StatusOK, status, body)
+	setup.link(t)
+	setup.buildWordList(t)
+
+	setup.resolve(t)
+
+	detail := setup.detail(t)
+	require.Equal(t, 1, strings.Count(detail, "<li data-lookup>"), "the retry is the same occurrence, so one card")
+	item := lookupItem(detail, "entbehrungsreiche")
+	require.NotEmpty(t, item)
+	assert.Contains(t, item, `term=entbehrungsreiche&amp;upos=NOUN`)
+	assert.Contains(t, setup.words(t, ""), "looked up 1×", "one occurrence is one Lookup in the word list")
+}

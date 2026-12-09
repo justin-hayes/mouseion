@@ -73,7 +73,7 @@ func TestLookupTierWordHasNoBookPreference(t *testing.T) {
 		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},   // sentence 0, read
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1}) // sentence 1, upcoming once
 	library := s.seedBook("library",
-		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "affe", UPOS: "NOUN", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "anfang", UPOS: "NOUN", Occurrences: 1}) // gives the unread current word a read sentence
 	// affe is read and has no upcoming occurrence, so only its Lookups place it.
 	s.seedCurrentReadingPosition(t, reading, 1)

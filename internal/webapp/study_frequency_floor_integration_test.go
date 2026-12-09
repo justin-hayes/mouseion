@@ -73,7 +73,7 @@ func TestStudyNeverOffersAWordBelowTheFrequencyFloor(t *testing.T) {
 	library := s.seedBook("library",
 		testutil.CorpusWord{Lemma: aboveFloorWord, UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: belowFloorWord, UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "zisterne", UPOS: "NOUN", Occurrences: 1},  // tier 4 below the floor
+		testutil.CorpusWord{Lemma: "zisterne", UPOS: "NOUN", Occurrences: 2},  // tier 4 below the floor
 		testutil.CorpusWord{Lemma: "bockshorn", UPOS: "NOUN", Occurrences: 1}, // tier 5 below the floor
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 5},
 	)
