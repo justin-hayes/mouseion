@@ -39,7 +39,7 @@ func (l *noticeLog) text() string {
 func TestApplyMigrationsLogsNotices(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(string) error { return nil })
+	databaseURL, pool := testutil.PostgresAt(t, ctx, "empty database, no schema", func(string) error { return nil })
 	source := fstest.MapFS{
 		"000001_first.up.sql":   {Data: []byte(`CREATE TABLE notice_probe(id int);`)},
 		"000001_first.down.sql": {Data: []byte(`DROP TABLE notice_probe;`)},
@@ -77,7 +77,7 @@ INSERT INTO notice_probe VALUES (1);`)},
 func TestApplyMigrationsRejectsUnknownVersion(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(string) error { return nil })
+	databaseURL, pool := testutil.PostgresAt(t, ctx, "empty database, no schema", func(string) error { return nil })
 	_, err := pool.Exec(ctx, `CREATE TABLE schema_migrations (version bigint not null primary key, dirty boolean not null);
 INSERT INTO schema_migrations VALUES (99, false)`)
 	require.NoError(t, err)
@@ -95,7 +95,7 @@ INSERT INTO schema_migrations VALUES (99, false)`)
 func TestApplyMigrationsFailures(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(string) error { return nil })
+	databaseURL, pool := testutil.PostgresAt(t, ctx, "empty database, no schema", func(string) error { return nil })
 	var logged noticeLog
 
 	t.Run("a URL that does not parse", func(t *testing.T) {

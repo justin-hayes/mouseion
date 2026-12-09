@@ -28,9 +28,7 @@ const (
 func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationTo(url, documentDigestSetStructuralMigration)
-	})
+	databaseURL, pool := postgresAt(t, ctx, documentDigestSetStructuralMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, "document-digest-set-backfill")
 	require.NoError(t, err)

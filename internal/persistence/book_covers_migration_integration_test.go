@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +28,7 @@ const (
 func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
+	databaseURL, pool := postgresAt(t, ctx, catalogEntryCoversMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel)
@@ -109,7 +108,7 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 func TestBookCoverContractRefusesToDropImagesWithNoSelectedEntry(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, catalogEntryCoversMigration) })
+	databaseURL, pool := postgresAt(t, ctx, catalogEntryCoversMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, bookCoverMigrationOwnerLabel)

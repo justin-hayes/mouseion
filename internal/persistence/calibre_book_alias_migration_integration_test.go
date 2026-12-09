@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/require"
 )
@@ -28,7 +27,7 @@ const (
 func TestCalibreBookAliasMigrationConvertsCatalogueUUIDs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationTo(url, calibreAliasMigration-1) })
+	databaseURL, pool := postgresAt(t, ctx, calibreAliasMigration-1)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "calibre-alias-owner")

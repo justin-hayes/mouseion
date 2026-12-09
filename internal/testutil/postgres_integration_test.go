@@ -273,3 +273,25 @@ func TestInstallDatabaseWorkExtensionReportsAnUnreachableDatabase(t *testing.T) 
 	err := installDatabaseWorkExtension(context.Background(), "://bad")
 	require.ErrorContains(t, err, "open template database")
 }
+
+func TestNamedMigrateKeyAcceptsANamedFunction(t *testing.T) {
+	t.Parallel()
+	key, err := namedMigrateKey(migrateFreshTemplate)
+	require.NoError(t, err)
+	require.Contains(t, key, "migrateFreshTemplate")
+}
+
+func TestNamedMigrateKeyRejectsAnAnonymousFunction(t *testing.T) {
+	t.Parallel()
+	_, err := namedMigrateKey(func(string) error { return nil })
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "testutil.PostgresAt")
+	require.Contains(t, err.Error(), "key")
+}
+
+func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
+	t.Parallel()
+	first := templateDatabaseName("key:a")
+	require.Equal(t, first, templateDatabaseName("key:"+"a"))
+	require.NotEqual(t, templateDatabaseName("key:a"), templateDatabaseName("key:b"))
+}
