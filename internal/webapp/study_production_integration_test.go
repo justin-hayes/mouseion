@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -72,26 +73,57 @@ func (s *studyHarness) seedProductionWord() domain.StudyProgress {
 // words, with the Gloss and translation the card shows.
 func (s *studyHarness) seedProductionWordFor(lemma, gloss, translation string) domain.StudyProgress {
 	s.t.Helper()
+	return s.seedProductionWordWithTargets(lemma, gloss, translation, nil)
+}
+
+// seedProductionWordWithTargets is seedProductionWordFor whose sentence
+// translation carries the given English target alignment.
+func (s *studyHarness) seedProductionWordWithTargets(lemma, gloss, translation string, targets []string) domain.StudyProgress {
+	s.t.Helper()
 	occurrence := s.productionOccurrenceOf(s.t, lemma)
+	if targets == nil {
+		targets = []string{}
+	}
+	targetsJSON, err := json.Marshal(targets)
+	require.NoError(s.t, err)
 	now := s.clock.Now()
 	var id string
-	err := s.store.Pool().QueryRow(s.ctx, `
+	err = s.store.Pool().QueryRow(s.ctx, `
 WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
     book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
-    sentence, target_word, gloss, sentence_translation)
-  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    sentence, target_word, gloss, sentence_translation, sentence_translation_targets)
+  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
   RETURNING id)
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
   state, due, stability, difficulty, scheduled_days, reps, last_review)
-SELECT $1, 'de', $2, 'NOUN', id, $12, $10, 'review', $13, 5, 5, $14, 6, $15 FROM m
+SELECT $1, 'de', $2, 'NOUN', id, $13, $10, 'review', $14, 5, 5, $15, 6, $16 FROM m
 RETURNING id::text`,
 		s.owner.ID, lemma, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
 		occurrence.SentenceOrdinal, occurrence.TokenOrdinal, occurrence.Sentence, occurrence.TargetWord,
-		gloss, translation,
+		gloss, translation, targetsJSON,
 		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
 	require.NoError(s.t, err)
 	return s.progressByID(id)
+}
+
+// alignReviewContext rewrites a seeded Review context's translation and
+// English target alignment, as preparation records them, and returns it.
+func (s *studyHarness) alignReviewContext(context domain.ReviewContext, translation string, targets []string) domain.ReviewContext {
+	s.t.Helper()
+	encoded, err := json.Marshal(targets)
+	require.NoError(s.t, err)
+	_, err = s.store.Pool().Exec(s.ctx,
+		`UPDATE study_review_context SET sentence_translation=$1, sentence_translation_targets=$2 WHERE owner_id=$3 AND id=$4`,
+		translation, encoded, s.owner.ID, context.ID)
+	require.NoError(s.t, err)
+	for _, stored := range s.reviewContexts() {
+		if stored.ID == context.ID {
+			return stored
+		}
+	}
+	s.t.Fatalf("no Review context %q", context.ID)
+	return domain.ReviewContext{}
 }
 
 // productionProgress is the word's stored Production progress.
@@ -122,7 +154,7 @@ func (s *studyHarness) productionLog(progressID string) []domain.StudyProduction
 func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
-	s.seedProductionWord()
+	s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
 
 	page := s.keepGoingPage()
 	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
@@ -130,7 +162,7 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
 		require.Contains(t, page, "Production")
 		require.Contains(t, page, `id="study-production-translation"`)
-		require.Contains(t, page, "Here stands the house in the sentence.", "the translation is the cue")
+		require.Contains(t, page, "Here stands the <mark>house</mark> in the sentence.", "the translation is the cue, its English target alignment emphasised")
 	})
 	t.Run("the sentence is blanked above the translation and the part of speech", func(t *testing.T) {
 		t.Parallel()
@@ -149,6 +181,17 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
 	})
+}
+
+func TestStudyKeepGoingProductionCueLeavesAnInvalidAlignmentUnemphasised(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	s.seedProductionWordWithTargets("haus", "a building", "Here stands the <house> in the sentence.", []string{"home"})
+
+	page := s.keepGoingPage()
+	assert.Contains(t, page,
+		`id="study-production-translation" class="study-card__translation study-card__cue">Here stands the &lt;house&gt; in the sentence.</p>`,
+		"an alignment that is not in the translation leaves it unemphasised and escaped")
 }
 
 func TestStudyKeepGoingShowAnswerRevealsTheProductionAnswer(t *testing.T) {
@@ -245,7 +288,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextHarness(t)
 	word := s.matureHausBelowRecallFloor()
-	context := s.seedReviewContext(word)
+	context := s.alignReviewContext(s.seedReviewContext(word), "A house stands there.", []string{"house"})
 	require.NoError(t, s.client.Stop(s.ctx))
 
 	// Use the Review context in a recognition review, as a Mature review does.
@@ -264,7 +307,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 	// sentence the recognition review just showed: the material.
 	page := s.keepGoingPage()
 	require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
-	assert.Contains(t, page, material.SentenceTranslation, "the card shows the material's translation")
+	assert.Contains(t, page, "<mark>"+word.CanonicalLemma+"</mark>", "the material's translation cue emphasises its English target alignment")
 	assert.NotContains(t, page, context.SentenceTranslation, "not the Review context's translation")
 	assert.Contains(t, page, `name="context_kind" value="introducing"`, "the card names the material it shows")
 	assert.NotContains(t, page, `name="context_id"`, "an introducing card names no context")
@@ -285,7 +328,7 @@ func TestStudyKeepGoingRotatesProductionCardsAmongStudySentences(t *testing.T) {
 
 	page = s.keepGoingPage()
 	assert.Contains(t, page, `id="study-production-heading"`, "the production repeat is served in Keep going")
-	assert.Contains(t, page, context.SentenceTranslation, "the card shows the Review context's translation")
+	assert.Contains(t, page, "A <mark>house</mark> stands there.", "the card shows the Review context's translation, its English target alignment emphasised")
 	assert.NotContains(t, page, material.SentenceTranslation, "not the material's translation")
 	assert.Contains(t, page, `name="context_kind" value="review-context"`, "the card names the context it shows")
 	assert.Contains(t, page, `name="context_id" value="`+context.ID+`"`)
