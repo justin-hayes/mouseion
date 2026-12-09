@@ -400,10 +400,12 @@ def recovered_adjectival_noun_lemma(tokens: list[Any], token_ordinal: int) -> st
     A token moves only when its surface and the determiner before it rule out
     every reading as the colliding noun and the surface is a weak or strong form
     of the Adjectival noun. The table, not an ending rule, decides; an
-    undecidable token keeps the analyzer's lemma.
+    undecidable token keeps the analyzer's lemma. A German noun is capitalized,
+    so a lowercase word the analyzer tagged NOUN is an attributive adjective
+    whose noun is elided (``die armen [Dörfer]``), not the Adjectival noun.
     """
     token = tokens[token_ordinal]
-    if token.pos != "NOUN":
+    if token.pos != "NOUN" or not token.surface[:1].isupper():
         return None
     collision = GERMAN_ADJECTIVAL_NOUN_COLLISIONS.get(token.canonical_lemma)
     if collision is None:

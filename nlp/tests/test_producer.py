@@ -1072,6 +1072,33 @@ def test_german_leaves_adjectives_and_nouns_outside_the_table_untouched() -> Non
     assert sentences[2].tokens[1].canonical_lemma == "arm"
 
 
+def test_german_keeps_a_lowercase_elliptical_adjective_off_the_recovery() -> None:
+    # ``die armen [Dörfer]`` is an attributive adjective whose noun is elided,
+    # not the capitalised Adjectival noun ``die Armen``. Stanza tags it NOUN, but
+    # German capitalises a noun, so the lowercase surface stays on the lemma.
+    result = SimpleNamespace(
+        sentences=[
+            _german_sentence(
+                "Die armen brannten nieder.",
+                [
+                    ("Die", "der", "DET", 2, "det"),
+                    ("armen", "Arm", "NOUN", 0, "root"),
+                    ("brannten", "brennen", "VERB", 2, "conj"),
+                    ("nieder", "nieder", "ADV", 2, "advmod"),
+                    (".", ".", "PUNCT", 2, "punct"),
+                ],
+            )
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda _language: lambda _text: result)
+
+    tokens = producer.analyze("fixture", "de").sentences[0].tokens
+
+    assert tokens[1].surface == "armen"
+    assert tokens[1].raw_lemma == "Arm"
+    assert tokens[1].canonical_lemma == "arm"
+
+
 def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     result = SimpleNamespace(
         sentences=[
