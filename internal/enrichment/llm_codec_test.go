@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	testContextualGlossPromptContract = "translation-v17-clause-lemma-mismatch"
+	testContextualGlossPromptContract = "translation-v22-target-only-alignment"
 )
 
 func TestTranslationCodecPreservesReasoningCapability(t *testing.T) {
@@ -253,11 +253,12 @@ func TestTranslationCodecTransmitsShortHandlesAndResolvesThemBack(t *testing.T) 
 	}
 }
 
-// TestContextualGlossPromptContract covers the #2328, #2330 and #2353 prompt
-// contracts: the encoded request states the citation-form Gloss rule, its
+// TestContextualGlossPromptContract covers the #2328, #2330, #2353 and #3583
+// prompt contracts: the encoded request states the citation-form Gloss rule, its
 // relationship to the lemma translation, the clause-level lemma_mismatch check
-// with its lookalike limits, and the lemma_mismatch outcome under a new
-// contract version, so earlier cached results are never reused.
+// with its lookalike limits, the lemma_mismatch outcome and #2779's
+// target-only alignment rule under a new contract version, so earlier cached
+// results are never reused.
 func TestContextualGlossPromptContract(t *testing.T) {
 	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
 	require.NoError(t, err)
@@ -288,11 +289,20 @@ func TestContextualGlossPromptContract(t *testing.T) {
 		"adverbial homograph limit":         "a genuine adverbial particle homograph",
 		"separable verb limit":              "a correctly analysed separable verb whose particle the supplied lemma already includes",
 		"lookalikes are glossed":            "gloss those normally",
+		"empty alignment when unreliable":   "an empty array when no reliable alignment exists",
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Contains(t, prompt, clause)
 		})
 	}
+	for _, rule := range citationFormAlignmentRules {
+		t.Run("alignment rule: "+rule, func(t *testing.T) {
+			require.Contains(t, prompt, rule)
+		})
+	}
+	t.Run("replaces the old alignment rule", func(t *testing.T) {
+		require.NotContains(t, prompt, "the smallest meaning-bearing words or phrases corresponding to the supplied target")
+	})
 	t.Run("bumps the contract version", func(t *testing.T) {
 		require.Equal(t, testContextualGlossPromptContract, codec.ContextualGlossPromptContract())
 	})

@@ -58,13 +58,13 @@ func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	return counts, nil
 }
 
-// markLookedUpWords sets LookedUpCount on the page's rows: how many of the
-// owner's Lookups resolved, against the Book's current analysis, to each row's
-// effective vocabulary identity. Confirmed corrections move a Lookup to the
-// corrected identity and an excluded occurrence, or one with no identity, counts
-// for nothing. It reads once for the whole page, never per word, and leaves the
-// page alone while its counts are not ready, so a word list that is withheld
-// shows no marks.
+// markLookedUpWords sets LookedUpCount on the page's rows: how many occurrences
+// of the Book's current analysis the owner's Lookups resolved to with each row's
+// effective vocabulary identity. Repeats of one occurrence count once. Confirmed
+// corrections move a Lookup to the corrected identity and an excluded
+// occurrence, or one with no identity, counts for nothing. It reads once for the
+// whole page, never per word, and leaves the page alone while its counts are not
+// ready, so a word list that is withheld shows no marks.
 func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
 	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
 		return nil

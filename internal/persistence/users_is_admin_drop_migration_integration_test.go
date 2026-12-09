@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,9 +19,7 @@ import (
 func TestUsersIsAdminDropMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationTo(url, 134)
-	})
+	databaseURL, pool := postgresAt(t, ctx, 134)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	owner, err := store.CreateUser(ctx, "retired-admin-owner")
 	require.NoError(t, err)

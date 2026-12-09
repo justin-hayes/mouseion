@@ -2,11 +2,14 @@ package webapp
 
 import "fmt"
 
-// StudyProductionCard is Keep going's Production card (ADR 0166): a Mature
-// word's sentence with the word blanked, its translation above and its part of
-// speech below. Show answer reveals the sentence with the word marked, its
-// Gloss, citation headword and forms line. Already known, Discard and the
-// reports belong to the word's recognition card and are not offered here.
+// StudyProductionCard is Keep going's Production card (ADR 0166): one card
+// face whose sentence leads, with the word blanked, its translation below it
+// as the cue with its English target alignment emphasised, and its part of
+// speech below the translation. Show answer fills each blank in place with the
+// word marked, replaces the part-of-speech hint with the citation headword,
+// part of speech and forms row, and shows the Gloss beneath them in the same
+// face, with no back panel. Already known, Discard and the reports belong to
+// the word's recognition card and are not offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
@@ -15,31 +18,30 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.Reason != nil {
 					@studyCardReasonView(view.Production.Reason)
 				}
-				<p id="study-production-translation" class="study-card__translation study-card__cue">{ view.Production.Translation }</p>
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
-					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionBlank)
+					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionTarget(view.Production.ShowAnswer))
 				</p>
-				if view.Production.PartOfSpeech != "" {
-					<p id="study-production-pos" class="study-card__pos">{ view.Production.PartOfSpeech }</p>
+				<p id="study-production-translation" class="study-card__translation study-card__cue">@templ.Raw(view.Production.TranslationHTML)</p>
+				if view.Production.PartOfSpeech != "" && !view.Production.ShowAnswer {
+					<p id="study-production-pos" class="study-card__pos" data-study-replaced>{ view.Production.PartOfSpeech }</p>
 				}
-			</div>
-			<div class="study-card__back" data-study-answer hidden?={ !view.Production.ShowAnswer }>
-				<p class="study-card__sentence" lang={ view.Language }>@cardSentenceView(view.Production.cardFace)</p>
-				<dl class="study-card__answer">
-					<div class="study-card__answer-word">
-						<dt class="sr-only">Word</dt>
-						<dd id="study-production-headword" class="study-card__headword" lang={ view.Language }>{ view.Production.Headword }</dd>
-						if view.Production.PartOfSpeech != "" && view.Production.Forms != "" {
-							<dd class="study-card__pos">{ view.Production.PartOfSpeech }<span aria-hidden="true">{ " · " }</span><span id="study-production-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ view.Production.Forms }</span></dd>
-						} else if view.Production.PartOfSpeech != "" {
-							<dd class="study-card__pos">{ view.Production.PartOfSpeech }</dd>
-						}
-					</div>
-					<div class="study-card__answer-meaning">
-						<dt>Meaning</dt>
-						<dd id="study-production-gloss" class="study-card__gloss">{ view.Production.Gloss }</dd>
-					</div>
-				</dl>
+				<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1" hidden?={ !view.Production.ShowAnswer }>
+					<dl class="study-card__answer study-card__answer--production">
+						<div class="study-card__answer-word">
+							<dt class="sr-only">Word</dt>
+							<dd id="study-production-headword" class="study-card__headword" lang={ view.Language }>{ view.Production.Headword }</dd>
+							if view.Production.PartOfSpeech != "" && view.Production.Forms != "" {
+								<dd class="study-card__pos">{ view.Production.PartOfSpeech }<span aria-hidden="true">{ " · " }</span><span id="study-production-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ view.Production.Forms }</span></dd>
+							} else if view.Production.PartOfSpeech != "" {
+								<dd class="study-card__pos">{ view.Production.PartOfSpeech }</dd>
+							}
+						</div>
+						<div class="study-card__answer-meaning">
+							<dt>Meaning</dt>
+							<dd id="study-production-gloss" class="study-card__gloss">{ view.Production.Gloss }</dd>
+						</div>
+					</dl>
+				</div>
 			</div>
 		</div>
 		<div class="study-session__actions" data-study-answer hidden?={ !view.Production.ShowAnswer }>
@@ -49,7 +51,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 			</div>
 		</div>
 		if !view.Production.ShowAnswer {
-			@studyRevealForm(view) {
+			@studyRevealForm(view, "study-production-answer") {
 				<input type="hidden" name={ studyProductionRevealParam } value={ studyProductionRevealOn }/>
 				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Production.ProgressID }/>
 				<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
@@ -62,10 +64,11 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 	</section>
 }
 
-// studyProductionBlank is one span of a Production card's front the answer will
-// mark, blanked at a constant width so the word's length gives no clue.
-templ studyProductionBlank() {
-	<span class="study-card__blank"><span class="sr-only">Blank</span></span>
+// studyProductionTarget is one span of a Production card's front the answer
+// fills: the blank shows first and the word is present but hidden, so the
+// answer swaps them inside the same sentence line.
+templ studyProductionTarget(text string, showAnswer bool) {
+	<span class="study-card__blank" data-study-replaced hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
 }
 
 // studyProductionGradeForm answers a Production card. It names the word and the

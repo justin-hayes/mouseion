@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,9 +26,7 @@ const coverSelectionConnection = "11111111-1111-1111-1111-111111111111"
 func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, catalogEntryCoverSelectionMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-drop-owner")
@@ -233,9 +230,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 func TestCatalogEntryCoverSelectionRetirementRefusesAnUncopiedCover(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, catalogEntryCoverSelectionMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, catalogEntryCoverSelectionMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "cover-selection-guard-owner")

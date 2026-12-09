@@ -15,11 +15,15 @@ import (
 )
 
 const (
-	defaultLLMBaseURL            = "https://api.openai.com/v1"
-	defaultLLMTimeout            = 30 * time.Second
-	defaultReasoningEffort       = "low"
-	llmPromptVersion             = "translation-v12-structured-target-alignment"
-	contextualGlossPromptVersion = "translation-v17-clause-lemma-mismatch"
+	defaultLLMBaseURL      = "https://api.openai.com/v1"
+	defaultLLMTimeout      = 30 * time.Second
+	defaultReasoningEffort = "low"
+	llmPromptVersion       = "translation-v12-structured-target-alignment"
+	// contextualGlossPromptVersion pins the modern contextual-Gloss contract
+	// shared by de, it, el and fr. v22 adopts #2779's target-alignment rule:
+	// the English target alignment covers only the words that render the
+	// target itself (ADR 0174). v18 to v21 are Greek and Latin pass versions.
+	contextualGlossPromptVersion = "translation-v22-target-only-alignment"
 	// latinEvidenceAssistedPassPromptVersion pins the strict Classical Latin
 	// evidence-assisted pass contract: the representative sentence, its passage
 	// context and the pinned Lewis & Short senses, each handle naming its entry

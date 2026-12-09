@@ -70,7 +70,7 @@ function submit(target) {
   };
 }
 
-function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], back = null, readyState = 'complete' } = {}) {
+function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], blanks = [], back = null, answerRegion = null, readyState = 'complete' } = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -82,11 +82,13 @@ function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [
       if (selector === 'button[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
+      if (selector === '[data-study-replaced]') return blanks;
       if (selector === 'button') return allButtons;
       return [];
     },
     querySelector(selector) {
       if (selector === '.study-card__back') return back;
+      if (selector === '.study-card__answer-region') return answerRegion;
       return null;
     },
     addEventListener(name, fn) { listeners[name] = fn; },
@@ -232,6 +234,27 @@ test('the reveal form reveals the answer in place and focuses the answer', () =>
   assert.equal(actions.removed, 1);
   assert.equal(back.attrs.tabindex, '-1');
   assert.equal(back.focused, 1);
+});
+
+test('the reveal form hides the blanks its answer fills in place', () => {
+  const blanks = [{ hidden: false }, { hidden: false }];
+  const doc = fakeDocument({ answers: [{ hidden: true }], blanks });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.deepEqual(blanks.map((blank) => blank.hidden), [true, true]);
+});
+
+test("a Production card's reveal focuses its answer region", () => {
+  const answerRegion = fakeBack();
+  const doc = fakeDocument({ answers: [{ hidden: true }], answerRegion });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(answerRegion.attrs.tabindex, '-1');
+  assert.equal(answerRegion.focused, 1);
 });
 
 test("the reveal form's history entry is the address it would have loaded", () => {

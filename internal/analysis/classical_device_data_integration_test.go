@@ -644,7 +644,7 @@ func TestAClassicalLookupResolvesToItsOccurrence(t *testing.T) {
 		                           AND before.sentence_ordinal = word.sentence_ordinal AND before.token_ordinal = word.token_ordinal - 1
 		  JOIN corpus_tokens after ON after.owner_id = word.owner_id AND after.analysis_run_id = word.analysis_run_id
 		                          AND after.sentence_ordinal = word.sentence_ordinal AND after.token_ordinal = word.token_ordinal + 1
-		 WHERE word.owner_id = $1 AND word.analysis_run_id = $2
+		 WHERE word.owner_id = $1 AND word.analysis_run_id = $2 AND word.upos IN ('NOUN', 'VERB', 'ADJ', 'ADV')
 		 ORDER BY word.sentence_ordinal, word.token_ordinal LIMIT 1`,
 		f.seed.ownerID, f.runID(t)).Scan(&before, &word, &after, &ordinal, &tokenOrdinal))
 

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,9 +22,7 @@ const retireCatalogueEntryAliasesMigration uint = 125
 func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, retireCatalogueEntryAliasesMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 
@@ -143,9 +140,7 @@ func TestRetireCatalogueEntryAliasesMigration(t *testing.T) {
 func TestRetireCatalogueEntryAliasesMigrationRefusesAConnectionScopedAlias(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, retireCatalogueEntryAliasesMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, retireCatalogueEntryAliasesMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 

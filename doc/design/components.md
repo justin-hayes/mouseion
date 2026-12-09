@@ -149,7 +149,8 @@ batch is declined its **Learn these words** stays under Today's finished line.
   the In-study tint and underline (a separable verb marks its verb and each
   particle, ADR 0067), and the answer panel, rendered hidden until
   **Show answer** reveals it in place: the headword in Literata with its part
-  of speech, the Meaning, the sentence translation in italic Literata, the
+  of speech, the Meaning, the sentence translation in italic Literata with its
+  English target alignment emphasised in the In-study tint, the
   encounter line, a "From *Book*" line beside it whenever the sentence comes
   from a Book (D1, ADR 0157), and any source sections. Without JavaScript Show
   answer loads the `?answer=1` answer page instead.
@@ -232,15 +233,21 @@ and forms rather than introducing a second card pattern.
   A same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
   discard's **Undo** work as on Today and keep the learner in Keep going.
 - **Production card.** A Mature word may be served a Production card in the
-  same card layout: the sentence's translation above it, every marked span of
-  the word blanked at a fixed width (a separable verb's verb and particles, or
-  a multiword token, each its own blank) and the word's part of speech below.
-  The answer shows the sentence with each span marked, the Gloss, citation
-  headword and forms line, and the card offers only **Again** and **Got it**;
-  Already known, Discard and the reports belong to the recognition card. Show
-  answer keeps the learner in Keep going and names the card and sentence it
-  reveals, as the recognition card does; a card no longer eligible falls back
-  to the next one. See [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
+  same card layout: the sentence with every marked span of the word blanked at
+  a fixed width (a separable verb's verb and particles, or a multiword token,
+  each its own blank), the sentence's translation below it as the cue with its
+  English target alignment emphasised, and the word's part of speech below the
+  translation. Show answer fills each blank in place with the word as the
+  sentence uses it, marked with the In-study target, so the sentence is never
+  repeated. The part-of-speech hint gives way to the headword row — the
+  citation headword, then its part of speech and forms — with the Meaning
+  beneath it in the same face, and no back panel, divider or tinted answer
+  background; focus moves to the revealed answer. The card offers only
+  **Again** and **Got it**; Already known, Discard and the reports belong to
+  the recognition card. Show answer keeps the learner in Keep going and names
+  the card and sentence it reveals, as the recognition card does; a card no
+  longer eligible falls back to the next one. See
+  [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **Ending view.** When nothing left is worth the time Keep going leaves the
   focus layout for the ordinary page and says "Nothing worth studying now", with
   **Back to Study**; a discard's Undo is shown there when the discard left
@@ -309,8 +316,8 @@ An Idiom's Study card uses one face (ADR 0137, the deck's idiom card, ADR 0067).
 The sentence marks every matched word in bold, not one target; the words come
 from the positions the material stored. The answer side swaps the target rows
 for a definition list: the headword with an **idiom** label, the Meaning, and
-the sentence translation with its aligned excerpts highlighted. The labels
-"Word" and "Translation" of a card's answer rows
+the sentence translation with its aligned excerpts emphasised in the In-study
+tint. The labels "Word" and "Translation" of a card's answer rows
 are visually hidden: the headword and translation read as themselves, as in the
 Study session design, and only "Meaning" is shown.
 

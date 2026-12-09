@@ -1,4 +1,4 @@
-# ADR 0172: Primer words prepare the learner for upcoming reading
+# ADR 0178: Primer words prepare the learner for upcoming reading
 
 Status: **Proposed** · Date: 2026-12-09 · Author: Justin + OpenCode
 

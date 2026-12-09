@@ -399,9 +399,9 @@ func (d *studyEvidenceDecisions) inPersonEntity(row sqlcgen.ListStudyEvidenceOcc
 	return false
 }
 
-// addStudyEvidenceLookups adds every Lookup that resolved against its Book's
-// current analysis, with the occurrence's written surface and the Lookup's own
-// time.
+// addStudyEvidenceLookups adds every occurrence a Lookup resolved against its
+// Book's current analysis, with the occurrence's written surface and its newest
+// Lookup's time.
 func (s *PostgresStore) addStudyEvidenceLookups(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
 	return forEachResolvedLookup(ctx, s.pool, owner, language, func(row sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
 		facts.Events = append(facts.Events, domain.StudyEvidenceEvent{

@@ -1,10 +1,6 @@
 package webapp
 
-import (
-	"strings"
-
-	"github.com/justin-hayes/mouseion/internal/studycard"
-)
+import "strings"
 
 // sentenceSegment is a run of an Idiom card's sentence: Marked runs are the
 // Idiom's matched words, shown in bold.
@@ -14,14 +10,13 @@ type sentenceSegment struct {
 }
 
 // markIdiom turns the face into the idiom layout of the deck's card
-// (ADR 0067): the sentence with every matched word marked, an "idiom" label
-// beside the headword on the answer side, and the translation with its
-// aligned excerpts highlighted. forms are the matched surface forms in
-// sentence order; targets are the translation's validated excerpts.
-func (f *cardFace) markIdiom(sentence string, forms []string, translation string, targets []string) {
+// (ADR 0067): the sentence with every matched word marked, and an "idiom"
+// label beside the headword on the answer side. forms are the matched surface
+// forms in sentence order. The translation is the face's own, rendered once
+// when the face is built.
+func (f *cardFace) markIdiom(sentence string, forms []string) {
 	f.Idiom = true
 	f.Segments = segmentMarked(sentence, forms)
-	f.TranslationHTML = studycard.HighlightEnglishTargets(translation, targets, "")
 }
 
 // segmentMarked splits the sentence around the forms, taken in order, each the

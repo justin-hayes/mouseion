@@ -4,14 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/studycard"
 	"github.com/stretchr/testify/require"
 )
 
 // idiomStudyPage renders an Idiom card whose front is the given sentence and
 // matched forms, the way Study builds one.
 func idiomStudyPage(sentence string, forms []string) studyPageView {
-	face := cardFace{}
-	face.markIdiom(sentence, forms, "the idiom's translation", nil)
+	const translation = "the idiom's translation"
+	face := cardFace{Translation: translation, TranslationHTML: studycard.HighlightEnglishTargets(translation, nil, "")}
+	face.markIdiom(sentence, forms)
 	return studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,
 		Card: &studyCardView{cardFace: face},

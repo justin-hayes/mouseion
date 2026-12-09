@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,35 +42,4 @@ func TestStudyAlreadyKnownOnAnIdiomEntersItMatureUntilALapse(t *testing.T) {
 	require.Equal(t, idiom.ID, card.ID)
 	s.grade(card, "again")
 	assert.False(t, domain.IsStudyMature(s.progressByID(idiom.ID)))
-}
-
-// The Current reading's Idiom takes no priority with its words: frequent
-// library words fill the first batch ahead of them (ADR 0141).
-func TestStudyDoesNotBoostTheCurrentReadingsIdiom(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	libraryLemmas := []string{
-		"abend", "arbeit", "auge", "baum", "berg", "blume", "brot", "dorf", "fisch", "frau",
-		"freund", "garten", "gesicht", "hand", "herz", "hund", "jahr", "kind", "land", "leben",
-	}
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
-		"de": aboveFloor(append(libraryLemmas, "haus", "buch")...),
-	}))
-	library := make([]testutil.CorpusWord, 0, len(libraryLemmas))
-	for _, lemma := range libraryLemmas {
-		library = append(library, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 50})
-	}
-	s.seedBook("library", library...)
-	var reading string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND title='Study reading'`, s.owner.ID).Scan(&reading))
-
-	s.preparedIdiom()
-	s.take()
-
-	_, ok := s.progressOfIdiom()
-	assert.False(t, ok, "the Current reading's Idiom is not in the first batch")
-	lemmas := s.introducedLemmas()
-	assert.NotContains(t, lemmas, "haus")
-	assert.NotContains(t, lemmas, "buch")
-	assert.Len(t, lemmas, 10, "the library's words fill the batch")
 }

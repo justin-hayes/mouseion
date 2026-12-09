@@ -29,7 +29,7 @@ const (
 func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, opdsDataMigration) })
+	databaseURL, pool := postgresBefore(t, ctx, opdsDataMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "opds-data-owner")

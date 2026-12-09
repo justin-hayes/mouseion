@@ -1,8 +1,9 @@
 # Contextual gloss preparation
 
-Status: **Implemented; citation-form Gloss v17 reviewed** · Date: 2026-09-27 · Scope revised: 2026-12-04 · Decisions:
+Status: **Implemented; target-only alignment v22 reviewed** · Date: 2026-09-27 · Scope revised: 2026-12-09 · Decisions:
 [ADR 0079](../adr/0079-contextual-glosses-require-llm.md),
-[ADR 0112](../adr/0112-gloss-is-lemma-sense-in-citation-form.md)
+[ADR 0112](../adr/0112-gloss-is-lemma-sense-in-citation-form.md),
+[ADR 0174](../adr/0174-modern-contextual-gloss-target-only-alignment.md)
 
 The FreeDict/PanLex source expansion in the original plan was canceled
 (#1263–#1265). The implemented path uses the existing Wiktionary/Kaikki index
@@ -13,8 +14,9 @@ The Gloss contract was revised by #2325 (ADR 0112) after prompt
 temperature" for *kalt*), sentence-inflected Glosses ("rested my wrist" for
 *poggiare*), and Glosses of the wrong word ("to watch television" for *sehen* in
 a *fernsehen* sentence). The citation-form rules, the `lemma_mismatch` outcome
-and the review gate below are implemented; the current prompt is
-`translation-v17-clause-lemma-mismatch`.
+and the review gate below are implemented. #3583 (ADR 0174) then tightened the
+English target alignment; the current prompt is
+`translation-v22-target-only-alignment`.
 
 ## Motivation and goal
 
@@ -65,8 +67,17 @@ one-to-three-word cue would mislead, especially for function words or idioms.
   fixed only from a Wrong-word Study report. An unknown kind is an invalid
   response. The contract itself needs no schema change; the rejected sentences
   Study preparation remembers are stored in `study_lemma_mismatch` (#2723).
+- The English target alignment (`sentence_translation_targets`) names only the
+  English words that render the target itself, never its subject, object,
+  complements or modifiers; where English renders the target with a function
+  word, only that word. Articles English needs are allowed, and the array is
+  empty when no alignment is reliable (ADR 0174, adopting #2779's Greek and
+  Latin rule). The validator checks only that the alignment is safe, not its
+  width.
 - The prompt contract has its own version, so cached results from an earlier
-  version are never reused. The evidence-assisted passes for Ancient Greek and
+  version are never reused. A new version does not re-prepare existing Study
+  material: rows prepared under an earlier version keep their Gloss and
+  alignment until their next preparation (ADR 0174). The evidence-assisted passes for Ancient Greek and
   Latin have their own prompt versions.
 - Collect local English meaning evidence for `de`, `it`, `el`, and `fr` from the
   Wiktionary/Kaikki index. Gather a **bounded** candidate payload for the target
@@ -160,6 +171,14 @@ one-to-three-word cue would mislead, especially for function words or idioms.
       which was never completed (#2325). v17 passed in the
       [2026-11-09 re-run](../reviews/contextual-gloss-v17-2026-11-09-rerun.md)
       (#2354).
+- [x] The English target alignment covers only the target's own words, under
+      `translation-v22-target-only-alignment`; existing Study material is not
+      re-prepared (#3583, ADR 0174). v22 passed the
+      [Gloss review](../reviews/contextual-gloss-v22-2026-12-09.md), and the
+      [German highlight-width review](../evidence/german-highlight-width-review-2026-12-09.md)
+      found over-wide highlights falling from 5 to 0 of 50 on the same words,
+      with the miss rate unchanged; its main run stored 2 empty highlights
+      against 0, which repeat runs attribute to variance (accepted).
 
 ## Sources and prior contracts
 

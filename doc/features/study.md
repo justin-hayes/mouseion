@@ -50,7 +50,7 @@ surface, in three phases each Study day:
 
 1. **Today's reviews**, graded.
 2. **Primer batches**, optional: words coming up in the Current reading that
-   the learner has never met, without a sentence (ADR 0172, proposed; not yet
+   the learner has never met, without a sentence (ADR 0178, proposed; not yet
    implemented).
 3. **New-word batches**, optional.
 
@@ -240,6 +240,13 @@ them. The hour is a pilot constant, not a learner setting.
     is *οι* for a masculine or feminine noun and *τα* for a neuter one (none
     when the gender is unknown), and Italian shows the plural without an
     article ("il libro, libri").
+  - A German Adjectival noun (*der Adlige*, *die Beamten*) shows the weak
+    singular with its article, the strong masculine after *ein* and the weak
+    plural, built from the card's weak headword and ignoring the dictionary's
+    article and plural ("der/die Adlige, ein Adliger, die Adligen"; [ADR
+    0172](../adr/0172-german-adjectival-nouns.md)). "der/die" appears when the
+    dictionary records a female equivalent and "der" alone when it does not
+    ("der Beamte, ein Beamter, die Beamten").
   - A French noun follows ADR 0102's article rule, from the dictionary
     entry's gender and aspirated-h evidence: *le*/*la* before a consonant or an
     aspirated h ("la guerre, les guerres"); *l'* plus a gender label before a
@@ -282,9 +289,10 @@ them. The hour is a pilot constant, not a learner setting.
     ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line (an index built before the
-    Ancient Greek forms, which the operator rebuilds, shows none for it). Every
-    other language (Latin included) and part of speech, French verbs and
-    adjectives, Modern Greek adjectives, and an Idiom show none.
+    Ancient Greek forms, which the operator rebuilds, shows none for it; an
+    index built before the German Adjectival-noun table shows today's German
+    line). Every other language (Latin included) and part of speech, French
+    verbs and adjectives, Modern Greek adjectives, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
@@ -311,7 +319,7 @@ come after the finish line and are never part of it.
 ### Primer batches
 
 Proposed in
-[ADR 0172](../adr/0172-primer-words-prepare-the-learner-for-upcoming-reading.md);
+[ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md);
 not yet implemented. A **Primer word** is a word coming up in the Current
 reading that the learner has never met. Study offers it on a **Primer card**,
 without any sentence, so the next stretch of reading is easier. Priming creates
@@ -517,11 +525,14 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **What they are.** Keep going may serve a **Production card** for a Mature
   word: a sentence Study has shown for it (its Study material or a used Review
   context) with the word blanked, every part of a separable verb or multiword
-  token included, under the sentence's translation and above the word's part
-  of speech. The learner recalls the word, shows the answer and grades
-  **Again** or **Got it**; Got it means they recalled the word, in any form.
-  Nothing is typed. The answer shows the sentence with the word marked, its
-  Gloss, citation headword and forms line.
+  token included. The sentence's translation follows as the cue, with its
+  English target alignment emphasised, and the word's part of speech below it.
+  The learner recalls the word, shows the answer and grades **Again** or
+  **Got it**; Got it means they recalled the word, in any form. Nothing is
+  typed. Show answer fills each blank in place with the word, so the sentence
+  is not repeated; the part-of-speech hint becomes the citation headword row
+  with its part of speech and forms, and the Meaning follows in the same face,
+  with no back panel.
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -578,7 +589,7 @@ when one is ready.
   meanwhile the batch uses other ready words. Material for a word already in
   study is never replaced by this rule, and a Study material refresh keeps the
   same occurrence.
-- **Primer words** (ADR 0172, proposed; not yet implemented). A Primer word's
+- **Primer words** (ADR 0178, proposed; not yet implemented). A Primer word's
   Study material is prepared from its soonest upcoming occurrence that passes
   the sentence-quality gate, the Idiom-avoiding search and the lemma-mismatch
   move-on, so its sentence is unread when it is prepared. It is never *shown*
@@ -743,7 +754,7 @@ picks one of two kinds and may add a note.
 Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
-on one of its reviews in Today, and a word on its Primer card (ADR 0172,
+on one of its reviews in Today, and a word on its Primer card (ADR 0178,
 proposed).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
@@ -820,7 +831,7 @@ Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
 - not in study, where a Discarded word counts; once Primer batches ship
-  (ADR 0172, proposed), this row splits into words **primed** before that
+  (ADR 0178, proposed), this row splits into words **primed** before that
   moment (a Primer card of theirs was answered) and words **not primed**.
   Primer words are chosen for being frequent in the coming text, so the two rows
   are not matched groups and the comparison is indicative only;

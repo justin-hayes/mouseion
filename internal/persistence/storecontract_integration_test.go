@@ -528,6 +528,90 @@ func (h *postgresHarness) SeedDismissedDocument(t *testing.T, owner, digest stri
 	require.EqualValues(t, 1, tag.RowsAffected(), "the digest was pushed before it was dismissed")
 }
 
+// SeedLookupDecision records the learner decision the resolution names on the
+// occurrence the Lookup resolved to: an exclusion for a nil Identity, or a
+// correction to the identity's lemma. When the resolution names a Multiword
+// token's words, it also records that token and each word's decision. A later
+// call replaces the first.
+func (h *postgresHarness) SeedLookupDecision(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution) {
+	t.Helper()
+	require.True(t, resolution.Resolved, "the seeded Lookup resolved")
+	var runID, corpusID, unitID string
+	var start, end, sentence, token int64
+	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
+		SELECT r.analysis_run_id::text, c.id::text, r.unit_id, r.span_start, r.span_end, r.sentence_ordinal, r.token_ordinal
+		  FROM lookups l
+		  JOIN document_links k ON k.owner_id = l.owner_id AND k.document_digest = l.document_digest AND k.book_id = $5
+		  JOIN lookup_resolutions r ON r.lookup_id = l.id
+		  JOIN corpora c ON c.owner_id = l.owner_id AND c.analysis_run_id = r.analysis_run_id
+		 WHERE l.owner_id = $1 AND l.document_digest = $2 AND l.word = $3 AND l.looked_up_at = $4`,
+		owner, digest, word, at, bookID).Scan(&runID, &corpusID, &unitID, &start, &end, &sentence, &token))
+	h.seedLookupMultiword(t, owner, bookID, runID, corpusID, unitID, sentence, token, resolution.Words)
+	h.seedLookupCorrection(t, owner, bookID, corpusID, runID, unitID, start, end, resolution.Identity)
+}
+
+// seedLookupMultiword records the Multiword token a seeded resolution names and
+// each of its words' decisions, so the store reads the words from the analysis
+// as it does for a resolved Lookup.
+func (h *postgresHarness) seedLookupMultiword(t *testing.T, owner, bookID, runID, corpusID, unitID string, sentence, first int64, words []domain.LookupWord) {
+	t.Helper()
+	if len(words) == 0 {
+		return
+	}
+	last := first + int64(len(words)) - 1
+	rows, err := h.store.Pool().Query(h.ctx, `
+		SELECT token_ordinal, surface, start_offset, end_offset
+		  FROM corpus_tokens
+		 WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4
+		   AND token_ordinal BETWEEN $5 AND $6
+		 ORDER BY token_ordinal`, owner, runID, corpusID, sentence, first, last)
+	require.NoError(t, err)
+	t.Cleanup(func() { rows.Close() })
+	type tokenAt struct {
+		ordinal    int64
+		surface    string
+		start, end int64
+	}
+	var tokens []tokenAt
+	for rows.Next() {
+		var at tokenAt
+		require.NoError(t, rows.Scan(&at.ordinal, &at.surface, &at.start, &at.end))
+		tokens = append(tokens, at)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, tokens, len(words), "the analysis has the Multiword's words")
+	written := make([]string, len(tokens))
+	for i, at := range tokens {
+		require.Equal(t, words[i].Surface, at.surface, "the seeded word is the analysis token")
+		written[i] = at.surface
+	}
+	h.exec(t, `INSERT INTO corpus_multiword_tokens(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,written_form,start_offset,end_offset)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT (analysis_run_id,sentence_ordinal,first_word_ordinal)
+		DO UPDATE SET corpus_id=EXCLUDED.corpus_id, last_word_ordinal=EXCLUDED.last_word_ordinal,
+		              written_form=EXCLUDED.written_form, start_offset=EXCLUDED.start_offset, end_offset=EXCLUDED.end_offset`,
+		owner, runID, corpusID, sentence, first, last, strings.Join(written, " "), tokens[0].start, tokens[len(tokens)-1].end)
+	for i, at := range tokens {
+		h.seedLookupCorrection(t, owner, bookID, corpusID, runID, unitID, at.start, at.end, words[i].Identity)
+	}
+}
+
+// seedLookupCorrection records one occurrence's effective identity as the
+// decision it means: an exclusion for a nil identity, or a lemma correction.
+func (h *postgresHarness) seedLookupCorrection(t *testing.T, owner, bookID, corpusID, runID, unitID string, start, end int64, identity *domain.LookupIdentity) {
+	t.Helper()
+	var lemma, profile, version *string
+	if identity != nil {
+		lemma, profile, version = &identity.CanonicalLemma, new("test"), new("1")
+	}
+	h.exec(t, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		ON CONFLICT (owner_id,book_id,analysis_run_id,source_document_id,start_offset,end_offset)
+		DO UPDATE SET canonical_lemma=EXCLUDED.canonical_lemma, normalization_profile=EXCLUDED.normalization_profile,
+		              normalization_version=EXCLUDED.normalization_version, excluded=EXCLUDED.excluded, updated_at=now()`,
+		owner, bookID, corpusID, runID, unitID, start, end, lemma, profile, version, identity == nil)
+}
+
 // SeedBookAnalysis completes an analysis for the Book's source and publishes it.
 // A Book that is analysed already gets another run, which replaces the current
 // analysis as a re-analysis does.

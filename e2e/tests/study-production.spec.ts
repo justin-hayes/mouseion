@@ -19,19 +19,55 @@ test.describe('Production cards', () => {
     await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
 
-    // Before the answer: the translation is the cue, the word is blanked, and
-    // the part of speech sits below the sentence.
+    // Before the answer: the sentence leads, the translation is the cue below
+    // it, and the part of speech sits below the translation. The word is
+    // present but hidden behind the blank.
+    const sentence = page.locator('#study-production-sentence');
+    await expect(sentence.locator('.study-card__blank')).toBeVisible();
+    await expect(sentence.locator('.study-card__target')).toBeHidden();
+    await expect(sentence).toContainText('Haus');
     await expect(page.locator('#study-production-translation')).toHaveText('Here stands the house in the sentence.');
-    await expect(page.locator('.study-card__blank')).toBeVisible();
-    await expect(page.locator('#study-production-sentence')).not.toContainText('Haus');
+    await expect(page.locator('#study-production-translation mark')).toHaveText('house');
     await expect(page.locator('#study-production-pos')).toHaveText('Noun');
     await expect(page.locator('#study-production-headword')).toBeHidden();
+    const sentenceBox = await sentence.boundingBox();
+    const translationBox = await page.locator('#study-production-translation').boundingBox();
+    const posBox = await page.locator('#study-production-pos').boundingBox();
+    const blankBox = await sentence.locator('.study-card__blank').boundingBox();
+    expect(translationBox!.y).toBeGreaterThan(sentenceBox!.y);
+    expect(posBox!.y).toBeGreaterThan(translationBox!.y);
 
-    // Show answer reveals the word, its Gloss and its forms line in place.
-    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
+    // Show answer fills the blank in place: the word shows where the blank was
+    // and the sentence is not repeated.
+    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
+    await expect(sentence.locator('.study-card__blank')).toBeHidden();
+    const target = sentence.locator('.study-card__target');
+    await expect(target).toBeVisible();
+    await expect(target).toHaveText('Haus');
+    await expect(page.locator('.study-card__sentence')).toHaveCount(1);
+    const targetBox = await target.boundingBox();
+    expect(targetBox!.x).toBeGreaterThanOrEqual(blankBox!.x - 1);
+    expect(targetBox!.x).toBeLessThan(blankBox!.x + blankBox!.width);
+
+    // The answer reads as one face: the part-of-speech hint gives way to the
+    // headword row, the Meaning follows beneath it, and there is no back
+    // panel, divider or tinted answer background.
+    await expect(page.locator('#study-production-pos')).toBeHidden();
+    await expect(page.locator('.study-card__face #study-production-answer')).toHaveCount(1);
     await expect(page.locator('#study-production-headword')).toBeVisible();
     await expect(page.locator('#study-production-headword')).toHaveText('Haus');
+    await expect(page.locator('#study-production-gloss')).toBeVisible();
     await expect(page.locator('#study-production-gloss')).toHaveText('a building');
+    await expect(page.locator('.study-card__back')).toHaveCount(0);
+    const headwordBox = await page.locator('#study-production-headword').boundingBox();
+    const glossBox = await page.locator('#study-production-gloss').boundingBox();
+    expect(glossBox!.y).toBeGreaterThan(headwordBox!.y);
+    const answerStyle = await page.locator('#study-production-answer').evaluate(el => {
+      const style = getComputedStyle(el);
+      return { borderTopWidth: style.borderTopWidth, backgroundColor: style.backgroundColor };
+    });
+    expect(answerStyle.borderTopWidth).toBe('0px');
+    expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     // Got it grades only the Production progress and stays in Keep going.
     await page.getByRole('button', { name: 'Got it' }).click();

@@ -6453,6 +6453,10 @@
     gap: 1.25rem var(--space-10);
     margin: 0;
   }
+  .study-card__answer--production {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .study-card__answer > div {
     display: flex;
     min-width: 0;
@@ -6511,6 +6515,13 @@
       background: color-mix(in srgb, var(--in-study) 28%, var(--surface));
     }
   }
+  @media (forced-colors: active) {
+    .study-card__translation mark {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
   .study-card__cue {
     margin: 0;
   }
@@ -6522,6 +6533,9 @@
     border-radius: 3px 3px 0 0;
     background: var(--fill);
     vertical-align: text-bottom;
+  }
+  .study-card__blank[hidden] {
+    display: none;
   }
   .study-card__encounters {
     margin: 0;
@@ -7773,13 +7787,6 @@
   }
   .book-quote__word a:hover {
     text-decoration: underline;
-  }
-  .book-quote__word--none {
-    color: var(--muted);
-    font-family: var(--font-sans);
-    font-size: 0.9375rem;
-    font-style: italic;
-    font-weight: 500;
   }
   .book-quote__meta {
     color: var(--muted);

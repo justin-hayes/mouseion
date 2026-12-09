@@ -648,8 +648,8 @@ type Querier interface {
 	// Lookup reads as not tried yet. A "no text" resolution reads as "no analysis"
 	// once the Book has text. A resolved Lookup carries its occurrence's
 	// analyzer facts and any learner decision on it, so the caller applies
-	// confirmed corrections and exclusions when it shows the Lookups. The caller
-	// asks for one row more than a page to know whether another page follows.
+	// confirmed corrections and exclusions when it shows the Lookups, and merges
+	// the Lookups of one occurrence into one card before paging them.
 	ListBookLookups(ctx context.Context, arg ListBookLookupsParams) ([]ListBookLookupsRow, error)
 	// The Book's Lookups that are pending (the lookups_to_resolve view): none yet,
 	// stale, or waiting for a link, the text or an analysis that may have arrived.
@@ -939,9 +939,11 @@ type Querier interface {
 	// The occurrence each of the learner's Lookups in one study language resolved
 	// to against its Book's current analysis, with the analyzer's facts and any
 	// learner decision on it, so the caller counts the Lookups by effective
-	// vocabulary identity. A non-empty books keeps only those Books; an empty one
-	// lists every Book. A Lookup with no resolution, an unresolved one or a stale
-	// one is not listed.
+	// vocabulary identity. Repeats of one occurrence are listed once, with the
+	// occurrence's newest Lookup time: a dictionary retry counts once, and an
+	// evidence event takes the newest time. A non-empty books keeps only those
+	// Books; an empty one lists every Book. A Lookup with no resolution, an
+	// unresolved one or a stale one is not listed.
 	ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
@@ -1155,7 +1157,13 @@ type Querier interface {
 	// holding it there, and the word's two meaning-change times: when a material
 	// refresh changed the Gloss and when a correction re-introduced the word. A
 	// context whose token the current analysis does not hold has empty current
-	// fields. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	// fields. It also returns the word's Study-item identity and the current
+	// token's effective lemma, part of speech and exclusion, read as Study material
+	// reads them, so the caller can tell whether the token still belongs to the
+	// word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	// The current analyses of the contexts' Books are resolved once, up front
+	// (#3606): joined per context, the planner built the identity across every
+	// Book and probed the sentences of each.
 	ListStudyReviewContextCurrentSentences(ctx context.Context, arg ListStudyReviewContextCurrentSentencesParams) ([]ListStudyReviewContextCurrentSentencesRow, error)
 	// The Review-context scans of the owner's words in the study language, each
 	// with the word's last lapse: its newest "again" review; the Unix epoch means

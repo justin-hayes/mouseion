@@ -1,6 +1,6 @@
 # ADR 0166: Production cards in Keep going
 
-Status: **Accepted; implemented (#3505 and its tickets)** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3505 and its tickets); §3 amended 2026-12-09** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Extends [ADR 0164](0164-keep-going-after-done.md). Leaves
 [ADR 0136](0136-study-replaces-known-vocabulary-and-prepared-deck.md)'s Mature
@@ -40,6 +40,10 @@ without touching Today.
    only: its due set, finish line, counts and batches are unchanged.
 
 3. **A Production card is a sentence cloze over a sentence Study has shown.**
+   The **Before the answer** and **After the answer** presentation below is
+   superseded by the
+   [2026-12-09 amendment](#amendment-2026-12-09-one-face-and-the-english-target-alignment);
+   the rest of this decision stands.
    - **Before the answer:** a sentence Study has shown for the word, its Study
      material or a used Review context, with every part of the word blanked (a
      separable verb or multiword token included). Above it is the sentence's
@@ -182,3 +186,25 @@ without touching Today.
 - [ADR 0164: Keep going after Done](0164-keep-going-after-done.md) (extended)
 - [Study](../features/study.md)
 - [Scheduling alternatives for an on-demand Study stream](../research/study-scheduling-alternatives.md)
+
+## Amendment (2026-12-09): one face, and the English target alignment
+
+§3 is amended for [spec
+#3582](https://github.com/justin-hayes/mouseion/issues/3582).
+
+Before the answer the card reads top to bottom as the kind heading, any reason
+line, the sentence with every part of the word blanked, the sentence's English
+translation and the word's part of speech. The translation is the cue: its
+**English target alignment** takes the same In-study tint as the blanked target,
+so it points at the meaning to produce without giving the German away; an
+absent or invalid alignment stays plain and italic.
+
+The answer is rendered into the same face. On Show answer each blank fills in
+place with the word exactly as the sentence uses it, marked like the recognition
+card's target, and the sentence is not repeated. The part-of-speech hint becomes
+the headword row ("headword / POS · forms"), and the Gloss follows beneath it.
+There is no back panel, divider or second sentence. The reveal script hides the
+blanks the answer fills and moves focus to the revealed answer; without the
+script the server renders the same revealed card, and Show answer's address
+names the answer region so the browser's focus navigation starts there. The
+grades stay outside the face, as before.

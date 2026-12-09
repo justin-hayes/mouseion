@@ -1,0 +1,26 @@
+import { expect, signIn, test } from '../support/test';
+
+// Without JavaScript Show answer is an ordinary GET whose address names the
+// revealed answer. The server renders the single-face Production card and the
+// browser moves its focus navigation start point to the answer (ticket #3589).
+test.use({ javaScriptEnabled: false });
+
+test('Show answer renders the single-face Production card and focuses its answer', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/study');
+  await page.getByRole('button', { name: 'Not today' }).click();
+  await page.getByRole('link', { name: 'Keep going' }).click();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+
+  const sentence = page.locator('#study-production-sentence');
+  await expect(sentence.locator('.study-card__target')).toBeVisible();
+  await expect(sentence.locator('.study-card__target')).toHaveText('Haus');
+  await expect(sentence.locator('.study-card__blank')).toBeHidden();
+  await expect(page.locator('.study-card__sentence')).toHaveCount(1);
+  await expect(page.locator('#study-production-pos')).toBeHidden();
+  await expect(page.locator('.study-card__face #study-production-answer')).toHaveCount(1);
+  await expect(page.locator('#study-production-headword')).toBeVisible();
+  await expect(page.locator('#study-production-gloss')).toBeVisible();
+  await expect(page.locator('.study-card__back')).toHaveCount(0);
+  await expect(page.locator('#study-production-answer')).toBeFocused();
+});

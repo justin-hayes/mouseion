@@ -28,6 +28,9 @@ func TestStudyFormsLine(t *testing.T) {
 		{name: "German noun with article only", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Article: "der"}, want: "der Krieg"},
 		{name: "German noun with plural only", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Plural: "Kriege"}, want: "Krieg, die Kriege"},
 		{name: "German noun with nothing", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{}, want: ""},
+		{name: "German Adjectival noun with a female equivalent", language: "de", upos: "NOUN", headword: "Adlige", entry: enrichment.LexicalEntry{AdjectivalNoun: true, HasFemaleEquivalent: true, Gender: "Masc", Article: "der", Plural: "Adlige"}, want: "der/die Adlige, ein Adliger, die Adligen"},
+		{name: "German Adjectival noun without a female equivalent", language: "de", upos: "NOUN", headword: "Beamte", entry: enrichment.LexicalEntry{AdjectivalNoun: true, Gender: "Masc", Article: "der", Plural: "Beamte"}, want: "der Beamte, ein Beamter, die Beamten"},
+		{name: "German Adjectival noun without a headword", language: "de", upos: "NOUN", headword: " ", entry: enrichment.LexicalEntry{AdjectivalNoun: true, HasFemaleEquivalent: true}, want: ""},
 		{name: "German locale tag", language: "de-DE", upos: "NOUN", headword: "Haus", entry: enrichment.LexicalEntry{Article: "das", Plural: "Häuser"}, want: "das Haus, die Häuser"},
 		{name: "German verb principal parts", language: "de", upos: "VERB", headword: "gehen", entry: enrichment.LexicalEntry{PrincipalParts: "geht · ging · gegangen"}, want: "geht, ging, gegangen"},
 		{name: "German separable verb principal parts", language: "de", upos: "VERB", headword: "aufstehen", entry: enrichment.LexicalEntry{PrincipalParts: "steht auf · stand auf · aufgestanden"}, want: "steht auf, stand auf, aufgestanden"},
@@ -128,7 +131,7 @@ func TestLoadCardFormsReadsTheDictionaryIndex(t *testing.T) {
 	krieg := domain.StudyProgress{StudyItem: domain.WordItem("de", "krieg", "NOUN", "")}
 	entry := enrichment.LexicalEntry{Gender: "Masc", Article: "der", Plural: "Kriege"}
 	load := func(lexical enrichment.LexicalProvider, progress domain.StudyProgress) cardFace {
-		face := newCardFace("de", progress, "Die Männer fielen im Krieg.", "Krieg", "", true)
+		face := newCardFace("de", progress, "Die Männer fielen im Krieg.", "Krieg", "", nil, true)
 		(&Handler{services: Services{Dictionary: lexical}}).loadCardForms(t.Context(), "de", progress, &face)
 		return face
 	}
@@ -236,7 +239,7 @@ func TestLoadCardFormsFollowsTheSentencesSense(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, index.Close()) })
 
 	progress := domain.StudyProgress{StudyItem: domain.WordItem("de", "see", "NOUN", "")}
-	face := newCardFace("de", progress, "Die See ist tief und salzig.", "See", "", true)
+	face := newCardFace("de", progress, "Die See ist tief und salzig.", "See", "", nil, true)
 	(&Handler{services: Services{Dictionary: index}}).loadCardForms(t.Context(), "de", progress, &face)
 	require.Equal(t, "die See, die Meere", face.Forms)
 }

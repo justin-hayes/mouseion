@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -84,7 +83,7 @@ func TestStudyMaterialWorkOnALibraryOutsideReadText(t *testing.T) {
 func statementCalls(work testutil.DatabaseWork, name string) int64 {
 	var calls int64
 	for _, statement := range work.Statements {
-		if strings.Contains(statement.Query, "-- name: "+name+" ") {
+		if statement.Name == name {
 			calls += statement.Calls
 		}
 	}

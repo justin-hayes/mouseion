@@ -14,10 +14,10 @@ import (
 )
 
 // A Production card is Keep going's cloze (ADR 0166, ticket #3506): a Mature
-// word's sentence with the word blanked, the sentence's translation above and
-// the part of speech below. The learner recalls the word, shows the answer and
-// grades Again or Got it; a grade writes only the word's Production progress,
-// never Study progress or the review log.
+// word's sentence with the word blanked, the sentence's translation below it
+// and the part of speech below that. The learner recalls the word, shows the
+// answer and grades Again or Got it; a grade writes only the word's Production
+// progress, never Study progress or the review log.
 
 // studyProductionCardView is one Production card.
 type studyProductionCardView struct {
@@ -39,7 +39,7 @@ type studyProductionCardView struct {
 // rotation chose and its Production progress. A zero Production progress is a
 // first attempt, whose Reps is 0.
 func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) *studyProductionCardView {
-	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, showAnswer)
+	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, sentence.SentenceTranslationTargets, showAnswer)
 	face.Gloss = sentence.Gloss
 	return &studyProductionCardView{
 		cardFace: face, ProgressID: candidate.Progress.ID, Reps: candidate.Production.Memory.Reps,
@@ -277,8 +277,8 @@ func productionSentenceNamed(sentences []domain.StudyProductionSentence, kind do
 }
 
 // productionFrontSegments is the front of a Production card: every span the
-// answer side marks is a separate segment, so each gets its own fixed-width
-// blank. Authorial line breaks stay structure, as on the recognition card.
+// answer marks is a separate segment, so each gets its own blank and hidden
+// word pair. Authorial line breaks stay structure, as on the recognition card.
 func productionFrontSegments(face cardFace) []sourceTextSegment {
 	if len(face.Segments) > 0 {
 		return sentenceSourceSegments(face.Segments)
@@ -286,10 +286,13 @@ func productionFrontSegments(face cardFace) []sourceTextSegment {
 	return sourceSentenceSegments(face.Before, face.Target, face.After, face.Marked)
 }
 
-// productionBlank is the front sentence's target view: every marked span becomes
-// one blank of the same width.
-func productionBlank(string) templ.Component {
-	return studyProductionBlank()
+// productionTarget is the front sentence's target view: every marked span shows
+// a blank of the same width with the word present but hidden beside it, so Show
+// answer fills the blank in place.
+func productionTarget(showAnswer bool) sourceTargetView {
+	return func(text string) templ.Component {
+		return studyProductionTarget(text, showAnswer)
+	}
 }
 
 // gradeStudyProductionCard records the learner's grade for the Production card

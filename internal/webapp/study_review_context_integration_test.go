@@ -54,7 +54,8 @@ func (s *studyHarness) seedReviewContexts(progress domain.StudyProgress, count i
 			BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 			SentenceOrdinal: ordinal, TokenOrdinal: token,
 			Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
-			Form: domain.StudyContextForm{Surface: surface}, RankingStep: 3,
+			SentenceTranslationTargets: []string{"translation"},
+			Form:                       domain.StudyContextForm{Surface: surface}, RankingStep: 3,
 		}))
 		contexts = append(contexts, s.reviewContextAtOrdinal(progress, ordinal, token))
 	}
@@ -106,7 +107,8 @@ func (s *studyHarness) seedReviewContextAt(progress domain.StudyProgress, ordina
 		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 		SentenceOrdinal: ordinal, TokenOrdinal: tokenOrdinal,
 		Sentence: sentence.Text, TargetWord: targetWord, Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.StudyContextForm{Surface: targetWord}, RankingStep: 3,
+		SentenceTranslationTargets: []string{"translation"},
+		Form:                       domain.StudyContextForm{Surface: targetWord}, RankingStep: 3,
 	}))
 	for _, context := range s.reviewContexts() {
 		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal {

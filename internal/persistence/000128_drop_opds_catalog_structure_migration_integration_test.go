@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,9 +23,7 @@ const dropOPDSCatalogStructureMigration uint = 128
 func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-		return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
-	})
+	databaseURL, pool := postgresBefore(t, ctx, dropOPDSCatalogStructureMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "drop-opds-structure-owner")
@@ -117,9 +114,7 @@ func TestDropOPDSCatalogStructureRefusesSurvivingRows(t *testing.T) {
 
 	run := func(t *testing.T, want string, seed func(pool *pgxpool.Pool, owner string, connection testConnection), verify func(pool *pgxpool.Pool, owner string, connection testConnection)) {
 		t.Helper()
-		databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
-			return migrateApplicationBefore(url, dropOPDSCatalogStructureMigration)
-		})
+		databaseURL, pool := postgresBefore(t, ctx, dropOPDSCatalogStructureMigration)
 		store := openIntegrationStore(t, ctx, databaseURL)
 		owner, err := store.CreateUser(ctx, "drop-opds-structure-guard-owner")
 		require.NoError(t, err)

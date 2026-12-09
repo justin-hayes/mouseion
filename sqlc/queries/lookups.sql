@@ -16,8 +16,8 @@ ON CONFLICT (owner_id, document_digest, word, looked_up_at) DO NOTHING;
 -- Lookup reads as not tried yet. A "no text" resolution reads as "no analysis"
 -- once the Book has text. A resolved Lookup carries its occurrence's
 -- analyzer facts and any learner decision on it, so the caller applies
--- confirmed corrections and exclusions when it shows the Lookups. The caller
--- asks for one row more than a page to know whether another page follows.
+-- confirmed corrections and exclusions when it shows the Lookups, and merges
+-- the Lookups of one occurrence into one card before paging them.
 SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_before, l.context_after, l.looked_up_at, d.name AS device_name,
        (r.lookup_id IS NOT NULL)::boolean AS tried,
        CASE WHEN r.reason = 'no_text' AND EXISTS (
@@ -31,6 +31,7 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        COALESCE(r.analysis_run_id::text, '')::text AS analysis_run_id,
        COALESCE(cai.corpus_id::text, '')::text AS corpus_id,
        COALESCE(r.sentence_ordinal, 0)::bigint AS sentence_ordinal,
+       COALESCE(r.token_ordinal, 0)::bigint AS token_ordinal,
        (t.owner_id IS NOT NULL)::boolean AS has_occurrence,
        COALESCE(s.sentence_text, '')::text AS sentence_text,
        COALESCE(s.start_offset, 0)::bigint AS sentence_start,
@@ -79,9 +80,7 @@ SELECT l.id::text AS id, l.document_digest, l.word, l.selection, l.context_befor
        AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND k.book_id = sqlc.arg('book')::uuid
- ORDER BY l.looked_up_at DESC, l.id
- LIMIT sqlc.arg('row_limit')::int
-OFFSET sqlc.arg('row_offset')::int;
+ ORDER BY l.looked_up_at DESC, l.id;
 
 -- name: ListLookupMultiwordWords :many
 -- The words of one Multiword token a Lookup resolved to, in order, with the
@@ -194,10 +193,13 @@ SELECT p.owner_id::text AS owner_id, p.book_id::text AS book_id, count(*)::bigin
 -- The occurrence each of the learner's Lookups in one study language resolved
 -- to against its Book's current analysis, with the analyzer's facts and any
 -- learner decision on it, so the caller counts the Lookups by effective
--- vocabulary identity. A non-empty books keeps only those Books; an empty one
--- lists every Book. A Lookup with no resolution, an unresolved one or a stale
--- one is not listed.
-SELECT k.book_id::text AS book_id,
+-- vocabulary identity. Repeats of one occurrence are listed once, with the
+-- occurrence's newest Lookup time: a dictionary retry counts once, and an
+-- evidence event takes the newest time. A non-empty books keeps only those
+-- Books; an empty one lists every Book. A Lookup with no resolution, an
+-- unresolved one or a stale one is not listed.
+SELECT DISTINCT ON (k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal)
+       k.book_id::text AS book_id,
        COALESCE(r.unit_id, '')::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
@@ -235,7 +237,8 @@ SELECT k.book_id::text AS book_id,
        AND dw.token_ordinal < t.token_ordinal)
  WHERE l.owner_id = sqlc.arg('owner')::uuid
    AND t.language = sqlc.arg('language')::text
-   AND (COALESCE(cardinality(sqlc.arg('books')::uuid[]), 0) = 0 OR k.book_id = ANY(sqlc.arg('books')::uuid[]));
+   AND (COALESCE(cardinality(sqlc.arg('books')::uuid[]), 0) = 0 OR k.book_id = ANY(sqlc.arg('books')::uuid[]))
+ ORDER BY k.book_id, r.analysis_run_id, cai.corpus_id, r.sentence_ordinal, r.token_ordinal, l.looked_up_at DESC;
 
 -- name: CountBookLookupsToResolve :one
 -- How many of one Book's Lookups are pending (the lookups_to_resolve view), and

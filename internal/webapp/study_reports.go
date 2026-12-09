@@ -11,6 +11,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/studycard"
 )
 
 // studyReportsView is the Reported words page of one study language.
@@ -242,7 +243,8 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	}
 	face.Before, face.Target, face.After, face.Marked = markTarget(report.Sentence, report.TargetWord)
 	if report.IsIdiom() {
-		face.markIdiom(report.Sentence, idiomForms(report.TargetWord), report.SentenceTranslation, nil)
+		face.TranslationHTML = studycard.HighlightEnglishTargets(report.SentenceTranslation, nil, "")
+		face.markIdiom(report.Sentence, idiomForms(report.TargetWord))
 	}
 	h.loadCardSource(r.Context(), owner, view.Language, report.Source.BookID, &face)
 	reviewContext, err := h.reportOnReviewContext(r.Context(), owner, report)

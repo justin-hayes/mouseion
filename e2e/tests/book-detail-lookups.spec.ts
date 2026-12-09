@@ -1,8 +1,9 @@
 import { expect, Page, signIn, test } from '../support/test';
 
 // The fixture server links one Document to the lemma-flag Book and gives it 23
-// Lookups from a Device named Fixture Boox, newest first, 20 to a page. The
-// oldest is a word below the Study frequency floor.
+// Lookups from a Device named Fixture Boox, newest first, 20 to a page; one
+// names no word and is left out, so 22 are listed. The oldest is a word below
+// the Study frequency floor.
 const detail = '/books/fixture-lemma-flag-book';
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -49,21 +50,18 @@ test('Book detail shows a resolved Lookup as its word and sentence, and an unres
   await expect(word).toHaveText('Theologie');
   await expect(word).toHaveAttribute('href', /\/de\/corpus\/concordance\?.*term=theologie/);
 
-  // Resolved to an occurrence that is no word.
-  const noWord = items.nth(3);
-  await expect(noWord.locator('[data-lookup-sentence] mark')).toHaveText('Wittenberg');
-  await expect(noWord.locator('[data-lookup-no-word]')).toHaveText('no word');
-  await expect(noWord.locator('[data-lookup-resolved-word]')).toHaveCount(0);
+  // Resolved to an occurrence that names no word: it is not listed at all.
+  await expect(items.filter({ hasText: 'Wittenberg' })).toHaveCount(0);
 
   // Unresolved: the raw strings stay, with the reason.
-  const notFound = items.nth(4);
+  const notFound = items.nth(3);
   await expect(notFound.locator('mark')).toHaveText('Wörter04');
   await expect(notFound.locator('[data-lookup-unresolved]')).toHaveText("Not found in the Book's text");
   // Tried before the Book had text: it has text now, so it waits for the analysis.
-  await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveText("Waiting for the Book's analysis");
+  await expect(items.nth(4).locator('[data-lookup-unresolved]')).toHaveText("Waiting for the Book's analysis");
 
   // A Lookup not tried yet shows only its raw strings.
-  await expect(items.nth(6).locator('[data-lookup-unresolved]')).toHaveCount(0);
+  await expect(items.nth(5).locator('[data-lookup-unresolved]')).toHaveCount(0);
   await expectNoPageOverflow(page, 'resolved Lookups fit the viewport');
 });
 
@@ -88,7 +86,7 @@ test('Book detail pages the Lookups', async ({ page }) => {
 
   await expect(page).toHaveURL(/\?lookups=2#book-detail-lookups$/);
   const items = page.locator('#book-detail-lookups li[data-lookup]');
-  await expect(items).toHaveCount(3);
+  await expect(items).toHaveCount(2);
   await expect(items.last().locator('mark')).toHaveText('Ablaßhändler');
   await expect(page.locator('#book-detail-lookups').getByRole('link', { name: 'Next' })).toHaveCount(0);
 

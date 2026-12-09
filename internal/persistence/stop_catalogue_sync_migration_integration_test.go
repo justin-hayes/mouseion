@@ -4,6 +4,7 @@ package persistence
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,7 +38,7 @@ func countRiverJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kinds
 func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, func(url string) error {
+	databaseURL, pool := testutil.PostgresAt(t, ctx, fmt.Sprintf("application before migration %06d, then River schema", stopCatalogueSyncMigration), func(url string) error {
 		if err := migrateApplicationBefore(url, stopCatalogueSyncMigration); err != nil {
 			return err
 		}
@@ -93,6 +94,6 @@ func TestStopCatalogueSyncMigrationDiscardsQueuedJobs(t *testing.T) {
 func TestStopCatalogueSyncMigrationSucceedsBeforeRiverSchemaExists(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, func(url string) error { return migrateApplicationBefore(url, stopCatalogueSyncMigration) })
+	databaseURL, _ := postgresBefore(t, ctx, stopCatalogueSyncMigration)
 	moveApplicationMigrationsTo(t, databaseURL, stopCatalogueSyncMigration)
 }

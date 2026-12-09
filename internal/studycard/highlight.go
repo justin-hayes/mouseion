@@ -1,5 +1,5 @@
 // Package studycard holds the small text helpers Study's card faces share: the
-// English translation highlight and the Ancient Greek passage-context label.
+// English target emphasis and the Ancient Greek passage-context label.
 package studycard
 
 import (
@@ -23,7 +23,7 @@ func HighlightEnglishTarget(translation, target string) string {
 	if wordCount > 1 && lexicalWordCount(translation[start:end]) == wordCount {
 		return escapeField(translation)
 	}
-	return escapeField(translation[:start]) + "<b>" + escapeField(translation[start:end]) + "</b>" + escapeField(translation[end:])
+	return escapeField(translation[:start]) + "<mark>" + escapeField(translation[start:end]) + "</mark>" + escapeField(translation[end:])
 }
 
 // HighlightEnglishTargets renders validated structured excerpts. Historical
@@ -41,9 +41,9 @@ func HighlightEnglishTargets(translation string, targets []string, legacyTarget 
 			return escapeField(translation)
 		}
 		output.WriteString(escapeField(translation[cursor:start]))
-		output.WriteString("<b>")
+		output.WriteString("<mark>")
 		output.WriteString(escapeField(translation[start:end]))
-		output.WriteString("</b>")
+		output.WriteString("</mark>")
 		cursor = end
 	}
 	output.WriteString(escapeField(translation[cursor:]))
