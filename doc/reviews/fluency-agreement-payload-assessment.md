@@ -101,7 +101,8 @@ changed. The old alignment instruction:
 > excerpt(s) from sentence_translation that identify only the target word; use
 > an empty array when no reliable alignment exists.
 
-is replaced by the modern contextual-Gloss contract's wording (v22, #3583):
+is replaced by the modern contextual-Gloss contract's rule, worded as v22
+words it (#3583):
 
 > sentence_translation_targets is an ordered array of exact plain-text
 > excerpt(s) from sentence_translation that identify only the English words that
@@ -111,6 +112,11 @@ is replaced by the modern contextual-Gloss contract's wording (v22, #3583):
 > alignment exists. Where the English renders the target with a function word
 > (for example "with" for a participle meaning "having"), only that word is
 > highlighted.
+
+The v22 prompt follows that with "Do not include the whole sentence or unrelated
+words."; this prompt does not, because the alignment validator already rejects a
+whole-sentence excerpt and the ticket sets out the rule and the function-word
+sentence only.
 
 The example word is fixed prompt text, not learner data. It is language-neutral
 because the contract serves German, Italian, Modern Greek and French. Articles

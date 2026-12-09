@@ -1,6 +1,6 @@
 # ADR 0176: The learned-meaning agreement aligns only the target's own English words
 
-Status: **Accepted; implemented (#3596)** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implemented for the modern contract (#3596); the source-evidence variant follows in [#3597](https://github.com/justin-hayes/mouseion/issues/3597)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Amends [ADR 0174](0174-modern-contextual-gloss-target-only-alignment.md) §4's
 carve-out for Review contexts and [ADR 0080](0080-llm-proposed-english-target-alignment.md)'s
@@ -31,7 +31,7 @@ over-wide highlights were exactly the shapes #2779's rule removes.
 ## Decision
 
 1. **Both agreement contracts adopt #2779's rule, worded as the modern
-   contextual-Gloss contract words it.** `sentence_translation_targets`
+   contextual-Gloss contract words the rule.** `sentence_translation_targets`
    identifies only the English words that render the target itself, never its
    subject, object, complements or modifiers. Where the English renders the
    target with a function word, only that word is highlighted; the example is
@@ -39,11 +39,15 @@ over-wide highlights were exactly the shapes #2779's rule removes.
    modern contract serves four languages. Articles are not forbidden. The
    instruction to return an empty array when no alignment is reliable is kept.
    The reason, Gloss and sentence-translation instructions and the payload
-   fields are unchanged.
+   fields are unchanged. The v22 prompt follows the rule with "Do not include
+   the whole sentence or unrelated words."; the agreement prompts do not carry
+   that sentence, because the alignment validator already rejects a
+   whole-sentence excerpt and the change is scoped to the rule and the
+   function-word sentence.
 2. **The modern contract ships as `fluency-agreement-v3`; the source-evidence
    variant as `fluency-agreement-source-evidence-v3`.** The two contracts have
-   separate version sequences, and each version change signals that its cached
-   answers are not reused.
+   separate version sequences, so each change is reviewed and recorded on its
+   own.
 3. **German's re-recorded provider assessment lands in the same change.** The
    record pins v3, keeps its field list and disposition, and names #3596; the
    gate refuses v2 until then, so splitting the prompt change from the record
@@ -69,8 +73,10 @@ over-wide highlights were exactly the shapes #2779's rule removes.
   repeats *kraft* narrowed under v3 but not under v2, so the rule moves the
   modifier case at the margin rather than deterministically. The effect is
   small, as #3595 predicted.
-- Italian, Modern Greek and French Review-context highlights change under the
-  same rule but were not measured separately.
+- The modern agreement contract is shared by German, Italian, Modern Greek and
+  French, but only German's payload assessment is recorded, so only German
+  Review contexts are prepared under v3. No other language's assessment is
+  recorded here, and recording one is out of scope for #3594.
 - A Review context prepared before v3 keeps its v2 highlight until the next
   context for that word is prepared, so learners will see both widths for a
   while.
