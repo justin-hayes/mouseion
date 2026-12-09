@@ -1,6 +1,6 @@
 # ADR 0080: LLM-proposed English target alignment on recognition cards
 
-Status: **Accepted; implemented; amended by [ADR 0101](0101-ancient-greek-cards-from-source-evidence.md) (Ancient Greek), ADR 0136 (ready-deck clauses retired)** · Date: 2026-09-28 · Author: Justin + OpenCode
+Status: **Accepted; implemented; amended by [ADR 0101](0101-ancient-greek-cards-from-source-evidence.md) (Ancient Greek), ADR 0136 (ready-deck clauses retired), [ADR 0174](0174-modern-contextual-gloss-target-only-alignment.md) (the modern contextual Gloss aligns only the target's own words)** · Date: 2026-09-28 · Author: Justin + OpenCode
 
 Amends the distributed-correspondence fallback of
 [ADR 0029](0029-recognition-card-sentence-presentation.md). Preserves its
