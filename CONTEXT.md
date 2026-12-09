@@ -1742,7 +1742,8 @@ _Avoid_: definition, first sense, Gloss.
 
 **Forms line**:
 A word's key dictionary forms, shown on a Study card's answer side after its
-part of speech, such as a noun's article and plural or a verb's principal parts.
+part of speech, such as a noun's article and plural, a verb's principal parts or
+an Ancient Greek adjective's feminine and neuter.
 Its forms are Wiktionary-derived in every language, including Ancient Greek,
 whose Meaning evidence stays LSJ-only.
 _Avoid_: inflection table, paradigm, Forms found (Concordance's forms seen in

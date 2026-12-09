@@ -121,7 +121,9 @@ evidence.
   each noun's head-template genitive and gender for the Study forms line
   ([ADR 0168](../adr/0168-ancient-greek-noun-forms-line.md)), and a
   `greek_verb_forms` table each verb's principal parts
-  ([ADR 0170](../adr/0170-ancient-greek-verb-principal-parts.md)). The server computes
+  ([ADR 0170](../adr/0170-ancient-greek-verb-principal-parts.md)) and a
+  `greek_adjective_forms` table each adjective's feminine and neuter
+  ([ADR 0171](../adr/0171-ancient-greek-adjective-forms-line.md)). The server computes
   `ancient-greek/1` keys when it opens the index and reports `grc` as
   unavailable on an index older than the Ancient Greek format. Matching is on
   key and part of speech; the lexical discriminator is never used and every
