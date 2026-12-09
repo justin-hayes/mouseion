@@ -67,7 +67,7 @@ func TestBookDetailKeepsServingWhenTheLookupsCannotBeRead(t *testing.T) {
 
 func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	t.Parallel()
-	stub := &lookupsStub{}
+	stub := &lookupsStub{page: domain.BookLookupsPage{Total: 1}}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
 
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?lookups=9223372036854775807", nil, cookies)
@@ -77,11 +77,19 @@ func TestBookDetailBoundsTheLookupsOffsetAndExplainsAnEmptyPage(t *testing.T) {
 	body := response.Body.String()
 	assert.Contains(t, body, "There are no Lookups on this page")
 	assert.Contains(t, body, `href="`+bookDetailURL(fixtures.BookID)+`#book-detail-lookups"`, "a link back to the first page")
+}
 
-	first := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?lookups=-3", nil, cookies)
-	require.Equal(t, http.StatusOK, first.Code)
-	assert.Zero(t, stub.offset)
-	assert.NotContains(t, first.Body.String(), `id="book-detail-lookups"`, "a Book with no Lookups shows no section")
+func TestBookDetailShowsNoLookupsSectionWhenEveryLookupIsHidden(t *testing.T) {
+	t.Parallel()
+	stub := &lookupsStub{}
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.Lookups = stub })
+
+	for _, query := range []string{"", "?lookups=2"} {
+		response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+query, nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), `id="book-detail-lookups"`,
+			"a Book whose Lookups are all hidden shows no section on %q", query)
+	}
 }
 
 // bookLookupOf is a Device's Lookup with its resolution.
@@ -188,21 +196,16 @@ func TestBookLookupsMarkEachWordOfAMultiwordLookupOnItsOwn(t *testing.T) {
 	require.Greater(t, dem, badge, "the badge is not beside dem")
 }
 
-func TestBookLookupsShowAResolvedLookupWithNoIdentityAsNoWord(t *testing.T) {
+func TestBookLookupsDoNotLabelAResolvedOccurrenceWithNoWord(t *testing.T) {
 	t.Parallel()
+	// The store leaves a resolved occurrence with no word out of the list, so a
+	// card like this never reaches the template; it must not invent a label.
 	body := lookupBodyFor(t, bookLookupOf("Berlin", "", "", "", domain.LookupResolution{
 		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "In ", Surface: "Berlin", After: " regnet es."},
 	}))
 
-	t.Run("it is listed as no word", func(t *testing.T) {
-		require.Contains(t, body, `data-lookup-no-word>no word<`)
-	})
-	t.Run("it is not marked too rare", func(t *testing.T) {
-		assert.NotContains(t, body, "data-lookup-too-rare")
-	})
-	t.Run("its sentence is shown", func(t *testing.T) {
-		require.Contains(t, body, `In <mark>Berlin</mark> regnet es.`)
-	})
+	assert.NotContains(t, body, `data-lookup-no-word`)
+	assert.NotContains(t, body, "no word")
 }
 
 func TestBookLookupsShowAClassicalWordAsItsCitationHeadword(t *testing.T) {

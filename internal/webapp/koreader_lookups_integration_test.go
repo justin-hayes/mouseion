@@ -237,7 +237,8 @@ func TestBookDetailPagesTheLookups(t *testing.T) {
 	s.carryAndPush(t)
 	var lookups []string
 	for i := range bookLookupsPageSize + 3 {
-		lookups = append(lookups, fmt.Sprintf(`{"digest":%q,"word":"w%02d","looked_up_at":%d}`, lookupsDigest, i, 1790000000+i))
+		// A distinct selection each, so each is its own occurrence.
+		lookups = append(lookups, fmt.Sprintf(`{"digest":%q,"word":"w%02d","selection":"w%02d","looked_up_at":%d}`, lookupsDigest, i, i, 1790000000+i))
 	}
 	status, body := s.postAsAlice(t, `{"lookups":[`+strings.Join(lookups, ",")+`]}`)
 	require.Equal(t, http.StatusOK, status, body)

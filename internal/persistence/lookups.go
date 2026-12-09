@@ -79,21 +79,26 @@ func storeLookupBatch(ctx context.Context, q *sqlcgen.Queries, ownerID, deviceID
 	return receipt, nil
 }
 
-// BookLookups lists the Lookups of the owner's Book's linked digests, newest
-// first: limit of them after skipping offset, and whether more follow.
+// BookLookups lists the Lookups of the owner's Book's linked digests, one card
+// per looked-up occurrence: newest first, limit of them after skipping offset,
+// and whether more follow. Repeats of one occurrence are one card, which takes
+// its date, Device and raw strings from its newest Lookup. A resolved Lookup's
+// occurrence is the token it resolved to in the Book's current analysis; one
+// with no token is keyed by its digest, selection and context. A resolved
+// occurrence that names no word is left out, so a later Lemma correction brings
+// it back. The list is read whole and merged, filtered and paged here, because
+// the merge and the word depend on the resolution the Book's current analysis
+// gives.
 func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string, offset, limit int) (domain.BookLookupsPage, error) {
-	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID, RowLimit: limit + 1, RowOffset: offset})
+	rows, err := s.queries().ListBookLookups(ctx, sqlcgen.ListBookLookupsParams{Owner: ownerID, Book: bookID})
 	if err != nil {
 		return domain.BookLookupsPage{}, err
-	}
-	page := domain.BookLookupsPage{More: len(rows) > limit}
-	if page.More {
-		rows = rows[:limit]
 	}
 	structure, err := bookLookupStructure(ctx, s.pool, ownerID, bookID)
 	if err != nil {
 		return domain.BookLookupsPage{}, err
 	}
+	entries := make([]domain.BookLookupEntry, 0, len(rows))
 	for _, row := range rows {
 		resolution := lookupResolution(structure, row)
 		if resolution.Resolved && row.MultiwordFirstWord >= 0 {
@@ -101,13 +106,28 @@ func (s *PostgresStore) BookLookups(ctx context.Context, ownerID, bookID string,
 				return domain.BookLookupsPage{}, err
 			}
 		}
-		page.Lookups = append(page.Lookups, domain.BookLookup{
-			Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
-			ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
-			DeviceName: row.DeviceName, Resolution: resolution,
+		var key domain.LookupOccurrenceKey
+		if resolution.Resolved {
+			key = domain.LookupOccurrenceKey{HasToken: true, Token: domain.LookupTokenKey{
+				AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, UnitID: row.UnitID,
+				SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
+			}}
+		} else {
+			key = domain.LookupOccurrenceKey{
+				Digest: row.DocumentDigest, Selection: row.Selection,
+				ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter,
+			}
+		}
+		entries = append(entries, domain.BookLookupEntry{
+			Lookup: domain.BookLookup{
+				Digest: row.DocumentDigest, Word: row.Word, Selection: row.Selection,
+				ContextBefore: row.ContextBefore, ContextAfter: row.ContextAfter, LookedUpAt: row.LookedUpAt,
+				DeviceName: row.DeviceName, Resolution: resolution,
+			},
+			Key: key,
 		})
 	}
-	return page, nil
+	return domain.PageBookLookups(entries, offset, limit), nil
 }
 
 // registerPluginDocuments registers the batch's documents in digest order, so

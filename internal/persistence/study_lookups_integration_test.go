@@ -17,7 +17,7 @@ import (
 // enough for a Lookup to resolve against its current analysis.
 type studiedLookupBook struct {
 	bookID, runID, corpusID, unitID string
-	tokens                          map[string]studiedLookupToken
+	tokens                          map[string][]studiedLookupToken
 }
 
 // studiedLookupToken is where one word's token sits in the Book's only
@@ -27,12 +27,13 @@ type studiedLookupToken struct {
 }
 
 // seedStudiedLookupBook creates an analyzed German Book of one sentence with
-// the given words, links digest to it, and returns what a resolution needs.
+// the given words, links digest to it, and returns what a resolution needs. A
+// word named twice has two occurrences.
 func seedStudiedLookupBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, title, suffix, digest string, words ...string) studiedLookupBook {
 	t.Helper()
 	const unitID = "epub-unit-v1:0:chapter"
 	sentence := ""
-	tokens := make(map[string]studiedLookupToken, len(words))
+	tokens := make(map[string][]studiedLookupToken, len(words))
 	seeded := make([]concordanceToken, 0, len(words))
 	for ordinal, word := range words {
 		if ordinal > 0 {
@@ -41,7 +42,7 @@ func seedStudiedLookupBook(t *testing.T, ctx context.Context, store *PostgresSto
 		start := int64(len([]rune(sentence)))
 		end := start + int64(len([]rune(word)))
 		sentence += word
-		tokens[word] = studiedLookupToken{ordinal: int64(ordinal), start: start, end: end}
+		tokens[word] = append(tokens[word], studiedLookupToken{ordinal: int64(ordinal), start: start, end: end})
 		seeded = append(seeded, concordanceToken{Surface: word, Lemma: word, Upos: "NOUN", Dependency: "root", Start: start, End: end})
 	}
 	book, source := createConcordanceBook(t, ctx, store, owner, title, suffix,
@@ -72,11 +73,19 @@ func recordLookups(t *testing.T, ctx context.Context, store *PostgresStore, owne
 	return receipt
 }
 
-// resolveLookup resolves every stored Lookup of one word in a Book to its
-// token in the current analysis.
+// resolveLookup resolves every stored Lookup of one word in a Book to its first
+// occurrence in the current analysis.
 func resolveLookup(t *testing.T, ctx context.Context, store *PostgresStore, owner, digest, word string, book studiedLookupBook) {
 	t.Helper()
-	token := book.tokens[strings.ToLower(word)]
+	resolveLookupAt(t, ctx, store, owner, digest, word, 0, book)
+}
+
+// resolveLookupAt resolves every stored Lookup of one word in a Book to its
+// occurrence-th occurrence in the current analysis, so two Lookups of one word
+// can be placed at one occurrence or at two.
+func resolveLookupAt(t *testing.T, ctx context.Context, store *PostgresStore, owner, digest, word string, occurrence int, book studiedLookupBook) {
+	t.Helper()
+	token := book.tokens[strings.ToLower(word)][occurrence]
 	rows, err := store.Pool().Query(ctx, `SELECT id::text FROM lookups WHERE owner_id=$1 AND document_digest=$2 AND word=$3`, owner, digest, word)
 	require.NoError(t, err)
 	defer rows.Close()
@@ -112,7 +121,7 @@ func correctLookup(t *testing.T, ctx context.Context, store *PostgresStore, owne
 // across every Book including Read and To Read ones, with no time window. An
 // unresolved Lookup, an excluded occurrence and a Lookup whose occurrence was
 // corrected to another lemma count nothing for the word looked up. A duplicate
-// Lookup stores once.
+// Lookup stores once, and repeats of one occurrence count once.
 func TestStudyReadingSignalsCountsResolvedLookupsAcrossTheLanguage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -150,11 +159,11 @@ func TestStudyReadingSignalsCountsResolvedLookupsAcrossTheLanguage(t *testing.T)
 	resolveLookup(t, ctx, store, owner.ID, "studylookupstoread", "Dach", toRead)
 	// Geist stays unresolved.
 	// Hund was corrected to Haus, so the Lookup counts for Haus.
-	correctLookup(t, ctx, store, owner.ID, toRead, toRead.tokens["hund"], "haus", false)
+	correctLookup(t, ctx, store, owner.ID, toRead, toRead.tokens["hund"][0], "haus", false)
 	// The excluded Baum counts for nothing.
-	correctLookup(t, ctx, store, owner.ID, read, read.tokens["baum"], "", true)
+	correctLookup(t, ctx, store, owner.ID, read, read.tokens["baum"][0], "", true)
 	// Dach was corrected to Gebäude, so the Lookup counts for Gebäude alone.
-	correctLookup(t, ctx, store, owner.ID, toRead, toRead.tokens["dach"], "gebäude", false)
+	correctLookup(t, ctx, store, owner.ID, toRead, toRead.tokens["dach"][0], "gebäude", false)
 
 	projection, err := store.ReadingProjection(ctx, owner.ID)
 	require.NoError(t, err)
@@ -167,12 +176,51 @@ func TestStudyReadingSignalsCountsResolvedLookupsAcrossTheLanguage(t *testing.T)
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Equal(t, 4, signals.LookupCounts[domain.WordItem("de", "haus", "NOUN", "")],
-		"two Lookups in the To Read Book, one in the Read Book, and the corrected Hund, but not the duplicate")
+	assert.Equal(t, 3, signals.LookupCounts[domain.WordItem("de", "haus", "NOUN", "")],
+		"the To Read Book's two Haus Lookups are one occurrence, the Read Book's is another, and Hund was corrected to Haus; the duplicate stores once")
 	assert.Equal(t, 1, signals.LookupCounts[domain.WordItem("de", "gebäude", "NOUN", "")])
 	for _, absent := range []string{"hund", "dach", "baum", "geist"} {
 		assert.NotContains(t, signals.LookupCounts, domain.WordItem("de", absent, "NOUN", ""), absent)
 	}
-	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierLookedUp, LookupCount: 4},
+	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierLookedUp, LookupCount: 3},
 		domain.StudyPlacementOf(domain.WordItem("de", "haus", "NOUN", ""), signals))
+}
+
+// TestResolvedLookupCountsCountOccurrences holds tier 4's merge: two Lookups of
+// one occurrence count once, while Lookups at two occurrences of the word count
+// twice.
+func TestResolvedLookupCountsCountOccurrences(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-lookup-occurrences")
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-lookup-occurrences-palma", "keyhash")
+	require.NoError(t, err)
+	book := seedStudiedLookupBook(t, ctx, store, owner.ID, "Book", "occurrences", "studylookupoccurrences", "haus", "haus")
+	first := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	recordLookups(t, ctx, store, owner.ID, device.ID, "studylookupoccurrences",
+		domain.Lookup{Word: "Haus", LookedUpAt: first},
+		domain.Lookup{Word: "Haus", LookedUpAt: first.Add(time.Minute)})
+
+	lookupCount := func() int {
+		signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		return signals.LookupCounts[domain.WordItem("de", "haus", "NOUN", "")]
+	}
+
+	resolveLookup(t, ctx, store, owner.ID, "studylookupoccurrences", "Haus", book)
+	assert.Equal(t, 1, lookupCount(), "two Lookups of one occurrence count once")
+
+	// Move the older Lookup to the Book's second Haus occurrence.
+	second := book.tokens["haus"][1]
+	_, err = store.Pool().Exec(ctx, `
+UPDATE lookup_resolutions r
+   SET span_start=$3, span_end=$4, token_ordinal=$5
+  FROM lookups l
+ WHERE l.id = r.lookup_id AND l.owner_id=$1 AND l.document_digest=$2
+   AND l.looked_up_at = (SELECT min(looked_up_at) FROM lookups WHERE owner_id=$1 AND document_digest=$2)`,
+		owner.ID, "studylookupoccurrences", second.start, second.end, second.ordinal)
+	require.NoError(t, err)
+	assert.Equal(t, 2, lookupCount(), "two occurrences count twice")
 }
