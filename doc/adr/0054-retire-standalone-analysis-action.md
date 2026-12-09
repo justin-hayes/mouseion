@@ -1,4 +1,4 @@
-# Retire the standalone analysis action
+# ADR 0054: Retire the standalone analysis action
 
 Status: **Accepted; amended by ADR 0055 (Book-detail route portions superseded)** · Date: 2026-09-09 · Supersedes: learner-facing action portions of ADR 0049
 
