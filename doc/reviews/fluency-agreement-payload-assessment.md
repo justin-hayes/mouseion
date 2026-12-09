@@ -77,7 +77,8 @@ re-recorded, and so does any other language.
 
 ## Addendum, 2026-12-09: `fluency-agreement-v3`
 
-Status: **Addendum drafted, pending Justin's approval in the PR** · ticket
+Status: **Recorded** · 2026-12-09 · Justin approved `fluency-agreement-v3` for German in PR
+[#3602](https://github.com/justin-hayes/mouseion/pull/3602) · ticket
 [#3596](https://github.com/justin-hayes/mouseion/issues/3596), spec #3594.
 [#3595](https://github.com/justin-hayes/mouseion/issues/3595) measured this
 contract on real Review-context preparation and found two over-wide German
@@ -137,7 +138,7 @@ same sources. No learner identity, Book title, review history, passage context
 or lexical discriminator is added. The only new text is the fixed
 system-prompt wording quoted above.
 
-**Disposition, if approved.** The disposition above, for German only, with the
+**Disposition.** The disposition above, for German only, with the
 provider, the new prompt version (`fluency-agreement-v3`) and the unchanged
 field set pinned in `learnedMeaningAgreementAssessment`
 (`internal/enrichment/provider_assessment.go`, ticket #3596). The gate refuses
