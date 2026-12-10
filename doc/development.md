@@ -399,6 +399,11 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
+- **Today and its batches** — opening Today prepares the day's new words and
+  offers the batch; taking it introduces them and shows the first card; grading
+  the cards finishes the day.
+- **The batch session** — the card flow shows the batch's progress, the answer
+  that completes the batch leads to its summary, and the summary is shown once.
 
 ### Test coverage
 
