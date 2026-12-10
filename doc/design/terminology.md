@@ -56,6 +56,16 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Discarded** | The state of an item the learner discarded, shown on Book detail and in the Corpus page's list. | Removed, Known |
 | **Undo** | Takes back an Unsuitable-context report while its card is still shown. **Next** moves on and ends the offer. | Revert, Cancel report |
 
+## Study cards and batches
+
+Owned by [ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md).
+
+| Canonical term | Meaning and usage | Avoid |
+|---|---|---|
+| **Primer word** | A word coming up in the Current reading that the learner has never met, offered before it is read. A Primer word is not in study and priming writes no Study progress. | Pre-taught word, upcoming word (as a kind of card), warm-up word |
+| **Primer card** | The card for a Primer word: the headword and its New-word reason on the front, the Meaning, part-of-speech and forms line on the back, and never a sentence. Again and Got it answer it. | Preview card, pre-reading card |
+| **Primer batch** | A group of Primer words Today offers, taken or declined with one tap, two a Study day at most. | Primer session, pre-reading round, warm-up |
+
 ## Books and acquisition
 
 | Canonical term | Meaning and usage | Avoid |

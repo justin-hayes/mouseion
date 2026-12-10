@@ -326,11 +326,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrNotFound.
 	StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
 	RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
-	TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
-	DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error
+	TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error
 	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
 	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
-	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error
+	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

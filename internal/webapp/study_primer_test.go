@@ -42,7 +42,6 @@ type primerStudyStore struct {
 	declineErr    error
 	answered      domain.StudyGrade
 	answeredID    string
-	answeredFirst bool
 	answerErr     error
 	cardsErr      error
 	discards      []domain.StudyDiscard
@@ -129,18 +128,18 @@ func (s *primerStudyStore) RecordStudyPrimerBatchOffer(context.Context, string, 
 	return s.offered, nil
 }
 
-func (s *primerStudyStore) TakeStudyPrimerBatch(_ context.Context, _ string, _ string, _ string, _ time.Time, _ int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+func (s *primerStudyStore) TakeStudyPrimerBatch(_ context.Context, _ string, _ string, _ time.Time, _ int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	s.takenBatch, s.takenWords = batchID, words
 	return domain.StudyPrimerBatch{ID: batchID, Outcome: domain.StudyPrimerBatchTaken}, s.takeErr
 }
 
-func (s *primerStudyStore) DeclineStudyPrimerBatch(_ context.Context, _ string, _ string, _ int, batchID string, _ time.Time) error {
+func (s *primerStudyStore) DeclineStudyPrimerBatch(_ context.Context, _ string, _ string, _ time.Time, _ int, batchID string) error {
 	s.declined = batchID
 	return s.declineErr
 }
 
-func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, answer domain.StudyGrade, first bool, _ time.Time) error {
-	s.answeredID, s.answered, s.answeredFirst = cardID, answer, first
+func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, answer domain.StudyGrade, _ time.Time) error {
+	s.answeredID, s.answered = cardID, answer
 	return s.answerErr
 }
 
@@ -169,7 +168,7 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", First: true, ShowAnswer: false,
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
 			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
 			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
@@ -221,7 +220,6 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
 	assert.Equal(t, "table", primer.Gloss)
 	assert.Equal(t, "Noun", primer.PartOfSpeech)
-	assert.True(t, primer.First)
 	require.NotNil(t, primer.Reason)
 	assert.Equal(t, 12, primer.Reason.Count)
 	assert.NotContains(t, primer.Gloss, "Holz")
@@ -234,7 +232,7 @@ func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 	t.Parallel()
 	tisch, fenster, garten := primerWord("tisch"), primerWord("fenster"), primerWord("garten")
 	store := &primerStudyStore{
-		signals: domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+		signals: domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{
 			tisch: {Count: 3, First: 2}, fenster: {Count: 2, First: 5}, garten: {Count: 2, First: 1},
 		}},
 		todayMaterial: []domain.StudyMaterial{
@@ -247,7 +245,7 @@ func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 		}},
 	}
 	h := newPrimerTestHandler(store, nil)
-	batch, err := h.primerOfferBatch(t.Context(), "owner", "de", nil, primerTestNow)
+	batch, err := h.primerOfferBatch(t.Context(), newPrimerDay("owner", "de", primerTestNow), nil)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StudyBatchItem{
 		{StudyItem: tisch, MaterialID: "m-tisch"},
@@ -263,7 +261,7 @@ func TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch(t *testing.T) {
 	t.Parallel()
 	haus, hund, tisch := primerWord("haus"), primerWord("hund"), primerWord("tisch")
 	store := &primerStudyStore{
-		signals: domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+		signals: domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{
 			haus: {Count: 3, First: 1}, hund: {Count: 2, First: 2}, tisch: {Count: 2, First: 3},
 		}},
 		todayMaterial: []domain.StudyMaterial{
@@ -277,7 +275,7 @@ func TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch(t *testing.T) {
 		},
 	}
 	h := newPrimerTestHandler(store, nil)
-	batch, err := h.primerOfferBatch(t.Context(), "owner", "de", nil, primerTestNow)
+	batch, err := h.primerOfferBatch(t.Context(), newPrimerDay("owner", "de", primerTestNow), nil)
 	require.NoError(t, err)
 	assert.Equal(t, []domain.StudyBatchItem{{StudyItem: tisch, MaterialID: "m-tisch"}}, batch,
 		"the retired word and today's batch word are not offered")
@@ -304,7 +302,7 @@ func TestStudyPrimerIsDeferredForSourceEvidenceLanguages(t *testing.T) {
 	t.Parallel()
 	tisch := domain.WordItem("la", "bellum", "NOUN", "")
 	store := &primerStudyStore{
-		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		signals:       domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
 		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
 	}
 	h := newPrimerTestHandler(store, nil)
@@ -314,7 +312,7 @@ func TestStudyPrimerIsDeferredForSourceEvidenceLanguages(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, served)
 	assert.Zero(t, store.signalsReads, "a source-evidence language's Primer step is not read")
-	state, err := h.primerToday(t.Context(), "owner", "la", domain.StudyStatusAcquiring, nil, primerTestNow)
+	state, err := h.primerToday(t.Context(), newPrimerDay("owner", "la", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.NoError(t, err)
 	assert.False(t, state.Awaiting())
 }
@@ -345,7 +343,7 @@ func TestStudyPrimerTakeAndDecline(t *testing.T) {
 	t.Parallel()
 	tisch := primerWord("tisch")
 	store := &primerStudyStore{
-		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		signals:       domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
 		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
 		ledger:        domain.StudyPrimerBatchLedger{},
 	}
@@ -376,7 +374,7 @@ func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 	t.Parallel()
 	store := &primerStudyStore{}
 	h := newPrimerTestHandler(store, nil)
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, "first": {"1"}, "grade": {"again"}, "csrf_token": {strings.Repeat("x", 32)}}
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"again"}, "csrf_token": {strings.Repeat("x", 32)}}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(primerCSRFCookie())
@@ -385,7 +383,6 @@ func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "card-1", store.answeredID)
 	assert.Equal(t, domain.StudyGradeAgain, store.answered)
-	assert.True(t, store.answeredFirst)
 }
 
 // TestStudyPrimerTodayHoldsKeepGoingBack checks Keep going does not open while
@@ -414,18 +411,23 @@ func TestPrimerTodayReportsCardsAndOffers(t *testing.T) {
 	tisch := primerWord("tisch")
 	store := &primerStudyStore{ledger: domain.StudyPrimerBatchLedger{}}
 	h := newPrimerTestHandler(store, nil)
-	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	state, err := h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.NoError(t, err)
 	assert.False(t, state.Awaiting(), "nothing is ready and nothing is on offer")
 
-	store.signals = domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}}
+	store.signals = domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}}
 	store.todayMaterial = []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}}
-	state, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	state, err = h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.NoError(t, err)
 	assert.True(t, state.OfferOnHand)
 
+	store.ledger = domain.StudyPrimerBatchLedger{Declined: 1}
+	state, err = h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
+	require.NoError(t, err)
+	assert.True(t, state.OfferOnHand, "a declined batch uses one of the day's places and the next offer follows")
+
 	store.ledger = domain.StudyPrimerBatchLedger{Taken: domain.PrimerBatchesPerDay}
-	state, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	state, err = h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.NoError(t, err)
 	assert.False(t, state.OfferOnHand, "the day's cap stops further offers")
 }
@@ -437,7 +439,7 @@ func TestStudyPrimerOfferIsNotLimitedByTheBacklogBrake(t *testing.T) {
 	t.Parallel()
 	tisch := primerWord("tisch")
 	store := &primerStudyStore{
-		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		signals:       domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: "book-reading"}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
 		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
 	}
 	h := newPrimerTestHandler(store, nil)
@@ -450,7 +452,7 @@ func TestStudyPrimerOfferIsNotLimitedByTheBacklogBrake(t *testing.T) {
 	}
 	require.Zero(t, domain.StudyBatchesAllowed(domain.StudyStatusAcquiring, domain.StudyForecast(progress, primerTestNow)),
 		"the backlog brake leaves no New-word batch")
-	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, progress, primerTestNow)
+	state, err := h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, progress)
 	require.NoError(t, err)
 	assert.True(t, state.OfferOnHand, "the Primer offer does not read the backlog brake")
 }
@@ -516,7 +518,7 @@ func TestStudyPrimerDiscardTakesTheWordOutOfTheRestOfTheBatch(t *testing.T) {
 	assert.Equal(t, 1, view.PrimerBatch.Total, "the batch shrinks; nothing replaces the word")
 	assert.Equal(t, 0, view.PrimerBatch.Answered)
 
-	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	state, err := h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.NoError(t, err)
 	assert.True(t, state.CardsOutstanding, "the word still to answer is Today's work")
 
@@ -582,7 +584,7 @@ func TestStudyPrimerDiscardUndoIsShownOnTheNextCard(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-2", BatchID: "batch-1", First: true,
+			CardID: "card-2", BatchID: "batch-1",
 			Headword: "Fenster", Gloss: "window", PartOfSpeech: "Noun",
 			DiscardName: "Fenster", DiscardPartOfSpeech: "noun",
 		},
@@ -608,7 +610,7 @@ func TestStudyPrimerDiscardReadFailure(t *testing.T) {
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
 	_, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
 	require.ErrorIs(t, err, assert.AnError)
-	_, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	_, err = h.primerToday(t.Context(), newPrimerDay("owner", "de", primerTestNow), domain.StudyStatusAcquiring, nil)
 	require.ErrorIs(t, err, assert.AnError)
 
 	store.cardsErr = assert.AnError

@@ -39,7 +39,7 @@ func TestStudyPrimerSignalsCountsTheHorizonFromTheReadingPosition(t *testing.T) 
 	t.Run("no anchor counts from the Book's beginning", func(t *testing.T) {
 		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
-		require.Equal(t, f.book.ID, signals.BookID)
+		require.Equal(t, f.book.ID, signals.Source.BookID)
 		assert.Equal(t, domain.StudyPrimerSignal{Count: 2, First: 0}, signals.Words[f.word("alt")])
 		assert.Equal(t, domain.StudyPrimerSignal{Count: 1, First: 1}, signals.Words[f.word("eins")])
 		assert.Equal(t, domain.StudyPrimerSignal{Count: 3, First: 4}, signals.Words[f.word("neu")],
@@ -86,7 +86,7 @@ func TestStudyPrimerSourceNeedsUpcomingText(t *testing.T) {
 
 	signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, signals.BookID)
+	assert.Empty(t, signals.Source.BookID)
 	assert.Empty(t, signals.Words)
 
 	none, err := store.StudyPrimerSource(ctx, owner.ID, "")
@@ -267,7 +267,7 @@ func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
 		for i, item := range items {
 			words[i] = domain.StudyBatchItem{StudyItem: item, MaterialID: materials[materialKey{learner: learner, item: item}]}
 		}
-		_, err = store.TakeStudyPrimerBatch(ctx, learner, language, studyDay, at, domain.PrimerBatchesPerDay, batch.ID, words)
+		_, err = store.TakeStudyPrimerBatch(ctx, learner, language, at, domain.PrimerBatchesPerDay, batch.ID, words)
 		require.NoError(t, err)
 	}
 
@@ -279,8 +279,8 @@ func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
 	cards, err := store.ListStudyPrimerCards(ctx, owner.ID, "de", day)
 	require.NoError(t, err)
 	require.Len(t, cards, 2)
-	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[0].ID, domain.StudyGradeGotIt, true, now))
-	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[1].ID, domain.StudyGradeAgain, true, now))
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[0].ID, domain.StudyGradeGotIt, now))
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[1].ID, domain.StudyGradeAgain, now))
 
 	records, err := store.ListStudyPrimerCardRecords(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -290,12 +290,12 @@ func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
 		{StudyItem: tisch, StudyDay: nextDay},
 	}, records, "each card carries its batch's Study day and first answer; other learners and languages are out")
 
-	retired, inBatchToday := domain.StudyPrimerCardFacts(records, day)
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, retired, "only the first-showing Got it retires its word")
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true, hund: true}, inBatchToday, "both of the day's words are in a batch")
+	facts := domain.StudyPrimerCardFactsOf(records, day)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, facts.Retired, "only the first-showing Got it retires its word")
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true, hund: true}, facts.InBatchToday, "both of the day's words are in a batch")
 
-	nextRetired, nextBatch := domain.StudyPrimerCardFacts(records, nextDay)
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, nextRetired)
-	assert.Equal(t, map[domain.StudyItem]bool{tisch: true}, nextBatch,
+	next := domain.StudyPrimerCardFactsOf(records, nextDay)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, next.Retired)
+	assert.Equal(t, map[domain.StudyItem]bool{tisch: true}, next.InBatchToday,
 		"the Again word is out of today's batch and returns tomorrow; the Got it word stays retired")
 }

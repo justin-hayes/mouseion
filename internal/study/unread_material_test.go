@@ -198,3 +198,22 @@ func TestKeepNotIntroducedDropsAWordSupersededElsewhere(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, keep, "a kept material stays current")
 }
+
+// A word whose kept material lies outside Read text takes no place in the
+// new-word preparation window: it cannot be offered until the learner reads its
+// sentence, so it must not crowd out a word the lane can prepare now
+// (ADR 0178 §6).
+func TestStudyOutsideReadTextNamesOnlyKeptOutsideMaterials(t *testing.T) {
+	t.Parallel()
+	kept := []domain.StudyMaterial{
+		{ID: "outside", StudyItem: domain.WordItem("de", "haus", "NOUN", "")},
+		{ID: "read", StudyItem: domain.WordItem("de", "hund", "NOUN", "")},
+	}
+
+	// A material the plan superseded is in no kept slice: it is prepared again
+	// and takes its place as pending material.
+	outside := studyOutsideReadText(kept, map[string]bool{"outside": true, "superseded": true})
+
+	assert.Equal(t, map[domain.StudyItem]bool{domain.WordItem("de", "haus", "NOUN", ""): true}, outside,
+		"a superseded material is no longer current and takes no place by this rule")
+}

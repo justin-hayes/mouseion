@@ -326,12 +326,12 @@ func (h *contractHarness) RecordStudyPrimerBatchOffer(owner, language, studyDay 
 	return h.store.RecordStudyPrimerBatchOffer(context.Background(), owner, language, studyDay, now)
 }
 
-func (h *contractHarness) TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.TakeStudyPrimerBatch(context.Background(), owner, language, studyDay, now, batchLimit, batchID, words)
+func (h *contractHarness) TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.TakeStudyPrimerBatch(context.Background(), owner, language, now, batchLimit, batchID, words)
 }
 
-func (h *contractHarness) DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error {
-	return h.store.DeclineStudyPrimerBatch(context.Background(), owner, language, batchLimit, batchID, now)
+func (h *contractHarness) DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error {
+	return h.store.DeclineStudyPrimerBatch(context.Background(), owner, language, now, batchLimit, batchID)
 }
 
 func (h *contractHarness) ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
@@ -342,8 +342,8 @@ func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]
 	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
 }
 
-func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, first, now)
+func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
+	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
 }
 
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {

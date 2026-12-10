@@ -15,7 +15,7 @@ func primerFacts(lemmas ...string) StudyPrimerFacts {
 	for i, lemma := range lemmas {
 		words[studyID(lemma)] = StudyPrimerSignal{Count: UpcomingMinCount, First: i}
 	}
-	return StudyPrimerFacts{Signals: StudyPrimerSignals{BookID: "book-current", Words: words}}
+	return StudyPrimerFacts{Signals: StudyPrimerSignals{Source: StudyPrimerSource{BookID: "book-current"}, Words: words}}
 }
 
 // primerLemmas is the ranked selection's lemmas.
@@ -169,9 +169,9 @@ func TestStudyPrimerWordsCarriesWordsAcrossStudyDays(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			retired, inBatchToday := StudyPrimerCardFacts(test.cards, test.studyDay)
+			cards := StudyPrimerCardFactsOf(test.cards, test.studyDay)
 			facts := primerFacts("haus")
-			facts.Retired, facts.InBatchToday = retired, inBatchToday
+			facts.Retired, facts.InBatchToday = cards.Retired, cards.InBatchToday
 			if test.apply != nil {
 				test.apply(&facts)
 			}
@@ -194,7 +194,7 @@ func TestStudyPrimerWordsRanksByCountThenSoonestThenTierFive(t *testing.T) {
 		studyID("a-tie-rare"): {Count: 2, First: 1},
 	}
 	facts := StudyPrimerFacts{
-		Signals: StudyPrimerSignals{BookID: "book-current", Words: words},
+		Signals: StudyPrimerSignals{Source: StudyPrimerSource{BookID: "book-current"}, Words: words},
 		Occurrences: map[StudyItem]int64{
 			studyID("often"):      1,
 			studyID("soon"):       1,
@@ -248,4 +248,34 @@ func TestStudyPrimerTargetsKeepsOneDaysOffer(t *testing.T) {
 	words := make([]StudyPrimerWord, PrimerPreparationTarget+5)
 	assert.Len(t, StudyPrimerTargets(words), PrimerPreparationTarget)
 	assert.Len(t, StudyPrimerTargets(words[:3]), 3, "a short selection is returned as it is")
+}
+
+// A word's failed Primer attempt is remembered against the source it was tried
+// against, so the lane neither counts nor scans it again until the reading
+// moves, and the material stays pending rather than unpreparable (ADR 0178 §6).
+func TestStudyPrimerTriedWithoutSentence(t *testing.T) {
+	t.Parallel()
+	source := StudyPrimerSource{BookID: "book-primer", StartOffset: 100}
+	tried := StudyMaterial{
+		State:                      StudyMaterialPending,
+		ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(source),
+	}
+	tests := []struct {
+		name     string
+		material StudyMaterial
+		source   StudyPrimerSource
+		want     bool
+	}{
+		{"the same source is skipped", tried, source, true},
+		{"the reading moving within the Book tries it again", tried, StudyPrimerSource{BookID: "book-primer", StartOffset: 150}, false},
+		{"another source Book tries it again", tried, StudyPrimerSource{BookID: "book-other", StartOffset: 100}, false},
+		{"ready material is no attempt", StudyMaterial{State: StudyMaterialReady, ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(source)}, source, false},
+		{"material with no recorded attempt is no attempt", StudyMaterial{State: StudyMaterialPending}, source, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, StudyPrimerTriedWithoutSentence(test.material, test.source))
+		})
+	}
 }

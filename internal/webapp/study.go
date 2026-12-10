@@ -1006,16 +1006,28 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 // by an open Wrong-word report, or discarded. Both are few, and only their
 // identities are read.
 func (h *Handler) studyUnoffered(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	held, discarded, err := h.studyHolds(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return append(held, discarded...), nil
+}
+
+// studyHolds names the items a New-word batch passes over without a Study
+// progress to say so: the words an open Wrong-word report holds and the items
+// the learner discarded. Primer selection keeps the two rules apart (ADR 0178
+// §3), so they are returned separately.
+func (h *Handler) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	store := h.services.Store.Study
 	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	discards, err := store.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return domain.StudyUnofferedIdentities(reports, discards), nil
+	return domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards), nil
 }
 
 // aboveStudyFrequencyFloorItems drops the identities too rare to study

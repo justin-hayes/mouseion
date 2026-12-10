@@ -34,8 +34,8 @@ test.describe('Study Primer batch', () => {
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: 'Got it' }).click();
 
-    // The second batch holds the two words left; declining it ends the day's
-    // Primer offers.
+    // The second batch holds the two words left; declining it reaches the
+    // day's cap, so no further Primer batch is offered.
     await expect(page.locator('#study-primer-batch-heading')).toBeVisible();
     await expect(page.locator('#study-primer-offer')).toContainText('2 words');
     await page.getByRole('button', { name: 'Not today' }).click();

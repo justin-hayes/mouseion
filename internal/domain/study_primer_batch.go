@@ -56,13 +56,12 @@ func StudyPrimerBatchesLeft(ledger StudyPrimerBatchLedger) int {
 
 // StudyPrimerBatchOfferable reports whether Today may offer a Primer batch on a
 // day whose ledger is given: only an Acquiring language, while fewer than
-// PrimerBatchesPerDay batches are taken and none was declined. Declining a batch
-// ends Today's Primer offers for the day, as declining a New-word batch does,
-// so the learner is asked once and Today can move on. The backlog brake never
-// applies: a Primer batch adds no reviews, and it counts against no New-word
-// cap (ADR 0178 §4).
+// PrimerBatchesPerDay batches are taken or declined. Declining a batch uses one
+// of the day's places as taking one does, so the next offer follows until the
+// day's cap is reached (ADR 0178 §4, §7). The backlog brake never applies: a
+// Primer batch adds no reviews, and it counts against no New-word cap.
 func StudyPrimerBatchOfferable(ledger StudyPrimerBatchLedger, status StudyStatus) bool {
-	return status == StudyStatusAcquiring && ledger.Declined == 0 && StudyPrimerBatchesLeft(ledger) > 0
+	return status == StudyStatusAcquiring && StudyPrimerBatchesLeft(ledger) > 0
 }
 
 // StudyPrimerCard is one word of a taken Primer batch, and the word's first
@@ -109,8 +108,9 @@ type StudyPrimerToday struct {
 	CardsOutstanding bool
 }
 
-// Awaiting reports whether the Primer step still holds work Today waits for. A
-// declined batch is not awaiting: its offer is over.
+// Awaiting reports whether the Primer step still holds work Today waits for: a
+// batch on offer or a taken batch's cards. A declined batch is not awaiting on
+// its own; the day's next offer is read as a fresh OfferOnHand.
 func (p StudyPrimerToday) Awaiting() bool { return p.OfferOnHand || p.CardsOutstanding }
 
 // StudyPrimerCardsWithoutDiscards drops the cards of the words the learner

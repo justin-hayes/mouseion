@@ -23,7 +23,7 @@ func (s *Store) SeedStudyPrimerSignals(owner, language, bookID string, words map
 	if s.studyPrimerSignals == nil {
 		s.studyPrimerSignals = map[string]domain.StudyPrimerSignals{}
 	}
-	signals := domain.StudyPrimerSignals{BookID: bookID, Words: map[domain.StudyItem]domain.StudyPrimerSignal{}}
+	signals := domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: bookID}, Words: map[domain.StudyItem]domain.StudyPrimerSignal{}}
 	for item, signal := range words {
 		signals.Words[domain.WordItem(canonicalization.NormalizeLanguage(language), item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator)] = signal
 	}
@@ -179,52 +179,53 @@ func (s *Store) RecordStudyPrimerBatchOffer(_ context.Context, owner, language, 
 
 // TakeStudyPrimerBatch marks the day's offered batch taken and writes one card
 // per word, in the order given.
-func (s *Store) TakeStudyPrimerBatch(_ context.Context, owner, language, _ string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+func (s *Store) TakeStudyPrimerBatch(_ context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	if len(words) == 0 {
 		return domain.StudyPrimerBatch{}, errNotFound
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	index := s.openPrimerBatchIndexLocked(owner, language, batchID)
-	if index < 0 {
-		return domain.StudyPrimerBatch{}, errNotFound
+	batch, err := s.decidePrimerBatchLocked(owner, language, now, batchLimit, batchID, domain.StudyPrimerBatchTaken)
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
 	}
-	deci := s.primerDecidedLocked(owner, language, s.studyPrimerBatches[index].StudyDay)
-	if deci >= batchLimit {
-		return domain.StudyPrimerBatch{}, domain.ErrStudyBatchLimit
-	}
-	s.studyPrimerBatches[index].Outcome = domain.StudyPrimerBatchTaken
-	s.studyPrimerBatches[index].AnsweredAt = now.UTC()
 	for position, word := range words {
 		s.studyPrimerCards = append(s.studyPrimerCards, domain.StudyPrimerCard{
 			ID:         fmt.Sprintf("fixture-primer-card-%d", len(s.studyPrimerCards)+1),
 			OwnerID:    owner,
 			BatchID:    batchID,
-			StudyItem:  domain.WordItem(language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator),
+			StudyItem:  domain.WordItem(batch.Language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator),
 			MaterialID: word.MaterialID,
 			Position:   position,
 		})
 	}
-	return s.studyPrimerBatches[index], nil
+	return batch, nil
 }
 
 // DeclineStudyPrimerBatch marks the day's offered batch declined. It writes no
 // card.
-func (s *Store) DeclineStudyPrimerBatch(_ context.Context, owner, language string, batchLimit int, batchID string, now time.Time) error {
+func (s *Store) DeclineStudyPrimerBatch(_ context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	_, err := s.decidePrimerBatchLocked(owner, language, now, batchLimit, batchID, domain.StudyPrimerBatchDeclined)
+	return err
+}
+
+// decidePrimerBatchLocked marks the day's offered batch with its outcome, under
+// the day's cap on batches taken or declined. The caller holds s.mu.
+func (s *Store) decidePrimerBatchLocked(owner, language string, now time.Time, batchLimit int, batchID string, outcome domain.StudyPrimerBatchOutcome) (domain.StudyPrimerBatch, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	index := s.openPrimerBatchIndexLocked(owner, language, batchID)
 	if index < 0 {
-		return errNotFound
+		return domain.StudyPrimerBatch{}, errNotFound
 	}
 	if s.primerDecidedLocked(owner, language, s.studyPrimerBatches[index].StudyDay) >= batchLimit {
-		return domain.ErrStudyBatchLimit
+		return domain.StudyPrimerBatch{}, domain.ErrStudyBatchLimit
 	}
-	s.studyPrimerBatches[index].Outcome = domain.StudyPrimerBatchDeclined
-	s.studyPrimerBatches[index].AnsweredAt = now.UTC()
-	return nil
+	batch := &s.studyPrimerBatches[index]
+	batch.Outcome = outcome
+	batch.AnsweredAt = now.UTC()
+	return *batch, nil
 }
 
 // openPrimerBatchIndexLocked is the index of the offered batch, or -1. The
@@ -256,13 +257,7 @@ func (s *Store) primerDecidedLocked(owner, language, studyDay string) int {
 func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	batches := map[string]domain.StudyPrimerBatch{}
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay && batch.Outcome == domain.StudyPrimerBatchTaken {
-			batches[batch.ID] = batch
-		}
-	}
+	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), studyDay)
 	var cards []domain.StudyPrimerCard
 	for _, card := range s.studyPrimerCards {
 		if card.OwnerID == owner && batches[card.BatchID].ID != "" {
@@ -318,13 +313,7 @@ func (s *Store) DiscardStudyPrimerCard(_ context.Context, owner, language, cardI
 func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	batches := map[string]domain.StudyPrimerBatch{}
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.Outcome == domain.StudyPrimerBatchTaken {
-			batches[batch.ID] = batch
-		}
-	}
+	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), "")
 	var records []domain.StudyPrimerCardRecord
 	for _, card := range s.studyPrimerCards {
 		batch, ok := batches[card.BatchID]
@@ -338,11 +327,27 @@ func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language st
 	return records, nil
 }
 
-// AnswerStudyPrimerCard records a card's first answer, or a later Got it. A
-// later Again is not stored as an answer; it moves the card to its batch's end.
-// A card already completed, or one whose state the caller did not see, is
-// domain.ErrStudyStale; another learner's card is errNotFound.
-func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
+// takenPrimerBatchesLocked is the learner's taken batches in the language,
+// keyed by ID. An empty studyDay takes every day. The caller holds s.mu.
+func (s *Store) takenPrimerBatchesLocked(owner, language, studyDay string) map[string]domain.StudyPrimerBatch {
+	batches := map[string]domain.StudyPrimerBatch{}
+	for _, batch := range s.studyPrimerBatches {
+		if batch.OwnerID != owner || batch.Language != language || batch.Outcome != domain.StudyPrimerBatchTaken {
+			continue
+		}
+		if studyDay != "" && batch.StudyDay != studyDay {
+			continue
+		}
+		batches[batch.ID] = batch
+	}
+	return batches
+}
+
+// AnswerStudyPrimerCard records a card's first answer, or a later one. A later
+// Again is not stored as an answer; it moves the card to its batch's end. A card
+// already completed is domain.ErrStudyStale; another learner's card is
+// errNotFound.
+func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
 	if _, ok := domain.ParseStudyGrade(string(answer)); !ok {
 		return fmt.Errorf("answer study primer card: unknown grade %q", answer)
 	}
@@ -356,10 +361,11 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 	if card.Language != language {
 		return errNotFound
 	}
-	if card.Complete() || (first && card.FirstAnswer != "") || (!first && card.FirstAnswer == "") {
+	if card.Complete() {
 		return domain.ErrStudyStale
 	}
-	if card.FirstAnswer == "" {
+	first := card.FirstAnswer == ""
+	if first {
 		card.FirstAnswer = answer
 		card.FirstAnsweredAt = now.UTC()
 	}
@@ -405,12 +411,12 @@ func (s *Store) primerSignalPlacement(owner, language string, item domain.StudyI
 	defer s.mu.Unlock()
 	signals := s.studyPrimerSignals[primerSignalsKey(owner, language)]
 	signal, ok := signals.Words[item]
-	if !ok || signals.BookID == "" {
+	if !ok || signals.Source.BookID == "" {
 		return domain.StudyPlacementOf(item, domain.StudyReadingSignals{})
 	}
 	return domain.StudyPlacement{
 		Tier:          domain.StudyTierUpcomingCurrent,
 		UpcomingCount: signal.Count,
-		BookID:        signals.BookID,
+		BookID:        signals.Source.BookID,
 	}
 }

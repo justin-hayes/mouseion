@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"sort"
 	"time"
 )
@@ -33,10 +34,12 @@ type StudyPrimerSignal struct {
 }
 
 // StudyPrimerSignals are the Primer-horizon facts of one language's Primer
-// source Book. BookID is empty when the language has no Primer source Book, and
-// Words is empty when that Book has no current analysed upcoming text.
+// source Book, with the source itself so a caller can tell a word's attempt
+// against them apart from one against other reading. Source.BookID is empty
+// when the language has no Primer source Book, and Words is empty when that
+// Book has no current analysed upcoming text.
 type StudyPrimerSignals struct {
-	BookID string
+	Source StudyPrimerSource
 	Words  map[StudyItem]StudyPrimerSignal
 }
 
@@ -139,25 +142,142 @@ type StudyPrimerCardRecord struct {
 	FirstAnswer StudyGrade
 }
 
-// StudyPrimerCardFacts returns Primer selection's two card-derived inputs from
-// the learner's Primer cards (ADR 0178 §5): the words retired from priming,
-// whose any card was first answered Got it, and the words already in a taken
-// batch on the given Study day. A word first answered Again, or left
-// unanswered, is not retired, so once its day has passed it is offered again
-// while it still qualifies; the two sets keep a word out of a second batch on
-// its own day.
-func StudyPrimerCardFacts(cards []StudyPrimerCardRecord, studyDay string) (retired, inBatchToday map[StudyItem]bool) {
-	retired = make(map[StudyItem]bool)
-	inBatchToday = make(map[StudyItem]bool)
+// StudyPrimerCardFacts are the card-derived inputs Primer selection reads: the
+// words retired from priming by a first-showing Got it, and the words already
+// in a taken batch on the Study day selection is reading for.
+type StudyPrimerCardFacts struct {
+	Retired      map[StudyItem]bool
+	InBatchToday map[StudyItem]bool
+}
+
+// StudyPrimerCardFactsOf returns Primer selection's two card-derived inputs
+// from the learner's Primer cards (ADR 0178 §5). A word first answered Again,
+// or left unanswered, is not retired, so once its day has passed it is offered
+// again while it still qualifies; the two sets keep a word out of a second
+// batch on its own day.
+func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord, studyDay string) StudyPrimerCardFacts {
+	facts := StudyPrimerCardFacts{
+		Retired:      make(map[StudyItem]bool),
+		InBatchToday: make(map[StudyItem]bool),
+	}
 	for _, card := range cards {
 		if card.FirstAnswer == StudyGradeGotIt {
-			retired[card.StudyItem] = true
+			facts.Retired[card.StudyItem] = true
 		}
 		if card.StudyDay == studyDay {
-			inBatchToday[card.StudyItem] = true
+			facts.InBatchToday[card.StudyItem] = true
 		}
 	}
-	return retired, inBatchToday
+	return facts
+}
+
+// StudyPrimerEvidence is everything Primer selection reads, before it is
+// assembled into the fact sets. The preparation lane and Today's offer build it
+// from the same reads and turn it into facts the same way
+// (StudyPrimerFactsOf), so the two decide from identically built facts.
+// StudyDay is the day the cards are read against.
+type StudyPrimerEvidence struct {
+	Signals    StudyPrimerSignals
+	Stream     StudyStream
+	Encounters map[LookupIdentity]EncounterStats
+	Lookups    map[StudyItem]int64
+	TooRare    map[StudyItem]bool
+	Progress   []StudyProgress
+	Held       []StudyItem
+	Discarded  []StudyItem
+	Cards      []StudyPrimerCardRecord
+	StudyDay   string
+	States     map[StudyItem]StudyMaterialState
+}
+
+// StudyPrimerFactsOf assembles the fact sets Primer selection reads. An input
+// the caller leaves out is absent, so it excludes nothing.
+func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
+	cards := StudyPrimerCardFactsOf(evidence.Cards, evidence.StudyDay)
+	return StudyPrimerFacts{
+		Signals:      evidence.Signals,
+		Occurrences:  studyOccurrences(evidence.Stream),
+		Met:          studyMet(evidence.Encounters),
+		LookedUp:     studyLookedUp(evidence.Lookups),
+		TooRare:      evidence.TooRare,
+		InStudy:      studyProgressSet(evidence.Progress),
+		Held:         studyItemSet(evidence.Held),
+		Discarded:    studyItemSet(evidence.Discarded),
+		Retired:      cards.Retired,
+		InBatchToday: cards.InBatchToday,
+		States:       evidence.States,
+	}
+}
+
+// studyOccurrences is each candidate's count across the language's Books, the
+// first key of ADR 0156's tier-5 order.
+func studyOccurrences(stream StudyStream) map[StudyItem]int64 {
+	occurrences := make(map[StudyItem]int64, len(stream.Candidates))
+	for _, candidate := range stream.Candidates {
+		occurrences[candidate.StudyItem] = candidate.Occurrences
+	}
+	return occurrences
+}
+
+// studyMet names the words the learner's reading met at least once.
+func studyMet(encounters map[LookupIdentity]EncounterStats) map[StudyItem]bool {
+	met := make(map[StudyItem]bool, len(encounters))
+	for identity, stats := range encounters {
+		if stats.Count > 0 {
+			met[WordItem(identity.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = true
+		}
+	}
+	return met
+}
+
+// studyLookedUp names the words with at least one resolved Lookup.
+func studyLookedUp(lookups map[StudyItem]int64) map[StudyItem]bool {
+	lookedUp := make(map[StudyItem]bool, len(lookups))
+	for item, count := range lookups {
+		if count > 0 {
+			lookedUp[item] = true
+		}
+	}
+	return lookedUp
+}
+
+// studyItemSet is the set of the given items.
+func studyItemSet(items []StudyItem) map[StudyItem]bool {
+	set := make(map[StudyItem]bool, len(items))
+	for _, item := range items {
+		set[item] = true
+	}
+	return set
+}
+
+// studyProgressSet is the set of the words in study.
+func studyProgressSet(progress []StudyProgress) map[StudyItem]bool {
+	set := make(map[StudyItem]bool, len(progress))
+	for _, item := range progress {
+		set[item.StudyItem] = true
+	}
+	return set
+}
+
+// StudyPrimerSourceFingerprint identifies the Primer source a word's preparation
+// was tried against: the source Book and where its upcoming text starts. A
+// later plan tries the word again only when this differs, so a word with no
+// passing upcoming sentence neither holds a place in the Primer window nor is
+// scanned on every plan until the reading moves (ADR 0178 §6).
+func StudyPrimerSourceFingerprint(source StudyPrimerSource) string {
+	return fmt.Sprintf("primer|%s|%d", source.BookID, source.StartOffset)
+}
+
+// StudyPrimerTriedWithoutSentence reports whether a word's pending material was
+// tried against exactly this Primer source and found no passing upcoming
+// sentence. The Primer lane then neither counts the word towards
+// PrimerPreparationTarget nor enqueues it until the reading moves. The record is
+// no outcome: the material stays pending, so the word is prepared again once
+// the source changes or Study prepares it from Read text.
+func StudyPrimerTriedWithoutSentence(material StudyMaterial, source StudyPrimerSource) bool {
+	return material.State == StudyMaterialPending &&
+		material.ReadingEvidenceFingerprint != "" &&
+		material.ReadingEvidenceFingerprint == StudyPrimerSourceFingerprint(source)
 }
 
 // StudyPrimerWord is one Primer word with the facts behind its rank. Count is

@@ -65,8 +65,8 @@ type Service struct {
 	// provider calls stay out of the way.
 	reviewContexts bool
 	// primer enables Primer preparation. It is on by default; a harness that
-	// does not exercise priming turns it off so its extra jobs stay out of the
-	// way.
+	// does not exercise priming turns it off so its own twenty-word window of
+	// extra jobs and provider calls stay out of the way.
 	primer bool
 }
 
@@ -101,9 +101,10 @@ func (s *Service) WithReviewContexts(enabled bool) *Service {
 	return s
 }
 
-// WithPrimer turns Primer preparation on or off. It is on by default; a
-// harness that does not exercise priming turns it off so its extra jobs stay
-// out of the way.
+// WithPrimer turns Primer preparation on or off. It is on by default. It is the
+// harness's switch only: a test that does not exercise priming turns it off, so
+// the lane's twenty-word window does not change the material states the test
+// asserts on.
 func (s *Service) WithPrimer(enabled bool) *Service {
 	s.primer = enabled
 	return s
@@ -305,7 +306,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err != nil {
 		return err
 	}
-	material, err := s.currentStudyMaterial(ctx, owner, language, progress)
+	material, outsideReadText, err := s.currentStudyMaterial(ctx, owner, language, progress)
 	if err != nil {
 		return err
 	}
@@ -337,8 +338,14 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	}
 	// A word waiting on unchanged reading evidence takes no place in the
 	// preparation window, so the window reaches the next new words (issue
-	// #3315). Once the evidence changes it counts again.
-	waiting := domain.StudyWaitingOnReading(material, readingEvidence)
+	// #3315). Once the evidence changes it counts again. A word whose ready
+	// material lies outside Read text takes no place either: it cannot be
+	// offered until the learner reads it, and its material may be Primer
+	// material the other lane prepared (ADR 0178 §6).
+	places := domain.StudyPreparationPlaces{
+		Waiting:         domain.StudyWaitingOnReading(material, readingEvidence),
+		OutsideReadText: outsideReadText,
+	}
 	// Primer preparation runs in its own lane with its own target count, so
 	// neither lane holds the other's preparation window (ADR 0178 §6). It
 	// reserves its material first, so a word both lanes want is prepared with
@@ -346,7 +353,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err := s.planPrimerWords(ctx, owner, language, stream, progress, held, discarded, states, current); err != nil {
 		return err
 	}
-	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, waiting, current, pin, readingEvidence); err != nil {
+	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, places, current, pin, readingEvidence); err != nil {
 		return err
 	}
 	if err := s.enqueueReintroductions(ctx, owner, progress, current, s.now(), readingEvidence); err != nil {
@@ -367,7 +374,7 @@ const studyFrequencyReadBatch = 1000
 // Only an Acquiring language takes new words (ADR 0145): under Maintaining or
 // Paused no new-word target is planned, so no provider is paid for a word that
 // will not be offered. Re-introductions still run.
-func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, waiting map[domain.StudyItem]bool, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
+func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, places domain.StudyPreparationPlaces, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
 	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
@@ -375,21 +382,20 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 	if domain.StudyStatusOf(statuses, language) != domain.StudyStatusAcquiring {
 		return nil
 	}
-	ordered, err := s.newWordsAboveFrequencyFloor(ctx, owner, language, domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states, waiting)
+	ordered, err := s.newWordsAboveFrequencyFloor(ctx, owner, language, domain.WithoutStudyProgress(stream.Ordered(idiomCandidates), progress, unoffered), states, places)
 	if err != nil {
 		return err
 	}
-	targets := domain.StudyPreparationTargets(ordered, states, waiting)
+	targets := domain.StudyPreparationTargets(ordered, states, places)
 	return s.prepareTargets(ctx, owner, targets, current, func(item domain.StudyItem) string { return s.pinOf(item, pin) }, readingEvidence)
 }
 
 // newWordsAboveFrequencyFloor drops the items below the Study frequency floor
 // from the ordered stream, reading only the forms of the identities the walk
-// reaches. It stops once enough words that are neither waiting nor
-// unpreparable have passed to fill the preparation window; the waiting and
-// unpreparable words ahead still take no place (issue #3315). A language with
-// no table keeps every word.
-func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, language string, ordered []domain.StudyCandidate, states map[domain.StudyItem]domain.StudyMaterialState, waiting map[domain.StudyItem]bool) ([]domain.StudyCandidate, error) {
+// reaches. It stops once enough words that take a preparation place have passed
+// to fill the preparation window; the words that take none still pass with it
+// (issue #3315). A language with no table keeps every word.
+func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, language string, ordered []domain.StudyCandidate, states map[domain.StudyItem]domain.StudyMaterialState, places domain.StudyPreparationPlaces) ([]domain.StudyCandidate, error) {
 	table := s.store.StudyFrequencyTable(language)
 	if table == nil {
 		return ordered, nil
@@ -407,7 +413,7 @@ func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, langua
 				continue
 			}
 			passing = append(passing, candidate)
-			if domain.StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
+			if domain.StudyTakesPreparationPlace(candidate.StudyItem, states, places) {
 				targets++
 			}
 		}
@@ -451,9 +457,7 @@ func (s *Service) studyHolds(ctx context.Context, owner, language string) (held,
 		return nil, nil, err
 	}
 	held = domain.StudyHeldIdentities(reports)
-	for _, discard := range discards {
-		discarded = append(discarded, discard.StudyItem)
-	}
+	discarded = domain.StudyDiscardedIdentities(discards)
 	return held, discarded, nil
 }
 
@@ -461,27 +465,29 @@ func (s *Service) studyHolds(ctx context.Context, owner, language string) (held,
 // word not yet introduced whose sentence an Analysis update changed, and starts
 // a refresh for a word in study whose sentence changed (ADR 0154). It reads
 // every material's place in the current analysis once, so planning costs one
-// set-based read rather than two per word.
-func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
+// set-based read rather than two per word. It also names the words whose kept
+// material lies outside Read text (ADR 0178 §6).
+func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, map[domain.StudyItem]bool, error) {
 	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sentences, err := s.store.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	read, err := s.store.StudyReadText(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if material, err = s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, readText(read)); err != nil {
-		return nil, err
+	material, outsideReadText, err := s.refreshNotIntroducedMaterial(ctx, owner, progress, material, sentences, readText(read))
+	if err != nil {
+		return nil, nil, err
 	}
 	if err := s.refreshStudyMaterial(ctx, owner, language, progress, material, sentences); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return material, nil
+	return material, outsideReadText, nil
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
@@ -494,8 +500,9 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 // left as it is while its language's switch is off (ADR 0154 §7). An occurrence
 // the stored material cannot locate, or one the current analysis no longer
 // holds, is left to the correction check. It returns the material that is still
-// current.
-func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, error) {
+// current, and the words whose kept material lies outside Read text, which take
+// no place in the new-word preparation window.
+func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, map[domain.StudyItem]bool, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
@@ -504,7 +511,7 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 	// now lies outside Read text, so keeping them costs no per-word query.
 	keptOutside, err := keepUnreadMaterial(ctx, s.store, owner, s.unreadMaterials(material, inStudy, sentences, read))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	kept := make([]domain.StudyMaterial, 0, len(material))
 	for _, item := range material {
@@ -514,13 +521,27 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 		}
 		keep, err := s.keepNotIntroduced(ctx, owner, item, sentences[item.ID], keptOutside, read)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if keep {
 			kept = append(kept, item)
 		}
 	}
-	return kept, nil
+	outsideReadText := studyOutsideReadText(kept, keptOutside)
+	return kept, outsideReadText, nil
+}
+
+// studyOutsideReadText names the words whose kept material lies outside Read
+// text: they take no place in the new-word preparation window, because they
+// cannot be offered until the learner reads their sentence (ADR 0178 §6).
+func studyOutsideReadText(kept []domain.StudyMaterial, keptOutside map[string]bool) map[domain.StudyItem]bool {
+	outside := make(map[domain.StudyItem]bool, len(keptOutside))
+	for _, item := range kept {
+		if keptOutside[item.ID] {
+			outside[item.StudyItem] = true
+		}
+	}
+	return outside
 }
 
 // unreadMaterials selects the items keeping an unmet word's material decides:

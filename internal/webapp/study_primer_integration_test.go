@@ -35,7 +35,7 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 
 	signals, err := s.store.StudyPrimerSignals(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.Equal(t, book.ID, signals.BookID)
+	require.Equal(t, book.ID, signals.Source.BookID)
 	require.NotEmpty(t, signals.Words)
 
 	s.prepare("de")
@@ -120,19 +120,19 @@ func TestPrimerBatchDrillsAgainThenGotItToDone(t *testing.T) {
 
 	// Again requeues the first card after the word the learner has not seen.
 	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
-		"language": {"de"}, "card": {cards[0].ID}, "first": {"1"}, "grade": {"again"},
+		"language": {"de"}, "card": {cards[0].ID}, "grade": {"again"},
 	}).Code)
 	page = s.page()
 	require.Contains(t, page, `>Blume<`, "the unseen word comes before the Again")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
-		"language": {"de"}, "card": {cards[1].ID}, "first": {"1"}, "grade": {"got-it"},
+		"language": {"de"}, "card": {cards[1].ID}, "grade": {"got-it"},
 	}).Code)
 	page = s.page()
 	require.Contains(t, page, `>Baum<`, "the Again card comes back later in its batch")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
-		"language": {"de"}, "card": {cards[0].ID}, "first": {"0"}, "grade": {"got-it"},
+		"language": {"de"}, "card": {cards[0].ID}, "grade": {"got-it"},
 	}).Code)
 	page = s.page()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "no further batch is ready while every word is in today's")

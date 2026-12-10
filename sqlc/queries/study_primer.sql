@@ -29,25 +29,12 @@ INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_
 VALUES (sqlc.arg('owner'), sqlc.arg('language'), sqlc.arg('study_day')::date, 'offered', sqlc.arg('now')::timestamptz, sqlc.arg('now')::timestamptz)
 RETURNING *;
 
--- name: TakeStudyPrimerBatch :one
--- Marks the day's offered batch taken, under the day's cap on batches taken or
--- declined. No row means the offer is gone or the cap is reached.
-UPDATE study_primer_batch AS batch
-   SET outcome = 'taken', answered_at = sqlc.arg('now')::timestamptz, updated_at = sqlc.arg('now')::timestamptz
- WHERE batch.owner_id = sqlc.arg('owner') AND batch.id = sqlc.arg('id') AND batch.language = sqlc.arg('language')
-   AND batch.outcome = 'offered'
-   AND (SELECT count(*) FROM study_primer_batch decided
-         WHERE decided.owner_id = batch.owner_id
-           AND decided.language = batch.language
-           AND decided.study_day = batch.study_day
-           AND decided.outcome IN ('taken', 'declined')) < sqlc.arg('batch_limit')::int
-RETURNING batch.*;
-
--- name: DeclineStudyPrimerBatch :one
--- Marks the day's offered batch declined, under the day's cap. No row means the
+-- name: DecideStudyPrimerBatch :one
+-- Marks the day's offered batch taken or declined, under the day's cap on
+-- batches taken or declined. One query serves both decisions. No row means the
 -- offer is gone or the cap is reached.
 UPDATE study_primer_batch AS batch
-   SET outcome = 'declined', answered_at = sqlc.arg('now')::timestamptz, updated_at = sqlc.arg('now')::timestamptz
+   SET outcome = sqlc.arg('outcome')::text, answered_at = sqlc.arg('now')::timestamptz, updated_at = sqlc.arg('now')::timestamptz
  WHERE batch.owner_id = sqlc.arg('owner') AND batch.id = sqlc.arg('id') AND batch.language = sqlc.arg('language')
    AND batch.outcome = 'offered'
    AND (SELECT count(*) FROM study_primer_batch decided
@@ -92,15 +79,15 @@ SELECT * FROM study_primer_card
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
 -- name: AnswerStudyPrimerCard :execrows
--- Records a Primer card's first answer, or a later Got it. Later Again answers
--- are not stored as answers: they only reorder the batch, moving the card to
--- its end so the other repeats come first. A card already completed, or one
--- whose state the caller did not see, changes no row.
+-- Records a Primer card's answer: the first when it has none, otherwise a later
+-- one. A later Again is not stored as an answer: it only reorders the batch,
+-- moving the card to its end so the other repeats come first. A card already
+-- completed changes no row.
 UPDATE study_primer_card AS card
-   SET first_answer = CASE WHEN card.first_answer IS NULL THEN sqlc.arg('answer') ELSE card.first_answer END,
+   SET first_answer = COALESCE(card.first_answer, sqlc.arg('answer')::text),
        first_answered_at = COALESCE(card.first_answered_at, sqlc.arg('answered_at')::timestamptz),
        got_it_at = CASE WHEN sqlc.arg('answer')::text = 'got-it' THEN sqlc.arg('answered_at')::timestamptz ELSE card.got_it_at END,
-       "position" = CASE WHEN NOT sqlc.arg('first')::boolean AND sqlc.arg('answer')::text = 'again'
+       "position" = CASE WHEN card.first_answer IS NOT NULL AND sqlc.arg('answer')::text = 'again'
                          THEN (SELECT COALESCE(max(existing."position"), 0) + 1
                                  FROM study_primer_card existing
                                 WHERE existing.owner_id = card.owner_id
@@ -108,6 +95,4 @@ UPDATE study_primer_card AS card
                          ELSE card."position" END,
        updated_at = sqlc.arg('answered_at')::timestamptz
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
-   AND card.got_it_at IS NULL
-   AND ((sqlc.arg('first')::boolean AND card.first_answer IS NULL)
-        OR (NOT sqlc.arg('first')::boolean AND card.first_answer IS NOT NULL));
+   AND card.got_it_at IS NULL;
