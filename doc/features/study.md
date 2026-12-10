@@ -297,7 +297,8 @@ them. The hour is a pilot constant, not a learner setting.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back later in the session: after the cards already due, or at once when none
   is. When Study introduces a word, a third answer, **Already known**, sits
-  beside them (see the cutover below); it is not a grade.
+  beside them (see the cutover below); it is not a grade. It can also be
+  answered for many words at a time on Screening (below; ADR 0179).
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -389,6 +390,32 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   the stream on the next Study day.
 - A batch contains only words whose Study material is ready. When words are
   still being prepared, Today says so, which is why fewer words may be offered.
+
+### Screening
+
+Proposed by [ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md);
+not yet implemented ([#3682](https://github.com/justin-hayes/mouseion/issues/3682)).
+
+A learner who already reads a language well can bring Study up to date on
+**Screening**, without waiting for New-word batches to reach the words they
+know.
+
+- An Acquiring language with External frequency evidence offers it, linked
+  from its Study page with the number of words waiting. It is apart from
+  Today: not part of the finish line, no New-word batch, no daily cap.
+- A **Screening page** shows up to 40 words not yet in study, most common in
+  the language first, each as its headword (with its article) and part of
+  speech only. Only words met in Read text appear, above the Study frequency
+  floor, and never Idioms.
+- Every word starts as **Already known**. The learner taps a word to make it
+  **Not yet**, or Discards it, then confirms the page, which records it all at
+  once.
+- An Already known word is Mature at once and counts in coverage at once. Its
+  first review comes on a later Study day, at most 40 screened first reviews a
+  day, with real Study material prepared from Read text shortly before it is
+  due. Again on that review lapses it like any word.
+- A Not yet word claims nothing: it never returns to Screening and is
+  introduced in the ordinary way later.
 
 ### Where new words come from
 

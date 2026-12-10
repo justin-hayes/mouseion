@@ -1182,11 +1182,32 @@ new words now follow the reading tiers (ADR 0156).
 _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:
-An answer the learner can give when Study introduces a word. The word enters
+An answer the learner can give when Study introduces a word, or for a word on a
+**Screening page** (ADR 0179). The word enters
 study already Mature, and from then on is an ordinary word: a lapse ends its
 maturity. It is an answer, not a status, and nothing else marks a word as
 known.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
+
+**Screening**:
+The Study surface, apart from Today, where a learner who already reads a
+language answers Already known for many words at a time, most common first,
+each shown only as its headword and part of speech. Only words met in Read text
+appear, and each claim is confirmed by the word's first review, prepared from
+that text (ADR 0179).
+_Avoid_: placement test, bulk mark as known, vocabulary import, triage.
+
+**Screening page**:
+Up to 40 words on Screening, each starting as Already known, which the learner
+may turn into Not yet or Discard before confirming the page. Confirming records
+the whole page at once; nothing before it.
+_Avoid_: batch (a New-word or Primer batch), screen, sheet.
+
+**Not yet**:
+The answer on a Screening page for a word the learner does not know or is not
+sure of. It claims nothing: the word never returns to Screening and is
+introduced in the ordinary way later.
+_Avoid_: unknown, don't know, skip.
 
 **Discarded**:
 A Study item the learner has judged not worth studying, such as German *31er*
