@@ -1,0 +1,209 @@
+package domain
+
+import (
+	"sort"
+	"time"
+)
+
+// PrimerHorizon is how many word tokens of a Book's upcoming text a Primer word
+// must come up in: the next stretch the learner is about to read (ADR 0178 §3).
+// It counts the occurrences Upcoming text counts, so punctuation, non-vocabulary
+// and excluded tokens do not use it up.
+const PrimerHorizon = 5000
+
+// PrimerBatchSize is how many Primer words one Primer batch holds (ADR 0178 §4).
+const PrimerBatchSize = 10
+
+// PrimerBatchesPerDay is how many Primer batches a Study day offers (ADR 0178
+// §4).
+const PrimerBatchesPerDay = 2
+
+// PrimerPreparationTarget is how many Primer words in stream order Study keeps
+// material prepared for: about one Study day's Primer offer, so preparation
+// stays one day ahead and no further (ADR 0178 §6).
+const PrimerPreparationTarget = PrimerBatchSize * PrimerBatchesPerDay
+
+// StudyPrimerSignal is one word's facts within the Primer horizon: how often it
+// comes up there and the position of its first occurrence, as the zero-based
+// index of the word token from the start of the horizon. The position orders
+// words that come up equally often, the soonest first.
+type StudyPrimerSignal struct {
+	Count int
+	First int
+}
+
+// StudyPrimerSignals are the Primer-horizon facts of one language's Primer
+// source Book. BookID is empty when the language has no Primer source Book, and
+// Words is empty when that Book has no current analysed upcoming text.
+type StudyPrimerSignals struct {
+	BookID string
+	Words  map[StudyItem]StudyPrimerSignal
+}
+
+// StudyPrimerBook is one Started Book that could supply Primer words, with the
+// Last read that decides which Book the language reads most recently.
+type StudyPrimerBook struct {
+	BookID   string
+	LastRead *time.Time
+}
+
+// StudyPrimerSourceBook picks the Book a language's Primer words come from: its
+// Current reading when that is in the language, otherwise the Started Book read
+// most recently (ADR 0178 §3, ADR 0156). It reports the empty Book when the
+// language has no Started Book, so the language has no Primer words. A tie
+// between equal Last reads goes to the lower Book ID, so the choice does not
+// depend on read order.
+func StudyPrimerSourceBook(current string, started []StudyPrimerBook) string {
+	if current != "" {
+		return current
+	}
+	best := ""
+	var bestBook StudyPrimerBook
+	for _, book := range started {
+		if best == "" || primerBookBefore(book, bestBook) {
+			best, bestBook = book.BookID, book
+		}
+	}
+	return best
+}
+
+// primerBookBefore reports whether a is read more recently than b for the Primer
+// source: a known Last read before an unknown one, a later one first, and the
+// lower Book ID when they are equal.
+func primerBookBefore(a, b StudyPrimerBook) bool {
+	switch {
+	case a.LastRead == nil && b.LastRead == nil:
+		return a.BookID < b.BookID
+	case a.LastRead == nil:
+		return false
+	case b.LastRead == nil:
+		return true
+	case !a.LastRead.Equal(*b.LastRead):
+		return a.LastRead.After(*b.LastRead)
+	default:
+		return a.BookID < b.BookID
+	}
+}
+
+// StudyPrimerSource is the Book a language's Primer words come from and where
+// its upcoming text starts: the Book-absolute offset and the sentence ordinal a
+// token read resumes at. BookID is empty when the language has no Primer source
+// Book; StartOffset and StartSentence are zero then.
+type StudyPrimerSource struct {
+	BookID        string
+	StartOffset   int64
+	StartSentence int64
+}
+
+// StudyPrimerFacts are the facts Primer selection reads. It reads no stored
+// state: the caller supplies every fact, and an absent fact excludes nothing.
+// The eligibility rules are ADR 0178 §3.
+type StudyPrimerFacts struct {
+	// Signals is the Primer source Book's horizon of counts and first
+	// occurrences.
+	Signals StudyPrimerSignals
+	// Occurrences is each word's count across the language's Books, the first
+	// key of ADR 0156's tier-5 order. A missing word counts zero.
+	Occurrences map[StudyItem]int64
+	// Met names the identities the learner has met while reading, in any Book
+	// of the language.
+	Met map[StudyItem]bool
+	// LookedUp names the identities with a resolved Lookup. An unresolved
+	// Lookup counts nothing.
+	LookedUp map[StudyItem]bool
+	// TooRare names the words below the Study frequency floor (ADR 0160).
+	TooRare map[StudyItem]bool
+	// InStudy, Held and Discarded name the words Study may not prime: a word
+	// with Study progress, one an open Wrong-word report holds, and one the
+	// learner discarded (ADR 0146).
+	InStudy, Held, Discarded map[StudyItem]bool
+	// Retired names the words a Primer card answered Got it at its first
+	// showing (ADR 0178 §5).
+	Retired map[StudyItem]bool
+	// InBatchToday names the words already in a Primer batch on this Study day
+	// (ADR 0178 §4).
+	InBatchToday map[StudyItem]bool
+	// States is each word's current Study material state. A word whose material
+	// is unpreparable can never be a Primer word; a word whose material is
+	// ready carries that fact to the caller.
+	States map[StudyItem]StudyMaterialState
+}
+
+// StudyPrimerWord is one Primer word with the facts behind its rank. Count is
+// its count within the Primer horizon, First the position of its first
+// occurrence there, and Occurrences its count across the language's Books.
+// Ready reports that its Study material is ready to show.
+type StudyPrimerWord struct {
+	StudyItem
+	Count       int
+	First       int
+	Occurrences int64
+	Ready       bool
+}
+
+// StudyPrimerWords returns the ranked Primer words: the words the signals name
+// that are never met or looked up, above the frequency floor, not in study,
+// held, Discarded or retired, not in a batch today, and whose material is not
+// unpreparable. It ranks by count within the Primer horizon, then by the
+// soonest first occurrence, then by ADR 0156's tier-5 order. Words only. The
+// slice is empty when the language has no Primer source Book.
+func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
+	words := make([]StudyPrimerWord, 0, len(facts.Signals.Words))
+	for item, signal := range facts.Signals.Words {
+		if !studyPrimerEligible(item, facts) {
+			continue
+		}
+		words = append(words, StudyPrimerWord{
+			StudyItem: item, Count: signal.Count, First: signal.First,
+			Occurrences: facts.Occurrences[item],
+			Ready:       facts.States[item] == StudyMaterialReady,
+		})
+	}
+	sort.Slice(words, func(i, j int) bool { return studyPrimerBefore(words[i], words[j]) })
+	return words
+}
+
+// studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
+// UpcomingMinCount times in the Primer horizon, is a word and never an Idiom,
+// was never met or looked up, is not below the frequency floor, is not in
+// study, held, Discarded or retired, is not in a batch today, and its material
+// is not unpreparable.
+func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
+	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
+		return false
+	}
+	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
+		return false
+	}
+	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.InBatchToday[item] {
+		return false
+	}
+	return facts.States[item] != StudyMaterialUnpreparable
+}
+
+// studyPrimerBefore ranks two Primer words: more counts first, then the soonest
+// first occurrence, then ADR 0156's tier-5 order (occurrence count, then key).
+func studyPrimerBefore(a, b StudyPrimerWord) bool {
+	if a.Count != b.Count {
+		return a.Count > b.Count
+	}
+	if a.First != b.First {
+		return a.First < b.First
+	}
+	if a.Occurrences != b.Occurrences {
+		return a.Occurrences > b.Occurrences
+	}
+	return studyKeyBefore(
+		StudyCandidate{StudyItem: a.StudyItem},
+		StudyCandidate{StudyItem: b.StudyItem},
+	)
+}
+
+// StudyPrimerTargets returns the first PrimerPreparationTarget ranked words:
+// the window one Study day's Primer offer sits in.
+func StudyPrimerTargets(words []StudyPrimerWord) []StudyPrimerWord {
+	if len(words) <= PrimerPreparationTarget {
+		return words
+	}
+	return words[:PrimerPreparationTarget]
+}

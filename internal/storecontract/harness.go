@@ -240,6 +240,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
+	// StudyPrimerSignals is the Primer horizon of the language's Primer source
+	// Book: each word's count and first position within the next PrimerHorizon
+	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
+	// current analysis has ready upcoming text.
+	StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
 	// CountOfferableStudyMaterial counts, by kind, the ready material of words

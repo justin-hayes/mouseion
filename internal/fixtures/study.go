@@ -133,6 +133,13 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
+// StudyPrimerSignals is empty in the fixture store: its canned Reading state
+// records no Started Book Reading position, so the language has no Primer
+// source Book and no Primer words (ADR 0178 §3).
+func (s *Store) StudyPrimerSignals(context.Context, string, string) (domain.StudyPrimerSignals, error) {
+	return domain.StudyPrimerSignals{}, nil
+}
+
 // StudyPlacement places a word by the empty signals StudyReadingSignals gives.
 func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
 	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil

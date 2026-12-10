@@ -368,6 +368,17 @@ func studyScenarios() []Scenario {
 			_, err = progressStore.NextStudyCard(owner, Language, boundary.Add(10*time.Hour))
 			require.ErrorIs(t, err, domain.ErrNotFound, "a review due on a later Study day waits for it")
 		}},
+		{Name: "the Primer horizon is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			}})
+
+			signals, err := h.Study().StudyPrimerSignals(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, signals.BookID, "a To Read Book is no Primer source Book")
+			assert.Empty(t, signals.Words)
+		}},
 	}
 }
 

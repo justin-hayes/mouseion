@@ -64,6 +64,10 @@ type fakeStore struct {
 	batches []int
 	// tierBook is the Book that earned the item's reading tier; "" for none.
 	tierBook string
+	// primerSource is the Primer source Book and where its upcoming text
+	// starts; primerSourceErr fails reading it.
+	primerSource    domain.StudyPrimerSource
+	primerSourceErr error
 	// pinned is the occurrence a refresh is prepared from.
 	pinned domain.ConcordanceResultOccurrence
 	// pinnedErr fails reading the pinned occurrence.
@@ -127,6 +131,10 @@ func (s *fakeStore) StudyReadText(context.Context, string, string) ([]domain.Stu
 		return s.readText, nil
 	}
 	return s.wholeBookReadText(), nil
+}
+
+func (s *fakeStore) StudyPrimerSource(context.Context, string, string) (domain.StudyPrimerSource, error) {
+	return s.primerSource, s.primerSourceErr
 }
 
 // wholeBookReadText is every Book the test names, read in full: the default
@@ -675,7 +683,7 @@ func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: &fakeStore{readTextErr: errors.New("Read text unavailable")}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	}, nil)
+	}, nil, laneNewWord)
 	require.EqualError(t, err, "Read text unavailable")
 }
 
@@ -684,7 +692,7 @@ func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: &fakeStore{pinnedErr: errors.New("pinned unavailable")}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		ID: "refresh", RefreshOfID: "material", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	}, nil)
+	}, nil, laneNewWord)
 	require.EqualError(t, err, "pinned unavailable")
 }
 

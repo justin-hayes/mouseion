@@ -40,6 +40,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Book's Read text.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
+	// StudyPrimerSignals is the Primer horizon of the language's Primer source
+	// Book: each word's count and first position within the next PrimerHorizon
+	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
+	// current analysis has ready upcoming text.
+	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
 	// StudyPlacement is the tier the reading signals place one word in, and the
 	// counts that earned it: the same placement StudyReadingSignals gives, read
 	// by counting only that word in the upcoming text.
