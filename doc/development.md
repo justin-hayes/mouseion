@@ -461,6 +461,11 @@ cannot quietly delete the last end-to-end test of a feature.
   emphasised; Show answer fills the blank and names the word, and a grade
   writes only the word's Production state, leaving Study progress, maturity and
   the review log untouched.
+- **The classical-language cards** — Ancient Greek introduces a new word with
+  the LSJ entry its Gloss cites, marks that sense on the card, credits the
+  entry's pin and the passage's translation, and keeps its pin through a
+  dictionary revision. Latin introduces a new word citing the one stacked
+  Lewis & Short entry the pass chose, and keeps that citation on introduction.
 
 ### Test coverage
 
