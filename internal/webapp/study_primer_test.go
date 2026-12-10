@@ -1,0 +1,391 @@
+package webapp
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var primerTestNow = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+
+// primerStudyStore is a small local Study store for the Primer handlers and
+// views: it answers only the reads and writes the test asks of it.
+type primerStudyStore struct {
+	StudyStore
+	cards         []domain.StudyPrimerCard
+	material      map[string]domain.StudyMaterial
+	todayMaterial []domain.StudyMaterial
+	signals       domain.StudyPrimerSignals
+	encounters    map[domain.LookupIdentity]domain.EncounterStats
+	lookups       map[domain.StudyItem]int64
+	stream        domain.StudyStream
+	ledger        domain.StudyPrimerBatchLedger
+	placement     domain.StudyPlacement
+	placements    int
+	signalsReads  int
+	offered       domain.StudyPrimerBatch
+	takenBatch    string
+	takenWords    []domain.StudyBatchItem
+	takeErr       error
+	declined      string
+	declineErr    error
+	answered      domain.StudyGrade
+	answeredID    string
+	answeredFirst bool
+	answerErr     error
+}
+
+func (s *primerStudyStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
+	return nil, nil
+}
+
+func (s *primerStudyStore) StudyBatchLedger(context.Context, string, string, string) (domain.StudyBatchLedger, error) {
+	return domain.StudyBatchLedger{}, nil
+}
+
+func (s *primerStudyStore) ListStudyPrimerCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
+	return s.cards, nil
+}
+
+func (s *primerStudyStore) StudyPrimerBatchLedger(context.Context, string, string, string) (domain.StudyPrimerBatchLedger, error) {
+	return s.ledger, nil
+}
+
+func (s *primerStudyStore) StudyPrimerSignals(context.Context, string, string) (domain.StudyPrimerSignals, error) {
+	s.signalsReads++
+	return s.signals, nil
+}
+
+func (s *primerStudyStore) IdentityEncounters(context.Context, string, []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+	return s.encounters, nil
+}
+
+func (s *primerStudyStore) IdentityLookupCounts(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem]int64, error) {
+	return s.lookups, nil
+}
+
+func (s *primerStudyStore) GetStudyStreamAmong(context.Context, string, string, []domain.StudyItem) (domain.StudyStream, error) {
+	return s.stream, nil
+}
+
+func (s *primerStudyStore) ListCurrentStudyMaterial(context.Context, string, string) ([]domain.StudyMaterial, error) {
+	return s.todayMaterial, nil
+}
+
+func (s *primerStudyStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
+	return nil, nil
+}
+
+func (s *primerStudyStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	return nil, nil
+}
+
+func (s *primerStudyStore) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
+	return nil, nil
+}
+
+func (s *primerStudyStore) StudyFrequencyTable(string) domain.StudyFrequencyTable { return nil }
+
+func (s *primerStudyStore) GetStudyMaterial(_ context.Context, _ string, id string) (domain.StudyMaterial, error) {
+	material, ok := s.material[id]
+	if !ok {
+		return domain.StudyMaterial{}, domain.ErrNotFound
+	}
+	return material, nil
+}
+
+func (s *primerStudyStore) StudyPlacement(context.Context, string, domain.StudyItem) (domain.StudyPlacement, error) {
+	s.placements++
+	return s.placement, nil
+}
+
+func (s *primerStudyStore) RecordStudyPrimerBatchOffer(context.Context, string, string, string, time.Time) (domain.StudyPrimerBatch, error) {
+	return s.offered, nil
+}
+
+func (s *primerStudyStore) TakeStudyPrimerBatch(_ context.Context, _ string, _ string, _ string, _ time.Time, _ int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	s.takenBatch, s.takenWords = batchID, words
+	return domain.StudyPrimerBatch{ID: batchID, Outcome: domain.StudyPrimerBatchTaken}, s.takeErr
+}
+
+func (s *primerStudyStore) DeclineStudyPrimerBatch(_ context.Context, _ string, _ string, _ int, batchID string, _ time.Time) error {
+	s.declined = batchID
+	return s.declineErr
+}
+
+func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, answer domain.StudyGrade, first bool, _ time.Time) error {
+	s.answeredID, s.answered, s.answeredFirst = cardID, answer, first
+	return s.answerErr
+}
+
+func newPrimerTestHandler(store StudyStore, dictionary enrichment.LexicalProvider) *Handler {
+	return &Handler{services: Services{
+		Store:      StoreDependencies{Study: store, MyBooks: newWordReasonLibrary},
+		Dictionary: dictionary, Clock: func() time.Time { return primerTestNow },
+		StudyAvailable: func(string) bool { return true }, SessionLifetime: time.Hour,
+	}}
+}
+
+func primerWord(lemma string) domain.StudyItem {
+	return domain.WordItem("de", lemma, "NOUN", "")
+}
+
+// primerCSRFCookie is the CSRF cookie a direct handler test presents.
+func primerCSRFCookie() *http.Cookie {
+	return &http.Cookie{Name: csrfCookie, Value: strings.Repeat("x", 32), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+}
+
+// TestStudyPrimerCardIsTheWordAndItsNotes renders a Primer card's Gloss-only
+// view: headword with article, reason, Gloss, part-of-speech and forms line,
+// and never the material's sentence, translation, encounter line or Book.
+func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerCard: &studyPrimerCardView{
+			CardID: "card-1", BatchID: "batch-1", First: true, ShowAnswer: false,
+			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
+			Reason: &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
+		},
+		PrimerBatch: &studyBatchProgressView{Total: 10, Current: true},
+	}
+	page := renderStudyPage(t, view)
+
+	for _, shown := range []string{
+		`id="study-primer-headword"`, `>der Tisch<`, `Coming up 12× in <em lang="de">Study reading</em>`,
+		`id="study-primer-gloss"`, `>table<`, `id="study-primer-pos"`, `>Noun<`, `der Tisch, die Tische`,
+		`action="/study/primer/grades"`, `study-grade--again`, `study-grade--got-it`,
+		`<div class="study-card__back" data-study-answer hidden>`, `Show answer`,
+	} {
+		assert.Contains(t, page, shown)
+	}
+	for _, hidden := range []string{
+		"study-card__sentence", "study-card__translation", "data-study-encounters", ">From <",
+		"Already known", "Discard", "Something wrong with this card?",
+	} {
+		assert.NotContains(t, page, hidden, "a Primer card carries %q", hidden)
+	}
+}
+
+// TestStudyPrimerCardLoadsItsOwnGlossOnlyView checks the loader reads the
+// material's Gloss, the dictionary's article and forms line, and the New-word
+// reason, and carries none of the material's sentence.
+func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
+	t.Parallel()
+	tisch := primerWord("tisch")
+	store := &primerStudyStore{
+		material: map[string]domain.StudyMaterial{"material-1": {
+			ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table",
+			Sentence: "Der Tisch ist aus Holz.", SentenceTranslation: "The table is wooden.", BookID: "book-reading",
+		}},
+		placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 12, BookID: "book-reading"},
+	}
+	lexicon := formsLexicon{entry: enrichment.LexicalEntry{Article: "der", Plural: "Tische"}, found: true}
+	h := newPrimerTestHandler(store, lexicon)
+	view := &studyPageView{Language: "de"}
+	card := domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: tisch, MaterialID: "material-1"}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
+	require.NoError(t, h.loadStudyPrimerCard(request, "owner", view, card))
+	require.NotNil(t, view.PrimerCard)
+	primer := view.PrimerCard
+	assert.Equal(t, "der Tisch", primer.Headword)
+	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
+	assert.Equal(t, "table", primer.Gloss)
+	assert.Equal(t, "Noun", primer.PartOfSpeech)
+	assert.True(t, primer.First)
+	require.NotNil(t, primer.Reason)
+	assert.Equal(t, 12, primer.Reason.Count)
+	assert.NotContains(t, primer.Gloss, "Holz")
+}
+
+// TestStudyPrimerOfferIsTheRankedReadyWords checks the offer reads the Primer
+// horizon, skips an unmet-but-not-ready word, and ranks count then first
+// occurrence.
+func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
+	t.Parallel()
+	tisch, fenster, garten := primerWord("tisch"), primerWord("fenster"), primerWord("garten")
+	store := &primerStudyStore{
+		signals: domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+			tisch: {Count: 3, First: 2}, fenster: {Count: 2, First: 5}, garten: {Count: 2, First: 1},
+		}},
+		todayMaterial: []domain.StudyMaterial{
+			{ID: "m-tisch", StudyItem: tisch, State: domain.StudyMaterialReady},
+			{ID: "m-fenster", StudyItem: fenster, State: domain.StudyMaterialReady},
+			{ID: "m-garten", StudyItem: garten, State: domain.StudyMaterialPending},
+		},
+		stream: domain.StudyStream{Candidates: []domain.StudyCandidate{
+			{StudyItem: tisch, Occurrences: 3}, {StudyItem: fenster, Occurrences: 4}, {StudyItem: garten, Occurrences: 5},
+		}},
+	}
+	h := newPrimerTestHandler(store, nil)
+	batch, err := h.primerOfferBatch(t.Context(), "owner", "de", nil, primerTestNow)
+	require.NoError(t, err)
+	require.Equal(t, []domain.StudyBatchItem{
+		{StudyItem: tisch, MaterialID: "m-tisch"},
+		{StudyItem: fenster, MaterialID: "m-fenster"},
+	}, batch, "the count ranks first, then the soonest first occurrence; a pending word is not offered")
+}
+
+// TestStudyPrimerOfferOnlyUnderAcquiring checks a Maintaining language is never
+// offered a Primer batch, and the offer read is not even made.
+func TestStudyPrimerOfferOnlyUnderAcquiring(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(store, nil)
+	view := &studyPageView{Language: "de", Status: domain.StudyStatusMaintaining}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
+	served, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, served)
+	assert.Zero(t, store.signalsReads, "no offer is computed under Maintaining")
+}
+
+// TestStudyPrimerCardsAreServedAfterAStatusChange checks a taken batch is still
+// served when the language became Maintaining after it was taken.
+func TestStudyPrimerCardsAreServedAfterAStatusChange(t *testing.T) {
+	t.Parallel()
+	card := domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: primerWord("tisch"), MaterialID: "material-1"}
+	store := &primerStudyStore{
+		cards:     []domain.StudyPrimerCard{card},
+		material:  map[string]domain.StudyMaterial{"material-1": {ID: "material-1", Gloss: "table"}},
+		placement: domain.StudyPlacement{Tier: domain.StudyTierFrequency},
+	}
+	h := newPrimerTestHandler(store, nil)
+	view := &studyPageView{Language: "de", Status: domain.StudyStatusMaintaining}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
+	served, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.True(t, served, "the taken batch is served whatever the status now is")
+	require.NotNil(t, view.PrimerCard)
+	assert.Equal(t, "card-1", view.PrimerCard.CardID)
+}
+
+// TestStudyPrimerTakeAndDecline check the one-tap actions carry the offer's
+// batch and, for a take, the words selected now.
+func TestStudyPrimerTakeAndDecline(t *testing.T) {
+	t.Parallel()
+	tisch := primerWord("tisch")
+	store := &primerStudyStore{
+		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
+		ledger:        domain.StudyPrimerBatchLedger{},
+	}
+	h := newPrimerTestHandler(store, nil)
+	take := url.Values{"language": {"de"}, "batch": {"batch-1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/batches/take", strings.NewReader(take.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	h.takePrimerBatch(response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "batch-1", store.takenBatch)
+	assert.Equal(t, []domain.StudyBatchItem{{StudyItem: tisch, MaterialID: "material-1"}}, store.takenWords)
+
+	decline := url.Values{"language": {"de"}, "batch": {"batch-1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/batches/decline", strings.NewReader(decline.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response = httptest.NewRecorder()
+	h.declinePrimerBatch(response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "batch-1", store.declined)
+}
+
+// TestStudyPrimerAnswerRecordsTheAnswer checks Again and Got it reach the store
+// with the card's first-answer state.
+func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(store, nil)
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, "first": {"1"}, "grade": {"again"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	h.answerPrimerCard(response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.answeredID)
+	assert.Equal(t, domain.StudyGradeAgain, store.answered)
+	assert.True(t, store.answeredFirst)
+}
+
+// TestStudyPrimerTodayHoldsKeepGoingBack checks Keep going does not open while
+// a taken Primer batch has cards to answer, and opens once they are done.
+func TestStudyPrimerTodayHoldsKeepGoingBack(t *testing.T) {
+	t.Parallel()
+	card := domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: primerWord("tisch")}
+	store := &primerStudyStore{cards: []domain.StudyPrimerCard{card}}
+	h := newPrimerTestHandler(store, nil)
+	status := domain.StudyStatusAcquiring
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/keep-going", nil)
+	_, open, err := h.studyKeepGoingReady(request, "owner", "de", status, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, open, "Primer cards are Today's work and never Keep going's")
+
+	store.cards = nil
+	_, open, err = h.studyKeepGoingReady(request, "owner", "de", status, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.True(t, open, "with no Primer work, Keep going opens as before")
+}
+
+// TestPrimerTodayReportsCardsAndOffers checks the work-left read counts a taken
+// batch's cards and an undecided offer, and records neither.
+func TestPrimerTodayReportsCardsAndOffers(t *testing.T) {
+	t.Parallel()
+	tisch := primerWord("tisch")
+	store := &primerStudyStore{ledger: domain.StudyPrimerBatchLedger{}}
+	h := newPrimerTestHandler(store, nil)
+	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, state.Awaiting(), "nothing is ready and nothing is on offer")
+
+	store.signals = domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}}
+	store.todayMaterial = []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}}
+	state, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.True(t, state.OfferOnHand)
+
+	store.ledger = domain.StudyPrimerBatchLedger{Taken: domain.PrimerBatchesPerDay}
+	state, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, state.OfferOnHand, "the day's cap stops further offers")
+}
+
+// TestStudyPrimerLoadIsNotPartOfTheOrdinaryPage checks a Primer card takes the
+// focus layout and a Primer offer does too.
+func TestStudyPrimerLoadIsNotPartOfTheOrdinaryPage(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{Language: "de", Available: true, Finished: true,
+		PrimerOffer: &studyPrimerOfferView{BatchID: "batch-1", Words: 10}}
+	require.True(t, studyFocused(view))
+	page := renderStudyPage(t, view)
+	assert.Contains(t, page, `id="study-primer-batch-heading"`)
+	assert.Contains(t, page, `10 words from your upcoming reading are ready to learn.`)
+	assert.Contains(t, page, `action="/study/primer/batches/take"`)
+	assert.Contains(t, page, `action="/study/primer/batches/decline"`)
+}
+
+// TestStudyPrimerAnswersAreRefusedWithTheWrongCSRF keeps the actions behind the
+// same form protection as every other Study action.
+func TestStudyPrimerAnswersAreRefusedWithTheWrongCSRF(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(store, nil)
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"again"}, "csrf_token": {"forged"}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	h.answerPrimerCard(response, request)
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Empty(t, store.answeredID)
+}

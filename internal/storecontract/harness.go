@@ -313,6 +313,21 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrReviewContextNotStored.
 	ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
+	// StudyPrimerBatchLedger reports a day's Primer batches by outcome.
+	// RecordStudyPrimerBatchOffer keeps one open offer and returns it. Taking
+	// marks it taken and writes its cards; declining writes none. The take and
+	// decline carry the day's cap, beyond which they are
+	// domain.ErrStudyBatchLimit, and a batch no longer on offer is
+	// domain.ErrNotFound. ListStudyPrimerCards is a day's taken cards.
+	// AnswerStudyPrimerCard records the first answer or a later Got it; a card
+	// answered twice is domain.ErrStudyStale, and another learner's is
+	// domain.ErrNotFound.
+	StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
+	RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
+	TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error
+	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

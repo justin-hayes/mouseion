@@ -139,7 +139,13 @@ func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, s
 	if len(domain.StudyUnintroducedBatchWords(progress, offer.Ledger, now)) > 0 && !studyKeepGoingReveals(r) {
 		return offer, false, nil
 	}
-	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now), nil
+	// A Primer batch on hand, or a taken batch's cards, is Today's work before
+	// Keep going: Keep going never serves a Primer card (ADR 0178 §4).
+	primer, err := h.primerToday(r.Context(), owner, language, status, progress, now)
+	if err != nil {
+		return offer, false, err
+	}
+	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, primer, now), nil
 }
 
 // studyKeepGoingReveals reports whether the request is a Keep going card's Show

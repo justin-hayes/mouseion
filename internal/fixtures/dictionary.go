@@ -24,6 +24,14 @@ var dictionaryEntries = map[[3]string]enrichment.LexicalEntry{
 		Senses: []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "house", Gender: "Neut", Article: "das", Plural: "Häuser"}},
 		Gender: "Neut", Article: "das", Plural: "Häuser",
 	},
+	{"de", "tisch", "NOUN"}: {
+		Senses: []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "table", Gender: "Masc", Article: "der", Plural: "Tische"}},
+		Gender: "Masc", Article: "der", Plural: "Tische",
+	},
+	{"de", "fenster", "NOUN"}: {
+		Senses: []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "window", Gender: "Neut", Article: "das", Plural: "Fenster"}},
+		Gender: "Neut", Article: "das", Plural: "Fenster",
+	},
 	// An Ancient Greek noun carries its head-template genitive and gender (ADR 0168).
 	{"grc", "λόγος", "NOUN"}: {
 		Senses:    []enrichment.LexicalSense{{Source: "wiktionary", Kind: "meaning", Gloss: "word"}},

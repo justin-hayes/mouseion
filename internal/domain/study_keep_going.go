@@ -319,14 +319,15 @@ func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewCont
 }
 
 // StudyTodayDoneForKeepGoing reports whether Today is Done as Keep going reads
-// it: no review is due in Today, and no New-word batch on offer awaits an
-// answer. offerOnHand is whether Today holds such a batch, whose declined
-// instance keeps Today Done. A same-day repeat (a learning or relearning word)
-// does not count: Keep going serves it, as Today does, so a review graded Again
-// in Keep going stays in the stream rather than handing the learner back to
-// Today. Cards Today still shows now, and words a taken batch has not
-// introduced, are checked before this rule.
-func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedger, offerOnHand bool, now time.Time) bool {
+// it: no review is due in Today, the day's Primer step holds nothing more, and
+// no New-word batch on offer awaits an answer. offerOnHand is whether Today
+// holds such a batch, whose declined instance keeps Today Done; primer is the
+// day's Primer state, which Keep going never serves. A same-day repeat (a
+// learning or relearning word) does not count: Keep going serves it, as Today
+// does, so a review graded Again in Keep going stays in the stream rather than
+// handing the learner back to Today. Cards Today still shows now, and words a
+// taken batch has not introduced, are checked before this rule.
+func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedger, offerOnHand bool, primer StudyPrimerToday, now time.Time) bool {
 	today := StudyToday{Finished: true}
 	for _, item := range progress {
 		if item.Memory.State == StudyStateReview && StudyCountsToday(item, now) {
@@ -334,7 +335,7 @@ func StudyTodayDoneForKeepGoing(progress []StudyProgress, ledger StudyBatchLedge
 			break
 		}
 	}
-	return TodayDone(today, ledger, offerOnHand)
+	return TodayDone(today, ledger, offerOnHand, primer)
 }
 
 // StudyKeepGoingChoice is what Keep going serves next: a review, a Production

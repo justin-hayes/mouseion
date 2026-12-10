@@ -38,6 +38,10 @@ templ StudySession(csrf string, view studyPageView) {
 			@StudyBatchSummary(csrf, view)
 		} else if view.Reported != nil {
 			@StudyReportedCard(csrf, view)
+		} else if view.PrimerCard != nil {
+			@StudyPrimerCard(csrf, view)
+		} else if view.PrimerOffer != nil {
+			@StudyPrimerBatchOffer(csrf, view)
 		} else if studyOfferOnly(view) {
 			@StudyBatchOffer(csrf, view)
 		} else {
@@ -108,6 +112,8 @@ func studySessionProgress(view studyPageView) *studyBatchProgressView {
 		return &studyBatchProgressView{Total: total, Answered: total}
 	case view.Reported != nil:
 		return nil
+	case view.PrimerBatch != nil:
+		return view.PrimerBatch
 	}
 	return view.Batch
 }

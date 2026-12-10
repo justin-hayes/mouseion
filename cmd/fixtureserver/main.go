@@ -97,6 +97,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedAncientGreekAdjectiveIfRequested(store)
 	seedAncientGreekVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
+	seedPrimerIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
@@ -461,6 +462,19 @@ func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 4*domain.StudyBatchSize); err != nil {
 			log.Fatalf("seed ready Study material: %v", err)
 		}
+	}
+}
+
+// seedPrimerIfRequested gives German twelve ready Primer words in a seeded
+// Primer horizon when the Primer browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_PRIMER), so the spec can take two batches and answer
+// the first batch's cards. Every other spec keeps its usual Study state.
+func seedPrimerIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRIMER") != "1" {
+		return
+	}
+	if err := store.SeedPrimerScenario(fixtures.OwnerID); err != nil {
+		log.Fatalf("seed Primer scenario: %v", err)
 	}
 }
 

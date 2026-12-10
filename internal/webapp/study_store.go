@@ -43,8 +43,27 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// StudyPrimerSignals is the Primer horizon of the language's Primer source
 	// Book: each word's count and first position within the next PrimerHorizon
 	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
-	// current analysis has ready upcoming text.
+	// current analysis has ready upcoming text. IdentityEncounters and
+	// IdentityLookupCounts are the two facts Primer selection reads of the
+	// learner's reading.
 	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
+	// StudyPrimerBatchLedger is the day's Primer batches by outcome.
+	// RecordStudyPrimerBatchOffer returns the day's open offer, recording one
+	// when none is open, and TakeStudyPrimerBatch marks it taken and writes its
+	// cards. DeclineStudyPrimerBatch marks it declined. The take and decline
+	// carry the day's cap; domain.ErrStudyBatchLimit means it is reached.
+	StudyPrimerBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
+	RecordStudyPrimerBatchOffer(ctx context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
+	TakeStudyPrimerBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	DeclineStudyPrimerBatch(ctx context.Context, owner, language string, batchLimit int, batchID string, now time.Time) error
+	// ListStudyPrimerCards is the cards of the language's taken Primer batches
+	// on a Study day, oldest batch first. AnswerStudyPrimerCard records one
+	// card's first answer, or a later Got it; a card answered twice is
+	// domain.ErrStudyStale.
+	ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error
 	// StudyPlacement is the tier the reading signals place one word in, and the
 	// counts that earned it: the same placement StudyReadingSignals gives, read
 	// by counting only that word in the upcoming text.

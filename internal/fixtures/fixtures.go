@@ -145,6 +145,12 @@ type Store struct {
 	// studyAlreadyKnown is the Already-known events, never grades.
 	studyAlreadyKnown []domain.StudyAlreadyKnownEvent
 	studyLedger       map[string]domain.StudyBatchLedger
+	// studyPrimerBatches and studyPrimerCards are the Primer batches offered and
+	// the cards of the ones taken (ADR 0178 §7). studyPrimerSignals is the
+	// seeded Primer horizon per owner and language, empty without one.
+	studyPrimerBatches []domain.StudyPrimerBatch
+	studyPrimerCards   []domain.StudyPrimerCard
+	studyPrimerSignals map[string]domain.StudyPrimerSignals
 	// studyReports is every Study report, open and ended. studyActions lists
 	// Study actions and studyReportSeq records how many there were when each
 	// report was made, so Undo can tell whether another action followed.

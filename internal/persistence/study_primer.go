@@ -2,7 +2,12 @@ package persistence
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -119,4 +124,235 @@ func countPrimerRows(words map[domain.StudyItem]domain.StudyPrimerSignal, langua
 		tokens++
 	}
 	return tokens
+}
+
+// StudyPrimerBatchLedger reports the Primer batches taken and declined on a
+// Study day, and the ones merely offered. A day with none is the zero ledger.
+func (s *PostgresStore) StudyPrimerBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return domain.StudyPrimerBatchLedger{}, err
+	}
+	row, err := sqlcgen.New(s.pool).GetStudyPrimerBatchLedger(ctx, sqlcgen.GetStudyPrimerBatchLedgerParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day,
+	})
+	if err != nil {
+		return domain.StudyPrimerBatchLedger{}, fmt.Errorf("get study primer batch ledger: %w", err)
+	}
+	return domain.StudyPrimerBatchLedger{
+		StudyDay: studyDay, Offered: row.Offered, Taken: row.Taken, Declined: row.Declined,
+	}, nil
+}
+
+// RecordStudyPrimerBatchOffer records the batch Today is offering, returning it.
+// One open offer per owner, language and Study day is kept: showing the same
+// offer again returns it rather than recording another.
+func (s *PostgresStore) RecordStudyPrimerBatchOffer(ctx context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	var batch domain.StudyPrimerBatch
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		row, err := q.LockOpenStudyPrimerBatch(ctx, sqlcgen.LockOpenStudyPrimerBatchParams{Owner: owner, Language: language, StudyDay: day})
+		if err == nil {
+			batch = studyPrimerBatchFromRow(row)
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("lock open study primer batch: %w", err)
+		}
+		row, err = q.InsertStudyPrimerBatch(ctx, sqlcgen.InsertStudyPrimerBatchParams{Owner: owner, Language: language, StudyDay: day, Now: now.UTC()})
+		if err != nil {
+			return fmt.Errorf("insert study primer batch: %w", err)
+		}
+		batch = studyPrimerBatchFromRow(row)
+		return nil
+	})
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	return batch, nil
+}
+
+// TakeStudyPrimerBatch marks the day's offered batch taken and writes one card
+// per word, in the order given, as its position. It returns the taken batch. A
+// batch that is no longer on offer, or is not the learner's, is ErrNotFound;
+// domain.ErrStudyBatchLimit means the day's cap is reached. A batch with no
+// words is ErrNotFound: taking it would introduce nothing.
+func (s *PostgresStore) TakeStudyPrimerBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	if len(words) == 0 || !validUUID(batchID) {
+		return domain.StudyPrimerBatch{}, ErrNotFound
+	}
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	var batch domain.StudyPrimerBatch
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := studyPrimerBatchHasRoom(ctx, q, owner, language, day, batchLimit); err != nil {
+			return err
+		}
+		row, err := q.TakeStudyPrimerBatch(ctx, sqlcgen.TakeStudyPrimerBatchParams{
+			Now: now.UTC(), Owner: owner, ID: batchID, Language: language, BatchLimit: batchLimit,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("take study primer batch: %w", err)
+		}
+		batch = studyPrimerBatchFromRow(row)
+		return insertStudyPrimerCards(ctx, q, owner, language, batch.ID, words)
+	})
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	return batch, nil
+}
+
+// studyPrimerBatchHasRoom reports whether the day has fewer Primer batches
+// taken or declined than the limit. domain.ErrStudyBatchLimit means it does
+// not.
+func studyPrimerBatchHasRoom(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, limit int) error {
+	ledger, err := q.GetStudyPrimerBatchLedger(ctx, sqlcgen.GetStudyPrimerBatchLedgerParams{Owner: owner, Language: language, StudyDay: day})
+	if err != nil {
+		return fmt.Errorf("get study primer batch ledger: %w", err)
+	}
+	if ledger.Taken+ledger.Declined >= limit {
+		return domain.ErrStudyBatchLimit
+	}
+	return nil
+}
+
+// insertStudyPrimerCards writes one card per word, in the order given, as its
+// position. A word with no valid material leaves no card; the rest still do.
+func insertStudyPrimerCards(ctx context.Context, q *sqlcgen.Queries, owner, language, batchID string, words []domain.StudyBatchItem) error {
+	for position, word := range words {
+		if !validUUID(word.MaterialID) {
+			continue
+		}
+		if _, err := q.InsertStudyPrimerCard(ctx, sqlcgen.InsertStudyPrimerCardParams{
+			Owner: owner, Batch: batchID, Language: language,
+			CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS, LexicalDiscriminator: word.LexicalDiscriminator,
+			Material: word.MaterialID, Position: position,
+		}); err != nil {
+			return fmt.Errorf("insert study primer card: %w", err)
+		}
+	}
+	return nil
+}
+
+// DeclineStudyPrimerBatch marks the day's offered batch declined. It writes no
+// card. domain.ErrStudyBatchLimit means the day's cap is reached; a batch no
+// longer on offer, or not the learner's, is ErrNotFound.
+func (s *PostgresStore) DeclineStudyPrimerBatch(ctx context.Context, owner, language string, batchLimit int, batchID string, now time.Time) error {
+	if !validUUID(batchID) {
+		return ErrNotFound
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	q := sqlcgen.New(s.pool)
+	_, err := q.DeclineStudyPrimerBatch(ctx, sqlcgen.DeclineStudyPrimerBatchParams{
+		Now: now.UTC(), Owner: owner, ID: batchID, Language: language, BatchLimit: batchLimit,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The offer is gone, or the day's cap refuses it. The batch's own
+		// outcome tells the two apart.
+		row, getErr := q.GetStudyPrimerBatch(ctx, sqlcgen.GetStudyPrimerBatchParams{Owner: owner, ID: batchID, Language: language})
+		if getErr == nil && row.Outcome == string(domain.StudyPrimerBatchOffered) {
+			return domain.ErrStudyBatchLimit
+		}
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("decline study primer batch: %w", err)
+	}
+	return nil
+}
+
+// ListStudyPrimerCards returns the cards of the language's taken Primer batches
+// on the Study day, oldest batch first and in position order.
+func (s *PostgresStore) ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := sqlcgen.New(s.pool).ListStudyPrimerCards(ctx, sqlcgen.ListStudyPrimerCardsParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study primer cards: %w", err)
+	}
+	cards := make([]domain.StudyPrimerCard, 0, len(rows))
+	for _, row := range rows {
+		cards = append(cards, studyPrimerCardFromRow(row))
+	}
+	return cards, nil
+}
+
+// AnswerStudyPrimerCard records a card's answer: the first answer on its first
+// showing, or a later Got it. A later Again changes nothing, because only the
+// first answer is stored. first says the caller rendered an unanswered card, so
+// a repeated tap is domain.ErrStudyStale; a card that is not the learner's, or
+// is not in the language, is ErrNotFound.
+func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
+	if !validUUID(cardID) {
+		return ErrNotFound
+	}
+	if _, ok := domain.ParseStudyGrade(string(answer)); !ok {
+		return fmt.Errorf("answer study primer card: unknown grade %q", answer)
+	}
+	q := sqlcgen.New(s.pool)
+	rows, err := q.AnswerStudyPrimerCard(ctx, sqlcgen.AnswerStudyPrimerCardParams{
+		Answer: pgtype.Text{String: string(answer), Valid: true}, AnsweredAt: now.UTC(),
+		Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language), First: first,
+	})
+	if err != nil {
+		return fmt.Errorf("answer study primer card: %w", err)
+	}
+	if rows == 0 {
+		if _, err := q.GetStudyPrimerCard(ctx, sqlcgen.GetStudyPrimerCardParams{Owner: owner, ID: cardID}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("get study primer card: %w", err)
+		}
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// studyPrimerBatchFromRow reads a stored Primer batch.
+func studyPrimerBatchFromRow(row sqlcgen.StudyPrimerBatch) domain.StudyPrimerBatch {
+	outcome, _ := domain.ParseStudyPrimerBatchOutcome(row.Outcome)
+	batch := domain.StudyPrimerBatch{
+		ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
+		StudyDay: row.StudyDay.Time.Format(time.DateOnly), Outcome: outcome, OfferedAt: row.OfferedAt,
+	}
+	if row.AnsweredAt.Valid {
+		batch.AnsweredAt = row.AnsweredAt.Time
+	}
+	return batch
+}
+
+// studyPrimerCardFromRow reads a stored Primer card.
+func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard {
+	card := domain.StudyPrimerCard{
+		ID: row.ID, OwnerID: row.OwnerID, BatchID: row.BatchID,
+		StudyItem:  domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+		MaterialID: row.MaterialID, Position: row.Position,
+	}
+	if row.FirstAnswer.Valid {
+		card.FirstAnswer, _ = domain.ParseStudyGrade(row.FirstAnswer.String)
+	}
+	if row.FirstAnsweredAt.Valid {
+		card.FirstAnsweredAt = row.FirstAnsweredAt.Time
+	}
+	if row.GotItAt.Valid {
+		card.GotItAt = row.GotItAt.Time
+	}
+	return card
 }

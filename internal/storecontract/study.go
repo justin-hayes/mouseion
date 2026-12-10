@@ -368,6 +368,7 @@ func studyScenarios() []Scenario {
 			_, err = progressStore.NextStudyCard(owner, Language, boundary.Add(10*time.Hour))
 			require.ErrorIs(t, err, domain.ErrNotFound, "a review due on a later Study day waits for it")
 		}},
+		{Name: "a Primer batch is offered once, taken with its cards, answered once and declined, under the day's cap", Run: primerBatchScenario},
 		{Name: "the Primer horizon is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
@@ -497,6 +498,88 @@ func declinedBatchTakenOnce(t *testing.T, h Harness) {
 	require.NoError(t, err, "under the backlog brake the one batch, declined, can still be taken")
 	_, err = progressStore.TakeStudyBatch(owner, Language, brakeDay, now.Add(24*time.Hour), 1, words[3:])
 	require.ErrorIs(t, err, domain.ErrStudyBatchLimit)
+}
+
+// primerBatchScenario checks a day's Primer batches end to end at the store
+// seam: one open offer per day, its cards written on take, first answers and a
+// later Got it, stale and foreign answers, and the day's cap on take and
+// decline (ADR 0178 §7).
+func primerBatchScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	const day = "2026-11-25"
+	words := []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID}}
+
+	batch, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	again, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	assert.Equal(t, batch.ID, again.ID, "showing the offer again records no second batch")
+	ledger, err := progressStore.StudyPrimerBatchLedger(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day, Offered: 1}, ledger)
+	assert.Equal(t, domain.StudyPrimerBatchOffered, batch.Outcome)
+
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, day, now, 2, uuid.NewString(), words)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a batch that is not on offer is not taken")
+	taken, err := progressStore.TakeStudyPrimerBatch(owner, Language, day, now, 2, batch.ID, words)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchTaken, taken.Outcome)
+	assert.True(t, now.Equal(taken.AnsweredAt))
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, day, now, 2, batch.ID, words)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a taken batch is not taken twice")
+
+	cards, err := progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	assert.Equal(t, []int{0, 1}, []int{cards[0].Position, cards[1].Position})
+	assert.Equal(t, haus, cards[0].StudyItem)
+	assert.Equal(t, hausID, cards[0].MaterialID)
+	assert.Empty(t, cards[0].FirstAnswer)
+	assert.False(t, cards[0].Complete())
+
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeAgain, true, now))
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, true, now), domain.ErrStudyStale,
+		"a card whose first answer the caller did not see is stale")
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, false, now.Add(time.Minute)))
+	cards, err = progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyGradeAgain, cards[0].FirstAnswer, "a later Got it keeps the first answer")
+	assert.False(t, cards[0].GotItAt.IsZero())
+	assert.True(t, cards[0].Complete())
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeAgain, false, now), domain.ErrStudyStale,
+		"a completed card takes no more answers")
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(h.Seeds().OtherOwner(), Language, cards[0].ID, domain.StudyGradeGotIt, false, now), domain.ErrNotFound)
+
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeGotIt, true, now))
+	ledger, err = progressStore.StudyPrimerBatchLedger(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day, Offered: 1, Taken: 1}, ledger)
+
+	second, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	require.NotEqual(t, batch.ID, second.ID, "a new offer is a new batch")
+	require.NoError(t, progressStore.DeclineStudyPrimerBatch(owner, Language, 2, second.ID, now))
+	require.ErrorIs(t, progressStore.DeclineStudyPrimerBatch(owner, Language, 2, second.ID, now), domain.ErrNotFound, "a declined batch is not declined twice")
+	ledger, err = progressStore.StudyPrimerBatchLedger(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day, Offered: 2, Taken: 1, Declined: 1}, ledger)
+
+	third, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, day, now, 2, third.ID, []domain.StudyBatchItem{words[0]})
+	require.ErrorIs(t, err, domain.ErrStudyBatchLimit, "the day's cap counts taken and declined batches")
+	require.ErrorIs(t, progressStore.DeclineStudyPrimerBatch(owner, Language, 2, third.ID, now), domain.ErrStudyBatchLimit)
+
+	other, err := progressStore.StudyPrimerBatchLedger(h.Seeds().OtherOwner(), Language, day)
+	require.NoError(t, err)
+	assert.Zero(t, other.Offered, "the day's batches belong to their learner")
+	italian, err := progressStore.ListStudyPrimerCards(owner, "it", day)
+	require.NoError(t, err)
+	assert.Empty(t, italian, "the day's cards belong to their language")
 }
 
 // studyCandidatesAmongScenario holds ListStudyCandidatesAmong to the full
