@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
@@ -80,4 +82,50 @@ func (s *PostgresStore) SetStudyLanguagePriorities(ctx context.Context, owner st
 		return fmt.Errorf("set Study priorities: %w", err)
 	}
 	return nil
+}
+
+// GetStoredActiveStudyLanguage returns the nullable learner context without
+// resolving it against the currently derived study-language set.
+func (s *PostgresStore) GetStoredActiveStudyLanguage(ctx context.Context, owner string) (string, error) {
+	value, err := s.queries().GetStoredActiveStudyLanguage(ctx, owner)
+	if err != nil {
+		return "", missing(err)
+	}
+	return pgText(value), nil
+}
+
+// SetActiveStudyLanguage stores only the context pointer. Callers validate it
+// against the learner's allowed language context before writing; reads remain lazy.
+func (s *PostgresStore) SetActiveStudyLanguage(ctx context.Context, owner, language string) error {
+	language = canonicalization.NormalizeLanguage(strings.TrimSpace(language))
+	affected, err := s.queries().SetActiveStudyLanguage(ctx, sqlcgen.SetActiveStudyLanguageParams{
+		ID: owner, ActiveStudyLanguage: nullableTextArg(language),
+	})
+	if err == nil && affected == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// MostRecentlyActivatedStudyLanguage is deliberately a read-time fallback;
+// creating or retagging a Book never updates the stored context eagerly. It
+// orders by the Book's creation time, since no Book is ever restored.
+func (s *PostgresStore) MostRecentlyActivatedStudyLanguage(ctx context.Context, owner string) (string, error) {
+	value, err := s.queries().MostRecentlyActivatedStudyLanguage(ctx, owner)
+	if err != nil {
+		return "", missing(err)
+	}
+	return value, nil
+}
+
+func (s *PostgresStore) ListStudyProgressLanguages(ctx context.Context, owner string) ([]domain.StudyLanguage, error) {
+	rows, err := s.queries().ListStudyProgressLanguages(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.StudyLanguage
+	for _, row := range rows {
+		out = append(out, domain.StudyLanguage{Language: row.Language, DisplayName: row.DisplayName})
+	}
+	return out, nil
 }
