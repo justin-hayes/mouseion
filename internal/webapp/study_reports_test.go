@@ -149,6 +149,18 @@ func TestStudyTodayCountsTheWordsItsReportsHold(t *testing.T) {
 	})
 }
 
+// Today names a word withdrawn because every context was reported unsuitable,
+// apart from the words corrected out of their sentence.
+func TestStudyTodayNamesWordsWithNoSuitableContext(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, NoSuitableContext: []string{"Buch"}})
+	assert.Contains(t, page, `id="study-no-suitable-context"`)
+	assert.Contains(t, page, "No suitable context left")
+	assert.Contains(t, page, "<li>Buch</li>")
+	assert.NotContains(t, page, "Withdrawn by a correction")
+	assert.NotContains(t, page, "Waiting for a usable sentence")
+}
+
 // reportPageWithBreak renders one report whose sentence carries an authorial
 // break around the target.
 func reportPageWithBreak(t *testing.T) string {
