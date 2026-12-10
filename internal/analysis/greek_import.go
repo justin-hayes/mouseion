@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -14,124 +13,98 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
-	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
+
+// greekImportStore is the persistence the Greek import writes through.
+type greekImportStore interface {
+	PutImportedSourceMaterial(ctx context.Context, v domain.SourceMaterial, units domain.ExtractedUnits, bookID string) (domain.SourceMaterial, error)
+	WriteImportedAnalysis(ctx context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error)
+}
 
 // GreekImportWriter persists an imported classical analysis as an ordinary
 // analysis run and publishes it. It never calls the NLP service and never
 // enqueues a River job.
 type GreekImportWriter struct {
-	store *persistence.PostgresStore
+	store greekImportStore
 }
 
-func NewGreekImportWriter(store *persistence.PostgresStore) *GreekImportWriter {
+func NewGreekImportWriter(store greekImportStore) *GreekImportWriter {
 	return &GreekImportWriter{store: store}
 }
 
 // WriteImportedAnalysis stores the imported source material and its analysis and
 // publishes it. A repeat with the same pin and interpretation version finds the
 // existing run and changes nothing.
-func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancientgreek.ImportWriteRequest) (result ancientgreek.ImportWriteResult, err error) {
+func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancientgreek.ImportWriteRequest) (ancientgreek.ImportWriteResult, error) {
 	if w == nil || w.store == nil {
-		return result, errors.New("analysis: Greek import writer store is required")
+		return ancientgreek.ImportWriteResult{}, errors.New("analysis: Greek import writer store is required")
 	}
 	stored, err := w.store.PutImportedSourceMaterial(ctx, importedSourceMaterial(in), importedUnits(in), in.BookID)
 	if err != nil {
-		return result, fmt.Errorf("store imported source material: %w", err)
+		return ancientgreek.ImportWriteResult{}, fmt.Errorf("store imported source material: %w", err)
 	}
-	var snapshotID string
-	if err := w.store.Pool().QueryRow(ctx, `SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, in.OwnerID, stored.ID).Scan(&snapshotID); err != nil {
-		return result, fmt.Errorf("load imported source snapshot: %w", err)
+	var args JobArgs
+	var analyzed snapshotAnalysis
+	write := persistence.ImportedAnalysisWrite{
+		OwnerID:          in.OwnerID,
+		BookID:           in.BookID,
+		SourceMaterialID: stored.ID,
+		ReadingUnitKey:   in.Definition.Key,
+		AnalyzerName:     in.AnalyzerName,
+		AnalyzerVersion:  in.AnalyzerVersion,
+		ConfigIdentity:   in.ConfigIdentity,
+		SyntaxState:      string(in.SyntaxState),
+		NativeTagScheme:  in.NativeTagScheme,
 	}
-
-	tx, err := w.store.Pool().Begin(ctx)
+	steps := persistence.ImportedAnalysisSteps{
+		WriteCorpus: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) (string, error) {
+			args = JobArgs{OwnerID: in.OwnerID, SourceMaterialID: run.SourceMaterialID, RunID: run.RunID, Language: in.Definition.Language}
+			var err error
+			analyzed, err = importedAnalysis(in, args)
+			if err != nil {
+				return "", err
+			}
+			return writeImportedCorpus(ctx, tx, in, args, analyzed)
+		},
+		Publish: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) error {
+			return publishImportedRun(ctx, tx, in, args, run.BookID)
+		},
+	}
+	written, err := w.store.WriteImportedAnalysis(ctx, write, steps)
 	if err != nil {
-		return result, err
+		return ancientgreek.ImportWriteResult{}, err
 	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-
-	runID, reimported, err := persistImportedAnalysis(ctx, tx, in, stored, snapshotID)
-	if err != nil {
-		return result, err
-	}
-	if reimported {
-		return ancientgreek.ImportWriteResult{RunID: runID, Reimported: true}, nil
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return result, err
-	}
-	return ancientgreek.ImportWriteResult{RunID: runID}, nil
+	return ancientgreek.ImportWriteResult{RunID: written.RunID, Reimported: written.Reimported}, nil
 }
 
-// persistImportedAnalysis writes one import in the caller's transaction. It
-// reports reimported when a completed run for the same pin and interpretation
-// version already exists, in which case it writes nothing.
-func persistImportedAnalysis(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, stored domain.SourceMaterial, snapshotID string) (string, bool, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, in.OwnerID); err != nil {
-		return "", false, fmt.Errorf("lock imported analysis: %w", err)
-	}
-	bookID, err := lockImportedBook(ctx, tx, in)
-	if err != nil {
-		return "", false, err
-	}
-	runID, reimported, err := findOrCreateImportedRun(ctx, tx, in, stored.ID, stored.ContentRevisionID, snapshotID)
-	if err != nil || reimported {
-		return runID, reimported, err
-	}
-	if err := publishImportedRun(ctx, tx, in, stored, runID, bookID); err != nil {
-		return "", false, err
-	}
-	return runID, false, nil
-}
-
-// findOrCreateImportedRun returns the existing completed run or records a new
-// one.
-func findOrCreateImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, sourceID, revisionID, snapshotID string) (string, bool, error) {
-	existing, found, err := existingImportedRun(ctx, tx, in, revisionID)
-	if err != nil {
-		return "", false, err
-	}
-	if found {
-		return existing, true, nil
-	}
-	runID, err := insertImportedRun(ctx, tx, in, sourceID, revisionID, snapshotID)
-	if err != nil {
-		return "", false, err
-	}
-	return runID, false, nil
-}
-
-// publishImportedRun writes the corpus, its sentences and tokens, completes the
-// run and publishes it.
-func publishImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, stored domain.SourceMaterial, runID, bookID string) error {
-	args := JobArgs{OwnerID: in.OwnerID, SourceMaterialID: stored.ID, RunID: runID, Language: in.Definition.Language}
-	analyzed, err := importedAnalysis(in, args)
-	if err != nil {
-		return err
-	}
+// writeImportedCorpus writes the corpus, its sentences and tokens in the
+// import's transaction and returns the corpus id.
+func writeImportedCorpus(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, analyzed snapshotAnalysis) (string, error) {
 	if err := insertCorpusArtifact(ctx, tx, analyzed.artifact); err != nil {
-		return err
+		return "", err
 	}
 	if err := insertSharedLemmas(ctx, tx, analyzed.lemmas); err != nil {
-		return err
+		return "", err
 	}
 	corpusID, err := insertCompletedCorpus(ctx, tx, args, analyzed)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := persistNormalizedCorpus(ctx, tx, in.OwnerID, analyzed.result.Language, runID, corpusID, analyzed.result); err != nil {
-		return err
+	if err := persistNormalizedCorpus(ctx, tx, in.OwnerID, analyzed.result.Language, args.RunID, corpusID, analyzed.result); err != nil {
+		return "", err
 	}
-	if err := completeImportedRun(ctx, tx, args, corpusID); err != nil {
-		return err
-	}
+	return corpusID, nil
+}
+
+// publishImportedRun builds the Construction occurrences and publishes the run.
+func publishImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, bookID string) error {
 	// The Construction occurrences are built in the same transaction, before the
 	// run publishes, so a published native_agdt run always has its current
 	// marker and a failed build publishes nothing (ADR 0123).
 	// Only Ancient Greek has Construction detectors; Latin Constructions fail
 	// closed (ADR 0132), so a Latin run builds none.
 	if in.Definition.Language == classical.Language {
-		if err := persistence.BuildConstructionOccurrencesTx(ctx, tx, in.OwnerID, runID); err != nil {
+		if err := persistence.BuildConstructionOccurrencesTx(ctx, tx, in.OwnerID, args.RunID); err != nil {
 			return fmt.Errorf("build construction occurrences: %w", err)
 		}
 	}
@@ -180,79 +153,6 @@ func importedUnits(in ancientgreek.ImportWriteRequest) domain.ExtractedUnits {
 			LandmarkTypes:    []string{},
 		}},
 	}
-}
-
-// lockImportedBook locks the Book and refuses an import whose Book is not the
-// definition's Reading unit.
-func lockImportedBook(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest) (string, error) {
-	var bookID string
-	if err := tx.QueryRow(ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND id=$2 FOR UPDATE`, in.OwnerID, in.BookID).Scan(&bookID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", errors.New("analysis: imported Book was not found")
-		}
-		return "", fmt.Errorf("lock imported Book: %w", err)
-	}
-	var associated bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1 FROM book_reading_units bru
-		JOIN reading_units ru ON ru.id = bru.reading_unit_id
-		WHERE bru.owner_id=$1 AND bru.book_id=$2 AND ru.definition_key=$3)`,
-		in.OwnerID, in.BookID, in.Definition.Key).Scan(&associated); err != nil {
-		return "", fmt.Errorf("check imported Book Reading unit: %w", err)
-	}
-	if !associated {
-		return "", errors.New("analysis: imported Book is not the definition's Reading unit")
-	}
-	return bookID, nil
-}
-
-// existingImportedRun reports a completed run for the same pin and
-// interpretation version, which makes the import a no-op.
-func existingImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, revisionID string) (string, bool, error) {
-	var runID, state string
-	err := tx.QueryRow(ctx, `SELECT id::text, state FROM analysis_runs
-		WHERE owner_id=$1 AND content_revision_id=$2 AND analyzer_name=$3 AND analyzer_version=$4 AND config_identity=$5
-		FOR UPDATE`, in.OwnerID, revisionID, in.AnalyzerName, in.AnalyzerVersion, in.ConfigIdentity).Scan(&runID, &state)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("check existing imported analysis: %w", err)
-	}
-	if state != "completed" {
-		return "", false, fmt.Errorf("analysis: existing imported run is %s", state)
-	}
-	return runID, true, nil
-}
-
-// insertImportedRun records the completed run.
-func insertImportedRun(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, sourceID, revisionID, snapshotID string) (string, error) {
-	var runID string
-	err := tx.QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,attempt_count,syntax_state,native_tag_scheme)
-		VALUES($1,$2,$3,$4,$5,$6,$7,'completed',1,$8,$9) RETURNING id::text`,
-		in.OwnerID, sourceID, revisionID, snapshotID, in.AnalyzerName, in.AnalyzerVersion, in.ConfigIdentity, string(in.SyntaxState), nullText(in.NativeTagScheme)).Scan(&runID)
-	if err != nil {
-		return "", fmt.Errorf("insert imported analysis run: %w", err)
-	}
-	return runID, nil
-}
-
-// completeImportedRun records the completion history and attaches the corpus.
-func completeImportedRun(ctx context.Context, tx pgx.Tx, args JobArgs, corpusID string) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, args.OwnerID, corpusID, importedHistoryDetails()); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `UPDATE analysis_runs SET corpus_id=$3::uuid,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2`, args.OwnerID, args.RunID, corpusID)
-	return err
-}
-
-// importedHistoryDetails is the ASCII-only completion detail of an imported run.
-func importedHistoryDetails() []byte {
-	details, err := json.Marshal(map[string]any{"source": "classical-import"})
-	if err != nil {
-		return []byte(`{}`)
-	}
-	return details
 }
 
 // importedAnalysis derives the artifact identity, shared lemmas and statistics
