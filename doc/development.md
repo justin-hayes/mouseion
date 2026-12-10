@@ -461,6 +461,15 @@ cannot quietly delete the last end-to-end test of a feature.
   emphasised; Show answer fills the blank and names the word, and a grade
   writes only the word's Production state, leaving Study progress, maturity and
   the review log untouched.
+- **An Idiom prepared alongside words** — a German Idiom whose words recur is
+  prepared alongside the day's new words in stream order, counts as an item on
+  Today, and is offered in the batch with them.
+- **A refreshed Idiom sentence** — an Analysis update that changes the sentence
+  holding an Idiom prepares a replacement from the same matched words, keeping
+  the schedule and the earlier card in use until it is ready.
+- **An Idiom waiting for new material** — with its language's Idiom switch off,
+  an Idiom waiting for replacement material returns to its last material, so it
+  is still due and its review is graded.
 - **Idioms in Today** — Today prepares an Idiom beside the words and counts it
   as an item; taking the batch introduces it, and its card marks every matched
   word and is graded like a word with its own review log.

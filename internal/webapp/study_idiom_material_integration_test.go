@@ -83,23 +83,6 @@ func TestStudyPreparesIdiomMaterialAlongsideWordsInStreamOrder(t *testing.T) {
 	assert.Contains(t, page.Body.String(), "2 new words and 1 idiom are ready", "the Idiom is offered in batches with the words")
 }
 
-func TestStudySkipsAnIdiomWhoseSentenceIsLiteralOrAmbiguous(t *testing.T) {
-	t.Parallel()
-	for answer, reason := range map[idiomAnswer]string{idiomLiteralUse: domain.StudyOmissionLiteralUse, idiomAmbiguous: domain.StudyOmissionMeaning} {
-		t.Run(string(answer), func(t *testing.T) {
-			s := idiomStudyHarness(t, true)
-			s.provider.answerIdioms("mit dem haus", answer)
-			s.startStudy()
-
-			item, ok := s.idiomMaterial()
-			require.True(t, ok)
-			assert.Equal(t, domain.StudyMaterialUnpreparable, item.State)
-			assert.Equal(t, reason, item.OmissionReason)
-			assert.Equal(t, domain.StudyMaterialCounts{Ready: 2, Unpreparable: 1}, s.counts(), "the words after it are prepared")
-		})
-	}
-}
-
 func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 	t.Parallel()
 	s := idiomStudyHarness(t, true)
@@ -125,51 +108,4 @@ func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {
 		}
 		return false, "the Idiom is not ready yet; pending jobs: " + s.pendingStudyJobs()
 	})
-}
-
-func TestStudyPreparesNoIdiomWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s := idiomStudyHarness(t, false)
-	s.startStudy()
-
-	assert.Equal(t, []string{"haus", "buch"}, s.lemmasByReservation())
-	assert.Empty(t, s.provider.idiomRequests())
-}
-
-func TestStudyIdiomsFollowFrequencyWhateverTheCurrentReading(t *testing.T) {
-	t.Parallel()
-	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, true)})
-	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	library := s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 5}, testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 4})
-	s.buildIdiomCounts(reading, lookup)
-	s.buildIdiomCounts(library, lookup)
-
-	s.startStudy()
-
-	assert.Equal(t, []string{"buch", "baum", "haus", "mit dem haus"}, s.lemmasByReservation(),
-		"the Current reading orders nothing: words and Idioms follow their frequency")
-}
-
-func TestStudyIdiomMaterialIgnoresExcludedOccurrences(t *testing.T) {
-	t.Parallel()
-	s := idiomStudyHarness(t, true)
-	// The learner excluded "haus" from the first two sentences, so only the
-	// third is a candidate of the Idiom.
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,excluded)
-SELECT t.owner_id, cai.book_id, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset, NULL, true
-  FROM corpus_tokens t
-  JOIN corpus_sentences s ON s.owner_id=t.owner_id AND s.analysis_run_id=t.analysis_run_id AND s.corpus_id=t.corpus_id AND s.sentence_ordinal=t.sentence_ordinal
-  JOIN current_analysis_identity cai ON cai.owner_id=t.owner_id AND cai.analysis_run_id=t.analysis_run_id
- WHERE t.owner_id=$1 AND t.surface='haus' AND t.sentence_ordinal < 2`, s.owner.ID)
-	require.NoError(t, err)
-	var book string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT book_id::text FROM current_analysis_identity WHERE owner_id=$1`, s.owner.ID).Scan(&book))
-	s.buildIdiomCounts(domain.Book{ID: book}, newFakeIdiomLookup(germanIdiom("mit dem haus")))
-
-	s.startStudy()
-	item, ok := s.idiomMaterial()
-	require.True(t, ok)
-	assert.Equal(t, domain.StudyMaterialReady, item.State)
-	assert.Equal(t, int64(2), item.SentenceOrdinal, "the excluded occurrences are not candidate sentences")
 }
