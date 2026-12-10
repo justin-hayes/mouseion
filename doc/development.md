@@ -422,8 +422,7 @@ cannot quietly delete the last end-to-end test of a feature.
   ends its Wrong-word report, releases the word and re-introduces it from new
   material at the start of the next Study day with the same Study progress.
 - **Undo of a reported context** — an Unsuitable-context report's card offers
-  Undo; Undo restores the word's reported material, schedule and card, and the
-  offer ends once another Study action follows.
+  Undo; Undo restores the word's reported material, schedule and card.
 
 ### Test coverage
 

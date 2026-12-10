@@ -94,6 +94,35 @@ func TestStudyLemmaCorrectionOfTheReportedOccurrenceEndsTheReportAndReintroduces
 	assert.Equal(t, word.ID, s.currentCard().ID)
 }
 
+// removeOccurrence deletes the token the material was prepared from, as if its
+// Book's analysis no longer held it.
+func (s *studyHarness) removeOccurrence(source domain.StudyMaterial) {
+	s.t.Helper()
+	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND sentence_ordinal=$3 AND token_ordinal=$4`,
+		s.owner.ID, source.AnalysisRunID, source.SentenceOrdinal, source.TokenOrdinal)
+	require.NoError(s.t, err)
+}
+
+// The planning job reconciles reports too, and can end one before the page
+// request does: the word it releases is due at the start of the Study day after
+// the app's clock, not the wall clock's (#2786).
+func TestStudyReportEndedFirstByPlanningReleasesTheWordForTheNextStudyDay(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	_, word, _ := s.reportedHaus(3)
+	id := s.openReports()[0].ID
+	if domain.NextStudyDayStart(time.Now()).Equal(domain.NextStudyDayStart(s.clock.Now())) {
+		// The wall clock is in the harness's Study day; move the harness to
+		// another, so a plan by the wall clock is caught.
+		s.clock.Advance(24 * time.Hour)
+	}
+	source := s.material(word.MaterialID)
+
+	s.removeOccurrence(source)
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	s.requireReleased(id, word, domain.StudyReportEndOccurrenceGone)
+}
+
 // remediate previews and confirms a decision on the report's occurrence through
 // its remediation screen, as the learner does.
 func (s *studyHarness) remediate(reportID, decision, lemma string) {

@@ -171,7 +171,10 @@ func TestStudyRemediationSavesTheReportedAndTickedOccurrencesEachInItsOwnBook(t 
 	path := "/study/reports/" + report.ID + "/remediation"
 
 	opened := getAs(t, h, path, cookies).Body.String()
+	// The fixture's German Current reading is fixtures.BookID, so this also
+	// checks that the Current reading's Book can be repaired from the report.
 	require.Contains(t, opened, "Preview correction", "the report's Book can be corrected")
+	assert.NotContains(t, opened, "End current reading")
 	offered := remediationMatchValues(opened)
 	assert.Len(t, offered, 5, "the other occurrences of the form in the three Books")
 	assert.NotContains(t, opened, "checked")
