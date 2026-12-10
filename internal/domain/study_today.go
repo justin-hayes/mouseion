@@ -127,15 +127,9 @@ func NextStudyReview(progress []StudyProgress, now time.Time) (StudyProgress, bo
 		// A repeat of Today's reviews outranks introductions even before its
 		// step ends: keep only finish-line cards, and learn ahead to the
 		// soonest repeat when none of them is due yet.
-		counted := due[:0:0]
-		for _, item := range due {
-			if StudyCountsToday(item, now) {
-				counted = append(counted, item)
-			}
-		}
-		due = counted
+		due = finishLineWords(due, now)
 		if len(due) == 0 {
-			due = waiting
+			due = learnAheadWords(waiting, now)
 		}
 	}
 	if len(due) == 0 {
@@ -145,14 +139,36 @@ func NextStudyReview(progress []StudyProgress, now time.Time) (StudyProgress, bo
 	return due[0], true
 }
 
+// finishLineWords keeps the words that count towards Today's finish line.
+func finishLineWords(words []StudyProgress, now time.Time) []StudyProgress {
+	counted := words[:0:0]
+	for _, item := range words {
+		if StudyCountsToday(item, now) {
+			counted = append(counted, item)
+		}
+	}
+	return counted
+}
+
+// learnAheadWords keeps the repeats selection may serve before their step ends.
+func learnAheadWords(words []StudyProgress, now time.Time) []StudyProgress {
+	ahead := words[:0:0]
+	for _, item := range words {
+		if StudyRepeatWaiting(item, now) {
+			ahead = append(ahead, item)
+		}
+	}
+	return ahead
+}
+
 // dueStudyWords splits out the words due at now and the finish-line repeats
-// waiting for their step to end.
+// still to come, whether or not their step has ended.
 func dueStudyWords(progress []StudyProgress, now time.Time) (due, waiting []StudyProgress) {
 	for _, item := range progress {
 		switch {
 		case StudyCardIsDue(item, now):
 			due = append(due, item)
-		case StudyRepeatWaiting(item, now):
+		case StudyCountsToday(item, now):
 			waiting = append(waiting, item)
 		}
 	}

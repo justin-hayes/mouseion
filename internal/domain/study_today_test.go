@@ -189,8 +189,12 @@ func TestNextStudyReviewServesAWaitingFinishLineRepeat(t *testing.T) {
 	t.Run("a repeat capped at the next Study day waits for it", func(t *testing.T) {
 		late := berlin(11, 25, 4, 55)
 		capped := reviewWord("nacht", StudyStateRelearning, late.Add(10*time.Minute), late)
-		_, ok := NextStudyReview([]StudyProgress{capped}, berlin(11, 25, 4, 58))
+		before := berlin(11, 25, 4, 58)
+		_, ok := NextStudyReview([]StudyProgress{capped}, before)
 		assert.False(t, ok, "the repeat belongs to the day the boundary starts")
+		intro := reviewWord("baum", StudyStateNew, berlin(11, 25, 4, 0), time.Time{})
+		_, ok = NextStudyReview([]StudyProgress{capped, intro}, before)
+		assert.False(t, ok, "and it still holds introductions back")
 		got, ok := NextStudyReview([]StudyProgress{capped}, berlin(11, 25, 5, 0))
 		require.True(t, ok)
 		assert.Equal(t, "nacht", got.ID)
