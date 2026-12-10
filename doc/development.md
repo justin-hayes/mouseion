@@ -437,6 +437,15 @@ cannot quietly delete the last end-to-end test of a feature.
   grading it, and Today advances; dismissing the report releases the word, due
   later by the time it was held. Reporting an unsuitable context replaces the
   sentence and re-introduces the word from another on the next Study day.
+- **Idioms in Today** — Today prepares an Idiom beside the words and counts it
+  as an item; taking the batch introduces it, and its card marks every matched
+  word and is graded like a word with its own review log.
+- **An Idiom's reported sentence** — reporting an unsuitable context on an
+  Idiom replaces its sentence and re-introduces it from another on the next
+  Study day, with its schedule kept and the retired sentence never shown again.
+- **Discarding an Idiom** — discarding an Idiom on its introduction leaves its
+  member words in study, and no later batch offers it again; the Corpus page
+  lists it with Restore.
 - **Keep going after Today** — once Today is Done, Keep going serves the card
   most worth the learner's time: it introduces a new word on Today's
   introduction card one at a time and stays in the stream as each is answered,

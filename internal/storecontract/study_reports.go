@@ -359,7 +359,55 @@ func studyReportScenarios() []Scenario {
 		{Name: "Undo is refused after a batch is taken or declined", Run: undoRefusedAfterActionScenario},
 		{Name: "a report of replaced material is stale, and a repeat of a report returns it", Run: repeatedReportScenario},
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
+		{Name: "a report on an Idiom retires its own sentence apart from a word spelled like it", Run: idiomReportScenario},
 	}
+}
+
+// idiomReportScenario checks that an Idiom's report retires the Idiom's own
+// sentence and leaves a word spelled like it alone, and the reverse: the kind
+// is part of the identity (ADR 0137 §1).
+func idiomReportScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
+	idiom := gradedStudyWord(t, h, owner, domain.IdiomItem(Language, "haus"))
+	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+
+	idiomReport, err := reports.CreateStudyReport(owner, reportRecord(idiom, domain.StudyReportUnsuitableContext, ""))
+	require.NoError(t, err)
+	assert.True(t, idiomReport.IsIdiom())
+	assert.Equal(t, idiom.StudyItem, idiomReport.StudyItem)
+
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, listed, 2)
+	for _, item := range listed {
+		switch item.ID {
+		case idiom.ID:
+			assert.False(t, item.Held, "an Unsuitable-context report does not hold the Idiom")
+			assert.True(t, item.Reintroducing, "the Idiom is re-introduced from another sentence")
+			requireSameMemory(t, idiom.Memory, item.Memory)
+		case word.ID:
+			assert.Equal(t, word.MaterialID, item.MaterialID, "the word spelled like the Idiom keeps its material")
+			assert.False(t, item.Held)
+			requireSameMemory(t, word.Memory, item.Memory)
+		}
+	}
+	retired, err := reports.ListRetiredStudyOccurrencesOfWord(owner, idiom.StudyItem)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyOccurrenceRef{idiomReport.Source}, retired, "the Idiom's sentence is retired")
+	retired, err = reports.ListRetiredStudyOccurrencesOfWord(owner, word.StudyItem)
+	require.NoError(t, err)
+	assert.Empty(t, retired, "the word's sentence is not retired")
+
+	// The reverse: a report on the word retires its sentence, not the Idiom's.
+	wordReport, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
+	require.NoError(t, err)
+	retired, err = reports.ListRetiredStudyOccurrencesOfWord(owner, word.StudyItem)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyOccurrenceRef{wordReport.Source}, retired)
+	retired, err = reports.ListRetiredStudyOccurrencesOfWord(owner, idiom.StudyItem)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyOccurrenceRef{idiomReport.Source}, retired, "the Idiom's report is untouched")
 }
 
 func unsuitableContextScenario(t *testing.T, h Harness) {
