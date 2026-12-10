@@ -406,6 +406,51 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 	})
 }
 
+// A unit-precision Reading position partway through a long unit starts the
+// upcoming text at the unit's start, as the Book's beginning of that unit, so the
+// words before the position in the unit still count and the earlier units do
+// not. The long unit spans more than one page, so the horizon is read across
+// pages from the unit's start (#3677).
+func TestStudyReadingSignalsCountsALongUnitFromItsStartWhenTheUnitAnchorIsPartwayThrough(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-long-unit")
+	require.NoError(t, err)
+	first, second := domain.EPUBUnitID(0, "first"), domain.EPUBUnitID(1, "second")
+	f := newUpcomingBook(t, ctx, store, owner.ID, "longunit", "reading",
+		[]domain.ExtractedUnit{
+			concordanceUnit(0, "first", "alt eins", 0, 8),
+			concordanceUnit(1, "second", "vor der neu", 10, 21),
+		},
+		[]concordanceSentence{
+			upcomingSentence(first, 0, 0, "alt eins", noun("alt", 0, 3), noun("eins", 4, 8)),
+			upcomingSentence(second, 1, 0, "vor", noun("vor", 0, 3)),
+			upcomingSentence(second, 2, 4, "füll"),
+		})
+	// The unit's long sentence: 20,000 non-vocabulary tokens, then more
+	// vocabulary tokens than the horizon holds.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,2,g,'der','der','der','DET','det',0,'{}'::jsonb,4+g*2,5+g*2,'','' FROM generate_series(0,19999) g
+UNION ALL
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,2,20000+g,'neu','neu','neu','NOUN','root',0,'{}'::jsonb,4+(20000+g)*2,5+(20000+g)*2,'','' FROM generate_series(0,19999) g`,
+		owner.ID, f.runID, f.corpus)
+	require.NoError(t, err)
+
+	// The anchor is in the unit's last sentence, after "vor".
+	start := f.anchorAt(2, domain.PositionPrecisionUnit)
+	assert.EqualValues(t, 10, start, "the unit anchor starts at the long unit's start")
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("vor")], "the unit's words before the position still count")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "an earlier unit is not upcoming")
+	assert.Equal(t, domain.UpcomingHorizon-1, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages from the unit's start")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
+}
+
 func TestStudyReadingSignalsSkipsANewerReportWhoseAnchorIsNotPlaced(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -577,11 +622,10 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 	// a full 20,000-token page.
 	rows, err := store.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner.ID, Book: f.book.ID, Language: "de",
-		AfterSentence: -1, AfterToken: -1, PageSize: upcomingItemPageSize(domain.UpcomingHorizon),
+		AfterSentence: -1, AfterToken: -1, PageSize: upcomingPageSize(domain.UpcomingHorizon),
 	})
 	require.NoError(t, err)
-	assert.Len(t, rows, upcomingItemPageSize(domain.UpcomingHorizon))
-	assert.Less(t, len(rows), upcomingPageSize)
+	assert.Len(t, rows, upcomingPageSize(domain.UpcomingHorizon))
 }
 
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {

@@ -78,7 +78,8 @@ func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language str
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
 	for tokens < domain.PrimerHorizon {
-		rows, err := s.upcomingPage(ctx, owner, language, source.BookID, start, afterSentence, afterToken)
+		pageSize := upcomingPageSize(domain.PrimerHorizon - tokens)
+		rows, err := s.upcomingPage(ctx, owner, language, source.BookID, start, afterSentence, afterToken, pageSize)
 		if err != nil {
 			return err
 		}
@@ -94,7 +95,7 @@ func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language str
 		tokens = countPrimerRows(words, language, structure, rows, tokens)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
-		if len(rows) < upcomingPageSize {
+		if len(rows) < pageSize {
 			return nil
 		}
 	}

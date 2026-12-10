@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -56,12 +58,6 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	return signals, nil
 }
 
-// upcomingPageSize is how many raw tokens one keyset page reads per Book.
-// Effective word tokens are a subset of raw ones, so 20,000 raw tokens carry the
-// 15,000-token horizon with headroom; a Book of mostly non-vocabulary text
-// simply reads another page (spec #3261, Further Notes).
-const upcomingPageSize = 20000
-
 // studyUpcomingStart is where a Started Book's upcoming text starts: its
 // Book-absolute offset and the sentence ordinal the token read resumes at, so a
 // page never begins in already-read text.
@@ -70,25 +66,68 @@ type studyUpcomingStart struct {
 	Sentence int64
 }
 
+// upcomingMinPage is the fewest tokens a page reads while the horizon has room:
+// a page's fixed cost is the same however few rows it returns, so the tail of
+// the horizon is read in one page, not a run of ever smaller ones.
+const upcomingMinPage = 5000
+
+// upcomingPageSize is how many tokens one page reads while the horizon still has
+// room for the given number of word tokens. Some tokens do not count (a
+// person's name, an exclusion, a stopword), so a page reads a quarter past the
+// room, which usually reaches the horizon in one page. A page never reads a fixed
+// 20,000 tokens: the Primer's 5,000-token horizon needs a quarter of that
+// (#3677).
+func upcomingPageSize(room int) int {
+	return max(room+room/4, upcomingMinPage)
+}
+
+// upcomingReadConcurrency is how many Started Books' upcoming text is read at
+// once. The reads are independent and each waits on the database, so a request
+// pays for the slowest Book, not the sum (#3677).
+const upcomingReadConcurrency = 4
+
+// upcomingBookRead is one Started Book's read: its effective identities' counts
+// and the occurrences whose forms are built once the whole read is done.
+type upcomingBookRead struct {
+	counts   map[domain.StudyItem]int
+	pending  []upcomingFormOccurrence
+	prefixes map[upcomingPrefix]struct{}
+}
+
 // appendUpcomingCounts adds every Started Book's upcoming word counts to the
-// signals, reading each Book only as far as its horizon.
+// signals, reading each Book only as far as its horizon. The Books are read
+// concurrently and merged in Started order, so the signals are the ones a
+// sequential read gives.
 func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, starts map[string]studyUpcomingStart, signals *domain.StudyReadingSignals) error {
-	for _, book := range started {
+	reads := make([]*upcomingBookRead, len(started))
+	group, ctx := errgroup.WithContext(ctx)
+	group.SetLimit(upcomingReadConcurrency)
+	for i, book := range started {
 		start, ok := starts[book.BookID]
 		if !ok {
 			// No current completed analysis with ready counts yet.
 			continue
 		}
-		counts := signals.UpcomingCurrent
-		if book.BookID != current {
-			counts = map[domain.StudyItem]int{}
-		}
-		if err := s.countUpcomingBook(ctx, owner, language, book.BookID, start, counts, signals.UpcomingForms); err != nil {
+		group.Go(func() error {
+			read, err := s.countUpcomingBook(ctx, owner, language, book.BookID, start)
+			reads[i] = read
 			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return err
+	}
+	for i, book := range started {
+		read := reads[i]
+		if read == nil {
+			continue
 		}
-		if book.BookID != current {
-			signals.UpcomingOther = append(signals.UpcomingOther, domain.StudyBookUpcoming{BookID: book.BookID, LastRead: book.LastRead, Counts: counts})
+		addUpcomingForms(signals.UpcomingForms, book.BookID, read.pending, read.prefixes)
+		if book.BookID == current {
+			signals.UpcomingCurrent = read.counts
+			continue
 		}
+		signals.UpcomingOther = append(signals.UpcomingOther, domain.StudyBookUpcoming{BookID: book.BookID, LastRead: book.LastRead, Counts: read.counts})
 	}
 	return nil
 }
@@ -179,46 +218,43 @@ func (s *PostgresStore) studyReadingStarts(ctx context.Context, owner, language 
 // countUpcomingBook counts one Book's upcoming words from its reading start. It
 // reads the Book in keyset pages and stops as soon as the horizon's word tokens
 // are counted, so it never reads the rest of the Book.
-func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, counts map[domain.StudyItem]int, forms map[domain.StudyItem]domain.StudyUpcomingFormSet) error {
+func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, bookID string, start studyUpcomingStart) (*upcomingBookRead, error) {
 	var structure domain.SnapshotStructure
 	loaded := false
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
-	prefixes := map[upcomingPrefix]struct{}{}
-	var pending []upcomingFormOccurrence
-	// A prefix may follow its verb on a later page, so forms are built after
-	// the Book's read with every prefix it saw, not while counting.
-	defer func() { addUpcomingForms(forms, bookID, pending, prefixes) }()
+	read := &upcomingBookRead{counts: map[domain.StudyItem]int{}, prefixes: map[upcomingPrefix]struct{}{}}
 	for tokens < domain.UpcomingHorizon {
-		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken)
+		pageSize := upcomingPageSize(domain.UpcomingHorizon - tokens)
+		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken, pageSize)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(rows) == 0 {
-			return nil
+			return read, nil
 		}
 		if !loaded {
 			if structure, err = bookLookupStructure(ctx, s.pool, owner, bookID); err != nil {
-				return err
+				return nil, err
 			}
 			loaded = true
 		}
-		tokens = countUpcomingRows(counts, language, structure, rows, tokens, prefixes, &pending)
+		tokens = countUpcomingRows(read.counts, language, structure, rows, tokens, read.prefixes, &read.pending)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
-		if len(rows) < upcomingPageSize {
-			return nil
+		if len(rows) < pageSize {
+			return read, nil
 		}
 	}
-	return nil
+	return read, nil
 }
 
 // upcomingPage reads one keyset page of a Book's upcoming tokens.
-func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, afterSentence, afterToken int64) ([]sqlcgen.ListStudyUpcomingOccurrencePageRow, error) {
+func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, afterSentence, afterToken int64, pageSize int) ([]sqlcgen.ListStudyUpcomingOccurrencePageRow, error) {
 	rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner, Book: bookID, Language: language,
 		FromOffset: start.Offset, FromSentence: start.Sentence,
-		AfterSentence: afterSentence, AfterToken: afterToken, PageSize: upcomingPageSize,
+		AfterSentence: afterSentence, AfterToken: afterToken, PageSize: pageSize,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the Started Books' upcoming text: %w", err)

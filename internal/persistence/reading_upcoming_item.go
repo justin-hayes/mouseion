@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"golang.org/x/sync/errgroup"
+
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -41,18 +43,17 @@ func (s *PostgresStore) StudyPlacement(ctx context.Context, owner string, item d
 	if err != nil {
 		return domain.StudyPlacement{}, err
 	}
-	for _, book := range started {
-		start, ok := starts[book.BookID]
-		if !ok {
-			continue // no current completed analysis with ready counts yet
-		}
-		count, err := s.countUpcomingItem(ctx, owner, language, book.BookID, start, item)
-		if err != nil {
-			return domain.StudyPlacement{}, err
+	found, read, err := s.countUpcomingItemBooks(ctx, owner, language, started, starts, item)
+	if err != nil {
+		return domain.StudyPlacement{}, err
+	}
+	for i, book := range started {
+		if !read[i] {
+			continue
 		}
 		counts := map[domain.StudyItem]int{}
-		if count > 0 {
-			counts[item] = count
+		if found[i] > 0 {
+			counts[item] = found[i]
 		}
 		if book.BookID == current {
 			signals.UpcomingCurrent = counts
@@ -63,17 +64,28 @@ func (s *PostgresStore) StudyPlacement(ctx context.Context, owner string, item d
 	return domain.StudyPlacementOf(item, signals), nil
 }
 
-// upcomingItemMinPage is the fewest tokens a page reads while the horizon has
-// room: a page's fixed cost is the same however few rows it returns, so the tail
-// of the horizon is read in one page, not a run of ever smaller ones.
-const upcomingItemMinPage = 5000
-
-// upcomingItemPageSize is how many tokens one page reads while the horizon still
-// has room for the given number of word tokens. Some tokens do not count (a
-// person's name, an exclusion, a stopword), so a page reads a quarter past the
-// room, which usually reaches the horizon in one page.
-func upcomingItemPageSize(room int) int {
-	return max(room+room/4, upcomingItemMinPage)
+// countUpcomingItemBooks counts how often the word comes up in each Started
+// Book's upcoming text, by position in started, and which Books were read (a Book
+// with no current completed analysis with ready counts yet is not). Each Book's
+// count is an independent read, so the Books are read at once (#3677).
+func (s *PostgresStore) countUpcomingItemBooks(ctx context.Context, owner, language string, started []studyStartedBook, starts map[string]studyUpcomingStart, item domain.StudyItem) (found []int, read []bool, err error) {
+	found = make([]int, len(started))
+	read = make([]bool, len(started))
+	group, ctx := errgroup.WithContext(ctx)
+	group.SetLimit(upcomingReadConcurrency)
+	for i, book := range started {
+		start, ok := starts[book.BookID]
+		if !ok {
+			continue
+		}
+		read[i] = true
+		group.Go(func() error {
+			count, err := s.countUpcomingItem(ctx, owner, language, book.BookID, start, item)
+			found[i] = count
+			return err
+		})
+	}
+	return found, read, group.Wait()
 }
 
 // countUpcomingItem counts how often the word comes up in one Book's upcoming
@@ -86,7 +98,7 @@ func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, 
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens, count := 0, 0
 	for tokens < domain.UpcomingHorizon {
-		pageSize := upcomingItemPageSize(domain.UpcomingHorizon - tokens)
+		pageSize := upcomingPageSize(domain.UpcomingHorizon - tokens)
 		rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 			Owner: owner, Book: bookID, Language: language,
 			FromOffset: start.Offset, FromSentence: start.Sentence,

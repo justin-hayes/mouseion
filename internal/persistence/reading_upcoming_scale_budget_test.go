@@ -13,18 +13,21 @@ import (
 )
 
 // studyReadingSignalsBudget is how long the language-wide reading signals may
-// take on a library of several novel-length Started Books. The read is the input
-// of every batch offer and every planning run, and of the New-word reason per
-// card shown; it must stay interactive (spec #3261, Further Notes). Before the
-// horizon bound it measured about 3.1 s for four 100,000-token Books on a
-// 16-core machine, nearly all of it reading the rest of each Book once. Reading
-// only to the horizon in keyset pages brought it to about 0.19 s; the budget
-// keeps a loaded CI machine's headroom while still catching a return to a read
-// per Book.
-const studyReadingSignalsBudget = 750 * time.Millisecond
+// take on a library of five novel-length Started Books with their Reading
+// positions partway through. The read is the input of every batch offer and
+// every planning run, and of the New-word reason per card shown; it must stay
+// interactive (spec #3261, Further Notes, and #3677). Before the horizon bound
+// it measured about 3.1 s for four 100,000-token Books on a 16-core machine,
+// nearly all of it reading the rest of each Book once. Reading only to the
+// horizon in keyset pages brought it to about 0.19 s for those four Books; on
+// this five-Book library, one at a time, in full 20,000-token pages, it took
+// about 0.4 s, and reading the Books at once in pages sized to the horizon still
+// open takes about 0.25 s. The budget sits between the two, so a return to
+// reading the Books one after another or in fixed pages fails it.
+const studyReadingSignalsBudget = 320 * time.Millisecond
 
-// TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds four Started
-// Books of about 100,000 tokens each, the shape of a learner's open novels, and
+// TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds five Started
+// Books of about 120,000 tokens each, the shape of a learner's open novels, and
 // holds that the language-wide read, the Read text read, the tier Book read and
 // the stream ordering stay interactive. Before the batched read, the store ran one query per Started
 // Book and recomputed each placement per comparison.
