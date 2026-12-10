@@ -631,12 +631,27 @@ func primerCardRecordsScenario(t *testing.T, h Harness) {
 	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, true, now))
 	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeAgain, true, now))
 
+	// Another learner's card and another language's card stay out of the read.
+	otherHausID := readyStudyWord(t, store, h.Seeds().OtherOwner(), haus)
+	otherBatch, err := progressStore.RecordStudyPrimerBatchOffer(h.Seeds().OtherOwner(), Language, day, now)
+	require.NoError(t, err)
+	_, err = progressStore.TakeStudyPrimerBatch(h.Seeds().OtherOwner(), Language, day, now, 2, otherBatch.ID,
+		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: otherHausID}})
+	require.NoError(t, err)
+	casa := domain.WordItem("it", "casa", "NOUN", "")
+	casaID := readyStudyWord(t, store, owner, casa)
+	italian, err := progressStore.RecordStudyPrimerBatchOffer(owner, "it", day, now)
+	require.NoError(t, err)
+	_, err = progressStore.TakeStudyPrimerBatch(owner, "it", day, now, 2, italian.ID,
+		[]domain.StudyBatchItem{{StudyItem: casa, MaterialID: casaID}})
+	require.NoError(t, err)
+
 	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []domain.StudyPrimerCardRecord{
 		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyGradeGotIt},
 		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyGradeAgain},
-	}, records, "each card carries its batch's Study day and its first answer")
+	}, records, "each card carries its batch's Study day and its first answer; other learners and languages are out")
 
 	retired, inBatchToday := domain.StudyPrimerCardFacts(records, day)
 	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, retired, "only the first-showing Got it retires its word")
