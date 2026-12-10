@@ -179,7 +179,7 @@ func TestTodayOffersNoNewBatchUnderMaintainingOrPaused(t *testing.T) {
 			t.Parallel()
 			store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 			h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-			require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 2))
+			seedReadyBatch(t, store, 2)
 			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
 
 			page := getAs(t, h, "/de/study", cookies).Body.String()
@@ -221,7 +221,7 @@ func TestTakingABatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
 					t.Parallel()
 					store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 					h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-					require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 2))
+					seedReadyBatch(t, store, 2)
 					if reviewDue {
 						store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
 					}
