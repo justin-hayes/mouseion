@@ -667,16 +667,6 @@ func (s *studyHarness) currentCard() domain.StudyProgress {
 	return card.Progress
 }
 
-// shownCard is the card Today would show now, with the frequency floor applied
-// as the page applies it: a taken-but-not-introduced word below the floor is
-// left out (ADR 0160). It errors with domain.ErrNotFound when no card is due.
-func (s *studyHarness) shownCard() (domain.StudyCard, error) {
-	s.t.Helper()
-	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.owner.ID, "de", s.progress())
-	require.NoError(s.t, err)
-	return s.store.NextStudyCardAmong(s.ctx, s.owner.ID, "de", progress, s.clock.Now())
-}
-
 func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
