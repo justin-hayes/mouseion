@@ -433,6 +433,10 @@ cannot quietly delete the last end-to-end test of a feature.
   prepares a replacement from the same occurrence, keeping the schedule and the
   earlier card in use until it is ready; the card examines the new sentence and,
   when its meaning changed, notes that until answered.
+- **Reports** — reporting a due card before answering holds the word without
+  grading it, and Today advances; dismissing the report releases the word, due
+  later by the time it was held. Reporting an unsuitable context replaces the
+  sentence and re-introduces the word from another on the next Study day.
 - **Keep going after Today** — once Today is Done, Keep going serves the card
   most worth the learner's time: it introduces a new word on Today's
   introduction card one at a time and stays in the stream as each is answered,
