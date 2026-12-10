@@ -240,47 +240,6 @@ func TestStudyTodayQueuesReviewContextPreparationInEveryStatus(t *testing.T) {
 	}
 }
 
-// reviewContextAt stores one ready Review context of a word at a real
-// occurrence, dated at the given time. The occurrence's sentence is another
-// sentence of the word, never its introducing one, so an Analysis update to the
-// material alone leaves it alone.
-func (s *studyHarness) reviewContextAt(progress domain.StudyProgress, createdAt time.Time) domain.ReviewContext {
-	s.t.Helper()
-	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, progress.MaterialID)
-	require.NoError(s.t, err)
-	var ordinal, token int64
-	var sentence, surface string
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
-		SELECT t.sentence_ordinal, t.token_ordinal, t.surface, cs.sentence_text
-		  FROM corpus_tokens t
-		  JOIN corpus_sentences cs ON cs.owner_id = t.owner_id AND cs.analysis_run_id = t.analysis_run_id
-		   AND cs.corpus_id = t.corpus_id AND cs.sentence_ordinal = t.sentence_ordinal
-		 WHERE t.owner_id = $1 AND t.analysis_run_id = $2 AND t.corpus_id = $3
-		   AND t.canonical_lemma = $4 AND t.upos = $5
-		   AND NOT (t.sentence_ordinal = $6 AND t.token_ordinal = $7)
-		 ORDER BY t.sentence_ordinal, t.token_ordinal LIMIT 1`,
-		s.owner.ID, material.AnalysisRunID, material.CorpusID,
-		progress.CanonicalLemma, progress.UPOS, material.SentenceOrdinal, material.TokenOrdinal).Scan(&ordinal, &token, &surface, &sentence))
-	require.NoError(s.t, s.store.RecordStudyReviewContext(s.ctx, s.owner.ID, domain.ReviewContextRecord{
-		ProgressID: progress.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
-		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
-		SentenceOrdinal: ordinal, TokenOrdinal: token,
-		Sentence: sentence, TargetWord: surface, Gloss: "a house", SentenceTranslation: "A translation.",
-		Form: domain.StudyContextForm{Surface: surface}, RankingStep: 3,
-	}))
-	_, err = s.store.Pool().Exec(s.ctx, `UPDATE study_review_context SET created_at = $2
-		 WHERE owner_id = $1 AND progress_id = $3 AND analysis_run_id = $4 AND sentence_ordinal = $5 AND token_ordinal = $6`,
-		s.owner.ID, createdAt, progress.ID, material.AnalysisRunID, ordinal, token)
-	require.NoError(s.t, err)
-	for _, context := range s.reviewContexts() {
-		if context.ProgressID == progress.ID && context.SentenceOrdinal == ordinal && context.TokenOrdinal == token {
-			return context
-		}
-	}
-	s.t.Fatalf("no review context at sentence %d token %d", ordinal, token)
-	return domain.ReviewContext{}
-}
-
 // reviewedContext returns the stored Review context with the given ID.
 func (s *studyHarness) reviewedContext(id string) domain.ReviewContext {
 	s.t.Helper()
