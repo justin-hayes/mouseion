@@ -15,17 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// signalsSpyStudyStore counts reads of the language-wide reading signals.
-type signalsSpyStudyStore struct {
-	StudyStore
-	signalsReads int
-}
-
-func (s *signalsSpyStudyStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
-	s.signalsReads++
-	return s.StudyStore.StudyReadingSignals(ctx, owner, language)
-}
-
 // seedCurrentReadingPosition makes the Book the one Current reading and
 // gives it a progress_sync Reading position anchored at the sentence.
 func (s *studyHarness) seedCurrentReadingPosition(t *testing.T, book domain.Book, sentence int64) {

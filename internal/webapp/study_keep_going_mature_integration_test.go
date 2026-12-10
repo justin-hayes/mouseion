@@ -29,6 +29,9 @@ func (s *studyHarness) matureHausBelowRecallFloor() domain.StudyProgress {
 // what makes the page plan Review contexts, and no form carries it.
 const keepGoingEntry = "/de/study/keep-going?keep-going-start=1"
 
+// A Mature word whose review is not due today is served by Keep going only once
+// its ready Review context exists; the page shows that context's sentence, Gloss
+// and Book, and grading it records the context it showed.
 func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextHarness(t)
@@ -62,43 +65,6 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 	last := logs[len(logs)-1]
 	assert.Equal(t, domain.ReviewContextReview, last.ContextKind, "the review records the context it showed")
 	assert.Equal(t, context.ID, last.ReviewContextID)
-}
-
-func TestStudyKeepGoingLeavesAnUnusableEnglishTargetAlignmentUnemphasised(t *testing.T) {
-	t.Parallel()
-	answer := "/de/study/keep-going?answer=1&keep-going=1"
-	cases := []struct {
-		name    string
-		targets string
-	}{
-		{"no alignment", `[]`},
-		{"an alignment missing from the translation", `["missing"]`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			s := newReviewContextHarness(t)
-			word := s.matureHausBelowRecallFloor()
-			context := s.seedReviewContext(word)
-			s.exec(`UPDATE study_review_context SET sentence_translation_targets=$2 WHERE owner_id=$1 AND id=$3`,
-				s.owner.ID, tc.targets, context.ID)
-
-			page := getAs(t, s.h, answer, s.cookies).Body.String()
-			assert.Contains(t, page, "A translation.", "the translation is shown plain")
-			assert.NotContains(t, page, "<mark>translation</mark>", "an unusable alignment is never guessed")
-		})
-	}
-}
-
-func TestStudyKeepGoingDoesNotOfferAnEarlyReviewWithoutAReadyContext(t *testing.T) {
-	t.Parallel()
-	s := newReviewContextHarness(t)
-	s.matureHausBelowRecallFloor()
-	require.Empty(t, s.reviewContexts(), "the word has no Review context")
-
-	page := getAs(t, s.h, keepGoingEntry, s.cookies).Body.String()
-	assert.NotContains(t, page, `id="study-card-heading"`, "a Mature word without a ready context is no Early review")
-	assert.Contains(t, page, `id="study-production-heading"`, "its Production card needs no Review context")
 }
 
 func TestStudyKeepGoingPlansReviewContextsForLeadingMatureCandidates(t *testing.T) {

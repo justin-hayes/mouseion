@@ -421,6 +421,16 @@ cannot quietly delete the last end-to-end test of a feature.
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
   a restored word is a New-word candidate again.
+- **Keep going after Today** — once Today is Done, Keep going serves the card
+  most worth the learner's time: it introduces a new word on Today's
+  introduction card one at a time and stays in the stream as each is answered,
+  and an Early review that is not due today is graded there and returns to Keep
+  going.
+- **Keep going with nothing left** — with no candidate worth the time, Keep
+  going says "Nothing worth studying now" and links back to Study.
+- **A Mature review in Keep going** — a Mature word not due today is served
+  there with its ready Review context, and grading it records the context it
+  showed.
 
 ### Test coverage
 
