@@ -13,7 +13,7 @@ import (
 // Primer and Review-context preparation, the day rollover and the Idiom
 // restore. It composes the narrower seams the package already has and adds
 // Begin, so a reservation and its River job still commit in one transaction
-// without Service reaching for the pool. *persistence.PostgresStore satisfies it.
+// without Service reaching for the pool. The Postgres store satisfies it.
 type serviceStore interface { //nolint:interfacebloat // one seam over everything the planner reads and reserves
 	ReportStore
 	readingEvidenceReader

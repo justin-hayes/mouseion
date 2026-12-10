@@ -404,11 +404,9 @@ cannot quietly delete the last end-to-end test of a feature.
   shows, and the introduction card reads no Read text.
 - **Read text before a new word** — a word whose only sentences lie outside
   Read text waits, and Today says it is being prepared; it is offered once a
-  counting Read span covers one of its sentences. Material prepared outside Read
-  text is replaced, and the other ready words still fill the batch.
-- **The Study frequency floor** — a word below the floor is never prepared or
-  offered as a new word, whatever reading tier would place it, while a common
-  word is offered.
+  counting Read span covers one of its sentences. (That planning keeps material
+  outside Read text until the word is met, and the frequency floor, are proved at
+  the service seam in `internal/study/plan_test.go`.)
 - **Today and its batches** — opening Today prepares the day's new words and
   offers the batch; taking it introduces them and shows the first card; grading
   the cards finishes the day.
