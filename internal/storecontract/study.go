@@ -327,6 +327,26 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, logs, 1)
 			assert.Equal(t, domain.StudyGradeAgain, logs[0].Grade)
+
+			// A review forgotten at now is a finish-line repeat: when nothing
+			// else is due, selection serves it at once, before its step ends.
+			hundProgressID := card.Progress.ID
+			againReview := domain.StudyMemory{State: domain.StudyStateRelearning, Due: now.Add(12 * time.Minute), Stability: 1, Difficulty: 5, Reps: 2, Lapses: 1, LastReview: now}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: stored.ID, ExpectedReps: 1, Grade: domain.StudyGradeAgain, ReviewedAt: now, StudyDay: "2026-11-25", After: againReview}))
+			// The batch's other word is answered too, so nothing is due now.
+			laterReview := domain.StudyMemory{State: domain.StudyStateReview, Due: domain.NextStudyDayStart(now).Add(9 * time.Hour), Stability: 3, Difficulty: 5, Reps: 2, LastReview: now}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: hundProgressID, ExpectedReps: 1, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: laterReview}))
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, haus, card.Progress.StudyItem, "the waiting repeat is served at once when nothing is due")
+			assert.Equal(t, domain.StudyStateRelearning, card.Progress.Memory.State)
+
+			// But a card already due still comes first.
+			dueReview := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(-time.Hour), Stability: 3, Difficulty: 5, Reps: 3, LastReview: now.Add(-72 * time.Hour)}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: hundProgressID, ExpectedReps: 2, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: dueReview}))
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, hund, card.Progress.StudyItem, "a due card still comes before the waiting repeat")
 		}},
 		{Name: "what is due follows the Study day and a repeat across its boundary is due at it", Run: func(t *testing.T, h Harness) {
 			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
