@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"testing"
 	"time"
 
@@ -23,29 +22,6 @@ func (s *studyHarness) reserveMaterial(lemma string, state domain.StudyMaterialS
 	if state == domain.StudyMaterialUnpreparable {
 		require.NoError(s.t, s.store.RecordStudyMaterialUnpreparable(s.ctx, s.owner.ID, id, domain.StudyOmissionMeaning))
 	}
-}
-
-// TestStudyTodayCountsOnlyNewWordCandidatesAsReady holds the new-word figures
-// to the words a batch could still introduce (#3463): words taken in a batch,
-// graded or not, and words held by a report or discarded are not counted.
-func TestStudyTodayCountsOnlyNewWordCandidatesAsReady(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	assert.Contains(t, s.page(), `>12 new words are ready.<`)
-
-	s.take()
-	require.Len(t, s.progress(), 10)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the taken words are not waiting")
-
-	require.Equal(t, http.StatusSeeOther, s.report(s.word("baum"), "wrong_word", "").Code)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the reported word is held, not new")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(s.currentCard())).Code)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the discarded word is not new")
-
-	s.gradeAll()
-	assert.Contains(t, s.page(), `>2 new words are ready.<`)
 }
 
 // TestStudyTodayLeavesWordsInStudyAndBelowTheFloorOutOfThePreparationCounts

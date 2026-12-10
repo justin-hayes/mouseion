@@ -1,18 +1,20 @@
-//go:build integration
-
 package webapp
 
 import (
 	"net/http"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// The Study tab opens the overview and is current on every Study page, and the
+// language picker leads to the chosen language's Today.
 func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _, _, _ := languageContextHandler(t)
+	h, cookies, _, _ := readingFixtureSession(t)
 
 	books := getAs(t, h, "/reading", cookies)
 	require.Equal(t, http.StatusOK, books.Code)
@@ -35,13 +37,21 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 	assert.Equal(t, "/it/study", picker.Header().Get("Location"))
 }
 
+// The Study tab is current on the remediation page a Wrong-word report opens.
 func TestStudyTabIsCurrentOnTheRemediationPage(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
-	s.reportedHaus(3)
-	id := s.openReports()[0].ID
+	h, cookies, csrf, store, clock := studyHandlerSession(t, nil)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	takeStudyHandlerBatch(t, h, cookies, csrf)
+	progress := progressOf(t, store)
+	require.NotEmpty(t, progress)
 
-	response := getAs(t, s.h, "/study/reports/"+id+"/remediation", s.cookies)
+	report, err := store.CreateStudyReport(t.Context(), fixtures.OwnerID, domain.StudyReportRecord{
+		ProgressID: progress[0].ID, MaterialID: progress[0].MaterialID, Kind: domain.StudyReportWrongWord, CreatedAt: clock.Now(),
+	})
+	require.NoError(t, err)
+
+	response := getAs(t, h, "/study/reports/"+report.ID+"/remediation", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 	assert.Contains(t, body, `data-navigation-context="study"`)

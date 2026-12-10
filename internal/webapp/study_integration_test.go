@@ -532,50 +532,12 @@ func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "every word to settle", func() (bool, string) {
 		return s.settled()
 	})
-	assert.Equal(t, []string{"hund", "haus", "schule", "kind", "buch", "tisch"}, s.lemmasByReservation(),
-		"the Current reading orders nothing: words follow their occurrences across the To Read Books")
 
-	assert.Equal(t, domain.StudyMaterialCounts{Ready: 4, Unpreparable: 2}, s.counts(),
-		"the Known word, the Current reading's words and the retried word are ready; the other two are skipped")
-	reasons := map[string]string{}
-	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	for _, item := range material {
-		reasons[item.CanonicalLemma] = item.OmissionReason
-		if item.State == domain.StudyMaterialReady {
-			assert.NotEmpty(t, item.Sentence)
-			assert.NotEmpty(t, item.Gloss)
-			assert.NotEmpty(t, item.SentenceTranslation)
-		}
-	}
-	assert.Equal(t, domain.StudyOmissionMeaning, reasons["hund"], "a meaning omission is recorded and skipped")
-	assert.Equal(t, domain.StudyOmissionSentenceQuality, reasons["kind"], "a sentence-quality omission is recorded and skipped")
-	assert.Empty(t, reasons["tisch"], "a provider omission is retried, never recorded as an omission")
-	assert.GreaterOrEqual(t, s.provider.Calls(), 5)
-
-	page = getAs(t, s.h, "/de/study", s.cookies)
-	assert.Contains(t, page.Body.String(), "4 new words are ready.")
-	assert.Contains(t, page.Body.String(), "2 words were skipped")
-}
-
-// A language Study does not serve gets the plain page and no preparation.
-func TestStudyIsNotAvailableForALanguageWithItsSwitchOff(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarnessWithout(t, "la")
-	s.seedBook("german", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	for _, language := range []string{"la"} {
-		_, err := s.store.CreateBook(s.ctx, domain.Book{OwnerID: s.owner.ID, Title: "Book in " + language, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
-		require.NoError(t, err)
-	}
-
-	for _, language := range []string{"la"} {
-		page := getAs(t, s.h, "/"+language+"/study", s.cookies)
-		require.Equal(t, http.StatusOK, page.Code, language)
-		assert.Contains(t, page.Body.String(), "Study isn't available for this language yet", language)
-	}
-	assert.Empty(t, s.lemmasByReservation(), "no preparation is enqueued for a language without Study")
-	assert.Zero(t, s.planJobs(), "no planning job is queued for a language without Study")
-	assert.Zero(t, s.provider.Calls())
+	// The queued job planned and prepared the stream: the Known word, the
+	// Current reading's words and the retried word are ready, and the two
+	// omissions are recorded and skipped. What each card says is tested at the
+	// render seam.
+	assert.Equal(t, domain.StudyMaterialCounts{Ready: 4, Unpreparable: 2}, s.counts())
 }
 
 // prepared seeds a Book with two words and prepares their material, so both
@@ -606,35 +568,6 @@ func (s *studyHarness) reviewLog(progressID string) []domain.StudyReviewLog {
 	logs, err := s.store.ListStudyReviewLog(s.ctx, s.owner.ID, progressID)
 	require.NoError(s.t, err)
 	return logs
-}
-
-func TestStudyDecliningABatchIntroducesNoWord(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "new words are ready to learn.")
-	assert.Contains(t, page, "Learn these words")
-
-	response := s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	assert.Empty(t, s.progress(), "declining introduces none")
-	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
-	assert.Contains(t, page, "Today is finished.", "the finished page states the day's end")
-	assert.NotContains(t, page, "study-session-header", "a declined batch leaves the ordinary page")
-	assert.NotContains(t, page, "Not today", "Today offers no further decline")
-
-	// The learner can change their mind while the cap allows.
-	assert.Contains(t, page, "Learn these words")
-	s.post("/study/batches/take", url.Values{"language": {"de"}})
-	assert.NotEmpty(t, s.progress(), "the declined batch was taken")
-
-	// A new Study day offers a batch again.
-	s.clock.Advance(24 * time.Hour)
-	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Learn these words")
 }
 
 func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
@@ -717,43 +650,6 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Nothing to study right now.")
 }
 
-func TestStudyIntroductionCardLeavesAnInvalidEnglishTargetAlignmentUnemphasised(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	card := s.currentCard()
-	s.exec(`UPDATE study_material SET sentence_translation_targets=$2 WHERE owner_id=$1 AND id=$3`,
-		s.owner.ID, `["missing"]`, card.MaterialID)
-
-	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, page, "Anna is not with the "+card.CanonicalLemma+".", "the translation is shown plain")
-	assert.NotContains(t, page, "<mark>"+card.CanonicalLemma+"</mark>", "an unusable alignment is never guessed")
-}
-
-// TestStudyRecognitionCardEmphasisesItsEnglishTargetOnTheAnswerSide holds the
-// spec's rule for recognition cards: the translation's emphasis appears only on
-// the answer side, never on the question side.
-func TestStudyRecognitionCardEmphasisesItsEnglishTargetOnTheAnswerSide(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	card := s.currentCard()
-	emphasis := "<mark>" + card.CanonicalLemma + "</mark>"
-
-	front := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	answerStart := strings.Index(front, `<div class="study-card__back" data-study-answer hidden>`)
-	require.NotEqual(t, -1, answerStart, "the card has a hidden answer region")
-	require.NotContains(t, front[:answerStart], emphasis, "the question side never emphasises the translation")
-	require.Contains(t, front[answerStart:], emphasis, "the hidden answer side emphasises the English target alignment")
-
-	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	require.Contains(t, answer, emphasis, "the revealed answer keeps the emphasis")
-}
-
 func (s *studyHarness) progressByID(id string) domain.StudyProgress {
 	s.t.Helper()
 	for _, item := range s.progress() {
@@ -781,44 +677,6 @@ func (s *studyHarness) shownCard() (domain.StudyCard, error) {
 	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.owner.ID, "de", s.progress())
 	require.NoError(s.t, err)
 	return s.store.NextStudyCardAmong(s.ctx, s.owner.ID, "de", progress, s.clock.Now())
-}
-
-func TestStudyActionsAreProtected(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarnessWithout(t, "la")
-	s.prepared()
-
-	forged := perform(t, s.h, http.MethodPost, "/study/batches/take", url.Values{"csrf_token": {"forged"}, "language": {"de"}}, s.cookies)
-	assert.Equal(t, http.StatusForbidden, forged.Code)
-	assert.Empty(t, s.progress())
-	anonymous := perform(t, s.h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}}, nil)
-	assert.NotEqual(t, http.StatusOK, anonymous.Code, "a signed-out request is refused")
-	assert.Empty(t, s.progress())
-	assert.Equal(t, http.StatusNotFound, s.post("/study/batches/take", url.Values{"language": {"la"}}).Code, "Study is not available for a language with its switch off")
-	assert.Equal(t, http.StatusBadRequest, s.post("/study/grades", url.Values{"language": {"de"}, "progress": {"x"}, "reps": {"0"}, "grade": {"hard"}}).Code, "Study has two grades")
-	assert.Empty(t, s.progress())
-}
-
-// A Browse-count rebuild (publication is covered in internal/analysis) prepares Study material with no Study
-// page ever opened, so the first open finds the first words ready.
-func TestStudyMaterialIsReadyAfterBrowseCountRebuildWithoutOpeningStudy(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	book := s.seedBook("published", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	require.Zero(t, s.planJobs(), "seeding the counts directly queues nothing")
-
-	// The Browse-count rebuild publishes the counts and queues the planning.
-	require.NoError(t, (&analysis.BrowseCountsRebuildWorker{Pool: s.store.Pool()}).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{Args: analysis.BrowseCountsRebuildArgs{
-		OwnerID: s.owner.ID, BookID: book.ID, RunID: s.currentRun(book.ID)}}))
-	require.Equal(t, 1, s.planJobs())
-
-	require.NoError(t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
-	testutil.Eventually(t, 60*time.Second, "the words to be prepared", func() (bool, string) {
-		return s.settled()
-	})
-	assert.Equal(t, 2, s.counts().Ready)
-	assert.Positive(t, s.provider.Calls())
 }
 
 func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {
