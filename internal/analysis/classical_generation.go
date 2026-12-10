@@ -17,7 +17,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -276,7 +275,7 @@ type ClassicalGenerationWorker struct {
 
 // AddClassicalGenerationWorker registers the generation worker on the serial
 // classical queue.
-func AddClassicalGenerationWorker(workers *river.Workers, store *persistence.PostgresStore, config ClassicalPreparationConfig, files libraryfile.Dir) *ClassicalGenerationWorker {
+func AddClassicalGenerationWorker(workers *river.Workers, store ClassicalGenerationStore, config ClassicalPreparationConfig, files libraryfile.Dir) *ClassicalGenerationWorker {
 	worker := newClassicalGenerationWorker(store, config, files)
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register classical generation worker: %v", err)
