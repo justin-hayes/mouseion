@@ -345,6 +345,83 @@ func TestStudyKeepGoingRevealsTheCardItNames(t *testing.T) {
 	assert.Contains(t, fallback.Body.String(), `name="progress" value="`+served+`"`, "the selector's card is revealed instead")
 }
 
+// A pending repeat is served instead of stopping, and its grade is accepted. A
+// learning repeat comes from a word Keep going introduced: Again leaves it in a
+// learning step, and Today does not count it.
+func TestStudyKeepGoingServesAPendingLearningRepeatAndGradesIt(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	// Opening Today prepares the day's New-word batch; declining it leaves
+	// Today Done with the word ready for a Keep going introduction.
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	opening := getAs(t, h, "/de/study/keep-going", cookies)
+	require.Equal(t, http.StatusOK, opening.Code)
+	introducedID := keepGoingServedProgress(t, opening.Body.String())
+	introduced := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
+	require.Equal(t, domain.StudyStateNew, introduced.Memory.State, "Keep going introduces a new word")
+
+	again := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
+		"progress": {introduced.ID}, "reps": {strconv.FormatInt(introduced.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	require.Equal(t, "/de/study/keep-going", again.Header().Get("Location"))
+
+	graded := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
+	require.Equal(t, domain.StudyStateLearning, graded.Memory.State)
+	require.True(t, graded.Memory.Due.After(clock.Now()), "the repeat is not due yet")
+
+	// Maintaining leaves no new word to outrank the pending repeat.
+	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
+	page := getAs(t, h, "/de/study/keep-going", cookies).Body.String()
+	require.Contains(t, page, `name="progress" value="`+introducedID+`"`, "Keep going serves the pending learning repeat")
+	assert.NotContains(t, page, "Nothing worth studying now")
+
+	gotIt := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
+		"progress": {graded.ID}, "reps": {strconv.FormatInt(graded.Memory.Reps, 10)}, "grade": {"got-it"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, gotIt.Code)
+	answered := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
+	assert.Greater(t, answered.Memory.Reps, graded.Memory.Reps, "the pending repeat's grade is stored")
+	assert.Equal(t, domain.StudyStateReview, answered.Memory.State)
+}
+
+// Again on an Early review leaves a relearning repeat pending: Keep going
+// serves it at once and accepts its grade.
+func TestStudyKeepGoingServesAPendingRelearningRepeatAndGradesIt(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	// Maintaining offers Early reviews only, so the seeded word is the page's
+	// whole field.
+	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
+	id := store.SeedEarlyStudyWord(fixtures.OwnerID, "de", "wiederholung", 5, clock.Now())
+
+	word := studySeededWord(t, studyHandlerProgress(t, store), id)
+	again := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
+		"progress": {word.ID}, "reps": {strconv.FormatInt(word.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	require.Equal(t, "/de/study/keep-going", again.Header().Get("Location"))
+
+	graded := studySeededWord(t, studyHandlerProgress(t, store), id)
+	require.Equal(t, domain.StudyStateRelearning, graded.Memory.State)
+	require.True(t, graded.Memory.Due.After(clock.Now()), "the repeat is not due yet")
+
+	page := getAs(t, h, "/de/study/keep-going", cookies).Body.String()
+	require.Contains(t, page, `name="progress" value="`+id+`"`, "Keep going serves the pending repeat instead of ending")
+
+	gotIt := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
+		"progress": {graded.ID}, "reps": {strconv.FormatInt(graded.Memory.Reps, 10)}, "grade": {"got-it"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, gotIt.Code)
+	assert.Greater(t, studySeededWord(t, studyHandlerProgress(t, store), id).Memory.Reps, graded.Memory.Reps, "the pending repeat's grade is stored")
+}
+
 // studySeededWord is the progress row with the given ID, from a store read.
 func studySeededWord(t *testing.T, progress []domain.StudyProgress, id string) domain.StudyProgress {
 	t.Helper()
