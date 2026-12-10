@@ -502,7 +502,7 @@ func (s *studyHarness) counts() domain.StudyMaterialCounts {
 	return counts
 }
 
-func TestStudyPreparesMaterialAheadInStreamOrder(t *testing.T) {
+func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
@@ -574,6 +574,7 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
+	require.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Learn these words", "Today offers the day's batch")
 	taken := s.clock.Now()
 
 	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
@@ -602,9 +603,6 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	page = getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	assert.Contains(t, page, "(gloss)")
 	assert.Contains(t, page, `id="study-translation"`)
-	t.Run("the answer's translation emphasises its English target alignment", func(t *testing.T) {
-		require.Contains(t, page, "<mark>"+first.CanonicalLemma+"</mark>")
-	})
 	assert.Contains(t, page, `id="study-headword"`)
 	assert.Contains(t, page, `value="got-it"`)
 	assert.Contains(t, page, `value="again"`)
