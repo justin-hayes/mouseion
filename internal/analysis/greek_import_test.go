@@ -46,7 +46,7 @@ func greekImportRequest() ancientgreek.ImportWriteRequest {
 func TestGreekImportWriterPassesTheImportToTheStore(t *testing.T) {
 	t.Parallel()
 	store := &fakeGreekImportStore{
-		stored: domain.SourceMaterial{ID: "source-1"},
+		stored: domain.SourceMaterial{ID: "source-1", ContentRevisionID: "rev-1"},
 		result: persistence.ImportedAnalysisResult{RunID: "run-1"},
 	}
 
@@ -57,7 +57,7 @@ func TestGreekImportWriterPassesTheImportToTheStore(t *testing.T) {
 	require.Equal(t, "book-1", store.putBookID)
 	require.Equal(t, "unit-key", store.putSource.SourceIdentifier)
 	require.Equal(t, persistence.ImportedAnalysisWrite{
-		OwnerID: "owner-1", BookID: "book-1", SourceMaterialID: "source-1", ReadingUnitKey: "unit-key",
+		OwnerID: "owner-1", BookID: "book-1", SourceMaterialID: "source-1", ContentRevisionID: "rev-1", ReadingUnitKey: "unit-key",
 		AnalyzerName: "oga", AnalyzerVersion: "2", ConfigIdentity: "cfg",
 		SyntaxState: "native_agdt", NativeTagScheme: "agdt",
 	}, store.gotWrite)

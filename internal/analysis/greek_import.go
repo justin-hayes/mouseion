@@ -46,15 +46,16 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 	var args JobArgs
 	var analyzed snapshotAnalysis
 	write := persistence.ImportedAnalysisWrite{
-		OwnerID:          in.OwnerID,
-		BookID:           in.BookID,
-		SourceMaterialID: stored.ID,
-		ReadingUnitKey:   in.Definition.Key,
-		AnalyzerName:     in.AnalyzerName,
-		AnalyzerVersion:  in.AnalyzerVersion,
-		ConfigIdentity:   in.ConfigIdentity,
-		SyntaxState:      string(in.SyntaxState),
-		NativeTagScheme:  in.NativeTagScheme,
+		OwnerID:           in.OwnerID,
+		BookID:            in.BookID,
+		SourceMaterialID:  stored.ID,
+		ContentRevisionID: stored.ContentRevisionID,
+		ReadingUnitKey:    in.Definition.Key,
+		AnalyzerName:      in.AnalyzerName,
+		AnalyzerVersion:   in.AnalyzerVersion,
+		ConfigIdentity:    in.ConfigIdentity,
+		SyntaxState:       string(in.SyntaxState),
+		NativeTagScheme:   in.NativeTagScheme,
 	}
 	steps := persistence.ImportedAnalysisSteps{
 		WriteCorpus: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) (string, error) {

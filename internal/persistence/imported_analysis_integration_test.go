@@ -58,7 +58,7 @@ func newImportedAnalysisFixture(t *testing.T, ctx context.Context) (fx importedA
 	return importedAnalysisFixture{
 		pool: pool, store: store, ownerID: owner.ID, bookID: registration.BookID,
 		write: ImportedAnalysisWrite{
-			OwnerID: owner.ID, BookID: registration.BookID, SourceMaterialID: stored.ID,
+			OwnerID: owner.ID, BookID: registration.BookID, SourceMaterialID: stored.ID, ContentRevisionID: stored.ContentRevisionID,
 			ReadingUnitKey: definition.Key, AnalyzerName: "oga", AnalyzerVersion: "1",
 			ConfigIdentity: "cfg", SyntaxState: "ud",
 		},

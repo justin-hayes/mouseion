@@ -23,6 +23,9 @@ type ImportedAnalysisWrite struct {
 	BookID  string
 	// SourceMaterialID is the imported source material, already stored.
 	SourceMaterialID string
+	// ContentRevisionID is the revision the source write returned for this
+	// import's bytes; the run is keyed on it, not on the current revision.
+	ContentRevisionID string
 	// ReadingUnitKey is the definition key the Book must be registered for.
 	ReadingUnitKey  string
 	AnalyzerName    string
@@ -69,8 +72,9 @@ func (s *PostgresStore) WriteImportedAnalysis(ctx context.Context, in ImportedAn
 		if err := lockImportedBook(ctx, tx, in); err != nil {
 			return err
 		}
-		var revisionID, snapshotID string
-		if err := tx.QueryRow(ctx, `SELECT current_content_revision_id::text, current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, in.OwnerID, in.SourceMaterialID).Scan(&revisionID, &snapshotID); err != nil {
+		revisionID := in.ContentRevisionID
+		var snapshotID string
+		if err := tx.QueryRow(ctx, `SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, in.OwnerID, in.SourceMaterialID).Scan(&snapshotID); err != nil {
 			return fmt.Errorf("load imported source snapshot: %w", err)
 		}
 		written, err := writeImportedRun(ctx, tx, in, steps, revisionID, snapshotID)
