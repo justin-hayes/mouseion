@@ -61,6 +61,16 @@ func TestStudyRetiredOccurrenceFollowsItsTokenToTheAnalysisUpdate(t *testing.T) 
 	}
 	require.Equal(t, reported, report.Source, "the report names the reported occurrence")
 
+	// The word has a Review context on the same sentence, so the retirement the
+	// report leaves is visible on it too.
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, domain.ReviewContextRecord{
+		ProgressID: word.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
+		BookID: original.BookID, AnalysisRunID: original.AnalysisRunID, CorpusID: original.CorpusID,
+		SentenceOrdinal: original.SentenceOrdinal, TokenOrdinal: original.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: "Weg", Gloss: "a way", SentenceTranslation: "A way.",
+		SentenceTranslationTargets: []string{"way"}, Form: domain.StudyContextForm{Surface: "Weg"}, RankingStep: 1,
+	}))
+
 	retired, err := h.StudyReports().ListRetiredStudyOccurrencesOfWord(owner, identity)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StudyOccurrenceRef{reported}, retired, "only the run it was reported in is known yet")
@@ -86,4 +96,10 @@ func TestStudyRetiredOccurrenceFollowsItsTokenToTheAnalysisUpdate(t *testing.T) 
 	otherSentence := relocated
 	otherSentence.SentenceOrdinal++
 	assert.False(t, domain.RetiredStudyOccurrence(retired, otherSentence), "another sentence is not")
+
+	// The Review context on the reported sentence stays retired in the new run.
+	contexts, err := h.StudyProgress().ListStudyReviewContexts(owner, "de", word.ID)
+	require.NoError(t, err)
+	require.Len(t, contexts, 1)
+	assert.True(t, contexts[0].Retired, "the context follows the retirement to the new run")
 }

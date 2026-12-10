@@ -149,6 +149,24 @@ func TestStudyTodayCountsTheWordsItsReportsHold(t *testing.T) {
 	})
 }
 
+// The reported card says how the word comes back: on its next Mature review
+// when the reported sentence was a Review context, on the next Study day when
+// it was the word's material.
+func TestStudyReportedCardNamesHowTheWordComesBack(t *testing.T) {
+	t.Parallel()
+	reported := &studyReportedView{ReportID: "report-1", ReviewContext: true}
+	reported.cardFace = cardFace{ShowAnswer: true, Headword: "Krieg", Gloss: "war"}
+
+	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Reported: reported})
+	assert.Contains(t, page, "its next Mature review uses another one")
+	assert.NotContains(t, page, "comes back on the next Study day from another one")
+
+	reported.ReviewContext = false
+	page = renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Reported: reported})
+	assert.Contains(t, page, "comes back on the next Study day from another one")
+	assert.NotContains(t, page, "its next Mature review uses another one")
+}
+
 // Today names a word withdrawn because every context was reported unsuitable,
 // apart from the words corrected out of their sentence.
 func TestStudyTodayNamesWordsWithNoSuitableContext(t *testing.T) {

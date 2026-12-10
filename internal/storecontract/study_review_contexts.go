@@ -247,6 +247,24 @@ func reviewContextReportScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	require.NotNil(t, card.Context)
 	assert.Equal(t, shown.ID, card.Context.ID, "the undone context is shown again")
+
+	// A Wrong-word report on a Review-context card holds the word, and names
+	// the context's occurrence while still naming the word's material.
+	wrong, err := reports.CreateStudyReport(owner, domain.StudyReportRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ContextKind: domain.ReviewContextReview, ReviewContextID: shown.ID,
+		ExpectedReps: word.Memory.Reps, Kind: domain.StudyReportWrongWord, CreatedAt: studyReportDay.Add(3 * time.Hour),
+	})
+	require.NoError(t, err)
+	assert.True(t, wrong.Held())
+	assert.Equal(t, shown.Source(), wrong.Source, "the report copies the context's occurrence")
+	assert.Equal(t, shown.Sentence, wrong.Sentence)
+	assert.Equal(t, shown.Gloss, wrong.Gloss)
+	assert.Equal(t, word.MaterialID, wrong.MaterialID, "the report still names the word's material")
+	listed, err = progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].Held)
+	requireSameMemory(t, word.Memory, listed[0].Memory)
 }
 
 // reviewContextRetiredSentenceScenario checks that a sentence an

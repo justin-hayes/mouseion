@@ -249,6 +249,57 @@ func TestStudyReportIsDismissedOnlyForItsOwnLearnerAndLanguage(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies).Code, "a second tap changes nothing")
 }
 
+// A report on a Review-context card sends the context the card showed, and the
+// store copies the context's occurrence while the report still names the word's
+// material.
+func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, card.MaterialID)
+	require.NoError(t, err)
+	recSource := domain.StudyOccurrenceRef{
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
+	}
+	located, err := store.StudyOccurrenceLocator(t.Context(), fixtures.OwnerID, recSource)
+	require.NoError(t, err)
+	sentence, err := store.StudyOccurrenceSentence(t.Context(), fixtures.OwnerID, located)
+	require.NoError(t, err)
+	require.NoError(t, store.RecordStudyReviewContext(t.Context(), fixtures.OwnerID, domain.ReviewContextRecord{
+		ProgressID: card.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: "Weg", Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
+		Form: domain.StudyContextForm{Surface: "Weg"}, RankingStep: 1,
+	}))
+	contexts, err := store.ListStudyReviewContexts(t.Context(), fixtures.OwnerID, "de", card.ID)
+	require.NoError(t, err)
+	require.Len(t, contexts, 1)
+	context := contexts[0]
+
+	form := reportCardForm(card, csrf, "wrong_word", "another word")
+	form.Set("context_kind", "review-context")
+	form.Set("context_id", context.ID)
+	response := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	report := reports[0]
+	assert.Equal(t, context.Source(), report.Source, "the report names the context's occurrence")
+	assert.Equal(t, context.Sentence, report.Sentence, "the report copies the context's sentence")
+	assert.Equal(t, card.MaterialID, report.MaterialID, "the report still names the word's material")
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	assert.True(t, progress[0].Held)
+	assert.Equal(t, card.Memory, progress[0].Memory, "the review is not graded")
+}
+
 // A repeated Unsuitable-context report of the same card returns to the same
 // Undo screen, and records one report.
 func TestStudyReportRepeatsReturnToTheSameUndoOffer(t *testing.T) {
