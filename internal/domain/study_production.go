@@ -300,6 +300,43 @@ func productionDueRepeat(p ProductionProgress, now time.Time) bool {
 	return p.ID != "" && p.Memory.State != StudyStateReview && !p.Memory.Due.After(now.UTC())
 }
 
+// productionPendingRepeat reports whether the Production progress is a
+// same-day repeat that is not due yet but comes back later in the current Study
+// day. The guards are productionDueRepeat's, with the due-time check relaxed.
+func productionPendingRepeat(p ProductionProgress, now time.Time) bool {
+	if p.ID == "" || p.Memory.State == StudyStateReview {
+		return false
+	}
+	due := p.Memory.Due.UTC()
+	return due.After(now.UTC()) && due.Before(NextStudyDayStart(now))
+}
+
+// productionPendingRepeatChoice is the soonest Production repeat that is not due
+// yet, or none. Equal due times keep the candidate order by Production ID, as
+// productionRepeats does.
+func productionPendingRepeatChoice(candidates []StudyProductionCandidate, now time.Time) (StudyProductionCandidate, bool) {
+	soonest := StudyProductionCandidate{}
+	found := false
+	for _, candidate := range candidates {
+		if !productionPendingRepeat(candidate.Production, now) {
+			continue
+		}
+		if !found || productionPendingBefore(candidate.Production, soonest.Production) {
+			soonest, found = candidate, true
+		}
+	}
+	return soonest, found
+}
+
+// productionPendingBefore orders two pending Production repeats: the sooner due
+// first, ties by Production ID.
+func productionPendingBefore(a, b ProductionProgress) bool {
+	if !a.Memory.Due.Equal(b.Memory.Due) {
+		return a.Memory.Due.Before(b.Memory.Due)
+	}
+	return a.ID < b.ID
+}
+
 // productionRepeats are the due production repeats Keep going serves first,
 // among the candidates that are still eligible, earliest due first.
 func productionRepeats(candidates []StudyProductionCandidate, now time.Time) []StudyProductionCandidate {

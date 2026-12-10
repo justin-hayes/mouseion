@@ -1305,12 +1305,14 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 
 // studyCardAnswerable reports whether an answer may be recorded for the card a
 // request names: a card due in Today, a repeat Today may serve ahead of its
-// step, or, in Keep going, an Early review, which is by definition not due. It
-// never loosens Today's own protection: a stale, finished or held card is still
-// refused there. readyContexts is the Keep going page's bulk readiness read; a
-// Mature word's form is only answerable while its Review context is ready.
+// step, or, in Keep going, an Early review or a same-day repeat served before
+// it stops, both by definition not due. It never loosens Today's own
+// protection: a stale, finished or held card is still refused there.
+// readyContexts is the Keep going page's bulk readiness read; a Mature word's
+// form is only answerable while its Review context is ready.
 func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, readyContexts map[string]domain.ReviewContext, now time.Time) bool {
-	return domain.StudyCardIsDue(p, now) || domain.StudyRepeatWaiting(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, readyContexts, now))
+	return domain.StudyCardIsDue(p, now) || domain.StudyRepeatWaiting(p, now) ||
+		(keepGoing && (domain.StudyKeepGoingCandidate(p, readyContexts, now) || domain.StudyKeepGoingPendingRepeat(p, now)))
 }
 
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to

@@ -171,9 +171,9 @@ const (
 )
 
 // studyCardState says whether the report's card may be answered now: a card due
-// in Today, or, in Keep going, an Early review, which is by definition not due.
-// The reps and the material the card showed are compared by the store, under the
-// word's lock.
+// in Today, or, in Keep going, an Early review or a pending same-day repeat,
+// both by definition not due. The reps and the material the card showed are
+// compared by the store, under the word's lock.
 func (h *Handler) studyCardState(r *http.Request, owner, language, progressID string, now time.Time) (studyCardStateOf, error) {
 	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
 	if err != nil {

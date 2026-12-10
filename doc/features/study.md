@@ -473,7 +473,9 @@ Boost keeps its Study progress and is ordered like any other.
   review of a word in study that is not yet due, a Production card for a
   Mature word (below), or, under Acquiring, a new word whose Study material
   is ready. Same-day repeats of words it introduced or that were answered
-  Again in it come first.
+  Again in it come first. A same-day repeat that is not due yet waits behind
+  every scored card; once nothing worth the time is left, it is served before
+  Keep going ends.
   - All kinds of item are scored as expected memory gained per second, times
     the word's reading weight.
   - A review scores the memory gain FSRS predicts for reviewing it now, over
@@ -521,7 +523,8 @@ Boost keeps its Study progress and is ordered like any other.
   words, Maintaining Early reviews and Production cards, and Paused no Keep
   going.
 - **How it ends.** When nothing left is worth the time, Keep going says
-  "Nothing worth studying now" and ends. **End session** ends it at any time.
+  "Nothing worth studying now" and ends; a same-day repeat still to come that
+  day is served first. **End session** ends it at any time.
 
 ### Production cards
 
