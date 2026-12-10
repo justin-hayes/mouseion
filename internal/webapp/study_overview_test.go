@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,7 +150,87 @@ func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 	assert.Contains(t, page, "Study not available yet")
 	assert.NotContains(t, page, `action="/study/status"`)
 	assert.NotContains(t, page, `id="study-overview-done"`, "no served language is not done")
+	assert.NotContains(t, page, "batches left", "an unserved language has no New-word figure")
+	assert.NotContains(t, page, "None today")
+	assert.NotContains(t, page, "review due", "and no due figure")
 }
+
+// The page lists the Active languages first, the Paused ones in one collapsed
+// group, and the unserved last. A Paused row keeps its figures and status
+// control; only its group is folded away.
+func TestStudyOverviewGroupsPausedLanguagesBeforeUnserved(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "fr", Label: "French", Available: true, Due: 1, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+		{Language: "it", Label: "Italian", Available: true, Due: 2, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Due: 1, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
+		{Language: "xx", Label: "Xx", Available: false, Group: domain.StudyPriorityUnserved},
+	})
+
+	t.Run("the Paused group is one collapsed summary", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "<summary>1 paused</summary>")
+		require.NotContains(t, page, "<details open")
+	})
+	t.Run("the order is Active, then Paused, then unserved", func(t *testing.T) {
+		t.Parallel()
+		french, italian := strings.Index(page, `data-language="fr"`), strings.Index(page, `data-language="it"`)
+		pausedGroup, unserved := strings.Index(page, `data-group="paused"`), strings.Index(page, `data-language="xx"`)
+		require.True(t, french >= 0 && italian > french, "the Active rows come first")
+		require.Greater(t, pausedGroup, italian, "the Paused group follows them")
+		require.Greater(t, unserved, pausedGroup, "the unserved rows come last")
+		_, group, found := strings.Cut(page, `data-group="paused"`)
+		require.True(t, found)
+		inside, _, found := strings.Cut(group, "</details>")
+		require.True(t, found, "the Paused group closes")
+		require.Contains(t, inside, `data-language="de"`, "the Paused row is inside the group")
+	})
+	t.Run("a Paused row keeps its figures and control", func(t *testing.T) {
+		t.Parallel()
+		_, rows := overviewRowsFromPage(t, page)
+		require.Contains(t, rows["de"], "1 review due")
+		require.Contains(t, rows["de"], `action="/study/status"`)
+		require.Contains(t, rows["de"], `aria-label="German Study status: Paused"`)
+	})
+}
+
+// The New words figure names the batches left, never "1 batches", and no
+// status other than Acquiring offers any.
+func TestStudyOverviewBatchesFigure(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		left   int
+		status domain.StudyStatus
+		want   string
+	}{
+		"the full cap":             {3, domain.StudyStatusAcquiring, "3 batches left"},
+		"one batch":                {1, domain.StudyStatusAcquiring, "1 batch left"},
+		"none today":               {0, domain.StudyStatusAcquiring, "None today"},
+		"Maintaining offers none":  {3, domain.StudyStatusMaintaining, "No new words (Maintaining)"},
+		"Paused offers none":       {3, domain.StudyStatusPaused, "No new words (Paused)"},
+		"a cap under a paused one": {0, domain.StudyStatusPaused, "No new words (Paused)"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, studyOverviewBatches(tc.left, tc.status))
+		})
+	}
+}
+
+// overviewRowsFromPage splits a rendered overview into its language rows, named
+// by language, as the page lists them.
+func overviewRowsFromPage(t *testing.T, page string) (languages []string, rows map[string]string) {
+	t.Helper()
+	rows = map[string]string{}
+	for _, match := range studyOverviewPageRowPattern.FindAllStringSubmatch(page, -1) {
+		languages = append(languages, match[1])
+		rows[match[1]] = match[2]
+	}
+	return languages, rows
+}
+
+var studyOverviewPageRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" id="[^"]*" data-language="([^"]+)">(.*?)</li>`)
 
 // discardListFailure is a Study store whose Discarded list read fails.
 type discardListFailure struct {

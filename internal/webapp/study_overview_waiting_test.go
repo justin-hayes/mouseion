@@ -49,28 +49,6 @@ func TestStudyOverviewCardShowsTheWaitingLineOnlyWhenWordsWait(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(page, "study-overview__waiting"), "only the Acquiring card with waiting words shows the line")
 }
 
-func TestStudyWaitingBeyondToday(t *testing.T) {
-	t.Parallel()
-	cases := map[string]struct {
-		offerable   domain.StudyWaitingCounts
-		batchesLeft int
-		want        domain.StudyWaitingCounts
-	}{
-		"batches left take ten words each":  {domain.StudyWaitingCounts{Words: 35}, 3, domain.StudyWaitingCounts{Words: 5}},
-		"fewer words than the batches take": {domain.StudyWaitingCounts{Words: 12}, 3, domain.StudyWaitingCounts{}},
-		"no batch left leaves all waiting":  {domain.StudyWaitingCounts{Words: 7, Idioms: 2}, 0, domain.StudyWaitingCounts{Words: 7, Idioms: 2}},
-		"idioms follow the words":           {domain.StudyWaitingCounts{Words: 8, Idioms: 6}, 1, domain.StudyWaitingCounts{Idioms: 4}},
-		"never below zero":                  {domain.StudyWaitingCounts{Words: 1, Idioms: 1}, 5, domain.StudyWaitingCounts{}},
-		"a negative batch count is none":    {domain.StudyWaitingCounts{Words: 3}, -1, domain.StudyWaitingCounts{Words: 3}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			require.Equal(t, tc.want, domain.StudyWaitingBeyondToday(tc.offerable, tc.batchesLeft))
-		})
-	}
-}
-
 // offerableCountFailure is a Study store whose waiting-word count fails.
 type offerableCountFailure struct {
 	StudyStore

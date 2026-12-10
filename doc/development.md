@@ -399,6 +399,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
+- **The Study overview** — the overview lists each of the learner's languages
+  by name with the reviews still due in it, links a served language into its
+  Today, and marks a language with nothing due as Done. Opening it prepares
+  nothing and records no report or batch offer.
 
 ### Test coverage
 

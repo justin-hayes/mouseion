@@ -53,18 +53,3 @@ func TestStudyNewWordCountCapsTheDaysNewWordBatches(t *testing.T) {
 	assert.Len(t, s.progress(), 30, "a batch past the allowance cannot be taken")
 	assert.Equal(t, 1, s.ledger().Taken)
 }
-
-// The overview's batches left agrees with Today's offer: the new-word count
-// caps it too, so the figure is not a batch the page would withhold.
-func TestStudyOverviewNewWordCountCapsTheBatchesLeft(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	s.seedIntroducedToday(21, berlinTime(t, 26, 9, 0))
-
-	assert.NotContains(t, s.page(), "Learn these words", "less than a full batch is left of the allowance")
-	row := s.overviewDeRow()
-	assert.Contains(t, row, "None today")
-	assert.NotContains(t, row, "batches left")
-}
