@@ -44,6 +44,12 @@ type primerStudyStore struct {
 	answeredID    string
 	answeredFirst bool
 	answerErr     error
+	cardsErr      error
+	discards      []domain.StudyDiscard
+	discardsErr   error
+	discardedCard string
+	discarded     domain.StudyDiscard
+	discardErr    error
 }
 
 func (s *primerStudyStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
@@ -55,7 +61,7 @@ func (s *primerStudyStore) StudyBatchLedger(context.Context, string, string, str
 }
 
 func (s *primerStudyStore) ListStudyPrimerCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
-	return s.cards, nil
+	return s.cards, s.cardsErr
 }
 
 func (s *primerStudyStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
@@ -96,7 +102,12 @@ func (s *primerStudyStore) ListOpenStudyReports(context.Context, string, string,
 }
 
 func (s *primerStudyStore) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
-	return nil, nil
+	return s.discards, s.discardsErr
+}
+
+func (s *primerStudyStore) DiscardStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, _ time.Time) (domain.StudyDiscard, error) {
+	s.discardedCard = cardID
+	return s.discarded, s.discardErr
 }
 
 func (s *primerStudyStore) StudyFrequencyTable(string) domain.StudyFrequencyTable { return nil }
@@ -160,7 +171,8 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 		PrimerCard: &studyPrimerCardView{
 			CardID: "card-1", BatchID: "batch-1", First: true, ShowAnswer: false,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
-			Reason: &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
+			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
+			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
 		},
 		PrimerBatch: &studyBatchProgressView{Total: 10, Current: true},
 	}
@@ -170,13 +182,15 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 		`id="study-primer-headword"`, `>der Tisch<`, `Coming up 12× in <em lang="de">Study reading</em>`,
 		`id="study-primer-gloss"`, `>table<`, `id="study-primer-pos"`, `>Noun<`, `der Tisch, die Tische`,
 		`action="/study/primer/grades"`, `study-grade--again`, `study-grade--got-it`,
+		`action="/study/primer/discards"`, `id="study-primer-discard"`,
+		`Never study <strong lang="de">Tisch</strong> (noun)<span class="sr-only"> everywhere</span>`,
 		`<div class="study-card__back" data-study-answer hidden>`, `Show answer`,
 	} {
 		assert.Contains(t, page, shown)
 	}
 	for _, hidden := range []string{
 		"study-card__sentence", "study-card__translation", "data-study-encounters", ">From <",
-		"Already known", "Discard", "Something wrong with this card?",
+		"Already known", "Something wrong with this card?",
 	} {
 		assert.NotContains(t, page, hidden, "a Primer card carries %q", hidden)
 	}
@@ -469,4 +483,135 @@ func TestStudyPrimerAnswersAreRefusedWithTheWrongCSRF(t *testing.T) {
 	h.answerPrimerCard(response, request)
 	assert.Equal(t, http.StatusForbidden, response.Code)
 	assert.Empty(t, store.answeredID)
+}
+
+// TestStudyPrimerDiscardTakesTheWordOutOfTheRestOfTheBatch checks a discarded
+// word is not served again from its taken batch, nothing replaces it, and Undo
+// (the discard gone) returns the card where it was.
+func TestStudyPrimerDiscardTakesTheWordOutOfTheRestOfTheBatch(t *testing.T) {
+	t.Parallel()
+	tisch, fenster := primerWord("tisch"), primerWord("fenster")
+	store := &primerStudyStore{
+		cards: []domain.StudyPrimerCard{
+			{ID: "card-tisch", BatchID: "batch-1", StudyItem: tisch, MaterialID: "material-tisch"},
+			{ID: "card-fenster", BatchID: "batch-1", StudyItem: fenster, MaterialID: "material-fenster"},
+		},
+		material: map[string]domain.StudyMaterial{
+			"material-tisch":   {ID: "material-tisch", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"},
+			"material-fenster": {ID: "material-fenster", StudyItem: fenster, State: domain.StudyMaterialReady, Gloss: "window"},
+		},
+		placement: domain.StudyPlacement{Tier: domain.StudyTierFrequency},
+		discards:  []domain.StudyDiscard{{ID: "discard-1", StudyItem: tisch}},
+		ledger:    domain.StudyPrimerBatchLedger{Taken: 1},
+	}
+	h := newPrimerTestHandler(store, nil)
+	view := &studyPageView{Language: "de", Status: domain.StudyStatusAcquiring}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
+	served, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.NoError(t, err)
+	require.True(t, served)
+	require.NotNil(t, view.PrimerCard)
+	assert.Equal(t, "card-fenster", view.PrimerCard.CardID, "the discarded word is not served")
+	require.NotNil(t, view.PrimerBatch)
+	assert.Equal(t, 1, view.PrimerBatch.Total, "the batch shrinks; nothing replaces the word")
+	assert.Equal(t, 0, view.PrimerBatch.Answered)
+
+	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.True(t, state.CardsOutstanding, "the word still to answer is Today's work")
+
+	// Undo deletes the discard; the card returns to its place in the batch.
+	store.discards = nil
+	view = &studyPageView{Language: "de", Status: domain.StudyStatusAcquiring}
+	served, err = h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.NoError(t, err)
+	require.True(t, served)
+	require.NotNil(t, view.PrimerCard)
+	assert.Equal(t, "card-tisch", view.PrimerCard.CardID, "Undo restores the card to the batch")
+	require.NotNil(t, view.PrimerBatch)
+	assert.Equal(t, 2, view.PrimerBatch.Total)
+}
+
+// TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard checks the discard is
+// written by vocabulary identity and redirects to the next card with the Undo
+// offer; a stale or missing card, or a bad request, changes nothing more.
+func TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{discarded: domain.StudyDiscard{ID: "discard-1", StudyItem: primerWord("tisch")}}
+	h := newPrimerTestHandler(store, nil)
+	post := func(form url.Values) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/discards", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(primerCSRFCookie())
+		response := httptest.NewRecorder()
+		h.discardStudyPrimerCard(response, request)
+		return response
+	}
+
+	response := post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.discardedCard)
+	assert.Contains(t, response.Header().Get("Location"), "discarded=discard-1", "the next card offers Undo")
+
+	store.discardedCard = ""
+	for _, err := range []error{domain.ErrStudyStale, domain.ErrNotFound} {
+		store.discardErr = err
+		response = post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.NotContains(t, response.Header().Get("Location"), "discarded=", "a refused discard offers no Undo")
+	}
+	store.discardErr = assert.AnError
+	response = post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
+	assert.Equal(t, http.StatusInternalServerError, response.Code, "a failed discard is not silently dropped")
+	store.discardErr = nil
+
+	response = post(url.Values{"language": {"de"}, "csrf_token": {strings.Repeat("x", 32)}})
+	assert.Equal(t, http.StatusBadRequest, response.Code, "a discard with no card is not a discard")
+
+	store.discardedCard = ""
+	forged := url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {"forged"}}
+	response = post(forged)
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Empty(t, store.discardedCard)
+}
+
+// TestStudyPrimerDiscardUndoIsShownOnTheNextCard checks the next Primer card
+// carries the Undo offer of the discard just made.
+func TestStudyPrimerDiscardUndoIsShownOnTheNextCard(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerCard: &studyPrimerCardView{
+			CardID: "card-2", BatchID: "batch-1", First: true,
+			Headword: "Fenster", Gloss: "window", PartOfSpeech: "Noun",
+			DiscardName: "Fenster", DiscardPartOfSpeech: "noun",
+		},
+		Discarded: &studyDiscardedView{DiscardID: "discard-1", Name: "Tisch (noun)"},
+	}
+	page := renderStudyPage(t, view)
+	assert.Contains(t, page, `id="study-discarded"`)
+	assert.Contains(t, page, `action="/study/discards/discard-1/undo"`)
+	assert.Contains(t, page, `Discarded Tisch (noun) everywhere.`)
+	assert.Contains(t, page, `id="study-primer-headword"`, "the Undo offer sits above the next card")
+}
+
+// TestStudyPrimerDiscardReadFailure keeps a failed discard read from serving a
+// batch that would offer a discarded word.
+func TestStudyPrimerDiscardReadFailure(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{
+		cards:       []domain.StudyPrimerCard{{ID: "card-1", BatchID: "batch-1", StudyItem: primerWord("tisch")}},
+		discardsErr: assert.AnError,
+	}
+	h := newPrimerTestHandler(store, nil)
+	view := &studyPageView{Language: "de", Status: domain.StudyStatusAcquiring}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
+	_, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.ErrorIs(t, err, assert.AnError)
+	_, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.ErrorIs(t, err, assert.AnError)
+
+	store.cardsErr = assert.AnError
+	_, err = h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.ErrorIs(t, err, assert.AnError, "a failed card read serves nothing")
 }

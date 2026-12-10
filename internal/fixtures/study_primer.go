@@ -282,6 +282,36 @@ func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDa
 	return cards, nil
 }
 
+// DiscardStudyPrimerCard records the learner's discard of a word from its
+// Primer card, by the word's vocabulary identity. Priming writes no Study
+// progress, so the discard removes none; Undo deletes it and the card returns
+// to its batch. A card not the learner's, or not in the language, is
+// errNotFound; a card already completed is domain.ErrStudyStale.
+func (s *Store) DiscardStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) (domain.StudyDiscard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return domain.StudyDiscard{}, errNotFound
+	}
+	if card.Complete() {
+		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == card.StudyItem {
+			return discard, nil
+		}
+	}
+	discard := domain.StudyDiscard{
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: card.StudyItem,
+		DiscardedAt: now.UTC(),
+	}
+	s.noteStudyActionLocked(owner, language)
+	s.storeStudyDiscardLocked(discard)
+	return discard, nil
+}
+
 // ListStudyPrimerCardRecords returns every Primer card of the language with its
 // batch's Study day and first answer, the inputs Primer selection reads across
 // Study days (ADR 0178 §5). A declined batch has no cards.

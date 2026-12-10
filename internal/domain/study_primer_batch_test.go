@@ -88,6 +88,27 @@ func TestNextStudyPrimerCardShowsTheFirstUnanswered(t *testing.T) {
 	assert.Equal(t, "a", next.ID)
 }
 
+func TestStudyPrimerCardsWithoutDiscards(t *testing.T) {
+	t.Parallel()
+	haus := StudyPrimerCard{ID: "haus", StudyItem: WordItem("de", "haus", "NOUN", "")}
+	hund := StudyPrimerCard{ID: "hund", StudyItem: WordItem("de", "hund", "NOUN", "")}
+	discard := StudyDiscard{StudyItem: haus.StudyItem}
+
+	t.Run("a discarded word leaves the rest of its batch", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, []StudyPrimerCard{hund}, StudyPrimerCardsWithoutDiscards([]StudyPrimerCard{haus, hund}, []StudyDiscard{discard}))
+	})
+	t.Run("undo, with the discard gone, returns the card where it was", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, []StudyPrimerCard{haus, hund}, StudyPrimerCardsWithoutDiscards([]StudyPrimerCard{haus, hund}, nil))
+	})
+	t.Run("a discard of another identity leaves every card", func(t *testing.T) {
+		t.Parallel()
+		other := StudyDiscard{StudyItem: WordItem("de", "baum", "NOUN", "")}
+		assert.Equal(t, []StudyPrimerCard{haus, hund}, StudyPrimerCardsWithoutDiscards([]StudyPrimerCard{haus, hund}, []StudyDiscard{other}))
+	})
+}
+
 func TestStudyPrimerBatchProgress(t *testing.T) {
 	t.Parallel()
 	cards := []StudyPrimerCard{

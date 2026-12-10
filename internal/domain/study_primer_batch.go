@@ -113,6 +113,27 @@ type StudyPrimerToday struct {
 // declined batch is not awaiting: its offer is over.
 func (p StudyPrimerToday) Awaiting() bool { return p.OfferOnHand || p.CardsOutstanding }
 
+// StudyPrimerCardsWithoutDiscards drops the cards of the words the learner
+// discarded: a discard takes the word out of the rest of its batch, and nothing
+// replaces it (ADR 0146 §4, ADR 0178 §5). Undo deletes the discard, and the
+// card returns where it was in the batch.
+func StudyPrimerCardsWithoutDiscards(cards []StudyPrimerCard, discards []StudyDiscard) []StudyPrimerCard {
+	if len(discards) == 0 {
+		return cards
+	}
+	discarded := make(map[StudyItem]bool, len(discards))
+	for _, discard := range discards {
+		discarded[discard.StudyItem] = true
+	}
+	kept := make([]StudyPrimerCard, 0, len(cards))
+	for _, card := range cards {
+		if !discarded[card.StudyItem] {
+			kept = append(kept, card)
+		}
+	}
+	return kept
+}
+
 // StudyPrimerBatchProgress is where a card stands in its batch: how many cards
 // the batch holds and how many are complete. It is the same segmentation the
 // New-word batch progress uses.
