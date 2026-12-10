@@ -92,8 +92,9 @@ func (h *Handler) studyWorkLeftOf(r *http.Request, owner string, plan *studyPlan
 }
 
 // studyWorkLeft is whether the language's Today is not done: reviews are due,
-// or a New-word batch is on hand and undecided. The offer is read, never
-// recorded; recording happens only when Today shows it.
+// a Primer batch or its cards are on hand, or a New-word batch is undecided.
+// The offers are read, never recorded; recording happens only when Today shows
+// them.
 func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
 	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, l.Language)
 	if err != nil {
@@ -113,5 +114,9 @@ func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPri
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return true, nil
 	}
-	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
+	primer, err := h.primerToday(r.Context(), owner, l.Language, l.Status, progress, now)
+	if err != nil {
+		return false, err
+	}
+	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0, primer), nil
 }

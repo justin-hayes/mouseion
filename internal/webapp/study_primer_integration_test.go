@@ -3,6 +3,8 @@
 package webapp
 
 import (
+	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -75,6 +77,70 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	}
 	require.NotNil(t, haus, "the word is introduced as a new word")
 	assert.Equal(t, primer.Gloss, haus.LearnedMeaning, "the primed Gloss is the meaning learned")
+}
+
+// TestPrimerBatchDrillsAgainThenGotItToDone is the Primer step's essential path
+// (ADR 0178 §4, §5; spec #3646 stories 1-5, 7-8, 15-22): after the reviews,
+// Today offers a Primer batch from unread upcoming text; taking it serves its
+// cards, an Again comes back later in the batch, and the day reaches Done with
+// no Study progress written.
+func TestPrimerBatchDrillsAgainThenGotItToDone(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedBook("primer-batch",
+		testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "blume", UPOS: "NOUN", Occurrences: 2})
+	// The Book is Started and the Current reading, and nothing in it is Read
+	// text yet: its Primer words come from upcoming, unread text.
+	s.clearBookReadText(t, book)
+	s.markStarted(t, book)
+	s.seedCurrentReadingPosition(t, book, 0)
+	s.prepare("de")
+
+	page := s.page()
+	require.Contains(t, page, `id="study-primer-batch-heading"`, "Today offers a Primer batch after the reviews")
+	require.Contains(t, page, `id="study-primer-offer"`)
+	var batchID string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT id::text FROM study_primer_batch WHERE owner_id=$1 AND language='de' AND outcome='offered' ORDER BY offered_at DESC, id DESC LIMIT 1`,
+		s.owner.ID).Scan(&batchID))
+	require.NotEmpty(t, batchID)
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/batches/take", url.Values{"language": {"de"}, "batch": {batchID}}).Code)
+	day := domain.StudyDay(s.clock.Now())
+	cards, err := s.store.ListStudyPrimerCards(s.ctx, s.owner.ID, "de", day)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+
+	// The first card shows the citation headword and no sentence.
+	page = s.page()
+	require.Contains(t, page, `id="study-primer-headword"`)
+	assert.NotContains(t, page, "study-card__sentence")
+	assert.NotContains(t, page, "Anna ist nicht mit dem", "the material's sentence is never shown")
+
+	// Again requeues the first card after the word the learner has not seen.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, "first": {"1"}, "grade": {"again"},
+	}).Code)
+	page = s.page()
+	require.Contains(t, page, `>Blume<`, "the unseen word comes before the Again")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {cards[1].ID}, "first": {"1"}, "grade": {"got-it"},
+	}).Code)
+	page = s.page()
+	require.Contains(t, page, `>Baum<`, "the Again card comes back later in its batch")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, "first": {"0"}, "grade": {"got-it"},
+	}).Code)
+	page = s.page()
+	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "no further batch is ready while every word is in today's")
+	assert.Contains(t, page, `id="study-finished"`, "the day is Done once its Primer batch is answered")
+	assert.Empty(t, s.progress(), "priming writes no Study progress")
+	var reviews int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_review_log WHERE owner_id=$1`, s.owner.ID).Scan(&reviews))
+	assert.Zero(t, reviews, "priming writes no review-log row")
 }
 
 // readRangesFor is the Book's Read text in the harness's language.

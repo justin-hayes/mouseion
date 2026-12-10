@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -171,4 +172,51 @@ func primerHorizonText() (string, []concordanceToken) {
 		tokens = append(tokens, noun(lemma, start, position))
 	}
 	return text.String(), tokens
+}
+
+// TestStudyPrimerTablesEnforceTheirShape holds the migration's checks and
+// cascade (ADR 0178 §7): an out-of-shape batch or card row is refused, and a
+// batch's cards leave with it.
+func TestStudyPrimerTablesEnforceTheirShape(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "primer-shape")
+	require.NoError(t, err)
+	material, created, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "haus", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, material, domain.StudyMaterialReadyContent{
+		BookID: uuid.NewString(), AnalysisRunID: uuid.NewString(), CorpusID: uuid.NewString(),
+		Sentence: "Das Haus steht.", TargetWord: "Haus", Gloss: "house", SentenceTranslation: "The house stands.",
+	}))
+	now := time.Now().UTC()
+	batch, err := store.RecordStudyPrimerBatchOffer(ctx, owner.ID, "de", "2026-11-25", now)
+	require.NoError(t, err)
+
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at) VALUES ($1, 'de', '2026-11-25', 'bogus', $2)`, owner.ID, now)
+	require.Error(t, err, "an unknown outcome is refused")
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at) VALUES ($1, 'de', '2026-11-25', 'offered', $2, $2)`, owner.ID, now)
+	require.Error(t, err, "an offered batch has no answered time")
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at) VALUES ($1, 'de', '2026-11-25', 'taken', $2)`, owner.ID, now)
+	require.Error(t, err, "a decided batch has an answered time")
+
+	insertCard := func(firstAnswer any, firstAnsweredAt any, gotItAt any) error {
+		_, err := store.Pool().Exec(ctx, `INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, material_id, "position", first_answer, first_answered_at, got_it_at)
+VALUES ($1, $2, 'de', 'hund', 'NOUN', $3, 0, $4, $5, $6)`, owner.ID, batch.ID, material, firstAnswer, firstAnsweredAt, gotItAt)
+		return err
+	}
+	require.Error(t, insertCard("bogus", now, nil), "an unknown first answer is refused")
+	require.Error(t, insertCard("got-it", now, nil), "a first Got it records its time")
+	require.Error(t, insertCard(nil, nil, now), "a Got-it time needs an answer")
+	require.NoError(t, insertCard("again", now, nil))
+	require.Error(t, insertCard("again", now, nil), "a word is in a batch once")
+
+	var cards int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
+	require.Equal(t, 1, cards)
+	_, err = store.Pool().Exec(ctx, `DELETE FROM study_primer_batch WHERE owner_id=$1 AND id=$2`, owner.ID, batch.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
+	assert.Zero(t, cards, "a batch's cards leave with it")
 }

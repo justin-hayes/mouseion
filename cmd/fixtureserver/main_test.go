@@ -238,6 +238,32 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedPrimerIfRequested(t *testing.T) {
+	t.Run("seeds a Primer horizon and its ready words", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "1")
+		store := fixtures.NewStore()
+		seedPrimerIfRequested(store)
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Equal(t, fixtures.BookID, signals.BookID)
+		require.Len(t, signals.Words, 12)
+		material, err := store.ListCurrentStudyMaterial(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, material, 12)
+		for _, item := range material {
+			require.Equal(t, domain.StudyMaterialReady, item.State)
+		}
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "")
+		store := fixtures.NewStore()
+		seedPrimerIfRequested(store)
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Empty(t, signals.Words)
+	})
+}
+
 func TestSeedStudyEvidence(t *testing.T) {
 	store := fixtures.NewStore()
 	seedStudyEvidence(store)

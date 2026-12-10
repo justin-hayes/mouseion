@@ -1055,6 +1055,35 @@ type StudyMaterial struct {
 	ReadingEvidenceFingerprint pgtype.Text
 }
 
+type StudyPrimerBatch struct {
+	ID         string
+	OwnerID    string
+	Language   string
+	StudyDay   pgtype.Date
+	Outcome    string
+	OfferedAt  time.Time
+	AnsweredAt pgtype.Timestamptz
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type StudyPrimerCard struct {
+	ID                   string
+	OwnerID              string
+	BatchID              string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	MaterialID           string
+	Position             int
+	FirstAnswer          pgtype.Text
+	FirstAnsweredAt      pgtype.Timestamptz
+	GotItAt              pgtype.Timestamptz
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type StudyProductionProgress struct {
 	ID             string
 	OwnerID        string

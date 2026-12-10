@@ -70,6 +70,15 @@ func IdiomItem(language, headword string) StudyItem {
 // IsIdiom reports whether the item is an Idiom.
 func (i StudyItem) IsIdiom() bool { return i.ItemKind == StudyItemIdiom }
 
+// LookupIdentity is the Encounter and Lookup key of the word. An Idiom has no
+// word identity, so it is never asked for as one.
+func (i StudyItem) LookupIdentity() LookupIdentity {
+	return LookupIdentity{
+		Language: i.Language, CanonicalLemma: i.CanonicalLemma,
+		UPOS: i.UPOS, LexicalDiscriminator: i.LexicalDiscriminator,
+	}
+}
+
 // Headword is an Idiom's headword. It reports false for a word.
 func (i StudyItem) Headword() (string, bool) {
 	if !i.IsIdiom() {

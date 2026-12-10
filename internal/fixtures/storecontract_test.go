@@ -318,6 +318,30 @@ func (h *contractHarness) DeclineStudyBatch(owner, language, studyDay string, ba
 	return h.store.DeclineStudyBatch(context.Background(), owner, language, studyDay, batchLimit)
 }
 
+func (h *contractHarness) StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
+	return h.store.StudyPrimerBatchLedger(context.Background(), owner, language, studyDay)
+}
+
+func (h *contractHarness) RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
+	return h.store.RecordStudyPrimerBatchOffer(context.Background(), owner, language, studyDay, now)
+}
+
+func (h *contractHarness) TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.TakeStudyPrimerBatch(context.Background(), owner, language, studyDay, now, batchLimit, batchID, words)
+}
+
+func (h *contractHarness) DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error {
+	return h.store.DeclineStudyPrimerBatch(context.Background(), owner, language, batchLimit, batchID, now)
+}
+
+func (h *contractHarness) ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
+	return h.store.ListStudyPrimerCards(context.Background(), owner, language, studyDay)
+}
+
+func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
+	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, first, now)
+}
+
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
 	return h.store.IntroduceStudyWord(context.Background(), owner, language, now, word)
 }
