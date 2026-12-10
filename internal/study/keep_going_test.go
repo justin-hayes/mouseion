@@ -193,16 +193,17 @@ func TestNextStudyKeepGoingDoesNotServeAPendingRepeatItMayNotOffer(t *testing.T)
 	}
 }
 
-func TestNextStudyKeepGoingDoesNotServeAPendingRepeatFromAnotherStudyDay(t *testing.T) {
+func TestNextStudyKeepGoingServesAPendingRepeatCappedAtTheBoundary(t *testing.T) {
 	t.Parallel()
-	// A repeat capped at the next Study-day boundary belongs to the day it
-	// falls in and is not pulled forward.
+	// A repeat capped at the next Study-day boundary is still a same-day
+	// repeat, so Keep going serves it rather than stopping.
 	repeat := pendingRepeat("morgen", 0)
 	repeat.Memory.LastReview = domain.StudyDayStart(keepGoingNow)
 	repeat.Memory.Due = domain.NextStudyDayStart(keepGoingNow)
 
-	_, ok := keepGoing(t, []domain.StudyProgress{repeat}, domain.StudyStatusAcquiring)
-	assert.False(t, ok, "a repeat from another Study day is not served early")
+	item, ok := keepGoing(t, []domain.StudyProgress{repeat}, domain.StudyStatusAcquiring)
+	require.True(t, ok, "a repeat capped at the boundary keeps Keep going going")
+	assert.Equal(t, "morgen", item.CanonicalLemma)
 }
 
 func TestNextStudyKeepGoingNeverOffersAWordDueInToday(t *testing.T) {

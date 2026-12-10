@@ -186,7 +186,7 @@ func (h *Handler) studyCardState(r *http.Request, owner, language, progressID st
 	}
 	for _, item := range progress {
 		if item.ID == progressID {
-			if studyCardAnswerable(item, keepGoing, readyContexts, now) {
+			if domain.StudyCardAnswerable(item, keepGoing, readyContexts, now) {
 				return studyCardDue, nil
 			}
 			return studyCardNotDue, nil

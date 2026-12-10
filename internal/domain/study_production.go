@@ -302,13 +302,15 @@ func productionDueRepeat(p ProductionProgress, now time.Time) bool {
 
 // productionPendingRepeat reports whether the Production progress is a
 // same-day repeat that is not due yet but comes back later in the current Study
-// day. The guards are productionDueRepeat's, with the due-time check relaxed.
+// day. The guards are productionDueRepeat's, with the due-time check relaxed:
+// a repeat due exactly at the next Study-day boundary is still a same-day
+// repeat.
 func productionPendingRepeat(p ProductionProgress, now time.Time) bool {
 	if p.ID == "" || p.Memory.State == StudyStateReview {
 		return false
 	}
 	due := p.Memory.Due.UTC()
-	return due.After(now.UTC()) && due.Before(NextStudyDayStart(now))
+	return due.After(now.UTC()) && !due.After(NextStudyDayStart(now))
 }
 
 // productionPendingRepeatChoice is the soonest Production repeat that is not due

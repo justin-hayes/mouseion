@@ -460,7 +460,7 @@ func keepGoingPendingRepeat(progress []StudyProgress, now time.Time) (StudyProgr
 	soonest := StudyProgress{}
 	found := false
 	for _, item := range progress {
-		if !studyPendingRepeat(item, now) {
+		if !StudyRepeatWaiting(item, now) {
 			continue
 		}
 		if !found || pendingRepeatBefore(item, soonest, now) {
@@ -478,31 +478,6 @@ func pendingRepeatBefore(a, b StudyProgress, now time.Time) bool {
 		return da.Before(db)
 	}
 	return studyReviewBefore(a, b, now)
-}
-
-// studyPendingRepeat reports whether the word is a same-day repeat that is not
-// due yet but comes back later in the current Study day: a learning or
-// relearning word. The guards are StudyCardIsDue's, with the due-time check
-// relaxed; a repeat capped at the next Study-day boundary belongs to the day it
-// falls in and is not pulled forward.
-func studyPendingRepeat(item StudyProgress, now time.Time) bool {
-	if item.Memory.State != StudyStateLearning && item.Memory.State != StudyStateRelearning {
-		return false
-	}
-	if item.Withdrawn || item.Held || item.StudyContextReplaced(now) || item.Reintroducing || studyCarriedOver(item, now) {
-		return false
-	}
-	due := StudyReviewDue(item)
-	return due.After(now) && due.Before(NextStudyDayStart(now))
-}
-
-// StudyKeepGoingPendingRepeat reports whether Keep going may serve the word
-// before its due time: a learning or relearning word whose card comes due later
-// in the current Study day. It is the recognition half of the pending-repeat
-// rule NextStudyKeepGoing applies at its stop, so the page accepts a grade for
-// exactly the card the selector serves.
-func StudyKeepGoingPendingRepeat(p StudyProgress, now time.Time) bool {
-	return studyPendingRepeat(p, now)
 }
 
 // keepGoingScoredChoice is the highest-scoring of an Early review, a Production
