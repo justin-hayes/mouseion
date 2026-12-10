@@ -451,6 +451,11 @@ cannot quietly delete the last end-to-end test of a feature.
   context from text the learner has read, grades on the same schedule as an
   introducing sentence, and the next Mature review uses the next context; with
   none ready the review falls back to the introducing sentence.
+- **The Production card** — a Mature word in Keep going is offered a Production
+  card with its sentence's word blanked and its translation's English target
+  emphasised; Show answer fills the blank and names the word, and a grade
+  writes only the word's Production state, leaving Study progress, maturity and
+  the review log untouched.
 
 ### Test coverage
 

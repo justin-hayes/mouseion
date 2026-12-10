@@ -67,7 +67,7 @@ func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	s := newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: readyGerman(),
 		idioms:       germanIdiomAvoidance(t, newFakeIdiomLookup(), false),
-		dictionary:   germanFormsIndex(t, germanAdjectivalNounsFormat),
+		dictionary:   germanFormsIndex(t),
 	})
 	first := s.seedBook("encounters-one", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
 	second := s.seedBook("encounters-two", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
