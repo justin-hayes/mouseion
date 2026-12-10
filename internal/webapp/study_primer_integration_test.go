@@ -52,6 +52,8 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	require.Equal(t, 1, providerCallsFor(s, "haus"), "one provider call prepares the Primer material")
 	assert.Equal(t, domain.StudyMaterialPending, s.materialByLemma()["tisch"].State,
 		"a looked-up word is not primed, and the new-word lane waits for Read text")
+	assert.NotEmpty(t, s.materialByLemma()["tisch"].ReadingEvidenceFingerprint,
+		"the new-word lane works its own window beside the Primer lane")
 
 	// Reading the sentence makes it Read text. The new-word lane now introduces
 	// the word with exactly the material the Primer lane prepared.

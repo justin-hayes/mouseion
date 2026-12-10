@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -90,6 +91,31 @@ func TestStudyPrimerSourceNeedsUpcomingText(t *testing.T) {
 	none, err := store.StudyPrimerSource(ctx, owner.ID, "")
 	require.NoError(t, err)
 	assert.Empty(t, none.BookID, "no study language has no Primer source Book")
+}
+
+// TestIdentityLookupCountsCountsResolvedLookupsPerIdentity holds the Primer
+// lane's Lookup read: each asked-for word's resolved Lookups in the language,
+// and an identity with none absent (ADR 0178 §3).
+func TestIdentityLookupCountsCountsResolvedLookupsPerIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "primer-lookups")
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "primer-lookups-palma", "keyhash")
+	require.NoError(t, err)
+	book := seedStudiedLookupBook(t, ctx, store, owner.ID, "Primer", "primerlookups", "primerlookups", "haus")
+	recordLookups(t, ctx, store, owner.ID, device.ID, "primerlookups",
+		domain.Lookup{Word: "Haus", LookedUpAt: time.Now().UTC()})
+	resolveLookup(t, ctx, store, owner.ID, "primerlookups", "Haus", book)
+
+	counts, err := store.IdentityLookupCounts(ctx, owner.ID, "de", []domain.StudyItem{
+		domain.WordItem("de", "haus", "NOUN", ""),
+		domain.WordItem("de", "tisch", "NOUN", ""),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[domain.StudyItem]int64{domain.WordItem("de", "haus", "NOUN", ""): 1}, counts,
+		"the looked-up word counts and an identity with no Lookup is absent")
 }
 
 // TestStudyPrimerSignalsStopsAtThePrimerHorizon holds the Primer horizon to
