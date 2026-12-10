@@ -332,11 +332,12 @@ The seams, lowest to highest:
 1. **Domain** (`internal/domain`) — pure Study rules: ordering, placement,
    scheduling, batch composition, report outcomes, and the tier a word or Idiom
    is placed in. The rule runs with no store, no handler and no page.
-2. **Handler and render** (`internal/webapp`, no build tag) — what a handler
-   decides from the store's answers (a branch, a refusal, a redirect, a notice)
-   and what a page or card shows. Drive the handler over a stub store or the
-   fixture store, and render the view directly; the test runs in the unit
-   suite.
+2. **Handler, service and render** (`internal/webapp` and `internal/study`, no
+   build tag) — what a handler or the preparation worker decides from the
+   store's answers (a branch, a refusal, a redirect, a notice, which Book or
+   sentence introduces a word) and what a page or card shows. Drive the code
+   over a stub or fake store or the fixture store, and render the view
+   directly; the test runs in the unit suite.
 3. **Store** (`internal/persistence`, `integration` tag) — SQL behaviour:
    queries, counts, constraints, transactions, and the agreement between a
    whole-language read and its per-item form, tested next to the SQL.
@@ -350,8 +351,9 @@ The keep-or-move rule:
 
 - A test of ordering, placement, scheduling, batch composition, a report
   outcome or another pure rule moves to **domain**.
-- A test of what a handler chooses, renders or omits given the store's answers
-  moves to a **handler or render** test over a stub store or the fixture store.
+- A test of what a handler or the preparation worker chooses, renders or omits
+  given the store's answers moves to a **handler, service or render** test over
+  a stub or fake store or the fixture store.
 - A test of what a query returns, counts or enforces moves to a **store**
   integration test.
 - A test of queueing, de-duplication or retry stays with the **River client**.
@@ -364,18 +366,21 @@ The keep-or-move rule:
   the ticket names the test that now covers it. A check of retired behaviour is
   deleted with the ADR that retired it.
 
-Every moved check asserts the same outcome at its new seam, not a weaker one.
-Before a ticket deletes the last test that reaches a production line, it adds
-the lower-seam test that covers it and runs `make coverage-new`; a store method
-left uncovered gets a store test.
+Every moved check asserts the same outcome at its new seam, not a weaker one,
+and the ticket's PR lists every test it touched with its outcome and the test
+that now covers it. Before a ticket deletes the last test that reaches a
+production line, it adds the lower-seam test that covers it and runs
+`make coverage-new`; a store method left uncovered gets a store test.
 
-**Stub stores.** A handler test's stub embeds the store interface (or the
-narrower one the handler reads), overrides only the methods the test needs and
-leaves the rest to the embedded nil interface, so an unexpected dependency
+**Stub stores.** A handler or service test's stub embeds the store interface
+(or the narrower one the code reads), overrides only the methods the test needs
+and leaves the rest to the embedded nil interface, so an unexpected dependency
 panics instead of being hidden. Keep the stub in the test file that uses it
 unless two tickets need the same one; the new-word reason tests
-(`study_new_word_reason_test.go`) are the model. Where the fixture store already
-holds the state, drive the handler over it instead of writing a stub.
+(`study_new_word_reason_test.go`) are the model, and the preparation worker's
+`fakeStore` (`internal/study/worker_test.go`) is the model for the service
+seam. Where the fixture store already holds the state, drive the handler over
+it instead of writing a stub.
 
 **The essential Study paths.** These are the end-to-end tests that stay. A
 ticket adds its feature's paths here as it reviews them, so a later change
@@ -388,6 +393,9 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Moving a Paused language** — a move inside the Paused group keeps both
   groups' places and opens the Paused group on the moved row; un-pausing
   returns a language to the place its position gives.
+- **Lookups leading Today** — a word looked up repeatedly is prepared and
+  offered before a more frequent word, its card says why before the answer
+  shows, and the introduction card reads no Read text.
 
 ### Test coverage
 
