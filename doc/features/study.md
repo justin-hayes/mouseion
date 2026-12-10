@@ -520,9 +520,8 @@ Boost keeps its Study progress and is ordered like any other.
   words, Maintaining Early reviews and Production cards, and Paused no Keep
   going.
 - **How it ends.** When nothing left is worth the time, Keep going says
-  "Nothing worth studying now" and ends; a same-day repeat still pending is
-  served first, so Keep going never ends with an Again unanswered. **End
-  session** ends it at any time.
+  "Nothing worth studying now" and ends; a same-day repeat still to come that
+  day is served first. **End session** ends it at any time.
 
 ### Production cards
 
