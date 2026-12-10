@@ -1,0 +1,478 @@
+package webapp
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// reportCardForm is the form a fixture card's Report control submits.
+func reportCardForm(card domain.StudyProgress, csrf, kind, note string) url.Values {
+	return url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+		"kind": {kind}, "note": {note},
+	}
+}
+
+// A report of a card that is not the one shown is refused, and nothing is
+// recorded: a malformed count, an unknown kind, an oversized note, a language
+// Study does not serve, an unknown card, a forged request and a card answered
+// or replaced since it was shown all leave the learner's reports empty.
+func TestStudyReportRefusesACardThatIsNotTheOneShown(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	openReports := func(t *testing.T) []domain.StudyReport {
+		t.Helper()
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		return reports
+	}
+
+	badRequest := func(t *testing.T, form url.Values) {
+		t.Helper()
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		assert.Equal(t, http.StatusBadRequest, response.Code)
+		assert.Contains(t, response.Body.String(), "Back to Study", "the error says what to do next")
+	}
+	t.Run("a malformed count", func(t *testing.T) {
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("reps", "x")
+		badRequest(t, form)
+	})
+	t.Run("a negative count", func(t *testing.T) {
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("reps", "-1")
+		badRequest(t, form)
+	})
+	t.Run("an unknown kind", func(t *testing.T) {
+		badRequest(t, reportCardForm(card, csrf, "bug", ""))
+	})
+	t.Run("a note over the bound", func(t *testing.T) {
+		badRequest(t, reportCardForm(card, csrf, "wrong_word", strings.Repeat("x", domain.StudyReportNoteMax+1)))
+	})
+	t.Run("a language Study does not serve", func(t *testing.T) {
+		unserved, unservedCookies, unservedCSRF, unservedStore, unservedClock := studyFixtureSessionWith(t, func(services *Services) {
+			services.StudyAvailable = func(language string) bool { return language != "el" }
+		})
+		unservedStore.SeedDueStudyReviews(fixtures.OwnerID, 1, unservedClock.Now())
+		form := reportCardForm(onlyDueStudyWord(t, unservedStore), unservedCSRF, "wrong_word", "")
+		form.Set("language", "el")
+		assert.Equal(t, http.StatusNotFound, readingTestRequest(t, unserved, "/study/reports", form, unservedCookies).Code)
+	})
+	t.Run("a forged request", func(t *testing.T) {
+		assert.Equal(t, http.StatusForbidden, readingTestRequest(t, h, "/study/reports", reportCardForm(card, "forged", "wrong_word", ""), cookies).Code)
+	})
+	t.Run("an unknown card", func(t *testing.T) {
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("progress", "00000000-0000-4000-8000-000000000001")
+		assert.Equal(t, http.StatusNotFound, readingTestRequest(t, h, "/study/reports", form, cookies).Code)
+	})
+	t.Run("a card answered since it was shown", func(t *testing.T) {
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10))
+		assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/reports", form, cookies).Code, "a stale report is ignored and the learner goes on")
+	})
+	t.Run("a card of replaced material", func(t *testing.T) {
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("material", "00000000-0000-4000-8000-0000000000aa")
+		assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/reports", form, cookies).Code)
+	})
+
+	assert.Empty(t, openReports(t), "a refused report records nothing")
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	assert.False(t, progress[0].Held, "the word stays unheld")
+}
+
+// A report of an ungraded new word is repeated harmlessly: the report that
+// stands is the answer, and Today goes on.
+func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := studyFixtureSession(t)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	take := url.Values{"csrf_token": {csrf}, "language": {"de"}}
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", take, cookies).Code)
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	card := progress[0]
+	require.Zero(t, card.Memory.Reps, "the introduction card has no graded review")
+
+	form := reportCardForm(card, csrf, "wrong_word", "not a tree")
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study", again.Header().Get("Location"))
+
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Len(t, reports, 1, "one report")
+	assert.Equal(t, "not a tree", reports[0].Note)
+}
+
+// The Reported words page names each held word, its Book, the date it was
+// reported, its note and the repair link, and says when nothing is held. The
+// unprefixed route redirects to the language's page.
+func TestStudyReportsPageListsTheLearnersOpenReports(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+
+	empty := getAs(t, h, "/de/study/reports", cookies)
+	require.Equal(t, http.StatusOK, empty.Code)
+	assert.Contains(t, empty.Body.String(), "No words are held.")
+
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/reports", reportCardForm(card, csrf, "wrong_word", "  wrong lemma  "), cookies).Code)
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	book, err := store.GetBook(t.Context(), fixtures.OwnerID, fixtures.BookID)
+	require.NoError(t, err)
+
+	list := getAs(t, h, "/de/study/reports", cookies)
+	require.Equal(t, http.StatusOK, list.Code)
+	body := list.Body.String()
+	assert.Contains(t, body, "wrong lemma", "the note is trimmed")
+	assert.Contains(t, body, book.Title)
+	assert.Contains(t, body, "2026-11-25", "the date of the report")
+	assert.Contains(t, body, `<mark class="study-card__target">Wort</mark>`, "the sentence with the word marked")
+	assert.Contains(t, body, "/study/reports/"+reports[0].ID+"/remediation")
+	assert.NotContains(t, body, "No words are held.")
+
+	unprefixed := getAs(t, h, "/study/reports", cookies)
+	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")
+	assert.Equal(t, "/de/study/reports", unprefixed.Header().Get("Location"))
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Reported words")
+}
+
+// The Reported words page names a Book that left the library and links no
+// repair for it.
+func TestStudyReportsPageNamesABookThatLeftTheLibrary(t *testing.T) {
+	t.Parallel()
+	report := domain.StudyReport{
+		ID: "report-1", OwnerID: fixtures.OwnerID, StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
+		ProgressID: "progress-1", MaterialID: "material-1", Kind: domain.StudyReportWrongWord,
+		Source: domain.StudyOccurrenceRef{BookID: "gone-book"}, Sentence: "Das Haus.", TargetWord: "Haus",
+		CreatedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
+	}
+	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
+		services.Store.Study = openReportsStore{StudyStore: services.Store.Study, reports: []domain.StudyReport{report}}
+		services.Store.Reading = missingBookStore{ReadingStore: services.Store.Reading}
+	})
+
+	page := getAs(t, h, "/de/study/reports", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), studyReportMissingBook)
+	assert.NotContains(t, page.Body.String(), `class="study-report-review"`, "a Book that left the library offers no repair")
+}
+
+// openReportsStore answers the one read the Reported words page makes.
+type openReportsStore struct {
+	StudyStore
+	reports []domain.StudyReport
+}
+
+func (s openReportsStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	return s.reports, nil
+}
+
+// missingBookStore names no Book, as one that left the library.
+type missingBookStore struct {
+	ReadingStore
+}
+
+func (missingBookStore) GetBook(context.Context, string, string) (domain.Book, error) {
+	return domain.Book{}, domain.ErrNotFound
+}
+
+// Dismissing a report is refused for a forged request, another language and an
+// unknown report; the report is released only for its own learner, and the
+// word's due time moves later by the time it was held.
+func TestStudyReportIsDismissedOnlyForItsOwnLearnerAndLanguage(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/reports", reportCardForm(card, csrf, "wrong_word", ""), cookies).Code)
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	report := reports[0]
+	path := "/study/reports/" + report.ID + "/dismiss"
+
+	t.Run("a forged request", func(t *testing.T) {
+		assert.Equal(t, http.StatusForbidden, readingTestRequest(t, h, path, url.Values{"csrf_token": {"forged"}, "language": {"de"}}, cookies).Code)
+	})
+	t.Run("another language", func(t *testing.T) {
+		assert.Equal(t, http.StatusNotFound, readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"it"}}, cookies).Code, "the report is of another language")
+	})
+	t.Run("an unknown report", func(t *testing.T) {
+		assert.Equal(t, http.StatusNotFound, readingTestRequest(t, h, "/study/reports/00000000-0000-4000-8000-000000000001/dismiss", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies).Code)
+	})
+	open, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, open, 1, "a refusal keeps the report")
+
+	held := 30 * time.Hour
+	clock.Set(report.CreatedAt.Add(held))
+	response := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/reports", response.Header().Get("Location"))
+	open, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, open, "the entry leaves Reported words")
+	released, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, released, 1)
+	assert.False(t, released[0].Held)
+	assert.True(t, card.Memory.Due.Add(held).Equal(released[0].Memory.Due), "due moved by %v, got %v", held, released[0].Memory.Due)
+	assert.Equal(t, card.Memory.Reps, released[0].Memory.Reps, "nothing else changed")
+
+	assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies).Code, "a second tap changes nothing")
+}
+
+// A repeated Unsuitable-context report of the same card returns to the same
+// Undo screen, and records one report.
+func TestStudyReportRepeatsReturnToTheSameUndoOffer(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := reportCardForm(card, csrf, "unsuitable_context", "not this meaning")
+
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	location := first.Header().Get("Location")
+	require.True(t, strings.HasPrefix(location, "/de/study?reported="), location)
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, location, again.Header().Get("Location"), "a double tap returns to the same Undo screen")
+
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	assert.Len(t, reports, 1)
+}
+
+// reportedCardStore answers the reads loadReportedCard makes of one report.
+type reportedCardStore struct {
+	StudyStore
+	report      domain.StudyReport
+	getErr      error
+	undoable    bool
+	undoErr     error
+	material    domain.StudyMaterial
+	materialErr error
+	locate      func(domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error)
+}
+
+func (s reportedCardStore) GetStudyReport(context.Context, string, string) (domain.StudyReport, error) {
+	return s.report, s.getErr
+}
+
+func (s reportedCardStore) StudyReportUndoable(context.Context, string, string) (bool, error) {
+	return s.undoable, s.undoErr
+}
+
+func (s reportedCardStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	return s.material, s.materialErr
+}
+
+func (s reportedCardStore) StudyOccurrenceLocator(_ context.Context, _ string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+	if s.locate == nil {
+		return ref, nil
+	}
+	return s.locate(ref)
+}
+
+// The reported card is shown once more only for the learner's own open,
+// undoable Unsuitable-context report in the page's language; a card reported on
+// a Review context says so.
+func TestStudyReportedCardIsShownOnlyForItsOwnOpenUndoableReport(t *testing.T) {
+	t.Parallel()
+	source := domain.StudyOccurrenceRef{BookID: "book", AnalysisRunID: "run", CorpusID: "corpus", SentenceOrdinal: 4, TokenOrdinal: 2}
+	other := source
+	other.SentenceOrdinal = 5
+	material := func() domain.StudyMaterial {
+		return domain.StudyMaterial{
+			ID: "material-1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
+			BookID: source.BookID, AnalysisRunID: source.AnalysisRunID, CorpusID: source.CorpusID,
+			SentenceOrdinal: source.SentenceOrdinal, TokenOrdinal: source.TokenOrdinal,
+			Sentence: "Das Haus.", TargetWord: "Haus", Gloss: "a house", SentenceTranslation: "The house.",
+		}
+	}
+	report := func() domain.StudyReport {
+		return domain.StudyReport{
+			ID: "report-1", OwnerID: "owner", StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
+			ProgressID: "progress-1", MaterialID: "material-1", Kind: domain.StudyReportUnsuitableContext,
+			Source: source, Sentence: "Das Haus.", TargetWord: "Haus", Gloss: "a house", SentenceTranslation: "The house.",
+		}
+	}
+	load := func(t *testing.T, store reportedCardStore, address string) (*studyPageView, error) {
+		t.Helper()
+		h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+		view := &studyPageView{Language: "de"}
+		err := h.loadReportedCard(httptest.NewRequestWithContext(t.Context(), http.MethodGet, address, nil), "owner", view)
+		return view, err
+	}
+	base := func() reportedCardStore {
+		return reportedCardStore{report: report(), undoable: true, material: material()}
+	}
+
+	t.Run("no report named", func(t *testing.T) {
+		t.Parallel()
+		view, err := load(t, base(), "/de/study")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported)
+	})
+	t.Run("a report that is not found", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.getErr = domain.ErrNotFound
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported)
+	})
+	t.Run("a failed read", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.getErr = errors.New("database unavailable")
+		_, err := load(t, store, "/de/study?reported=report-1")
+		require.Error(t, err)
+	})
+	t.Run("a Wrong-word report", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.report.Kind = domain.StudyReportWrongWord
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported)
+	})
+	t.Run("an ended report", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.report.EndedAt = time.Now()
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported)
+	})
+	t.Run("another language", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.report.StudyItem = domain.WordItem("it", "haus", "NOUN", "")
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported)
+	})
+	t.Run("a report no longer undoable", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.undoable = false
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		assert.Nil(t, view.Reported, "an Undo another action ended is not offered")
+	})
+	t.Run("a failed Undo check", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.undoErr = errors.New("database unavailable")
+		_, err := load(t, store, "/de/study?reported=report-1")
+		require.Error(t, err)
+	})
+	t.Run("a failed material read", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.materialErr = errors.New("database unavailable")
+		_, err := load(t, store, "/de/study?reported=report-1")
+		require.Error(t, err)
+	})
+	t.Run("a failed occurrence read", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.locate = func(domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+			return domain.StudyOccurrenceRef{}, errors.New("database unavailable")
+		}
+		_, err := load(t, store, "/de/study?reported=report-1")
+		require.Error(t, err)
+	})
+	t.Run("an open report on the introducing sentence", func(t *testing.T) {
+		t.Parallel()
+		view, err := load(t, base(), "/de/study?reported=report-1")
+		require.NoError(t, err)
+		require.NotNil(t, view.Reported)
+		assert.Equal(t, "report-1", view.Reported.ReportID)
+		assert.False(t, view.Reported.ReviewContext)
+		assert.Equal(t, "a house", view.Reported.Gloss)
+		assert.Equal(t, "The house.", view.Reported.Translation)
+	})
+	t.Run("an open report on a Review context", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.report.Source = other
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		require.NotNil(t, view.Reported)
+		assert.True(t, view.Reported.ReviewContext, "the reported sentence is not the word's material")
+	})
+	t.Run("a lost occurrence is shown from its report", func(t *testing.T) {
+		t.Parallel()
+		store := base()
+		store.locate = func(domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+			return domain.StudyOccurrenceRef{}, domain.ErrNotFound
+		}
+		view, err := load(t, store, "/de/study?reported=report-1")
+		require.NoError(t, err)
+		require.NotNil(t, view.Reported)
+		assert.False(t, view.Reported.ReviewContext, "an occurrence that is gone is compared as it was stored")
+	})
+}
+
+// noteCorrectionsStore answers the occurrence read noteCorrections makes for a
+// withdrawn word.
+type noteCorrectionsStore struct {
+	StudyStore
+	occurrences map[string][]domain.StudyOccurrenceRef
+}
+
+func (s noteCorrectionsStore) FindStudyOccurrences(_ context.Context, _ string, item domain.StudyItem, _ domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
+	return s.occurrences[item.CanonicalLemma], nil
+}
+
+// Today names a word withdrawn with no suitable context as such, and a word
+// withdrawn by a correction as gone or waiting, by whether an occurrence remains.
+func TestStudyNoteCorrectionsNamesWithdrawnWords(t *testing.T) {
+	t.Parallel()
+	study := noteCorrectionsStore{occurrences: map[string][]domain.StudyOccurrenceRef{
+		"wald": {{BookID: "book", AnalysisRunID: "run", CorpusID: "corpus"}},
+	}}
+	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
+	progress := []domain.StudyProgress{
+		{StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Withdrawn: true, WithdrawnReason: domain.StudyWithdrawnNoSuitableContext},
+		{StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Withdrawn: true},
+		{StudyItem: domain.WordItem("de", "wald", "NOUN", ""), Withdrawn: true},
+	}
+	view := &studyPageView{Language: "de"}
+
+	require.NoError(t, h.noteCorrections(t.Context(), "owner", view, progress, time.Now()))
+	formatted := func(lemma string) string { return lemmadisplay.Format("de", lemma, "NOUN") }
+	assert.Equal(t, []string{formatted("buch")}, view.NoSuitableContext)
+	assert.Equal(t, []string{formatted("haus")}, view.Withdrawn, "no occurrence is left")
+	assert.Equal(t, []string{formatted("wald")}, view.WaitingForSentence, "an occurrence remains")
+}

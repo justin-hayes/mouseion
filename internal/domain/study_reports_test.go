@@ -96,6 +96,29 @@ func TestOnlyAnOpenWrongWordReportHolds(t *testing.T) {
 	assert.False(t, StudyReportEndUndone.Repair())
 }
 
+func TestOnlyAnUnsuitableReportNotUndoneRetiresItsSentence(t *testing.T) {
+	t.Parallel()
+	ended := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name   string
+		report StudyReport
+		want   bool
+	}{
+		{"a Wrong-word report", StudyReport{Kind: StudyReportWrongWord}, false},
+		{"an open Unsuitable-context report", StudyReport{Kind: StudyReportUnsuitableContext}, true},
+		{"a retired Unsuitable-context report", StudyReport{Kind: StudyReportUnsuitableContext, EndedAt: ended, EndReason: StudyReportEndRetired}, true},
+		{"a repaired Unsuitable-context report", StudyReport{Kind: StudyReportUnsuitableContext, EndedAt: ended, EndReason: StudyReportEndCorrected}, true},
+		{"an undone Unsuitable-context report", StudyReport{Kind: StudyReportUnsuitableContext, EndedAt: ended, EndReason: StudyReportEndUndone}, false},
+		{"a dismissed Wrong-word report", StudyReport{Kind: StudyReportWrongWord, EndedAt: ended, EndReason: StudyReportEndDismissed}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, tt.report.Retires())
+		})
+	}
+}
+
 func replacedToday(word StudyProgress, reportedAt time.Time) StudyProgress {
 	word.ContextReportedAt = reportedAt
 	return word

@@ -415,6 +415,10 @@ cannot quietly delete the last end-to-end test of a feature.
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
   a restored word is a New-word candidate again.
+- **Reports** — reporting a due card before answering holds the word without
+  grading it, and Today advances; dismissing the report releases the word, due
+  later by the time it was held. Reporting an unsuitable context replaces the
+  sentence and re-introduces the word from another on the next Study day.
 
 ### Test coverage
 

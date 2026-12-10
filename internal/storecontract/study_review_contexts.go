@@ -206,12 +206,25 @@ func reviewContextReportScenario(t *testing.T, h Harness) {
 	shown := contexts[0]
 
 	// A report made on the Review-context card names the context; the store
-	// retires that sentence for the word (ADR 0157 §12).
-	_, err := reports.CreateStudyReport(owner, domain.StudyReportRecord{
+	// retires that sentence for the word and leaves the word's material alone
+	// (ADR 0157 §12).
+	report, err := reports.CreateStudyReport(owner, domain.StudyReportRecord{
 		ProgressID: word.ID, MaterialID: word.MaterialID, ContextKind: domain.ReviewContextReview, ReviewContextID: shown.ID,
 		ExpectedReps: word.Memory.Reps, Kind: domain.StudyReportUnsuitableContext, CreatedAt: studyReportDay.Add(time.Hour),
 	})
 	require.NoError(t, err)
+	assert.Equal(t, word.MaterialID, report.MaterialID, "the report still names the word's material")
+	assert.Equal(t, shown.Source(), report.Source, "the report copies the context's occurrence")
+	assert.Equal(t, shown.Sentence, report.Sentence)
+	assert.Equal(t, shown.Gloss, report.Gloss)
+	assert.Empty(t, report.PreviousMaterialID, "a Review-context report has no material to restore")
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.False(t, listed[0].Held, "an Unsuitable-context report does not hold the word")
+	assert.False(t, listed[0].Reintroducing, "no re-introduction is started")
+	assert.Equal(t, word.MaterialID, listed[0].MaterialID)
+	requireSameMemory(t, word.Memory, listed[0].Memory)
 
 	contexts = storedReviewContexts(t, h, owner, word)
 	require.Len(t, contexts, 1, "a retired context stays as evidence")
@@ -220,6 +233,20 @@ func reviewContextReportScenario(t *testing.T, h Harness) {
 	card, err := progress.NextStudyCard(owner, Language, word.Memory.Due)
 	require.NoError(t, err)
 	assert.Nil(t, card.Context, "a retired sentence is never shown again")
+
+	// Undo unretires the sentence and leaves the word's material alone, so the
+	// next review uses the context again.
+	require.NoError(t, reports.UndoStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
+	ended, err := reports.GetStudyReport(owner, report.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	assert.False(t, contexts[0].Retired, "Undo makes the sentence usable again")
+	card, err = progress.NextStudyCard(owner, Language, word.Memory.Due)
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	assert.Equal(t, shown.ID, card.Context.ID, "the undone context is shown again")
 }
 
 // reviewContextRetiredSentenceScenario checks that a sentence an
