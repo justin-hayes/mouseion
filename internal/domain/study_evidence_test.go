@@ -132,7 +132,8 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 	require.True(t, evidence.HasData())
 	got := evidence.Tallies()
 	require.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
-		StudyEvidenceRowNotInStudy:             {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowNotInStudyPrimed:       {},
+		StudyEvidenceRowNotInStudyNotPrimed:    {Encounters: 1, Lookups: 1},
 		StudyEvidenceRowInStudy:                {Lookups: 1},
 		StudyEvidenceRowMatureShown:            {Encounters: 2, Lookups: 1},
 		StudyEvidenceRowMatureDistinctNotShown: {Encounters: 1, Lookups: 1},
@@ -147,10 +148,37 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 		got[StudyEvidenceRowMatureOtherNotShown].Lookups)
 }
 
+func TestStudyEvidenceTalliesSplitNotInStudyByPrimingAtTheMoment(t *testing.T) {
+	t.Parallel()
+	haus := WordItem("de", "haus", "NOUN", "")
+	evidence := StudyEvidenceFacts{
+		Events: []StudyEvidenceEvent{
+			// Before the first answer, so not primed.
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(19), Surface: "Haus"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
+			// At the first answer's moment: still not primed, because the ADR
+			// says before.
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(20), Surface: "Haus"},
+			// After it, so primed.
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Häuser"},
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(21), Surface: "Häuser"},
+		},
+		Primed: StudyEvidencePrimed{haus: {evidenceDay(20)}},
+	}
+
+	got := evidence.Tallies()
+	require.Equal(t, StudyEvidenceTally{Encounters: 2, Lookups: 1}, got[StudyEvidenceRowNotInStudyNotPrimed])
+	require.Equal(t, StudyEvidenceTally{Encounters: 1, Lookups: 1}, got[StudyEvidenceRowNotInStudyPrimed])
+	require.True(t, evidence.At(haus, evidenceDay(21), "Häuser").Primed)
+	require.False(t, evidence.At(haus, evidenceDay(20), "Haus").Primed,
+		"a first answer at the event's moment is not before it")
+}
+
 func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, []StudyEvidenceRow{
-		StudyEvidenceRowNotInStudy,
+		StudyEvidenceRowNotInStudyPrimed,
+		StudyEvidenceRowNotInStudyNotPrimed,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
 		StudyEvidenceRowMatureDistinctNotShown,

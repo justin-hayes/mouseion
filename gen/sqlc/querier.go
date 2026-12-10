@@ -1051,6 +1051,11 @@ type Querier interface {
 	// evidence unless the learner corrects them (ADR 0148). The page marks their
 	// tokens in Go.
 	ListStudyEvidencePersonEntities(ctx context.Context, arg ListStudyEvidencePersonEntitiesParams) ([]ListStudyEvidencePersonEntitiesRow, error)
+	// Every first answer of a Primer card in the study language, with the word's
+	// identity and when it was answered. A word was primed before an event when one
+	// of its cards was first answered before that moment (ADR 0178 decision 8).
+	// Later Again answers are not stored as answers, so they add no moment.
+	ListStudyEvidencePrimedMoments(ctx context.Context, arg ListStudyEvidencePrimedMomentsParams) ([]ListStudyEvidencePrimedMomentsRow, error)
 	// The Books that have a linked Read span in their current analysis, so the
 	// evidence page only reads Books the learner has actually read. The token read
 	// keeps the study language's tokens. The Encounter derivation still runs per

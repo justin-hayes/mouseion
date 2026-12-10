@@ -207,10 +207,14 @@ UPDATE corpus_tokens SET surface='sah'
 	assert.Contains(t, body, "Study evidence")
 	assert.Contains(t, body, `<th scope="col">Study state</th>`)
 
-	notInStudy := evidenceRow(t, body, "Not in study")
-	assert.Contains(t, notInStudy, `<th scope="row">Not in study</th>`)
-	assert.Equal(t, []string{"3", "2", "66.7"}, evidenceNumbers(t, notInStudy),
+	notPrimed := evidenceRow(t, body, "Not in study, not primed")
+	assert.Contains(t, notPrimed, `<th scope="row">Not in study, not primed</th>`)
+	assert.Equal(t, []string{"3", "2", "66.7"}, evidenceNumbers(t, notPrimed),
 		"the two Encounters before study and the outside word's one; the two Lookups")
+	primed := evidenceRow(t, body, "Not in study, primed")
+	assert.Contains(t, primed, `<th scope="row">Not in study, primed</th>`)
+	assert.Equal(t, []string{"0", "0", "—"}, evidenceNumbers(t, primed),
+		"no Primer card was answered, so no word not in study was primed")
 
 	inStudy := evidenceRow(t, body, "In study, not Mature")
 	assert.Contains(t, inStudy, `<th scope="row">In study, not Mature</th>`)
