@@ -34,20 +34,6 @@ func (s *studyHarness) seedBookSentence(key string, word testutil.CorpusWord, se
 	return book
 }
 
-// orderedStudyLemmas is the language's stream order after the reading facts are
-// read the way planning reads them.
-func (s *studyHarness) orderedStudyLemmas() []string {
-	s.t.Helper()
-	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
-	require.NoError(s.t, err)
-	ordered := stream.Ordered(nil)
-	lemmas := make([]string, 0, len(ordered))
-	for _, candidate := range ordered {
-		lemmas = append(lemmas, candidate.CanonicalLemma)
-	}
-	return lemmas
-}
-
 // A better-scoring sentence outside Read text is never chosen: the word is
 // introduced from the sentence in Read text (#3270, #3349).
 func TestUnreadBetterScoringSentenceIsNotChosen(t *testing.T) {
@@ -106,22 +92,4 @@ func TestMetSentenceFailingTheGateIsNotChosen(t *testing.T) {
 
 	s.preparedSentence()
 	assert.Equal(t, passBook.ID, s.currentMaterialByLemma("haus").BookID, "a met sentence the gate rejects is no candidate")
-}
-
-// Seeding Read spans, and so Encounters, does not reorder new words (#3270).
-func TestSeededEncountersDoNotReorderNewWords(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.seedBook("reading",
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	// The rarest word is the only one met, so an Encounter-driven order would
-	// have to move it.
-	rare := s.seedBook("rare", testutil.CorpusWord{Lemma: "hund", UPOS: "NOUN", Occurrences: 1})
-	before := s.orderedStudyLemmas()
-	require.Equal(t, []string{"haus", "buch", "hund"}, before)
-
-	device := s.encounterDevice()
-	s.placeBookReadSpan(device, "studyencounterorder", rare, s.clock.Now().Add(-time.Hour))
-	assert.Equal(t, before, s.orderedStudyLemmas(), "Encounters never order new words")
 }

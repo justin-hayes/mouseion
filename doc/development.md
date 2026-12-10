@@ -321,6 +321,85 @@ build tag is not analysed.
   [assertion conventions](agents/assertion-conventions.md); the Calibre book alias
   migration test is the worked example.
 
+### Where a Study test belongs
+
+A Study test belongs at the lowest seam that proves its claim. An end-to-end
+Study harness test costs a database, prepared material and a rendered page, so
+it is kept only for an essential learner path.
+
+The seams, lowest to highest:
+
+1. **Domain** (`internal/domain`) — pure Study rules: ordering, placement,
+   scheduling, batch composition, report outcomes, and the tier a word or Idiom
+   is placed in. The rule runs with no store, no handler and no page.
+2. **Handler, service and render** (`internal/webapp` and `internal/study`, no
+   build tag) — what a handler or the preparation worker decides from the
+   store's answers (a branch, a refusal, a redirect, a notice, which Book or
+   sentence introduces a word) and what a page or card shows. Drive the code
+   over a stub or fake store or the fixture store, and render the view
+   directly; the test runs in the unit suite.
+3. **Store** (`internal/persistence`, `integration` tag) — SQL behaviour:
+   queries, counts, constraints, transactions, and the agreement between a
+   whole-language read and its per-item form, tested next to the SQL.
+4. **Study harness, end to end** (`internal/webapp`, `integration` tag) — one
+   real learner path per feature, through PostgreSQL, the handler and the page,
+   preparing synchronously (see "Study preparation" above).
+5. **River client** — only where queueing, de-duplication or retries are the
+   subject (see "Study preparation" above).
+
+The keep-or-move rule:
+
+- A test of ordering, placement, scheduling, batch composition, a report
+  outcome or another pure rule moves to **domain**.
+- A test of what a handler or the preparation worker chooses, renders or omits
+  given the store's answers moves to a **handler, service or render** test over
+  a stub or fake store or the fixture store.
+- A test of what a query returns, counts or enforces moves to a **store**
+  integration test.
+- A test of queueing, de-duplication or retry stays with the **River client**.
+- Only an essential learner path stays a **Study harness** test: one
+  learner-visible workflow per feature, running through the database, the
+  handler and the page, which no lower-seam test could replace with confidence.
+  A ticket names its feature's paths (usually one to three) and adds them to
+  the list below.
+- A check that still matters and is duplicated at a lower seam is deleted, and
+  the ticket names the test that now covers it. A check of retired behaviour is
+  deleted with the ADR that retired it.
+
+Every moved check asserts the same outcome at its new seam, not a weaker one,
+and the ticket's PR lists every test it touched with its outcome — moved (to
+which seam), kept as an essential path, kept for job wiring, or deleted — and
+the test that now covers it. Before a ticket deletes the last test that reaches
+a production line, it adds the lower-seam test that covers it and runs
+`make coverage-new`; a store method left uncovered gets a store test.
+
+**Stub stores.** A handler or service test's stub embeds the store interface
+(or the narrower one the code reads), overrides only the methods the test needs
+and leaves the rest to the embedded nil interface, so an unexpected dependency
+panics instead of being hidden. Keep the stub in the test file that uses it
+unless two tickets need the same one; the new-word reason tests
+(`study_new_word_reason_test.go`) are the model, and the preparation worker's
+`fakeStore` (`internal/study/worker_test.go`) is the model for the service
+seam. Where the fixture store already holds the state, drive the handler over
+it instead of writing a stub; `fixtureSessionWithStore` and
+`performReadingRequest` build the session, and `study_priority_handler_test.go`
+is the worked example.
+
+**The essential Study paths.** These are the end-to-end tests that stay. A
+ticket adds its feature's paths here as it reviews them, so a later change
+cannot quietly delete the last end-to-end test of a feature.
+
+- **Priority and ordering** — the Study overview lists the learner's languages
+  in Study priority order, and a move saves the group's order: the overview
+  then shows the language in its new place with the move notice, and the move
+  changes no Study status or due count.
+- **Moving a Paused language** — a move inside the Paused group keeps both
+  groups' places and opens the Paused group on the moved row; un-pausing
+  returns a language to the place its position gives.
+- **Lookups leading Today** — a word looked up repeatedly is prepared and
+  offered before a more frequent word, its card says why before the answer
+  shows, and the introduction card reads no Read text.
+
 ### Test coverage
 
 `make coverage` writes the NLP service's Python coverage as a Cobertura XML

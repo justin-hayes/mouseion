@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -102,17 +101,4 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 		lemmas[i] = item.CanonicalLemma
 	}
 	return lemmas
-}
-
-func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	s.page()
-	s.take()
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "New word")
-	assert.NotContains(t, page, "data-study-reason", "a frequency-order word has no reading reason")
 }

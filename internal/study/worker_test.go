@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -398,6 +399,22 @@ func TestWorkPrefersTheTierBooksSentence(t *testing.T) {
 	assert.Equal(t, readingBook, store.ready.BookID, "the tier Book introduces the word")
 	assert.Equal(t, otherText, store.ready.Sentence)
 	assert.Equal(t, []string{readingBook, readingBook}, store.priorities, "the concordance is read with the tier Book first")
+}
+
+// A met sentence still wins over the tier Book (spec #3261, #3270, #3271).
+func TestWorkPrefersAMetSentenceOverTheTierBook(t *testing.T) {
+	met := occurrence(otherBook, goodText, 2)
+	met.LastMet = time.Date(2026, 11, 25, 3, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		tierBook: readingBook,
+		occurrences: []domain.ConcordanceResultOccurrence{
+			occurrence(readingBook, otherText, 1),
+			met,
+		},
+	}
+	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+	require.NotNil(t, store.ready)
+	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence wins over the tier Book")
 }
 
 func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing.T) {
