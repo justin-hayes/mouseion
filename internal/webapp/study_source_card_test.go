@@ -155,6 +155,7 @@ func TestSourceCardHasNoPassageSectionWithoutAPassage(t *testing.T) {
 	assert.Contains(t, body, "study-dictionary")
 	assert.NotContains(t, body, "study-passage")
 	assert.NotContains(t, body, "Not a translation of this sentence")
+	assert.Contains(t, body, cardpolicy.GreekSourceNotice, "the source notices are still shown")
 }
 
 func TestSourceCardOmitsAnEntryNoLongerInTheIndex(t *testing.T) {

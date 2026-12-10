@@ -451,10 +451,11 @@ cannot quietly delete the last end-to-end test of a feature.
   context from text the learner has read, grades on the same schedule as an
   introducing sentence, and the next Mature review uses the next context; with
   none ready the review falls back to the introducing sentence.
-- **The classical-language cards** — Ancient Greek and Latin each introduce a
-  new word with the dictionary entry its Gloss cites: the card marks that sense,
-  credits the entry's pin and the passage's translation, and a dictionary
-  revision never re-introduces the word.
+- **The classical-language cards** — Ancient Greek introduces a new word with
+  the LSJ entry its Gloss cites, marks that sense on the card, credits the
+  entry's pin and the passage's translation, and keeps its pin through a
+  dictionary revision. Latin introduces a new word citing the one stacked
+  Lewis & Short entry the pass chose, and keeps that citation on introduction.
 
 ### Test coverage
 
