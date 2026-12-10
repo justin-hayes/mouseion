@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -19,12 +20,13 @@ import (
 // imported source material stored.
 type importedAnalysisFixture struct {
 	store   *PostgresStore
+	pool    *pgxpool.Pool
 	ownerID string
 	bookID  string
 	write   ImportedAnalysisWrite
 }
 
-func newImportedAnalysisFixture(t *testing.T, ctx context.Context) (importedAnalysisFixture, func(string) int) {
+func newImportedAnalysisFixture(t *testing.T, ctx context.Context) (fx importedAnalysisFixture, count func(string) int) {
 	t.Helper()
 	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, databaseURL)
@@ -49,13 +51,13 @@ func newImportedAnalysisFixture(t *testing.T, ctx context.Context) (importedAnal
 	}, registration.BookID)
 	require.NoError(t, err)
 
-	count := func(query string) int {
+	count = func(query string) int {
 		var n int
 		require.NoError(t, pool.QueryRow(ctx, query).Scan(&n))
 		return n
 	}
 	return importedAnalysisFixture{
-		store: store, ownerID: owner.ID, bookID: registration.BookID,
+		pool: pool, store: store, ownerID: owner.ID, bookID: registration.BookID,
 		write: ImportedAnalysisWrite{
 			OwnerID: owner.ID, BookID: registration.BookID, SourceMaterialID: stored.ID,
 			ReadingUnitKey: definition.Key, AnalyzerName: "oga", AnalyzerVersion: "1",
@@ -166,4 +168,47 @@ func TestWriteImportedAnalysisRollsBackWhenAStepFails(t *testing.T) {
 	_, err = fx.store.WriteImportedAnalysis(ctx, fx.write, failCorpus)
 	require.ErrorIs(t, err, boom)
 	assert.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
+}
+
+// TestWriteImportedAnalysisReportsEachFailingStatement breaks one table or
+// statement at a time and expects the import to fail and leave no run behind.
+func TestWriteImportedAnalysisReportsEachFailingStatement(t *testing.T) {
+	t.Parallel()
+	for name, breakSQL := range map[string]string{
+		"the Book lock":          `ALTER TABLE books RENAME TO books_gone`,
+		"the Reading unit check": `ALTER TABLE book_reading_units RENAME TO book_reading_units_gone`,
+		"the source snapshot":    `ALTER TABLE source_materials RENAME TO source_materials_gone`,
+		"the existing run check": `ALTER TABLE analysis_runs RENAME COLUMN config_identity TO config_identity_gone`,
+		"the run insert":         `ALTER TABLE analysis_runs ADD CONSTRAINT never_insert CHECK (false) NOT VALID`,
+		"the processing history": `ALTER TABLE processing_history RENAME TO processing_history_gone`,
+		"the run completion": `CREATE FUNCTION refuse_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no update'; END $$;
+			CREATE TRIGGER refuse_update BEFORE UPDATE ON analysis_runs FOR EACH ROW EXECUTE FUNCTION refuse_update()`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			fx, _ := newImportedAnalysisFixture(t, ctx)
+			_, err := fx.pool.Exec(ctx, breakSQL)
+			require.NoError(t, err)
+
+			_, err = fx.store.WriteImportedAnalysis(ctx, fx.write, minimalSteps(new(int)))
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestWriteImportedAnalysisRefusesAnUnfinishedRun(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	fx, _ := newImportedAnalysisFixture(t, ctx)
+	var published int
+	first, err := fx.store.WriteImportedAnalysis(ctx, fx.write, minimalSteps(&published))
+	require.NoError(t, err)
+	_, err = fx.pool.Exec(ctx, `UPDATE analysis_runs SET state='running' WHERE id=$1`, first.RunID)
+	require.NoError(t, err)
+
+	_, err = fx.store.WriteImportedAnalysis(ctx, fx.write, minimalSteps(&published))
+	require.ErrorContains(t, err, "existing imported run is running")
 }
