@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"regexp"
 	"strconv"
 	"testing"
 
@@ -13,19 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var studyOverviewRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" id="[^"]*" data-language="([^"]+)">(.*?)</li>`)
-
 // overviewRows is the languages the Study overview lists, in page order.
 func (s *studyHarness) overviewRows() (languages []string, rows map[string]string) {
 	s.t.Helper()
 	response := getAs(s.t, s.h, "/study", s.cookies)
 	require.Equal(s.t, http.StatusOK, response.Code)
-	rows = map[string]string{}
-	for _, match := range studyOverviewRowPattern.FindAllStringSubmatch(response.Body.String(), -1) {
-		languages = append(languages, match[1])
-		rows[match[1]] = match[2]
-	}
-	return languages, rows
+	return overviewRowsFromPage(s.t, response.Body.String())
 }
 
 // overviewDeRow is the German row the Study overview lists.

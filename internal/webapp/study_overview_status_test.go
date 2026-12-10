@@ -21,9 +21,10 @@ func TestStudyOverviewStatusChoicePersistsAndChangesNothingElse(t *testing.T) {
 	require.NoError(t, err)
 	countsBefore, err := store.CountStudyMaterial(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/study", cookies).Code, "the overview shows the default")
 	statuses, err := store.StudyLanguageStatuses(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
-	require.Empty(t, statuses, "the default is Acquiring, and no row is written")
+	require.Empty(t, statuses, "showing the default Acquiring writes nothing")
 
 	response := performReadingRequest(t, h, http.MethodPost, "/study/status", url.Values{
 		"csrf_token": {token}, "language": {"de"}, "status": {"paused"},

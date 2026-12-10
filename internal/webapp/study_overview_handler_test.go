@@ -46,30 +46,48 @@ func overviewIntroducedToday(count int, now time.Time) []domain.StudyProgress {
 	return progress
 }
 
+// overviewForecastReviews is count review words, introduced a month ago, whose
+// next review falls on the coming Study day, so they load the backlog brake.
+func overviewForecastReviews(count int, now time.Time) []domain.StudyProgress {
+	progress := make([]domain.StudyProgress, 0, count)
+	for i := range count {
+		progress = append(progress, domain.StudyProgress{
+			StudyItem:    domain.WordItem("de", "forecast-"+strconv.Itoa(i), "NOUN", ""),
+			IntroducedAt: now.AddDate(0, -1, 0),
+			Memory:       domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(12 * time.Hour), Reps: 1},
+		})
+	}
+	return progress
+}
+
 // The overview's New-word figure is Today's offer: the batch cap less what the
-// day's ledger used, and the day's new-word allowance less what was already
-// introduced, whichever leaves fewer.
+// day's ledger used, the day's new-word allowance less what was already
+// introduced, and the backlog brake's forecast, whichever leaves fewest.
 func TestStudyOverviewBatchesLeftAppliesTheDaysNewWordCount(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	cases := map[string]struct {
 		ledger     domain.StudyBatchLedger
 		introduced int
+		forecast   int
 		status     domain.StudyStatus
 		want       int
 	}{
-		"the full cap":                                    {domain.StudyBatchLedger{}, 0, domain.StudyStatusAcquiring, 3},
-		"a taken batch is used":                           {domain.StudyBatchLedger{Taken: 1}, 0, domain.StudyStatusAcquiring, 2},
-		"twenty introduced leave one batch":               {domain.StudyBatchLedger{}, 20, domain.StudyStatusAcquiring, 1},
-		"twenty-one introduced leave no full batch":       {domain.StudyBatchLedger{}, 21, domain.StudyStatusAcquiring, 0},
-		"the count withholds the batch the ledger allows": {domain.StudyBatchLedger{Taken: 1, Declined: 1}, 21, domain.StudyStatusAcquiring, 0},
-		"a Paused language offers none":                   {domain.StudyBatchLedger{}, 0, domain.StudyStatusPaused, 0},
+		"the full cap":                                    {domain.StudyBatchLedger{}, 0, 0, domain.StudyStatusAcquiring, 3},
+		"a taken batch is used":                           {domain.StudyBatchLedger{Taken: 1}, 0, 0, domain.StudyStatusAcquiring, 2},
+		"twenty introduced leave one batch":               {domain.StudyBatchLedger{}, 20, 0, domain.StudyStatusAcquiring, 1},
+		"twenty-one introduced leave no full batch":       {domain.StudyBatchLedger{}, 21, 0, domain.StudyStatusAcquiring, 0},
+		"the count withholds the batch the ledger allows": {domain.StudyBatchLedger{Taken: 1, Declined: 1}, 21, 0, domain.StudyStatusAcquiring, 0},
+		"a forecast of 100 leaves one batch":              {domain.StudyBatchLedger{}, 0, 100, domain.StudyStatusAcquiring, 1},
+		"a forecast of 150 leaves none":                   {domain.StudyBatchLedger{}, 0, 150, domain.StudyStatusAcquiring, 0},
+		"a Paused language offers none":                   {domain.StudyBatchLedger{}, 0, 0, domain.StudyStatusPaused, 0},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			progress := append(overviewIntroducedToday(tc.introduced, now), overviewForecastReviews(tc.forecast, now)...)
 			h := &Handler{services: Services{Store: StoreDependencies{Study: overviewBatchesStore{
-				ledger: tc.ledger, progress: overviewIntroducedToday(tc.introduced, now),
+				ledger: tc.ledger, progress: progress,
 			}}}}
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/study", nil)
 
