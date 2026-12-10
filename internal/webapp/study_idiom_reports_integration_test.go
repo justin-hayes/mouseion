@@ -44,7 +44,7 @@ func (s *studyHarness) waitForNewIdiomMaterial(oldMaterialID string) domain.Stud
 
 func TestStudyUnsuitableContextRetiresAnIdiomsSentenceAndReintroducesItNextDay(t *testing.T) {
 	t.Parallel()
-	s, _ := idiomTodayHarness(t)
+	s := idiomTodayHarness(t)
 	s.idiomsDueNextDay()
 	card := s.showIdiomCard()
 	original := s.material(card.MaterialID)

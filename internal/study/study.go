@@ -51,7 +51,7 @@ type riverClient interface {
 // Service enqueues Study material preparation. The web app reaches it only
 // through the seam it defines, so no page request calls a provider.
 type Service struct {
-	store  *persistence.PostgresStore
+	store  serviceStore
 	client riverClient
 	// dictionaryPin reports the loaded dictionary's pin for a language, or empty
 	// when none is loaded; see WithDictionaryPin.
@@ -129,7 +129,7 @@ func (s *Service) currentDictionaryPin(language string) string {
 }
 
 // NewService returns the preparation enqueuer over the store and River client.
-func NewService(store *persistence.PostgresStore, client riverClient) *Service {
+func NewService(store serviceStore, client riverClient) *Service {
 	return &Service{store: store, client: client, now: time.Now, reviewContexts: true, primer: true}
 }
 
@@ -807,7 +807,7 @@ func refreshRetryNeeded(refresh domain.StudyRefresh, current domain.StudyOccurre
 // enqueueRefresh reserves the word's refresh record, discarding an outdated one
 // first, and inserts its preparation job in the same transaction.
 func (s *Service) enqueueRefresh(ctx context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef, outdatedID string) (err error) {
-	tx, err := s.store.Pool().Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return err
 	}
@@ -921,7 +921,7 @@ func (s *Service) reintroductionDue(item domain.StudyProgress, existing domain.S
 // enqueueWord reserves the word's pending record, unless existingID names one,
 // and inserts its preparation job in the same transaction.
 func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string, clearReadingEvidence bool) (err error) {
-	tx, err := s.store.Pool().Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return err
 	}

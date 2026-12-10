@@ -89,7 +89,7 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 // enqueueCoalescedPlan queues one plan for the learner and language in its own
 // transaction, so the advisory lock releases with the insert.
 func (s *Service) enqueueCoalescedPlan(ctx context.Context, owner, language string) (err error) {
-	tx, err := s.store.Pool().Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return err
 	}

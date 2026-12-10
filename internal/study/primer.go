@@ -144,7 +144,7 @@ func (s *Service) primerTooRare(ctx context.Context, owner, language string, ide
 // one, and inserts its Primer preparation job in the same transaction. A live
 // job coalesces, so a plan never queues the same word twice.
 func (s *Service) enqueuePrimerWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string) (err error) {
-	tx, err := s.store.Pool().Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return err
 	}
