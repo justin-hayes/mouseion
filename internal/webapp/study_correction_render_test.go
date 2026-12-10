@@ -50,6 +50,7 @@ func TestStudyCardRendersTheChangedMeaningNote(t *testing.T) {
 	view.Card.MeaningChanged = true
 	page := renderStudyPage(t, view)
 	require.Contains(t, page, `id="study-meaning-changed"`)
+	require.Contains(t, page, "Updated: this word")
 	require.Contains(t, page, "and so did its meaning")
 	require.NotContains(t, page, `id="study-corrected"`, "the note is not the Corrected mark")
 

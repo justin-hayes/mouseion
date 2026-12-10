@@ -37,6 +37,7 @@ func TestStudyAnalysisUpdateThatMakesTheSentenceWholeRefreshesAWordInStudy(t *te
 	haus := s.word("haus")
 	original := s.material(haus.MaterialID)
 	require.True(t, domain.StudyCardIsDue(haus, s.clock.Now()), "the word is due before the Analysis update")
+	s.provider.answerGloss(wholeSentence, "a house (gloss)")
 	calls := s.provider.Calls()
 
 	// An Analysis update makes the fragment whole without moving the token.
@@ -60,19 +61,31 @@ func TestStudyAnalysisUpdateThatMakesTheSentenceWholeRefreshesAWordInStudy(t *te
 	assert.False(t, refreshed.Reintroducing)
 	assert.False(t, refreshed.Corrected(), "a refresh never shows the Corrected mark")
 	assert.True(t, refreshed.CorrectedAt.IsZero())
+	require.NotZero(t, refreshed.MeaningRefreshedAt, "the changed Gloss notes when the meaning changed")
+	require.True(t, refreshed.MeaningChanged(), "the note is due on the next card")
 	assert.Equal(t, haus.IntroducedAt, refreshed.IntroducedAt)
 	assert.Equal(t, haus.Memory, refreshed.Memory, "the FSRS state and due time are unchanged")
 	assert.Equal(t, calls+1, s.provider.Calls(), "only the changed sentence is prepared again")
 	assert.Equal(t, 2, s.today().Remaining, "the word is still due")
 
-	// Its next review shows the whole sentence.
+	// Its next review shows the whole sentence and notes the changed meaning
+	// until it is answered.
 	for s.currentCard().ID != refreshed.ID {
 		s.grade(s.currentCard(), "got-it")
 	}
 	page := s.page()
 	assert.Contains(t, page, cardSentence(replacement))
+	assert.Contains(t, page, `id="study-meaning-changed"`)
+	assert.Contains(t, page, "Updated: this word")
+	assert.Contains(t, page, "and so did its meaning.")
 	assert.NotContains(t, page, original.Sentence, "the fragment is never shown again")
 	assert.NotContains(t, page, "study-corrected")
+
+	s.grade(refreshed, "got-it")
+	answered := s.word("haus")
+	assert.False(t, answered.MeaningChanged(), "answering clears the note")
+	assert.NotZero(t, answered.MeaningRefreshedAt, "the meaning-refresh time is kept")
+	assert.NotContains(t, s.page(), `id="study-meaning-changed"`)
 }
 
 // showWordCard answers the due cards before the word until its card is shown.

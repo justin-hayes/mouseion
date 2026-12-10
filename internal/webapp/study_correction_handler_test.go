@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -100,11 +99,11 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 			h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 			view := studyPageView{Language: "de"}
 			require.NoError(t, h.noteCorrections(t.Context(), "owner", &view, []domain.StudyProgress{test.word}, now))
-			assert.Equal(t, test.want.Withdrawn, view.Withdrawn)
-			assert.Equal(t, test.want.WaitingForSentence, view.WaitingForSentence)
-			assert.Equal(t, test.want.NoSuitableContext, view.NoSuitableContext)
-			assert.Equal(t, test.want.Reintroducing, view.Reintroducing)
-			assert.Equal(t, test.want.FirstMaterial, view.FirstMaterial)
+			require.Equal(t, test.want.Withdrawn, view.Withdrawn)
+			require.Equal(t, test.want.WaitingForSentence, view.WaitingForSentence)
+			require.Equal(t, test.want.NoSuitableContext, view.NoSuitableContext)
+			require.Equal(t, test.want.Reintroducing, view.Reintroducing)
+			require.Equal(t, test.want.FirstMaterial, view.FirstMaterial)
 		})
 	}
 }
@@ -132,14 +131,18 @@ func TestStudyCardNoteShowsAChangedMeaningUntilItIsAnswered(t *testing.T) {
 	}
 
 	changed := domain.StudyProgress{Memory: review, MeaningRefreshedAt: now.Add(-time.Minute)}
-	assert.True(t, card(changed).MeaningChanged, "a refreshed meaning is noted on the next card")
-
-	answered := changed
-	answered.Memory.LastReview = now.Add(-time.Minute)
-	assert.False(t, card(answered).MeaningChanged, "answering clears the note")
-
-	corrected := changed
-	corrected.CorrectedAt = now.Add(-30 * time.Second)
-	assert.False(t, card(corrected).MeaningChanged, "a correction outranks the note")
-	assert.True(t, card(corrected).Corrected)
+	t.Run("a refreshed meaning is noted on the next card", func(t *testing.T) {
+		require.True(t, card(changed).MeaningChanged)
+	})
+	t.Run("answering clears the note", func(t *testing.T) {
+		answered := changed
+		answered.Memory.LastReview = now.Add(-time.Minute)
+		require.False(t, card(answered).MeaningChanged)
+	})
+	t.Run("a correction outranks the note", func(t *testing.T) {
+		corrected := changed
+		corrected.CorrectedAt = now.Add(-30 * time.Second)
+		require.False(t, card(corrected).MeaningChanged)
+		require.True(t, card(corrected).Corrected)
+	})
 }
