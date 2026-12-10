@@ -407,3 +407,17 @@ VALUES ($1, $2, 'de', 'haus', 'NOUN', '', $3, 0, 'again', $4)`, owner.ID, batchI
 	require.Equal(t, domain.StudyEvidenceTally{Encounters: 1, Lookups: 1}, tallies[domain.StudyEvidenceRowNotInStudyPrimed],
 		"the Encounter and Lookup after the first answer are primed")
 }
+
+// TestStudyEvidencePrimedReadReportsAFailedQuery holds the read's error path:
+// a query that cannot run surfaces with what could not be read.
+func TestStudyEvidencePrimedReadReportsAFailedQuery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	facts := &domain.StudyEvidenceFacts{Primed: domain.StudyEvidencePrimed{}}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	err := store.addStudyEvidencePrimed(canceled, facts, "owner", "de")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "read the Primer cards' first answers")
+}
