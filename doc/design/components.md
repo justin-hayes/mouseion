@@ -82,6 +82,7 @@ The handoff's shared blocks, as built:
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
+| Primer card | Show one word from the learner's upcoming reading, without a sentence, and take or decline its batch (ADR 0178) | Front or answer; batch on offer | Today |
 
 ## Corpus page
 
@@ -204,6 +205,32 @@ batch is declined its **Learn these words** stays under Today's finished line.
   and so did its meaning." until the learner answers. The two are mutually
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
+
+## Primer card
+
+A Primer card reuses the Study session's focus layout but not its
+sentence-bearing card (ADR 0178 §5). Today serves one while a taken Primer batch
+has a card to answer, or a Primer batch is on offer.
+
+- **Front.** The kind pill "Primer word", the citation headword in Literata with
+  its article where the language's dictionary gives one (*der Tisch*), and the
+  New-word reason ("Coming up 4× in *Der Process*"). No sentence is ever shown:
+  the material is prepared from text the learner has not read yet.
+- **Back.** The Meaning (the material's Gloss), then the part-of-speech and the
+  dictionary forms line in the established answer panel. No sentence, sentence
+  translation, English target alignment, encounter line, From line or source
+  sections: those belong to the sentence-bearing card.
+- **Answers.** Again and Got it only, each a CSRF form, with no Already known
+  and no Report. Again returns the card later in its batch, Got it completes
+  it, and neither touches Study progress. Discard sits under the grades with its
+  usual Undo on the next card.
+- **Progress.** The focus header shows the batch's progress as a New-word
+  batch does, one segment per word.
+- **Primer batch offer.** The "Primer batch" heading with "N words from your
+  upcoming reading are ready to learn." and the New-word offer's **Learn these
+  words** / **Not today** pair. A declined batch uses one of the day's two
+  places, so the next offer follows while any remains; the day ends its Primer
+  offers once both are used.
 
 ## Keep going
 
