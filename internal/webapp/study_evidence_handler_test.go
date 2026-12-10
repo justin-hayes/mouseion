@@ -25,13 +25,22 @@ func (s evidenceStudyStore) StudyEvidence(context.Context, string, string) (doma
 	return s.facts, s.err
 }
 
+// The shell reads the Study chip on every page; it shows nothing here.
+func (evidenceStudyStore) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+	return map[string]int{}, nil
+}
+
+func (evidenceStudyStore) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	return map[string]domain.StudyStatus{}, nil
+}
+
 // evidencePage opens the fixture session on the given evidence and returns the
 // German evidence page's status and body.
 func evidencePage(t *testing.T, facts domain.StudyEvidenceFacts, err error) (int, string) {
 	t.Helper()
 	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
 		services.StudyAvailable = func(string) bool { return true }
-		services.Store.Study = evidenceStudyStore{StudyStore: services.Store.Study, facts: facts, err: err}
+		services.Store.Study = evidenceStudyStore{facts: facts, err: err}
 	})
 	response := getAs(t, h, "/de/study/evidence", cookies)
 	return response.Code, response.Body.String()
@@ -232,7 +241,7 @@ func TestStudyEvidencePageIsTheEmptyStateWithoutFeedback(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
 			services.StudyAvailable = func(string) bool { return false }
-			services.Store.Study = evidenceStudyStore{StudyStore: services.Store.Study, facts: seededEvidence()}
+			services.Store.Study = evidenceStudyStore{facts: seededEvidence()}
 		})
 		page := getAs(t, h, "/de/study/evidence", cookies)
 		require.Equal(t, http.StatusOK, page.Code)

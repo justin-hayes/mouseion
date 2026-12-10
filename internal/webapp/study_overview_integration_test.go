@@ -42,13 +42,13 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWithout(t, "xx")
 	s.prepared()
-	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.clock.Set(berlinTime(t, 26, 9))
 	for i := range 3 {
-		s.seedWord("de", "de-"+strconv.Itoa(i), "review", berlinTime(t, 26, 8, 0), nil)
+		s.seedWord("de", "de-"+strconv.Itoa(i), berlinTime(t, 26, 8))
 	}
-	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
-	s.seedWord("fr", "maison", "review", berlinTime(t, 27, 8, 0), nil) // tomorrow's
-	s.seedWord("xx", "unserved", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "casa", berlinTime(t, 26, 8))
+	s.seedWord("fr", "maison", berlinTime(t, 27, 8)) // tomorrow's
+	s.seedWord("xx", "unserved", berlinTime(t, 26, 8))
 
 	languages, rows := s.overviewRows()
 	// French, German, Italian by language name; the unserved language last.
@@ -71,7 +71,7 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 	s := newStudyHarness(t)
 	s.prepared()
 	s.twoReviewsDue()
-	s.seedWord("it", "casa", "review", berlinTime(t, 26, 8, 0), nil)
+	s.seedWord("it", "casa", berlinTime(t, 26, 8))
 	require.Equal(t, http.StatusSeeOther, s.report(s.progress()[0], "wrong_word", "held").Code)
 
 	snapshot := func() []int {

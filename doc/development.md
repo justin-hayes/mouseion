@@ -376,7 +376,10 @@ a production line, it adds the lower-seam test that covers it and runs
 **Stub stores.** A handler or service test's stub embeds the store interface
 (or the narrower one the code reads), overrides only the methods the test needs
 and leaves the rest to the embedded nil interface, so an unexpected dependency
-panics instead of being hidden. Keep the stub in the test file that uses it
+panics instead of being hidden. The one exception is failure injection over a
+working store: when a test needs every other read to behave, embed the fixture
+store and override only the failing method, as `study_due_chip_test.go`'s
+`dueCountFailure` does. Keep the stub in the test file that uses it
 unless two tickets need the same one; the new-word reason tests
 (`study_new_word_reason_test.go`) are the model, and the preparation worker's
 `fakeStore` (`internal/study/worker_test.go`) is the model for the service

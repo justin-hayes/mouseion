@@ -174,8 +174,8 @@ func TestStudyReportsPageNamesABookThatLeftTheLibrary(t *testing.T) {
 		CreatedAt: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC),
 	}
 	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
-		services.Store.Study = openReportsStore{StudyStore: services.Store.Study, reports: []domain.StudyReport{report}}
-		services.Store.Reading = missingBookStore{ReadingStore: services.Store.Reading}
+		services.Store.Study = openReportsStore{reports: []domain.StudyReport{report}}
+		services.Store.Reading = missingBookStore{}
 	})
 
 	page := getAs(t, h, "/de/study/reports", cookies)
@@ -194,6 +194,15 @@ func (s openReportsStore) ListOpenStudyReports(context.Context, string, string, 
 	return s.reports, nil
 }
 
+// The shell reads the Study chip on every page; it shows nothing here.
+func (openReportsStore) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+	return map[string]int{}, nil
+}
+
+func (openReportsStore) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	return map[string]domain.StudyStatus{}, nil
+}
+
 // missingBookStore names no Book, as one that left the library.
 type missingBookStore struct {
 	ReadingStore
@@ -201,6 +210,12 @@ type missingBookStore struct {
 
 func (missingBookStore) GetBook(context.Context, string, string) (domain.Book, error) {
 	return domain.Book{}, domain.ErrNotFound
+}
+
+// The shell's header reads the learner's Books for its attention count; this
+// library has none.
+func (missingBookStore) ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error) {
+	return nil, nil
 }
 
 // Dismissing a report is refused for a forged request, another language and an

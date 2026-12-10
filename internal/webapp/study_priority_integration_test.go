@@ -25,8 +25,8 @@ func threeLanguages(t *testing.T) *studyHarness {
 func seedThreeStudyLanguages(t *testing.T, s *studyHarness) *studyHarness {
 	t.Helper()
 	s.prepared()
-	s.seedWord("fr", "maison", "review", berlinTime(t, 27, 8, 0), nil)
-	s.seedWord("it", "casa", "review", berlinTime(t, 27, 8, 0), nil)
+	s.seedWord("fr", "maison", berlinTime(t, 27, 8))
+	s.seedWord("it", "casa", berlinTime(t, 27, 8))
 	return s
 }
 
@@ -63,7 +63,7 @@ func (s *studyHarness) priorities() map[string]int {
 func TestMovingALanguageReordersTheOverviewAndPersists(t *testing.T) {
 	t.Parallel()
 	s := threeLanguages(t)
-	s.clock.Set(berlinTime(t, 26, 9, 0))
+	s.clock.Set(berlinTime(t, 26, 9))
 	chip := s.assertChipIsTodaysCount("before")
 	assert.Equal(t, []string{"fr", "de", "it"}, s.order())
 	assert.Empty(t, s.priorities(), "showing the order writes nothing")
@@ -96,7 +96,7 @@ func TestMovingALanguageReordersTheOverviewAndPersists(t *testing.T) {
 func TestMovesInsideThePausedGroupKeepBothGroupsPlaces(t *testing.T) {
 	t.Parallel()
 	s := threeLanguages(t)
-	s.seedWord("el", "σπίτι", "review", berlinTime(t, 27, 8, 0), nil)
+	s.seedWord("el", "σπίτι", berlinTime(t, 27, 8))
 	require.NoError(t, s.store.SetStudyLanguagePriorities(s.ctx, s.owner.ID, map[string]int{"de": 1, "it": 2, "el": 3}, s.clock.Now()))
 	require.Equal(t, []string{"de", "it", "el", "fr"}, s.order())
 	s.post("/study/status", url.Values{"language": {"el"}, "status": {"paused"}})

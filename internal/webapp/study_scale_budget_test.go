@@ -84,7 +84,7 @@ func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t 
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 
 	s.timedPage("the new-batch screen")
@@ -106,7 +106,7 @@ func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *tes
 	s := newStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities / 5)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.introduceAllGotIt()
 	s.clock.Advance(24 * time.Hour)

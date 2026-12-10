@@ -22,7 +22,7 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	s := newScaleWorkStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.prepare("de")
 

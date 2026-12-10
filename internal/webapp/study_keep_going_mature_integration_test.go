@@ -70,7 +70,7 @@ func TestStudyKeepGoingServesAMatureWordInAReadyReviewContext(t *testing.T) {
 func TestStudyKeepGoingPlansReviewContextsForLeadingMatureCandidates(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	for i := range domain.KeepGoingContextPlanLimit + 2 {
 		s.seedMatureWord("de", fmt.Sprintf("wort%02d", i))
 	}

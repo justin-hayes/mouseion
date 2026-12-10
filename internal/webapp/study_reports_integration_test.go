@@ -36,9 +36,9 @@ func (s *studyHarness) openReports() []domain.StudyReport {
 // next Study day, when both reviews are due.
 func (s *studyHarness) twoReviewsDue() {
 	s.t.Helper()
-	s.clock.Set(berlinTime(s.t, 25, 22, 0))
+	s.clock.Set(berlinTime(s.t, 25, 22))
 	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(s.t, 26, 9, 0))
+	s.clock.Set(berlinTime(s.t, 26, 9))
 	require.Equal(s.t, 2, s.today().Remaining)
 }
 

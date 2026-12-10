@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +23,7 @@ func idiomTodayHarness(t *testing.T) (*studyHarness, *atomic.Bool) {
 	enabled := avoidance.Enabled
 	avoidance.Enabled = func(language string) bool { return on.Load() && enabled(language) }
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: avoidance})
-	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	book := s.seedBook("reading", studyWordPair()...)
 	s.buildIdiomCounts(book, lookup)
 	return s, &on
 }

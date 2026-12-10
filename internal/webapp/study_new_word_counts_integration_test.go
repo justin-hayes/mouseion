@@ -31,7 +31,7 @@ func TestStudyTodayLeavesWordsInStudyAndBelowTheFloorOutOfThePreparationCounts(t
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFloorTable()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedStudyProgressWord(t, "haus", "review", s.clock.Now().Add(-48*time.Hour), s.clock.Now().Add(24*time.Hour))
 	s.reserveMaterial("zisterne", domain.StudyMaterialUnpreparable)
 	s.reserveMaterial(belowFloorWord, domain.StudyMaterialPending)

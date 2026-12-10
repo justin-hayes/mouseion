@@ -46,10 +46,10 @@ func (h *idiomRefreshHarness) publishChangedIdiomSentence(old string) string {
 func TestStudyAnalysisUpdateThatChangesAnIdiomsSentenceRefreshesItInStudy(t *testing.T) {
 	t.Parallel()
 	h := newIdiomRefreshHarness(t)
-	h.clock.Set(berlinTime(t, 25, 22, 0))
+	h.clock.Set(berlinTime(t, 25, 22))
 	h.preparedIdiom()
 	h.introduceAllGotIt()
-	h.clock.Set(berlinTime(t, 26, 9, 0))
+	h.clock.Set(berlinTime(t, 26, 9))
 	idiom := h.word("mit dem haus")
 	original := h.material(idiom.MaterialID)
 	calls := len(h.provider.idiomRequests())

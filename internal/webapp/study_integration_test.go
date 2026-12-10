@@ -505,16 +505,22 @@ func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) 
 	assert.Equal(t, domain.StudyMaterialCounts{Ready: 4, Unpreparable: 2}, s.counts())
 }
 
+// studyWordPair is the two German Nouns most Study tests seed a Book with:
+// "haus", three times, and "buch", twice.
+func studyWordPair() []testutil.CorpusWord {
+	return []testutil.CorpusWord{
+		{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
+		{Lemma: "buch", UPOS: "NOUN", Occurrences: 2},
+	}
+}
+
 // prepared seeds a Book with two words and prepares their material, so both
 // are ready.
-//
-//nolint:unparam // the harness is shared by every Study test, whichever Book it seeds against
-func (s *studyHarness) prepared() domain.Book {
+func (s *studyHarness) prepared() {
 	s.t.Helper()
-	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	s.seedBook("reading", studyWordPair()...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
-	return book
 }
 
 func (s *studyHarness) post(path string, form url.Values) *httptest.ResponseRecorder {
