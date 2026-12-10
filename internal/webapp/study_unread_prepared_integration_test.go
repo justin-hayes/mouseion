@@ -22,11 +22,29 @@ func (s *studyHarness) materialSuperseded(materialID string) bool {
 	return superseded
 }
 
-// A word prepared from a Book's Read text keeps its material. Once that
-// sentence leaves Read text, the material is superseded and prepared again from
-// Read text; meanwhile the batch offers the other ready words and Today says
-// the word is being prepared (spec #3261, #3349).
-func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
+// readBookSentence gives the Book a counting Read span over one sentence of its
+// current analysis, so that sentence is Read text and every other sentence of
+// the Book stays outside it.
+func (s *studyHarness) readBookSentence(t *testing.T, book domain.Book, sentence int64) {
+	t.Helper()
+	var runID, corpusID, unitID string
+	var start, end int64
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT cai.analysis_run_id::text, cai.corpus_id::text, cs.unit_id, cs.start_offset, cs.end_offset
+  FROM current_analysis_identity cai
+  JOIN corpus_sentences cs ON cs.owner_id=cai.owner_id AND cs.analysis_run_id=cai.analysis_run_id
+   AND cs.corpus_id=cai.corpus_id
+ WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cs.sentence_ordinal=$3`,
+		s.owner.ID, book.ID, sentence).Scan(&runID, &corpusID, &unitID, &start, &end))
+	s.seedBookReadSpan(t, book.ID, runID, corpusID, unitID, start, end)
+}
+
+// A word prepared from a Book's Read text keeps its material when that sentence
+// leaves Read text: the material stays ready but is never offered, and no
+// provider is called. Once a Read span covers another sentence holding the word,
+// the learner has met it there, and the material is prepared again from that
+// sentence (ADR 0178 §6; spec #3261, #3349).
+func TestStudyKeepsMaterialOutsideReadTextUntilTheWordIsMet(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
@@ -52,18 +70,27 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	assert.Equal(t, []string{"buch"}, s.nextBatch(t),
 		"a ready material outside Read text is not offered, and other ready words fill the batch")
 
+	// The word has no Read-text sentence yet, so it keeps its material and is
+	// not prepared again.
+	calls := s.provider.Calls()
+	s.prepare("de")
+	kept := s.materialByLemma()
+	require.Equal(t, domain.StudyMaterialReady, kept["haus"].State, "the unmet word keeps its material")
+	assert.Equal(t, before["haus"].ID, kept["haus"].ID)
+	assert.False(t, s.materialSuperseded(before["haus"].ID), "kept material stays current")
+	assert.Equal(t, calls, s.provider.Calls(), "a kept word calls no provider")
+
+	// The learner reads another sentence holding the word, so the material is
+	// prepared again from the sentence they met.
+	s.readBookSentence(t, reading, 1)
 	s.prepare("de")
 
 	after := s.materialByLemma()
-	require.Equal(t, domain.StudyMaterialPending, after["haus"].State, "the unread-only word waits")
-	assert.NotEqual(t, before["haus"].ID, after["haus"].ID, "the old material was superseded and prepared again")
+	require.Equal(t, domain.StudyMaterialReady, after["haus"].State)
+	assert.NotEqual(t, before["haus"].ID, after["haus"].ID, "the word met elsewhere is prepared again")
+	assert.Equal(t, int64(1), after["haus"].SentenceOrdinal, "from the sentence the learner met")
 	assert.True(t, s.materialSuperseded(before["haus"].ID), "the superseded record is kept for the review log")
-	assert.Equal(t, domain.StudyMaterialReady, after["buch"].State, "the To Read Book's material is offered meanwhile")
-
-	page := s.page()
-	assert.Contains(t, page, "being prepared", "Today says the unread-only word is being prepared")
-	assert.Contains(t, page, "study-short-batch", "the batch is short while the word is being prepared")
-	assert.Contains(t, page, "1 new word is ready to learn.", "the other ready word is offered")
+	assert.Equal(t, calls+1, s.provider.Calls(), "a re-prepared word calls the provider once")
 }
 
 // A To Read Book with no counting Read span has no Read text, so its word waits;
