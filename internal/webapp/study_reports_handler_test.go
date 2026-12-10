@@ -231,14 +231,22 @@ func TestStudyRemediationWithoutTicksDecidesNothingElse(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stored.Open(), "a refused tick saves nothing")
 
-	preview := postReportForm(t, h, path, remediationPreviewForm(token, "exclude", ""), cookies)
+	// A form naming another occurrence the old workflow accepted still decides
+	// only the report's own occurrence.
+	reported := occurrencesOf(t, store, fixtures.BookID)[0]
+	other := occurrencesOf(t, store, fixtures.BookID)[1]
+	previewForm := remediationPreviewForm(token, "exclude", "")
+	previewForm.Set("target", other.ID())
+	previewForm.Set("also", other.ID())
+	preview := postReportForm(t, h, path, previewForm, cookies)
 	require.Equal(t, http.StatusOK, preview.Code, preview.Body.String())
 	confirm := postReportForm(t, h, path, remediationConfirmForm(
 		token, "exclude", "", remediationFingerprint(t, preview.Body.String()), nil, nil,
 	), cookies)
 	require.Equal(t, http.StatusSeeOther, confirm.Code, confirm.Body.String())
+	assert.Equal(t, http.StatusNotFound, getAs(t, h, path, cookies).Code, "an ended report has no remediation screen")
+	assert.Equal(t, http.StatusNotFound, getAs(t, h, "/study/reports/unknown/remediation", cookies).Code)
 
-	reported := occurrencesOf(t, store, fixtures.BookID)[0]
 	for _, occurrences := range [][]domain.LemmaReviewOccurrence{occurrencesOf(t, store, fixtures.BookID), occurrencesOf(t, store, "fixture-route-match"), occurrencesOf(t, store, fixtures.LemmaFlagBookID)} {
 		for _, occurrence := range occurrences {
 			assert.Equal(t, occurrence.SentenceOrdinal == reported.SentenceOrdinal && occurrence.BookID == fixtures.BookID, occurrence.Excluded, "only the reported occurrence is decided")
