@@ -44,7 +44,7 @@ func newIdiomRefreshHarness(t *testing.T) *idiomRefreshHarness {
 // its boundaries does. The Book's Idiom counts are rebuilt as publishing does.
 func (h *idiomRefreshHarness) publishChangedIdiomSentence(old string) string {
 	h.t.Helper()
-	newRun := h.republish(h.book.ID, "")
+	newRun := h.republish(h.book.ID)
 	h.changeSentenceText(newRun, old, wholeSentence)
 	h.buildIdiomCountsAt(h.book, h.lookup, idiomTestIndexVersion)
 	return newRun
@@ -193,7 +193,7 @@ func TestStudyAnalysisUpdateThatKeepsAnIdiomsSentenceLeavesItAlone(t *testing.T)
 	calls := len(h.provider.idiomRequests())
 
 	// An Analysis update re-publishes the Book without changing the sentence.
-	h.republish(h.book.ID, "")
+	h.republish(h.book.ID)
 	h.buildIdiomCountsAt(h.book, h.lookup, idiomTestIndexVersion)
 	h.page()
 	h.prepare("de")

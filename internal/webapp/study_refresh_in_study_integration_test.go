@@ -41,7 +41,7 @@ func TestStudyAnalysisUpdateThatMakesTheSentenceWholeRefreshesAWordInStudy(t *te
 	calls := s.provider.Calls()
 
 	// An Analysis update makes the fragment whole without moving the token.
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 
 	// Until its refresh is prepared the earlier card stays in use and the word
@@ -88,15 +88,6 @@ func TestStudyAnalysisUpdateThatMakesTheSentenceWholeRefreshesAWordInStudy(t *te
 	assert.NotContains(t, s.page(), `id="study-meaning-changed"`)
 }
 
-// showWordCard answers the due cards before the word until its card is shown.
-func (s *studyHarness) showWordCard(word domain.StudyProgress) string {
-	s.t.Helper()
-	for s.currentCard().ID != word.ID {
-		s.grade(s.currentCard(), "got-it")
-	}
-	return s.page()
-}
-
 func TestStudyExcludedOccurrenceStartsNoRefresh(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -110,7 +101,7 @@ func TestStudyExcludedOccurrenceStartsNoRefresh(t *testing.T) {
 	// An Analysis update would change the sentence, but the learner then
 	// excludes that occurrence: the correction flow owns it, never a refresh.
 	const excludedWhole = "Gestern war Anna nicht mit dem haus zu Besuch."
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, excludedWhole)
 	s.decide(bookID, "haus", original.SentenceOrdinal+10, "exclude", "")
 	sentences, err := s.store.ListStudyMaterialSentences(s.ctx, s.owner.ID, "de")
@@ -134,7 +125,7 @@ func TestStudyRefreshStaleAfterAFurtherAnalysisUpdateIsRefreshedAgain(t *testing
 
 	// One Analysis update changes the sentence; the refresh planning would
 	// start is prepared before planning itself runs.
-	firstRun := s.republish(bookID, "")
+	firstRun := s.republish(bookID)
 	s.changeSentenceAt(firstRun, original.SentenceOrdinal+10, wholeSentence)
 	located, err := s.store.StudyOccurrenceLocator(s.ctx, s.owner.ID, original.Source())
 	require.NoError(t, err)
@@ -152,7 +143,7 @@ func TestStudyRefreshStaleAfterAFurtherAnalysisUpdateIsRefreshedAgain(t *testing
 
 	// A further Analysis update changes the sentence again before completion.
 	const wholeAgain = wholeSentence + " Und dann ging es weiter."
-	secondRun := s.republish(bookID, "")
+	secondRun := s.republish(bookID)
 	s.changeSentenceText(secondRun, wholeSentence, wholeAgain)
 
 	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
@@ -180,7 +171,7 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 
 	// The refresh's meaning cannot be defended.
 	s.provider.omit(s.word("haus").CanonicalLemma, true)
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 	s.page()
 	s.prepare("de")
@@ -204,7 +195,7 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 	// A later Analysis update changes the evidence, so the refresh is tried
 	// again, and now succeeds.
 	s.provider.omit(s.word("haus").CanonicalLemma, false)
-	secondRun := s.republish(bookID, "")
+	secondRun := s.republish(bookID)
 	const wholeAgain = wholeSentence + " Und dann ging es weiter."
 	s.changeSentenceText(secondRun, wholeSentence, wholeAgain)
 	s.prepare("de")
@@ -249,7 +240,7 @@ func TestLatinStudyRefreshStillCitesADictionarySense(t *testing.T) {
 	// An Analysis update gives the same occurrence a whole sentence that still
 	// holds the word.
 	whole := "Gallia est omnis divisa in partes tres, " + original.Sentence
-	newRun := s.republishIn("la", book.ID, "")
+	newRun := s.republishIn("la", book.ID)
 	s.changeSentenceText(newRun, original.Sentence, whole)
 	s.clock.Advance(24 * time.Hour)
 	getAs(t, s.h, "/la/study", s.cookies)

@@ -120,15 +120,14 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 
 // republish simulates an Analysis update that publishes a new run of the Book
 // under the same extraction: every sentence is copied with its ordinal shifted,
-// so only the token's place in its unit says it is the same occurrence. The
-// lemma of the tokens in the given source sentences changes to relemma.
-func (s *studyHarness) republish(bookID string, relemma string, sentences ...int64) string {
+// so only the token's place in its unit says it is the same occurrence.
+func (s *studyHarness) republish(bookID string) string {
 	s.t.Helper()
-	return s.republishIn("de", bookID, relemma, sentences...)
+	return s.republishIn("de", bookID)
 }
 
 // republishIn is republish for a Book in any language.
-func (s *studyHarness) republishIn(language, bookID string, relemma string, sentences ...int64) string {
+func (s *studyHarness) republishIn(language, bookID string) string {
 	s.t.Helper()
 	exec := func(query string, args ...any) {
 		_, err := s.store.Pool().Exec(s.ctx, query, args...)
@@ -148,9 +147,6 @@ func (s *studyHarness) republishIn(language, bookID string, relemma string, sent
 		SELECT owner_id,$3,$4,unit_id,sentence_ordinal+$5,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, s.owner.ID, runID, newRun, newCorpus, shift)
 	exec(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
 		SELECT owner_id,language,$3,$4,sentence_ordinal+$5,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2`, s.owner.ID, runID, newRun, newCorpus, shift)
-	for _, sentence := range sentences {
-		exec(`UPDATE corpus_tokens SET canonical_lemma=$4, raw_lemma=$4 WHERE owner_id=$1 AND analysis_run_id=$2 AND sentence_ordinal=$3 AND upos='NOUN'`, s.owner.ID, newRun, sentence+shift, relemma)
-	}
 	exec(`UPDATE book_current_analyses SET analysis_run_id=$3 WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, bookID, newRun)
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(s.t, err)
@@ -175,7 +171,7 @@ func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testi
 	haus := s.word("haus")
 	original := s.material(haus.MaterialID)
 
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.clock.Advance(24 * time.Hour)
 	s.grade(s.word("buch"), "got-it")
 	calls := s.provider.Calls()

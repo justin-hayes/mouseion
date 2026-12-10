@@ -25,15 +25,6 @@ func (s *studyHarness) reportForm(card domain.StudyProgress, kind, note string) 
 	return url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "kind": {kind}, "note": {note}}
 }
 
-func (s *studyHarness) studiedLemmas() []string {
-	s.t.Helper()
-	var lemmas []string
-	for _, item := range s.progress() {
-		lemmas = append(lemmas, item.CanonicalLemma)
-	}
-	return lemmas
-}
-
 func (s *studyHarness) openReports() []domain.StudyReport {
 	s.t.Helper()
 	reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
