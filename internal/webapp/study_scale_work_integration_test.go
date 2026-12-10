@@ -24,7 +24,7 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 	s.settle()
-	s.quiesce()
+	s.prepare("de")
 
 	// measured 112-127 blocks; the full candidate scan measured 6,513
 	s.workPage("the new-batch screen", 400)

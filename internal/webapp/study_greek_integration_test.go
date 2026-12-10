@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
@@ -158,17 +157,11 @@ func (g *greekStudyHarness) greekProgress() []domain.StudyProgress {
 	return progress
 }
 
-// prepareGreek opens the page and runs the Study jobs until every word settles.
+// prepareGreek opens the page and prepares every word's Study material.
 func (g *greekStudyHarness) prepareGreek() {
 	g.t.Helper()
 	require.Equal(g.t, http.StatusOK, getAs(g.t, g.h, "/grc/study", g.cookies).Code)
-	require.NoError(g.t, g.client.Start(g.ctx))
-	testutil.StopOnCleanup(g.t, "study River client", g.client.Stop)
-	testutil.Eventually(g.t, 60*time.Second, "Greek material to settle", func() (bool, string) {
-		counts, err := g.store.CountStudyMaterial(g.ctx, g.owner.ID, "grc")
-		require.NoError(g.t, err)
-		return g.planJobs() == 0 && counts.Preparing == 0 && counts.Ready+counts.Unpreparable > 0, "the Greek material is still preparing"
-	})
+	g.prepare("grc")
 }
 
 func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
@@ -328,10 +321,8 @@ func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {
 	require.Len(t, reports, 1)
 	assert.Equal(t, word.LearnedCitations, reports[0].PreviousLearnedCitations, "the report keeps what Undo restores")
 
-	testutil.Eventually(t, 60*time.Second, "the word to be re-introduced", func() (bool, string) {
-		getAs(t, g.h, "/grc/study", g.cookies)
-		return g.greekProgress()[0].MaterialID != word.MaterialID, "the word is still waiting for new material"
-	})
+	g.prepare("grc")
+	getAs(g.t, g.h, "/grc/study", g.cookies)
 	moved := g.greekProgress()[0]
 	assert.Equal(t, "lsj-study-pin-2", moved.LearnedCitations.DictionaryPin, "re-anchoring copies the new material's citations")
 

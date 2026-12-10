@@ -35,18 +35,17 @@ func TestStudyGreekReviewContextUsesTheSourceEvidencePass(t *testing.T) {
 	materialRequests := len(g.provider.passRequests())
 
 	require.Equal(t, http.StatusOK, getAs(t, g.h, "/grc/study", g.cookies).Code)
+	g.prepare("grc")
+	contexts, err := g.store.ListStudyReviewContexts(g.ctx, g.owner.ID, "grc", "")
+	require.NoError(t, err)
 	var context domain.ReviewContext
-	testutil.Eventually(t, 60*time.Second, "a ready Review context", func() (bool, string) {
-		contexts, err := g.store.ListStudyReviewContexts(g.ctx, g.owner.ID, "grc", "")
-		require.NoError(t, err)
-		for _, item := range contexts {
-			if item.ProgressID == word.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
-				context = item
-				return true, ""
-			}
+	for _, item := range contexts {
+		if item.ProgressID == word.ID && item.Agreement == domain.LearnedMeaningAgrees && !item.Used {
+			context = item
+			break
 		}
-		return false, "the Review context is still being prepared"
-	})
+	}
+	require.NotEmpty(t, context.ID, "the Review context is still being prepared")
 	assert.Equal(t, domain.StudyCitations{SenseIDs: []string{"lsj-logos.1"}, EntryIDs: []string{"lsj-logos"}, DictionaryPin: greekStudyDictionary}, context.Cited)
 	assert.Equal(t, "word (gloss)", context.Gloss)
 	assert.Len(t, g.provider.passRequests(), materialRequests+1, "the Review context runs the Evidence-assisted pass")

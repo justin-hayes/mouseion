@@ -30,12 +30,10 @@ func idiomTodayHarness(t *testing.T) (*studyHarness, *atomic.Bool) {
 	return s, &on
 }
 
-// preparedIdiom opens the page and waits until the words and the Idiom are
-// prepared.
+// preparedIdiom prepares the words and the Idiom.
 func (s *studyHarness) preparedIdiom() {
 	s.t.Helper()
 	s.startStudy()
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) { return s.idiomSettled() })
 }
 
 // progressOfIdiom is the Idiom's Study progress, if it is in study.
@@ -179,9 +177,15 @@ func TestStudyTodayCountsAnIdiomStillBeingPrepared(t *testing.T) {
 	t.Parallel()
 	s, _ := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
-	s.startStudy()
+	// The page counts an Idiom whose material job is between attempts, a state
+	// the prepare step never leaves: it retries at once and ends ready or
+	// exhausted. The real River client leaves the failed attempt visible.
+	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		return s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0, "words or the Idiom still preparing"
+		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
+			return true, ""
+		}
+		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
 	})
 
 	assert.Equal(t, 1, s.counts().Preparing, "the pending Idiom counts as an item")
@@ -209,9 +213,13 @@ func TestStudyTodayAPendingIdiomDoesNotHoldTheNoteUpWhileTheSwitchIsOff(t *testi
 	t.Parallel()
 	s, on := idiomTodayHarness(t)
 	s.provider.answerIdioms("mit dem haus", idiomFailure)
-	s.startStudy()
+	// As above: the page must see an Idiom still on a failed, retryable job.
+	s.startStudyRiver()
 	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		return s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0, "words or the Idiom still preparing"
+		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
+			return true, ""
+		}
+		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
 	})
 	on.Store(false)
 

@@ -32,20 +32,15 @@ func (s *studyHarness) idiomItem() domain.StudyProgress {
 	return item
 }
 
-// waitForNewIdiomMaterial opens Study until the Idiom is moved onto material
+// waitForNewIdiomMaterial prepares Study until the Idiom is moved onto material
 // other than the one it was reported in.
 func (s *studyHarness) waitForNewIdiomMaterial(oldMaterialID string) domain.StudyProgress {
 	s.t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
-	for time.Now().Before(deadline) {
-		s.page()
-		if item := s.idiomItem(); item.MaterialID != oldMaterialID {
-			return item
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	require.Fail(s.t, "the Idiom was not re-introduced")
-	return domain.StudyProgress{}
+	s.prepare("de")
+	s.page()
+	item := s.idiomItem()
+	require.NotEqual(s.t, oldMaterialID, item.MaterialID, "the Idiom was not re-introduced")
+	return item
 }
 
 func TestStudyUnsuitableContextRetiresAnIdiomsSentenceAndReintroducesItNextDay(t *testing.T) {

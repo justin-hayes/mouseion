@@ -27,7 +27,6 @@ func TestStudyKeepGoingNamesTheDistinctFormComingUp(t *testing.T) {
 	require.NoError(t, err)
 	s.markStarted(t, detail.Book)
 	s.anchorReadingPosition(t, detail.Book, context.SentenceOrdinal+1)
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	page := s.keepGoingPage()
 	assert.Contains(t, page, `Coming up: "haeuser" 1× in <em lang="de">Study reading</em>`)
@@ -42,7 +41,6 @@ func TestStudyKeepGoingNamesANewDistinctForm(t *testing.T) {
 	word := s.matureHausBelowRecallFloor()
 	context := s.seedReviewContexts(word, 2)[1]
 	require.Equal(t, "haeuser", context.Form.Surface, "the context shows a Distinct form of haus")
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	page := s.keepGoingPage()
 	assert.Contains(t, page, `New form: "haeuser"`)

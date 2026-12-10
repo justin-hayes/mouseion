@@ -18,7 +18,7 @@ import (
 // stream order is fixed: the first batch of ten leaves the last two.
 var twelveWords = []string{"baum", "blume", "brot", "fisch", "garten", "kind", "katze", "licht", "mond", "stadt", "wald", "wasser"}
 
-// preparedTwelve seeds a Book with twelve words and waits for their Study
+// preparedTwelve seeds a Book with twelve words and prepares their Study
 // material, so a batch of ten and a short batch of two both exist.
 func (s *studyHarness) preparedTwelve() {
 	s.t.Helper()
@@ -28,11 +28,7 @@ func (s *studyHarness) preparedTwelve() {
 	}
 	s.seedBook("reading", words...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	require.NoError(s.t, s.client.Start(s.ctx))
-	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
-	testutil.Eventually(s.t, 60*time.Second, "material to settle", func() (bool, string) {
-		return s.counts().Ready == len(twelveWords), "words are still being prepared"
-	})
+	s.prepare("de")
 }
 
 // seedReviews puts n words in study on a day-scale schedule, each due at due.
@@ -300,7 +296,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	require.NoError(t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	testutil.Eventually(t, 60*time.Second, "a day's window to be prepared", func() (bool, string) {
-		return s.counts().Ready == domain.StudyPreparationWindow, "the window is not ready"
+		return s.counts().Ready == domain.StudyPreparationWindow, "the window is not ready; pending jobs: " + s.pendingStudyJobs()
 	})
 	s.clock.Set(berlinTime(t, 25, 9, 0))
 
@@ -308,7 +304,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	// the batch moved out of the window.
 	s.take()
 	testutil.Eventually(t, 60*time.Second, "the next words to be prepared", func() (bool, string) {
-		return s.counts().Ready == len(words), "the remaining words are not prepared yet"
+		return s.counts().Ready == len(words), "the remaining words are not prepared yet; pending jobs: " + s.pendingStudyJobs()
 	})
 }
 

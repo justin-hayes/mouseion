@@ -7,20 +7,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
-
-// quiesce waits for the planning jobs and preparation a request enqueued to
-// finish, then stops the River client so a measured request's own jobs cannot
-// run while it is being measured.
-func (s *studyHarness) quiesce() {
-	s.t.Helper()
-	testutil.Eventually(s.t, 60*time.Second, "planning to settle", s.settled)
-	require.NoError(s.t, s.client.Stop(s.ctx))
-}
 
 // workWithin runs one request and holds the database work it did to budget.
 // It is the database-work counterpart of within: on failure it reports the

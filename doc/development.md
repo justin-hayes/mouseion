@@ -216,6 +216,13 @@ build tag is not analysed.
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
   coverage profile (see "Test coverage").
+- **Study preparation** — a Study integration test prepares material with the
+  harness's `prepare` step, which plans through the Study service and works the
+  queued planning, material and Review-context jobs in-process, with no River
+  client and no polling. A test keeps the real River client only when its subject
+  is the job wiring: a page request queues one planning job, a repeat queues no
+  duplicate, or a job is retried between attempts. The harness's settle check
+  names every remaining Study job, so a client-backed timeout is diagnosable.
 - **Wall-clock budget tests** — `make test-budget` runs the tests that hold a
   page request or query to an elapsed-time budget. Their files carry both the
   `integration` and `budget` build tags, so `make test-integration`,

@@ -34,7 +34,7 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
-	s.quiesce()
+	s.prepare("de")
 	require.Len(t, s.openReports(), 1)
 
 	// measured 204-258 blocks; a candidate scan per report measured 6,620
@@ -119,10 +119,10 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	require.Equal(t, len(twelveWords), reported, "every prepared word is reported")
 	require.Len(t, s.openReports(), reported)
 	// Reporting enqueues preparation, and pg_stat_statements counts every
-	// statement in the test's database. Settle the jobs, then stop the River
-	// client so the jobs the measured request enqueues cannot run during it.
+	// statement in the test's database. Settle and prepare the jobs so the
+	// measured request's own jobs cannot run during it.
 	s.settle()
-	s.quiesce()
+	s.prepare("de")
 
 	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
 	// 250,000; the per-report candidate scan measured 11,726 and 95,901, so

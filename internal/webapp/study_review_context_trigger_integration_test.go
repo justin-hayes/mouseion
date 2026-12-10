@@ -50,11 +50,10 @@ SELECT $1, $2, $3, 'NOUN', id, $4, 'seeded', 'review', $5, 30, 5, 30, 1, $4 FROM
 	require.NoError(s.t, err)
 }
 
-// clearPlanJobs stops the workers and drops every planning and Review-context
-// job, so a trigger's enqueue is measured on its own.
+// clearPlanJobs drops every planning and Review-context job, so a trigger's
+// enqueue is measured on its own.
 func (s *studyHarness) clearPlanJobs() {
 	s.t.Helper()
-	require.NoError(s.t, s.client.Stop(s.ctx))
 	_, err := s.store.Pool().Exec(s.ctx,
 		`DELETE FROM river_job WHERE kind = ANY($1)`,
 		[]string{(study.PlanPreparationArgs{}).Kind(), (study.PrepareReviewContextArgs{}).Kind(), (study.DayRolloverArgs{}).Kind()})
@@ -77,7 +76,6 @@ func TestStudyDayRolloverQueuesOnePlanForABurst(t *testing.T) {
 	s := newStudyHarness(t)
 	s.seedReviews(1, s.clock.Now().Add(time.Hour))
 	s.exec(`UPDATE study_progress SET scheduled_days=30 WHERE owner_id=$1`, s.owner.ID)
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
@@ -92,7 +90,6 @@ func TestStudyDayRolloverPlansEveryLanguageAndStatus(t *testing.T) {
 	s.seedMatureWord("it", "casa")
 	s.setStatus(domain.StudyStatusPaused)
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusMaintaining, s.clock.Now()))
-	require.NoError(t, s.client.Stop(s.ctx))
 
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 
@@ -104,16 +101,18 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
 	s.makeReviewDue(word.ID)
 
+	// This test's subject is the wired day-rollover worker: the step
+	// deliberately never works a rollover job, so only a running client can
+	// exercise the job the test inserts.
+	require.NoError(t, s.client.Start(s.ctx))
+	testutil.StopOnCleanup(t, "study River client", s.client.Stop)
 	_, err := s.client.Insert(s.ctx, study.DayRolloverArgs{}, &river.InsertOpts{Queue: study.Queue})
 	require.NoError(t, err)
 
 	testutil.Eventually(t, 60*time.Second, "a Review context after the rollover", func() (bool, string) {
-		return s.readyReviewContext(word.ID), "the context is still being prepared"
+		return s.readyReviewContext(word.ID), "the context is still being prepared; pending jobs: " + s.pendingStudyJobs()
 	})
 }
 
@@ -191,17 +190,16 @@ func TestStudyAnalysisPublicationPreparesReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 	word := s.matureHaus()
-	testutil.Eventually(t, 60*time.Second, "the earlier plan to finish", func() (bool, string) {
-		return s.planJobs() == 0, "planning jobs remain"
-	})
 	s.makeReviewDue(word.ID)
 	book := s.seedBook("published", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
 
-	// Publishing a Book's analysis queues a plan; the plan prepares the word's
-	// Review context, without Today being opened.
+	// Publishing a Book's analysis queues a plan; the step then works that
+	// queued plan, and the plan prepares the word's Review context, without
+	// Today being opened.
+	queued := s.planJobs()
 	require.NoError(t, (&analysis.BrowseCountsRebuildWorker{Pool: s.store.Pool()}).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{
 		Args: analysis.BrowseCountsRebuildArgs{OwnerID: s.owner.ID, BookID: book.ID, RunID: s.currentRun(book.ID)}}))
-	testutil.Eventually(t, 60*time.Second, "a Review context after a publication", func() (bool, string) {
-		return s.readyReviewContext(word.ID), "the context is still being prepared"
-	})
+	require.Equal(t, queued+1, s.planJobs(), "publishing the analysis queues one plan")
+	s.prepare("de")
+	require.True(t, s.readyReviewContext(word.ID), "the publication's plan prepared the Review context")
 }
