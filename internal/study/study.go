@@ -574,7 +574,7 @@ func keepUnreadMaterial(ctx context.Context, store unreadMaterialStore, owner st
 			BookID: item.sentence.Current.BookID, UnitID: item.sentence.Current.UnitID,
 			Start: item.sentence.Current.StartOffset, End: item.sentence.Current.EndOffset,
 		}
-		if !item.material.IsIdiom() && domain.StudyKeepsUnreadMaterial(own, met[encounterIdentityOf(item.material.StudyItem)].OccurrenceLast) {
+		if !item.material.IsIdiom() && domain.StudyKeepsUnreadMaterial(own, metOccurrences(met[encounterIdentityOf(item.material.StudyItem)].OccurrenceLast)) {
 			kept[item.material.ID] = true
 			continue
 		}
@@ -583,6 +583,16 @@ func keepUnreadMaterial(ctx context.Context, store unreadMaterialStore, owner st
 		}
 	}
 	return kept, nil
+}
+
+// metOccurrences lists the occurrences a history of when each was last met
+// names.
+func metOccurrences(last map[domain.EncounterOccurrenceKey]time.Time) []domain.EncounterOccurrenceKey {
+	occurrences := make([]domain.EncounterOccurrenceKey, 0, len(last))
+	for occurrence := range last {
+		occurrences = append(occurrences, occurrence)
+	}
+	return occurrences
 }
 
 // refreshNotIntroducedOne applies one not-yet-introduced material's change: an

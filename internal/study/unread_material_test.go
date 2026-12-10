@@ -131,3 +131,70 @@ func metElsewhere(item domain.StudyItem) map[domain.LookupIdentity]domain.Encoun
 		encounterIdentityOf(item): {OccurrenceLast: map[domain.EncounterOccurrenceKey]time.Time{other: time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)}},
 	}
 }
+
+// unreadCandidate is one current material with the occurrence the current
+// analysis holds for it: outside Read text when bookStart is beyond readText's
+// range, unlocated when it is empty.
+func unreadCandidate(id string, item domain.StudyItem, bookStart int64) (domain.StudyMaterial, persistence.StudyMaterialSentence) {
+	sentence := persistence.StudyMaterialSentence{CurrentBookStartOffset: bookStart}
+	if bookStart != 0 {
+		sentence.Current = domain.StudyOccurrenceRef{
+			BookID: "book", UnitID: "unit", StartOffset: bookStart, EndOffset: bookStart + 4,
+		}
+	}
+	return domain.StudyMaterial{ID: id, StudyItem: item, State: domain.StudyMaterialReady}, sentence
+}
+
+// outsideReadText is a Book whose Read text ends before offset 100.
+var outsideReadText = readText{{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: 100}}}}
+
+func TestUnreadMaterialsSelectsOnlyUnmetWordsOutsideReadText(t *testing.T) {
+	studied := domain.WordItem("de", "studied", "NOUN", "")
+	outside := domain.WordItem("de", "outside", "NOUN", "")
+	read := domain.WordItem("de", "read", "NOUN", "")
+	unlocated := domain.WordItem("de", "unlocated", "NOUN", "")
+	idiom := domain.IdiomItem("de", "mit dem haus")
+
+	material := make([]domain.StudyMaterial, 0)
+	sentences := make(map[string]persistence.StudyMaterialSentence)
+	for _, candidate := range []struct {
+		id        string
+		item      domain.StudyItem
+		bookStart int64
+	}{
+		{"studied", studied, 200},
+		{"outside", outside, 200},
+		{"read", read, 50},
+		{"unlocated", unlocated, 0},
+		{"idiom", idiom, 200},
+	} {
+		item, sentence := unreadCandidate(candidate.id, candidate.item, candidate.bookStart)
+		material = append(material, item)
+		sentences[candidate.id] = sentence
+	}
+	inStudy := map[domain.StudyItem]struct{}{studied: {}}
+
+	service := &Service{}
+	selected := service.unreadMaterials(material, inStudy, sentences, outsideReadText)
+	require.Len(t, selected, 1, "only a word not in study, located outside Read text, is decided")
+	assert.Equal(t, "outside", selected[0].material.ID)
+
+	service.WithIdioms(&IdiomAvoidance{Index: &fakeIdiomIndex{}, Enabled: func(string) bool { return true }})
+	selected = service.unreadMaterials(material, inStudy, sentences, outsideReadText)
+	require.Len(t, selected, 2, "an enabled Idiom keeps the rule it had")
+	assert.Equal(t, "idiom", selected[1].material.ID)
+}
+
+func TestKeepNotIntroducedDropsAWordSupersededElsewhere(t *testing.T) {
+	sentence := persistence.StudyMaterialSentence{Current: domain.StudyOccurrenceRef{BookID: "book", UnitID: "unit", StartOffset: 200, EndOffset: 204}, CurrentBookStartOffset: 200}
+	item := domain.StudyMaterial{ID: "m1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialReady, BookID: "book"}
+	service := &Service{}
+
+	keep, err := service.keepNotIntroduced(context.Background(), "owner", item, sentence, map[string]bool{}, outsideReadText)
+	require.NoError(t, err)
+	assert.False(t, keep, "a word the learner met elsewhere was superseded and is not kept")
+
+	keep, err = service.keepNotIntroduced(context.Background(), "owner", item, sentence, map[string]bool{"m1": true}, outsideReadText)
+	require.NoError(t, err)
+	assert.True(t, keep, "a kept material stays current")
+}
