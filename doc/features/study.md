@@ -295,9 +295,9 @@ them. The hour is a pilot constant, not a learner setting.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
-  back later the same day. When Study introduces a word, a third answer,
-  **Already known**, sits beside them (see the cutover below); it is not a
-  grade.
+  back later in the session: after the cards already due, or at once when none
+  is. When Study introduces a word, a third answer, **Already known**, sits
+  beside them (see the cutover below); it is not a grade.
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -310,10 +310,12 @@ them. The hour is a pilot constant, not a learner setting.
 ### The finish line
 
 Today shows how many due reviews remain. It is finished once every review due
-at the start of the Study day is answered, including the same-day repeats those
-reviews cause. It stays finished until the next Study day, even if more
-material becomes ready. Primer cards, New-word introductions and their repeats
-come after the finish line and are never part of it.
+at the start of the Study day is answered Got it, including the same-day
+repeats those reviews cause: a repeat waits behind the reviews still due and is
+served at once when none is, so a session ends only on a Got it. It stays
+finished until the next Study day, even if more material becomes ready. Primer
+cards, New-word introductions and their repeats come after the finish line and
+are never part of it.
 
 ### Primer batches
 

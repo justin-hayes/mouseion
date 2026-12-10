@@ -11,6 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -105,6 +106,33 @@ func declineStudyHandlerBatch(t *testing.T, h http.Handler, cookies []*http.Cook
 	response := readingTestRequest(t, h, "/study/batches/decline", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	require.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+// Again on the last due review brings the same card back at once, graded at the
+// time it was given, so Today never waits on an empty page.
+func TestStudyAgainOnTheLastDueReviewServesTheSameCardAgain(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedPoetryStudyCard(fixtures.OwnerID, clock.Now())
+	card := onlyDueStudyWord(t, store)
+
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, fmt.Sprintf(`name="progress" value=%q`, card.ID), "the same card is served again")
+	assert.NotContains(t, body, "study-waiting", "the waiting page is gone")
+
+	logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, card.ID)
+	require.NoError(t, err)
+	require.Len(t, logs, 1)
+	assert.Equal(t, domain.StudyGradeAgain, logs[0].Grade)
+	assert.True(t, clock.Now().Equal(logs[0].ReviewedAt), "the grade is stored at the time it was given")
 }
 
 // A language Study does not serve gets the plain page and no preparation.
