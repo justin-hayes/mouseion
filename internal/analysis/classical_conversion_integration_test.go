@@ -737,3 +737,62 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		require.Error(t, err)
 	})
 }
+
+func TestPublishedClassicalEvidenceReadsKeepOrderAndRows(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+	seed := seedPreUpgradeAnabasis(t, ctx, store, pool, "oga-agdt-upos/5")
+
+	data, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
+	require.NoError(t, err)
+	parsed, err := ancientgreek.ParseOgaSource(data)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(domain.ReadingUnitDefinition{
+		Key: seed.definition.Key, Language: seed.definition.Language, WorkTitle: seed.definition.WorkTitle,
+		WorkAuthor: seed.definition.WorkAuthor, EditionLabel: seed.definition.EditionLabel,
+		CitationStart: seed.definition.CitationStart, CitationEnd: seed.definition.CitationEnd,
+		SourceFileName: seed.definition.Source.FileName, SourceFileSize: seed.definition.Source.Size,
+		SourceFileSHA256: seed.definition.Source.SHA256, InterpretationVersion: seed.definition.InterpretationVersion,
+	})
+	require.NoError(t, err)
+
+	sentences, err := store.ListPublishedClassicalSentences(ctx, seed.ownerID, seed.runID, seed.corpusID)
+	require.NoError(t, err)
+	tokens, err := store.ListPublishedClassicalTokens(ctx, seed.ownerID, seed.runID, seed.corpusID)
+	require.NoError(t, err)
+
+	wantSentences := []domain.ClassicalPublishedSentence{}
+	wantTokens := []domain.ClassicalPublishedToken{}
+	for si, sentence := range unit.Result.Sentences {
+		wantSentences = append(wantSentences, domain.ClassicalPublishedSentence{Text: sentence.Text, Citations: sentence.Citations})
+		for ti, token := range sentence.Tokens {
+			wantTokens = append(wantTokens, domain.ClassicalPublishedToken{
+				SentenceOrdinal: int64(si), Ordinal: int64(ti), Surface: token.Surface, RawLemma: token.RawLemma,
+				CanonicalLemma: token.CanonicalLemma, UPOS: token.UPOS, Headword: token.Headword,
+				LexicalDiscriminator: token.LexicalDiscriminator,
+			})
+		}
+	}
+	require.NotEmpty(t, wantSentences)
+	assert.Equal(t, wantSentences, sentences, "sentences come back in sentence order")
+	assert.Equal(t, wantTokens, tokens, "tokens come back in sentence then token order")
+
+	none, err := store.ListPublishedClassicalSentences(ctx, seed.ownerID, seed.runID, "00000000-0000-0000-0000-000000000000")
+	require.NoError(t, err)
+	assert.Empty(t, none)
+	noTokens, err := store.ListPublishedClassicalTokens(ctx, seed.ownerID, seed.runID, "00000000-0000-0000-0000-000000000000")
+	require.NoError(t, err)
+	assert.Empty(t, noTokens)
+
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	_, err = store.ListPublishedClassicalSentences(cancelled, seed.ownerID, seed.runID, seed.corpusID)
+	require.Error(t, err)
+	_, err = store.ListPublishedClassicalTokens(cancelled, seed.ownerID, seed.runID, seed.corpusID)
+	require.Error(t, err)
+}

@@ -309,3 +309,57 @@ func validateClassicalSourceConversion(conversion domain.ClassicalSourceConversi
 	}
 	return nil
 }
+
+// ListPublishedClassicalSentences returns the sentence text and citations a
+// published run stores for one corpus, in sentence order.
+func (s *PostgresStore) ListPublishedClassicalSentences(ctx context.Context, ownerID, analysisRunID, corpusID string) ([]domain.ClassicalPublishedSentence, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT sentence_text, citations
+		FROM corpus_sentences
+		WHERE owner_id = $1 AND analysis_run_id = $2 AND corpus_id = $3
+		ORDER BY sentence_ordinal`, ownerID, analysisRunID, corpusID)
+	if err != nil {
+		return nil, fmt.Errorf("load published conversion sentences: %w", err)
+	}
+	defer rows.Close()
+	sentences := []domain.ClassicalPublishedSentence{}
+	for rows.Next() {
+		var sentence domain.ClassicalPublishedSentence
+		if err := rows.Scan(&sentence.Text, &sentence.Citations); err != nil {
+			return nil, fmt.Errorf("read published conversion sentence: %w", err)
+		}
+		sentences = append(sentences, sentence)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read published conversion sentences: %w", err)
+	}
+	return sentences, nil
+}
+
+// ListPublishedClassicalTokens returns the token evidence a published run
+// stores for one corpus, in sentence then token order.
+func (s *PostgresStore) ListPublishedClassicalTokens(ctx context.Context, ownerID, analysisRunID, corpusID string) ([]domain.ClassicalPublishedToken, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT sentence_ordinal, token_ordinal, surface, raw_lemma, canonical_lemma,
+		       upos, headword, lexical_discriminator
+		FROM corpus_tokens
+		WHERE owner_id = $1 AND analysis_run_id = $2 AND corpus_id = $3
+		ORDER BY sentence_ordinal, token_ordinal`, ownerID, analysisRunID, corpusID)
+	if err != nil {
+		return nil, fmt.Errorf("load published conversion tokens: %w", err)
+	}
+	defer rows.Close()
+	tokens := []domain.ClassicalPublishedToken{}
+	for rows.Next() {
+		var token domain.ClassicalPublishedToken
+		if err := rows.Scan(&token.SentenceOrdinal, &token.Ordinal, &token.Surface, &token.RawLemma,
+			&token.CanonicalLemma, &token.UPOS, &token.Headword, &token.LexicalDiscriminator); err != nil {
+			return nil, fmt.Errorf("read published conversion token: %w", err)
+		}
+		tokens = append(tokens, token)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read published conversion tokens: %w", err)
+	}
+	return tokens, nil
+}

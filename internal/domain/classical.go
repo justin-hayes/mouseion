@@ -437,3 +437,23 @@ type LegacyLanguageRows struct {
 	Surface string
 	Count   int64
 }
+
+// ClassicalPublishedSentence is one stored sentence of a published analysis
+// run: its text and the citations it carries.
+type ClassicalPublishedSentence struct {
+	Text      string
+	Citations []string
+}
+
+// ClassicalPublishedToken is one stored token of a published analysis run,
+// keyed by its sentence and token ordinals.
+type ClassicalPublishedToken struct {
+	SentenceOrdinal      int64
+	Ordinal              int64
+	Surface              string
+	RawLemma             string
+	CanonicalLemma       string
+	UPOS                 string
+	Headword             string
+	LexicalDiscriminator string
+}
