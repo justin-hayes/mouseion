@@ -29,6 +29,17 @@ SELECT e.item_kind, e.language, e.canonical_lemma, e.upos, e.lexical_discriminat
  WHERE e.owner_id = sqlc.arg('owner')::uuid AND e.language = sqlc.arg('language')::text
  ORDER BY e.answered_at, e.created_at, e.id;
 
+-- name: ListStudyEvidencePrimedMoments :many
+-- Every first answer of a Primer card in the study language, with the word's
+-- identity and when it was answered. A word was primed before an event when one
+-- of its cards was first answered before that moment (ADR 0178 decision 8).
+-- Later Again answers are not stored as answers, so they add no moment.
+SELECT language, canonical_lemma, upos, lexical_discriminator, first_answered_at
+  FROM study_primer_card
+ WHERE owner_id = sqlc.arg('owner')::uuid AND language = sqlc.arg('language')::text
+   AND first_answered_at IS NOT NULL
+ ORDER BY first_answered_at, id;
+
 -- name: ListStudyEvidenceReviewContexts :many
 -- Every form a used Review context showed the learner: a graded review whose
 -- context kind is review-context contributes that context's written form,

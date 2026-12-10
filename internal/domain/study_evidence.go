@@ -25,7 +25,8 @@ const (
 // StudyEvidenceRows lists the evidence table's rows, in its order.
 func StudyEvidenceRows() []StudyEvidenceRow {
 	return []StudyEvidenceRow{
-		StudyEvidenceRowNotInStudy,
+		StudyEvidenceRowNotInStudyPrimed,
+		StudyEvidenceRowNotInStudyNotPrimed,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
 		StudyEvidenceRowMatureDistinctNotShown,
@@ -35,14 +36,19 @@ func StudyEvidenceRows() []StudyEvidenceRow {
 
 // StudyEvidenceRow is one row of the evidence table: a word's Study state at the
 // moment it was met, with Mature split by whether Study had shown the event's
-// written form before that moment, and the unshown forms split into a Distinct
-// form and another form (ADR 0165 decision 6).
+// written form before that moment (ADR 0165 decision 6), and Not in study split
+// by whether a Primer card of the word had a first answer before that moment
+// (ADR 0178 decision 8).
 type StudyEvidenceRow int
 
 const (
-	// StudyEvidenceRowNotInStudy and StudyEvidenceRowInStudy are the states
-	// unchanged by the form split.
-	StudyEvidenceRowNotInStudy StudyEvidenceRow = iota
+	// StudyEvidenceRowNotInStudyPrimed is a word not in study whose Primer card
+	// had a first answer before the moment the learner met it.
+	StudyEvidenceRowNotInStudyPrimed StudyEvidenceRow = iota
+	// StudyEvidenceRowNotInStudyNotPrimed is a word not in study with no Primer
+	// card first answered before the moment.
+	StudyEvidenceRowNotInStudyNotPrimed
+	// StudyEvidenceRowInStudy is the state unchanged by the two splits.
 	StudyEvidenceRowInStudy
 	// StudyEvidenceRowMatureShown is a Mature word met in a form Study had
 	// already shown the learner.
@@ -71,7 +77,10 @@ func (a StudyEvidenceAt) Row() StudyEvidenceRow {
 			return StudyEvidenceRowMatureOtherNotShown
 		}
 	default:
-		return StudyEvidenceRowNotInStudy
+		if a.Primed {
+			return StudyEvidenceRowNotInStudyPrimed
+		}
+		return StudyEvidenceRowNotInStudyNotPrimed
 	}
 }
 
@@ -162,6 +171,28 @@ func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment tim
 	return ok && !first.After(moment)
 }
 
+// StudyEvidencePrimed indexes the moments a Primer card of a word had its first
+// answer, by the word's identity. It is an index of moments, not a list of
+// cards: the evidence page only asks whether one came before an event.
+type StudyEvidencePrimed map[StudyItem][]time.Time
+
+// Add records a Primer card of the word first answered at the moment.
+func (p StudyEvidencePrimed) Add(identity StudyItem, at time.Time) {
+	p[identity] = append(p[identity], at)
+}
+
+// Before reports whether a Primer card of the word had its first answer strictly
+// before the moment. ADR 0178 decision 8 defines a word as primed before an
+// event, so a first answer at the same instant does not count.
+func (p StudyEvidencePrimed) Before(identity StudyItem, moment time.Time) bool {
+	for _, at := range p[identity] {
+		if at.Before(moment) {
+			return true
+		}
+	}
+	return false
+}
+
 // StudyEvidenceHistory is everything the stored facts say about one word's
 // Study state over time. It is keyed by the word's Study item and rebuilt on
 // read.
@@ -181,12 +212,20 @@ type StudyEvidenceAt struct {
 	// It is worked out only for a Mature word met in a form Study had not
 	// shown; elsewhere it is false.
 	FormDistinct bool
+	// Primed is whether a Primer card of the word had its first answer before
+	// the moment. The evidence page uses it to split the Not-in-study row
+	// (ADR 0178 decision 8).
+	Primed bool
 }
 
 // At classifies the word at the moment of an event with the given written
-// surface. It is pure: it reads the facts' history and shown forms only.
+// surface. It is pure: it reads the facts' history, shown forms and Primer
+// answers only.
 func (e StudyEvidenceFacts) At(identity StudyItem, moment time.Time, surface string) StudyEvidenceAt {
-	at := StudyEvidenceAt{State: e.Histories[identity].StateAt(moment)}
+	at := StudyEvidenceAt{
+		State:  e.Histories[identity].StateAt(moment),
+		Primed: e.Primed.Before(identity, moment),
+	}
 	at.FormShown = e.Forms.Shown(identity, surface, moment)
 	if at.State == StudyEvidenceMature && !at.FormShown {
 		at.FormDistinct = IsDistinctForm(identity.Language, surface, e.Forms.SurfacesShown(identity, moment))
@@ -248,12 +287,14 @@ type StudyEvidenceEvent struct {
 }
 
 // StudyEvidenceFacts is the language-wide evidence the page reads: every
-// Encounter and Lookup, each word's Study history, and every form Study showed
-// the learner in the language. It is computed on read and stored nowhere.
+// Encounter and Lookup, each word's Study history, every form Study showed the
+// learner in the language, and when each Primer card of a word was first
+// answered. It is computed on read and stored nowhere.
 type StudyEvidenceFacts struct {
 	Events    []StudyEvidenceEvent
 	Histories map[StudyItem]StudyEvidenceHistory
 	Forms     StudyEvidenceForms
+	Primed    StudyEvidencePrimed
 	// WaitingWords is how many new words wait on the current reading evidence:
 	// every passing sentence lies outside Read text, and the word is not in
 	// study, discarded or held, nor below the Study frequency floor (spec #3349,

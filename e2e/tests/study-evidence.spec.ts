@@ -4,8 +4,10 @@ import { expect, signIn, test } from '../support/test';
 // Encounters, Lookups and Study history, so the table's counts and rates are
 // known here. The Mature word is met four times in the form Study showed, twice
 // in a Distinct form it had not shown and once in another unshown form, so all
-// three Mature rows are populated.
-test('the Study evidence page shows the five states with proper headers', async ({ page }) => {
+// three Mature rows are populated. One not-in-study word was primed before
+// every Encounter and another was not primed, so both of those rows are
+// populated too.
+test('the Study evidence page shows the six states with proper headers', async ({ page }) => {
   await signIn(page);
   await page.goto('/study');
   await page.getByRole('link', { name: 'Study evidence for German' }).click();
@@ -19,11 +21,17 @@ test('the Study evidence page shows the five states with proper headers', async 
   }
 
   const rows = table.locator('tbody tr');
-  await expect(rows).toHaveCount(5);
-  const notInStudy = table.locator('tr[data-study-state="Not in study"]');
-  await expect(notInStudy.locator('td').nth(0)).toHaveText('4');
-  await expect(notInStudy.locator('td').nth(1)).toHaveText('2');
-  await expect(notInStudy.locator('td').nth(2)).toHaveText('50.0');
+  await expect(rows).toHaveCount(6);
+  const primed = table.locator('tr[data-study-state="Not in study, primed"]');
+  await expect(primed.locator('td').nth(0)).toHaveText('2');
+  await expect(primed.locator('td').nth(1)).toHaveText('0');
+  await expect(primed.locator('td').nth(2)).toHaveText('0.0');
+  const notPrimed = table.locator('tr[data-study-state="Not in study, not primed"]');
+  await expect(notPrimed.locator('td').nth(0)).toHaveText('4');
+  await expect(notPrimed.locator('td').nth(1)).toHaveText('2');
+  await expect(notPrimed.locator('td').nth(2)).toHaveText('50.0');
+  await expect(page.locator('[data-study-evidence-primed-note]'))
+    .toContainText('The primed and not-primed groups are not matched, so the comparison is indicative.');
   const inStudy = table.locator('tr[data-study-state="In study, not Mature"]');
   await expect(inStudy.locator('td').nth(0)).toHaveText('3');
   await expect(inStudy.locator('td').nth(1)).toHaveText('1');
