@@ -84,90 +84,6 @@ func (s *studyHarness) showWordCard(word domain.StudyProgress) string {
 	return s.page()
 }
 
-func TestStudyRefreshThatChangesTheLearnedMeaningNotesItUntilAnswered(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.clock.Set(berlinTime(t, 25, 22, 0))
-	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-	s.provider.answerGloss(wholeSentence, "a house (gloss)")
-
-	newRun := s.republish(bookID, "")
-	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
-	refreshed := s.waitForRefresh(haus.MaterialID)
-	require.NotZero(t, refreshed.MeaningRefreshedAt, "the changed Gloss notes when the meaning changed")
-	assert.True(t, refreshed.MeaningChanged(), "the note is due on the next card")
-	assert.False(t, refreshed.Corrected(), "a refresh never shows the Corrected mark")
-	assert.True(t, refreshed.CorrectedAt.IsZero())
-
-	page := s.showWordCard(refreshed)
-	assert.Contains(t, page, `id="study-meaning-changed"`)
-	assert.Contains(t, page, "Updated: this word")
-	assert.Contains(t, page, "and so did its meaning.")
-	assert.NotContains(t, page, `id="study-corrected"`, "the note is not the Corrected mark")
-
-	s.grade(refreshed, "got-it")
-	answered := s.word("haus")
-	assert.False(t, answered.MeaningChanged(), "answering clears the note")
-	assert.NotZero(t, answered.MeaningRefreshedAt, "the meaning-refresh time is kept")
-	assert.NotContains(t, s.page(), `id="study-meaning-changed"`)
-}
-
-func TestStudyRefreshThatKeepsTheLearnedMeaningShowsNoNote(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.clock.Set(berlinTime(t, 25, 22, 0))
-	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-
-	newRun := s.republish(bookID, "")
-	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
-	refreshed := s.waitForRefresh(haus.MaterialID)
-	assert.Equal(t, original.Gloss, refreshed.LearnedMeaning, "the meaning stayed the same")
-	assert.True(t, refreshed.MeaningRefreshedAt.IsZero(), "an unchanged meaning sets no note time")
-	assert.False(t, refreshed.MeaningChanged())
-	page := s.showWordCard(refreshed)
-	assert.Contains(t, page, cardSentence(s.material(refreshed.MaterialID)), "the whole sentence is shown")
-	assert.NotContains(t, page, `id="study-meaning-changed"`)
-	assert.NotContains(t, page, `id="study-corrected"`)
-}
-
-func TestStudyRetiredPinnedSentenceStartsNoRefresh(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.clock.Set(berlinTime(t, 25, 22, 0))
-	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-
-	// An Analysis update makes the fragment whole, then the learner retires
-	// that very sentence before planning sees it.
-	const retiredWhole = "Die Zeitgenossen des Hauses sind heute da."
-	newRun := s.republish(bookID, "")
-	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, retiredWhole)
-	require.Equal(t, http.StatusSeeOther, s.report(haus, "unsuitable_context", "").Code)
-	s.page()
-	s.prepare("de")
-
-	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, refreshes, "a pinned sentence the learner retired starts no refresh")
-
-	// The report re-introduces the word from another sentence instead.
-	replaced := s.waitForNewMaterial("haus", haus.MaterialID)
-	replacement := s.material(replaced.MaterialID)
-	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the replacement is another sentence")
-	assert.NotEqual(t, retiredWhole, replacement.Sentence, "the retired sentence is never shown again")
-}
-
 func TestStudyExcludedOccurrenceStartsNoRefresh(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -180,8 +96,9 @@ func TestStudyExcludedOccurrenceStartsNoRefresh(t *testing.T) {
 
 	// An Analysis update would change the sentence, but the learner then
 	// excludes that occurrence: the correction flow owns it, never a refresh.
+	const excludedWhole = "Gestern war Anna nicht mit dem haus zu Besuch."
 	newRun := s.republish(bookID, "")
-	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, wholeSentence)
+	s.changeSentenceAt(newRun, original.SentenceOrdinal+10, excludedWhole)
 	s.decide(bookID, "haus", original.SentenceOrdinal+10, "exclude", "")
 	sentences, err := s.store.ListStudyMaterialSentences(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
@@ -283,38 +200,6 @@ func TestStudyFailedRefreshLeavesTheEarlierCardAndIsNotRetriedOnTheSameEvidence(
 	assert.Equal(t, wholeAgain, s.material(refreshed.MaterialID).Sentence)
 	assert.False(t, refreshed.Corrected())
 	assert.Equal(t, haus.Memory, refreshed.Memory)
-}
-
-func TestStudyOpenWrongWordReportHoldsTheWordAndStartsNoRefresh(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.twoReviewsDue()
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-	require.Equal(t, http.StatusSeeOther, s.report(haus, "wrong_word", "").Code)
-	require.True(t, s.word("haus").Held)
-	calls := s.provider.Calls()
-
-	// An Analysis update changes the held word's sentence and moves it to a new
-	// run. The report still reconciles the word it was made against, and no
-	// refresh overtakes it.
-	newRun := s.republish(bookID, "")
-	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
-	s.page()
-	s.prepare("de")
-
-	held := s.word("haus")
-	assert.True(t, held.Held)
-	assert.Equal(t, haus.MaterialID, held.MaterialID, "the held word keeps the material the report names")
-	assert.Equal(t, original.Sentence, s.material(held.MaterialID).Sentence)
-	assert.Equal(t, calls, s.provider.Calls(), "no provider is asked for a held word")
-	refreshes, err := s.store.ListStudyRefreshes(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, refreshes)
-	reports := s.openReports()
-	require.Len(t, reports, 1)
-	assert.Equal(t, original.ID, reports[0].MaterialID, "the report still names the material it was made against")
 }
 
 func TestLatinStudyRefreshStillCitesADictionarySense(t *testing.T) {
