@@ -66,6 +66,21 @@ type studyUpcomingStart struct {
 	Sentence int64
 }
 
+// upcomingMinPage is the fewest tokens a page reads while the horizon has room:
+// a page's fixed cost is the same however few rows it returns, so the tail of
+// the horizon is read in one page, not a run of ever smaller ones.
+const upcomingMinPage = 5000
+
+// upcomingPageSize is how many tokens one page reads while the horizon still has
+// room for the given number of word tokens. Some tokens do not count (a
+// person's name, an exclusion, a stopword), so a page reads a quarter past the
+// room, which usually reaches the horizon in one page. A page never reads a fixed
+// 20,000 tokens: the Primer's 5,000-token horizon needs a quarter of that
+// (#3677).
+func upcomingPageSize(room int) int {
+	return max(room+room/4, upcomingMinPage)
+}
+
 // upcomingReadConcurrency is how many Started Books' upcoming text is read at
 // once. The reads are independent and each waits on the database, so a request
 // pays for the slowest Book, not the sum (#3677).

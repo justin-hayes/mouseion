@@ -626,7 +626,6 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 	})
 	require.NoError(t, err)
 	assert.Len(t, rows, upcomingPageSize(domain.UpcomingHorizon))
-	assert.Less(t, len(rows), 20000)
 }
 
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {

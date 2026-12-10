@@ -88,21 +88,6 @@ func (s *PostgresStore) countUpcomingItemBooks(ctx context.Context, owner, langu
 	return found, read, group.Wait()
 }
 
-// upcomingMinPage is the fewest tokens a page reads while the horizon has room:
-// a page's fixed cost is the same however few rows it returns, so the tail of
-// the horizon is read in one page, not a run of ever smaller ones.
-const upcomingMinPage = 5000
-
-// upcomingPageSize is how many tokens one page reads while the horizon still has
-// room for the given number of word tokens. Some tokens do not count (a
-// person's name, an exclusion, a stopword), so a page reads a quarter past the
-// room, which usually reaches the horizon in one page. A page never reads the
-// 20,000 tokens a fixed size would: the Primer's 5,000-token horizon needs a
-// quarter of that (#3677).
-func upcomingPageSize(room int) int {
-	return max(room+room/4, upcomingMinPage)
-}
-
 // countUpcomingItem counts how often the word comes up in one Book's upcoming
 // text. It walks the same horizon as countUpcomingBook, the next
 // domain.UpcomingHorizon word tokens, and reads pages only as long as the horizon
