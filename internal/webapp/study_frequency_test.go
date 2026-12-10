@@ -176,17 +176,19 @@ func readyFixtureWord(t *testing.T, store *fixtures.Store, identity domain.Study
 
 // The new-word figures leave out a word below the floor and a word already in
 // study, counting only the candidate a batch could still introduce (ADR 0160
-// decisions 2 and 5).
+// decisions 2 and 5). The in-study word is above the floor, so only the
+// in-study exclusion can remove it.
 func TestStudyNewWordCountsLeaveWordsBelowTheFloorAndInStudyOut(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 	below := domain.WordItem("de", "ablaßhändler", "NOUN", "")
-	above := domain.WordItem("de", "theologie", "NOUN", "")
+	above := domain.WordItem("de", "eingehen", "VERB", "")
+	inStudy := domain.WordItem("de", "theologie", "NOUN", "")
 	readyFixtureWord(t, store, below)
 	readyFixtureWord(t, store, above)
-	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "zisterne", "NOUN", ""), domain.StudyMaterialReadyContent{
-		Sentence: "Hier steht zisterne.", TargetWord: "zisterne", Gloss: "the meaning", SentenceTranslation: "Here it stands.",
+	store.SeedMatureStudyWord(fixtures.OwnerID, inStudy, domain.StudyMaterialReadyContent{
+		Sentence: "Hier steht theologie.", TargetWord: "theologie", Gloss: "the meaning", SentenceTranslation: "Here it stands.",
 	}, time.Now())
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -194,7 +196,8 @@ func TestStudyNewWordCountsLeaveWordsBelowTheFloorAndInStudyOut(t *testing.T) {
 	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), fixtures.OwnerID, "de", progress)
 
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts, "only the above-floor candidate is counted")
+	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts,
+		"only the above-floor candidate outside study is counted")
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }
 

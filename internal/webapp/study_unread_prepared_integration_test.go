@@ -65,3 +65,31 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	assert.Contains(t, page, "study-short-batch", "the batch is short while the word is being prepared")
 	assert.Contains(t, page, "1 new word is ready to learn.", "the other ready word is offered")
 }
+
+// A word already in study keeps its material even when that sentence is now
+// outside Read text: the no-spoiler rule is for new material only (spec #3261,
+// #3349).
+func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.startStudy()
+
+	before := s.materialByLemma()
+	require.Equal(t, domain.StudyMaterialReady, before["haus"].State)
+	s.page()
+	s.take()
+	require.Len(t, s.progress(), 1, "haus is in study")
+	// Let the plan the take queued finish before the Reading position moves, so
+	// the direct plan below is the only one running.
+	s.prepare("de")
+
+	s.seedCurrentReadingPosition(t, reading, 0)
+	s.prepare("de")
+
+	after := s.materialByLemma()
+	require.Equal(t, domain.StudyMaterialReady, after["haus"].State)
+	assert.Equal(t, before["haus"].ID, after["haus"].ID, "an in-study word keeps its material")
+	assert.False(t, s.materialSuperseded(before["haus"].ID), "the no-spoiler rule never supersedes in-study material")
+}

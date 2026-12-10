@@ -400,7 +400,7 @@ cannot quietly delete the last end-to-end test of a feature.
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
 - **Read text before a new word** — a word whose only sentences lie outside
-  Read text waits, and Today says it is being prepared; it is introduced once a
+  Read text waits, and Today says it is being prepared; it is offered once a
   counting Read span covers one of its sentences. Material prepared outside Read
   text is replaced, and the other ready words still fill the batch.
 - **The Study frequency floor** — a word below the floor is never prepared or
