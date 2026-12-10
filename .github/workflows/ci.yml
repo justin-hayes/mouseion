@@ -306,6 +306,48 @@ jobs:
           overwrite: true
           retention-days: 1
 
+  # A squash merge credits every commit author other than the merger as a
+  # co-author. A placeholder identity (agent@example.com, root@<container>)
+  # then shows on the commit as whichever GitHub account has claimed that
+  # address, so every commit must resolve to an allowed GitHub login.
+  commit-authors:
+    name: Commit authors
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - name: Check every commit has an allowed author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          ALLOWED: justin-hayes dependabot[bot]
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | [.sha[0:9], (.author.login // "-"), .commit.author.name, .commit.author.email] | @tsv' \
+            > "$RUNNER_TEMP/authors.tsv"
+          unknown=0
+          while IFS=$'\t' read -r sha login name email; do
+            case " $ALLOWED " in
+              *" $login "*) ;;
+              *)
+                echo "::error::Commit $sha is authored by $name <$email>, which is not an allowed GitHub account."
+                unknown=1
+                ;;
+            esac
+          done < "$RUNNER_TEMP/authors.tsv"
+          if [ "$unknown" -ne 0 ]; then
+            echo "A squash merge would credit these authors as co-authors. Re-author the commits and force-push:"
+            echo "  git rebase --rebase-merges --exec 'git commit --amend --no-edit --reset-author' origin/${BASE_REF}"
+            exit 1
+          fi
+          echo "Every commit has an allowed author."
+
   golangci:
     name: Go lint
     needs: changes
