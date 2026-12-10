@@ -399,6 +399,9 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
+- **A Paused language still serves its reviews** — a Paused language's Today
+  still opens and serves its due reviews, while the Study tab's due chip leaves
+  the language out.
 
 ### Test coverage
 
