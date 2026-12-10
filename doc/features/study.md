@@ -379,7 +379,12 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   Acquiring the same day leaves the day's earlier batches counting against the
   cap.
 - A new word's first appearance is graded: Got it makes it due on the next
-  Study day, and Again repeats it the same day.
+  Study day, and Again repeats it later in the same session, after the batch's
+  other cards and at once when none is left. The batch summary appears once
+  every word has been answered at least once and counts those first answers;
+  the batch itself ends only when every word in it is Got it, and the next
+  batch is offered only once those repeats are answered. A repeat is never
+  offered Already known.
 - Words from a taken batch that are not yet introduced return to the front of
   the stream on the next Study day.
 - A batch contains only words whose Study material is ready. When words are

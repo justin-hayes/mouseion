@@ -39,7 +39,7 @@ func TestStudySessionShowsTheBatchProgressAndItsSummaryOnce(t *testing.T) {
 	assert.Contains(t, s.page(), `aria-valuemax="2" aria-valuenow="1" aria-valuetext="Word 2 of 2"`)
 
 	second := s.currentCard()
-	require.NotEqual(t, first.ID, second.ID, "the repeat of Again is not due yet")
+	require.NotEqual(t, first.ID, second.ID, "the unanswered word comes before the repeat")
 	done := s.answer("/study/already-known", second, url.Values{})
 	assert.Equal(t, "/de/study?batch=done", done, "the answer that completes the batch leads to its summary")
 
@@ -49,9 +49,14 @@ func TestStudySessionShowsTheBatchProgressAndItsSummaryOnce(t *testing.T) {
 	assert.Contains(t, summary, `<dt>Again</dt><dd>1</dd>`, "the first answer counts, not the repeat")
 	assert.Contains(t, summary, `<dt>Got it</dt><dd>0</dd>`)
 	assert.Contains(t, summary, `<dt>Already known</dt><dd>1</dd>`)
-	assert.Contains(t, summary, "1 word comes back later today.")
+	assert.NotContains(t, summary, "comes back later today", "the repeat is served, not announced")
 
 	assert.NotContains(t, s.page(), `id="study-summary"`, "the summary is shown once, after the answer")
+	repeat := s.currentCard()
+	require.Equal(t, first.ID, repeat.ID, "Continue serves the pending repeat")
+	assert.Contains(t, s.page(), "Show answer")
+	assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
+	assert.Len(t, s.reviewLog(first.ID), 2, "the repeat is graded")
 	stale := s.answer("/study/already-known", second, url.Values{})
 	assert.Equal(t, "/de/study", stale, "a stale answer completes nothing")
 }

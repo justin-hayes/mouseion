@@ -81,8 +81,21 @@ test.describe('Study', () => {
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: 'Got it' }).click();
 
-    // The repeated word is not due for a minute, so Today waits for it.
-    await expect(page.locator('#study-repeating')).toHaveText('1 word comes back later today.');
+    // The third word completes the batch. Its summary says nothing about a
+    // later repeat, and offers no next batch while the repeat is pending.
+    await expect(page).toHaveURL(/\/de\/study\?batch=done$/);
+    const summary = page.locator('#study-summary');
+    await expect(summary.locator('#study-repeating')).toHaveCount(0);
+    await expect(summary.getByRole('button', { name: 'Take another batch' })).toHaveCount(0);
+
+    // Continue serves the pending repeat at once, and the batch ends when it is
+    // Got it.
+    await summary.getByRole('link', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/de\/study$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+    await expect(page.locator('#study-gloss')).toBeHidden();
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: 'Got it' }).click();
     await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Learn these words' })).toHaveCount(0);
     await noOverflow();
