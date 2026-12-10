@@ -71,7 +71,7 @@ func (s *PostgresStore) StudyPlacement(ctx context.Context, owner string, item d
 func (s *PostgresStore) countUpcomingItemBooks(ctx context.Context, owner, language string, started []studyStartedBook, starts map[string]studyUpcomingStart, item domain.StudyItem) (found []int, read []bool, err error) {
 	found = make([]int, len(started))
 	read = make([]bool, len(started))
-	var group errgroup.Group
+	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(upcomingReadConcurrency)
 	for i, book := range started {
 		start, ok := starts[book.BookID]

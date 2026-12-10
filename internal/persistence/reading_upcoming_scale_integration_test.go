@@ -101,5 +101,12 @@ func seedReadingSignalsScale(t *testing.T, ctx context.Context, store *PostgresS
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `ANALYZE corpus_tokens, corpus_sentences, current_analysis_identity, corpus_named_entities, occurrence_lemma_corrections, vocabulary_browse_counts`)
 	require.NoError(t, err)
+	// The anchors must place, or every Book would start at its beginning and
+	// the scale shape would be a Book's start only.
+	for _, book := range books {
+		starts, err := store.studyReadingStarts(ctx, owner, "de", []studyStartedBook{{BookID: book}})
+		require.NoError(t, err)
+		require.Positive(t, starts[book].Offset, "a Reading position partway through the Book")
+	}
 	return books
 }

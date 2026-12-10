@@ -30,9 +30,9 @@ const studyReadingSignalsWorkBudget int64 = 1_500_000
 const studyTierBookWorkBudget int64 = 1_500_000
 
 // studyPlacementWorkBudget is how many database blocks placing one word may
-// touch on the same library. It counts only that word and stops one page past
-// the horizon, so it reads the same pages as the language-wide read; it is about three times the measured value, recorded
-// beside it.
+// touch on the same library. It counts only that word and stops at the page that
+// reaches the horizon, so it reads the same pages as the language-wide read; it is about three
+// times the measured value, recorded beside it.
 //
 // measured 492,105 blocks.
 const studyPlacementWorkBudget int64 = 1_500_000

@@ -100,7 +100,7 @@ type upcomingBookRead struct {
 // sequential read gives.
 func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, starts map[string]studyUpcomingStart, signals *domain.StudyReadingSignals) error {
 	reads := make([]*upcomingBookRead, len(started))
-	var group errgroup.Group
+	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(upcomingReadConcurrency)
 	for i, book := range started {
 		start, ok := starts[book.BookID]

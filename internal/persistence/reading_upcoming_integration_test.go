@@ -446,7 +446,7 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,2,20000+g,'neu','neu','neu','NOUN','root'
 	require.NoError(t, err)
 	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("vor")], "the unit's words before the position still count")
-	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "an earlier unit is read")
+	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "an earlier unit is not upcoming")
 	assert.Equal(t, domain.UpcomingHorizon-1, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages from the unit's start")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
 }
