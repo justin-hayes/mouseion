@@ -242,7 +242,7 @@ func (h *Handler) keepGoingRevealCard(r *http.Request, owner string, progress []
 		return domain.StudyCard{}, false, nil
 	}
 	item := findStudyProgress(progress, id)
-	if item == nil || !studyCardAnswerable(*item, true, readyContexts, now) {
+	if item == nil || !domain.StudyCardAnswerable(*item, true, readyContexts, now) {
 		return domain.StudyCard{}, false, nil
 	}
 	material, err := h.services.Store.Study.GetStudyMaterial(r.Context(), owner, item.MaterialID)

@@ -150,16 +150,25 @@ test('the Study session grades a batch with keyboard shortcuts and ends with its
   await expect(summary.locator('.study-summary__count--again dd')).toHaveText('1');
   await expect(summary.locator('.study-summary__count--got-it dd')).toHaveText('1');
   await expect(summary.locator('.study-summary__count--known dd')).toHaveText('1');
-  await expect(summary.locator('#study-repeating')).toHaveText('1 word comes back later today.');
+  await expect(summary.locator('#study-repeating')).toHaveCount(0);
   for (const count of await summary.locator('.study-summary__count dd, .study-summary__count dt').all()) {
     expect(await contrast(count)).toBeGreaterThanOrEqual(4.5);
   }
   await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveAttribute('aria-valuetext', 'Done');
   await expectNoOverflow(page);
 
-  // Continue leads back to Today, which shows the summary no more.
+  // Continue leads back to Today, which serves the pending Again repeat in the
+  // focus layout rather than the summary.
   await summary.getByRole('link', { name: 'Continue' }).click();
   await expect(page).toHaveURL(/\/de\/study$/);
   await expect(page.locator('#study-summary')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+
+  // The repeat answered, the session ends on Today's ordinary page.
+  await expect(page).toHaveURL(/\/de\/study$/);
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
 });

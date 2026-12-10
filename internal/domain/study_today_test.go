@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func berlin(month time.Month, day, hour, minute int) time.Time {
@@ -149,15 +150,149 @@ func TestNextStudyReviewOrdersTheFinishLineFirst(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestNextStudyReviewHoldsIntroductionsBackWhileARepeatIsStillToCome(t *testing.T) {
+// An Again on a review leaves it in a relearning step. Selection serves that
+// repeat once nothing of the finish line is due, before its step ends, so a
+// session never stops on an empty page; introductions stay behind it.
+func TestNextStudyReviewServesAWaitingFinishLineRepeat(t *testing.T) {
 	now := berlin(11, 25, 9, 0)
 	waiting := reviewWord("haus", StudyStateRelearning, berlin(11, 25, 9, 10), berlin(11, 25, 9, 0))
 	intro := reviewWord("baum", StudyStateNew, berlin(11, 25, 8, 0), time.Time{})
-	_, ok := NextStudyReview([]StudyProgress{waiting, intro}, now)
-	assert.False(t, ok, "new words wait for the last review's repeat")
-	got, ok := NextStudyReview([]StudyProgress{waiting, intro}, berlin(11, 25, 9, 10))
-	assert.True(t, ok)
-	assert.Equal(t, "haus", got.ID)
+
+	t.Run("it is served before its step ends, ahead of an introduction", func(t *testing.T) {
+		got, ok := NextStudyReview([]StudyProgress{waiting, intro}, now)
+		require.True(t, ok)
+		assert.Equal(t, "haus", got.ID, "new words wait for the last review's repeat")
+	})
+	t.Run("a card already due comes first", func(t *testing.T) {
+		due := reviewWord("tisch", StudyStateRelearning, berlin(11, 25, 8, 50), berlin(11, 25, 8, 40))
+		got, ok := NextStudyReview([]StudyProgress{waiting, due}, now)
+		require.True(t, ok)
+		assert.Equal(t, "tisch", got.ID, "the waiting repeat still comes after the due one")
+	})
+	t.Run("two waiting repeats come in due order", func(t *testing.T) {
+		first := reviewWord("apfel", StudyStateRelearning, berlin(11, 25, 9, 2), berlin(11, 25, 8, 52))
+		got, ok := NextStudyReview([]StudyProgress{waiting, first}, now)
+		require.True(t, ok)
+		assert.Equal(t, "apfel", got.ID, "the soonest repeat comes first")
+	})
+	t.Run("the introduction is served once the repeat is answered", func(t *testing.T) {
+		answered := reviewWord("haus", StudyStateReview, NextStudyDayStart(now), now)
+		got, ok := NextStudyReview([]StudyProgress{answered, intro}, now)
+		require.True(t, ok)
+		assert.Equal(t, "baum", got.ID)
+	})
+	t.Run("a review due on a later Study day is never pulled forward", func(t *testing.T) {
+		later := reviewWord("tag", StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 8, 0))
+		_, ok := NextStudyReview([]StudyProgress{later}, now)
+		assert.False(t, ok)
+	})
+	t.Run("a repeat capped at the next Study day is served at once", func(t *testing.T) {
+		late := berlin(11, 25, 4, 55)
+		capped := reviewWord("nacht", StudyStateRelearning, late.Add(10*time.Minute), late)
+		before := berlin(11, 25, 4, 58)
+		got, ok := NextStudyReview([]StudyProgress{capped}, before)
+		require.True(t, ok, "the repeat is still a same-day repeat")
+		assert.Equal(t, "nacht", got.ID)
+		intro := reviewWord("baum", StudyStateNew, berlin(11, 25, 4, 0), time.Time{})
+		got, ok = NextStudyReview([]StudyProgress{capped, intro}, before)
+		require.True(t, ok)
+		assert.Equal(t, "nacht", got.ID, "and it still holds introductions back")
+		got, ok = NextStudyReview([]StudyProgress{capped}, berlin(11, 25, 5, 0))
+		require.True(t, ok)
+		assert.Equal(t, "nacht", got.ID)
+	})
+	t.Run("a reintroducing repeat waits for its material", func(t *testing.T) {
+		reintroducing := waiting
+		reintroducing.Reintroducing = true
+		_, ok := NextStudyReview([]StudyProgress{reintroducing}, now)
+		assert.False(t, ok)
+	})
+	t.Run("a context-replaced repeat is not served early", func(t *testing.T) {
+		replaced := waiting
+		replaced.ContextReportedAt = now
+		_, ok := NextStudyReview([]StudyProgress{replaced}, now)
+		assert.False(t, ok)
+	})
+	t.Run("a carried-over word is never served", func(t *testing.T) {
+		carried := reviewWord("alt", StudyStateNew, berlin(11, 25, 8, 0), time.Time{})
+		carried.Memory.Reps = 0
+		carried.IntroducedAt = berlin(11, 24, 9, 0)
+		_, ok := NextStudyReview([]StudyProgress{carried}, now)
+		assert.False(t, ok)
+	})
+}
+
+// An Again on an introduction leaves it in a learning step. Its repeat is
+// served once nothing is due, after the rest of its batch and after any repeat
+// of the finish line, so a batch ends only when every word in it is Got it.
+func TestNextStudyReviewServesAWaitingIntroductionRepeat(t *testing.T) {
+	now := berlin(11, 25, 9, 0)
+	waiting := reviewWord("haus", StudyStateLearning, berlin(11, 25, 9, 1), berlin(11, 25, 9, 0))
+	intro := reviewWord("baum", StudyStateNew, berlin(11, 25, 8, 0), time.Time{})
+
+	t.Run("it is served when nothing else is due", func(t *testing.T) {
+		got, ok := NextStudyReview([]StudyProgress{waiting}, now)
+		require.True(t, ok)
+		assert.Equal(t, "haus", got.ID)
+	})
+	t.Run("an unanswered batch word comes first", func(t *testing.T) {
+		got, ok := NextStudyReview([]StudyProgress{waiting, intro}, now)
+		require.True(t, ok)
+		assert.Equal(t, "baum", got.ID, "the rest of the batch comes before the repeat")
+	})
+	t.Run("a finish-line repeat comes first", func(t *testing.T) {
+		finish := reviewWord("tisch", StudyStateRelearning, berlin(11, 25, 9, 5), berlin(11, 25, 9, 0))
+		got, ok := NextStudyReview([]StudyProgress{waiting, finish}, now)
+		require.True(t, ok)
+		assert.Equal(t, "tisch", got.ID, "Today's reviews and their repeats keep priority")
+	})
+	t.Run("two introduction repeats come in due order", func(t *testing.T) {
+		later := reviewWord("apfel", StudyStateLearning, berlin(11, 25, 9, 3), berlin(11, 25, 9, 0))
+		got, ok := NextStudyReview([]StudyProgress{waiting, later}, now)
+		require.True(t, ok)
+		assert.Equal(t, "haus", got.ID, "the soonest repeat comes first")
+	})
+	t.Run("a repeat capped at the next Study day is served when nothing is due", func(t *testing.T) {
+		late := berlin(11, 25, 4, 55)
+		capped := reviewWord("nacht", StudyStateLearning, late.Add(10*time.Minute), late)
+		before := berlin(11, 25, 4, 58)
+		got, ok := NextStudyReview([]StudyProgress{capped}, before)
+		require.True(t, ok, "the repeat is still a same-day repeat")
+		assert.Equal(t, "nacht", got.ID)
+		earlyIntro := reviewWord("baum", StudyStateNew, berlin(11, 25, 4, 0), time.Time{})
+		got, ok = NextStudyReview([]StudyProgress{capped, earlyIntro}, before)
+		require.True(t, ok)
+		assert.Equal(t, "baum", got.ID, "a due introduction still comes first")
+	})
+	for name, exclude := range map[string]func(StudyProgress) StudyProgress{
+		"a held repeat is not served early": func(p StudyProgress) StudyProgress {
+			p.Held = true
+			return p
+		},
+		"a withdrawn repeat is not served early": func(p StudyProgress) StudyProgress {
+			p.Withdrawn = true
+			return p
+		},
+		"a reintroducing repeat waits for its material": func(p StudyProgress) StudyProgress {
+			p.Reintroducing = true
+			return p
+		},
+		"a context-replaced repeat is not served early": func(p StudyProgress) StudyProgress {
+			p.ContextReportedAt = now
+			return p
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ok := NextStudyReview([]StudyProgress{exclude(waiting)}, now)
+			assert.False(t, ok)
+		})
+	}
+	t.Run("the introduction is served once the repeat is answered", func(t *testing.T) {
+		answered := reviewWord("haus", StudyStateReview, NextStudyDayStart(now), now)
+		got, ok := NextStudyReview([]StudyProgress{answered, intro}, now)
+		require.True(t, ok)
+		assert.Equal(t, "baum", got.ID)
+	})
 }
 
 func TestStudyFinishLineIgnoresAWordWaitingForNewMaterial(t *testing.T) {

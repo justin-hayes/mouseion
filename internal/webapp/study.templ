@@ -16,8 +16,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 	}
 }
 
-// studyTodayPage is Today with no card to answer: the waiting, offer and
-// preparation states in the ordinary page with the main navigation.
+// studyTodayPage is Today with no card to answer: the offer and preparation
+// states in the ordinary page with the main navigation. A review whose repeat
+// is still to come is served as a card, so it never waits here.
 templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", studyPageDescription(view), nil)
@@ -48,30 +49,18 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
-			if !view.Finished {
+			@StudyStatusLine(view)
+			if view.Offer > 0 {
+				@StudyBatchOffer(csrf, view)
+			}
+			if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
-					<p id="study-waiting">The next review comes back in a few minutes.</p>
+					<p id="study-idle">Nothing to study right now.</p>
 				</section>
-			} else {
-				@StudyStatusLine(view)
-				if view.Offer > 0 {
-					@StudyBatchOffer(csrf, view)
-				}
-				if view.Repeating > 0 {
-					<section class="study-today" aria-labelledby="study-today-heading">
-						<h2 id="study-today-heading">Today</h2>
-						<p id="study-repeating">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
-					</section>
-				} else if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
-					<section class="study-today" aria-labelledby="study-today-heading">
-						<h2 id="study-today-heading">Today</h2>
-						<p id="study-idle">Nothing to study right now.</p>
-					</section>
-				}
-				if studyKeepGoingLink(view) {
-					<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
-				}
+			}
+			if studyKeepGoingLink(view) {
+				<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
 			}
 			@studyTodayDetails(view)
 		}
@@ -616,10 +605,6 @@ func studyHeldText(count int) string {
 		return "1 word is held because you reported it. It gets no reviews until its occurrence is repaired."
 	}
 	return fmt.Sprintf("%d words are held because you reported them. They get no reviews until their occurrences are repaired.", count)
-}
-
-func studyRepeatingText(words, idioms int) string {
-	return studyKindsText(words, idioms, "", "", "comes back later today.", "come back later today.")
 }
 
 func studyReadyText(words, idioms int) string {

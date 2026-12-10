@@ -295,9 +295,9 @@ them. The hour is a pilot constant, not a learner setting.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
-  back later the same day. When Study introduces a word, a third answer,
-  **Already known**, sits beside them (see the cutover below); it is not a
-  grade.
+  back later in the session: after the cards already due, or at once when none
+  is. When Study introduces a word, a third answer, **Already known**, sits
+  beside them (see the cutover below); it is not a grade.
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -310,10 +310,12 @@ them. The hour is a pilot constant, not a learner setting.
 ### The finish line
 
 Today shows how many due reviews remain. It is finished once every review due
-at the start of the Study day is answered, including the same-day repeats those
-reviews cause. It stays finished until the next Study day, even if more
-material becomes ready. Primer cards, New-word introductions and their repeats
-come after the finish line and are never part of it.
+at the start of the Study day is answered Got it, including the same-day
+repeats those reviews cause: a repeat waits behind the reviews still due and is
+served at once when none is, so a session ends only on a Got it. It stays
+finished until the next Study day, even if more material becomes ready. Primer
+cards, New-word introductions and their repeats come after the finish line and
+are never part of it.
 
 ### Primer batches
 
@@ -377,7 +379,12 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   Acquiring the same day leaves the day's earlier batches counting against the
   cap.
 - A new word's first appearance is graded: Got it makes it due on the next
-  Study day, and Again repeats it the same day.
+  Study day, and Again repeats it later in the same session, after the batch's
+  other cards and at once when none is left. The batch summary appears once
+  every word has been answered at least once and counts those first answers;
+  the batch itself ends only when every word in it is Got it, and the next
+  batch is offered only once those repeats are answered. A repeat is never
+  offered Already known.
 - Words from a taken batch that are not yet introduced return to the front of
   the stream on the next Study day.
 - A batch contains only words whose Study material is ready. When words are
@@ -468,7 +475,9 @@ Boost keeps its Study progress and is ordered like any other.
   review of a word in study that is not yet due, a Production card for a
   Mature word (below), or, under Acquiring, a new word whose Study material
   is ready. Same-day repeats of words it introduced or that were answered
-  Again in it come first.
+  Again in it come first. A same-day repeat that is not due yet waits behind
+  every scored card; once nothing worth the time is left, it is served before
+  Keep going ends.
   - All kinds of item are scored as expected memory gained per second, times
     the word's reading weight.
   - A review scores the memory gain FSRS predicts for reviewing it now, over
@@ -516,7 +525,8 @@ Boost keeps its Study progress and is ordered like any other.
   words, Maintaining Early reviews and Production cards, and Paused no Keep
   going.
 - **How it ends.** When nothing left is worth the time, Keep going says
-  "Nothing worth studying now" and ends. **End session** ends it at any time.
+  "Nothing worth studying now" and ends; a same-day repeat still to come that
+  day is served first. **End session** ends it at any time.
 
 ### Production cards
 

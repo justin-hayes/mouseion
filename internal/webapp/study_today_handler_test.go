@@ -11,6 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -105,6 +106,83 @@ func declineStudyHandlerBatch(t *testing.T, h http.Handler, cookies []*http.Cook
 	response := readingTestRequest(t, h, "/study/batches/decline", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	require.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+// Again on the last due review brings the same card back at once, graded at the
+// time it was given, so Today never waits on an empty page.
+func TestStudyAgainOnTheLastDueReviewServesTheSameCardAgain(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedPoetryStudyCard(fixtures.OwnerID, clock.Now())
+	card := onlyDueStudyWord(t, store)
+
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, fmt.Sprintf(`name="progress" value=%q`, card.ID), "the same card is served again")
+	assert.NotContains(t, body, "study-waiting", "the waiting page is gone")
+
+	logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, card.ID)
+	require.NoError(t, err)
+	require.Len(t, logs, 1)
+	assert.Equal(t, domain.StudyGradeAgain, logs[0].Grade)
+	assert.True(t, clock.Now().Equal(logs[0].ReviewedAt), "the grade is stored at the time it was given")
+}
+
+// A repeat graded just before the Study-day boundary is still a same-day
+// repeat: Today serves it rather than the idle page, though Remaining is 1.
+func TestStudyACappedRepeatNearTheBoundaryIsServed(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	clock.Set(time.Date(2026, 11, 25, 3, 55, 0, 0, time.UTC)) // 04:55 Berlin
+	store.SeedPoetryStudyCard(fixtures.OwnerID, clock.Now())
+	card := onlyDueStudyWord(t, store)
+
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	clock.Advance(3 * time.Minute)
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, fmt.Sprintf(`name="progress" value=%q`, card.ID), "the repeat capped at the boundary is served")
+	assert.NotContains(t, body, "Nothing to study right now.", "Today never idles while a repeat is pending")
+}
+
+// An introduction repeat capped at the boundary is served before the next batch
+// offer: the offer stays held back while it is pending.
+func TestStudyACappedIntroductionRepeatHoldsTheBatchOfferBack(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	clock.Set(time.Date(2026, 11, 25, 3, 59, 30, 0, time.UTC)) // 04:59:30 Berlin, 30s before the boundary
+	seedStudyHandlerWords(t, store)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	takeStudyHandlerBatch(t, h, cookies, csrf)
+	progress := studyHandlerProgress(t, store)
+	require.NotEmpty(t, progress)
+	for _, word := range progress[:len(progress)-1] {
+		gradeStudyHandlerWord(t, h, cookies, csrf, word)
+	}
+	last := progress[len(progress)-1]
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {last.ID},
+		"reps": {strconv.FormatInt(last.Memory.Reps, 10)}, "grade": {"again"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	clock.Advance(10 * time.Second)
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+	assert.Contains(t, page, fmt.Sprintf(`name="progress" value=%q`, last.ID), "the repeat capped at the boundary is served")
+	assert.NotContains(t, page, "Learn these words", "the next batch waits for the repeat")
 }
 
 // A language Study does not serve gets the plain page and no preparation.

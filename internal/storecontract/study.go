@@ -316,17 +316,44 @@ func studyScenarios() []Scenario {
 			assert.Equal(t, hund, card.Progress.StudyItem, "a graded word is no longer due")
 			again := domain.StudyMemory{State: domain.StudyStateLearning, Due: now.Add(time.Minute), Stability: 0.2, Difficulty: 6.8, Reps: 1, RemainingSteps: 1, LastReview: now}
 			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: card.Progress.ID, Grade: domain.StudyGradeAgain, ReviewedAt: now, StudyDay: "2026-11-25", After: again}))
-			_, err = progressStore.NextStudyCard(owner, Language, now)
-			require.ErrorIs(t, err, domain.ErrNotFound, "Again repeats the word later, not now")
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, hund, card.Progress.StudyItem, "the introduction repeat is served at once when nothing is due")
+			assert.Equal(t, domain.StudyStateLearning, card.Progress.Memory.State)
+			assert.Equal(t, int64(1), card.Progress.Memory.Reps)
+			hundProgressID := card.Progress.ID
 			card, err = progressStore.NextStudyCard(owner, Language, now.Add(2*time.Minute))
 			require.NoError(t, err)
-			assert.Equal(t, hund, card.Progress.StudyItem, "and it is due again the same day")
-			assert.Equal(t, int64(1), card.Progress.Memory.Reps)
+			assert.Equal(t, hund, card.Progress.StudyItem, "and it is still due the same day")
 
-			logs, err = progressStore.ListStudyReviewLog(owner, card.Progress.ID)
+			logs, err = progressStore.ListStudyReviewLog(owner, hundProgressID)
 			require.NoError(t, err)
 			require.Len(t, logs, 1)
 			assert.Equal(t, domain.StudyGradeAgain, logs[0].Grade)
+
+			// But a card already due still comes first.
+			recordDueReview(t, progressStore, owner, stored.ID, 1, now)
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, haus, card.Progress.StudyItem, "a due card still comes before the waiting introduction repeat")
+
+			// A review forgotten at now is a finish-line repeat: when nothing
+			// else is due, selection serves it at once, before its step ends.
+			againReview := domain.StudyMemory{State: domain.StudyStateRelearning, Due: now.Add(12 * time.Minute), Stability: 1, Difficulty: 5, Reps: 3, Lapses: 1, LastReview: now}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: stored.ID, ExpectedReps: 2, Grade: domain.StudyGradeAgain, ReviewedAt: now, StudyDay: "2026-11-25", After: againReview}))
+			// The batch's other word is answered too, so nothing is due now.
+			laterReview := domain.StudyMemory{State: domain.StudyStateReview, Due: domain.NextStudyDayStart(now).Add(9 * time.Hour), Stability: 3, Difficulty: 5, Reps: 2, LastReview: now}
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: hundProgressID, ExpectedReps: 1, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: laterReview}))
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, haus, card.Progress.StudyItem, "the waiting repeat is served at once when nothing is due")
+			assert.Equal(t, domain.StudyStateRelearning, card.Progress.Memory.State)
+
+			// But a card already due still comes first.
+			recordDueReview(t, progressStore, owner, hundProgressID, 2, now)
+			card, err = progressStore.NextStudyCard(owner, Language, now)
+			require.NoError(t, err)
+			assert.Equal(t, hund, card.Progress.StudyItem, "a due card still comes before the waiting repeat")
 		}},
 		{Name: "what is due follows the Study day and a repeat across its boundary is due at it", Run: func(t *testing.T, h Harness) {
 			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
@@ -350,9 +377,10 @@ func studyScenarios() []Scenario {
 			later := domain.StudyMemory{State: domain.StudyStateReview, Due: boundary.Add(9 * time.Hour), Stability: 3, Difficulty: 5, Reps: 1, LastReview: late.Add(-24 * time.Hour)}
 			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: byLemma["hund"].ID, Grade: domain.StudyGradeGotIt, ReviewedAt: late, StudyDay: "2026-11-24", After: later}))
 
-			_, err = progressStore.NextStudyCard(owner, Language, late.Add(2*time.Minute))
-			require.ErrorIs(t, err, domain.ErrNotFound, "the repeat waits a little")
-			card, err := progressStore.NextStudyCard(owner, Language, boundary)
+			card, err := progressStore.NextStudyCard(owner, Language, late.Add(2*time.Minute))
+			require.NoError(t, err)
+			assert.Equal(t, haus, card.Progress.StudyItem, "a repeat capped at the boundary is still a same-day repeat")
+			card, err = progressStore.NextStudyCard(owner, Language, boundary)
 			require.NoError(t, err)
 			assert.Equal(t, haus, card.Progress.StudyItem, "the repeat is due when the next Study day starts")
 			_, err = progressStore.NextStudyCard(owner, Language, boundary.Add(time.Hour))
@@ -427,6 +455,14 @@ func requireBlankMaterialRefused(t *testing.T, store StudyStore, owner, id strin
 		tc.blankOut(&content)
 		require.ErrorIs(t, store.RecordStudyMaterialReady(owner, id, content), domain.ErrInvalidStudyMaterial, "a blank %s is not ready material", tc.name)
 	}
+}
+
+// recordDueReview grades the word's review Got it into a Review due an hour ago,
+// so selection serves it as a card already due.
+func recordDueReview(t *testing.T, progressStore StudyProgressStore, owner, progressID string, expectedReps int64, now time.Time) {
+	t.Helper()
+	due := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(-time.Hour), Stability: 3, Difficulty: 5, Reps: expectedReps + 1, LastReview: now.Add(-72 * time.Hour)}
+	require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: progressID, ExpectedReps: expectedReps, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: due}))
 }
 
 // singleWordIntroductionScenario checks a Keep going introduction: it adds one

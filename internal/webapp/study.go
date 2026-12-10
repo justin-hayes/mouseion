@@ -71,10 +71,6 @@ type studyPageView struct {
 	// the page a refused take returns to.
 	Status      domain.StudyStatus
 	TakeRefused bool
-	// Repeating is how many words are in learning and come back later today.
-	Repeating int
-	// RepeatingIdioms is how many of the Repeating are Idioms.
-	RepeatingIdioms int
 	// Remaining is how many of Today's due reviews are still unanswered, the
 	// same-day repeats included. Finished is true once none is left, and stays
 	// true until the next Study day.
@@ -406,20 +402,6 @@ func (h *Handler) studyHeldCount(ctx context.Context, owner, language string) (i
 	return len(held), nil
 }
 
-// studyRepeatingCount is how many words are still in learning or relearning
-// once no card is due: they come back later today.
-func studyRepeatingCount(progress []domain.StudyProgress) (repeating, idioms int) {
-	for _, item := range progress {
-		if !item.Withdrawn && !item.Held && (item.Memory.State == domain.StudyStateLearning || item.Memory.State == domain.StudyStateRelearning) {
-			repeating++
-			if item.IsIdiom() {
-				idioms++
-			}
-		}
-	}
-	return repeating, idioms
-}
-
 // studyIdiomsOf counts the Idioms among a batch.
 func studyIdiomsOf(batch []domain.StudyBatchItem) int {
 	idioms := 0
@@ -521,7 +503,6 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
-	view.Repeating, view.RepeatingIdioms = studyRepeatingCount(progress)
 	if !today.Finished {
 		// New words come only after the due reviews are answered.
 		return nil
@@ -1322,16 +1303,6 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 	return studyAnswerBack(back, progress, progressID, now)
 }
 
-// studyCardAnswerable reports whether an answer may be recorded for the card a
-// request names: a card due in Today, or, in Keep going, an Early review, which
-// is by definition not due. It never loosens Today's own protection: a stale,
-// finished or held card is still refused there. readyContexts is the Keep going
-// page's bulk readiness read; a Mature word's form is only answerable while its
-// Review context is ready.
-func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, readyContexts map[string]domain.ReviewContext, now time.Time) bool {
-	return domain.StudyCardIsDue(p, now) || (keepGoing && domain.StudyKeepGoingCandidate(p, readyContexts, now))
-}
-
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
 // answer a Mature word. It reads nothing outside Keep going, where no Mature
 // word can be answered without its Review context.
@@ -1494,7 +1465,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, keepGoing, readyContexts, now) {
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, keepGoing, readyContexts, now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1572,7 +1543,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}

@@ -380,10 +380,13 @@ func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus,
 // is no longer Mature, is held, withdrawn or re-introducing, or is an Idiom. It
 // is a pure function of the progress, the candidates, the Production progress,
 // the language's Study status, each Mature word's ready Review context, the
-// reading evidence, the time and the scheduler, and it writes nothing. ok is
-// false when nothing is worth studying now: no candidate remains, or the best
-// score is below KeepGoingStopScore. A language that is Paused offers nothing
-// (ADR 0164 decision 7).
+// reading evidence, the time and the scheduler, and it writes nothing. When no
+// candidate is worth the time, it serves the soonest same-day repeat that is
+// still to come rather than stopping, so an Again in Keep going is never left
+// unanswered. ok is false when not even a repeat is pending: no candidate
+// remains or the best score is below KeepGoingStopScore, and no same-day repeat
+// waits later in the current Study day. A language that is Paused offers
+// nothing (ADR 0164 decision 7).
 func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, production []StudyProductionCandidate, productionProgress []ProductionProgress, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyKeepGoingChoice{}, false, nil
@@ -407,10 +410,13 @@ func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, pro
 		return StudyKeepGoingChoice{}, false, err
 	}
 	chosen, chosenScore, hasChoice := keepGoingScoredChoice(progress, scored, productionScored, newWords, status, reading, now)
-	if !hasChoice || chosenScore < KeepGoingStopScore {
-		return StudyKeepGoingChoice{}, false, nil
+	if hasChoice && chosenScore >= KeepGoingStopScore {
+		return chosen, true, nil
 	}
-	return chosen, true, nil
+	if repeat, ok := keepGoingPendingRepeatChoice(progress, eligibleProduction, now); ok {
+		return repeat, true, nil
+	}
+	return StudyKeepGoingChoice{}, false, nil
 }
 
 // keepGoingRepeatChoice is the due same-day repeat Keep going serves before any
@@ -424,6 +430,54 @@ func keepGoingRepeatChoice(progress []StudyProgress, production []StudyProductio
 		return StudyKeepGoingChoice{Progress: repeats[0]}, true
 	}
 	return StudyKeepGoingChoice{}, false
+}
+
+// keepGoingPendingRepeatChoice is the same-day repeat Keep going serves when it
+// would otherwise stop: none is due yet, but one comes back later in the
+// current Study day. The soonest due wins, whether it is a recognition or a
+// Production repeat; on equal due times a Production repeat keeps the order the
+// due-repeat rule pins.
+func keepGoingPendingRepeatChoice(progress []StudyProgress, production []StudyProductionCandidate, now time.Time) (StudyKeepGoingChoice, bool) {
+	recognition, hasRecognition := keepGoingPendingRepeat(progress, now)
+	pendingProduction, hasProduction := productionPendingRepeatChoice(production, now)
+	switch {
+	case hasRecognition && hasProduction:
+		if !pendingProduction.Production.Memory.Due.After(StudyReviewDue(recognition)) {
+			return StudyKeepGoingChoice{Production: &pendingProduction}, true
+		}
+		return StudyKeepGoingChoice{Progress: recognition}, true
+	case hasProduction:
+		return StudyKeepGoingChoice{Production: &pendingProduction}, true
+	case hasRecognition:
+		return StudyKeepGoingChoice{Progress: recognition}, true
+	}
+	return StudyKeepGoingChoice{}, false
+}
+
+// keepGoingPendingRepeat is the soonest same-day repeat that is not due yet, or
+// none.
+func keepGoingPendingRepeat(progress []StudyProgress, now time.Time) (StudyProgress, bool) {
+	soonest := StudyProgress{}
+	found := false
+	for _, item := range progress {
+		if !StudyRepeatWaiting(item, now) {
+			continue
+		}
+		if !found || pendingRepeatBefore(item, soonest, now) {
+			soonest, found = item, true
+		}
+	}
+	return soonest, found
+}
+
+// pendingRepeatBefore orders two pending repeats: the sooner due first, ties
+// broken by the order Today's repeats use.
+func pendingRepeatBefore(a, b StudyProgress, now time.Time) bool {
+	da, db := StudyReviewDue(a), StudyReviewDue(b)
+	if !da.Equal(db) {
+		return da.Before(db)
+	}
+	return studyReviewBefore(a, b, now)
 }
 
 // keepGoingScoredChoice is the highest-scoring of an Early review, a Production
