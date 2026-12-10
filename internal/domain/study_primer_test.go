@@ -102,6 +102,87 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 	}
 }
 
+// TestStudyPrimerWordsCarriesWordsAcrossStudyDays holds ADR 0178 §5's
+// card-derived inputs: a first-showing Got it retires a word from priming
+// wherever its card is from; a first Again or an unanswered card holds the word
+// out of the rest of that day's batches but returns it on a later day, while it
+// still qualifies.
+func TestStudyPrimerWordsCarriesWordsAcrossStudyDays(t *testing.T) {
+	t.Parallel()
+	word := studyID("haus")
+	const day, nextDay = "2026-11-25", "2026-11-26"
+	tests := []struct {
+		name     string
+		cards    []StudyPrimerCardRecord
+		studyDay string
+		apply    func(*StudyPrimerFacts)
+		want     bool
+	}{
+		{
+			name:     "a first-showing Got it retires the word",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeGotIt}},
+			studyDay: nextDay,
+		},
+		{
+			name:     "a first-showing Again holds the word out of the same day",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			studyDay: day,
+		},
+		{
+			name:     "a first-showing Again returns the word on a later day",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			studyDay: nextDay,
+			want:     true,
+		},
+		{
+			name:     "an unanswered card holds the word out of the same day",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day}},
+			studyDay: day,
+		},
+		{
+			name:     "an unanswered card returns the word on a later day",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day}},
+			studyDay: nextDay,
+			want:     true,
+		},
+		{
+			name:     "a returned word is dropped once met",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			studyDay: nextDay,
+			apply:    func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} },
+		},
+		{
+			name:     "a returned word is dropped once in study",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			studyDay: nextDay,
+			apply:    func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} },
+		},
+		{
+			name:     "a returned word is dropped once it stops qualifying",
+			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			studyDay: nextDay,
+			apply: func(f *StudyPrimerFacts) {
+				f.States = map[StudyItem]StudyMaterialState{word: StudyMaterialUnpreparable}
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			retired, inBatchToday := StudyPrimerCardFacts(test.cards, test.studyDay)
+			facts := primerFacts("haus")
+			facts.Retired, facts.InBatchToday = retired, inBatchToday
+			if test.apply != nil {
+				test.apply(&facts)
+			}
+
+			words := StudyPrimerWords(facts)
+
+			assert.Equal(t, test.want, len(words) == 1, "selected words: %v", primerLemmas(words))
+		})
+	}
+}
+
 func TestStudyPrimerWordsRanksByCountThenSoonestThenTierFive(t *testing.T) {
 	// All four words pass every rule. "rare" would lead tier 5 on its own
 	// count, but the horizon count and then the first occurrence decide first.

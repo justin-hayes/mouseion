@@ -496,6 +496,10 @@ func (h *postgresHarness) ListStudyPrimerCards(owner, language, studyDay string)
 	return h.store.ListStudyPrimerCards(h.ctx, owner, language, studyDay)
 }
 
+func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
+	return h.store.ListStudyPrimerCardRecords(h.ctx, owner, language)
+}
+
 func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
 	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, first, now)
 }

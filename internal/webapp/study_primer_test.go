@@ -23,6 +23,7 @@ var primerTestNow = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 type primerStudyStore struct {
 	StudyStore
 	cards         []domain.StudyPrimerCard
+	records       []domain.StudyPrimerCardRecord
 	material      map[string]domain.StudyMaterial
 	todayMaterial []domain.StudyMaterial
 	signals       domain.StudyPrimerSignals
@@ -61,6 +62,10 @@ func (s *primerStudyStore) StudyBatchLedger(context.Context, string, string, str
 
 func (s *primerStudyStore) ListStudyPrimerCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
 	return s.cards, s.cardsErr
+}
+
+func (s *primerStudyStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
+	return s.records, nil
 }
 
 func (s *primerStudyStore) StudyPrimerBatchLedger(context.Context, string, string, string) (domain.StudyPrimerBatchLedger, error) {
@@ -248,6 +253,34 @@ func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 		{StudyItem: tisch, MaterialID: "m-tisch"},
 		{StudyItem: fenster, MaterialID: "m-fenster"},
 	}, batch, "the count ranks first, then the soonest first occurrence; a pending word is not offered")
+}
+
+// TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch checks the offer's
+// card-derived facts (ADR 0178 §5): a word first answered Got it on an earlier
+// day is retired, and a word in today's batch is not offered again, while a
+// word it does not name stays offerable.
+func TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch(t *testing.T) {
+	t.Parallel()
+	haus, hund, tisch := primerWord("haus"), primerWord("hund"), primerWord("tisch")
+	store := &primerStudyStore{
+		signals: domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+			haus: {Count: 3, First: 1}, hund: {Count: 2, First: 2}, tisch: {Count: 2, First: 3},
+		}},
+		todayMaterial: []domain.StudyMaterial{
+			{ID: "m-haus", StudyItem: haus, State: domain.StudyMaterialReady},
+			{ID: "m-hund", StudyItem: hund, State: domain.StudyMaterialReady},
+			{ID: "m-tisch", StudyItem: tisch, State: domain.StudyMaterialReady},
+		},
+		records: []domain.StudyPrimerCardRecord{
+			{StudyItem: haus, StudyDay: "2026-11-24", FirstAnswer: domain.StudyGradeGotIt},
+			{StudyItem: hund, StudyDay: "2026-11-25", FirstAnswer: domain.StudyGradeAgain},
+		},
+	}
+	h := newPrimerTestHandler(store, nil)
+	batch, err := h.primerOfferBatch(t.Context(), "owner", "de", nil, primerTestNow)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyBatchItem{{StudyItem: tisch, MaterialID: "m-tisch"}}, batch,
+		"the retired word and today's batch word are not offered")
 }
 
 // TestStudyPrimerOfferOnlyUnderAcquiring checks a Maintaining language is never
