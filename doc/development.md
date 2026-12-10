@@ -411,6 +411,9 @@ cannot quietly delete the last end-to-end test of a feature.
   the cards finishes the day.
 - **The batch session** — the card flow shows the batch's progress, the answer
   that completes the batch leads to its summary, and the summary is shown once.
+- **A Paused language still serves its reviews** — a Paused language's Today
+  still opens and serves its due reviews, while the Study tab's due chip leaves
+  the language out.
 - **Discards and restore** — a new word discarded from its card leaves the
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
