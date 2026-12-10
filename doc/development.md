@@ -367,9 +367,10 @@ The keep-or-move rule:
   deleted with the ADR that retired it.
 
 Every moved check asserts the same outcome at its new seam, not a weaker one,
-and the ticket's PR lists every test it touched with its outcome and the test
-that now covers it. Before a ticket deletes the last test that reaches a
-production line, it adds the lower-seam test that covers it and runs
+and the ticket's PR lists every test it touched with its outcome — moved (to
+which seam), kept as an essential path, kept for job wiring, or deleted — and
+the test that now covers it. Before a ticket deletes the last test that reaches
+a production line, it adds the lower-seam test that covers it and runs
 `make coverage-new`; a store method left uncovered gets a store test.
 
 **Stub stores.** A handler or service test's stub embeds the store interface
@@ -380,7 +381,9 @@ unless two tickets need the same one; the new-word reason tests
 (`study_new_word_reason_test.go`) are the model, and the preparation worker's
 `fakeStore` (`internal/study/worker_test.go`) is the model for the service
 seam. Where the fixture store already holds the state, drive the handler over
-it instead of writing a stub.
+it instead of writing a stub; `fixtureSessionWithStore` and
+`performReadingRequest` build the session, and `study_priority_handler_test.go`
+is the worked example.
 
 **The essential Study paths.** These are the end-to-end tests that stay. A
 ticket adds its feature's paths here as it reviews them, so a later change

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -56,12 +57,15 @@ func TestStudyMoveRefusesRequestsItCannotCarryOut(t *testing.T) {
 	})
 	t.Run("a language Study does not serve", func(t *testing.T) {
 		// The same learner's languages, with Italian unserved instead.
-		unserved, unservedCookies, unservedToken, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
+		unserved, unservedCookies, unservedToken, unservedStore := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
 			services.StudyAvailable = func(language string) bool { return language != "it" }
 		})
 		response := moveStudyLanguage(t, unserved, unservedCookies, unservedToken, "it", "up")
 		require.Equal(t, http.StatusNotFound, response.Code)
 		assert.Contains(t, response.Body.String(), "Study priority applies only to the study languages Study serves.")
+		positions, err := unservedStore.StudyLanguagePriorities(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		assert.Empty(t, positions, "refusing an unserved language records nothing")
 	})
 
 	positions, err := store.StudyLanguagePriorities(t.Context(), fixtures.OwnerID)
@@ -127,6 +131,19 @@ func TestStudyMovePastTheEndsSaysSoAndRecordsNothing(t *testing.T) {
 		assert.Empty(t, positions)
 		assert.Contains(t, followedPage(t, h, cookies, response), "Italian is already last.")
 	})
+}
+
+// A position row for a language that is not one of the learner's never adds a
+// language to the overview or moves one into its order.
+func TestStudyOverviewIgnoresAPositionForALanguageThatIsNotListed(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store := fixtureSessionWithStore(t, fixtures.NewStore(), nil)
+	require.NoError(t, store.SetStudyLanguagePriorities(t.Context(), fixtures.OwnerID, map[string]int{"zz": 1}, time.Now()))
+
+	page := getAs(t, h, "/study", cookies).Body.String()
+	require.NotContains(t, page, `id="study-language-zz"`)
+	french, german, italian := strings.Index(page, `id="study-language-fr"`), strings.Index(page, `id="study-language-de"`), strings.Index(page, `id="study-language-it"`)
+	require.True(t, french >= 0 && german > french && italian > german, "the listed languages keep their name order")
 }
 
 // The notice a move leaves on the overview names the place the saved order
@@ -198,6 +215,56 @@ func TestStudyPriorityNoticeFollowsTheListedRows(t *testing.T) {
 			assert.Equal(t, tt.notice, studyPriorityNotice(tt.query, rows))
 		})
 	}
+}
+
+// The overview gives each served row its place in its group and whether a move
+// applies: the first row cannot move up, the last cannot move down, a group of
+// one can do neither, and a language Study does not serve gets no place.
+func TestStudyOverviewPlacesMarkTheEndsOfEachGroup(t *testing.T) {
+	t.Parallel()
+	rows := []studyOverviewRow{
+		{Language: "fr", Label: "French", Available: true, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Group: domain.StudyPriorityActive},
+		{Language: "it", Label: "Italian", Available: true, Group: domain.StudyPriorityActive},
+		{Language: "el", Label: "Greek", Available: true, Group: domain.StudyPriorityPaused},
+		{Language: "xx", Label: "Klingon", Available: false, Group: domain.StudyPriorityUnserved},
+	}
+	studyOverviewPlaces(rows)
+
+	t.Run("the first row of a group cannot move up", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, 1, rows[0].Place)
+		assert.Equal(t, 3, rows[0].GroupSize)
+		assert.False(t, rows[0].CanMoveUp)
+		assert.True(t, rows[0].CanMoveDown)
+	})
+	t.Run("a middle row moves either way", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, 2, rows[1].Place)
+		assert.True(t, rows[1].CanMoveUp)
+		assert.True(t, rows[1].CanMoveDown)
+	})
+	t.Run("the last row of a group cannot move down", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, 3, rows[2].Place)
+		assert.Equal(t, 3, rows[2].GroupSize)
+		assert.True(t, rows[2].CanMoveUp)
+		assert.False(t, rows[2].CanMoveDown)
+	})
+	t.Run("a group of one can do neither", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, 1, rows[3].Place)
+		assert.Equal(t, 1, rows[3].GroupSize)
+		assert.False(t, rows[3].CanMoveUp)
+		assert.False(t, rows[3].CanMoveDown)
+	})
+	t.Run("an unserved row gets no place and no move", func(t *testing.T) {
+		t.Parallel()
+		assert.Zero(t, rows[4].Place)
+		assert.Zero(t, rows[4].GroupSize)
+		assert.False(t, rows[4].CanMoveUp)
+		assert.False(t, rows[4].CanMoveDown)
+	})
 }
 
 // The Paused group opens only when the moved language is in it.
