@@ -346,3 +346,78 @@ func TestStudyEvidenceListsOneLookupEventPerOccurrenceAtItsNewestTime(t *testing
 		require.True(t, lookups[0].At.Equal(first.Add(30*time.Minute)))
 	})
 }
+
+// TestStudyEvidenceSplitsNotInStudyByPrimingAtEachEventsMoment holds the
+// evidence page's primed split (ADR 0178 decision 8): a word not in study is
+// primed when a Primer card of it was first answered before the Encounter or
+// Lookup's own moment, and not primed otherwise.
+func TestStudyEvidenceSplitsNotInStudyByPrimingAtEachEventsMoment(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-evidence-primed")
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-primed-palma", "keyhash")
+	require.NoError(t, err)
+
+	answeredAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	const unit = "epub-unit-v1:0:chapter"
+	const sentence = "Haus"
+	tokens := []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4}}
+	// One Book is read and looked up before the first answer, the other after
+	// it, so each event is classified at its own moment.
+	_, _, beforeRun := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Vorher", "before", "studyevevidenceprimedbefore",
+		unit, sentence, tokens, answeredAt.Add(-time.Hour))
+	_, _, afterRun := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Nachher", "after", "studyevevidenceprimedafter",
+		unit, sentence, tokens, answeredAt.Add(time.Hour))
+
+	insertLookup := func(runID, digest string, at time.Time) {
+		var lookupID string
+		require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO lookups (owner_id, document_digest, device_id, word, selection, looked_up_at)
+VALUES ($1, $2, $3, 'Haus', 'Haus', $4)
+RETURNING id::text`, owner.ID, digest, device.ID, at).Scan(&lookupID))
+		_, err := store.Pool().Exec(ctx, `
+INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
+VALUES ($1, $2, $3, 0, 4, 0, 0)`, lookupID, runID, unit)
+		require.NoError(t, err)
+	}
+	insertLookup(beforeRun, "studyevevidenceprimedbefore", answeredAt.Add(-55*time.Minute))
+	insertLookup(afterRun, "studyevevidenceprimedafter", answeredAt.Add(55*time.Minute))
+
+	// A Primer card of the word was first answered between the two Books.
+	materialID, created, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "haus", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, created)
+	var batchID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
+VALUES ($1, 'de', CURRENT_DATE, 'taken', $2, $2)
+RETURNING id::text`, owner.ID, answeredAt).Scan(&batchID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position", first_answer, first_answered_at)
+VALUES ($1, $2, 'de', 'haus', 'NOUN', '', $3, 0, 'again', $4)`, owner.ID, batchID, materialID, answeredAt)
+	require.NoError(t, err)
+
+	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	tallies := facts.Tallies()
+	require.Equal(t, domain.StudyEvidenceTally{Encounters: 1, Lookups: 1}, tallies[domain.StudyEvidenceRowNotInStudyNotPrimed],
+		"the Encounter and Lookup before the first answer are not primed")
+	require.Equal(t, domain.StudyEvidenceTally{Encounters: 1, Lookups: 1}, tallies[domain.StudyEvidenceRowNotInStudyPrimed],
+		"the Encounter and Lookup after the first answer are primed")
+}
+
+// TestStudyEvidencePrimedReadReportsAFailedQuery holds the read's error path:
+// a query that cannot run surfaces with what could not be read.
+func TestStudyEvidencePrimedReadReportsAFailedQuery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	facts := &domain.StudyEvidenceFacts{Primed: domain.StudyEvidencePrimed{}}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	err := store.addStudyEvidencePrimed(canceled, facts, "owner", "de")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "read the Primer cards' first answers")
+}

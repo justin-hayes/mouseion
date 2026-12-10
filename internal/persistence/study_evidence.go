@@ -18,11 +18,16 @@ import (
 // spec #3261).
 func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}, Forms: domain.StudyEvidenceForms{}}
+	facts := domain.StudyEvidenceFacts{
+		Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{},
+		Forms:     domain.StudyEvidenceForms{},
+		Primed:    domain.StudyEvidencePrimed{},
+	}
 	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
 		s.addStudyEvidenceForms,
+		s.addStudyEvidencePrimed,
 		s.addStudyEvidenceWaitingWords,
 	} {
 		if err := read(ctx, &facts, owner, language); err != nil {
@@ -490,6 +495,22 @@ func (s *PostgresStore) addStudyEvidenceReviewContexts(ctx context.Context, fact
 			continue
 		}
 		facts.Forms.Add(item, row.Surface, row.ReviewedAt)
+	}
+	return nil
+}
+
+// addStudyEvidencePrimed adds every first answer of a Primer card in the
+// language: a word was primed before an event when one of its cards was first
+// answered before that moment (ADR 0178 decision 8). A later Again answer is not
+// stored, so it adds no moment.
+func (s *PostgresStore) addStudyEvidencePrimed(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	rows, err := sqlcgen.New(s.pool).ListStudyEvidencePrimedMoments(ctx, sqlcgen.ListStudyEvidencePrimedMomentsParams{Owner: owner, Language: language})
+	if err != nil {
+		return fmt.Errorf("read the Primer cards' first answers: %w", err)
+	}
+	for _, row := range rows {
+		item := domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		facts.Primed.Add(item, row.FirstAnsweredAt.Time)
 	}
 	return nil
 }

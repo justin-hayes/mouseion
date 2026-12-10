@@ -101,6 +101,10 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 // studyEvidenceLabel names one row in the page's terms.
 func studyEvidenceLabel(row domain.StudyEvidenceRow) string {
 	switch row {
+	case domain.StudyEvidenceRowNotInStudyPrimed:
+		return "Not in study, primed"
+	case domain.StudyEvidenceRowNotInStudyNotPrimed:
+		return "Not in study, not primed"
 	case domain.StudyEvidenceRowInStudy:
 		return "In study, not Mature"
 	case domain.StudyEvidenceRowMatureShown:
