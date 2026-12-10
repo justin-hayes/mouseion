@@ -220,3 +220,82 @@ VALUES ($1, $2, 'de', 'hund', 'NOUN', $3, 0, $4, $5, $6)`, owner.ID, batch.ID, m
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
 	assert.Zero(t, cards, "a batch's cards leave with it")
 }
+
+// TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch holds the card read
+// Primer selection takes across Study days (ADR 0178 §5): every card of the
+// language with its batch's Study day and first answer, another learner's and
+// another language's cards out of it, and the domain facts retiring a
+// first-showing Got it while both of a day's words are held out of a second
+// batch that day.
+func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "primer-card-records")
+	require.NoError(t, err)
+	other, err := store.CreateUser(ctx, "primer-card-records-other")
+	require.NoError(t, err)
+
+	const day, nextDay = "2026-11-25", "2026-11-26"
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	hund := domain.WordItem("de", "hund", "NOUN", "")
+	tisch := domain.WordItem("de", "tisch", "NOUN", "")
+	casa := domain.WordItem("it", "casa", "NOUN", "")
+
+	type materialKey struct {
+		learner string
+		item    domain.StudyItem
+	}
+	materials := map[materialKey]string{}
+	reserve := func(learner string, item domain.StudyItem) {
+		id, created, err := store.ReserveStudyMaterial(ctx, learner, item)
+		require.NoError(t, err)
+		require.True(t, created)
+		materials[materialKey{learner: learner, item: item}] = id
+	}
+	reserve(owner.ID, haus)
+	reserve(owner.ID, hund)
+	reserve(owner.ID, tisch)
+	reserve(owner.ID, casa)
+	reserve(other.ID, haus)
+
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	take := func(learner, language, studyDay string, at time.Time, items ...domain.StudyItem) {
+		batch, err := store.RecordStudyPrimerBatchOffer(ctx, learner, language, studyDay, at)
+		require.NoError(t, err)
+		words := make([]domain.StudyBatchItem, len(items))
+		for i, item := range items {
+			words[i] = domain.StudyBatchItem{StudyItem: item, MaterialID: materials[materialKey{learner: learner, item: item}]}
+		}
+		_, err = store.TakeStudyPrimerBatch(ctx, learner, language, studyDay, at, domain.PrimerBatchesPerDay, batch.ID, words)
+		require.NoError(t, err)
+	}
+
+	take(owner.ID, "de", day, now, haus, hund)
+	take(owner.ID, "de", nextDay, now.Add(24*time.Hour), tisch)
+	take(owner.ID, "it", day, now, casa)
+	take(other.ID, "de", day, now, haus)
+
+	cards, err := store.ListStudyPrimerCards(ctx, owner.ID, "de", day)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[0].ID, domain.StudyGradeGotIt, true, now))
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[1].ID, domain.StudyGradeAgain, true, now))
+
+	records, err := store.ListStudyPrimerCardRecords(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []domain.StudyPrimerCardRecord{
+		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyGradeGotIt},
+		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyGradeAgain},
+		{StudyItem: tisch, StudyDay: nextDay},
+	}, records, "each card carries its batch's Study day and first answer; other learners and languages are out")
+
+	retired, inBatchToday := domain.StudyPrimerCardFacts(records, day)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, retired, "only the first-showing Got it retires its word")
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true, hund: true}, inBatchToday, "both of the day's words are in a batch")
+
+	nextRetired, nextBatch := domain.StudyPrimerCardFacts(records, nextDay)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, nextRetired)
+	assert.Equal(t, map[domain.StudyItem]bool{tisch: true}, nextBatch,
+		"the Again word is out of today's batch and returns tomorrow; the Got it word stays retired")
+}

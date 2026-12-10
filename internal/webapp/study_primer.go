@@ -208,10 +208,11 @@ func (h *Handler) primerFacts(ctx context.Context, owner, language string, progr
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
-	cards, err := store.ListStudyPrimerCards(ctx, owner, language, domain.StudyDay(now))
+	cards, err := store.ListStudyPrimerCardRecords(ctx, owner, language)
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
+	retired, inBatchToday := domain.StudyPrimerCardFacts(cards, domain.StudyDay(now))
 	return domain.StudyPrimerFacts{
 		Signals:      signals,
 		Occurrences:  primerOccurrences(stream),
@@ -221,8 +222,8 @@ func (h *Handler) primerFacts(ctx context.Context, owner, language string, progr
 		InStudy:      primerInStudy(progress),
 		Held:         primerItemSet(unoffered),
 		Discarded:    primerItemSet(unoffered),
-		Retired:      map[domain.StudyItem]bool{},
-		InBatchToday: primerInBatch(cards),
+		Retired:      retired,
+		InBatchToday: inBatchToday,
 		States:       primerMaterialStates(material),
 	}, nil
 }
@@ -309,15 +310,6 @@ func primerItemSet(items []domain.StudyItem) map[domain.StudyItem]bool {
 		set[item] = true
 	}
 	return set
-}
-
-// primerInBatch names the words already in a taken Primer batch today.
-func primerInBatch(cards []domain.StudyPrimerCard) map[domain.StudyItem]bool {
-	inBatch := make(map[domain.StudyItem]bool, len(cards))
-	for _, card := range cards {
-		inBatch[card.StudyItem] = true
-	}
-	return inBatch
 }
 
 // primerMaterialStates is each word's current Study material state.

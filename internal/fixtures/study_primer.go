@@ -282,6 +282,32 @@ func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDa
 	return cards, nil
 }
 
+// ListStudyPrimerCardRecords returns every Primer card of the language with its
+// batch's Study day and first answer, the inputs Primer selection reads across
+// Study days (ADR 0178 §5). A declined batch has no cards.
+func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	batches := map[string]domain.StudyPrimerBatch{}
+	for _, batch := range s.studyPrimerBatches {
+		if batch.OwnerID == owner && batch.Language == language && batch.Outcome == domain.StudyPrimerBatchTaken {
+			batches[batch.ID] = batch
+		}
+	}
+	var records []domain.StudyPrimerCardRecord
+	for _, card := range s.studyPrimerCards {
+		batch, ok := batches[card.BatchID]
+		if card.OwnerID != owner || !ok {
+			continue
+		}
+		records = append(records, domain.StudyPrimerCardRecord{
+			StudyItem: card.StudyItem, StudyDay: batch.StudyDay, FirstAnswer: card.FirstAnswer,
+		})
+	}
+	return records, nil
+}
+
 // AnswerStudyPrimerCard records a card's first answer, or a later Got it. A
 // later Again is not stored as an answer; it moves the card to its batch's end.
 // A card already completed, or one whose state the caller did not see, is

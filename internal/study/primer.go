@@ -57,16 +57,26 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	if err != nil {
 		return err
 	}
+	// The Primer card rows supply the two facts selection cannot read from
+	// elsewhere (ADR 0178 §5): the words a first-showing Got it retired, and the
+	// words today's taken batches already hold. One read serves the whole plan.
+	records, err := s.store.ListStudyPrimerCardRecords(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	retired, inBatchToday := domain.StudyPrimerCardFacts(records, domain.StudyDay(s.now()))
 	facts := domain.StudyPrimerFacts{
-		Signals:     signals,
-		Occurrences: studyOccurrences(stream),
-		Met:         studyMet(encounters),
-		LookedUp:    studyLookedUp(lookups),
-		TooRare:     tooRare,
-		InStudy:     studyProgressSet(progress),
-		Held:        studyItemSet(held),
-		Discarded:   studyItemSet(discarded),
-		States:      states,
+		Signals:      signals,
+		Occurrences:  studyOccurrences(stream),
+		Met:          studyMet(encounters),
+		LookedUp:     studyLookedUp(lookups),
+		TooRare:      tooRare,
+		InStudy:      studyProgressSet(progress),
+		Held:         studyItemSet(held),
+		Discarded:    studyItemSet(discarded),
+		Retired:      retired,
+		InBatchToday: inBatchToday,
+		States:       states,
 	}
 	words := domain.StudyPrimerWords(facts)
 	for _, target := range domain.StudyPrimerTargets(words) {

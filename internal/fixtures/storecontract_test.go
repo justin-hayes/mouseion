@@ -338,6 +338,10 @@ func (h *contractHarness) ListStudyPrimerCards(owner, language, studyDay string)
 	return h.store.ListStudyPrimerCards(context.Background(), owner, language, studyDay)
 }
 
+func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
+	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
+}
+
 func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
 	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, first, now)
 }

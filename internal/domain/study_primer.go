@@ -129,6 +129,37 @@ type StudyPrimerFacts struct {
 	States map[StudyItem]StudyMaterialState
 }
 
+// StudyPrimerCardRecord is one of the learner's Primer cards as selection reads
+// it: its word, the Study day of the batch it was in, and its first answer. The
+// first answer never changes once given (ADR 0178 §7), so it alone decides
+// retirement; an empty FirstAnswer is a card the learner left unanswered.
+type StudyPrimerCardRecord struct {
+	StudyItem
+	StudyDay    string
+	FirstAnswer StudyGrade
+}
+
+// StudyPrimerCardFacts returns Primer selection's two card-derived inputs from
+// the learner's Primer cards (ADR 0178 §5): the words retired from priming,
+// whose any card was first answered Got it, and the words already in a taken
+// batch on the given Study day. A word first answered Again, or left
+// unanswered, is not retired, so once its day has passed it is offered again
+// while it still qualifies; the two sets keep a word out of a second batch on
+// its own day.
+func StudyPrimerCardFacts(cards []StudyPrimerCardRecord, studyDay string) (retired, inBatchToday map[StudyItem]bool) {
+	retired = make(map[StudyItem]bool)
+	inBatchToday = make(map[StudyItem]bool)
+	for _, card := range cards {
+		if card.FirstAnswer == StudyGradeGotIt {
+			retired[card.StudyItem] = true
+		}
+		if card.StudyDay == studyDay {
+			inBatchToday[card.StudyItem] = true
+		}
+	}
+	return retired, inBatchToday
+}
+
 // StudyPrimerWord is one Primer word with the facts behind its rank. Count is
 // its count within the Primer horizon, First the position of its first
 // occurrence there, and Occurrences its count across the language's Books.

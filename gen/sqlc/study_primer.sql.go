@@ -281,6 +281,61 @@ func (q *Queries) InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrim
 	return i, err
 }
 
+const listStudyPrimerCardRecords = `-- name: ListStudyPrimerCardRecords :many
+SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
+       b.study_day, c.first_answer
+  FROM study_primer_card c
+  JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
+ WHERE c.owner_id = $1 AND b.language = $2
+   AND b.outcome = 'taken'
+ ORDER BY b.study_day, b.offered_at, b.id, c."position"
+`
+
+type ListStudyPrimerCardRecordsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyPrimerCardRecordsRow struct {
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	StudyDay             pgtype.Date
+	FirstAnswer          pgtype.Text
+}
+
+// Every Primer card of the language with its batch's Study day and first
+// answer: the inputs Primer selection reads from the card rows across Study
+// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
+// contributes none.
+func (q *Queries) ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerCardRecords, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPrimerCardRecordsRow{}
+	for rows.Next() {
+		var i ListStudyPrimerCardRecordsRow
+		if err := rows.Scan(
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.StudyDay,
+			&i.FirstAnswer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyPrimerCards = `-- name: ListStudyPrimerCards :many
 SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at
   FROM study_primer_card c

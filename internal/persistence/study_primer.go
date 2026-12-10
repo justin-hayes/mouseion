@@ -294,6 +294,32 @@ func (s *PostgresStore) ListStudyPrimerCards(ctx context.Context, owner, languag
 	return cards, nil
 }
 
+// ListStudyPrimerCardRecords reads every Primer card of the language with its
+// batch's Study day and first answer: the inputs selection takes from the card
+// rows across Study days (ADR 0178 §5). One read serves a whole plan, so a plan
+// never reads per word. Cards belong to taken batches, so a declined batch
+// contributes none.
+func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyPrimerCardRecords(ctx, sqlcgen.ListStudyPrimerCardRecordsParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study primer card records: %w", err)
+	}
+	records := make([]domain.StudyPrimerCardRecord, 0, len(rows))
+	for _, row := range rows {
+		record := domain.StudyPrimerCardRecord{
+			StudyItem: domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+			StudyDay:  row.StudyDay.Time.Format(time.DateOnly),
+		}
+		if row.FirstAnswer.Valid {
+			record.FirstAnswer, _ = domain.ParseStudyGrade(row.FirstAnswer.String)
+		}
+		records = append(records, record)
+	}
+	return records, nil
+}
+
 // AnswerStudyPrimerCard records a card's answer: the first answer on its first
 // showing, or a later Got it. A later Again is not stored as an answer; it
 // moves the card to its batch's end, which is the whole of the reorder. first
