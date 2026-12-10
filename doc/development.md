@@ -418,6 +418,12 @@ cannot quietly delete the last end-to-end test of a feature.
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
   a restored word is a New-word candidate again.
+- **Repairing a reported word** — a lemma correction of the reported occurrence
+  ends its Wrong-word report, releases the word and re-introduces it from new
+  material at the start of the next Study day with the same Study progress.
+- **Undo of a reported context** — an Unsuitable-context report's card offers
+  Undo; Undo restores the word's reported material, schedule and card, and the
+  offer ends once another Study action follows.
 
 ### Test coverage
 
