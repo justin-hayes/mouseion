@@ -8,7 +8,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,16 +53,16 @@ func TestGreekImportWriterPassesTheImportToTheStore(t *testing.T) {
 	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.NoError(t, err)
-	assert.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1"}, got)
-	assert.Equal(t, "book-1", store.putBookID)
-	assert.Equal(t, "unit-key", store.putSource.SourceIdentifier)
-	assert.Equal(t, persistence.ImportedAnalysisWrite{
+	require.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1"}, got)
+	require.Equal(t, "book-1", store.putBookID)
+	require.Equal(t, "unit-key", store.putSource.SourceIdentifier)
+	require.Equal(t, persistence.ImportedAnalysisWrite{
 		OwnerID: "owner-1", BookID: "book-1", SourceMaterialID: "source-1", ReadingUnitKey: "unit-key",
 		AnalyzerName: "oga", AnalyzerVersion: "2", ConfigIdentity: "cfg",
 		SyntaxState: "native_agdt", NativeTagScheme: "agdt",
 	}, store.gotWrite)
-	assert.NotNil(t, store.gotSteps.WriteCorpus)
-	assert.NotNil(t, store.gotSteps.Publish)
+	require.NotNil(t, store.gotSteps.WriteCorpus)
+	require.NotNil(t, store.gotSteps.Publish)
 }
 
 func TestGreekImportWriterReportsAReimport(t *testing.T) {
@@ -73,7 +72,7 @@ func TestGreekImportWriterReportsAReimport(t *testing.T) {
 	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.NoError(t, err)
-	assert.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1", Reimported: true}, got)
+	require.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1", Reimported: true}, got)
 }
 
 func TestGreekImportWriterStopsWhenTheSourceWriteFails(t *testing.T) {
@@ -85,7 +84,7 @@ func TestGreekImportWriterStopsWhenTheSourceWriteFails(t *testing.T) {
 
 	require.ErrorIs(t, err, boom)
 	require.ErrorContains(t, err, "store imported source material")
-	assert.False(t, store.writeCalled, "no analysis is written after a failed source write")
+	require.False(t, store.writeCalled, "no analysis is written after a failed source write")
 }
 
 func TestGreekImportWriterPropagatesStoreWriteErrors(t *testing.T) {
@@ -96,7 +95,7 @@ func TestGreekImportWriterPropagatesStoreWriteErrors(t *testing.T) {
 	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.ErrorIs(t, err, boom)
-	assert.Equal(t, ancientgreek.ImportWriteResult{}, got)
+	require.Equal(t, ancientgreek.ImportWriteResult{}, got)
 }
 
 func TestGreekImportWriterRequiresAStore(t *testing.T) {

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -96,11 +95,11 @@ func TestWriteImportedAnalysisFirstImportCreatesCompletedRun(t *testing.T) {
 
 	result, err := fx.store.WriteImportedAnalysis(ctx, fx.write, minimalSteps(&published))
 	require.NoError(t, err)
-	assert.NotEmpty(t, result.RunID)
-	assert.False(t, result.Reimported)
-	assert.Equal(t, 1, published)
-	assert.Equal(t, 1, count(`SELECT count(*) FROM analysis_runs WHERE state='completed' AND corpus_id IS NOT NULL AND completed_at IS NOT NULL`))
-	assert.Equal(t, 1, count(`SELECT count(*) FROM processing_history WHERE operation='analysis' AND status='complete'`))
+	require.NotEmpty(t, result.RunID)
+	require.False(t, result.Reimported)
+	require.Equal(t, 1, published)
+	require.Equal(t, 1, count(`SELECT count(*) FROM analysis_runs WHERE state='completed' AND corpus_id IS NOT NULL AND completed_at IS NOT NULL`))
+	require.Equal(t, 1, count(`SELECT count(*) FROM processing_history WHERE operation='analysis' AND status='complete'`))
 }
 
 func TestWriteImportedAnalysisRepeatReusesTheRun(t *testing.T) {
@@ -114,11 +113,11 @@ func TestWriteImportedAnalysisRepeatReusesTheRun(t *testing.T) {
 
 	repeat, err := fx.store.WriteImportedAnalysis(ctx, fx.write, minimalSteps(&published))
 	require.NoError(t, err)
-	assert.True(t, repeat.Reimported)
-	assert.Equal(t, first.RunID, repeat.RunID)
-	assert.Equal(t, 1, published, "a repeat publishes nothing")
-	assert.Equal(t, 1, count(`SELECT count(*) FROM analysis_runs`))
-	assert.Equal(t, 1, count(`SELECT count(*) FROM processing_history`))
+	require.True(t, repeat.Reimported)
+	require.Equal(t, first.RunID, repeat.RunID)
+	require.Equal(t, 1, published, "a repeat publishes nothing")
+	require.Equal(t, 1, count(`SELECT count(*) FROM analysis_runs`))
+	require.Equal(t, 1, count(`SELECT count(*) FROM processing_history`))
 }
 
 func TestWriteImportedAnalysisRefusesAMissingOrForeignBook(t *testing.T) {
@@ -145,8 +144,8 @@ func TestWriteImportedAnalysisRefusesAMissingOrForeignBook(t *testing.T) {
 	_, err = fx.store.WriteImportedAnalysis(ctx, wrongUnit, minimalSteps(&published))
 	require.ErrorIs(t, err, ErrImportedBookMismatch)
 
-	assert.Zero(t, published)
-	assert.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
+	require.Zero(t, published)
+	require.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
 }
 
 func TestWriteImportedAnalysisRollsBackWhenAStepFails(t *testing.T) {
@@ -160,14 +159,14 @@ func TestWriteImportedAnalysisRollsBackWhenAStepFails(t *testing.T) {
 
 	_, err := fx.store.WriteImportedAnalysis(ctx, fx.write, steps)
 	require.ErrorIs(t, err, boom)
-	assert.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
-	assert.Zero(t, count(`SELECT count(*) FROM processing_history`))
+	require.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
+	require.Zero(t, count(`SELECT count(*) FROM processing_history`))
 
 	failCorpus := minimalSteps(new(int))
 	failCorpus.WriteCorpus = func(context.Context, pgx.Tx, ImportedRun) (string, error) { return "", boom }
 	_, err = fx.store.WriteImportedAnalysis(ctx, fx.write, failCorpus)
 	require.ErrorIs(t, err, boom)
-	assert.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
+	require.Zero(t, count(`SELECT count(*) FROM analysis_runs`))
 }
 
 // TestWriteImportedAnalysisReportsEachFailingStatement breaks one table or
