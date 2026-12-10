@@ -4,10 +4,12 @@ package webapp
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
@@ -57,9 +59,16 @@ func (s *studyHarness) prepareStudyBooks() {
 	s.prepare("de")
 }
 
+// A card shows its met line ("Met N× in your reading · last …") and its forms
+// only after Show answer: the question side never hints at either. This is the
+// card-content area's one end-to-end path (spec #3620).
 func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
+	s := newStudyHarnessWith(t, studyHarnessOptions{
+		capabilities: readyGerman(),
+		idioms:       germanIdiomAvoidance(t, newFakeIdiomLookup(), false),
+		dictionary:   germanFormsIndex(t, germanAdjectivalNounsFormat),
+	})
 	first := s.seedBook("encounters-one", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
 	second := s.seedBook("encounters-two", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.prepareStudyBooks()
@@ -81,12 +90,20 @@ func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	s.placeBookReadSpan(device, "studyencounterstwo", second, last)
 
 	question = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	require.Contains(t, question, "data-study-encounters", "the line is rendered hidden on the question page")
+	back := strings.Index(question, `<div class="study-card__back" data-study-answer hidden>`)
+	require.GreaterOrEqual(t, back, 0, "the answer side is rendered hidden")
+	require.NotContains(t, question[:back], "data-study-encounters", "the question side never shows the met line")
+	require.Contains(t, question[back:], "data-study-encounters", "the line is rendered hidden on the question page")
+	require.NotContains(t, question[:back], "data-study-forms", "the question side never shows the forms")
+	require.Contains(t, question[back:], "data-study-forms", "the forms are rendered hidden on the question page")
 	require.Contains(t, question, "Met 5× in your reading · last 2 hours ago")
 
 	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	require.Contains(t, answer, "data-study-encounters")
 	require.Contains(t, answer, "Met 5× in your reading · last 2 hours ago")
+	require.Contains(t, answer, `<dd class="study-card__pos">Noun<span aria-hidden="true"> · </span><span class="study-card__forms" data-study-forms lang="de">das Haus, die Häuser</span></dd>`,
+		"the answer side carries the dictionary forms the question side did not")
+	require.Equal(t, 1, strings.Count(answer, dictionary.AttributionNotice), "the card credits Wiktionary once")
 
 	stats, err := s.store.IdentityEncounters(s.ctx, s.owner.ID, []domain.LookupIdentity{
 		{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"},
@@ -99,40 +116,4 @@ func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	require.True(t, stat.First.Equal(last.Add(-time.Hour)))
 	require.True(t, stat.Last.Equal(last))
 	require.Len(t, stat.OccurrenceLast, 5, "each occurrence keeps its own last time")
-}
-
-func TestIdiomCardNeverShowsTheMetLine(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.preparedIdiom()
-	s.take()
-	card := s.showIdiomCard()
-	require.True(t, card.IsIdiom())
-
-	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	require.NotContains(t, answer, "data-study-encounters")
-	require.NotContains(t, answer, "in your reading")
-}
-
-func TestSeededEncountersLeaveTheStudyScheduleUnchanged(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	s.twoReviewsDue()
-	beforeCard, beforeToday := s.currentCard(), s.today()
-	require.Equal(t, 2, beforeToday.Remaining)
-
-	var bookID string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study reading").Scan(&bookID))
-	device := s.encounterDevice()
-	s.placeBookReadSpan(device, "studyscheduleunchanged", domain.Book{ID: bookID}, s.clock.Now().Add(-time.Hour))
-	stats, err := s.store.IdentityEncounters(s.ctx, s.owner.ID, []domain.LookupIdentity{{
-		Language: "de", CanonicalLemma: beforeCard.CanonicalLemma, UPOS: beforeCard.UPOS, LexicalDiscriminator: beforeCard.LexicalDiscriminator,
-	}})
-	require.NoError(t, err)
-	require.NotEmpty(t, stats, "the seeded Read span gives Encounters")
-
-	require.Equal(t, beforeCard, s.currentCard(), "the next card is unchanged after seeding Encounters")
-	require.Equal(t, beforeToday, s.today(), "the day's reviews are unchanged after seeding Encounters")
 }

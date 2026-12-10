@@ -411,6 +411,9 @@ cannot quietly delete the last end-to-end test of a feature.
   the cards finishes the day.
 - **The batch session** — the card flow shows the batch's progress, the answer
   that completes the batch leads to its summary, and the summary is shown once.
+- **The card's met line and forms** — a word met while reading shows "Met N×
+  in your reading · last …" and its dictionary forms on the answer side only:
+  the question side shows neither, and the page credits Wiktionary.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.
