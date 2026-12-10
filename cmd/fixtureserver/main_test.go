@@ -245,7 +245,7 @@ func TestSeedPrimerIfRequested(t *testing.T) {
 		seedPrimerIfRequested(store)
 		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
-		require.Equal(t, fixtures.BookID, signals.BookID)
+		require.Equal(t, fixtures.BookID, signals.Source.BookID)
 		require.Len(t, signals.Words, 12)
 		material, err := store.ListCurrentStudyMaterial(context.Background(), fixtures.OwnerID, "de")
 		require.NoError(t, err)

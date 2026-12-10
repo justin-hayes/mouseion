@@ -12,10 +12,10 @@ import (
 )
 
 type Querier interface {
-	// Records a Primer card's first answer, or a later Got it. Later Again answers
-	// are not stored as answers: they only reorder the batch, moving the card to
-	// its end so the other repeats come first. A card already completed, or one
-	// whose state the caller did not see, changes no row.
+	// Records a Primer card's answer: the first when it has none, otherwise a later
+	// one. A later Again is not stored as an answer: it only reorders the batch,
+	// moving the card to its end so the other repeats come first. A card already
+	// completed changes no row.
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
@@ -161,10 +161,11 @@ type Querier interface {
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
-	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
-	// Marks the day's offered batch declined, under the day's cap. No row means the
+	// Marks the day's offered batch taken or declined, under the day's cap on
+	// batches taken or declined. One query serves both decisions. No row means the
 	// offer is gone or the cap is reached.
-	DeclineStudyPrimerBatch(ctx context.Context, arg DeclineStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
 	// link, a link of another Book and another owner's link match no row.
@@ -1508,9 +1509,6 @@ type Querier interface {
 	// consumes no other. No row means none is left. Mirrors
 	// domain.StudyBatchLedger.Take.
 	TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error)
-	// Marks the day's offered batch taken, under the day's cap on batches taken or
-	// declined. No row means the offer is gone or the cap is reached.
-	TakeStudyPrimerBatch(ctx context.Context, arg TakeStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
 	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error

@@ -484,12 +484,12 @@ func (h *postgresHarness) RecordStudyPrimerBatchOffer(owner, language, studyDay 
 	return h.store.RecordStudyPrimerBatchOffer(h.ctx, owner, language, studyDay, now)
 }
 
-func (h *postgresHarness) TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.TakeStudyPrimerBatch(h.ctx, owner, language, studyDay, now, batchLimit, batchID, words)
+func (h *postgresHarness) TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.TakeStudyPrimerBatch(h.ctx, owner, language, now, batchLimit, batchID, words)
 }
 
-func (h *postgresHarness) DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error {
-	return h.store.DeclineStudyPrimerBatch(h.ctx, owner, language, batchLimit, batchID, now)
+func (h *postgresHarness) DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error {
+	return h.store.DeclineStudyPrimerBatch(h.ctx, owner, language, now, batchLimit, batchID)
 }
 
 func (h *postgresHarness) ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
@@ -500,8 +500,8 @@ func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]
 	return h.store.ListStudyPrimerCardRecords(h.ctx, owner, language)
 }
 
-func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, first, now)
+func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
+	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
 }
 
 func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {

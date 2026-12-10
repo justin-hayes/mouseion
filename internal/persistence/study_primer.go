@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -56,14 +55,13 @@ func (s *PostgresStore) StudyPrimerSource(ctx context.Context, owner, language s
 func (s *PostgresStore) StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error) {
 	source, err := s.StudyPrimerSource(ctx, owner, language)
 	if err != nil || source.BookID == "" {
-		return domain.StudyPrimerSignals{BookID: source.BookID}, err
+		return domain.StudyPrimerSignals{Source: source}, err
 	}
 	signals := domain.StudyPrimerSignals{
-		BookID: source.BookID,
+		Source: source,
 		Words:  map[domain.StudyItem]domain.StudyPrimerSignal{},
 	}
 	if err := s.countPrimerBook(ctx, owner, canonicalization.NormalizeLanguage(language), source, signals.Words); err != nil {
-
 		return domain.StudyPrimerSignals{}, err
 	}
 	return signals, nil
@@ -182,32 +180,19 @@ func (s *PostgresStore) RecordStudyPrimerBatchOffer(ctx context.Context, owner, 
 // batch that is no longer on offer, or is not the learner's, is ErrNotFound;
 // domain.ErrStudyBatchLimit means the day's cap is reached. A batch with no
 // words is ErrNotFound: taking it would introduce nothing.
-func (s *PostgresStore) TakeStudyPrimerBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+func (s *PostgresStore) TakeStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	if len(words) == 0 || !validUUID(batchID) {
 		return domain.StudyPrimerBatch{}, ErrNotFound
 	}
-	day, err := studyDayDate(studyDay)
-	if err != nil {
-		return domain.StudyPrimerBatch{}, err
-	}
 	language = canonicalization.NormalizeLanguage(language)
 	var batch domain.StudyPrimerBatch
-	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if err := studyPrimerBatchHasRoom(ctx, q, owner, language, day, batchLimit); err != nil {
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		batch, err = decideStudyPrimerBatch(ctx, sqlcgen.New(tx), owner, language, now, batchLimit, batchID, domain.StudyPrimerBatchTaken)
+		if err != nil {
 			return err
 		}
-		row, err := q.TakeStudyPrimerBatch(ctx, sqlcgen.TakeStudyPrimerBatchParams{
-			Now: now.UTC(), Owner: owner, ID: batchID, Language: language, BatchLimit: batchLimit,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("take study primer batch: %w", err)
-		}
-		batch = studyPrimerBatchFromRow(row)
-		return insertStudyPrimerCards(ctx, q, owner, language, batch.ID, words)
+		return insertStudyPrimerCards(ctx, sqlcgen.New(tx), owner, language, batch.ID, words)
 	})
 	if err != nil {
 		return domain.StudyPrimerBatch{}, err
@@ -215,18 +200,26 @@ func (s *PostgresStore) TakeStudyPrimerBatch(ctx context.Context, owner, languag
 	return batch, nil
 }
 
-// studyPrimerBatchHasRoom reports whether the day has fewer Primer batches
-// taken or declined than the limit. domain.ErrStudyBatchLimit means it does
-// not.
-func studyPrimerBatchHasRoom(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, limit int) error {
-	ledger, err := q.GetStudyPrimerBatchLedger(ctx, sqlcgen.GetStudyPrimerBatchLedgerParams{Owner: owner, Language: language, StudyDay: day})
+// decideStudyPrimerBatch marks the day's offered batch with its outcome, under
+// the day's cap on batches taken or declined. One query serves both decisions,
+// so the cap and the offer rules are checked in one place. No row updated is
+// either an offer that is gone or the day's cap reached: the batch's own
+// outcome tells the two apart.
+func decideStudyPrimerBatch(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, batchLimit int, batchID string, outcome domain.StudyPrimerBatchOutcome) (domain.StudyPrimerBatch, error) {
+	row, err := q.DecideStudyPrimerBatch(ctx, sqlcgen.DecideStudyPrimerBatchParams{
+		Outcome: string(outcome), Now: now.UTC(), Owner: owner, ID: batchID, Language: language, BatchLimit: batchLimit,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing, getErr := q.GetStudyPrimerBatch(ctx, sqlcgen.GetStudyPrimerBatchParams{Owner: owner, ID: batchID, Language: language})
+		if getErr == nil && existing.Outcome == string(domain.StudyPrimerBatchOffered) {
+			return domain.StudyPrimerBatch{}, domain.ErrStudyBatchLimit
+		}
+		return domain.StudyPrimerBatch{}, ErrNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("get study primer batch ledger: %w", err)
+		return domain.StudyPrimerBatch{}, fmt.Errorf("decide study primer batch: %w", err)
 	}
-	if ledger.Taken+ledger.Declined >= limit {
-		return domain.ErrStudyBatchLimit
-	}
-	return nil
+	return studyPrimerBatchFromRow(row), nil
 }
 
 // insertStudyPrimerCards writes one card per word, in the order given, as its
@@ -250,28 +243,12 @@ func insertStudyPrimerCards(ctx context.Context, q *sqlcgen.Queries, owner, lang
 // DeclineStudyPrimerBatch marks the day's offered batch declined. It writes no
 // card. domain.ErrStudyBatchLimit means the day's cap is reached; a batch no
 // longer on offer, or not the learner's, is ErrNotFound.
-func (s *PostgresStore) DeclineStudyPrimerBatch(ctx context.Context, owner, language string, batchLimit int, batchID string, now time.Time) error {
+func (s *PostgresStore) DeclineStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error {
 	if !validUUID(batchID) {
 		return ErrNotFound
 	}
-	language = canonicalization.NormalizeLanguage(language)
-	q := sqlcgen.New(s.pool)
-	_, err := q.DeclineStudyPrimerBatch(ctx, sqlcgen.DeclineStudyPrimerBatchParams{
-		Now: now.UTC(), Owner: owner, ID: batchID, Language: language, BatchLimit: batchLimit,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		// The offer is gone, or the day's cap refuses it. The batch's own
-		// outcome tells the two apart.
-		row, getErr := q.GetStudyPrimerBatch(ctx, sqlcgen.GetStudyPrimerBatchParams{Owner: owner, ID: batchID, Language: language})
-		if getErr == nil && row.Outcome == string(domain.StudyPrimerBatchOffered) {
-			return domain.ErrStudyBatchLimit
-		}
-		return ErrNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("decline study primer batch: %w", err)
-	}
-	return nil
+	_, err := decideStudyPrimerBatch(ctx, sqlcgen.New(s.pool), owner, canonicalization.NormalizeLanguage(language), now, batchLimit, batchID, domain.StudyPrimerBatchDeclined)
+	return err
 }
 
 // ListStudyPrimerCards returns the cards of the language's taken Primer batches
@@ -356,13 +333,13 @@ func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, l
 	return records, nil
 }
 
-// AnswerStudyPrimerCard records a card's answer: the first answer on its first
-// showing, or a later Got it. A later Again is not stored as an answer; it
-// moves the card to its batch's end, which is the whole of the reorder. first
-// says the caller rendered an unanswered card, so a repeated tap is
-// domain.ErrStudyStale; a card that is not the learner's, or is not in the
-// language, is ErrNotFound.
-func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
+// AnswerStudyPrimerCard records a card's answer: the first answer when it has
+// none, otherwise a later one. A later Again is not stored as an answer; it
+// moves the card to its batch's end, which is the whole of the reorder. The
+// stored card decides which answer it is, so the form trusts no state the caller
+// rendered; a completed card, or one that is not the learner's or not in the
+// language, changes no row and is domain.ErrStudyStale or ErrNotFound.
+func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
 	if !validUUID(cardID) {
 		return ErrNotFound
 	}
@@ -371,8 +348,8 @@ func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, langua
 	}
 	q := sqlcgen.New(s.pool)
 	rows, err := q.AnswerStudyPrimerCard(ctx, sqlcgen.AnswerStudyPrimerCardParams{
-		Answer: pgtype.Text{String: string(answer), Valid: true}, AnsweredAt: now.UTC(),
-		Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language), First: first,
+		Answer: string(answer), AnsweredAt: now.UTC(),
+		Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if err != nil {
 		return fmt.Errorf("answer study primer card: %w", err)

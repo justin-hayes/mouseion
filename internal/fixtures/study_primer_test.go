@@ -19,7 +19,7 @@ func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 
 	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de")
 	require.NoError(t, err)
-	require.Equal(t, BookID, signals.BookID)
+	require.Equal(t, BookID, signals.Source.BookID)
 	require.Len(t, signals.Words, len(primerScenarioWords))
 	tisch := primerScenarioWords[0]
 	assert.Equal(t, domain.StudyPrimerSignal{Count: len(primerScenarioWords) + 1, First: 0}, signals.Words[tisch])
@@ -87,11 +87,11 @@ func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
 
 	batch, err := store.RecordStudyPrimerBatchOffer(ctx, OwnerID, "de", day, now)
 	require.NoError(t, err)
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", day, now, 2, batch.ID, nil)
+	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, batch.ID, nil)
 	require.ErrorIs(t, err, errNotFound, "a batch with no words is not taken")
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", day, now, 2, "other-batch", []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}})
+	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, "other-batch", []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}})
 	require.ErrorIs(t, err, errNotFound, "a batch that is not on offer is not taken")
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", day, now, 2, batch.ID, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}, {StudyItem: hund, MaterialID: material[hund]}})
+	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, batch.ID, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}, {StudyItem: hund, MaterialID: material[hund]}})
 	require.NoError(t, err)
 
 	cards, err := store.ListStudyPrimerCards(ctx, OwnerID, "de", day)
@@ -99,15 +99,15 @@ func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
 	require.Len(t, cards, 2)
 	hausCard, hundCard := cards[0].ID, cards[1].ID
 
-	require.Error(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, "bogus", true, now), "an unknown grade is refused")
-	require.ErrorIs(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "it", hausCard, domain.StudyGradeAgain, true, now), errNotFound)
-	require.ErrorIs(t, store.AnswerStudyPrimerCard(ctx, "other", "de", hausCard, domain.StudyGradeAgain, true, now), errNotFound)
-	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, true, now))
-	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hundCard, domain.StudyGradeAgain, true, now))
+	require.Error(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, "bogus", now), "an unknown grade is refused")
+	require.ErrorIs(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "it", hausCard, domain.StudyGradeAgain, now), errNotFound)
+	require.ErrorIs(t, store.AnswerStudyPrimerCard(ctx, "other", "de", hausCard, domain.StudyGradeAgain, now), errNotFound)
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, now))
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hundCard, domain.StudyGradeAgain, now))
 
 	// A later Again moves the card to the batch's end, so the other repeat is
 	// shown first.
-	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, false, now.Add(time.Minute)))
+	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, now.Add(time.Minute)))
 	cards, err = store.ListStudyPrimerCards(ctx, OwnerID, "de", day)
 	require.NoError(t, err)
 	assert.Equal(t, hundCard, cards[0].ID, "the repeated Again moved Haus behind Hund")
@@ -115,5 +115,5 @@ func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, hundCard, next.ID)
 
-	require.ErrorIs(t, store.DeclineStudyPrimerBatch(ctx, OwnerID, "de", 2, "other-batch", now), errNotFound)
+	require.ErrorIs(t, store.DeclineStudyPrimerBatch(ctx, OwnerID, "de", now, 2, "other-batch"), errNotFound)
 }

@@ -85,7 +85,7 @@ func studyDiscardScenarios() []Scenario {
 			const day = "2026-11-25"
 			batch, err := progress.RecordStudyPrimerBatchOffer(owner, Language, day, now)
 			require.NoError(t, err)
-			_, err = progress.TakeStudyPrimerBatch(owner, Language, day, now, 2, batch.ID, []domain.StudyBatchItem{
+			_, err = progress.TakeStudyPrimerBatch(owner, Language, now, 2, batch.ID, []domain.StudyBatchItem{
 				{StudyItem: haus, MaterialID: hausMaterial}, {StudyItem: hund, MaterialID: hundMaterial},
 			})
 			require.NoError(t, err)
@@ -121,7 +121,7 @@ func studyDiscardScenarios() []Scenario {
 			_, err = discards.DiscardStudyPrimerCard(owner, Language, "not-a-uuid", now)
 			require.ErrorIs(t, err, domain.ErrNotFound)
 
-			require.NoError(t, progress.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeGotIt, true, now.Add(3*time.Minute)))
+			require.NoError(t, progress.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeGotIt, now.Add(3*time.Minute)))
 			_, err = discards.DiscardStudyPrimerCard(owner, Language, cards[1].ID, now.Add(4*time.Minute))
 			require.ErrorIs(t, err, domain.ErrStudyStale, "a completed card is not discarded")
 		}},

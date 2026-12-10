@@ -25,7 +25,9 @@ func primerLaneEligible(status domain.StudyStatus, language string) bool {
 // language's Primer horizon and the facts selection needs, ranks the Primer
 // words, and enqueues one Primer preparation job for each of the top
 // PrimerPreparationTarget words whose material is not ready. Neither the target
-// count nor the jobs touch the new-word window.
+// count nor the jobs touch the new-word window. A word whose pending material
+// was already tried against this Primer source and found no passing sentence
+// takes no target place: it is scanned again only once the reading moves.
 func (s *Service) planPrimerWords(ctx context.Context, owner, language string, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
 	if !s.primer {
 		return nil
@@ -38,7 +40,7 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 		return nil
 	}
 	signals, err := s.store.StudyPrimerSignals(ctx, owner, language)
-	if err != nil || signals.BookID == "" || len(signals.Words) == 0 {
+	if err != nil || signals.Source.BookID == "" || len(signals.Words) == 0 {
 		return err
 	}
 	identities := make([]domain.StudyItem, 0, len(signals.Words))
@@ -64,21 +66,20 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	if err != nil {
 		return err
 	}
-	retired, inBatchToday := domain.StudyPrimerCardFacts(records, domain.StudyDay(s.now()))
-	facts := domain.StudyPrimerFacts{
-		Signals:      signals,
-		Occurrences:  studyOccurrences(stream),
-		Met:          studyMet(encounters),
-		LookedUp:     studyLookedUp(lookups),
-		TooRare:      tooRare,
-		InStudy:      studyProgressSet(progress),
-		Held:         studyItemSet(held),
-		Discarded:    studyItemSet(discarded),
-		Retired:      retired,
-		InBatchToday: inBatchToday,
-		States:       states,
-	}
-	words := domain.StudyPrimerWords(facts)
+	facts := domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
+		Signals:    signals,
+		Stream:     stream,
+		Encounters: encounters,
+		Lookups:    lookups,
+		TooRare:    tooRare,
+		Progress:   progress,
+		Held:       held,
+		Discarded:  discarded,
+		Cards:      records,
+		StudyDay:   domain.StudyDay(s.now()),
+		States:     states,
+	})
+	words := primerPreparableWords(domain.StudyPrimerWords(facts), current, signals.Source)
 	for _, target := range domain.StudyPrimerTargets(words) {
 		existing := current[target.StudyItem]
 		if existing.State == domain.StudyMaterialReady {
@@ -91,6 +92,21 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	return nil
 }
 
+// primerPreparableWords drops the words whose pending material was already tried
+// against this Primer source and found no passing upcoming sentence: they take
+// no target place, so the window reaches the next Primer words, and they are not
+// scanned again until the reading moves (ADR 0178 §6).
+func primerPreparableWords(words []domain.StudyPrimerWord, current map[domain.StudyItem]domain.StudyMaterial, source domain.StudyPrimerSource) []domain.StudyPrimerWord {
+	preparable := make([]domain.StudyPrimerWord, 0, len(words))
+	for _, word := range words {
+		if domain.StudyPrimerTriedWithoutSentence(current[word.StudyItem], source) {
+			continue
+		}
+		preparable = append(preparable, word)
+	}
+	return preparable
+}
+
 // lookupIdentities is the Encounter and Lookup key of each word. Primer signals
 // name words only, so none is an Idiom.
 func lookupIdentities(items []domain.StudyItem) []domain.LookupIdentity {
@@ -99,56 +115,6 @@ func lookupIdentities(items []domain.StudyItem) []domain.LookupIdentity {
 		identities = append(identities, encounterIdentityOf(item))
 	}
 	return identities
-}
-
-// studyOccurrences is each candidate's count across the language's Books, the
-// first key of ADR 0156's tier-5 order.
-func studyOccurrences(stream domain.StudyStream) map[domain.StudyItem]int64 {
-	occurrences := make(map[domain.StudyItem]int64, len(stream.Candidates))
-	for _, candidate := range stream.Candidates {
-		occurrences[candidate.StudyItem] = candidate.Occurrences
-	}
-	return occurrences
-}
-
-// studyMet names the words the learner's reading met at least once.
-func studyMet(encounters map[domain.LookupIdentity]domain.EncounterStats) map[domain.StudyItem]bool {
-	met := make(map[domain.StudyItem]bool, len(encounters))
-	for identity, stats := range encounters {
-		if stats.Count > 0 {
-			met[domain.WordItem(identity.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = true
-		}
-	}
-	return met
-}
-
-// studyLookedUp names the words with at least one resolved Lookup.
-func studyLookedUp(lookups map[domain.StudyItem]int64) map[domain.StudyItem]bool {
-	lookedUp := make(map[domain.StudyItem]bool, len(lookups))
-	for item, count := range lookups {
-		if count > 0 {
-			lookedUp[item] = true
-		}
-	}
-	return lookedUp
-}
-
-// studyItemSet is the set of the given items.
-func studyItemSet(items []domain.StudyItem) map[domain.StudyItem]bool {
-	set := make(map[domain.StudyItem]bool, len(items))
-	for _, item := range items {
-		set[item] = true
-	}
-	return set
-}
-
-// studyProgressSet is the set of the words in study.
-func studyProgressSet(progress []domain.StudyProgress) map[domain.StudyItem]bool {
-	set := make(map[domain.StudyItem]bool, len(progress))
-	for _, item := range progress {
-		set[item.StudyItem] = true
-	}
-	return set
 }
 
 // primerTooRare names the words below the Study frequency floor, reading their

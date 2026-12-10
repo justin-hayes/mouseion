@@ -279,8 +279,9 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 		return wordAttempt{}, w.recordReadingEvidence(ctx, owner, material, reading)
 	case outcome == sentencePrimerUnavailable:
 		// A Primer word with no passing upcoming sentence is simply not primed:
-		// it marks nothing and reaches Study through the normal path once met
-		// (ADR 0178 §6).
+		// the search recorded the Primer source it was tried against, so it
+		// takes no Primer place and is not scanned again until the reading
+		// moves. It is not recorded unpreparable (ADR 0178 §6).
 		return wordAttempt{}, nil
 	case outcome == sentenceUnavailable:
 		return wordAttempt{}, w.unpreparableFor(ctx, owner, material, seen, exhaustedReason(rejected), "")
@@ -428,8 +429,9 @@ const (
 	// recorded unpreparable.
 	sentenceAwaitingRead
 	// sentencePrimerUnavailable is no upcoming occurrence passing the gate in
-	// the Primer source Book. A Primer word is then not primed and is not
-	// recorded unpreparable (ADR 0178 §6).
+	// the Primer source Book. A Primer word is then not primed: the search
+	// records the source it was tried against, and the lane counts and scans it
+	// again only once the reading moves (ADR 0178 §6).
 	sentencePrimerUnavailable
 )
 
@@ -656,7 +658,22 @@ func (w *MaterialWorker) primerSentence(ctx context.Context, owner string, mater
 	if soonest != nil {
 		return *soonest, true, nil
 	}
+	// Keep the word out of the Primer window and off every later scan until the
+	// reading moves. It is no outcome: the material stays pending (ADR 0178 §6).
+	if err := w.recordPrimerSource(ctx, owner, material, source); err != nil {
+		return sentenceChoice{}, false, err
+	}
 	return sentenceChoice{}, false, nil
+}
+
+// recordPrimerSource remembers the Primer source a word's search was tried
+// against, so planning counts and scans it again only when that source differs
+// (ADR 0178 §6). It records a source marker, not an outcome.
+func (w *MaterialWorker) recordPrimerSource(ctx context.Context, owner string, material domain.StudyMaterial, source domain.StudyPrimerSource) error {
+	if err := w.Store.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, domain.StudyPrimerSourceFingerprint(source)); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 // primerPageChoices reads one page of the word's concordance for the Primer

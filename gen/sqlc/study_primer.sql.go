@@ -14,40 +14,36 @@ import (
 
 const answerStudyPrimerCard = `-- name: AnswerStudyPrimerCard :execrows
 UPDATE study_primer_card AS card
-   SET first_answer = CASE WHEN card.first_answer IS NULL THEN $1 ELSE card.first_answer END,
+   SET first_answer = COALESCE(card.first_answer, $1::text),
        first_answered_at = COALESCE(card.first_answered_at, $2::timestamptz),
        got_it_at = CASE WHEN $1::text = 'got-it' THEN $2::timestamptz ELSE card.got_it_at END,
-       "position" = CASE WHEN NOT $3::boolean AND $1::text = 'again'
+       "position" = CASE WHEN card.first_answer IS NOT NULL AND $1::text = 'again'
                          THEN (SELECT COALESCE(max(existing."position"), 0) + 1
                                  FROM study_primer_card existing
                                 WHERE existing.owner_id = card.owner_id
                                   AND existing.batch_id = card.batch_id)
                          ELSE card."position" END,
        updated_at = $2::timestamptz
- WHERE card.owner_id = $4 AND card.id = $5 AND card.language = $6
+ WHERE card.owner_id = $3 AND card.id = $4 AND card.language = $5
    AND card.got_it_at IS NULL
-   AND (($3::boolean AND card.first_answer IS NULL)
-        OR (NOT $3::boolean AND card.first_answer IS NOT NULL))
 `
 
 type AnswerStudyPrimerCardParams struct {
-	Answer     pgtype.Text
+	Answer     string
 	AnsweredAt time.Time
-	First      bool
 	Owner      string
 	ID         string
 	Language   string
 }
 
-// Records a Primer card's first answer, or a later Got it. Later Again answers
-// are not stored as answers: they only reorder the batch, moving the card to
-// its end so the other repeats come first. A card already completed, or one
-// whose state the caller did not see, changes no row.
+// Records a Primer card's answer: the first when it has none, otherwise a later
+// one. A later Again is not stored as an answer: it only reorders the batch,
+// moving the card to its end so the other repeats come first. A card already
+// completed changes no row.
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
 		arg.AnsweredAt,
-		arg.First,
 		arg.Owner,
 		arg.ID,
 		arg.Language,
@@ -58,20 +54,21 @@ func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrim
 	return result.RowsAffected(), nil
 }
 
-const declineStudyPrimerBatch = `-- name: DeclineStudyPrimerBatch :one
+const decideStudyPrimerBatch = `-- name: DecideStudyPrimerBatch :one
 UPDATE study_primer_batch AS batch
-   SET outcome = 'declined', answered_at = $1::timestamptz, updated_at = $1::timestamptz
- WHERE batch.owner_id = $2 AND batch.id = $3 AND batch.language = $4
+   SET outcome = $1::text, answered_at = $2::timestamptz, updated_at = $2::timestamptz
+ WHERE batch.owner_id = $3 AND batch.id = $4 AND batch.language = $5
    AND batch.outcome = 'offered'
    AND (SELECT count(*) FROM study_primer_batch decided
          WHERE decided.owner_id = batch.owner_id
            AND decided.language = batch.language
            AND decided.study_day = batch.study_day
-           AND decided.outcome IN ('taken', 'declined')) < $5::int
+           AND decided.outcome IN ('taken', 'declined')) < $6::int
 RETURNING batch.id, batch.owner_id, batch.language, batch.study_day, batch.outcome, batch.offered_at, batch.answered_at, batch.created_at, batch.updated_at
 `
 
-type DeclineStudyPrimerBatchParams struct {
+type DecideStudyPrimerBatchParams struct {
+	Outcome    string
 	Now        time.Time
 	Owner      string
 	ID         string
@@ -79,10 +76,12 @@ type DeclineStudyPrimerBatchParams struct {
 	BatchLimit int
 }
 
-// Marks the day's offered batch declined, under the day's cap. No row means the
+// Marks the day's offered batch taken or declined, under the day's cap on
+// batches taken or declined. One query serves both decisions. No row means the
 // offer is gone or the cap is reached.
-func (q *Queries) DeclineStudyPrimerBatch(ctx context.Context, arg DeclineStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, declineStudyPrimerBatch,
+func (q *Queries) DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, decideStudyPrimerBatch,
+		arg.Outcome,
 		arg.Now,
 		arg.Owner,
 		arg.ID,
@@ -407,52 +406,6 @@ type LockOpenStudyPrimerBatchParams struct {
 // The day's offered and unanswered batch, locked so one offer is recorded once.
 func (q *Queries) LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error) {
 	row := q.db.QueryRow(ctx, lockOpenStudyPrimerBatch, arg.Owner, arg.Language, arg.StudyDay)
-	var i StudyPrimerBatch
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.StudyDay,
-		&i.Outcome,
-		&i.OfferedAt,
-		&i.AnsweredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const takeStudyPrimerBatch = `-- name: TakeStudyPrimerBatch :one
-UPDATE study_primer_batch AS batch
-   SET outcome = 'taken', answered_at = $1::timestamptz, updated_at = $1::timestamptz
- WHERE batch.owner_id = $2 AND batch.id = $3 AND batch.language = $4
-   AND batch.outcome = 'offered'
-   AND (SELECT count(*) FROM study_primer_batch decided
-         WHERE decided.owner_id = batch.owner_id
-           AND decided.language = batch.language
-           AND decided.study_day = batch.study_day
-           AND decided.outcome IN ('taken', 'declined')) < $5::int
-RETURNING batch.id, batch.owner_id, batch.language, batch.study_day, batch.outcome, batch.offered_at, batch.answered_at, batch.created_at, batch.updated_at
-`
-
-type TakeStudyPrimerBatchParams struct {
-	Now        time.Time
-	Owner      string
-	ID         string
-	Language   string
-	BatchLimit int
-}
-
-// Marks the day's offered batch taken, under the day's cap on batches taken or
-// declined. No row means the offer is gone or the cap is reached.
-func (q *Queries) TakeStudyPrimerBatch(ctx context.Context, arg TakeStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, takeStudyPrimerBatch,
-		arg.Now,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-		arg.BatchLimit,
-	)
 	var i StudyPrimerBatch
 	err := row.Scan(
 		&i.ID,

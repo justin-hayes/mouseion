@@ -39,9 +39,15 @@ type StudyDiscardRecord struct {
 // report holds and the items the learner discarded. It is the one place the
 // two sources are merged.
 func StudyUnofferedIdentities(reports []StudyReport, discards []StudyDiscard) []StudyItem {
-	held := StudyHeldIdentities(reports)
+	unoffered := StudyHeldIdentities(reports)
+	return append(unoffered, StudyDiscardedIdentities(discards)...)
+}
+
+// StudyDiscardedIdentities names the items the learner discarded.
+func StudyDiscardedIdentities(discards []StudyDiscard) []StudyItem {
+	discarded := make([]StudyItem, 0, len(discards))
 	for _, discard := range discards {
-		held = append(held, discard.StudyItem)
+		discarded = append(discarded, discard.StudyItem)
 	}
-	return held
+	return discarded
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,4 +47,23 @@ func TestPrimerLaneEligibleOnlyForAcquiringModernLanguages(t *testing.T) {
 			require.Equal(t, test.want, primerLaneEligible(test.status, test.language))
 		})
 	}
+}
+
+// A Primer word whose pending material was tried against the current Primer
+// source and found no passing sentence takes no Primer target place, so the
+// window reaches the next Primer words (ADR 0178 §6).
+func TestPrimerPreparableWordsSkipsWordsAlreadyTriedWithoutASentence(t *testing.T) {
+	t.Parallel()
+	source := domain.StudyPrimerSource{BookID: "book-primer", StartOffset: 40}
+	tried := domain.WordItem("de", "tisch", "NOUN", "")
+	unseen := domain.WordItem("de", "hund", "NOUN", "")
+	words := []domain.StudyPrimerWord{{StudyItem: tried}, {StudyItem: unseen}}
+	current := map[domain.StudyItem]domain.StudyMaterial{
+		tried: {State: domain.StudyMaterialPending, ReadingEvidenceFingerprint: domain.StudyPrimerSourceFingerprint(source)},
+	}
+
+	preparable := primerPreparableWords(words, current, source)
+
+	require.Len(t, preparable, 1)
+	assert.Equal(t, unseen, preparable[0].StudyItem)
 }
