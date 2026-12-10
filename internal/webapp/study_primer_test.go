@@ -527,7 +527,6 @@ func TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard(t *testing.T) {
 		assert.Equal(t, http.StatusSeeOther, response.Code)
 		assert.NotContains(t, response.Header().Get("Location"), "discarded=", "a refused discard offers no Undo")
 	}
-	store.discardErr = nil
 	store.discardErr = assert.AnError
 	response = post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
 	assert.Equal(t, http.StatusInternalServerError, response.Code, "a failed discard is not silently dropped")
