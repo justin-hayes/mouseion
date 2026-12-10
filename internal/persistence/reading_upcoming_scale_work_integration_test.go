@@ -12,35 +12,34 @@ import (
 )
 
 // studyReadingSignalsWorkBudget is how many database blocks the language-wide
-// reading signals may touch on four novel-length Started Books. It is about
+// reading signals may touch on five novel-length Started Books. It is about
 // three times the measured value, recorded beside it.
 //
 // The read must count every Started Book's upcoming words by reading only to
 // the horizon in keyset pages. Reading each Book in full touches several times
 // more blocks.
 //
-// measured 280,189 blocks.
-const studyReadingSignalsWorkBudget int64 = 840_000
+// measured 492,105 blocks.
+const studyReadingSignalsWorkBudget int64 = 1_500_000
 
 // studyTierBookWorkBudget is how many database blocks the tier Book read may
 // touch. It repeats the language-wide read for one item, so it sits near the
 // same value.
 //
-// measured 280,186 blocks.
-const studyTierBookWorkBudget int64 = 840_000
+// measured 492,105 blocks.
+const studyTierBookWorkBudget int64 = 1_500_000
 
 // studyPlacementWorkBudget is how many database blocks placing one word may
 // touch on the same library. It counts only that word and stops one page past
-// the horizon, so it sits below the language-wide read, which reads whole
-// 20,000-token pages; it is about three times the measured value, recorded
+// the horizon, so it reads the same pages as the language-wide read; it is about three times the measured value, recorded
 // beside it.
 //
-// measured 335,243 blocks.
-const studyPlacementWorkBudget int64 = 840_000
+// measured 492,105 blocks.
+const studyPlacementWorkBudget int64 = 1_500_000
 
 // TestStudyReadingSignalsWorkOnNovelLengthBooks is the database-work
 // counterpart of TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks. It
-// seeds the same four-Book, 400,000-token library, asserts the same signals,
+// seeds the same five-Book, 600,000-token library, asserts the same signals,
 // and holds the language-wide read and the tier Book read to a block budget.
 // It runs in the ordinary parallel integration suite, so PR CI blocks a
 // regression that the advisory wall-clock twin would only warn about.

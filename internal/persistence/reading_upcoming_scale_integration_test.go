@@ -14,12 +14,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// readingSignalsScaleLibrary is the shape of the reading-signals scale library:
-// four Books of 20 units of 500 sentences of ten tokens each, 400,000 tokens in
-// all, about the size of a learner's open novels.
-var readingSignalsScaleLibrary = scaleLibrary{books: 4, units: 20, sentencesPerUnit: 500}
+// readingSignalsScaleLibrary is the shape of the reading-signals scale library,
+// taken from a deployed library: five Started Books of 8 long units of 1,500
+// sentences of ten tokens each, 600,000 tokens in all, about the size of a
+// learner's open novels. Each Book's Reading position is a unit anchor partway
+// through the Book, so the upcoming read starts well after the Book's beginning
+// (#3677).
+var readingSignalsScaleLibrary = scaleLibrary{books: 5, units: 8, sentencesPerUnit: 1500}
 
-// seedReadingSignalsScale seeds four Started Books, makes the first the Current
+// readingSignalsScaleAnchorUnit is the unit each Started Book's Reading position
+// anchors at, by unit precision.
+const readingSignalsScaleAnchorUnit = 4
+
+// seedReadingSignalsScale seeds the Started Books, anchors each Reading position
+// partway through its Book, makes the first the Current
 // reading with one qualifying page visit, builds the Browse projection the
 // stream's candidates come from, and adds person entities at a novel's density.
 // It collects statistics over the participating tables so block counts follow a
@@ -50,6 +58,16 @@ func seedReadingSignalsScale(t *testing.T, ctx context.Context, store *PostgresS
 		}, now)
 		require.NoError(t, err)
 		require.Equal(t, 1, receipt.Accepted)
+		var report int64
+		require.NoError(t, store.Pool().QueryRow(ctx, `
+			INSERT INTO reading_position_reports(owner_id,book_id,source,fraction,recorded_at,device_id,document_digest,progress)
+			VALUES($1,$2,'progress_sync',0.5,now(),$3,$4,'/body/DocFragment[2]/body/p[1]/text()[1].0')
+			RETURNING id`, owner, book, device.ID, digest).Scan(&report))
+		_, err = store.Pool().Exec(ctx, `
+			INSERT INTO reading_position_anchors(report_id,owner_id,analysis_run_id,corpus_id,unit_id,precision,resolved_at)
+			VALUES($1,$2,$3,$4,$5,'unit',now())`,
+			report, owner, run, corpus, fmt.Sprintf("epub-unit-v1:%d:scale-%d-%d", readingSignalsScaleAnchorUnit, i, readingSignalsScaleAnchorUnit))
+		require.NoError(t, err)
 	}
 	// One qualifying visit makes the first Book the Current reading, so both the
 	// Current-reading counts and the other Books' counts are measured.
