@@ -90,7 +90,12 @@ func TestStudyCardShowsMetAcrossBooksOnlyAfterTheAnswer(t *testing.T) {
 	s.placeBookReadSpan(device, "studyencounterstwo", second, last)
 
 	question = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	require.Contains(t, question, "data-study-encounters", "the line is rendered hidden on the question page")
+	back := strings.Index(question, `<div class="study-card__back" data-study-answer hidden>`)
+	require.GreaterOrEqual(t, back, 0, "the answer side is rendered hidden")
+	require.NotContains(t, question[:back], "data-study-encounters", "the question side never shows the met line")
+	require.Contains(t, question[back:], "data-study-encounters", "the line is rendered hidden on the question page")
+	require.NotContains(t, question[:back], "data-study-forms", "the question side never shows the forms")
+	require.Contains(t, question[back:], "data-study-forms", "the forms are rendered hidden on the question page")
 	require.Contains(t, question, "Met 5× in your reading · last 2 hours ago")
 
 	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()

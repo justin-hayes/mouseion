@@ -40,8 +40,8 @@ var metLineNow = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 
 var metLineWord = domain.StudyProgress{StudyItem: domain.WordItem("de", "haus", "NOUN", "")}
 
-// TestEncounterMetLineWordsTheMetLine pins the answer-side line's wording,
-// singular and plural, and its reuse of the Reading position's age wording.
+// TestEncounterMetLine pins the answer-side line's wording, singular and
+// plural, and its reuse of the Reading position's age wording.
 func TestEncounterMetLine(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -15,11 +15,11 @@ import (
 const germanAdjectivalNounsFormat = 14
 
 // germanFormsIndex opens a dictionary index at indexFormat holding the German
-// words the card tests ask for, as the derived index stores them. From
-// germanAdjectivalNounsFormat the index also carries the weak-to-masculine
-// Adjectival-noun links. The card's forms line itself is tested at the pure and
-// render seams (study_forms_test.go); this builds the real index a card test
-// reads.
+// words the integration card tests ask for, as the derived index stores them.
+// From germanAdjectivalNounsFormat the index also carries the
+// weak-to-masculine Adjectival-noun links. The forms line itself is tested at
+// the pure and render seams (study_forms_test.go); this builds the real index
+// a card test reads.
 func germanFormsIndex(t *testing.T, indexFormat int) *dictionary.Index {
 	t.Helper()
 	seeds := []string{

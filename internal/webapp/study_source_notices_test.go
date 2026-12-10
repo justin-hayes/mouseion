@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// studyHoldsIdioms pins the flag the page credits its Latin and Greek sources
-// from: an Idiom the learner still holds keeps the page crediting Wiktionary
-// even after the operator turned the switch off.
+// TestStudyHoldsIdioms pins the flag the page credits Wiktionary from: an Idiom
+// the learner still holds keeps the page crediting it even after the operator
+// turned the switch off, while an Idiom held by a report does not.
 func TestStudyHoldsIdioms(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -61,8 +61,9 @@ func TestStudyPageShowsASourcesSectionOnlyWithANotice(t *testing.T) {
 	})
 }
 
-// pageSourceNotices credits Wiktionary whenever the page shows
-// Wiktionary-derived data: an Idiom the learner holds, or the language's Idiom
+// TestPageSourceNoticesCreditsWiktionaryForAnIdiomLanguage pins the notice
+// rule: pageSourceNotices credits Wiktionary whenever the page shows
+// Wiktionary-derived data, an Idiom the learner holds or the language's Idiom
 // switch. A modern-language page with neither credits nothing.
 func TestPageSourceNoticesCreditsWiktionaryForAnIdiomLanguage(t *testing.T) {
 	t.Parallel()
