@@ -1303,18 +1303,6 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 	return studyAnswerBack(back, progress, progressID, now)
 }
 
-// studyCardAnswerable reports whether an answer may be recorded for the card a
-// request names: a card due in Today, a repeat Today may serve ahead of its
-// step, or, in Keep going, an Early review or a same-day repeat served before
-// it stops, both by definition not due. It never loosens Today's own
-// protection: a stale, finished or held card is still refused there.
-// readyContexts is the Keep going page's bulk readiness read; a Mature word's
-// form is only answerable while its Review context is ready.
-func studyCardAnswerable(p domain.StudyProgress, keepGoing bool, readyContexts map[string]domain.ReviewContext, now time.Time) bool {
-	return domain.StudyCardIsDue(p, now) || domain.StudyRepeatWaiting(p, now) ||
-		(keepGoing && (domain.StudyKeepGoingCandidate(p, readyContexts, now) || domain.StudyKeepGoingPendingRepeat(p, now)))
-}
-
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
 // answer a Mature word. It reads nothing outside Keep going, where no Mature
 // word can be answered without its Review context.
@@ -1477,7 +1465,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, keepGoing, readyContexts, now) {
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, keepGoing, readyContexts, now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1555,7 +1543,7 @@ func (h *Handler) alreadyKnownStudyCard(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !studyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}

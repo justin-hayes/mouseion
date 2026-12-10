@@ -105,8 +105,9 @@ func StudyFinishLine(progress []StudyProgress, now time.Time) StudyToday {
 // Selection serves it ahead of its due time (learn-ahead) once nothing else is
 // due, so a session never waits on an empty page; it still comes after every
 // card already due. The guards are StudyCardIsDue's, with the due-time check
-// relaxed. A repeat capped at the next Study-day boundary belongs to the day it
-// falls in and is not pulled forward.
+// relaxed: the repeat need only fall before the Study day ends, since
+// StudyReviewDue caps it at the next Study-day boundary. A repeat capped there
+// is still a same-day repeat, so it qualifies.
 func StudyRepeatWaiting(p StudyProgress, now time.Time) bool {
 	if studyCardExcluded(p, now) {
 		return false
@@ -115,7 +116,7 @@ func StudyRepeatWaiting(p StudyProgress, now time.Time) bool {
 		return false
 	}
 	due := StudyReviewDue(p)
-	return due.After(now) && due.Before(NextStudyDayStart(now))
+	return due.After(now) && !due.After(NextStudyDayStart(now))
 }
 
 // studyCardExcluded reports the words StudyCardIsDue never shows whatever
@@ -130,31 +131,45 @@ func studyCardExcluded(p StudyProgress, now time.Time) bool {
 // Reviews of the finish line come before introductions, and an introduction
 // is held back while a repeat of those reviews is still to come. When nothing
 // of the finish line is due, the soonest waiting repeat is served early
-// instead, so the session never stops on an empty page; a pending introduction
+// instead, so the session never stops on an empty page; a waiting introduction
 // repeat is served the same way once no card at all is due. ok is false when
 // there is nothing to show.
 func NextStudyReview(progress []StudyProgress, now time.Time) (StudyProgress, bool) {
-	due, finishLineWaiting := dueStudyWords(progress, now)
-	if len(finishLineWaiting) > 0 {
+	due, waiting := dueStudyWords(progress, now)
+	serve := due
+	if len(waiting) > 0 {
 		// A repeat of Today's reviews outranks introductions even before its
 		// step ends: keep only finish-line cards, and learn ahead to the
-		// soonest repeat when none of them is due yet.
-		due = finishLineWords(due, now)
-		if len(due) == 0 {
-			due = learnAheadWords(finishLineWaiting, now)
+		// soonest waiting repeat when none of them is due yet.
+		serve = finishLineWords(due, now)
+		if len(serve) == 0 {
+			serve = waitingRepeats(waiting, now)
 		}
 	}
-	if len(due) == 0 {
+	if len(serve) == 0 {
 		// Nothing is due: serve the soonest introduction repeat, so a batch
 		// ends only when every word in it is Got it. An unanswered batch word
 		// is due now, so it still comes before a repeat that is not.
-		due = learnAheadWords(progress, now)
+		serve = waitingRepeats(progress, now)
 	}
-	if len(due) == 0 {
+	if len(serve) == 0 {
 		return StudyProgress{}, false
 	}
-	sort.SliceStable(due, func(i, j int) bool { return studyReviewBefore(due[i], due[j], now) })
-	return due[0], true
+	sort.SliceStable(serve, func(i, j int) bool { return studyReviewBefore(serve[i], serve[j], now) })
+	return serve[0], true
+}
+
+// StudyCardAnswerable reports whether an answer may be recorded for the card a
+// request names: a card due in Today, a waiting same-day repeat either page may
+// serve ahead of its step, or, in Keep going, an Early review. It never loosens
+// Today's own protection: a stale, finished or held card is still refused
+// there. readyContexts is the Keep going page's bulk readiness read; a Mature
+// word's form is only answerable while its Review context is ready.
+func StudyCardAnswerable(p StudyProgress, keepGoing bool, readyContexts map[string]ReviewContext, now time.Time) bool {
+	if StudyCardIsDue(p, now) || StudyRepeatWaiting(p, now) {
+		return true
+	}
+	return keepGoing && StudyKeepGoingCandidate(p, readyContexts, now)
 }
 
 // finishLineWords keeps the words that count towards Today's finish line.
@@ -168,29 +183,29 @@ func finishLineWords(words []StudyProgress, now time.Time) []StudyProgress {
 	return counted
 }
 
-// learnAheadWords keeps the repeats selection may serve before their step ends.
-func learnAheadWords(words []StudyProgress, now time.Time) []StudyProgress {
-	ahead := words[:0:0]
+// waitingRepeats keeps the words StudyRepeatWaiting reports.
+func waitingRepeats(words []StudyProgress, now time.Time) []StudyProgress {
+	repeats := words[:0:0]
 	for _, item := range words {
 		if StudyRepeatWaiting(item, now) {
-			ahead = append(ahead, item)
+			repeats = append(repeats, item)
 		}
 	}
-	return ahead
+	return repeats
 }
 
 // dueStudyWords splits out the words due at now and the finish-line repeats
 // still to come, whether or not their step has ended.
-func dueStudyWords(progress []StudyProgress, now time.Time) (due, finishLineWaiting []StudyProgress) {
+func dueStudyWords(progress []StudyProgress, now time.Time) (due, waiting []StudyProgress) {
 	for _, item := range progress {
 		switch {
 		case StudyCardIsDue(item, now):
 			due = append(due, item)
 		case StudyCountsToday(item, now):
-			finishLineWaiting = append(finishLineWaiting, item)
+			waiting = append(waiting, item)
 		}
 	}
-	return due, finishLineWaiting
+	return due, waiting
 }
 
 func studyReviewBefore(a, b StudyProgress, now time.Time) bool {
