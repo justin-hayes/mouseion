@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -54,6 +55,32 @@ func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	})
 	if err != nil {
 		return nil, err
+	}
+	return counts, nil
+}
+
+// IdentityLookupCounts totals the owner's resolved Lookups for the asked-for
+// word identities in one study language, across every Book and with no time
+// window, keyed as Study items. An unresolved or stale Lookup, or one that
+// resolves to another identity, counts nothing; an identity with no resolved
+// Lookup is absent. Primer selection reads it to keep priming to words the
+// learner has never looked up (ADR 0178 §3).
+func (s *PostgresStore) IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	asked := make([]domain.LookupIdentity, 0, len(identities))
+	for _, identity := range identities {
+		asked = append(asked, domain.LookupIdentity{
+			Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
+			UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
+		})
+	}
+	counted, err := identityLookupCounts(ctx, s.pool, owner, language, asked)
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[domain.StudyItem]int64, len(counted))
+	for identity, count := range counted {
+		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = count
 	}
 	return counts, nil
 }

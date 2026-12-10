@@ -66,6 +66,10 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// or Idiom never takes its introducing sentence from outside it (spec
 	// #3261, #3349).
 	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
+	// StudyPrimerSource is the Book a Primer word's sentence comes from and
+	// where its upcoming text starts, so Primer material is prepared from the
+	// soonest upcoming occurrence there (ADR 0178 §6).
+	StudyPrimerSource(ctx context.Context, owner, language string) (domain.StudyPrimerSource, error)
 	// LemmaEncounters reads what the learner's reading gave every identity of a
 	// word's lemma lookup, so its Representative sentence prefers a sentence the
 	// learner has met (#3270). The search reads it once and hands it to every
@@ -140,12 +144,53 @@ type MaterialWorker struct {
 	Dictionary enrichment.LexicalProvider
 }
 
-// AddMaterialWorker registers the worker with its dependencies. evidence is
-// nil when no source-evidence language can be prepared, idioms is nil when
+// AddMaterialWorker registers the workers that prepare Study material: one for
+// an ordinary word's or Idiom's material and one for a Primer word's. evidence
+// is nil when no source-evidence language can be prepared, idioms is nil when
 // no language's idiom switch is on, and dictionary is nil when none is
 // configured.
 func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enricher, evidence *SourceEvidence, idioms *IdiomAvoidance, dictionary enrichment.LexicalProvider) {
-	river.AddWorker(workers, &MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary})
+	material := &MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary}
+	river.AddWorker(workers, material)
+	river.AddWorker(workers, &PrimerMaterialWorker{Material: material})
+}
+
+// PreparePrimerMaterialArgs identifies one pending Study material record a
+// Primer lane prepared. Its own River kind is how the worker knows to lift the
+// Read-text restriction (ADR 0178 §6); it carries no source text.
+type PreparePrimerMaterialArgs struct {
+	OwnerID    string `json:"owner_id"`
+	MaterialID string `json:"material_id" river:"unique"`
+}
+
+// Kind names the job for River.
+func (PreparePrimerMaterialArgs) Kind() string { return "study_prepare_primer_material" }
+
+// materialLane is which lane a preparation job came from. The lanes share one
+// material record and one worker, but choose a word's sentence differently: a
+// Primer word's sentence may come from outside Read text (ADR 0178 §6).
+type materialLane int
+
+const (
+	laneNewWord materialLane = iota
+	lanePrimer
+)
+
+// PrimerMaterialWorker prepares material for a Primer word. It shares the
+// MaterialWorker's store, enricher and sentence gate, and lifts the Read-text
+// restriction only here.
+type PrimerMaterialWorker struct {
+	river.WorkerDefaults[PreparePrimerMaterialArgs]
+	Material *MaterialWorker
+}
+
+// Work prepares a Primer word's record from the soonest passing upcoming
+// occurrence in the language's Primer source Book.
+func (w *PrimerMaterialWorker) Work(ctx context.Context, job *river.Job[PreparePrimerMaterialArgs]) error {
+	if job == nil || w.Material == nil {
+		return errors.New("study: Primer material worker is not configured")
+	}
+	return w.Material.work(ctx, job.Args.OwnerID, job.Args.MaterialID, lanePrimer)
 }
 
 // Work prepares the record's sentence, Gloss and translation. A word with no
@@ -153,10 +198,18 @@ func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enr
 // unpreparable with its reason. A missing provider or a provider failure is
 // never recorded: the job waits or fails and River retries it.
 func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMaterialArgs]) error {
-	if job == nil || w.Store == nil || w.Enricher == nil {
+	if job == nil {
 		return errors.New("study: material worker is not configured")
 	}
-	owner, id := job.Args.OwnerID, job.Args.MaterialID
+	return w.work(ctx, job.Args.OwnerID, job.Args.MaterialID, laneNewWord)
+}
+
+// work prepares one record in its lane. A missing provider or store is never
+// recorded: the job waits or fails and River retries it.
+func (w *MaterialWorker) work(ctx context.Context, owner, id string, lane materialLane) error {
+	if w.Store == nil || w.Enricher == nil {
+		return errors.New("study: material worker is not configured")
+	}
 	material, ok, err := w.materialToPrepare(ctx, owner, id)
 	if !ok || err != nil {
 		return err
@@ -167,7 +220,7 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 	if policy := cardpolicy.For(material.Language); policy.SourceEvidence {
 		return w.workSourceEvidence(ctx, owner, material, policy)
 	}
-	return w.workWord(ctx, owner, material)
+	return w.workWord(ctx, owner, material, lane)
 }
 
 // maxMismatchAttempts bounds the provider calls one word's preparation makes
@@ -182,13 +235,13 @@ const maxMismatchAttempts = 3
 // maxMismatchAttempts provider calls (issue #2723). A sentence already
 // answered lemma_mismatch for the word in its current run is never sent again.
 // Every other unresolved answer makes the word unpreparable at once.
-func (w *MaterialWorker) workWord(ctx context.Context, owner string, material domain.StudyMaterial) error {
+func (w *MaterialWorker) workWord(ctx context.Context, owner string, material domain.StudyMaterial, lane materialLane) error {
 	rejected, err := w.Store.ListStudyLemmaMismatches(ctx, owner, material.StudyItem)
 	if err != nil {
 		return err
 	}
 	for attempt := 1; ; attempt++ {
-		result, err := w.prepareWordFrom(ctx, owner, material, rejected)
+		result, err := w.prepareWordFrom(ctx, owner, material, rejected, lane)
 		if err != nil || !result.mismatched {
 			return err
 		}
@@ -213,8 +266,8 @@ type wordAttempt struct {
 // prepareWordFrom prepares the word from its best sentence that the provider
 // has not rejected. It settles the record (ready, unpreparable or waiting)
 // unless the provider answers lemma_mismatch, which it records and returns.
-func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (wordAttempt, error) {
-	evidence, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material, rejected)
+func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef, lane materialLane) (wordAttempt, error) {
+	evidence, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material, rejected, lane)
 	switch {
 	case err != nil:
 		return wordAttempt{}, err
@@ -224,6 +277,11 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 		// #3261, #3349). The evidence the search used is recorded, so later
 		// plans skip it until it changes (#3314).
 		return wordAttempt{}, w.recordReadingEvidence(ctx, owner, material, reading)
+	case outcome == sentencePrimerUnavailable:
+		// A Primer word with no passing upcoming sentence is simply not primed:
+		// it marks nothing and reaches Study through the normal path once met
+		// (ADR 0178 §6).
+		return wordAttempt{}, nil
 	case outcome == sentenceUnavailable:
 		return wordAttempt{}, w.unpreparableFor(ctx, owner, material, seen, exhaustedReason(rejected), "")
 	}
@@ -326,7 +384,7 @@ func (w *MaterialWorker) discardHeldRefresh(ctx context.Context, owner string, m
 // refresh was found, for the failure fingerprint. reading is the evidence the
 // search decided against, so a waiting item records exactly that, never a state
 // read after the fact. A refresh keeps its pinned occurrence and needs none.
-func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, readingEvidence, error) {
+func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef, lane materialLane) (sentenceChoice, domain.ConcordanceResultOccurrence, sentenceOutcome, readingEvidence, error) {
 	if material.IsRefresh() {
 		choice, seen, found, err := w.pinnedSentence(ctx, owner, material, rejected)
 		if err != nil {
@@ -336,6 +394,16 @@ func (w *MaterialWorker) sentenceFor(ctx context.Context, owner string, material
 			return choice, seen, sentenceFound, readingEvidence{}, nil
 		}
 		return sentenceChoice{}, seen, sentenceUnavailable, readingEvidence{}, nil
+	}
+	if lane == lanePrimer {
+		choice, found, err := w.primerSentence(ctx, owner, material, rejected)
+		if err != nil {
+			return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, sentencePrimerUnavailable, readingEvidence{}, err
+		}
+		if found {
+			return choice, domain.ConcordanceResultOccurrence{}, sentenceFound, readingEvidence{}, nil
+		}
+		return sentenceChoice{}, domain.ConcordanceResultOccurrence{}, sentencePrimerUnavailable, readingEvidence{}, nil
 	}
 	reading, err := readReadingEvidence(ctx, w.Store, owner, material.Language)
 	if err != nil {
@@ -359,6 +427,10 @@ const (
 	// the word waits for the reading evidence to change instead of being
 	// recorded unpreparable.
 	sentenceAwaitingRead
+	// sentencePrimerUnavailable is no upcoming occurrence passing the gate in
+	// the Primer source Book. A Primer word is then not primed and is not
+	// recorded unpreparable (ADR 0178 §6).
+	sentencePrimerUnavailable
 )
 
 // pinnedSentence prepares a refresh from the occurrence it was pinned to, now
@@ -540,6 +612,94 @@ func separableParticles(tokens []analyzer.Token, ordinal int64) []int {
 		}
 	}
 	return particles
+}
+
+// primerSentence chooses a Primer word's sentence: the soonest upcoming
+// occurrence in the language's Primer source Book that passes the
+// sentence-quality gate, in reading order, preferring one outside every Idiom
+// candidate (ADR 0178 §6). The Read-text restriction is lifted only here: the
+// Book's text from the start of its upcoming text may supply the sentence,
+// because a Primer card never shows it. A sentence the provider rejected for the
+// word is skipped as a retired one is. It reports false when no upcoming
+// occurrence passes, so the word is simply not primed.
+func (w *MaterialWorker) primerSentence(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (sentenceChoice, bool, error) {
+	source, err := w.Store.StudyPrimerSource(ctx, owner, material.Language)
+	if err != nil || source.BookID == "" {
+		return sentenceChoice{}, false, err
+	}
+	retired, err := w.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, material.StudyItem)
+	if err != nil {
+		return sentenceChoice{}, false, err
+	}
+	retired = excludedOccurrences(retired, rejected)
+	// The source Book's upcoming text is the whole of its Read text for this
+	// one search: an occurrence before the start or in another Book is skipped
+	// as outside Read text.
+	read := readText{{BookID: source.BookID, Ranges: []domain.StudyReadRange{{Start: source.StartOffset, End: domain.StudyReadToEnd}}}}
+	reader := w.Idioms.reader(material.Language)
+	var soonest, soonestOutside *sentenceChoice
+	for page := 1; ; page++ {
+		choices, inSource, hasNext, err := w.primerPageChoices(ctx, owner, material, source, retired, reader, read, page)
+		if err != nil {
+			return sentenceChoice{}, false, err
+		}
+		soonest, soonestOutside = primerSoonest(choices, soonest, soonestOutside)
+		// The concordance lists the priority Book first and in reading order, so
+		// once its occurrences end there is nothing sooner left to read.
+		if soonestOutside != nil || !inSource || !hasNext {
+			break
+		}
+	}
+	if soonestOutside != nil {
+		return *soonestOutside, true, nil
+	}
+	if soonest != nil {
+		return *soonest, true, nil
+	}
+	return sentenceChoice{}, false, nil
+}
+
+// primerPageChoices reads one page of the word's concordance for the Primer
+// source Book and returns its accepted occurrences, whether the page held any
+// of the Book's occurrences, and whether another page follows.
+func (w *MaterialWorker) primerPageChoices(ctx context.Context, owner string, material domain.StudyMaterial, source domain.StudyPrimerSource, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText, page int) ([]sentenceChoice, bool, bool, error) {
+	result, err := w.Store.ListVocabularyConcordance(ctx, owner, material.Language, domain.ConcordanceLookup{
+		Language: material.Language, Term: material.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
+		UPOS: material.UPOS, Priority: source.BookID, Page: page,
+	})
+	if err != nil {
+		return nil, false, false, err
+	}
+	choices, _, err := scoreOccurrences(ctx, w.Store, owner, material.StudyItem, result.Occurrences, retired, reader, read)
+	if err != nil {
+		return nil, false, false, err
+	}
+	inSource := false
+	for _, occurrence := range result.Occurrences {
+		if occurrence.BookID == source.BookID {
+			inSource = true
+			break
+		}
+	}
+	return choices, inSource, result.HasNext, nil
+}
+
+// primerSoonest records the soonest accepted occurrence, and beside it the
+// soonest that lies outside every Idiom candidate. The search reads with the
+// source Book's upcoming text as its Read text, so every choice is already an
+// upcoming occurrence there.
+func primerSoonest(choices []sentenceChoice, soonest, soonestOutside *sentenceChoice) (*sentenceChoice, *sentenceChoice) {
+	for _, choice := range choices {
+		if soonest == nil {
+			copied := choice
+			soonest = &copied
+		}
+		if soonestOutside == nil && !choice.inIdiom {
+			copied := choice
+			soonestOutside = &copied
+		}
+	}
+	return soonest, soonestOutside
 }
 
 // representativeSentence chooses the word's Representative sentence from

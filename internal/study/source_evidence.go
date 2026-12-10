@@ -75,7 +75,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		// The entry has nothing the Gloss could cite.
 		return w.unpreparableFor(ctx, owner, material, domain.ConcordanceResultOccurrence{}, domain.StudyOmissionMeaning, "")
 	}
-	choice, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material, nil)
+	choice, seen, outcome, reading, err := w.sentenceFor(ctx, owner, material, nil, laneNewWord)
 	if err != nil {
 		return err
 	}

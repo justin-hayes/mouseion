@@ -424,6 +424,10 @@ func (h *postgresHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(h.ctx, owner, language, identities)
 }
 
+func (h *postgresHarness) StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error) {
+	return h.store.StudyPrimerSignals(h.ctx, owner, language)
+}
+
 func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(h.ctx, owner, language, identities)
 }

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,6 +64,10 @@ type Service struct {
 	// a harness that does not exercise rotation turns it off so its jobs and
 	// provider calls stay out of the way.
 	reviewContexts bool
+	// primer enables Primer preparation. It is on by default; a harness that
+	// does not exercise priming turns it off so its extra jobs stay out of the
+	// way.
+	primer bool
 }
 
 // WithDictionaryPin sets how planning learns the loaded dictionary's pin for a
@@ -96,6 +101,14 @@ func (s *Service) WithReviewContexts(enabled bool) *Service {
 	return s
 }
 
+// WithPrimer turns Primer preparation on or off. It is on by default; a
+// harness that does not exercise priming turns it off so its extra jobs stay
+// out of the way.
+func (s *Service) WithPrimer(enabled bool) *Service {
+	s.primer = enabled
+	return s
+}
+
 // pinOf is the pin a no-dictionary-entry omission of the item is compared with:
 // an Idiom's is the idiom index version, a word's the language's dictionary pin.
 func (s *Service) pinOf(item domain.StudyItem, languagePin string) string {
@@ -116,7 +129,7 @@ func (s *Service) currentDictionaryPin(language string) string {
 
 // NewService returns the preparation enqueuer over the store and River client.
 func NewService(store *persistence.PostgresStore, client riverClient) *Service {
-	return &Service{store: store, client: client, now: time.Now, reviewContexts: true}
+	return &Service{store: store, client: client, now: time.Now, reviewContexts: true, primer: true}
 }
 
 // PlanPreparationArgs identifies the learner and Study language whose
@@ -305,10 +318,11 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	}
 	readingEvidence := reading.fingerprint()
 	// A held or discarded word is not prepared ahead: it would crowd the window.
-	unoffered, err := s.unofferedIdentities(ctx, owner, language)
+	held, discarded, err := s.studyHolds(ctx, owner, language)
 	if err != nil {
 		return err
 	}
+	unoffered := append(slices.Clip(held), discarded...)
 	pin := s.currentDictionaryPin(language)
 	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
 	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
@@ -325,6 +339,13 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// preparation window, so the window reaches the next new words (issue
 	// #3315). Once the evidence changes it counts again.
 	waiting := domain.StudyWaitingOnReading(material, readingEvidence)
+	// Primer preparation runs in its own lane with its own target count, so
+	// neither lane holds the other's preparation window (ADR 0178 §6). It
+	// reserves its material first, so a word both lanes want is prepared with
+	// the Primer lane's lifted Read-text rule.
+	if err := s.planPrimerWords(ctx, owner, language, stream, progress, held, discarded, states, current); err != nil {
+		return err
+	}
 	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, waiting, current, pin, readingEvidence); err != nil {
 		return err
 	}
@@ -416,19 +437,24 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 	return s.store.CompleteStudyRefreshes(ctx, owner, language, s.now())
 }
 
-// unofferedIdentities names the items a New-word batch passes over without a
-// Study progress to say so: the words an open Wrong-word report holds and the
-// items the learner discarded.
-func (s *Service) unofferedIdentities(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+// studyHolds names the items a New-word batch passes over without a Study
+// progress to say so: the words an open Wrong-word report holds and the items
+// the learner discarded. They are returned separately because Primer selection
+// keeps the two rules apart (ADR 0178 §3).
+func (s *Service) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := s.store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	discards, err := s.store.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return domain.StudyUnofferedIdentities(reports, discards), nil
+	held = domain.StudyHeldIdentities(reports)
+	for _, discard := range discards {
+		discarded = append(discarded, discard.StudyItem)
+	}
+	return held, discarded, nil
 }
 
 // currentStudyMaterial reads the learner's current material, replacing that of a

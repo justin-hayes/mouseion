@@ -56,6 +56,7 @@ var livePreparationStates = []string{
 type preparationWorkers struct {
 	plan          *rivertest.Worker[study.PlanPreparationArgs, pgx.Tx]
 	material      *rivertest.Worker[study.PrepareMaterialArgs, pgx.Tx]
+	primer        *rivertest.Worker[study.PreparePrimerMaterialArgs, pgx.Tx]
 	reviewContext *rivertest.Worker[study.PrepareReviewContextArgs, pgx.Tx]
 
 	// byKind maps each kind the prepare step works to its test worker. The
@@ -81,18 +82,20 @@ func (w preparationWorkers) kinds() []string {
 // quickRetryPolicy applies). The harness constructs the material and
 // Review-context workers itself rather than through AddMaterialWorker and
 // AddReviewContextWorker because those return nothing to hold.
-func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
+func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, primer *study.PrimerMaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
 	t.Helper()
 	driver := riverpgxv5.New(store.Pool())
 	workers := preparationWorkers{
 		plan:          rivertest.NewWorker(t, driver, config, plan),
 		material:      rivertest.NewWorker(t, driver, config, material),
+		primer:        rivertest.NewWorker(t, driver, config, primer),
 		reviewContext: rivertest.NewWorker(t, driver, config, reviewContext),
 	}
 	workers.byKind = map[string]prepareJob{
-		(study.PlanPreparationArgs{}).Kind():      workers.plan.WorkJob,
-		(study.PrepareMaterialArgs{}).Kind():      workers.material.WorkJob,
-		(study.PrepareReviewContextArgs{}).Kind(): workers.reviewContext.WorkJob,
+		(study.PlanPreparationArgs{}).Kind():       workers.plan.WorkJob,
+		(study.PrepareMaterialArgs{}).Kind():       workers.material.WorkJob,
+		(study.PreparePrimerMaterialArgs{}).Kind(): workers.primer.WorkJob,
+		(study.PrepareReviewContextArgs{}).Kind():  workers.reviewContext.WorkJob,
 	}
 	return workers
 }
