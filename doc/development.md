@@ -487,6 +487,13 @@ cannot quietly delete the last end-to-end test of a feature.
   entry's pin and the passage's translation, and keeps its pin through a
   dictionary revision. Latin introduces a new word citing the one stacked
   Lewis & Short entry the pass chose, and keeps that citation on introduction.
+- **Primer material from upcoming text** — a Primer word's material is
+  prepared from an unread upcoming sentence; once a Read span covers that
+  sentence, the word is introduced as a new word with the same material and no
+  second provider call.
+- **A Primer batch to Done** — after the due reviews, taking a Primer batch
+  serves its cards; a card answered Again comes back and is then answered Got
+  it, and finishing the batch reaches Done with no Study progress written.
 
 ### Test coverage
 

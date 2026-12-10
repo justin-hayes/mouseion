@@ -424,6 +424,10 @@ func (h *postgresHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(h.ctx, owner, language, identities)
 }
 
+func (h *postgresHarness) StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error) {
+	return h.store.StudyPrimerSignals(h.ctx, owner, language)
+}
+
 func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(h.ctx, owner, language, identities)
 }
@@ -470,6 +474,34 @@ func (h *postgresHarness) RecordStudyBatchOffer(owner, language, studyDay string
 
 func (h *postgresHarness) TakeStudyBatch(owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
 	return h.store.TakeStudyBatch(h.ctx, owner, language, studyDay, now, batchLimit, words)
+}
+
+func (h *postgresHarness) StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
+	return h.store.StudyPrimerBatchLedger(h.ctx, owner, language, studyDay)
+}
+
+func (h *postgresHarness) RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
+	return h.store.RecordStudyPrimerBatchOffer(h.ctx, owner, language, studyDay, now)
+}
+
+func (h *postgresHarness) TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.TakeStudyPrimerBatch(h.ctx, owner, language, now, batchLimit, batchID, words)
+}
+
+func (h *postgresHarness) DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error {
+	return h.store.DeclineStudyPrimerBatch(h.ctx, owner, language, now, batchLimit, batchID)
+}
+
+func (h *postgresHarness) ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
+	return h.store.ListStudyPrimerCards(h.ctx, owner, language, studyDay)
+}
+
+func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
+	return h.store.ListStudyPrimerCardRecords(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
+	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
 }
 
 func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {

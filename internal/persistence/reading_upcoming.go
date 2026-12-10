@@ -276,6 +276,19 @@ func countUpcomingRows(counts map[domain.StudyItem]int, language string, structu
 // person entity without a correction, a speaker label) does not use the horizon
 // up; the returned bool says whether it counted.
 func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
+	item, counted := upcomingOccurrenceIdentity(language, structure, occurrence)
+	if !counted {
+		return domain.StudyItem{}, false
+	}
+	counts[item]++
+	return item, true
+}
+
+// upcomingOccurrenceIdentity is one upcoming token's effective vocabulary
+// identity. A token that does not count (an exclusion, a non-vocabulary token, a
+// person entity without a correction, a speaker label) has none. The counting
+// read and the Primer-horizon read share it, so they count the same occurrences.
+func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
 		Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
@@ -286,9 +299,7 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 	if identity == nil || identity.Language != language {
 		return domain.StudyItem{}, false
 	}
-	item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-	counts[item]++
-	return item, true
+	return domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator), true
 }
 
 // addUpcomingForms records the forms the Book's counted occurrences take, and

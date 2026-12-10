@@ -29,8 +29,15 @@ import (
 // is still offered. RestoreStudyDiscard deletes the discard: an item that kept
 // its Study progress has its due time moved later by the time it was discarded,
 // and a discard that is missing, foreign or restored is domain.ErrNotFound.
+//
+// DiscardStudyPrimerCard is the same answer by vocabulary identity from a Primer
+// card (ADR 0178 §5): priming writes no Study progress, so the discard removes
+// none, Undo only lifts it, and the card returns to its batch. A card that is
+// not the learner's or is not in the language is domain.ErrNotFound, and a
+// completed card is domain.ErrStudyStale. A repeat returns the same discard.
 type StudyDiscardStore interface {
 	DiscardStudyItem(owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
+	DiscardStudyPrimerCard(owner, language, cardID string, now time.Time) (domain.StudyDiscard, error)
 	ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error)
 	UndoStudyDiscard(owner, id string) error
 	StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error)
@@ -69,6 +76,54 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, stored, 1)
 			assert.Equal(t, discard.ID, stored[0].ID)
+		}},
+		{Name: "discarding a Primer card takes its word out of priming by identity and Undo lifts it", Run: func(t *testing.T, h Harness) {
+			owner, store, discards, progress := h.Seeds().Owner(), h.Study(), h.StudyDiscards(), h.StudyProgress()
+			haus, hund := studyNoun("haus"), studyNoun("hund")
+			hausMaterial, hundMaterial := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
+			now := studyReportDay
+			const day = "2026-11-25"
+			batch, err := progress.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+			require.NoError(t, err)
+			_, err = progress.TakeStudyPrimerBatch(owner, Language, now, 2, batch.ID, []domain.StudyBatchItem{
+				{StudyItem: haus, MaterialID: hausMaterial}, {StudyItem: hund, MaterialID: hundMaterial},
+			})
+			require.NoError(t, err)
+			cards, err := progress.ListStudyPrimerCards(owner, Language, day)
+			require.NoError(t, err)
+			require.Len(t, cards, 2)
+
+			discard, err := discards.DiscardStudyPrimerCard(owner, Language, cards[0].ID, now.Add(time.Minute))
+			require.NoError(t, err)
+			assert.Equal(t, haus, discard.StudyItem)
+			assert.False(t, discard.RemovedProgress(), "priming writes no Study progress to remove")
+			again, err := discards.DiscardStudyPrimerCard(owner, Language, cards[0].ID, now.Add(2*time.Minute))
+			require.NoError(t, err)
+			assert.Equal(t, discard.ID, again.ID, "a repeat is the same discard")
+
+			_, undoable, err := discards.StudyDiscardUndoable(owner, discard.ID)
+			require.NoError(t, err)
+			assert.True(t, undoable)
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored, "Undo lifts the discard, so the card returns to its batch")
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, listed, "priming creates no Study progress")
+
+			_, err = discards.DiscardStudyPrimerCard(h.Seeds().OtherOwner(), Language, cards[1].ID, now)
+			require.ErrorIs(t, err, domain.ErrNotFound, "another learner's card is not found")
+			_, err = discards.DiscardStudyPrimerCard(owner, "it", cards[1].ID, now)
+			require.ErrorIs(t, err, domain.ErrNotFound, "a card of another language is not found")
+			_, err = discards.DiscardStudyPrimerCard(owner, Language, "00000000-0000-4000-8000-000000000001", now)
+			require.ErrorIs(t, err, domain.ErrNotFound)
+			_, err = discards.DiscardStudyPrimerCard(owner, Language, "not-a-uuid", now)
+			require.ErrorIs(t, err, domain.ErrNotFound)
+
+			require.NoError(t, progress.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeGotIt, now.Add(3*time.Minute)))
+			_, err = discards.DiscardStudyPrimerCard(owner, Language, cards[1].ID, now.Add(4*time.Minute))
+			require.ErrorIs(t, err, domain.ErrStudyStale, "a completed card is not discarded")
 		}},
 		{Name: "discarding a word with graded reviews keeps its Study progress", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()

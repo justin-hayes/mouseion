@@ -1,0 +1,125 @@
+package webapp
+
+import (
+	"fmt"
+)
+
+// StudyPrimerCard is a Primer card: the word and its notes, never a sentence. It
+// reuses the focus layout of Today's cards, but not the sentence-bearing card
+// face: the front is the citation headword and the New-word reason, the back the
+// Gloss, the part-of-speech line and the forms line (ADR 0178 §5).
+templ StudyPrimerCard(csrf string, view studyPageView) {
+	{{ card := view.PrimerCard }}
+	<section class="study-card study-card--primer" aria-labelledby="study-primer-heading">
+		<div class="study-card__face">
+			<div class="study-card__front">
+				<h2 id="study-primer-heading" class="study-card__kind study-card__kind--new">Primer word</h2>
+				<p id="study-primer-headword" class="study-card__headword" lang={ view.Language }>{ card.Headword }</p>
+				if card.Reason != nil {
+					@studyCardReasonView(card.Reason)
+				}
+			</div>
+			<div class="study-card__back" data-study-answer hidden?={ !card.ShowAnswer }>
+				<dl class="study-card__answer">
+					<div class="study-card__answer-meaning">
+						<dt>Meaning</dt>
+						<dd id="study-primer-gloss" class="study-card__gloss">{ card.Gloss }</dd>
+					</div>
+					if card.PartOfSpeech != "" || card.Forms != "" {
+						<div class="study-card__answer-word">
+							<dt class="sr-only">Word</dt>
+							if card.PartOfSpeech != "" && card.Forms != "" {
+								<dd id="study-primer-pos" class="study-card__pos">{ card.PartOfSpeech }<span aria-hidden="true">{ " · " }</span><span id="study-primer-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ card.Forms }</span></dd>
+							} else if card.PartOfSpeech != "" {
+								<dd id="study-primer-pos" class="study-card__pos">{ card.PartOfSpeech }</dd>
+							} else {
+								<dd id="study-primer-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ card.Forms }</dd>
+							}
+						</div>
+					}
+				</dl>
+			</div>
+		</div>
+		<div class="study-session__actions" data-study-answer hidden?={ !card.ShowAnswer }>
+			<div class="study-grades" role="group" aria-label="How did it go?">
+				@studyPrimerGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
+				@studyPrimerGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
+			</div>
+			<div class="study-session__more">
+				@studyPrimerDiscardForm(csrf, view)
+			</div>
+		</div>
+		if !card.ShowAnswer {
+			@studyRevealForm(view, "") {
+				@studyVisitFields(view)
+			}
+		}
+	</section>
+}
+
+// studyPrimerGradeForm is one Primer answer. Again requeues the card later in
+// its batch; Got it completes it. Neither touches Study progress.
+templ studyPrimerGradeForm(csrf string, view studyPageView, grade, key, label, hint, variant string) {
+	<form method="post" action="/study/primer/grades">
+		@studyPrimerCardFields(csrf, view)
+		<input type="hidden" name="grade" value={ grade }/>
+		@studyGradeButton(key, label, hint, variant)
+	</form>
+}
+
+// studyPrimerDiscardForm is the Discard control of a Primer card: the same
+// answer as on an introduction or review, by vocabulary identity, with the same
+// Undo on the next card (ADR 0146, ADR 0178 §5). A Primer word is never in
+// study, so the discard removes no progress; the word leaves the rest of its
+// batch, and nothing replaces it.
+templ studyPrimerDiscardForm(csrf string, view studyPageView) {
+	<form class="study-card__discard" method="post" action="/study/primer/discards">
+		@studyPrimerCardFields(csrf, view)
+		<button id="study-primer-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
+	</form>
+}
+
+// studyPrimerCardFields are the hidden fields every Primer card form carries:
+// the CSRF token, the language, the card and the page visit.
+templ studyPrimerCardFields(csrf string, view studyPageView) {
+	<input type="hidden" name="csrf_token" value={ csrf }/>
+	<input type="hidden" name="language" value={ view.Language }/>
+	<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+	@studyVisitFields(view)
+}
+
+// StudyPrimerBatchOffer is the day's Primer batch offer: take or decline it with
+// one tap. It comes after the reviews and before New-word batches.
+templ StudyPrimerBatchOffer(csrf string, view studyPageView) {
+	<section class="study-batch study-batch--primer" aria-labelledby="study-primer-batch-heading">
+		<h2 id="study-primer-batch-heading">Primer batch</h2>
+		<p id="study-primer-offer">{ primerBatchOfferText(view.PrimerOffer.Words) }</p>
+		<div class="study-batch__actions">
+			<form method="post" action="/study/primer/batches/take">
+				@studyPrimerBatchFields(csrf, view)
+				<button class="button" type="submit">Learn these words</button>
+			</form>
+			<form method="post" action="/study/primer/batches/decline">
+				@studyPrimerBatchFields(csrf, view)
+				<button class="button button--outline" type="submit">Not today</button>
+			</form>
+		</div>
+	</section>
+}
+
+// studyPrimerBatchFields are the hidden fields both Primer batch forms carry:
+// the CSRF token, the language, the batch and the page visit.
+templ studyPrimerBatchFields(csrf string, view studyPageView) {
+	<input type="hidden" name="csrf_token" value={ csrf }/>
+	<input type="hidden" name="language" value={ view.Language }/>
+	<input type="hidden" name="batch" value={ view.PrimerOffer.BatchID }/>
+	@studyVisitFields(view)
+}
+
+// primerBatchOfferText says how many words the offer holds.
+func primerBatchOfferText(words int) string {
+	if words == 1 {
+		return "1 word from your upcoming reading is ready to learn."
+	}
+	return fmt.Sprintf("%d words from your upcoming reading are ready to learn.", words)
+}

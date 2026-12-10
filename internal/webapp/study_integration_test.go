@@ -256,6 +256,9 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
+	// primer registers Primer preparation. It is off by default so unrelated
+	// harness tests' jobs and material stay as the feature under test expects.
+	primer bool
 }
 
 // quickRetryPolicy retries a failed Study job after a short, constant delay.
@@ -299,6 +302,8 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	// return nothing, so the prepare step can work the same workers in-process.
 	materialWorker := &study.MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
 	river.AddWorker(workers, materialWorker)
+	primerWorker := &study.PrimerMaterialWorker{Material: materialWorker}
+	river.AddWorker(workers, primerWorker)
 	reviewContextWorker := &study.ReviewContextWorker{
 		Store: store, Enricher: enricher, MaySend: func(string) error { return nil },
 		Evidence: evidence, MaySendAgreement: func(string) error { return nil }, Idioms: options.idioms,
@@ -312,10 +317,10 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts)
+	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
-	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
+	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),

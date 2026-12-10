@@ -70,6 +70,15 @@ func IdiomItem(language, headword string) StudyItem {
 // IsIdiom reports whether the item is an Idiom.
 func (i StudyItem) IsIdiom() bool { return i.ItemKind == StudyItemIdiom }
 
+// LookupIdentity is the Encounter and Lookup key of the word. An Idiom has no
+// word identity, so it is never asked for as one.
+func (i StudyItem) LookupIdentity() LookupIdentity {
+	return LookupIdentity{
+		Language: i.Language, CanonicalLemma: i.CanonicalLemma,
+		UPOS: i.UPOS, LexicalDiscriminator: i.LexicalDiscriminator,
+	}
+}
+
 // Headword is an Idiom's headword. It reports false for a word.
 func (i StudyItem) Headword() (string, bool) {
 	if !i.IsIdiom() {
@@ -213,21 +222,31 @@ const (
 	StudyMaterialUnpreparable StudyMaterialState = "unpreparable"
 )
 
+// StudyPreparationPlaces names the items that take no place in the new-word
+// preparation window although their material could: the items waiting on
+// reading evidence that has not changed (issue #3315) and those whose ready
+// material lies outside Read text of a word not yet introduced. The second is
+// Primer material (ADR 0178 §6): the Primer lane prepares it from upcoming
+// text, and since the word cannot be offered until the learner reads it, it
+// must not crowd out a word the New-word lane can prepare now.
+type StudyPreparationPlaces struct {
+	Waiting         map[StudyItem]bool
+	OutsideReadText map[StudyItem]bool
+}
+
 // StudyPreparationTargets returns the items, in stream order, whose material
 // should exist now: the first StudyPreparationWindow candidates that are
-// neither unpreparable nor waiting on reading evidence that has not changed. An
-// item whose material is already ready or pending still counts toward the
-// window, so preparation stays about one day ahead and no further. A waiting
-// item takes no place, so the window reaches the next candidates in stream
-// order; once its reading evidence changes it is no longer waiting and counts
-// again in its stream position (issue #3315). states holds each item's current
-// material state and waiting names the items whose material waits on the
-// current reading evidence; a missing item has no material yet. ordered must
-// already be in stream order.
-func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) []StudyCandidate {
+// neither unpreparable nor taking no place. An item whose material is already
+// ready or pending still counts toward the window, so preparation stays about
+// one day ahead and no further. An item that takes no place is passed over, so
+// the window reaches the next candidates in stream order; once its reading
+// evidence changes it counts again in its stream position (issue #3315).
+// states holds each item's current material state; a missing item has no
+// material yet. ordered must already be in stream order.
+func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]StudyMaterialState, places StudyPreparationPlaces) []StudyCandidate {
 	targets := make([]StudyCandidate, 0, StudyPreparationWindow)
 	for _, candidate := range ordered {
-		if !StudyTakesPreparationPlace(candidate.StudyItem, states, waiting) {
+		if !StudyTakesPreparationPlace(candidate.StudyItem, states, places) {
 			continue
 		}
 		targets = append(targets, candidate)
@@ -239,11 +258,12 @@ func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]Stud
 }
 
 // StudyTakesPreparationPlace reports whether a word takes a place in the
-// preparation window: it is neither waiting on unchanged reading evidence nor
-// unpreparable, so it counts towards StudyPreparationWindow (issue #3315).
-// Planning stops once enough words that take a place have passed.
-func StudyTakesPreparationPlace(item StudyItem, states map[StudyItem]StudyMaterialState, waiting map[StudyItem]bool) bool {
-	return !waiting[item] && states[item] != StudyMaterialUnpreparable
+// preparation window: it is not unpreparable and takes neither of the places
+// that hold a word out of the window (StudyPreparationPlaces), so it counts
+// towards StudyPreparationWindow (issue #3315, ADR 0178 §6). Planning stops
+// once enough words that take a place have passed.
+func StudyTakesPreparationPlace(item StudyItem, states map[StudyItem]StudyMaterialState, places StudyPreparationPlaces) bool {
+	return states[item] != StudyMaterialUnpreparable && !places.Waiting[item] && !places.OutsideReadText[item]
 }
 
 // StudyWaitingOnReading names the items whose material waits on exactly this

@@ -1,0 +1,170 @@
+package study
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
+	"github.com/riverqueue/river"
+)
+
+// primerLaneEligible reports whether a language gets Primer preparation: only
+// an Acquiring language whose card policy is the modern-language provider route
+// (ADR 0133, ADR 0178 §3). A Maintaining or Paused language takes on no new
+// vocabulary work, and a source-evidence language's Primer cards are deferred.
+func primerLaneEligible(status domain.StudyStatus, language string) bool {
+	return status == domain.StudyStatusAcquiring && !cardpolicy.For(language).SourceEvidence
+}
+
+// planPrimerWords prepares Study material for the top Primer words in its own
+// lane, about one Study day's Primer offer ahead (ADR 0178 §6). It reads the
+// language's Primer horizon and the facts selection needs, ranks the Primer
+// words, and enqueues one Primer preparation job for each of the top
+// PrimerPreparationTarget words whose material is not ready. Neither the target
+// count nor the jobs touch the new-word window. A word whose pending material
+// was already tried against this Primer source and found no passing sentence
+// takes no target place: it is scanned again only once the reading moves.
+func (s *Service) planPrimerWords(ctx context.Context, owner, language string, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
+	if !s.primer {
+		return nil
+	}
+	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if !primerLaneEligible(domain.StudyStatusOf(statuses, language), language) {
+		return nil
+	}
+	signals, err := s.store.StudyPrimerSignals(ctx, owner, language)
+	if err != nil || signals.Source.BookID == "" || len(signals.Words) == 0 {
+		return err
+	}
+	identities := make([]domain.StudyItem, 0, len(signals.Words))
+	for item := range signals.Words {
+		identities = append(identities, item)
+	}
+	encounters, err := s.store.IdentityEncounters(ctx, owner, lookupIdentities(identities))
+	if err != nil {
+		return err
+	}
+	lookups, err := s.store.IdentityLookupCounts(ctx, owner, language, identities)
+	if err != nil {
+		return err
+	}
+	tooRare, err := s.primerTooRare(ctx, owner, language, identities)
+	if err != nil {
+		return err
+	}
+	// The Primer card rows supply the two facts selection cannot read from
+	// elsewhere (ADR 0178 §5): the words a first-showing Got it retired, and the
+	// words today's taken batches already hold. One read serves the whole plan.
+	records, err := s.store.ListStudyPrimerCardRecords(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	facts := domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
+		Signals:    signals,
+		Stream:     stream,
+		Encounters: encounters,
+		Lookups:    lookups,
+		TooRare:    tooRare,
+		Progress:   progress,
+		Held:       held,
+		Discarded:  discarded,
+		Cards:      records,
+		StudyDay:   domain.StudyDay(s.now()),
+		States:     states,
+	})
+	words := primerPreparableWords(domain.StudyPrimerWords(facts), current, signals.Source)
+	for _, target := range domain.StudyPrimerTargets(words) {
+		existing := current[target.StudyItem]
+		if existing.State == domain.StudyMaterialReady {
+			continue
+		}
+		if err := s.enqueuePrimerWord(ctx, owner, target.StudyItem, existing.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// primerPreparableWords drops the words whose pending material was already tried
+// against this Primer source and found no passing upcoming sentence: they take
+// no target place, so the window reaches the next Primer words, and they are not
+// scanned again until the reading moves (ADR 0178 §6).
+func primerPreparableWords(words []domain.StudyPrimerWord, current map[domain.StudyItem]domain.StudyMaterial, source domain.StudyPrimerSource) []domain.StudyPrimerWord {
+	preparable := make([]domain.StudyPrimerWord, 0, len(words))
+	for _, word := range words {
+		if domain.StudyPrimerTriedWithoutSentence(current[word.StudyItem], source) {
+			continue
+		}
+		preparable = append(preparable, word)
+	}
+	return preparable
+}
+
+// lookupIdentities is the Encounter and Lookup key of each word. Primer signals
+// name words only, so none is an Idiom.
+func lookupIdentities(items []domain.StudyItem) []domain.LookupIdentity {
+	identities := make([]domain.LookupIdentity, 0, len(items))
+	for _, item := range items {
+		identities = append(identities, encounterIdentityOf(item))
+	}
+	return identities
+}
+
+// primerTooRare names the words below the Study frequency floor, reading their
+// forms in batches. A language with no frequency data makes no word too rare
+// (StudyFrequencyBelowFloor has no floor then).
+func (s *Service) primerTooRare(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	table := s.store.StudyFrequencyTable(language)
+	forms := make(map[domain.StudyItem][]string, len(identities))
+	for start := 0; start < len(identities); start += studyFrequencyReadBatch {
+		end := min(start+studyFrequencyReadBatch, len(identities))
+		read, err := s.store.ListStudyFrequencyForms(ctx, owner, language, identities[start:end])
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(forms, read)
+	}
+	tooRare := make(map[domain.StudyItem]bool, len(identities))
+	for _, item := range identities {
+		if domain.StudyFrequencyBelowFloor(item, forms[item], table) {
+			tooRare[item] = true
+		}
+	}
+	return tooRare, nil
+}
+
+// enqueuePrimerWord reserves the word's pending record, unless existingID names
+// one, and inserts its Primer preparation job in the same transaction. A live
+// job coalesces, so a plan never queues the same word twice.
+func (s *Service) enqueuePrimerWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string) (err error) {
+	tx, err := s.store.Pool().Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+	id := existingID
+	if id == "" {
+		reserved, created, err := s.store.ReserveStudyMaterialTx(ctx, tx, owner, identity)
+		if err != nil {
+			return err
+		}
+		if !created {
+			return nil
+		}
+		id = reserved
+	}
+	if _, err := s.client.InsertTx(ctx, tx, PreparePrimerMaterialArgs{OwnerID: owner, MaterialID: id}, &river.InsertOpts{
+		Queue: Queue, MaxAttempts: maxPreparationAttempts,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
+	}); err != nil {
+		return fmt.Errorf("enqueue Primer material preparation: %w", err)
+	}
+	return tx.Commit(ctx)
+}

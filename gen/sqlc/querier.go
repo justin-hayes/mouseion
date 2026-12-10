@@ -12,6 +12,11 @@ import (
 )
 
 type Querier interface {
+	// Records a Primer card's answer: the first when it has none, otherwise a later
+	// one. A later Again is not stored as an answer: it only reorders the batch,
+	// moving the card to its end so the other repeats come first. A card already
+	// completed changes no row.
+	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
 	// sentence came from. A context is written only when it belongs to the word.
@@ -156,6 +161,10 @@ type Querier interface {
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
+	// Marks the day's offered batch taken or declined, under the day's cap on
+	// batches taken or declined. One query serves both decisions. No row means the
+	// offer is gone or the cap is reached.
+	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
@@ -460,6 +469,14 @@ type Querier interface {
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)
+	GetStudyPrimerBatch(ctx context.Context, arg GetStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
+	// #3649). Priming creates no Study progress, review log, forecast or coverage
+	// change.
+	// The day's Primer batches by outcome. Every row was offered once, so offered
+	// counts them all; the day's cap counts only what was taken or declined.
+	GetStudyPrimerBatchLedger(ctx context.Context, arg GetStudyPrimerBatchLedgerParams) (GetStudyPrimerBatchLedgerRow, error)
+	GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCardParams) (StudyPrimerCard, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
@@ -564,6 +581,8 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
+	InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrimerCardParams) (StudyPrimerCard, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
@@ -1033,6 +1052,11 @@ type Querier interface {
 	// evidence unless the learner corrects them (ADR 0148). The page marks their
 	// tokens in Go.
 	ListStudyEvidencePersonEntities(ctx context.Context, arg ListStudyEvidencePersonEntitiesParams) ([]ListStudyEvidencePersonEntitiesRow, error)
+	// Every first answer of a Primer card in the study language, with the word's
+	// identity and when it was answered. A word was primed before an event when one
+	// of its cards was first answered before that moment (ADR 0178 decision 8).
+	// Later Again answers are not stored as answers, so they add no moment.
+	ListStudyEvidencePrimedMoments(ctx context.Context, arg ListStudyEvidencePrimedMomentsParams) ([]ListStudyEvidencePrimedMomentsRow, error)
 	// The Books that have a linked Read span in their current analysis, so the
 	// evidence page only reads Books the learner has actually read. The token read
 	// keeps the study language's tokens. The Encounter derivation still runs per
@@ -1098,6 +1122,15 @@ type Querier interface {
 	// Every learner and Study language with progress, so the Study-day rollover
 	// plans each one. A language is included whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// Every Primer card of the language with its batch's Study day and first
+	// answer: the inputs Primer selection reads from the card rows across Study
+	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
+	// contributes none.
+	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
+	// The cards of the language's taken Primer batches on the Study day, oldest
+	// batch first and in position order: what Today still serves and the words a
+	// batch today may not offer again.
+	ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerCardsParams) ([]StudyPrimerCard, error)
 	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
 	// #3506). Production progress is a word's second, separate FSRS memory; a
 	// production grade never writes Study progress or the review log.
@@ -1307,6 +1340,8 @@ type Querier interface {
 	// The Book's latest report, locked so a concurrent push cannot replace the
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
+	// The day's offered and unanswered batch, locked so one offer is recorded once.
+	LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)

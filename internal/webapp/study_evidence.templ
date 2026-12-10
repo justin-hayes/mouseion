@@ -48,6 +48,9 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 						}
 					</tbody>
 				}
+				<p class="study-evidence__note" data-study-evidence-primed-note>
+					A word is primed when a Primer card of it had its first answer before the moment you met it. The primed and not-primed groups are not matched, so the comparison is indicative.
+				</p>
 			} else {
 				<p class="study-evidence__empty" data-study-evidence-events>
 					No Device reading yet. This table fills from the Lookups and Encounters your Devices send while you read.

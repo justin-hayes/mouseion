@@ -45,6 +45,12 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
+	// PrimerCard is the Primer card to answer and PrimerBatch its place in the
+	// taken batch; PrimerOffer is the Primer batch on offer. At most one of
+	// PrimerCard and PrimerOffer is set, and neither with Card.
+	PrimerCard  *studyPrimerCardView
+	PrimerBatch *studyBatchProgressView
+	PrimerOffer *studyPrimerOfferView
 	// Production is the Production card to show now, if one is chosen: a Keep
 	// going card for a Mature word (ADR 0166). At most one of Card, Production
 	// and Reported is set.
@@ -279,6 +285,8 @@ func (h *Handler) pageSourceNotices(ctx context.Context, owner string, view stud
 		}
 		passagePins = append(passagePins, view.Card.Source.passagePin)
 	}
+	// A Primer card shows no source-evidence outline or passage; only a word
+	// card does.
 	if material, err := h.services.Store.Study.ListCurrentStudyMaterial(ctx, owner, view.Language); err == nil {
 		for _, item := range material {
 			passagePins = append(passagePins, item.Passage.TranslationPin)
@@ -302,6 +310,9 @@ func (h *Handler) pageSourceNotices(ctx context.Context, owner string, view stud
 // Wiktionary-derived data too.
 func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 	if view.Card != nil && view.Card.Forms != "" {
+		return true
+	}
+	if view.PrimerCard != nil && view.PrimerCard.Forms != "" {
 		return true
 	}
 	if view.Production != nil && view.Production.Forms != "" {
@@ -515,6 +526,21 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		// New words come only after the due reviews are answered.
 		return nil
 	}
+	// Primer batches come after the reviews and before new words (ADR 0178
+	// §4). A card of a taken batch comes first, then a batch on offer; while
+	// either holds the page, Today is not Done.
+	if served, err := h.loadStudyPrimer(r, owner, view, progress, now); err != nil {
+		return err
+	} else if served {
+		return nil
+	}
+	return h.loadStudyNewWordOffer(r, owner, view, progress, counts, today, now)
+}
+
+// loadStudyNewWordOffer fills Today's New-word batch offer and the day's Done
+// state once the reviews and the Primer step hold nothing more.
+func (h *Handler) loadStudyNewWordOffer(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, today domain.StudyToday, now time.Time) error {
+	ctx, store := r.Context(), h.services.Store.Study
 	offer, err := h.studyBatchOffer(r, owner, view.Language, view.Status, progress, now)
 	if err != nil {
 		return err
@@ -529,7 +555,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 		}
 	}
 	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
-	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
+	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0, domain.StudyPrimerToday{})
 	return nil
 }
 
@@ -589,42 +615,56 @@ func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID st
 // only: today's frequency-order word shows none. Tier 1 combines the Current
 // reading's upcoming count with the language-wide Lookup count.
 func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
-	if progress.IsIdiom() {
-		return nil
-	}
-	placement, err := h.services.Store.Study.StudyPlacement(ctx, owner, progress.StudyItem)
+	reason, ok, err := h.studyWordReason(ctx, owner, language, progress.StudyItem)
 	if err != nil {
 		return err
+	}
+	if ok {
+		card.Reason = &reason
+	}
+	return nil
+}
+
+// studyWordReason is why Study offered a word before the answer, from current
+// evidence and stored nowhere: a reading tier's count and the Book that
+// placed it, or a Lookup count. ok is false when no reading explains the word.
+// A Primer card reads it too, so its front says why the word is coming up
+// (ADR 0178 §5).
+func (h *Handler) studyWordReason(ctx context.Context, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
+	if item.IsIdiom() {
+		return studyCardReason{}, false, nil
+	}
+	placement, err := h.services.Store.Study.StudyPlacement(ctx, owner, item)
+	if err != nil {
+		return studyCardReason{}, false, err
 	}
 	switch placement.Tier {
 	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
 	default:
-		return nil
+		return studyCardReason{}, false, nil
 	}
 	if placement.Tier == domain.StudyTierLookedUp {
-		card.Reason = &studyCardReason{LookupCount: placement.LookupCount}
-		return nil
+		return studyCardReason{LookupCount: placement.LookupCount}, true, nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
 	if errors.Is(err, domain.ErrNotFound) {
 		// The Book has left the library, so its title cannot be named; the
 		// card still shows, without a reason.
-		return nil
+		return studyCardReason{}, false, nil
 	}
 	if err != nil {
-		return err
+		return studyCardReason{}, false, err
 	}
 	bookLanguage := detail.Book.LanguageTag
 	if bookLanguage == "" {
 		bookLanguage = language
 	}
-	card.Reason = &studyCardReason{
+	return studyCardReason{
 		Count:       placement.UpcomingCount,
 		LookupCount: placement.LookupCount,
 		BookTitle:   myBookDisplayTitle(detail),
 		Language:    bookLanguage,
-	}
-	return nil
+	}, true, nil
 }
 
 // markCardSentence marks a card's sentence from the positions its material
@@ -966,16 +1006,28 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 // by an open Wrong-word report, or discarded. Both are few, and only their
 // identities are read.
 func (h *Handler) studyUnoffered(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
+	held, discarded, err := h.studyHolds(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return append(held, discarded...), nil
+}
+
+// studyHolds names the items a New-word batch passes over without a Study
+// progress to say so: the words an open Wrong-word report holds and the items
+// the learner discarded. Primer selection keeps the two rules apart (ADR 0178
+// §3), so they are returned separately.
+func (h *Handler) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	store := h.services.Store.Study
 	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	discards, err := store.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return domain.StudyUnofferedIdentities(reports, discards), nil
+	return domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards), nil
 }
 
 // aboveStudyFrequencyFloorItems drops the identities too rare to study

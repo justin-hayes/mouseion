@@ -43,18 +43,22 @@ func TestTodayDone(t *testing.T) {
 		today  StudyToday
 		ledger StudyBatchLedger
 		offer  bool
+		primer StudyPrimerToday
 		want   bool
 	}{
-		{"reviews left", open, StudyBatchLedger{}, false, false},
-		{"finished, nothing on offer", finished, StudyBatchLedger{}, false, true},
-		{"finished, offered batch unanswered", finished, StudyBatchLedger{}, true, false},
-		{"finished, first batch taken, the next still on offer", finished, StudyBatchLedger{Taken: 1}, true, false},
-		{"finished, batch declined, the rest stays takeable", finished, StudyBatchLedger{Declined: 1}, true, true},
-		{"finished, batch declined, nothing on offer", finished, StudyBatchLedger{Declined: 1}, false, true},
+		{"reviews left", open, StudyBatchLedger{}, false, StudyPrimerToday{}, false},
+		{"finished, nothing on offer", finished, StudyBatchLedger{}, false, StudyPrimerToday{}, true},
+		{"finished, offered batch unanswered", finished, StudyBatchLedger{}, true, StudyPrimerToday{}, false},
+		{"finished, first batch taken, the next still on offer", finished, StudyBatchLedger{Taken: 1}, true, StudyPrimerToday{}, false},
+		{"finished, batch declined, the rest stays takeable", finished, StudyBatchLedger{Declined: 1}, true, StudyPrimerToday{}, true},
+		{"finished, batch declined, nothing on offer", finished, StudyBatchLedger{Declined: 1}, false, StudyPrimerToday{}, true},
+		{"finished, a Primer batch on offer", finished, StudyBatchLedger{}, false, StudyPrimerToday{OfferOnHand: true}, false},
+		{"finished, a taken Primer batch's cards outstanding", finished, StudyBatchLedger{}, false, StudyPrimerToday{CardsOutstanding: true}, false},
+		{"finished, the day's Primer batches decided", finished, StudyBatchLedger{}, false, StudyPrimerToday{}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, TodayDone(tc.today, tc.ledger, tc.offer))
+			require.Equal(t, tc.want, TodayDone(tc.today, tc.ledger, tc.offer, tc.primer))
 		})
 	}
 }

@@ -133,9 +133,11 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyPlacement places a word by the empty signals StudyReadingSignals gives.
-func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
-	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil
+// StudyPlacement places a word by the seeded Primer horizon, so a Primer card's
+// reason can name its Book and count. A word outside the seeded horizon is
+// placed by the empty signals StudyReadingSignals gives.
+func (s *Store) StudyPlacement(_ context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
+	return s.primerSignalPlacement(owner, item.Language, item), nil
 }
 
 // StudyReadText is the whole of every Book the fixture store can quote: every
@@ -594,7 +596,7 @@ func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language stri
 		return err
 	}
 	ordered := domain.WithoutStudyProgress(stream.Ordered(nil), progress, domain.StudyUnofferedIdentities(reports, discards))
-	for _, target := range domain.StudyPreparationTargets(ordered, states, nil) {
+	for _, target := range domain.StudyPreparationTargets(ordered, states, domain.StudyPreparationPlaces{}) {
 		id, created, err := s.Store.ReserveStudyMaterial(ctx, owner, target.StudyItem)
 		if err != nil {
 			return err

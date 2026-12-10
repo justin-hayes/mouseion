@@ -27,13 +27,12 @@ func TestStudyEvidenceReadsOnlyTheLearnersEvents(t *testing.T) {
 	require.NoError(t, err)
 
 	started := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
-	const unit = "epub-unit-v1:0:chapter"
-	seedEvidenceBook(t, ctx, store, first.ID, firstDevice.ID, "Erstes Buch", "first", "studyevevidencefirst", unit, "Das Haus steht.", []concordanceToken{
+	seedEvidenceBook(t, ctx, store, first.ID, firstDevice.ID, "Erstes Buch", "first", "studyevevidencefirst", "Das Haus steht.", []concordanceToken{
 		{Surface: "Das", Lemma: "das", Upos: "DET", Dependency: "det", Head: 1, Start: 0, End: 3},
 		{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "sb", Head: 1, Start: 4, End: 8},
 		{Surface: "steht", Lemma: "stehen", Upos: "VERB", Dependency: "root", Head: 1, Start: 9, End: 14},
 	}, started)
-	seedEvidenceBook(t, ctx, store, second.ID, secondDevice.ID, "Zweites Buch", "second", "studyevevidencesecond", unit, "Der Hund bellt.", []concordanceToken{
+	seedEvidenceBook(t, ctx, store, second.ID, secondDevice.ID, "Zweites Buch", "second", "studyevevidencesecond", "Der Hund bellt.", []concordanceToken{
 		{Surface: "Der", Lemma: "der", Upos: "DET", Dependency: "det", Head: 1, Start: 0, End: 3},
 		{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "sb", Head: 1, Start: 4, End: 8},
 		{Surface: "bellt", Lemma: "bellen", Upos: "VERB", Dependency: "root", Head: 1, Start: 9, End: 14},

@@ -15,6 +15,10 @@ func (h *postgresHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 	return h.store.DiscardStudyItem(h.ctx, owner, record)
 }
 
+func (h *postgresHarness) DiscardStudyPrimerCard(owner, language, cardID string, now time.Time) (domain.StudyDiscard, error) {
+	return h.store.DiscardStudyPrimerCard(h.ctx, owner, language, cardID, now)
+}
+
 func (h *postgresHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(h.ctx, owner, language)
 }

@@ -238,6 +238,32 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedPrimerIfRequested(t *testing.T) {
+	t.Run("seeds a Primer horizon and its ready words", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "1")
+		store := fixtures.NewStore()
+		seedPrimerIfRequested(store)
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Equal(t, fixtures.BookID, signals.Source.BookID)
+		require.Len(t, signals.Words, 12)
+		material, err := store.ListCurrentStudyMaterial(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, material, 12)
+		for _, item := range material {
+			require.Equal(t, domain.StudyMaterialReady, item.State)
+		}
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "")
+		store := fixtures.NewStore()
+		seedPrimerIfRequested(store)
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Empty(t, signals.Words)
+	})
+}
+
 func TestSeedStudyEvidence(t *testing.T) {
 	store := fixtures.NewStore()
 	seedStudyEvidence(store)
@@ -247,7 +273,8 @@ func TestSeedStudyEvidence(t *testing.T) {
 
 	tallies := facts.Tallies()
 	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
-		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 2}, tallies[domain.StudyEvidenceRowNotInStudyPrimed])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudyNotPrimed])
 		require.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {

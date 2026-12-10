@@ -240,6 +240,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
+	// StudyPrimerSignals is the Primer horizon of the language's Primer source
+	// Book: each word's count and first position within the next PrimerHorizon
+	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
+	// current analysis has ready upcoming text.
+	StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
 	// CountOfferableStudyMaterial counts, by kind, the ready material of words
@@ -308,6 +313,24 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrReviewContextNotStored.
 	ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
+	// StudyPrimerBatchLedger reports a day's Primer batches by outcome.
+	// RecordStudyPrimerBatchOffer keeps one open offer and returns it. Taking
+	// marks it taken and writes its cards; declining writes none. The take and
+	// decline carry the day's cap, beyond which they are
+	// domain.ErrStudyBatchLimit, and a batch no longer on offer is
+	// domain.ErrNotFound. ListStudyPrimerCards is a day's taken cards, and
+	// ListStudyPrimerCardRecords is every card with its batch's Study day and
+	// first answer, the facts Primer selection reads across Study days.
+	// AnswerStudyPrimerCard records the first answer or a later Got it; a card
+	// answered twice is domain.ErrStudyStale, and another learner's is
+	// domain.ErrNotFound.
+	StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
+	RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
+	TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error
+	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
+	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

@@ -8,6 +8,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listStudyEvidenceAlreadyKnown = `-- name: ListStudyEvidenceAlreadyKnown :many
@@ -287,6 +289,57 @@ func (q *Queries) ListStudyEvidencePersonEntities(ctx context.Context, arg ListS
 			&i.SentenceOrdinal,
 			&i.FirstWordOrdinal,
 			&i.LastWordOrdinal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyEvidencePrimedMoments = `-- name: ListStudyEvidencePrimedMoments :many
+SELECT language, canonical_lemma, upos, lexical_discriminator, first_answered_at
+  FROM study_primer_card
+ WHERE owner_id = $1::uuid AND language = $2::text
+   AND first_answered_at IS NOT NULL
+ ORDER BY first_answered_at, id
+`
+
+type ListStudyEvidencePrimedMomentsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyEvidencePrimedMomentsRow struct {
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	FirstAnsweredAt      pgtype.Timestamptz
+}
+
+// Every first answer of a Primer card in the study language, with the word's
+// identity and when it was answered. A word was primed before an event when one
+// of its cards was first answered before that moment (ADR 0178 decision 8).
+// Later Again answers are not stored as answers, so they add no moment.
+func (q *Queries) ListStudyEvidencePrimedMoments(ctx context.Context, arg ListStudyEvidencePrimedMomentsParams) ([]ListStudyEvidencePrimedMomentsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyEvidencePrimedMoments, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyEvidencePrimedMomentsRow{}
+	for rows.Next() {
+		var i ListStudyEvidencePrimedMomentsRow
+		if err := rows.Scan(
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.FirstAnsweredAt,
 		); err != nil {
 			return nil, err
 		}

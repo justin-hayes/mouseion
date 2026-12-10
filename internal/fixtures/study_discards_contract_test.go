@@ -15,6 +15,10 @@ func (h *contractHarness) DiscardStudyItem(owner string, record domain.StudyDisc
 	return h.store.DiscardStudyItem(context.Background(), owner, record)
 }
 
+func (h *contractHarness) DiscardStudyPrimerCard(owner, language, cardID string, now time.Time) (domain.StudyDiscard, error) {
+	return h.store.DiscardStudyPrimerCard(context.Background(), owner, language, cardID, now)
+}
+
 func (h *contractHarness) ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error) {
 	return h.store.ListStudyDiscards(context.Background(), owner, language)
 }

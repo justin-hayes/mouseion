@@ -40,6 +40,33 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Book's Read text.
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
+	// StudyPrimerSignals is the Primer horizon of the language's Primer source
+	// Book: each word's count and first position within the next PrimerHorizon
+	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
+	// current analysis has ready upcoming text. IdentityEncounters and
+	// IdentityLookupCounts are the two facts Primer selection reads of the
+	// learner's reading.
+	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
+	// StudyPrimerBatchLedger is the day's Primer batches by outcome.
+	// RecordStudyPrimerBatchOffer returns the day's open offer, recording one
+	// when none is open, and TakeStudyPrimerBatch marks it taken and writes its
+	// cards. DeclineStudyPrimerBatch marks it declined. The take and decline
+	// carry the day's cap; domain.ErrStudyBatchLimit means it is reached.
+	StudyPrimerBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
+	RecordStudyPrimerBatchOffer(ctx context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
+	TakeStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	DeclineStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error
+	// ListStudyPrimerCards is the cards of the language's taken Primer batches
+	// on a Study day, oldest batch first. ListStudyPrimerCardRecords is every
+	// card of the language with its batch's Study day and first answer, the
+	// facts Primer selection takes from the card rows across Study days
+	// (ADR 0178 §5). AnswerStudyPrimerCard records one card's first answer, or
+	// a later one; a completed card is domain.ErrStudyStale.
+	ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
+	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
 	// StudyPlacement is the tier the reading signals place one word in, and the
 	// counts that earned it: the same placement StudyReadingSignals gives, read
 	// by counting only that word in the upcoming text.
@@ -267,12 +294,16 @@ type Study interface {
 // locks the word the card showed, so DiscardStudyItem of a card answered or
 // replaced since is domain.ErrStudyStale and a repeat of a discard that
 // removed the word's never-graded progress returns that discard.
+// DiscardStudyPrimerCard is the same answer from a Primer card, by vocabulary
+// identity: priming writes no Study progress, so the discard removes none and
+// Undo only lifts it.
 // ListStudyDiscards is the language's discards, oldest first.
 // RestoreStudyDiscard deletes a discard so Study may offer the item again; one
 // that kept its Study progress has its due time moved later by the time it was
 // discarded. A discard that is missing, foreign or restored is ErrNotFound.
 type StudyDiscardStore interface {
 	DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
+	DiscardStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyDiscard, error)
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 	RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 }
