@@ -20,7 +20,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
 	"github.com/justin-hayes/mouseion/internal/olaarchive"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -94,6 +93,14 @@ type ClassicalPreparationStore interface {
 	PutClassicalSource(context.Context, domain.ClassicalSource) error
 	PutClassicalPreparedDefinition(context.Context, domain.ClassicalPreparedDefinition) error
 	HasReferenceTranslations(context.Context, string) (bool, error)
+}
+
+// ClassicalPreparationRegistrationStore is what registering the preparation
+// worker needs: the worker's own store and the Greek import writer's store.
+// *persistence.PostgresStore implements it.
+type ClassicalPreparationRegistrationStore interface {
+	ClassicalPreparationStore
+	GreekImportStore
 }
 
 // classicalJobInserter is the River enqueue seam the preparation worker uses to
@@ -849,7 +856,7 @@ func classicalSourceURL(baseURL, fileName string) (string, error) {
 // AddClassicalPreparationWorker registers the serial worker on a River worker
 // set and returns it, so main can attach the River client used to enqueue the
 // separate translation import.
-func AddClassicalPreparationWorker(workers *river.Workers, store *persistence.PostgresStore, config ClassicalPreparationConfig) *ClassicalPreparationWorker {
+func AddClassicalPreparationWorker(workers *river.Workers, store ClassicalPreparationRegistrationStore, config ClassicalPreparationConfig) *ClassicalPreparationWorker {
 	worker := &ClassicalPreparationWorker{Store: store, Writer: NewGreekImportWriter(store), Config: config}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register classical preparation worker: %v", err)

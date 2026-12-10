@@ -15,8 +15,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
-// greekImportStore is the persistence the Greek import writes through.
-type greekImportStore interface {
+// GreekImportStore is the persistence the Greek import writes through.
+type GreekImportStore interface {
 	PutImportedSourceMaterial(ctx context.Context, v domain.SourceMaterial, units domain.ExtractedUnits, bookID string) (domain.SourceMaterial, error)
 	WriteImportedAnalysis(ctx context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error)
 }
@@ -25,10 +25,10 @@ type greekImportStore interface {
 // analysis run and publishes it. It never calls the NLP service and never
 // enqueues a River job.
 type GreekImportWriter struct {
-	store greekImportStore
+	store GreekImportStore
 }
 
-func NewGreekImportWriter(store greekImportStore) *GreekImportWriter {
+func NewGreekImportWriter(store GreekImportStore) *GreekImportWriter {
 	return &GreekImportWriter{store: store}
 }
 
