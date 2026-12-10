@@ -425,6 +425,10 @@ cannot quietly delete the last end-to-end test of a feature.
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
   a restored word is a New-word candidate again.
+- **Mature reviews rotate contexts** — a Mature review shows a ready Review
+  context from text the learner has read, grades on the same schedule as an
+  introducing sentence, and the next Mature review uses the next context; with
+  none ready the review falls back to the introducing sentence.
 
 ### Test coverage
 
