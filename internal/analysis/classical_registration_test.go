@@ -12,28 +12,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// registrationStoreFake is a store that satisfies both registration
-// interfaces without a database: the preparation stub plus the Greek import
-// store and the generation reads.
+// registrationStoreFake satisfies the preparation registration interface
+// without a database.
 type registrationStoreFake struct {
 	*preparationStoreStub
 	*fakeGreekImportStore
 }
 
-func (registrationStoreFake) ListUnitSentenceTexts(context.Context, string, string, string, string) ([]string, error) {
-	return nil, nil
+// withdrawnGenerationStore embeds the generation interface so any call beyond
+// the target load panics instead of passing silently.
+type withdrawnGenerationStore struct {
+	ClassicalGenerationStore
+	target domain.ClassicalPreparationTarget
 }
 
-func (registrationStoreFake) StoreGeneratedLibraryFile(context.Context, domain.GeneratedLibraryFile) (domain.GeneratedLibraryFileWrite, error) {
-	return domain.GeneratedLibraryFileWrite{}, nil
-}
-
-func (registrationStoreFake) LibraryFileReferenced(context.Context, string) (bool, error) {
-	return false, nil
-}
-
-func (registrationStoreFake) RecordClassicalGenerationFailure(context.Context, int64, domain.BookPreparationCode) error {
-	return nil
+func (s withdrawnGenerationStore) LoadClassicalPreparationTarget(context.Context, string, string) (domain.ClassicalPreparationTarget, error) {
+	return s.target, nil
 }
 
 func TestAddClassicalPreparationWorkerRunsAJobOverAFakeStore(t *testing.T) {
@@ -56,9 +50,8 @@ func TestAddClassicalGenerationWorkerRunsAJobOverAFakeStore(t *testing.T) {
 	t.Parallel()
 	target, _ := preparationFixture(t)
 	target.Withdrawn = true
-	prep := &preparationStoreStub{target: target}
 
-	worker := AddClassicalGenerationWorker(river.NewWorkers(), registrationStoreFake{prep, &fakeGreekImportStore{}}, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))
+	worker := AddClassicalGenerationWorker(river.NewWorkers(), withdrawnGenerationStore{target: target}, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))
 
 	err := worker.Work(context.Background(), &river.Job[ClassicalGenerationArgs]{
 		Args: ClassicalGenerationArgs{OwnerID: target.OwnerID, BookID: target.BookID},
