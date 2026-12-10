@@ -459,17 +459,26 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
-// yet in study whose sentence an Analysis update changed or now lies outside
-// Read text, so it is prepared again like a new item, and moves one whose
-// sentence is unchanged onto the new analysis. An item in study keeps its
-// material here and is refreshed separately (ADR 0154 §3); an Idiom is left as
-// it is while its language's switch is off (ADR 0154 §7). An occurrence the
-// stored material cannot locate, or one the current analysis no longer holds, is
-// left to the correction check. It returns the material that is still current.
+// yet in study whose sentence an Analysis update changed or, for an Idiom, now
+// lies outside Read text, so it is prepared again like a new item, and moves one
+// whose sentence is unchanged onto the new analysis. A word's material outside
+// Read text is kept until the learner meets the word elsewhere, so Primer
+// material prepared from unread text survives (ADR 0178 §6). An item in study
+// keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
+// left as it is while its language's switch is off (ADR 0154 §7). An occurrence
+// the stored material cannot locate, or one the current analysis no longer
+// holds, is left to the correction check. It returns the material that is still
+// current.
 func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
 		inStudy[item.StudyItem] = struct{}{}
+	}
+	// One read of what the learner has met decides every word whose material
+	// now lies outside Read text, so keeping them costs no per-word query.
+	keptOutside, err := keepUnreadMaterial(ctx, s.store, owner, s.unreadMaterials(material, inStudy, sentences, read))
+	if err != nil {
+		return nil, err
 	}
 	kept := make([]domain.StudyMaterial, 0, len(material))
 	for _, item := range material {
@@ -477,15 +486,7 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 			kept = append(kept, item)
 			continue
 		}
-		sentence := sentences[item.ID]
-		removed, err := s.supersedeIfNotRead(ctx, owner, item, sentence, read)
-		if err != nil {
-			return nil, err
-		}
-		if removed {
-			continue
-		}
-		keep, err := s.refreshNotIntroducedOne(ctx, owner, item, sentence)
+		keep, err := s.keepNotIntroduced(ctx, owner, item, sentences[item.ID], keptOutside, read)
 		if err != nil {
 			return nil, err
 		}
@@ -496,23 +497,102 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 	return kept, nil
 }
 
-// supersedeIfNotRead replaces a not-yet-introduced material whose sentence now
-// lies outside Read text, so it is prepared again from within it (spec #3261,
-// #3349). The Book may have been To Read when the material was prepared. A
-// material whose occurrence the current analysis no longer holds is left to the
-// correction check. It reports whether the material is no longer current. A
-// material another request replaced meanwhile is removed without error.
-func (s *Service) supersedeIfNotRead(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, read readText) (bool, error) {
-	if sentence.Current.BookID == "" || read.inReadText(sentence.Current.BookID, sentence.CurrentBookStartOffset) {
+// unreadMaterials selects the items keeping an unmet word's material decides:
+// those not in study, whose language lets Study refresh them, and whose current
+// occurrence lies outside Read text.
+func (s *Service) unreadMaterials(material []domain.StudyMaterial, inStudy map[domain.StudyItem]struct{}, sentences map[string]persistence.StudyMaterialSentence, read readText) []unreadMaterial {
+	outside := make([]unreadMaterial, 0)
+	for _, item := range material {
+		if _, studied := inStudy[item.StudyItem]; studied || !s.refreshActive(item.StudyItem) {
+			continue
+		}
+		sentence := sentences[item.ID]
+		if unreadOutsideReadText(sentence, read) {
+			outside = append(outside, unreadMaterial{material: item, sentence: sentence})
+		}
+	}
+	return outside
+}
+
+// keepNotIntroduced applies one not-yet-introduced material's change: a
+// material the learner gave no reason to replace is kept, and a word the
+// learner met elsewhere was already superseded so it is prepared again.
+func (s *Service) keepNotIntroduced(ctx context.Context, owner string, item domain.StudyMaterial, sentence persistence.StudyMaterialSentence, keptOutside map[string]bool, read readText) (bool, error) {
+	if unreadOutsideReadText(sentence, read) && !keptOutside[item.ID] {
 		return false, nil
 	}
-	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return true, nil
+	return s.refreshNotIntroducedOne(ctx, owner, item, sentence)
+}
+
+// unreadMaterial is one item's current Study material whose sentence lies
+// outside Read text, with the sentence holding its occurrence.
+type unreadMaterial struct {
+	material domain.StudyMaterial
+	sentence persistence.StudyMaterialSentence
+}
+
+// unreadOutsideReadText reports whether the current analysis holds the
+// material's occurrence in a sentence outside its Book's Read text. An
+// occurrence the current analysis does not hold is left to the correction
+// check, so it is not one of them.
+func unreadOutsideReadText(sentence persistence.StudyMaterialSentence, read readText) bool {
+	return sentence.Current.BookID != "" && !read.inReadText(sentence.Current.BookID, sentence.CurrentBookStartOffset)
+}
+
+// unreadMaterialStore is the store surface that keeping an unmet word's
+// material needs: what the learner has met, and the one write that replaces a
+// material.
+type unreadMaterialStore interface {
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
+}
+
+// keepUnreadMaterial applies ADR 0178 §6 to the items whose material lies
+// outside Read text: a word the learner has met at another sentence is prepared
+// again from it, and every other word keeps its material. An Idiom prepares
+// again from Read text as before, since priming never prepares one. It reports
+// which materials are kept. A material another request replaced meanwhile is
+// not kept and is not an error.
+func keepUnreadMaterial(ctx context.Context, store unreadMaterialStore, owner string, items []unreadMaterial) (map[string]bool, error) {
+	kept := make(map[string]bool, len(items))
+	identities := make([]domain.LookupIdentity, 0, len(items))
+	for _, item := range items {
+		if item.material.IsIdiom() {
+			continue
 		}
-		return false, err
+		identities = append(identities, encounterIdentityOf(item.material.StudyItem))
 	}
-	return true, nil
+	var met map[domain.LookupIdentity]domain.EncounterStats
+	if len(identities) > 0 {
+		var err error
+		if met, err = store.IdentityEncounters(ctx, owner, identities); err != nil {
+			return nil, err
+		}
+	}
+	for _, item := range items {
+		own := domain.EncounterOccurrenceKey{
+			BookID: item.sentence.Current.BookID, UnitID: item.sentence.Current.UnitID,
+			Start: item.sentence.Current.StartOffset, End: item.sentence.Current.EndOffset,
+		}
+		if !item.material.IsIdiom() && domain.StudyKeepsUnreadMaterial(own, metOccurrences(met[encounterIdentityOf(item.material.StudyItem)].OccurrenceLast)) {
+			kept[item.material.ID] = true
+			continue
+		}
+		if err := store.SupersedeStudyMaterial(ctx, owner, item.material.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return nil, err
+		}
+	}
+	return kept, nil
+}
+
+// metOccurrences lists the occurrences a history of when each was last met
+// names.
+func metOccurrences(last map[domain.EncounterOccurrenceKey]time.Time) []domain.EncounterOccurrenceKey {
+	occurrences := make([]domain.EncounterOccurrenceKey, 0, len(last))
+	for occurrence := range last {
+		occurrences = append(occurrences, occurrence)
+	}
+	return occurrences
 }
 
 // refreshNotIntroducedOne applies one not-yet-introduced material's change: an
