@@ -117,6 +117,12 @@ VALUES ($1, 'word', 'de', 'context-before', 'NOUN', '', $2, $3, 'unsuitable_cont
 	assert.Equal(t, map[string]int{"de": 10, "it": 1}, studyDueCount(t, ctx, store, owner.ID, nextDayStart.Add(4*time.Hour)),
 		"the next Study day counts the boundary word, yesterday's answer, yesterday's report and the now-due word")
 
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, 7, domain.StudyFinishLine(progress, now).Remaining, "the SQL count agrees with the domain rule for the same rows")
+	assert.Equal(t, 10, domain.StudyFinishLine(progress, nextDayStart.Add(4*time.Hour)).Remaining,
+		"and agrees with it on the next Study day")
+
 	t.Run("the per-language form is the grouped read's figure", func(t *testing.T) {
 		t.Parallel()
 		count, err := store.CountStudyReviewsDue(ctx, owner.ID, "de", now)

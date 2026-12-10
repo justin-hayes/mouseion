@@ -28,12 +28,12 @@ func studyOverviewLanguageRow(t *testing.T, page, language string) string {
 	return rest
 }
 
-// seedReadyBatch seeds count ready words in the fixture learner's German
-// Study stream, so Today can offer them as a New-word batch.
-func seedReadyBatch(t *testing.T, store *fixtures.Store, count int) {
+// seedReadyBatch seeds two ready words in the fixture learner's German Study
+// stream, so Today can offer them as a New-word batch.
+func seedReadyBatch(t *testing.T, store *fixtures.Store) {
 	t.Helper()
-	require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", count))
-	for i := range count {
+	require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 2))
+	for i := range 2 {
 		store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 			StudyItem:   domain.WordItem("de", fmt.Sprintf("fixture-waiting-%d", i), "NOUN", ""),
 			Occurrences: 3,
@@ -170,22 +170,30 @@ func TestStudyStatusNoticeFollowsTheSavedStatus(t *testing.T) {
 }
 
 // Today offers no New-word batch under Maintaining or Paused: it says why,
-// records no offer, and the overview's row says no new words while the ready
-// words wait.
+// records no offer, and the overview's row says no new words while an Acquiring
+// Today would offer the ready words.
 func TestTodayOffersNoNewBatchUnderMaintainingOrPaused(t *testing.T) {
 	t.Parallel()
+	t.Run("an Acquiring Today offers the batch", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+		h, cookies, _, store := fixtureSessionWithStore(t, store, nil)
+		seedReadyBatch(t, store)
+		assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+	})
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			t.Parallel()
 			store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 			h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-			seedReadyBatch(t, store, 2)
+			seedReadyBatch(t, store)
 			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
 
 			page := getAs(t, h, "/de/study", cookies).Body.String()
 			assert.Contains(t, page, `id="study-status-line"`)
 			assert.Contains(t, page, "This language is "+status.Label())
 			assert.Contains(t, page, `<a href="/study">`, "the line links to the overview to change it")
+			assert.Contains(t, page, `id="study-finished"`, "no review is due, so Today is finished")
 			assert.NotContains(t, page, "Learn these words")
 			assert.NotContains(t, page, `id="study-idle"`)
 
@@ -221,9 +229,15 @@ func TestTakingABatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
 					t.Parallel()
 					store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 					h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-					seedReadyBatch(t, store, 2)
+					seedReadyBatch(t, store)
 					if reviewDue {
 						store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
+					}
+					before := getAs(t, h, "/de/study", cookies).Body.String()
+					if reviewDue {
+						require.Contains(t, before, `id="study-card-heading"`, "a review is due before the status changes")
+					} else {
+						require.Contains(t, before, "Learn these words", "an Acquiring Today offers the batch before the status changes")
 					}
 					require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
 					progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
@@ -244,11 +258,44 @@ func TestTakingABatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
 					assert.Contains(t, page, "No batch was taken.")
 					if reviewDue {
 						assert.Contains(t, page, `id="study-card-heading"`, "a card is still due")
+					} else {
+						assert.Contains(t, page, `id="study-status-line"`)
+						assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
 					}
 				})
 			}
 		})
 	}
+}
+
+// A batch taken on an earlier Study day and never answered waits under
+// Maintaining and leads the batch when the language returns to Acquiring.
+func TestCarriedOverWordsWaitUnderMaintainingAndLeadOnAcquiring(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+	h, cookies, token, store := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+	})
+	seedReadyBatch(t, store)
+	response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 2, "the batch is taken")
+
+	now = now.Add(24 * time.Hour)
+	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "maintaining").Code)
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+	assert.Contains(t, page, `id="study-status-line"`)
+	assert.NotContains(t, page, "Learn these words")
+	assert.NotContains(t, page, `id="study-card-heading"`, "the carried-over words wait instead of being shown")
+	after, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, progress, after, "nothing more is introduced")
+
+	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "acquiring").Code)
+	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words", "the carried-over words lead the next batch")
 }
 
 // A batch taken before the status changed keeps its words: the status changes
@@ -257,7 +304,7 @@ func TestABatchTakenBeforeAStatusChangeStillServesItsWords(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 	h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-	seedReadyBatch(t, store, 2)
+	seedReadyBatch(t, store)
 
 	response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
