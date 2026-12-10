@@ -2,11 +2,14 @@ package analysis
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/ancientgreek"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/stretchr/testify/require"
 )
@@ -57,11 +60,11 @@ func conversionEvidenceResult() analyzer.Result {
 	}}}
 }
 
-func conversionEvidenceStored() ([]conversionSentence, map[int64][]conversionToken) {
-	return []conversionSentence{{text: "λέγει Κῦρος", citations: []string{"1.1.1"}}}, map[int64][]conversionToken{
+func conversionEvidenceStored() ([]domain.ClassicalPublishedSentence, map[int64][]domain.ClassicalPublishedToken) {
+	return []domain.ClassicalPublishedSentence{{Text: "λέγει Κῦρος", Citations: []string{"1.1.1"}}}, map[int64][]domain.ClassicalPublishedToken{
 		0: {
-			{ordinal: 0, surface: "λέγει", rawLemma: "λέγω", canonicalLemma: "λέγω", upos: "VERB", headword: "λέγω", lexicalDiscriminator: "morpheus:1"},
-			{ordinal: 1, surface: "Κῦρος", rawLemma: "κῦρος", canonicalLemma: "κῦροσ", upos: "PROPN", headword: "κῦρος"},
+			{Ordinal: 0, Surface: "λέγει", RawLemma: "λέγω", CanonicalLemma: "λέγω", UPOS: "VERB", Headword: "λέγω", LexicalDiscriminator: "morpheus:1"},
+			{Ordinal: 1, Surface: "Κῦρος", RawLemma: "κῦρος", CanonicalLemma: "κῦροσ", UPOS: "PROPN", Headword: "κῦρος"},
 		},
 	}
 }
@@ -75,40 +78,40 @@ func TestPublishedEvidenceMatchesEveryComparedFact(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		mutate func(*analyzer.Result, *[]conversionSentence, map[int64][]conversionToken)
+		mutate func(*analyzer.Result, *[]domain.ClassicalPublishedSentence, map[int64][]domain.ClassicalPublishedToken)
 	}{
-		{"sentence text", func(_ *analyzer.Result, s *[]conversionSentence, _ map[int64][]conversionToken) {
-			(*s)[0].text = "other"
+		{"sentence text", func(_ *analyzer.Result, s *[]domain.ClassicalPublishedSentence, _ map[int64][]domain.ClassicalPublishedToken) {
+			(*s)[0].Text = "other"
 		}},
-		{"citations", func(_ *analyzer.Result, s *[]conversionSentence, _ map[int64][]conversionToken) {
-			(*s)[0].citations = []string{"1.1.2"}
+		{"citations", func(_ *analyzer.Result, s *[]domain.ClassicalPublishedSentence, _ map[int64][]domain.ClassicalPublishedToken) {
+			(*s)[0].Citations = []string{"1.1.2"}
 		}},
-		{"sentence count", func(_ *analyzer.Result, s *[]conversionSentence, _ map[int64][]conversionToken) {
-			*s = append(*s, conversionSentence{})
+		{"sentence count", func(_ *analyzer.Result, s *[]domain.ClassicalPublishedSentence, _ map[int64][]domain.ClassicalPublishedToken) {
+			*s = append(*s, domain.ClassicalPublishedSentence{})
 		}},
-		{"token count", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
+		{"token count", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
 			tokens[0] = tokens[0][:1]
 		}},
-		{"token ordinal", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][1].ordinal = 3
+		{"token ordinal", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][1].Ordinal = 3
 		}},
-		{"surface", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].surface = "other"
+		{"surface", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].Surface = "other"
 		}},
-		{"raw lemma", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].rawLemma = "other"
+		{"raw lemma", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].RawLemma = "other"
 		}},
-		{"canonical lemma", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].canonicalLemma = "other"
+		{"canonical lemma", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].CanonicalLemma = "other"
 		}},
-		{"upos", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].upos = "NOUN"
+		{"upos", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].UPOS = "NOUN"
 		}},
-		{"headword", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].headword = "other"
+		{"headword", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].Headword = "other"
 		}},
-		{"discriminator", func(_ *analyzer.Result, _ *[]conversionSentence, tokens map[int64][]conversionToken) {
-			tokens[0][0].lexicalDiscriminator = "morpheus:2"
+		{"discriminator", func(_ *analyzer.Result, _ *[]domain.ClassicalPublishedSentence, tokens map[int64][]domain.ClassicalPublishedToken) {
+			tokens[0][0].LexicalDiscriminator = "morpheus:2"
 		}},
 	}
 	for _, tt := range tests {
@@ -164,5 +167,176 @@ func TestConvertLegacyClassicalCandidateRefusesUnusableSources(t *testing.T) {
 		})
 		require.False(t, converted)
 		require.Equal(t, conversionSkipped, outcome)
+	})
+}
+
+// fakeConversionStore is an in-memory classicalConversionStore.
+type fakeConversionStore struct {
+	materials   []persistence.LegacyClassicalSourceMaterial
+	source      []byte
+	listErr     error
+	sourceErr   error
+	sentences   []domain.ClassicalPublishedSentence
+	sentenceErr error
+	tokens      []domain.ClassicalPublishedToken
+	tokenErr    error
+	convertOK   bool
+	convertErr  error
+	conversions []domain.ClassicalSourceConversion
+}
+
+func (f *fakeConversionStore) ListLegacyClassicalSourceMaterials(context.Context, string) ([]persistence.LegacyClassicalSourceMaterial, error) {
+	return f.materials, f.listErr
+}
+
+func (f *fakeConversionStore) GetSourceMaterial(context.Context, string, string) (domain.SourceMaterial, error) {
+	return domain.SourceMaterial{Content: f.source}, f.sourceErr
+}
+
+func (f *fakeConversionStore) ListPublishedClassicalSentences(context.Context, string, string, string) ([]domain.ClassicalPublishedSentence, error) {
+	return f.sentences, f.sentenceErr
+}
+
+func (f *fakeConversionStore) ListPublishedClassicalTokens(context.Context, string, string, string) ([]domain.ClassicalPublishedToken, error) {
+	return f.tokens, f.tokenErr
+}
+
+func (f *fakeConversionStore) ConvertLegacyClassicalSource(_ context.Context, conversion domain.ClassicalSourceConversion) (bool, error) {
+	f.conversions = append(f.conversions, conversion)
+	return f.convertOK, f.convertErr
+}
+
+// anabasisFakeStore returns a fake holding one legacy Book over the OGA
+// fixture. The published evidence is the current interpretation's own result,
+// so it matches until a test alters it.
+func anabasisFakeStore(t *testing.T) *fakeConversionStore {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("..", "ancientgreek", "testdata", "oga-src-book1.conllu"))
+	require.NoError(t, err)
+	material := persistence.LegacyClassicalSourceMaterial{
+		OwnerID: "owner", BookID: "book", SourceMaterialID: "source", AnalysisRunID: "run", CorpusID: "corpus",
+		ReadingUnitKey: "xenophon-anabasis-1", WorkTitle: "Anabasis", WorkAuthor: "Xenophon",
+		EditionLabel: "Marchant 1904", CitationStart: "1.1.1", CitationEnd: "1.10.19",
+		SourceFileName: "anabasis.conllu", SourceFileSize: int64(len(content)), SourceFileSHA256: sha256Hex(content),
+		SourceFormat: "oga-conllu", InterpretationVersion: "oga-agdt-upos/5", DefinitionRevision: 1,
+	}
+	fake := &fakeConversionStore{materials: []persistence.LegacyClassicalSourceMaterial{material}, source: content, convertOK: true}
+	candidate := classicalConversionCandidate{LegacyClassicalSourceMaterial: material, content: content}
+	parsed, err := ancientgreek.ParseOgaSource(content)
+	require.NoError(t, err)
+	unit, err := parsed.CutUnit(conversionDefinition(candidate))
+	require.NoError(t, err)
+	for si, sentence := range unit.Result.Sentences {
+		fake.sentences = append(fake.sentences, domain.ClassicalPublishedSentence{Text: sentence.Text, Citations: sentence.Citations})
+		for ti, token := range sentence.Tokens {
+			fake.tokens = append(fake.tokens, domain.ClassicalPublishedToken{
+				SentenceOrdinal: int64(si), Ordinal: int64(ti), Surface: token.Surface, RawLemma: token.RawLemma,
+				CanonicalLemma: token.CanonicalLemma, UPOS: token.UPOS, Headword: token.Headword,
+				LexicalDiscriminator: token.LexicalDiscriminator,
+			})
+		}
+	}
+	return fake
+}
+
+func TestConvertLegacyClassicalBooksReportsOutcomes(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("matching evidence converts", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Converted: 1}, report)
+		require.Len(t, fake.conversions, 1)
+		require.False(t, fake.conversions[0].EvidenceDiffers)
+	})
+
+	t.Run("differing evidence still rewrites the source", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.sentences[0].Text = "other"
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{EvidenceDiffers: 1}, report)
+		require.True(t, fake.conversions[0].EvidenceDiffers)
+	})
+
+	t.Run("no published run counts as unpublished", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.materials[0].AnalysisRunID = ""
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Converted: 1, Unpublished: 1}, report)
+	})
+
+	t.Run("withdrawn unit counts as withdrawn", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.materials[0].Withdrawn = true
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Converted: 1, Withdrawn: 1}, report)
+	})
+
+	t.Run("a changed write is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.convertErr = persistence.ErrClassicalConversionChanged
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
+	})
+
+	t.Run("a failed write is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.convertErr = errors.New("write failed")
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
+	})
+
+	t.Run("a write that converted nothing is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.convertOK = false
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
+	})
+
+	t.Run("a sentence read error is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.sentenceErr = errors.New("read failed")
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
+		require.Empty(t, fake.conversions)
+	})
+
+	t.Run("a token read error is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.tokenErr = errors.New("read failed")
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
+		require.Empty(t, fake.conversions)
+	})
+
+	t.Run("a listing error fails the run", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.listErr = errors.New("list failed")
+		_, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.ErrorContains(t, err, "list failed")
+	})
+
+	t.Run("a source lookup error fails the run", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.sourceErr = errors.New("lookup failed")
+		_, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.ErrorContains(t, err, "lookup failed")
+	})
+
+	t.Run("an unusable source is skipped", func(t *testing.T) {
+		fake := anabasisFakeStore(t)
+		fake.materials[0].SourceFileSHA256 = "other"
+		report, err := ConvertLegacyClassicalBooks(ctx, fake)
+		require.NoError(t, err)
+		require.Equal(t, ClassicalConversionReport{Skipped: 1}, report)
 	})
 }

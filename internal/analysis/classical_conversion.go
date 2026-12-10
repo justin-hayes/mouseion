@@ -17,6 +17,17 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 )
 
+// classicalConversionStore is the persistence the conversion needs: the legacy
+// Book listing, the whole-file source lookup, the published evidence reads and
+// the source-identity rewrite.
+type classicalConversionStore interface {
+	ListLegacyClassicalSourceMaterials(ctx context.Context, language string) ([]persistence.LegacyClassicalSourceMaterial, error)
+	GetSourceMaterial(ctx context.Context, ownerID, sourceMaterialID string) (domain.SourceMaterial, error)
+	ListPublishedClassicalSentences(ctx context.Context, ownerID, analysisRunID, corpusID string) ([]domain.ClassicalPublishedSentence, error)
+	ListPublishedClassicalTokens(ctx context.Context, ownerID, analysisRunID, corpusID string) ([]domain.ClassicalPublishedToken, error)
+	ConvertLegacyClassicalSource(ctx context.Context, conversion domain.ClassicalSourceConversion) (bool, error)
+}
+
 // ClassicalConversionReport counts the outcomes of the one-time conversion of
 // Books registered before the Classical catalog. It carries identifiers and
 // counts only, never source text. Unpublished and Withdrawn are subsets of
@@ -46,7 +57,7 @@ type ClassicalConversionReport struct {
 // definition instead of blocking the installation. A refused or unreadable
 // source stays whole-file and keeps the catalog fail-closed until a later start
 // retries it.
-func ConvertLegacyClassicalBooks(ctx context.Context, store *persistence.PostgresStore) (ClassicalConversionReport, error) {
+func ConvertLegacyClassicalBooks(ctx context.Context, store classicalConversionStore) (ClassicalConversionReport, error) {
 	var report ClassicalConversionReport
 	if store == nil {
 		return report, errors.New("analysis: classical conversion store is required")
@@ -85,7 +96,7 @@ type classicalConversionCandidate struct {
 // loadClassicalConversionCandidates reads the shared legacy-Book definition the
 // catalog check counts. Both cases the check caught but conversion used to skip
 // are included: a source row with no published analysis, and a withdrawn unit.
-func loadClassicalConversionCandidates(ctx context.Context, store *persistence.PostgresStore) ([]classicalConversionCandidate, error) {
+func loadClassicalConversionCandidates(ctx context.Context, store classicalConversionStore) ([]classicalConversionCandidate, error) {
 	materials, err := store.ListLegacyClassicalSourceMaterials(ctx, classical.Language)
 	if err != nil {
 		return nil, fmt.Errorf("load classical conversion candidates: %w", err)
@@ -116,7 +127,7 @@ const (
 // rewrites its source identity. A published evidence mismatch still rewrites
 // the source but records no prepared definition, leaving the ordinary Analysis
 // update outstanding.
-func convertLegacyClassicalCandidate(ctx context.Context, store *persistence.PostgresStore, candidate classicalConversionCandidate) (bool, classicalConversionOutcome) {
+func convertLegacyClassicalCandidate(ctx context.Context, store classicalConversionStore, candidate classicalConversionCandidate) (bool, classicalConversionOutcome) {
 	if int64(len(candidate.content)) != candidate.SourceFileSize || sha256Hex(candidate.content) != candidate.SourceFileSHA256 {
 		logClassicalConversionFailure(candidate, "source_not_whole_file")
 		return false, conversionSkipped
@@ -172,7 +183,7 @@ func convertLegacyClassicalCandidate(ctx context.Context, store *persistence.Pos
 // writeLegacyClassicalConversion applies one source-identity rewrite and
 // reports the startup outcome. success names the outcome a committed write
 // produces, so the caller can keep the matched and differing cases distinct.
-func writeLegacyClassicalConversion(ctx context.Context, store *persistence.PostgresStore, conversion domain.ClassicalSourceConversion, success classicalConversionOutcome) classicalConversionOutcome {
+func writeLegacyClassicalConversion(ctx context.Context, store classicalConversionStore, conversion domain.ClassicalSourceConversion, success classicalConversionOutcome) classicalConversionOutcome {
 	converted, err := store.ConvertLegacyClassicalSource(ctx, conversion)
 	if errors.Is(err, persistence.ErrClassicalConversionChanged) {
 		log.Printf("mouseion: classical conversion evidence changed owner=%s book=%s unit=%s",
@@ -255,95 +266,33 @@ func conversionDefinition(candidate classicalConversionCandidate) domain.Reading
 	}
 }
 
-type conversionSentence struct {
-	text      string
-	citations []string
-}
-
-type conversionToken struct {
-	ordinal              int64
-	surface              string
-	rawLemma             string
-	canonicalLemma       string
-	upos                 string
-	headword             string
-	lexicalDiscriminator string
-}
-
 // loadPublishedConversionEvidence reads the sentence text, citations and token
 // evidence the Book's published run currently stores.
-func loadPublishedConversionEvidence(ctx context.Context, store *persistence.PostgresStore, candidate classicalConversionCandidate) ([]conversionSentence, map[int64][]conversionToken, error) {
-	sentences, err := loadConversionSentences(ctx, store, candidate)
+func loadPublishedConversionEvidence(ctx context.Context, store classicalConversionStore, candidate classicalConversionCandidate) ([]domain.ClassicalPublishedSentence, map[int64][]domain.ClassicalPublishedToken, error) {
+	sentences, err := store.ListPublishedClassicalSentences(ctx, candidate.OwnerID, candidate.AnalysisRunID, candidate.CorpusID)
 	if err != nil {
 		return nil, nil, err
 	}
-	tokens, err := loadConversionTokens(ctx, store, candidate)
+	rows, err := store.ListPublishedClassicalTokens(ctx, candidate.OwnerID, candidate.AnalysisRunID, candidate.CorpusID)
 	if err != nil {
 		return nil, nil, err
+	}
+	tokens := map[int64][]domain.ClassicalPublishedToken{}
+	for _, token := range rows {
+		tokens[token.SentenceOrdinal] = append(tokens[token.SentenceOrdinal], token)
 	}
 	return sentences, tokens, nil
-}
-
-func loadConversionSentences(ctx context.Context, store *persistence.PostgresStore, candidate classicalConversionCandidate) ([]conversionSentence, error) {
-	rows, err := store.Pool().Query(ctx, `
-		SELECT sentence_text, citations
-		FROM corpus_sentences
-		WHERE owner_id = $1 AND analysis_run_id = $2 AND corpus_id = $3
-		ORDER BY sentence_ordinal`, candidate.OwnerID, candidate.AnalysisRunID, candidate.CorpusID)
-	if err != nil {
-		return nil, fmt.Errorf("load published conversion sentences: %w", err)
-	}
-	defer rows.Close()
-	sentences := []conversionSentence{}
-	for rows.Next() {
-		var sentence conversionSentence
-		if err := rows.Scan(&sentence.text, &sentence.citations); err != nil {
-			return nil, fmt.Errorf("read published conversion sentence: %w", err)
-		}
-		sentences = append(sentences, sentence)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read published conversion sentences: %w", err)
-	}
-	return sentences, nil
-}
-
-func loadConversionTokens(ctx context.Context, store *persistence.PostgresStore, candidate classicalConversionCandidate) (map[int64][]conversionToken, error) {
-	rows, err := store.Pool().Query(ctx, `
-		SELECT sentence_ordinal, token_ordinal, surface, raw_lemma, canonical_lemma,
-		       upos, headword, lexical_discriminator
-		FROM corpus_tokens
-		WHERE owner_id = $1 AND analysis_run_id = $2 AND corpus_id = $3
-		ORDER BY sentence_ordinal, token_ordinal`, candidate.OwnerID, candidate.AnalysisRunID, candidate.CorpusID)
-	if err != nil {
-		return nil, fmt.Errorf("load published conversion tokens: %w", err)
-	}
-	defer rows.Close()
-	tokens := map[int64][]conversionToken{}
-	for rows.Next() {
-		var sentenceOrdinal int64
-		var token conversionToken
-		if err := rows.Scan(&sentenceOrdinal, &token.ordinal, &token.surface, &token.rawLemma,
-			&token.canonicalLemma, &token.upos, &token.headword, &token.lexicalDiscriminator); err != nil {
-			return nil, fmt.Errorf("read published conversion token: %w", err)
-		}
-		tokens[sentenceOrdinal] = append(tokens[sentenceOrdinal], token)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read published conversion tokens: %w", err)
-	}
-	return tokens, nil
 }
 
 // publishedEvidenceMatches compares the reproduced interpretation with the
 // stored sentence text, tokens, lemmas, UPOS, headword, discriminator and
 // citations.
-func publishedEvidenceMatches(result analyzer.Result, sentences []conversionSentence, stored map[int64][]conversionToken) bool {
+func publishedEvidenceMatches(result analyzer.Result, sentences []domain.ClassicalPublishedSentence, stored map[int64][]domain.ClassicalPublishedToken) bool {
 	if len(result.Sentences) != len(sentences) {
 		return false
 	}
 	for index, sentence := range result.Sentences {
-		if sentence.Text != sentences[index].text || !slices.Equal(sentence.Citations, sentences[index].citations) {
+		if sentence.Text != sentences[index].Text || !slices.Equal(sentence.Citations, sentences[index].Citations) {
 			return false
 		}
 		tokens := stored[int64(index)]
@@ -352,13 +301,13 @@ func publishedEvidenceMatches(result analyzer.Result, sentences []conversionSent
 		}
 		for tokenIndex, token := range sentence.Tokens {
 			storedToken := tokens[tokenIndex]
-			if storedToken.ordinal != int64(tokenIndex) ||
-				storedToken.surface != token.Surface ||
-				storedToken.rawLemma != token.RawLemma ||
-				storedToken.canonicalLemma != token.CanonicalLemma ||
-				storedToken.upos != token.UPOS ||
-				storedToken.headword != token.Headword ||
-				storedToken.lexicalDiscriminator != token.LexicalDiscriminator {
+			if storedToken.Ordinal != int64(tokenIndex) ||
+				storedToken.Surface != token.Surface ||
+				storedToken.RawLemma != token.RawLemma ||
+				storedToken.CanonicalLemma != token.CanonicalLemma ||
+				storedToken.UPOS != token.UPOS ||
+				storedToken.Headword != token.Headword ||
+				storedToken.LexicalDiscriminator != token.LexicalDiscriminator {
 				return false
 			}
 		}
