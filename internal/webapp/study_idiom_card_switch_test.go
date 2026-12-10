@@ -10,14 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// idiomSwitchStudy is the Study service's idiom switch over a fixed answer.
-type idiomSwitchStudy struct {
-	Study
-	on bool
-}
-
-func (s idiomSwitchStudy) IdiomsActive(string) bool { return s.on }
-
 // TestStudyIdiomCardOffersItsReportOnlyWhileTheSwitchIsOn holds the handler's
 // NoReport flag and the card's answer side together: with the switch off the
 // Idiom's Report is withheld, while its Gloss is still shown.
@@ -38,7 +30,7 @@ func TestStudyIdiomCardOffersItsReportOnlyWhileTheSwitchIsOn(t *testing.T) {
 	for name, on := range map[string]bool{"the switch is on": true, "the switch is off": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			h := &Handler{services: Services{Study: idiomSwitchStudy{on: on}}}
+			h := &Handler{services: Services{Study: idiomSwitch{on: map[string]bool{"de": on}}}}
 			view := studyPageView{Language: "de", LanguageLabel: "German", Available: true}
 			require.NoError(t, h.loadStudyCard(request, "owner", card, nil, time.Time{}, &view))
 			require.Equal(t, !on, view.Card.NoReport, "the Report is offered exactly while the switch is on")

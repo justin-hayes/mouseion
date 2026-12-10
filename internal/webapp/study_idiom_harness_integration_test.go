@@ -127,10 +127,6 @@ type idiomAnswer string
 const (
 	// idiomConfirmed resolves the idiom: a Gloss citing the entry's first sense.
 	idiomConfirmed idiomAnswer = "confirmed"
-	// idiomLiteralUse says the sentence uses the words literally.
-	idiomLiteralUse idiomAnswer = "literal_use"
-	// idiomAmbiguous says no sense can be defended.
-	idiomAmbiguous idiomAnswer = "ambiguous"
 	// idiomOtherSense resolves the idiom with a Gloss citing the entry's second
 	// sense.
 	idiomOtherSense idiomAnswer = "other-sense"
@@ -169,13 +165,6 @@ func (p *studyProvider) answerIdiom(request enrichment.TranslationRequest) (enri
 	switch answer {
 	case idiomFailure:
 		return enrichment.TranslationResponse{}, errors.New("provider unavailable")
-	case idiomLiteralUse, idiomAmbiguous:
-		kind := enrichment.ContextualGlossUnresolvedLiteralUse
-		if answer == idiomAmbiguous {
-			kind = enrichment.ContextualGlossUnresolvedAmbiguous
-		}
-		return enrichment.TranslationResponse{ContextOnly: true, UnresolvedKind: kind, UnresolvedReason: string(answer),
-			SentenceTranslation: "Idiom: " + request.ExampleSentence, SentenceTranslationTargets: request.IdiomMatchedForms}, nil
 	case idiomConfirmed, idiomOtherSense:
 	}
 	response := enrichment.TranslationResponse{
