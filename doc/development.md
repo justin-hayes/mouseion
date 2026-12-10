@@ -437,6 +437,11 @@ cannot quietly delete the last end-to-end test of a feature.
   grading it, and Today advances; dismissing the report releases the word, due
   later by the time it was held. Reporting an unsuitable context replaces the
   sentence and re-introduces the word from another on the next Study day.
+- **Repairing a reported word** — a lemma correction of the reported occurrence
+  ends its Wrong-word report, releases the word and re-introduces it from new
+  material at the start of the next Study day with the same Study progress.
+- **Undo of a reported context** — an Unsuitable-context report's card offers
+  Undo; Undo restores the word's reported material, schedule and card.
 - **Keep going after Today** — once Today is Done, Keep going serves the card
   most worth the learner's time: it introduces a new word on Today's
   introduction card one at a time and stays in the stream as each is answered,

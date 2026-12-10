@@ -154,6 +154,33 @@ func TestAWordWhoseContextWasReportedIsDueAgainOnTheNextStudyDay(t *testing.T) {
 	assert.Equal(t, 1, StudyForecast([]StudyProgress{word}, berlin(11, 25, 9, 0)), "it is forecast for the next Study day")
 }
 
+// A Wrong-word report ends for what current evidence says of its own
+// occurrence: an exclusion or a correction the learner made, an occurrence an
+// Analysis update no longer resolves to the word, or one that is gone. The
+// report of an occurrence that still resolves and is undecided ends only because
+// an Analysis update changed its identity.
+func TestStudyOccurrenceStateSaysWhyAReportEnds(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		state StudyOccurrenceState
+		want  StudyReportEnd
+	}{
+		{"untouched, so the update changed its identity", StudyOccurrenceState{Present: true}, StudyReportEndAnalysisUpdate},
+		{"excluded", StudyOccurrenceState{Present: true, Excluded: true}, StudyReportEndExcluded},
+		{"corrected", StudyOccurrenceState{Present: true, Corrected: true}, StudyReportEndCorrected},
+		{"excluded and corrected ends as excluded", StudyOccurrenceState{Present: true, Excluded: true, Corrected: true}, StudyReportEndExcluded},
+		{"gone wins over a decision", StudyOccurrenceState{Excluded: true, Corrected: true}, StudyReportEndOccurrenceGone},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, test.state.EndReason())
+			assert.True(t, test.state.EndReason().Repair(), "every former occurrence state is a repair")
+		})
+	}
+}
+
 func TestRetiredStudyOccurrenceRetiresTheWholeSentence(t *testing.T) {
 	reported := StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-1", CorpusID: "c1", SentenceOrdinal: 4, TokenOrdinal: 2}
 	relocated := StudyOccurrenceRef{BookID: "b", AnalysisRunID: "run-2", CorpusID: "c2", SentenceOrdinal: 14, TokenOrdinal: 2}
