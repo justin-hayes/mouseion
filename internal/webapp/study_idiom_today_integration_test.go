@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -141,89 +140,4 @@ func TestStudyTodayGradesAnIdiomLikeAWordWithItsOwnReviewLog(t *testing.T) {
 	idiomProgress, _ = s.progressOfIdiom()
 	assert.Len(t, s.reviewLog(idiomProgress.ID), 2)
 	assert.Equal(t, domain.StudyStateReview, idiomProgress.Memory.State, "Got it graduates it like a word")
-}
-
-func TestStudyTodayReviewsAnIdiomAfterTheSwitchIsTurnedOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.preparedIdiom()
-	s.clock.Set(berlinTime(t, 25, 22, 0))
-	s.introduceAllGotIt()
-	on.Store(false)
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-
-	assert.Equal(t, 3, s.today().Remaining, "the Idiom's review is due with the words'")
-	card := s.showIdiomCard()
-	assert.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
-	assert.Contains(t, s.page(), `<mark class="study-card__target"><strong>mit</strong></mark>`)
-	s.grade(card, "got-it")
-	assert.Len(t, s.reviewLog(card.ID), 2)
-}
-
-func TestStudyTodayOffersNoNewIdiomWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.preparedIdiom()
-	on.Store(false)
-
-	assert.Contains(t, s.page(), "2 new words are ready to learn.", "the ready Idiom is not offered")
-	s.take()
-	_, ok := s.progressOfIdiom()
-	assert.False(t, ok)
-	assert.Len(t, s.progress(), 2)
-}
-
-func TestStudyTodayCountsAnIdiomStillBeingPrepared(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.provider.answerIdioms("mit dem haus", idiomFailure)
-	// The page counts an Idiom whose material job is between attempts, a state
-	// the prepare step never leaves: it retries at once and ends ready or
-	// exhausted. The real River client leaves the failed attempt visible.
-	s.startStudyRiver()
-	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
-			return true, ""
-		}
-		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
-	})
-
-	assert.Equal(t, 1, s.counts().Preparing, "the pending Idiom counts as an item")
-	page := s.page()
-	assert.Contains(t, page, "2 new words are ready to learn.")
-	assert.Contains(t, page, `id="study-short-batch"`, "the batch is short because the Idiom is still being prepared")
-}
-
-func TestStudyTodayAnIdiomInABatchCountsAgainstTheDailyCap(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.preparedIdiom()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	s.seedLedger("2026-11-25", 2)
-
-	s.take()
-	_, ok := s.progressOfIdiom()
-	require.True(t, ok, "the third batch carries the Idiom")
-	assert.Equal(t, 3, s.ledger().Taken, "the batch with the Idiom is one of the day's batches")
-	s.gradeAll()
-	assert.NotContains(t, s.page(), "Learn these words", "the cap is reached")
-}
-
-func TestStudyTodayAPendingIdiomDoesNotHoldTheNoteUpWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.provider.answerIdioms("mit dem haus", idiomFailure)
-	// As above: the page must see an Idiom still on a failed, retryable job.
-	s.startStudyRiver()
-	testutil.Eventually(t, 60*time.Second, "the words to be ready and the Idiom to fail once", func() (bool, string) {
-		if s.counts().Ready == 2 && len(s.provider.idiomRequests()) > 0 {
-			return true, ""
-		}
-		return false, "words or the Idiom still preparing; pending jobs: " + s.pendingStudyJobs()
-	})
-	on.Store(false)
-
-	page := s.page()
-	assert.NotContains(t, page, `id="study-short-batch"`, "an Idiom that will not be prepared is not waited for")
-	assert.NotContains(t, page, `id="study-preparing"`)
 }

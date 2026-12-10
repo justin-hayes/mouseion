@@ -461,6 +461,15 @@ cannot quietly delete the last end-to-end test of a feature.
   emphasised; Show answer fills the blank and names the word, and a grade
   writes only the word's Production state, leaving Study progress, maturity and
   the review log untouched.
+- **Idioms in Today** — Today prepares an Idiom beside the words and counts it
+  as an item; taking the batch introduces it, and its card marks every matched
+  word and is graded like a word with its own review log.
+- **An Idiom's reported sentence** — reporting an unsuitable context on an
+  Idiom replaces its sentence and re-introduces it from another on the next
+  Study day, with its schedule kept and the retired sentence never shown again.
+- **Discarding an Idiom** — discarding an Idiom on its introduction leaves its
+  member words in study, and no later batch offers it again; the Corpus page
+  lists it with Restore.
 - **The classical-language cards** — Ancient Greek introduces a new word with
   the LSJ entry its Gloss cites, marks that sense on the card, credits the
   entry's pin and the passage's translation, and keeps its pin through a

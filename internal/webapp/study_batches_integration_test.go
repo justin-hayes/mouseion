@@ -44,12 +44,6 @@ SELECT $1, 'de', canonical_lemma, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 
 	require.NoError(s.t, err)
 }
 
-func (s *studyHarness) seedLedger(studyDay string, taken int) {
-	s.t.Helper()
-	_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, batches_taken) VALUES ($1, 'de', $2::date, $3, $3)`, s.owner.ID, studyDay, taken)
-	require.NoError(s.t, err)
-}
-
 func (s *studyHarness) ledger() domain.StudyBatchLedger {
 	s.t.Helper()
 	ledger, err := s.store.StudyBatchLedger(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
