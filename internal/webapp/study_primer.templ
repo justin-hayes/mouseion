@@ -45,6 +45,9 @@ templ StudyPrimerCard(csrf string, view studyPageView) {
 				@studyPrimerGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyPrimerGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
+			<div class="study-session__more">
+				@studyPrimerDiscardForm(csrf, view)
+			</div>
 		</div>
 		if !card.ShowAnswer {
 			@studyRevealForm(view, "") {
@@ -65,6 +68,21 @@ templ studyPrimerGradeForm(csrf string, view studyPageView, grade, key, label, h
 		<input type="hidden" name="grade" value={ grade }/>
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
+	</form>
+}
+
+// studyPrimerDiscardForm is the Discard control of a Primer card: the same
+// answer as on an introduction or review, by vocabulary identity, with the same
+// Undo on the next card (ADR 0146, ADR 0178 §5). A Primer word is never in
+// study, so the discard removes no progress; the word leaves the rest of its
+// batch, and nothing replaces it.
+templ studyPrimerDiscardForm(csrf string, view studyPageView) {
+	<form class="study-card__discard" method="post" action="/study/primer/discards">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+		@studyVisitFields(view)
+		<button id="study-primer-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
 	</form>
 }
 

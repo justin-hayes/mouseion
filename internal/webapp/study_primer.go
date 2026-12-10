@@ -46,6 +46,10 @@ type studyPrimerCardView struct {
 	PartOfSpeech string
 	Forms        string
 	Reason       *studyCardReason
+	// DiscardName and DiscardPartOfSpeech name the word on the Discard control.
+	// A Primer card always offers Discard: its word is never in study, held or
+	// discarded (ADR 0178 §5).
+	DiscardName, DiscardPartOfSpeech string
 }
 
 // loadStudyPrimer serves Today's Primer step: the next card of a taken batch,
@@ -59,7 +63,7 @@ func (h *Handler) loadStudyPrimer(r *http.Request, owner string, view *studyPage
 		return false, nil
 	}
 	ctx, store, day := r.Context(), h.services.Store.Study, domain.StudyDay(now)
-	cards, err := store.ListStudyPrimerCards(ctx, owner, view.Language, day)
+	cards, err := h.loadStudyPrimerCards(ctx, owner, view.Language, now)
 	if err != nil {
 		return false, err
 	}
@@ -93,6 +97,26 @@ func (h *Handler) loadStudyPrimer(r *http.Request, owner string, view *studyPage
 	return true, nil
 }
 
+// loadStudyPrimerCards reads the day's Primer cards without the words the
+// learner discarded: a discard takes the word out of the rest of its batch, and
+// nothing replaces it (ADR 0146 §4, ADR 0178 §5). Undo deletes the discard, and
+// the card returns where it was.
+func (h *Handler) loadStudyPrimerCards(ctx context.Context, owner, language string, now time.Time) ([]domain.StudyPrimerCard, error) {
+	store, day := h.services.Store.Study, domain.StudyDay(now)
+	cards, err := store.ListStudyPrimerCards(ctx, owner, language, day)
+	if err != nil {
+		return nil, err
+	}
+	if len(cards) == 0 {
+		return cards, nil
+	}
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyPrimerCardsWithoutDiscards(cards, discards), nil
+}
+
 // loadStudyPrimerCard fills a Primer card's Gloss-only view. It reads the Study
 // material for its Gloss and the dictionary index for the article and forms; it
 // never reads the material's sentence, translation, alignment or Book.
@@ -107,10 +131,12 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, owner string, view *study
 	if err != nil {
 		return err
 	}
+	discardName, discardPartOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	primer := &studyPrimerCardView{
 		CardID: card.ID, BatchID: card.BatchID, First: card.FirstAnswer == "",
 		ShowAnswer: r.URL.Query().Get("answer") == "1",
 		Headword:   headword, Gloss: material.Gloss, Forms: forms,
+		DiscardName: discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 	if hasReason {
 		primer.Reason = &reason
@@ -336,7 +362,7 @@ func (h *Handler) primerToday(ctx context.Context, owner, language string, statu
 		return domain.StudyPrimerToday{}, nil
 	}
 	store, day := h.services.Store.Study, domain.StudyDay(now)
-	cards, err := store.ListStudyPrimerCards(ctx, owner, language, day)
+	cards, err := h.loadStudyPrimerCards(ctx, owner, language, now)
 	if err != nil {
 		return domain.StudyPrimerToday{}, err
 	}
@@ -417,6 +443,34 @@ func (h *Handler) declinePrimerBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 	default:
 		redirect(w, r, back)
+	}
+}
+
+// discardStudyPrimerCard records the learner's discard of the word whose Primer
+// card they were shown (ADR 0146, ADR 0178 §5). It is keyed by vocabulary
+// identity and claims no knowledge: no Study progress or review-log row is
+// written. The word leaves the rest of its batch and nothing replaces it; the
+// next card offers Undo, which lifts the discard and returns the card to the
+// batch. A card answered or no longer the learner's changes nothing more than a
+// stale grade does.
+func (h *Handler) discardStudyPrimerCard(w http.ResponseWriter, r *http.Request) {
+	language, back, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	cardID := strings.TrimSpace(r.FormValue("card"))
+	if cardID == "" {
+		http.Error(w, "invalid discard", http.StatusBadRequest)
+		return
+	}
+	discard, err := h.services.Store.Study.DiscardStudyPrimerCard(r.Context(), user(r).ID, language, cardID, h.now())
+	switch {
+	case err == nil:
+		redirectAfterDiscard(w, r, back, discard)
+	case errors.Is(err, domain.ErrStudyStale), errors.Is(err, domain.ErrNotFound):
+		redirect(w, r, back)
+	default:
+		fail(w, err)
 	}
 }
 

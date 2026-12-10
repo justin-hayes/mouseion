@@ -294,6 +294,42 @@ func (s *PostgresStore) ListStudyPrimerCards(ctx context.Context, owner, languag
 	return cards, nil
 }
 
+// DiscardStudyPrimerCard records the learner's discard of a word from its
+// Primer card, by the word's vocabulary identity like any discard (ADR 0146,
+// ADR 0178 §5). Priming writes no Study progress, so the discard removes none:
+// it names the word, and Undo deletes it to return the card to the batch. A
+// card that is not the learner's, or is not in the language, is ErrNotFound; a
+// card already completed is domain.ErrStudyStale, and a repeat is the same
+// discard.
+func (s *PostgresStore) DiscardStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyDiscard, error) {
+	if !validUUID(cardID) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	q := sqlcgen.New(s.pool)
+	card, err := q.GetStudyPrimerCard(ctx, sqlcgen.GetStudyPrimerCardParams{Owner: owner, ID: cardID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyDiscard{}, fmt.Errorf("get study primer card: %w", err)
+	}
+	if card.Language != canonicalization.NormalizeLanguage(language) {
+		return domain.StudyDiscard{}, ErrNotFound
+	}
+	if card.GotItAt.Valid {
+		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	created, err := q.InsertStudyDiscard(ctx, sqlcgen.InsertStudyDiscardParams{
+		Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: card.Language,
+		CanonicalLemma: card.CanonicalLemma, Upos: card.Upos, LexicalDiscriminator: card.LexicalDiscriminator,
+		DiscardedAt: now.UTC(),
+	})
+	if err != nil {
+		return domain.StudyDiscard{}, fmt.Errorf("insert study discard: %w", err)
+	}
+	return studyDiscardFromRow(created), nil
+}
+
 // AnswerStudyPrimerCard records a card's answer: the first answer on its first
 // showing, or a later Got it. A later Again is not stored as an answer; it
 // moves the card to its batch's end, which is the whole of the reorder. first
