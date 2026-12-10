@@ -44,9 +44,16 @@ test.describe('Study Already known', () => {
     await expect(page.getByRole('button', { name: 'Already known' })).toBeVisible();
     await page.getByRole('button', { name: 'Got it' }).click();
 
-    // Only the repeated word is left, and it is not due for a minute.
-    await expect(page.locator('#study-repeating')).toHaveText('1 word comes back later today.');
-    await expect(page.getByRole('button', { name: 'Already known' })).toHaveCount(0);
+    // The third word completes the batch. Its summary has no "comes back
+    // later today" line, because Continue serves the Again repeat at once.
+    await expect(page).toHaveURL(/\/de\/study\?batch=done$/);
+    const summary = page.locator('#study-summary');
+    await expect(summary.locator('#study-repeating')).toHaveCount(0);
+    await summary.getByRole('link', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/de\/study$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await expect(page.getByRole('button', { name: 'Already known' })).toHaveCount(0, "a repeat is never offered Already known");
     await noOverflow();
   });
 });

@@ -363,7 +363,7 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,
 		Summary: &studyBatchSummaryView{Words: 3, Again: 1, GotIt: 1, AlreadyKnown: 1},
-		Offer:   2, Repeating: 1,
+		Offer:   2,
 	}
 	page := renderStudyPage(t, view)
 
@@ -374,7 +374,8 @@ func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
 	assert.Contains(t, page, `<dt>Again</dt><dd>1</dd>`)
 	assert.Contains(t, page, `<dt>Got it</dt><dd>1</dd>`)
 	assert.Contains(t, page, `<dt>Already known</dt><dd>1</dd>`)
-	assert.Contains(t, page, `<p id="study-repeating" class="study-summary__next">1 word comes back later today.</p>`)
+	assert.NotContains(t, page, "study-repeating", "a pending repeat is served as a card, not announced")
+	assert.NotContains(t, page, "comes back later today")
 	assert.Contains(t, page, "Take another batch")
 	assert.Contains(t, page, `id="study-summary-continue"`)
 	assert.Contains(t, page, "Back to reading")

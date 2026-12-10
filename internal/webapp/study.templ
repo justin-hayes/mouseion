@@ -53,12 +53,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Offer > 0 {
 				@StudyBatchOffer(csrf, view)
 			}
-			if view.Repeating > 0 {
-				<section class="study-today" aria-labelledby="study-today-heading">
-					<h2 id="study-today-heading">Today</h2>
-					<p id="study-repeating">{ studyRepeatingText(view.Repeating-view.RepeatingIdioms, view.RepeatingIdioms) }</p>
-				</section>
-			} else if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
+			if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-idle">Nothing to study right now.</p>
@@ -610,10 +605,6 @@ func studyHeldText(count int) string {
 		return "1 word is held because you reported it. It gets no reviews until its occurrence is repaired."
 	}
 	return fmt.Sprintf("%d words are held because you reported them. They get no reviews until their occurrences are repaired.", count)
-}
-
-func studyRepeatingText(words, idioms int) string {
-	return studyKindsText(words, idioms, "", "", "comes back later today.", "come back later today.")
 }
 
 func studyReadyText(words, idioms int) string {

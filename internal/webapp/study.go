@@ -71,10 +71,6 @@ type studyPageView struct {
 	// the page a refused take returns to.
 	Status      domain.StudyStatus
 	TakeRefused bool
-	// Repeating is how many words are in learning and come back later today.
-	Repeating int
-	// RepeatingIdioms is how many of the Repeating are Idioms.
-	RepeatingIdioms int
 	// Remaining is how many of Today's due reviews are still unanswered, the
 	// same-day repeats included. Finished is true once none is left, and stays
 	// true until the next Study day.
@@ -406,20 +402,6 @@ func (h *Handler) studyHeldCount(ctx context.Context, owner, language string) (i
 	return len(held), nil
 }
 
-// studyRepeatingCount is how many words are still in learning or relearning
-// once no card is due: they come back later today.
-func studyRepeatingCount(progress []domain.StudyProgress) (repeating, idioms int) {
-	for _, item := range progress {
-		if !item.Withdrawn && !item.Held && (item.Memory.State == domain.StudyStateLearning || item.Memory.State == domain.StudyStateRelearning) {
-			repeating++
-			if item.IsIdiom() {
-				idioms++
-			}
-		}
-	}
-	return repeating, idioms
-}
-
 // studyIdiomsOf counts the Idioms among a batch.
 func studyIdiomsOf(batch []domain.StudyBatchItem) int {
 	idioms := 0
@@ -521,7 +503,6 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
-	view.Repeating, view.RepeatingIdioms = studyRepeatingCount(progress)
 	if !today.Finished {
 		// New words come only after the due reviews are answered.
 		return nil

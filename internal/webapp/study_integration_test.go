@@ -594,20 +594,28 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	grade(first, "again")
 	assert.Len(t, s.reviewLog(first.ID), 1)
 
-	// Again on the other word repeats it the same day.
+	// Again on the other word repeats it the same day. It is the batch's last
+	// unanswered word, so the answer completes the batch and returns to its
+	// summary.
 	second := s.currentCard()
 	require.NotEqual(t, first.ID, second.ID)
-	require.Equal(t, http.StatusSeeOther, grade(second, "again").Code)
+	done := grade(second, "again")
+	require.Equal(t, http.StatusSeeOther, done.Code)
+	require.Equal(t, "/de/study?batch=done", done.Header().Get("Location"))
 	repeated := s.progressByID(second.ID)
 	assert.Equal(t, domain.StudyStateLearning, repeated.Memory.State)
 	assert.True(t, repeated.Memory.Due.After(taken))
 	assert.True(t, repeated.Memory.Due.Before(domain.NextStudyDayStart(taken)), "Again repeats the word the same Study day")
-	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "1 word comes back later today.")
-	assert.NotContains(t, page, "Show answer")
+	summary := getAs(t, s.h, done.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, summary, `id="study-summary"`)
+	assert.NotContains(t, summary, "comes back later today", "the repeat is served, not announced")
+	assert.NotContains(t, summary, "Take another batch", "the next batch waits for the repeat")
 
-	s.clock.Advance(5 * time.Minute)
-	assert.Equal(t, second.ID, s.currentCard().ID, "the word comes back once its repeat is due")
+	// Continue serves the pending repeat at once.
+	assert.Equal(t, second.ID, s.currentCard().ID, "the repeat is served when nothing else is due")
+	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, page, "Show answer")
+	assert.NotContains(t, page, "comes back later today")
 	require.Equal(t, http.StatusSeeOther, grade(s.currentCard(), "got-it").Code)
 	assert.Len(t, s.reviewLog(second.ID), 2, "every grade writes a review-log row")
 	assert.True(t, domain.NextStudyDayStart(taken).Equal(s.progressByID(second.ID).Memory.Due))
