@@ -1,0 +1,277 @@
+package webapp
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// productionCardWord is the Mature word a Production card is built for.
+func productionCardWord() domain.StudyProgress {
+	return domain.StudyProgress{
+		ID: "p-1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
+		Memory: domain.StudyMemory{State: domain.StudyStateReview, Stability: 5, ScheduledDays: domain.MatureDays},
+	}
+}
+
+// productionMaterialSentence is the word's Study material as a Production card
+// may show it: a translated sentence the card blanks and a Gloss.
+func productionMaterialSentence() domain.StudyProductionSentence {
+	return domain.StudyProductionSentence{
+		ContextKind: domain.ReviewContextIntroducing,
+		Sentence:    "Das Haus steht hier.", TargetWord: "Haus",
+		Gloss:               "a building",
+		SentenceTranslation: "The house stands here.", SentenceTranslationTargets: []string{"house"},
+	}
+}
+
+// productionCardView builds the view the handler builds for one Production
+// card: the card face from the sentence the rotation chose, and the Production
+// progress the grade names.
+func productionCardView(progress domain.StudyProgress, sentence domain.StudyProductionSentence, showAnswer bool) studyPageView {
+	candidate := domain.StudyProductionCandidate{
+		Progress: progress,
+		Production: domain.ProductionProgress{
+			ID: "production-1", ProgressID: progress.ID,
+			Memory: domain.StudyMemory{State: domain.StudyStateReview, Reps: 2},
+		},
+	}
+	return studyPageView{
+		Language:   "de",
+		KeepGoing:  true,
+		Production: newStudyProductionCardView("de", candidate, sentence, showAnswer),
+	}
+}
+
+// renderProductionView renders one Production card directly, so the card's
+// markup and its hidden answer are checked without a handler or a database.
+func renderProductionView(t *testing.T, view studyPageView) string {
+	t.Helper()
+	var body bytes.Buffer
+	require.NoError(t, StudyProductionCard("csrf", view).Render(t.Context(), &body))
+	return body.String()
+}
+
+func TestStudyProductionCardBlanksTheWordAboveItsCue(t *testing.T) {
+	t.Parallel()
+	page := renderProductionView(t, productionCardView(productionCardWord(), productionMaterialSentence(), false))
+
+	t.Run("the sentence is blanked above the emphasised translation", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-production-heading"`)
+		require.Contains(t, page, "Production")
+		require.Contains(t, page, `<span class="study-card__blank" data-study-replaced><span class="sr-only">Blank</span></span>`, "the word is blanked")
+		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>Haus</mark>`, "the word is present but hidden before the answer")
+		require.Contains(t, page, `id="study-production-translation"`)
+		require.Contains(t, page, "The <mark>house</mark> stands here.", "the translation is the cue, its English target alignment emphasised")
+		require.Less(t, strings.Index(page, `id="study-production-sentence"`), strings.Index(page, `id="study-production-translation"`), "the sentence is above the translation")
+		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
+		require.Less(t, strings.Index(page, `id="study-production-translation"`), strings.Index(page, `id="study-production-pos"`), "the part of speech is below the translation")
+	})
+
+	t.Run("the answer waits hidden in the card's one face", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1" hidden>`, "the answer is hidden in the card's one face")
+		require.NotContains(t, page, `class="study-card__back"`, "the Production card has no back panel")
+	})
+
+	t.Run("Show answer loads the page and names the revealed answer's fragment", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `action="/de/study/keep-going#study-production-answer"`, "the answer page's address moves the focus navigation start point to the answer")
+		require.NotContains(t, page, "autofocus", "the card never steals focus from a full-page response")
+	})
+
+	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
+		require.NotContains(t, page, `class="study-session__more"`, "a Production card offers neither Discard nor a report")
+	})
+
+	t.Run("the reason shows before the answer", func(t *testing.T) {
+		t.Parallel()
+		view := productionCardView(productionCardWord(), productionMaterialSentence(), false)
+		view.Production.Reason = &studyCardReason{DueInDays: 30}
+		page := renderProductionView(t, view)
+		require.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
+		require.Less(t, strings.Index(page, "data-study-reason"), strings.Index(page, `id="study-production-answer"`), "the reason sits on the question side")
+	})
+}
+
+func TestStudyProductionCueEmphasisesOnlyItsAlignedTarget(t *testing.T) {
+	t.Parallel()
+	t.Run("an aligned target is emphasised", func(t *testing.T) {
+		t.Parallel()
+		sentence := productionMaterialSentence()
+		page := renderProductionView(t, productionCardView(productionCardWord(), sentence, false))
+		require.Contains(t, page, `<p id="study-production-translation" class="study-card__translation study-card__cue">The <mark>house</mark> stands here.</p>`)
+	})
+	t.Run("an alignment that is not in the translation is left unemphasised and escaped", func(t *testing.T) {
+		t.Parallel()
+		sentence := productionMaterialSentence()
+		sentence.SentenceTranslation, sentence.SentenceTranslationTargets = "Here stands the <house> in the sentence.", []string{"home"}
+		page := renderProductionView(t, productionCardView(productionCardWord(), sentence, false))
+		require.Contains(t, page,
+			`id="study-production-translation" class="study-card__translation study-card__cue">Here stands the &lt;house&gt; in the sentence.</p>`,
+			"an alignment that is not in the translation leaves it unemphasised and escaped")
+	})
+}
+
+func TestStudyProductionShowAnswerFillsTheBlankAndNamesTheAnswer(t *testing.T) {
+	t.Parallel()
+	view := productionCardView(productionCardWord(), productionMaterialSentence(), true)
+	view.Production.Forms = "das Haus, die Häuser"
+	page := renderProductionView(t, view)
+
+	t.Run("the blank fills in place with the word already marked", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<mark class="study-card__target" data-study-answer>Haus</mark>`, "Show answer marks the word in its sentence")
+		require.Contains(t, page, `<span class="study-card__blank" data-study-replaced hidden>`, "the answer hides the blank it fills")
+		require.Equal(t, 1, strings.Count(page, `class="study-card__sentence"`), "the revealed card shows the sentence once")
+	})
+	t.Run("the answer names the citation headword, its part of speech and its forms", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-production-headword"`, "the answer names the citation headword")
+		require.Contains(t, page, "Haus", "the citation headword is the word")
+		require.Contains(t, page, `<dd class="study-card__pos">Noun<span aria-hidden="true"> · </span><span id="study-production-forms" class="study-card__forms" data-study-forms lang="de">das Haus, die Häuser</span></dd>`,
+			"the answer gives the forms line after the part of speech")
+	})
+	t.Run("the answer gives the Gloss below the headword row", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `id="study-production-gloss"`, "the answer gives the Gloss")
+		require.Contains(t, page, "a building")
+		require.Less(t, strings.Index(page, `id="study-production-headword"`), strings.Index(page, `id="study-production-gloss"`), "the Meaning follows the headword row")
+	})
+	t.Run("the part-of-speech hint gives way to the headword row", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-production-pos"`, "the part-of-speech hint is replaced by the headword row")
+	})
+	t.Run("the answer is in the card's one face", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `class="study-card__back"`, "the Production card has no back panel")
+		require.Contains(t, page, `<div id="study-production-answer" class="study-card__answer-region" data-study-answer tabindex="-1">`, "the answer is in the same face")
+	})
+}
+
+func TestStudyProductionCardShowsTheReviewContextSentence(t *testing.T) {
+	t.Parallel()
+	sentence := domain.StudyProductionSentence{
+		ContextKind: domain.ReviewContextReview, ReviewContextID: "context-1",
+		Sentence: "Ein Haus steht dort.", TargetWord: "Haus",
+		Gloss:               "a house there",
+		SentenceTranslation: "A house stands there.", SentenceTranslationTargets: []string{"house"},
+	}
+	page := renderProductionView(t, productionCardView(productionCardWord(), sentence, false))
+
+	t.Run("the card shows the context's own translation and Gloss", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<p id="study-production-translation" class="study-card__translation study-card__cue">A <mark>house</mark> stands there.</p>`)
+		require.Contains(t, page, "a house there")
+	})
+	t.Run("the card and its grades name the Review context they show", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `name="context_kind" value="review-context"`)
+		require.Contains(t, page, `name="context_id" value="context-1"`)
+	})
+	t.Run("its grade names the production rep count and leaves Keep going", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `name="reps" value="2"`, "the grade carries the production rep count shown")
+		require.Contains(t, page, `name="keep-going" value="1"`)
+	})
+}
+
+// productionSentenceStore answers the corpus read a Production card's separable
+// marking makes and leaves every other Study method to the embedded interface,
+// so an unexpected read fails loudly.
+type productionSentenceStore struct {
+	StudyStore
+	sentences map[int64]analyzer.Sentence
+}
+
+func (s *productionSentenceStore) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
+	return s.sentences, nil
+}
+
+// separableProductionSentence is a German sentence whose separable verb's
+// particle stands on the next authorial line: "Mario steht jeden Morgen / sehr
+// gern um sechs Uhr auf".
+const separableProductionSentence = "Mario steht jeden Morgen\nsehr gern um sechs Uhr auf."
+
+// separableProductionTokens marks the finite verb (1) and its particle (9).
+func separableProductionTokens() []analyzer.Token {
+	token := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
+		return analyzer.Token{
+			Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos,
+			Dependency: dependency, Head: head, Morphology: map[string]string{},
+			Location: analyzer.SourceLocation{StartOffset: start, EndOffset: end},
+		}
+	}
+	verb := token("steht", "aufstehen", "VERB", "root", 1, 6, 11)
+	verb.Morphology = map[string]string{"VerbForm": "Fin"}
+	return []analyzer.Token{
+		token("Mario", "Mario", "PROPN", "nsubj", 1, 0, 5),
+		verb,
+		token("jeden", "jeden", "DET", "det", 3, 12, 17),
+		token("Morgen", "Morgen", "NOUN", "obl", 1, 18, 24),
+		token("sehr", "sehr", "ADV", "advmod", 5, 25, 29),
+		token("gern", "gern", "ADV", "advmod", 1, 30, 34),
+		token("um", "um", "ADP", "case", 8, 35, 37),
+		token("sechs", "sechs", "NUM", "nummod", 8, 38, 43),
+		token("Uhr", "Uhr", "NOUN", "obl", 1, 44, 47),
+		token("auf", "auf", "ADP", domain.SeparablePrefixDependency, 1, 48, 51),
+		token(".", ".", "PUNCT", "punct", 1, 51, 52),
+	}
+}
+
+func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
+	t.Parallel()
+	progress := productionCardWord()
+	progress.StudyItem = domain.WordItem("de", "aufstehen", "VERB", "")
+	sentence := domain.StudyProductionSentence{
+		ContextKind: domain.ReviewContextIntroducing, CorpusID: "corpus", SentenceOrdinal: 7,
+		Sentence: separableProductionSentence, TargetWord: "steht",
+		Gloss:                "to get up",
+		SentenceTranslation:  "Mario gets up at six every morning.",
+		MatchedTokenOrdinals: []int{1, 9},
+	}
+	store := &productionSentenceStore{sentences: map[int64]analyzer.Sentence{
+		sentence.SentenceOrdinal: {Tokens: separableProductionTokens()},
+	}}
+	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	candidate := domain.StudyProductionCandidate{
+		Progress: progress, Production: domain.ProductionProgress{ID: "production-1", ProgressID: progress.ID},
+	}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/keep-going", nil)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+
+	view := studyPageView{Language: "de", KeepGoing: true}
+	ok, err := h.presentStudyProductionCard(request, "owner", &view, candidate, sentence, false, domain.KeepGoingReading{}, now)
+	require.NoError(t, err)
+	require.True(t, ok)
+	front := renderProductionView(t, view)
+	_, beforeAnswer, found := strings.Cut(front, `id="study-production-sentence"`)
+	require.True(t, found, "the Production card has a sentence")
+	beforeAnswer, _, found = strings.Cut(beforeAnswer, "</p>")
+	require.True(t, found, "the sentence is a paragraph")
+	assert.Equal(t, 2, strings.Count(beforeAnswer, `class="study-card__blank"`), "the verb and its particle are both blanked")
+	assert.Equal(t, 2, strings.Count(beforeAnswer, "study-card__source-line"), "the authorial line break is kept")
+	assert.Contains(t, beforeAnswer, `<mark class="study-card__target" data-study-answer hidden>steht</mark>`, "the verb is present but hidden")
+	assert.Contains(t, beforeAnswer, `<mark class="study-card__target" data-study-answer hidden>auf</mark>`, "the particle is present but hidden")
+
+	view = studyPageView{Language: "de", KeepGoing: true}
+	ok, err = h.presentStudyProductionCard(request, "owner", &view, candidate, sentence, true, domain.KeepGoingReading{}, now)
+	require.NoError(t, err)
+	require.True(t, ok)
+	revealed := renderProductionView(t, view)
+	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target" data-study-answer>`), "the answer marks the verb and its particle")
+	assert.Equal(t, 2, strings.Count(revealed, `<span class="study-card__blank" data-study-replaced hidden>`), "the answer hides both blanks")
+	assert.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>auf</mark>`)
+}

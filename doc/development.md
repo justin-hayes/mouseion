@@ -433,6 +433,11 @@ cannot quietly delete the last end-to-end test of a feature.
   prepares a replacement from the same occurrence, keeping the schedule and the
   earlier card in use until it is ready; the card examines the new sentence and,
   when its meaning changed, notes that until answered.
+- **The Production card** — a Mature word in Keep going is offered a Production
+  card with its sentence's word blanked and its translation's English target
+  emphasised; Show answer fills the blank and names the word, and a grade
+  writes only the word's Production state, leaving Study progress, maturity and
+  the review log untouched.
 
 ### Test coverage
 
