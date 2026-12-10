@@ -83,6 +83,8 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, listed, 1)
 			requireSameMemory(t, word.Memory, listed[0].Memory)
+			assert.Equal(t, word.MaterialID, listed[0].MaterialID)
+			assert.Equal(t, word.LearnedMeaning, listed[0].LearnedMeaning, "the Learned meaning is kept")
 			logs, err := h.StudyProgress().ListStudyReviewLog(owner, word.ID)
 			require.NoError(t, err)
 			assert.Len(t, logs, 1, "a discard writes no review-log row")
@@ -153,6 +155,17 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Len(t, listed, 1, "a stale discard changes nothing")
 		}},
+		{Name: "a discard of a word a correction withdrew is stale", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			require.NoError(t, h.StudyCorrections().SetStudyWordWithdrawn(owner, word.ID, true, studyReportDay))
+
+			_, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.ErrorIs(t, err, domain.ErrStudyStale, "a withdrawn word is not a card to discard")
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored)
+		}},
 		{Name: "discarding the same card twice is one discard", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
 			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
@@ -186,6 +199,23 @@ func studyDiscardScenarios() []Scenario {
 			elsewhere, err := discards.ListStudyDiscards(owner, "it")
 			require.NoError(t, err)
 			assert.Empty(t, elsewhere)
+		}},
+		{Name: "the language's discards list oldest first", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			older := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			newer := introducedStudyWord(t, h, owner, studyNoun("baum"))
+			first, err := discards.DiscardStudyItem(owner, discardRecord(older))
+			require.NoError(t, err)
+			newerRecord := discardRecord(newer)
+			newerRecord.DiscardedAt = first.DiscardedAt.Add(time.Hour)
+			second, err := discards.DiscardStudyItem(owner, newerRecord)
+			require.NoError(t, err)
+
+			listed, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 2)
+			assert.Equal(t, first.ID, listed[0].ID)
+			assert.Equal(t, second.ID, listed[1].ID)
 		}},
 		{Name: "Undo of a discard puts a new word back into its batch as it was introduced", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()

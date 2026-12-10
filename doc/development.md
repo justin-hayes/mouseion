@@ -399,6 +399,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
+- **Discards and restore** — a new word discarded from its card leaves the
+  batch without being replaced, and no later Book offers it again (another part
+  of speech of its lemma still is); the Corpus page lists it with Restore, and
+  a restored word is a New-word candidate again.
 
 ### Test coverage
 
