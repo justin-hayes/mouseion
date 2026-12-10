@@ -29,6 +29,8 @@ func (s *studyHarness) today() domain.StudyToday {
 }
 
 // berlinTime is a wall-clock time in the Study day's zone.
+//
+//nolint:unparam // the harness is shared by every Study test, whichever minute it needs
 func berlinTime(t *testing.T, day, hour, minute int) time.Time {
 	t.Helper()
 	zone, err := time.LoadLocation("Europe/Berlin")

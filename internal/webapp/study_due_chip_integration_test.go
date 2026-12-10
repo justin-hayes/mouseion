@@ -31,6 +31,8 @@ func dueChip(t *testing.T, page string) (count int, ok bool) {
 
 // seedWord puts one word in study in a language with the given scheduling
 // state, due time and last answer (nil for none).
+//
+//nolint:unparam // the harness is shared by every Study test, whichever state it seeds
 func (s *studyHarness) seedWord(language, lemma, state string, due time.Time, lastReview *time.Time) string {
 	s.t.Helper()
 	var id string

@@ -507,6 +507,8 @@ func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) 
 
 // prepared seeds a Book with two words and prepares their material, so both
 // are ready.
+//
+//nolint:unparam // the harness is shared by every Study test, whichever Book it seeds against
 func (s *studyHarness) prepared() domain.Book {
 	s.t.Helper()
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})

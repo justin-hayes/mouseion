@@ -414,6 +414,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **The card's met line and forms** — a word met while reading shows "Met N×
   in your reading · last …" and its dictionary forms on the answer side only:
   the question side shows neither, and the page credits Wiktionary.
+- **The Study overview** — the overview lists each of the learner's languages
+  by name with the reviews still due in it, links a served language into its
+  Today, and marks a language with nothing due as Done. Opening it prepares
+  nothing and records no report or batch offer.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.
