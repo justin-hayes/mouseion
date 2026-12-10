@@ -425,6 +425,14 @@ cannot quietly delete the last end-to-end test of a feature.
   batch without being replaced, and no later Book offers it again (another part
   of speech of its lemma still is); the Corpus page lists it with Restore, and
   a restored word is a New-word candidate again.
+- **A lemma correction** — confirming that a word's sentence holds another word
+  replaces its material and re-introduces it there with its schedule and review
+  history kept; the card says it was corrected until answered, and the identity
+  the correction points to is not put into Study.
+- **A refreshed sentence** — an Analysis update that changes a word's sentence
+  prepares a replacement from the same occurrence, keeping the schedule and the
+  earlier card in use until it is ready; the card examines the new sentence and,
+  when its meaning changed, notes that until answered.
 
 ### Test coverage
 
