@@ -318,7 +318,9 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// marks it taken and writes its cards; declining writes none. The take and
 	// decline carry the day's cap, beyond which they are
 	// domain.ErrStudyBatchLimit, and a batch no longer on offer is
-	// domain.ErrNotFound. ListStudyPrimerCards is a day's taken cards.
+	// domain.ErrNotFound. ListStudyPrimerCards is a day's taken cards, and
+	// ListStudyPrimerCardRecords is every card with its batch's Study day and
+	// first answer, the facts Primer selection reads across Study days.
 	// AnswerStudyPrimerCard records the first answer or a later Got it; a card
 	// answered twice is domain.ErrStudyStale, and another learner's is
 	// domain.ErrNotFound.
@@ -327,6 +329,7 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	TakeStudyPrimerBatch(owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	DeclineStudyPrimerBatch(owner, language string, batchLimit int, batchID string, now time.Time) error
 	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error
 }
 

@@ -369,6 +369,7 @@ func studyScenarios() []Scenario {
 			require.ErrorIs(t, err, domain.ErrNotFound, "a review due on a later Study day waits for it")
 		}},
 		{Name: "a Primer batch is offered once, taken with its cards, answered once and declined, under the day's cap", Run: primerBatchScenario},
+		{Name: "Primer card records retire a first-showing Got it and hold the day's batch", Run: primerCardRecordsScenario},
 		{Name: "the Primer horizon is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
@@ -605,6 +606,45 @@ func primerBatchScenario(t *testing.T, h Harness) {
 	italian, err := progressStore.ListStudyPrimerCards(owner, "it", day)
 	require.NoError(t, err)
 	assert.Empty(t, italian, "the day's cards belong to their language")
+}
+
+// primerCardRecordsScenario holds the card history Primer selection reads: each
+// card's word, the Study day of its batch and its first answer, so a
+// first-showing Got it retires a word while a first Again or an unanswered card
+// only holds the word out of the rest of that day (ADR 0178 §5).
+func primerCardRecordsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
+	const day, nextDay = "2026-11-25", "2026-11-26"
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	batch, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, day, now, 2, batch.ID, []domain.StudyBatchItem{
+		{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID},
+	})
+	require.NoError(t, err)
+	cards, err := progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, true, now))
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeAgain, true, now))
+
+	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []domain.StudyPrimerCardRecord{
+		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyGradeGotIt},
+		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyGradeAgain},
+	}, records, "each card carries its batch's Study day and its first answer")
+
+	retired, inBatchToday := domain.StudyPrimerCardFacts(records, day)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, retired, "only the first-showing Got it retires its word")
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true, hund: true}, inBatchToday, "both words are in a batch today")
+
+	nextRetired, nextBatch := domain.StudyPrimerCardFacts(records, nextDay)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, nextRetired)
+	assert.Empty(t, nextBatch, "the Again word is out of today's batch and returns the next day")
 }
 
 // studyCandidatesAmongScenario holds ListStudyCandidatesAmong to the full

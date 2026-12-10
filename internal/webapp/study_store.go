@@ -59,10 +59,13 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	TakeStudyPrimerBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	DeclineStudyPrimerBatch(ctx context.Context, owner, language string, batchLimit int, batchID string, now time.Time) error
 	// ListStudyPrimerCards is the cards of the language's taken Primer batches
-	// on a Study day, oldest batch first. AnswerStudyPrimerCard records one
-	// card's first answer, or a later Got it; a card answered twice is
-	// domain.ErrStudyStale.
+	// on a Study day, oldest batch first. ListStudyPrimerCardRecords is every
+	// card of the language with its batch's Study day and first answer, the
+	// facts Primer selection takes from the card rows across Study days
+	// (ADR 0178 §5). AnswerStudyPrimerCard records one card's first answer, or
+	// a later Got it; a card answered twice is domain.ErrStudyStale.
 	ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error
 	// StudyPlacement is the tier the reading signals place one word in, and the
 	// counts that earned it: the same placement StudyReadingSignals gives, read

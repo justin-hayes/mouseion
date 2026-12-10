@@ -1116,6 +1116,11 @@ type Querier interface {
 	// Every learner and Study language with progress, so the Study-day rollover
 	// plans each one. A language is included whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// Every Primer card of the language with its batch's Study day and first
+	// answer: the inputs Primer selection reads from the card rows across Study
+	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
+	// contributes none.
+	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
 	// The cards of the language's taken Primer batches on the Study day, oldest
 	// batch first and in position order: what Today still serves and the words a
 	// batch today may not offer again.
