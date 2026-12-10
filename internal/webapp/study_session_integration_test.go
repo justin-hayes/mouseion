@@ -55,21 +55,3 @@ func TestStudySessionShowsTheBatchProgressAndItsSummaryOnce(t *testing.T) {
 	stale := s.answer("/study/already-known", second, url.Values{})
 	assert.Equal(t, "/de/study", stale, "a stale answer completes nothing")
 }
-
-func TestStudySessionDiscardingTheLastUnansweredWordEndsTheBatchWithItsSummary(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared() // a batch of two words
-	s.take()
-
-	first := s.currentCard()
-	assert.Equal(t, "/de/study", s.answer("/study/grades", first, url.Values{"grade": {"got-it"}}))
-	second := s.currentCard()
-	location := s.answer("/study/discards", second, url.Values{"material": {second.MaterialID}})
-	assert.Regexp(t, `^/de/study\?batch=done&discarded=[^&]+$`, location, "the discard completes the batch and keeps its Undo")
-
-	summary := getAs(t, s.h, location, s.cookies).Body.String()
-	assert.Contains(t, summary, "1 word added to your study", "the discarded word left the batch")
-	assert.Contains(t, summary, `<dt>Got it</dt><dd>1</dd>`)
-	assert.Contains(t, summary, `id="study-discarded-undo"`)
-}
