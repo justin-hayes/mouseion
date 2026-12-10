@@ -443,6 +443,15 @@ cannot quietly delete the last end-to-end test of a feature.
 - **A Mature review in Keep going** — a Mature word not due today is served
   there with its ready Review context, and grading it records the context it
   showed.
+- **An Idiom prepared alongside words** — a German Idiom whose words recur is
+  prepared alongside the day's new words in stream order, counts as an item on
+  Today, and is offered in the batch with them.
+- **A refreshed Idiom sentence** — an Analysis update that changes the sentence
+  holding an Idiom prepares a replacement from the same matched words, keeping
+  the schedule and the earlier card in use until it is ready.
+- **An Idiom waiting for new material** — with its language's Idiom switch off,
+  an Idiom waiting for replacement material returns to its last material, so it
+  is still due and its review is graded.
 
 ### Test coverage
 
