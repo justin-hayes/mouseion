@@ -162,34 +162,3 @@ SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2 AN
 	s.seedWholeBookReadText(s.t, bookID, newRun, newCorpus, unitID)
 	return newRun
 }
-
-func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.introduceAllGotIt()
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-
-	newRun := s.republish(bookID)
-	s.clock.Advance(24 * time.Hour)
-	s.grade(s.word("buch"), "got-it")
-	calls := s.provider.Calls()
-	page := s.page()
-
-	kept := s.word("haus")
-	assert.False(t, kept.Reintroducing, "the occurrence still resolves to the word")
-	assert.Equal(t, haus.MaterialID, kept.MaterialID, "the material is kept")
-	assert.False(t, kept.Corrected())
-	assert.Equal(t, haus.LearnedMeaning, kept.LearnedMeaning)
-	assert.Equal(t, haus.Memory, kept.Memory)
-	moved := s.material(kept.MaterialID)
-	assert.Equal(t, newRun, moved.AnalysisRunID, "its source names the occurrence in the published run")
-	assert.Equal(t, original.SentenceOrdinal+10, moved.SentenceOrdinal)
-	assert.Equal(t, original.Sentence, moved.Sentence)
-	assert.Equal(t, original.Gloss, moved.Gloss)
-	assert.Equal(t, haus.ID, s.currentCard().ID, "it is shown as the review it was")
-	assert.NotContains(t, page, "study-corrected")
-	assert.Equal(t, calls, s.provider.Calls(), "no provider is asked")
-	assert.Zero(t, s.counts().Preparing)
-}

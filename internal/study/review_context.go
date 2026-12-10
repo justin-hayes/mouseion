@@ -113,7 +113,7 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 }
 
 func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressID string) (err error) {
-	tx, err := s.store.Pool().Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return err
 	}

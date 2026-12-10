@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,20 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// idiomTodayHarness is idiomStudyHarness with a switch the test can turn off
-// later, as the operator can.
-func idiomTodayHarness(t *testing.T) (*studyHarness, *atomic.Bool) {
+// idiomTodayHarness is idiomStudyHarness with the Idiom index and counts a Today
+// page needs.
+func idiomTodayHarness(t *testing.T) *studyHarness {
 	t.Helper()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	avoidance := germanIdiomAvoidance(t, lookup, true)
-	var on atomic.Bool
-	on.Store(true)
-	enabled := avoidance.Enabled
-	avoidance.Enabled = func(language string) bool { return on.Load() && enabled(language) }
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: avoidance})
 	book := s.seedBook("reading", studyWordPair()...)
 	s.buildIdiomCounts(book, lookup)
-	return s, &on
+	return s
 }
 
 // preparedIdiom prepares the words and the Idiom.
@@ -62,7 +57,7 @@ func (s *studyHarness) showIdiomCard() domain.StudyProgress {
 
 func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
 	t.Parallel()
-	s, _ := idiomTodayHarness(t)
+	s := idiomTodayHarness(t)
 	s.preparedIdiom()
 
 	assert.Empty(t, s.progress(), "no member word of the Idiom is in study")
@@ -111,7 +106,7 @@ func TestStudyTodayIntroducesAnIdiomAndShowsItsIdiomCard(t *testing.T) {
 
 func TestStudyTodayGradesAnIdiomLikeAWordWithItsOwnReviewLog(t *testing.T) {
 	t.Parallel()
-	s, _ := idiomTodayHarness(t)
+	s := idiomTodayHarness(t)
 	s.preparedIdiom()
 	s.take()
 	for range 3 {

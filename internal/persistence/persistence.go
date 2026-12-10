@@ -778,3 +778,7 @@ func (s *PostgresStore) PutProcessingHistory(ctx context.Context, v domain.Proce
 	}
 	return out, nil
 }
+
+// Begin opens a transaction on the shared pool, so a caller that holds a narrow
+// store interface can still commit a reservation and a River job together.
+func (s *PostgresStore) Begin(ctx context.Context) (pgx.Tx, error) { return s.pool.Begin(ctx) }

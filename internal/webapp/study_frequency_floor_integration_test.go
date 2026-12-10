@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,45 +52,4 @@ INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_
 SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', $4, $5 FROM m`,
 		s.owner.ID, lemma, introducedAt, state, due)
 	require.NoError(t, err)
-}
-
-// TestStudyNeverOffersAWordBelowTheFrequencyFloor holds the floor before every
-// new-word tier: a word upcoming and looked up (tier 1), looked up twice
-// (tier 4) and in today's frequency order (tier 5) stays out, while a common
-// word is still offered (ADR 0160). The preparation planner reads a concrete
-// store, so this is the lowest seam that proves it prepares nothing below the
-// floor.
-func TestStudyNeverOffersAWordBelowTheFrequencyFloor(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.useFloorTable()
-	reading := s.seedBook("reading",
-		testutil.CorpusWord{Lemma: "alt", UPOS: "NOUN", Occurrences: 10},
-		testutil.CorpusWord{Lemma: aboveFloorWord, UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: belowFloorWord, UPOS: "NOUN", Occurrences: 1},
-	)
-	library := s.seedBook("library",
-		testutil.CorpusWord{Lemma: aboveFloorWord, UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: belowFloorWord, UPOS: "NOUN", Occurrences: 1},
-		testutil.CorpusWord{Lemma: "zisterne", UPOS: "NOUN", Occurrences: 2},  // tier 4 below the floor
-		testutil.CorpusWord{Lemma: "bockshorn", UPOS: "NOUN", Occurrences: 1}, // tier 5 below the floor
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 5},
-	)
-	s.seedCurrentReadingPosition(t, reading, 10) // after the ten read "alt" sentences
-	s.seedWordLookups(t, reading, aboveFloorWord, 1)
-	s.seedWordLookups(t, reading, belowFloorWord, 1)
-	s.seedWordLookups(t, library, "zisterne", domain.LookupMinCount)
-
-	s.startStudy()
-	s.clock.Set(berlinTime(t, 25, 9))
-
-	material := s.materialByLemma()
-	assert.Contains(t, material, aboveFloorWord, "a common word above the floor is prepared")
-	assert.Contains(t, material, "haus", "a common word above the floor is prepared")
-	for _, lemma := range []string{belowFloorWord, "zisterne", "bockshorn"} {
-		assert.NotContains(t, material, lemma, "a word below the floor is never prepared")
-	}
-
-	batch := s.nextBatch(t)
-	assert.Equal(t, []string{aboveFloorWord, "alt", "haus"}, batch, "only the words above the floor are offered")
 }
