@@ -127,8 +127,6 @@ func TestPublishedEvidenceMatchesEveryComparedFact(t *testing.T) {
 func TestConvertLegacyClassicalBooksRequiresAStore(t *testing.T) {
 	_, err := ConvertLegacyClassicalBooks(context.Background(), nil)
 	require.ErrorContains(t, err, "store is required")
-	_, err = ConvertLegacyClassicalBooks(context.Background(), (*persistence.PostgresStore)(nil))
-	require.ErrorContains(t, err, "store is required")
 }
 
 func TestConvertLegacyClassicalCandidateRefusesUnusableSources(t *testing.T) {

@@ -28,15 +28,6 @@ type classicalConversionStore interface {
 	ConvertLegacyClassicalSource(ctx context.Context, conversion domain.ClassicalSourceConversion) (bool, error)
 }
 
-// isNilConversionStore reports a nil interface or a typed nil store pointer.
-func isNilConversionStore(store classicalConversionStore) bool {
-	if store == nil {
-		return true
-	}
-	pg, ok := store.(*persistence.PostgresStore)
-	return ok && pg == nil
-}
-
 // ClassicalConversionReport counts the outcomes of the one-time conversion of
 // Books registered before the Classical catalog. It carries identifiers and
 // counts only, never source text. Unpublished and Withdrawn are subsets of
@@ -68,7 +59,7 @@ type ClassicalConversionReport struct {
 // retries it.
 func ConvertLegacyClassicalBooks(ctx context.Context, store classicalConversionStore) (ClassicalConversionReport, error) {
 	var report ClassicalConversionReport
-	if isNilConversionStore(store) {
+	if store == nil {
 		return report, errors.New("analysis: classical conversion store is required")
 	}
 	candidates, err := loadClassicalConversionCandidates(ctx, store)
