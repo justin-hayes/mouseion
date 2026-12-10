@@ -17,9 +17,9 @@ import (
 func (s *studyHarness) idiomsDueNextDay() {
 	s.t.Helper()
 	s.preparedIdiom()
-	s.clock.Set(berlinTime(s.t, 25, 22, 0))
+	s.clock.Set(berlinTime(s.t, 25, 22))
 	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(s.t, 26, 9, 0))
+	s.clock.Set(berlinTime(s.t, 26, 9))
 	require.Equal(s.t, 3, s.today().Remaining)
 }
 

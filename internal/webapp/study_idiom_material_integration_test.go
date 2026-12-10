@@ -53,7 +53,7 @@ func idiomStudyHarness(t *testing.T, on bool) *studyHarness {
 	t.Helper()
 	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: germanIdiomAvoidance(t, lookup, on)})
-	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+	book := s.seedBook("reading", studyWordPair()...)
 	s.buildIdiomCounts(book, lookup)
 	return s
 }

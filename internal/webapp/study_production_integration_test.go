@@ -21,7 +21,7 @@ import (
 func newProductionHarness(t *testing.T) *studyHarness {
 	t.Helper()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedBook("production",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},

@@ -95,7 +95,7 @@ func TestStudyTakingABatchPreparesTheNextWordsAhead(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "a day's window to be prepared", func() (bool, string) {
 		return s.counts().Ready == domain.StudyPreparationWindow, "the window is not ready; pending jobs: " + s.pendingStudyJobs()
 	})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 
 	// Taking the batch, without opening Study again, prepares the words that
 	// the batch moved out of the window.

@@ -31,7 +31,7 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.startStudy()
 
 	before := s.materialByLemma()
@@ -73,7 +73,7 @@ func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) 
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.startStudy()
 
 	before := s.materialByLemma()

@@ -28,14 +28,12 @@ func (s *studyHarness) today() domain.StudyToday {
 	return domain.StudyFinishLine(s.progress(), s.clock.Now())
 }
 
-// berlinTime is a wall-clock time in the Study day's zone.
-//
-//nolint:unparam // the harness is shared by every Study test, whichever minute it needs
-func berlinTime(t *testing.T, day, hour, minute int) time.Time {
+// berlinTime is a wall-clock time, on the hour, in the Study day's zone.
+func berlinTime(t *testing.T, day, hour int) time.Time {
 	t.Helper()
 	zone, err := time.LoadLocation("Europe/Berlin")
 	require.NoError(t, err)
-	return time.Date(2026, time.November, day, hour, minute, 0, 0, zone)
+	return time.Date(2026, time.November, day, hour, 0, 0, 0, zone)
 }
 
 // introduce takes today's batch and answers every word Got it.

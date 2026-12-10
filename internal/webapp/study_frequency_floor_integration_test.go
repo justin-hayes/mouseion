@@ -84,7 +84,7 @@ func TestStudyNeverOffersAWordBelowTheFrequencyFloor(t *testing.T) {
 	s.seedWordLookups(t, library, "zisterne", domain.LookupMinCount)
 
 	s.startStudy()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 
 	material := s.materialByLemma()
 	assert.Contains(t, material, aboveFloorWord, "a common word above the floor is prepared")

@@ -58,7 +58,7 @@ func (s *studyHarness) keepGoingForm(card domain.StudyProgress) url.Values {
 func TestStudyKeepGoingGradesAnEarlyReviewAndStaysInKeepGoing(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	word := s.seedEarlyReview("frueh", 5)
 
 	page := s.keepGoingPage()
@@ -85,7 +85,7 @@ func TestStudyKeepGoingGradesAnEarlyReviewAndStaysInKeepGoing(t *testing.T) {
 func TestStudyKeepGoingShowsNothingWorthStudyingNow(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedEarlyReview("erstes", 5)
 	s.seedEarlyReview("zweites", 8)
 

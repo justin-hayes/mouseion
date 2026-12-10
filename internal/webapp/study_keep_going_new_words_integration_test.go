@@ -37,7 +37,7 @@ func TestStudyKeepGoingIntroducesANewWordOneAtATime(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.declineNewWordBatch()
 	require.Empty(t, s.progress(), "declining introduces no word")
 	assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-25", Offered: 1, Declined: 1}, s.ledger())

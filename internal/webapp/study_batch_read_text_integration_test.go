@@ -32,7 +32,7 @@ func TestStudyBatchOfferAndTakeEachReadReadTextOnce(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.preparedTwelve()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 
 	t.Run("a batch offer reads Read text once", func(t *testing.T) {
 		ctx, recorder := reqtiming.NewContext(t.Context())

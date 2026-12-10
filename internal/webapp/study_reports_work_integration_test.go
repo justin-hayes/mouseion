@@ -102,7 +102,7 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	s := newScaleWorkStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(identities)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.introduceAllGotIt()
 	// The first batch holds ten of the twelve prepared words; take and answer

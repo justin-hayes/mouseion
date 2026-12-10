@@ -29,22 +29,17 @@ func dueChip(t *testing.T, page string) (count int, ok bool) {
 	return count, true
 }
 
-// seedWord puts one word in study in a language with the given scheduling
-// state, due time and last answer (nil for none).
-//
-//nolint:unparam // the harness is shared by every Study test, whichever state it seeds
-func (s *studyHarness) seedWord(language, lemma, state string, due time.Time, lastReview *time.Time) string {
+// seedWord puts one review word in study, due at the given time, with no last
+// answer.
+func (s *studyHarness) seedWord(language, lemma string, due time.Time) {
 	s.t.Helper()
-	var id string
-	err := s.store.Pool().QueryRow(s.ctx, `
+	s.exec(`
 WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason)
   VALUES ($1, $2, $3, 'NOUN', 'unpreparable', 'sentence-quality') RETURNING id)
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
-SELECT $1, $2, $3, 'NOUN', id, $4, 'seeded', $5, $6, 5, 5, 1, 1, $7 FROM m RETURNING id::text`,
-		s.owner.ID, language, lemma, due.Add(-72*time.Hour), state, due, lastReview).Scan(&id)
-	require.NoError(s.t, err)
-	return id
+SELECT $1, $2, $3, 'NOUN', id, $4, 'seeded', 'review', $5, 5, 5, 1, 1, NULL FROM m`,
+		s.owner.ID, language, lemma, due.Add(-72*time.Hour), due)
 }
 
 func (s *studyHarness) exec(query string, args ...any) {
