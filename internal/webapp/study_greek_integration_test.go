@@ -6,14 +6,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -25,7 +23,6 @@ import (
 
 const (
 	greekStudyLemma      = "λόγοσ"
-	greekStudyHomograph  = "λέγω"
 	greekStudyDictionary = "lsj-study-pin-1"
 	// greekStudyTranslate is the reviewed Brownson file digest, so the register
 	// credits the passage.
@@ -38,19 +35,14 @@ func readyGreek() staticCapabilities {
 
 // greekStudyLexicon is a synthetic LSJ lexicon: one entry for the study lemma.
 // pin is its dictionary revision, which a test changes to move the pin.
-// forms, when set, is the Kaikki entry its Lookup returns for the study noun or verb.
 type greekStudyLexicon struct {
-	pin   *string
-	forms *enrichment.LexicalEntry
+	pin *string
 }
 
 func (greekStudyLexicon) Name() string    { return "greek-study-stub" }
 func (greekStudyLexicon) Version() string { return "1" }
-func (l greekStudyLexicon) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	if l.forms == nil || request.CanonicalLemma != greekStudyLemma || (request.UPOS != "NOUN" && request.UPOS != "VERB" && request.UPOS != "ADJ") {
-		return enrichment.LexicalEntry{}, false, nil
-	}
-	return *l.forms, true, nil
+func (greekStudyLexicon) Lookup(context.Context, enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
+	return enrichment.LexicalEntry{}, false, nil
 }
 
 // AncientGreekLSJPin is the loaded dictionary's own pin, as the real index
@@ -71,12 +63,6 @@ func (l greekStudyLexicon) LookupAncientGreekLSJ(_ context.Context, lemma string
 }
 
 func (l greekStudyLexicon) LookupAncientGreekLSJEntries(ctx context.Context, lemma string) ([]enrichment.AncientGreekLSJEntry, bool) {
-	if lemma == greekStudyHomograph {
-		return []enrichment.AncientGreekLSJEntry{
-			{EntryID: "lsj-lego-1", Headword: lemma, Pin: *l.pin, Senses: []enrichment.AncientGreekLSJSense{{ID: "s0", Number: "A", Level: 1, Definitions: []string{"lay"}}}},
-			{EntryID: "lsj-lego-2", Headword: lemma, Pin: *l.pin, Senses: []enrichment.AncientGreekLSJSense{{ID: "s0", Number: "A", Level: 1, Definitions: []string{"say"}}}},
-		}, true
-	}
 	entry, ok := l.LookupAncientGreekLSJ(ctx, lemma)
 	if !ok {
 		return nil, false
@@ -93,25 +79,10 @@ type greekStudyHarness struct {
 // on since #2767.
 func newGreekStudyHarness(t *testing.T) *greekStudyHarness {
 	t.Helper()
-	return newGreekStudyHarnessWith(t, false)
-}
-
-// newGreekStudyHarnessWith serves Ancient Greek Study and, when asked, prepares
-// Review contexts through the Evidence-assisted pass.
-func newGreekStudyHarnessWith(t *testing.T, reviewContexts bool) *greekStudyHarness {
-	t.Helper()
-	return newGreekStudyHarnessForms(t, reviewContexts, nil)
-}
-
-// newGreekStudyHarnessForms is newGreekStudyHarnessWith whose dictionary also
-// answers the study noun's Lookup with forms, as the Kaikki index does.
-func newGreekStudyHarnessForms(t *testing.T, reviewContexts bool, forms *enrichment.LexicalEntry) *greekStudyHarness {
-	t.Helper()
 	pin := greekStudyDictionary
 	h := newStudyHarnessWith(t, studyHarnessOptions{
-		capabilities:   readyGreek(),
-		dictionary:     greekStudyLexicon{pin: &pin, forms: forms},
-		reviewContexts: reviewContexts,
+		capabilities: readyGreek(),
+		dictionary:   greekStudyLexicon{pin: &pin},
 		evidence: func(store *persistence.PostgresStore) *study.SourceEvidence {
 			return &study.SourceEvidence{Lexical: greekStudyLexicon{pin: &pin}, Translations: store, MaySend: func(string) error { return nil }}
 		},
@@ -220,120 +191,6 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 	assert.Equal(t, progress[0].MaterialID, again[0].MaterialID)
 }
 
-// TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary holds the
-// Ancient Greek forms line (#3478): the headword, genitive and article after the
-// part of speech, from Kaikki's head-template data, with Wiktionary credited.
-// A card whose noun has no such entry shows neither.
-func TestGreekStudyCardShowsTheNounsFormsLineAndCreditsWiktionary(t *testing.T) {
-	t.Parallel()
-	runGreekFormsCases(t, "NOUN", []formsCase{
-		{"with forms", &enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, "λόγος, λόγου, ὁ"},
-		{"without an entry", nil, ""},
-	})
-}
-
-// formsCase is one Greek Study card whose dictionary answers with forms, and
-// the forms line the card must show ("" for none).
-type formsCase struct {
-	name  string
-	forms *enrichment.LexicalEntry
-	want  string
-}
-
-// runGreekFormsCases takes a new word of the part of speech into a batch and
-// checks the revealed card's forms line and Wiktionary notice for each case.
-func runGreekFormsCases(t *testing.T, upos string, cases []formsCase) {
-	t.Helper()
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			g := newGreekStudyHarnessForms(t, false, tt.forms)
-			g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: upos, Occurrences: 3})
-			g.prepareGreek()
-			require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-
-			page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
-			if tt.want == "" {
-				t.Run("no forms line", func(t *testing.T) {
-					t.Parallel()
-					require.NotContains(t, page, "data-study-forms")
-				})
-				t.Run("no Wiktionary notice", func(t *testing.T) {
-					t.Parallel()
-					require.Zero(t, strings.Count(page, dictionary.AttributionNotice))
-				})
-				return
-			}
-			t.Run("the forms line", func(t *testing.T) {
-				t.Parallel()
-				require.Contains(t, page, `<span class="study-card__forms" data-study-forms lang="grc">`+tt.want+`</span>`)
-			})
-			t.Run("the Wiktionary notice once", func(t *testing.T) {
-				t.Parallel()
-				require.Equal(t, 1, strings.Count(page, dictionary.AttributionNotice))
-			})
-		})
-	}
-}
-
-// TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary holds the
-// Ancient Greek adjective forms line (#3482): the headword, feminine and neuter
-// after the part of speech, with Wiktionary credited.
-func TestGreekStudyCardShowsTheAdjectivesFormsAndCreditsWiktionary(t *testing.T) {
-	t.Parallel()
-	runGreekFormsCases(t, "ADJ", []formsCase{
-		{"with forms", &enrichment.LexicalEntry{Feminines: []string{"λόγη"}, Neuters: []string{"λόγον"}}, "λόγος, λόγη, λόγον"},
-		{"a two-ending adjective", &enrichment.LexicalEntry{Neuters: []string{"λόγον"}}, "λόγος, λόγον"},
-		{"without an entry", nil, ""},
-	})
-}
-
-// TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary holds the
-// Ancient Greek verb forms line (#3481): the headword and the five principal
-// parts after the part of speech, with "—" for a missing part, and Wiktionary
-// credited. A verb with no part, or no entry, shows neither.
-func TestGreekStudyCardShowsTheVerbsPrincipalPartsAndCreditsWiktionary(t *testing.T) {
-	t.Parallel()
-	runGreekFormsCases(t, "VERB", []formsCase{
-		{"with every part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "λέλυκα", "λέλυμαι", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · λέλυκα · λέλυμαι · ἐλύθην"},
-		{"with a missing part", &enrichment.LexicalEntry{GreekVerbParts: []string{"λύσω", "ἔλυσα", "", "", "ἐλύθην"}}, "λόγος · λύσω · ἔλυσα · — · — · ἐλύθην"},
-		{"with no part", &enrichment.LexicalEntry{GreekVerbParts: []string{"", "", "", "", ""}}, ""},
-		{"without an entry", nil, ""},
-	})
-}
-
-func TestGreekStudyUndoRestoresTheLearnedMeaningsCitations(t *testing.T) {
-	t.Parallel()
-	g := newGreekStudyHarness(t)
-	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
-	g.prepareGreek()
-	require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-	word := g.greekProgress()[0]
-	require.NotEmpty(t, word.LearnedCitations.SenseIDs)
-
-	// Report the context as unsuitable; the new dictionary revision is used for
-	// the replacement material.
-	*g.dictionaryPin = "lsj-study-pin-2"
-	form := url.Values{"language": {"grc"}, "progress": {word.ID}, "reps": {strconv.FormatInt(word.Memory.Reps, 10)}, "material": {word.MaterialID}, "kind": {"unsuitable_context"}, "note": {""}}
-	require.Equal(t, http.StatusSeeOther, g.post("/study/reports", form).Code)
-	reports, err := g.store.ListOpenStudyReports(g.ctx, g.owner.ID, "grc", domain.StudyReportUnsuitableContext)
-	require.NoError(t, err)
-	require.Len(t, reports, 1)
-	assert.Equal(t, word.LearnedCitations, reports[0].PreviousLearnedCitations, "the report keeps what Undo restores")
-
-	g.prepare("grc")
-	getAs(g.t, g.h, "/grc/study", g.cookies)
-	moved := g.greekProgress()[0]
-	assert.Equal(t, "lsj-study-pin-2", moved.LearnedCitations.DictionaryPin, "re-anchoring copies the new material's citations")
-
-	require.Equal(t, http.StatusSeeOther, g.post("/study/reports/"+reports[0].ID+"/undo", url.Values{"language": {"grc"}}).Code)
-	restored := g.greekProgress()
-	require.Len(t, restored, 1)
-	assert.Equal(t, word.MaterialID, restored[0].MaterialID, "the word returns to its material")
-	assert.Equal(t, word.LearnedMeaning, restored[0].LearnedMeaning)
-	assert.Equal(t, word.LearnedCitations, restored[0].LearnedCitations, "and to the citations and pin it had")
-}
-
 // assertGreekCardBack checks the revealed card of the Greek word: the usual
 // rows, then the collapsed Dictionary and Passage context sections, and the
 // source notices on the page.
@@ -349,74 +206,4 @@ func assertGreekCardBack(t *testing.T, page string) {
 	assert.Contains(t, page, cardpolicy.GreekSourceNotice)
 	assert.Contains(t, page, "PerseusDL/lexica@"+greekStudyDictionary)
 	assert.Contains(t, page, greekStudyTranslate, "the translation notice carries its pin")
-}
-
-func TestGreekStudyCardShowsTheOutlineWithoutMarksWhenThePinMoved(t *testing.T) {
-	t.Parallel()
-	g := newGreekStudyHarness(t)
-	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
-	g.prepareGreek()
-	require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-
-	*g.dictionaryPin = "lsj-study-pin-2"
-	page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
-	assert.Contains(t, page, "account", "the outline is shown")
-	assert.NotContains(t, page, "study-sense--cited", "no sense is marked against another revision")
-	assert.Contains(t, page, "PerseusDL/lexica@lsj-study-pin-2")
-}
-
-func TestGreekStudyCardHasNoPassageSectionWithoutATranslation(t *testing.T) {
-	t.Parallel()
-	g := newGreekStudyHarness(t)
-	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
-	_, err := g.store.Pool().Exec(g.ctx, `DELETE FROM book_reading_units`)
-	require.NoError(t, err)
-	g.prepareGreek()
-	require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-
-	page := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
-	assert.Contains(t, page, `id="study-dictionary"`)
-	assert.NotContains(t, page, "study-passage")
-	assert.Contains(t, page, cardpolicy.GreekSourceNotice, "the page still shows the source notices")
-}
-
-func TestGreekStudyIdlePageCreditsTheDictionaryAndTranslationWithTheirPins(t *testing.T) {
-	t.Parallel()
-	g := newGreekStudyHarness(t)
-	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyLemma, UPOS: "NOUN", Occurrences: 3})
-	g.prepareGreek()
-
-	page := getAs(t, g.h, "/grc/study", g.cookies).Body.String()
-	require.NotContains(t, page, `id="study-gloss"`, "no card is shown: the batch is only on offer")
-	assert.Contains(t, page, cardpolicy.GreekSourceNotice)
-	assert.Contains(t, page, "PerseusDL/lexica@"+greekStudyDictionary, "the dictionary notice carries the loaded index's pin")
-	assert.Contains(t, page, greekStudyTranslate, "the translation notice carries its pin")
-}
-
-// TestGreekStudyPreparesAnLSJHomographCitingTheSecondEntry proves a lemma with two
-// LSJ entries, which the deck's exactly-one lookup would omit as having no entry,
-// becomes ready material that cites a sense of the second entry, and that the
-// card shows that entry alone with its position.
-func TestGreekStudyPreparesAnLSJHomographCitingTheSecondEntry(t *testing.T) {
-	t.Parallel()
-	g := newGreekStudyHarness(t)
-	g.provider.citeLast = true
-	g.seedGreekBook(testutil.CorpusWord{Lemma: greekStudyHomograph, UPOS: "VERB", Occurrences: 3})
-	g.prepareGreek()
-
-	material := g.greekMaterial()
-	require.Len(t, material, 1)
-	ready := material[0]
-	require.Equal(t, domain.StudyMaterialReady, ready.State, "omission: %q", ready.OmissionReason)
-	assert.Equal(t, domain.StudyCitations{SenseIDs: []string{"s0"}, EntryIDs: []string{"lsj-lego-2"}, DictionaryPin: greekStudyDictionary}, ready.Cited)
-
-	requests := g.provider.passRequests()
-	require.Len(t, requests, 1)
-	require.Len(t, requests[0].CandidateSenses, 2, "every homograph's sense is offered")
-
-	require.Equal(t, http.StatusSeeOther, g.post("/study/batches/take", url.Values{"language": {"grc"}}).Code)
-	answer := getAs(t, g.h, "/grc/study?answer=1", g.cookies).Body.String()
-	assert.Contains(t, answer, "<sup>2</sup>", "the entry is labelled by its position")
-	assert.Contains(t, answer, "say")
-	assert.NotContains(t, answer, ">lay", "the uncited homograph is not shown")
 }

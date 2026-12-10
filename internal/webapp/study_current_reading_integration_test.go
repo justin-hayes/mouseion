@@ -12,20 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// signalsSpyStudyStore counts reads of the language-wide reading signals.
-type signalsSpyStudyStore struct {
-	StudyStore
-	signalsReads int
-}
-
-func (s *signalsSpyStudyStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
-	s.signalsReads++
-	return s.StudyStore.StudyReadingSignals(ctx, owner, language)
-}
 
 // seedCurrentReadingPosition makes the Book the one Current reading and
 // gives it a progress_sync Reading position anchored at the sentence.
@@ -68,26 +56,6 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 	require.NoError(t, err)
 }
 
-// markStarted records a Reading Book status for an analysed Book, without a
-// qualifying Reading day, so the Book is Started.
-func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
-	t.Helper()
-	digest := fmt.Sprintf("started%032x", time.Now().UnixNano())
-	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "started-"+digest, "keyhash")
-	require.NoError(t, err)
-	observed := time.Now().UTC()
-	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
-		Documents: []domain.BookStatusDocument{{Digest: digest, Title: book.Title, Authors: "Study"}},
-		Statuses: []domain.BookStatusReport{{
-			Digest: digest, Status: domain.BookStatusReading,
-			StatusDate: observed.Format(time.DateOnly), ObservedAt: observed,
-		}},
-	}, observed)
-	require.NoError(t, err)
-	require.Equal(t, 1, receipt.Accepted)
-	require.NoError(t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, book.ID))
-}
-
 // nextBatch is the New-word batch Today would offer now, in stream order.
 func (s *studyHarness) nextBatch(t *testing.T) []string {
 	t.Helper()
@@ -102,17 +70,4 @@ func (s *studyHarness) nextBatch(t *testing.T) []string {
 		lemmas[i] = item.CanonicalLemma
 	}
 	return lemmas
-}
-
-func TestAFrequencyOrderIntroductionShowsNoReason(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	s.page()
-	s.take()
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "New word")
-	assert.NotContains(t, page, "data-study-reason", "a frequency-order word has no reading reason")
 }

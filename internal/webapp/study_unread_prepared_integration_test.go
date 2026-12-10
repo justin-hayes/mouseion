@@ -31,7 +31,7 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 	s.seedBook("library", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.startStudy()
 
 	before := s.materialByLemma()
@@ -66,25 +66,6 @@ func TestStudyReplacesMaterialPreparedOutsideReadText(t *testing.T) {
 	assert.Contains(t, page, "1 new word is ready to learn.", "the other ready word is offered")
 }
 
-// A To Read Book with no counting Read span has no Read text, so its word waits;
-// a new counting span covering its sentence makes the word eligible to try
-// again, even though the Book is still To Read (spec #3349).
-func TestStudyWaitsForAWordInAToReadBookWithNoReadTextUntilASpanCoversIt(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	book := s.seedBook("toread", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	s.clearBookReadText(t, book)
-	s.startStudy()
-	waiting := s.materialByLemma()["haus"]
-	require.Empty(t, waiting.OmissionReason, "a Book with no Read text does not make the word unpreparable")
-
-	// A counting span covers the sentence. A new span is new reading evidence,
-	// so the next plan tries the word again.
-	s.readWholeBook(t, book)
-	s.prepare("de")
-	assert.Equal(t, int64(0), s.materialByLemma()["haus"].SentenceOrdinal)
-}
-
 // A word already in study keeps its material even when that sentence is now
 // outside Read text: the no-spoiler rule is for new material only (spec #3261,
 // #3349).
@@ -92,7 +73,7 @@ func TestStudyDoesNotReplaceAnInStudyWordsMaterialOutsideReadText(t *testing.T) 
 	t.Parallel()
 	s := newStudyHarness(t)
 	reading := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.startStudy()
 
 	before := s.materialByLemma()

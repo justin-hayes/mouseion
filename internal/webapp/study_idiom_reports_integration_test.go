@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,9 +17,9 @@ import (
 func (s *studyHarness) idiomsDueNextDay() {
 	s.t.Helper()
 	s.preparedIdiom()
-	s.clock.Set(berlinTime(s.t, 25, 22, 0))
+	s.clock.Set(berlinTime(s.t, 25, 22))
 	s.introduceAllGotIt()
-	s.clock.Set(berlinTime(s.t, 26, 9, 0))
+	s.clock.Set(berlinTime(s.t, 26, 9))
 	require.Equal(s.t, 3, s.today().Remaining)
 }
 
@@ -77,185 +76,4 @@ func TestStudyUnsuitableContextRetiresAnIdiomsSentenceAndReintroducesItNextDay(t
 	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, card.StudyItem)
 	require.NoError(t, err)
 	assert.NotEmpty(t, retired, "the retirement is the Idiom's")
-}
-
-func TestStudyUndoRestoresAReportedIdiom(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	card := s.showIdiomCard()
-	original := s.material(card.MaterialID)
-
-	location := s.report(card, "unsuitable_context", "").Header().Get("Location")
-	report := s.unsuitableReports()[0]
-	shown := getAs(t, s.h, location, s.cookies).Body.String()
-	assert.Contains(t, shown, `id="study-reported-undo"`, "the reported Idiom card offers Undo")
-	assert.Contains(t, shown, "<strong>haus</strong>", "the matched words are marked")
-	s.waitForNewIdiomMaterial(card.MaterialID)
-
-	require.Equal(t, http.StatusSeeOther, s.undo(report.ID).Code)
-	restored := s.progressByID(card.ID)
-	assert.Equal(t, original.ID, restored.MaterialID)
-	assert.False(t, restored.Reintroducing)
-	assert.Equal(t, card.Memory, restored.Memory)
-	assert.Empty(t, s.unsuitableReports())
-	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, card.StudyItem)
-	require.NoError(t, err)
-	assert.Empty(t, retired, "Undo lifts the retirement")
-}
-
-func TestStudyReportOnAMemberWordLeavesTheIdiomAlone(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	idiom := s.idiomItem()
-	haus := s.word("haus")
-	require.NotEqual(t, idiom.ID, haus.ID)
-
-	require.Equal(t, http.StatusSeeOther, s.report(haus, "unsuitable_context", "").Code)
-	s.waitForNewMaterial("haus", haus.MaterialID)
-
-	after := s.idiomItem()
-	assert.Equal(t, idiom.MaterialID, after.MaterialID, "the Idiom's material is untouched")
-	assert.Equal(t, idiom.Memory, after.Memory)
-	assert.False(t, after.Reintroducing)
-	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, idiom.StudyItem)
-	require.NoError(t, err)
-	assert.Empty(t, retired, "the sentence is retired for the word only")
-}
-
-func TestStudyReportOnAnIdiomLeavesMemberWordsAlone(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	card := s.showIdiomCard()
-	haus := s.word("haus")
-
-	require.Equal(t, http.StatusSeeOther, s.report(card, "unsuitable_context", "").Code)
-	s.waitForNewIdiomMaterial(card.MaterialID)
-
-	after := s.progressByID(haus.ID)
-	assert.Equal(t, haus.MaterialID, after.MaterialID, "the word's material is untouched")
-	assert.Equal(t, haus.Memory, after.Memory)
-	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, haus.StudyItem)
-	require.NoError(t, err)
-	assert.Empty(t, retired, "the sentence is retired for the Idiom only")
-}
-
-// idiomBookID is the Book of the Idiom's introducing sentence.
-func (s *studyHarness) idiomBook(material domain.StudyMaterial) string { return material.BookID }
-
-func TestStudyExclusionThatBreaksAnIdiomsMatchReintroducesItWithItsProgressKept(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-	original := s.material(idiom.MaterialID)
-	log := len(s.reviewLog(idiom.ID))
-
-	// The learner excludes "haus" in the introducing sentence, so the sentence
-	// no longer holds "mit dem haus".
-	s.decide(s.idiomBook(original), "haus", original.SentenceOrdinal, "exclude", "")
-	s.rebuildIdiomCounts(original.BookID)
-
-	s.page()
-	waiting := s.progressByID(idiom.ID)
-	assert.True(t, waiting.Reintroducing, "the Idiom's material was replaced")
-	assert.Equal(t, idiom.Memory, waiting.Memory, "its progress is kept")
-	replaced := s.waitForNewIdiomMaterial(idiom.MaterialID)
-	replacement := s.material(replaced.MaterialID)
-	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "another sentence")
-	assert.True(t, replaced.Corrected())
-	assert.Equal(t, idiom.Memory, replaced.Memory)
-	assert.Len(t, s.reviewLog(idiom.ID), log, "a correction never creates a review")
-	assert.False(t, replaced.Withdrawn)
-}
-
-// rebuildIdiomCounts is the job that follows a decision in the Book.
-func (s *studyHarness) rebuildIdiomCounts(bookID string) {
-	s.t.Helper()
-	s.buildIdiomCounts(domain.Book{ID: bookID}, newFakeIdiomLookup(germanIdiom("mit dem haus")))
-}
-
-func TestStudyAnIdiomWhoseIntroducingMatchStandsIsLeftAlone(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-	original := s.material(idiom.MaterialID)
-
-	// A decision on a sentence that is not the introducing one changes nothing.
-	other := int64(0)
-	for other == original.SentenceOrdinal {
-		other++
-	}
-	s.decide(s.idiomBook(original), "haus", other, "exclude", "")
-	s.page()
-
-	after := s.progressByID(idiom.ID)
-	assert.Equal(t, idiom.MaterialID, after.MaterialID)
-	assert.False(t, after.Reintroducing)
-	assert.False(t, after.Withdrawn)
-}
-
-func TestStudyADictionaryRefreshThatDropsAnIdiomsHeadwordWithdrawsItWithItsProgress(t *testing.T) {
-	t.Parallel()
-	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
-	avoidance := germanIdiomAvoidance(t, lookup, true)
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: avoidance})
-	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.buildIdiomCounts(book, lookup)
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-
-	// The refresh drops the headword: the index version changes and the counts
-	// are rebuilt against it.
-	refreshed := newFakeIdiomLookup()
-	avoidance.Index, avoidance.IndexVersion = refreshed, "idiom-test-index-2"
-	s.page()
-	assert.False(t, s.progressByID(idiom.ID).Withdrawn, "until the counts are rebuilt the Book is pending, not empty")
-	s.buildIdiomCountsAt(book, refreshed, "idiom-test-index-2")
-
-	s.page()
-	withdrawn := s.progressByID(idiom.ID)
-	assert.True(t, withdrawn.Withdrawn)
-	assert.Equal(t, idiom.Memory, withdrawn.Memory, "its progress is kept")
-	assert.Len(t, s.reviewLog(idiom.ID), 1)
-}
-
-// inflectHaus gives every "haus" token of the Corpus the surface "häus", one of
-// the same length so no offset moves, so the headword matches on its lemma and
-// not on the surface.
-func (s *studyHarness) inflectHaus() {
-	s.t.Helper()
-	pool := s.store.Pool()
-	_, err := pool.Exec(s.ctx, `UPDATE corpus_tokens SET surface = 'häus', raw_lemma = 'haus' WHERE owner_id = $1 AND canonical_lemma = 'haus'`, s.owner.ID)
-	require.NoError(s.t, err)
-	_, err = pool.Exec(s.ctx, `UPDATE corpus_sentences SET sentence_text = replace(sentence_text, 'haus', 'häus') WHERE owner_id = $1`, s.owner.ID)
-	require.NoError(s.t, err)
-}
-
-func TestStudyLemmaCorrectionThatBreaksAnIdiomsMatchReintroducesItWithItsProgressKept(t *testing.T) {
-	t.Parallel()
-	s, _ := idiomTodayHarness(t)
-	s.inflectHaus()
-	s.idiomsDueNextDay()
-	idiom := s.showIdiomCard() // the words are graded, so the Idiom is the next review
-	original := s.material(idiom.MaterialID)
-	log := len(s.reviewLog(idiom.ID))
-
-	// The learner confirms that "häus" in the introducing sentence is another
-	// word. Its surface is not a word of the headword, so only its lemma matched.
-	s.decide(original.BookID, "häus", original.SentenceOrdinal, "correct", "hof")
-	s.rebuildIdiomCounts(original.BookID)
-
-	s.page()
-	waiting := s.progressByID(idiom.ID)
-	assert.True(t, waiting.Reintroducing, "the introducing sentence no longer holds the headword")
-	assert.Equal(t, idiom.Memory, waiting.Memory, "its progress is kept")
-	replaced := s.waitForNewIdiomMaterial(idiom.MaterialID)
-	assert.NotEqual(t, original.SentenceOrdinal, s.material(replaced.MaterialID).SentenceOrdinal, "another sentence")
-	assert.True(t, replaced.Corrected())
-	assert.Len(t, s.reviewLog(idiom.ID), log, "a correction never creates a review")
-	assert.False(t, replaced.Withdrawn)
 }

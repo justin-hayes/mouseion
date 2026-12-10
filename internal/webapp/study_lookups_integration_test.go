@@ -20,24 +20,6 @@ import (
 // of N is N occurrences. It returns once the Lookups resolve.
 func (s *studyHarness) seedWordLookups(t *testing.T, book domain.Book, word string, count int) {
 	t.Helper()
-	s.seedWordLookupsAt(t, book, word, count, false)
-}
-
-// seedWordLookupsAtOneOccurrence stores count resolved Lookups of word, all at
-// the word's first occurrence, so they count as one.
-func (s *studyHarness) seedWordLookupsAtOneOccurrence(t *testing.T, book domain.Book, word string, count int) {
-	t.Helper()
-	s.seedWordLookupsAt(t, book, word, count, true)
-}
-
-// seedWordLookupsAt stores count resolved Lookups of word: at a distinct
-// occurrence each, or all at the first one.
-func (s *studyHarness) seedWordLookupsAt(t *testing.T, book domain.Book, word string, count int, oneOccurrence bool) {
-	t.Helper()
-	occurrencesNeeded := count
-	if oneOccurrence {
-		occurrencesNeeded = 1
-	}
 	var runID, corpusID, unitID string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
 SELECT ct.analysis_run_id::text, ct.corpus_id::text, cs.unit_id::text
@@ -54,7 +36,7 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
   FROM corpus_tokens ct
  WHERE ct.owner_id=$1 AND ct.canonical_lemma=$2 AND ct.analysis_run_id=$3
  ORDER BY ct.sentence_ordinal, ct.token_ordinal
- LIMIT $4`, s.owner.ID, word, runID, occurrencesNeeded)
+ LIMIT $4`, s.owner.ID, word, runID, count)
 	require.NoError(t, err)
 	t.Cleanup(func() { rows.Close() })
 	for rows.Next() {
@@ -63,7 +45,7 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 		occurrences = append(occurrences, at)
 	}
 	require.NoError(t, rows.Err())
-	require.Len(t, occurrences, occurrencesNeeded, "the Book has as many occurrences of %q as Lookups seeded", word)
+	require.Len(t, occurrences, count, "the Book has as many occurrences of %q as Lookups seeded", word)
 	digest := "studylookups" + book.ID[:8]
 	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')
 		ON CONFLICT DO NOTHING`, s.owner.ID, digest, book.ID)
@@ -95,10 +77,7 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 	for rows.Next() {
 		var lookupID string
 		require.NoError(t, rows.Scan(&lookupID))
-		at := occurrences[0]
-		if !oneOccurrence {
-			at = occurrences[index]
-		}
+		at := occurrences[index]
 		_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, lookupID, runID, unitID, at.start, at.end, at.sentence, at.token)
 		require.NoError(t, err)
@@ -146,27 +125,6 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 			require.NotContains(t, queries, readTextQuery)
 		}
 	})
-}
-
-// TestStudyCountsRepeatsOfOneOccurrenceOnce holds the Study count's merge: two
-// Lookups of one occurrence count once, so a word does not reach tier 4 and
-// keeps today's frequency order.
-func TestStudyCountsRepeatsOfOneOccurrenceOnce(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	book := s.seedBook("reading",
-		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.seedWordLookupsAtOneOccurrence(t, book, "buch", domain.LookupMinCount)
-
-	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	item := domain.WordItem("de", "buch", "NOUN", "")
-	assert.Equal(t, 1, stream.Signals.LookupCounts[item], "two Lookups of one occurrence count once")
-	assert.NotEqual(t, domain.StudyTierLookedUp, domain.StudyPlacementOf(item, stream.Signals).Tier,
-		"one occurrence does not place the word in tier 4")
-	assert.Equal(t, []string{"haus", "buch"}, lemmasOf(stream.Ordered(nil)),
-		"the word keeps today's frequency order")
 }
 
 // tracedPage renders Today under a request-timing context and returns the page

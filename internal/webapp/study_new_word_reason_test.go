@@ -169,6 +169,9 @@ func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
 	t.Run("a frequency-order word", func(t *testing.T) {
 		t.Parallel()
 		require.Nil(t, loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency}))
+		page := renderedNewWordReason(t, nil, false)
+		require.Contains(t, page, "New word")
+		require.NotContains(t, page, "data-study-reason", "the card shows no reading reason")
 	})
 
 	t.Run("a placed Book that is not found", func(t *testing.T) {

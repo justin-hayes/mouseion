@@ -88,9 +88,11 @@ func TestNextStudyBatchTakesReadyWordsInStreamOrder(t *testing.T) {
 func TestWithoutStudyProgressDropsWordsInStudy(t *testing.T) {
 	a := StudyItem{Language: "de", CanonicalLemma: "a", UPOS: "NOUN"}
 	b := StudyItem{Language: "de", CanonicalLemma: "b", UPOS: "NOUN"}
-	got := WithoutStudyProgress([]StudyCandidate{{StudyItem: a}, {StudyItem: b}}, []StudyProgress{{StudyItem: a}}, nil)
-	assert.Equal(t, []StudyCandidate{{StudyItem: b}}, got)
+	idiom := IdiomItem("de", "mit dem haus")
+	got := WithoutStudyProgress([]StudyCandidate{{StudyItem: a}, {StudyItem: idiom}, {StudyItem: b}}, []StudyProgress{{StudyItem: a}}, nil)
+	assert.Equal(t, []StudyCandidate{{StudyItem: idiom}, {StudyItem: b}}, got)
 	assert.Empty(t, WithoutStudyProgress([]StudyCandidate{{StudyItem: a}, {StudyItem: b}}, []StudyProgress{{StudyItem: a}}, []StudyItem{b}), "a held word is not looked ahead at either")
+	assert.Empty(t, WithoutStudyProgress([]StudyCandidate{{StudyItem: idiom}}, nil, []StudyItem{idiom}), "a discarded Idiom is not looked ahead at either")
 }
 
 func TestStudyNewWordCandidatesAndCounts(t *testing.T) {

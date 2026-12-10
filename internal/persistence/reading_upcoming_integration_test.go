@@ -689,6 +689,13 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 		[]domain.ExtractedUnit{concordanceUnit(0, "other-two", "beta beta delta delta", 0, 21)},
 		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:other-two", 0, 0, "beta beta delta delta",
 			noun("beta", 0, 4), noun("beta", 5, 9), noun("delta", 10, 15), noun("delta", 16, 21))})
+	// Read spans in a Book that is not Started are Encounters, and Encounters
+	// never order new words (#3270): its upcoming text is no ordering evidence.
+	rare := newUpcomingBook(t, ctx, store, owner.ID, "rare", "",
+		[]domain.ExtractedUnit{concordanceUnit(0, "rare", "epsilon epsilon epsilon", 0, 23)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:rare", 0, 0, "epsilon epsilon epsilon",
+			noun("epsilon", 0, 7), noun("epsilon", 8, 15), noun("epsilon", 16, 23))})
+	rare.visit(time.Now().UTC().Add(-5*time.Minute), 900)
 
 	// Two qualifying Page visits on the same day: the later one makes the
 	// current Book the Current reading and gives the other Book a Last read.
@@ -706,6 +713,7 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 		byBook[book.BookID] = book
 	}
 	assert.NotContains(t, byBook, current.book.ID, "the Current reading is not another Started Book")
+	assert.NotContains(t, byBook, rare.book.ID, "a Book that is not Started contributes no upcoming counts")
 	assert.Equal(t, 3, byBook[otherOne.book.ID].Counts[otherOne.word("beta")])
 	assert.Equal(t, 1, byBook[otherOne.book.ID].Counts[otherOne.word("gamma")])
 	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("beta")],
@@ -713,6 +721,17 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 	assert.Equal(t, 2, byBook[otherTwo.book.ID].Counts[otherTwo.word("delta")])
 	assert.Nil(t, byBook[otherOne.book.ID].LastRead)
 	require.NotNil(t, byBook[otherTwo.book.ID].LastRead)
+	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency},
+		domain.StudyPlacementOf(rare.word("epsilon"), signals), "an Encounter does not place a word")
+
+	// StudyTierBook names the Book the placement names, so preparation quotes
+	// the tier Book's read part.
+	tierBook, err := store.StudyTierBook(ctx, owner.ID, otherOne.word("beta"))
+	require.NoError(t, err)
+	assert.Equal(t, otherOne.book.ID, tierBook, "the Book with the largest count names tier 3")
+	noTierBook, err := store.StudyTierBook(ctx, owner.ID, otherOne.word("gamma"))
+	require.NoError(t, err)
+	assert.Empty(t, noTierBook, "a word with no reading tier has no tier Book")
 }
 
 // The Current reading is one across every study language (ADR 0155) but orders
@@ -776,6 +795,13 @@ func TestStudyPlacementOfAnUpcomingWordLookedUpIsTierOne(t *testing.T) {
 	placement, err := store.StudyPlacement(ctx, owner.ID, current.word("affe"))
 	require.NoError(t, err)
 	require.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: current.book.ID}, placement)
+
+	tierBook, err := store.StudyTierBook(ctx, owner.ID, current.word("affe"))
+	require.NoError(t, err)
+	assert.Equal(t, current.book.ID, tierBook, "tier 1 names the Current reading")
+	idiomTierBook, err := store.StudyTierBook(ctx, owner.ID, domain.IdiomItem("de", "ins gras beissen"))
+	require.NoError(t, err)
+	assert.Empty(t, idiomTierBook, "an Idiom has no tier Book (ADR 0156)")
 }
 
 func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {

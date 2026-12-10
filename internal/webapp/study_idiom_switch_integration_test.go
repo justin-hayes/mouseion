@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,24 +14,6 @@ import (
 func (s *studyHarness) answerPage() string {
 	s.t.Helper()
 	return getAs(s.t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-}
-
-func TestStudyAnIdiomCardOffersNoReportWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	card := s.showIdiomCard()
-	require.True(t, card.IsIdiom())
-
-	t.Run("the Report control is offered while the switch is on", func(t *testing.T) {
-		require.Contains(t, s.answerPage(), `id="study-report"`)
-	})
-	on.Store(false)
-	t.Run("the Report control is withheld once it is off", func(t *testing.T) {
-		page := s.answerPage()
-		require.Contains(t, page, `id="study-gloss"`, "the answer is still shown")
-		require.NotContains(t, page, `id="study-report"`)
-	})
 }
 
 func TestStudyAnIdiomWaitingForNewMaterialStaysReviewableWhenTheSwitchIsTurnedOff(t *testing.T) {
@@ -59,38 +40,4 @@ func TestStudyAnIdiomWaitingForNewMaterialStaysReviewableWhenTheSwitchIsTurnedOf
 		s.grade(s.showIdiomCard(), "got-it")
 		require.Len(t, s.reviewLog(card.ID), 2)
 	})
-}
-
-// TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff holds
-// that an Idiom waiting for new material gets none while its switch is off: no
-// Idiom material is prepared then, and a reserved replacement would race the
-// restore that keeps the Idiom reviewable (#3143).
-func TestStudyPlanningPreparesNoReplacementForAnIdiomWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.idiomsDueNextDay()
-	card := s.showIdiomCard()
-	on.Store(false)
-	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, card.MaterialID), "a correction replaces its material")
-	require.True(t, s.progressByID(card.ID).Reintroducing)
-
-	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
-
-	current, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	for _, material := range current {
-		assert.False(t, material.IsIdiom(), "no replacement is reserved for the Idiom")
-	}
-}
-
-func TestStudyTodayDoesNotCountAnIdiomInStudyAsNewWhileTheSwitchIsOff(t *testing.T) {
-	t.Parallel()
-	s, on := idiomTodayHarness(t)
-	s.preparedIdiom()
-	s.take()
-	_, ok := s.progressOfIdiom()
-	require.True(t, ok, "the Idiom is in study")
-	on.Store(false)
-
-	assert.Contains(t, s.page(), `>0 new words are ready.<`, "words and an Idiom in study are not new")
 }

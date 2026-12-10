@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"testing"
 	"time"
 
@@ -25,29 +24,6 @@ func (s *studyHarness) reserveMaterial(lemma string, state domain.StudyMaterialS
 	}
 }
 
-// TestStudyTodayCountsOnlyNewWordCandidatesAsReady holds the new-word figures
-// to the words a batch could still introduce (#3463): words taken in a batch,
-// graded or not, and words held by a report or discarded are not counted.
-func TestStudyTodayCountsOnlyNewWordCandidatesAsReady(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	assert.Contains(t, s.page(), `>12 new words are ready.<`)
-
-	s.take()
-	require.Len(t, s.progress(), 10)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the taken words are not waiting")
-
-	require.Equal(t, http.StatusSeeOther, s.report(s.word("baum"), "wrong_word", "").Code)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the reported word is held, not new")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(s.currentCard())).Code)
-	assert.Contains(t, s.page(), `>2 new words are ready.<`, "the discarded word is not new")
-
-	s.gradeAll()
-	assert.Contains(t, s.page(), `>2 new words are ready.<`)
-}
-
 // TestStudyTodayLeavesWordsInStudyAndBelowTheFloorOutOfThePreparationCounts
 // keeps the being-prepared and skipped figures to candidates too, and shows
 // the empty state when no candidate has material.
@@ -55,7 +31,7 @@ func TestStudyTodayLeavesWordsInStudyAndBelowTheFloorOutOfThePreparationCounts(t
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFloorTable()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedStudyProgressWord(t, "haus", "review", s.clock.Now().Add(-48*time.Hour), s.clock.Now().Add(24*time.Hour))
 	s.reserveMaterial("zisterne", domain.StudyMaterialUnpreparable)
 	s.reserveMaterial(belowFloorWord, domain.StudyMaterialPending)

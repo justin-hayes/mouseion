@@ -19,7 +19,7 @@ func TestStudyKeepGoingWorkOnTheScaleLibrary(t *testing.T) {
 	s := newScaleWorkStudyHarness(t)
 	s.preparedTwelve()
 	s.inflateLibrary(studyScaleIdentities)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	// Make Today Done: take and answer the first batch, then decline the
 	// second so no offer holds it open, and leave one Early review to score and

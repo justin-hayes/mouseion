@@ -321,6 +321,173 @@ build tag is not analysed.
   [assertion conventions](agents/assertion-conventions.md); the Calibre book alias
   migration test is the worked example.
 
+### Where a Study test belongs
+
+A Study test belongs at the lowest seam that proves its claim. An end-to-end
+Study harness test costs a database, prepared material and a rendered page, so
+it is kept only for an essential learner path.
+
+The seams, lowest to highest:
+
+1. **Domain** (`internal/domain`) — pure Study rules: ordering, placement,
+   scheduling, batch composition, report outcomes, and the tier a word or Idiom
+   is placed in. The rule runs with no store, no handler and no page.
+2. **Handler, service and render** (`internal/webapp` and `internal/study`, no
+   build tag) — what a handler or the preparation worker decides from the
+   store's answers (a branch, a refusal, a redirect, a notice, which Book or
+   sentence introduces a word) and what a page or card shows. Drive the code
+   over a stub or fake store or the fixture store, and render the view
+   directly; the test runs in the unit suite.
+3. **Store** (`internal/persistence`, `integration` tag) — SQL behaviour:
+   queries, counts, constraints, transactions, and the agreement between a
+   whole-language read and its per-item form, tested next to the SQL.
+4. **Study harness, end to end** (`internal/webapp`, `integration` tag) — one
+   real learner path per feature, through PostgreSQL, the handler and the page,
+   preparing synchronously (see "Study preparation" above).
+5. **River client** — only where queueing, de-duplication or retries are the
+   subject (see "Study preparation" above).
+
+The keep-or-move rule:
+
+- A test of ordering, placement, scheduling, batch composition, a report
+  outcome or another pure rule moves to **domain**.
+- A test of what a handler or the preparation worker chooses, renders or omits
+  given the store's answers moves to a **handler, service or render** test over
+  a stub or fake store or the fixture store.
+- A test of what a query returns, counts or enforces moves to a **store**
+  integration test.
+- A test of queueing, de-duplication or retry stays with the **River client**.
+- Only an essential learner path stays a **Study harness** test: one
+  learner-visible workflow per feature, running through the database, the
+  handler and the page, which no lower-seam test could replace with confidence.
+  A ticket names its feature's paths (usually one to three) and adds them to
+  the list below.
+- A check that still matters and is duplicated at a lower seam is deleted, and
+  the ticket names the test that now covers it. A check of retired behaviour is
+  deleted with the ADR that retired it.
+
+Every moved check asserts the same outcome at its new seam, not a weaker one,
+and the ticket's PR lists every test it touched with its outcome — moved (to
+which seam), kept as an essential path, kept for job wiring, or deleted — and
+the test that now covers it. Before a ticket deletes the last test that reaches
+a production line, it adds the lower-seam test that covers it and runs
+`make coverage-new`; a store method left uncovered gets a store test.
+
+**Stub stores.** A handler or service test's stub embeds the store interface
+(or the narrower one the code reads), overrides only the methods the test needs
+and leaves the rest to the embedded nil interface, so an unexpected dependency
+panics instead of being hidden. The one exception is failure injection over a
+working store: when a test needs every other read to behave, embed the fixture
+store and override only the failing method, as `study_due_chip_test.go`'s
+`dueCountFailure` does. Keep the stub in the test file that uses it
+unless two tickets need the same one; the new-word reason tests
+(`study_new_word_reason_test.go`) are the model, and the preparation worker's
+`fakeStore` (`internal/study/worker_test.go`) is the model for the service
+seam. Where the fixture store already holds the state, drive the handler over
+it instead of writing a stub; `fixtureSessionWithStore` and
+`performReadingRequest` build the session, and `study_priority_handler_test.go`
+is the worked example.
+
+**The essential Study paths.** These are the end-to-end tests that stay. A
+ticket adds its feature's paths here as it reviews them, so a later change
+cannot quietly delete the last end-to-end test of a feature.
+
+- **Priority and ordering** — the Study overview lists the learner's languages
+  in Study priority order, and a move saves the group's order: the overview
+  then shows the language in its new place with the move notice, and the move
+  changes no Study status or due count.
+- **Moving a Paused language** — a move inside the Paused group keeps both
+  groups' places and opens the Paused group on the moved row; un-pausing
+  returns a language to the place its position gives.
+- **Lookups leading Today** — a word looked up repeatedly is prepared and
+  offered before a more frequent word, its card says why before the answer
+  shows, and the introduction card reads no Read text.
+- **Read text before a new word** — a word whose only sentences lie outside
+  Read text waits, and Today says it is being prepared; it is offered once a
+  counting Read span covers one of its sentences. Material prepared outside Read
+  text is replaced, and the other ready words still fill the batch.
+- **The Study frequency floor** — a word below the floor is never prepared or
+  offered as a new word, whatever reading tier would place it, while a common
+  word is offered.
+- **Today and its batches** — opening Today prepares the day's new words and
+  offers the batch; taking it introduces them and shows the first card; grading
+  the cards finishes the day.
+- **The batch session** — the card flow shows the batch's progress, the answer
+  that completes the batch leads to its summary, and the summary is shown once.
+- **The card's met line and forms** — a word met while reading shows "Met N×
+  in your reading · last …" and its dictionary forms on the answer side only:
+  the question side shows neither, and the page credits Wiktionary.
+- **The Study overview** — the overview lists each of the learner's languages
+  by name with the reviews still due in it, links a served language into its
+  Today, and marks a language with nothing due as Done. Opening it prepares
+  nothing and records no report or batch offer.
+- **A Paused language still serves its reviews** — a Paused language's Today
+  still opens and serves its due reviews, while the Study tab's due chip leaves
+  the language out.
+- **Discards and restore** — a new word discarded from its card leaves the
+  batch without being replaced, and no later Book offers it again (another part
+  of speech of its lemma still is); the Corpus page lists it with Restore, and
+  a restored word is a New-word candidate again.
+- **A lemma correction** — confirming that a word's sentence holds another word
+  replaces its material and re-introduces it there with its schedule and review
+  history kept; the card says it was corrected until answered, and the identity
+  the correction points to is not put into Study.
+- **A refreshed sentence** — an Analysis update that changes a word's sentence
+  prepares a replacement from the same occurrence, keeping the schedule and the
+  earlier card in use until it is ready; the card examines the new sentence and,
+  when its meaning changed, notes that until answered.
+- **Reports** — reporting a due card before answering holds the word without
+  grading it, and Today advances; dismissing the report releases the word, due
+  later by the time it was held. Reporting an unsuitable context replaces the
+  sentence and re-introduces the word from another on the next Study day.
+- **Repairing a reported word** — a lemma correction of the reported occurrence
+  ends its Wrong-word report, releases the word and re-introduces it from new
+  material at the start of the next Study day with the same Study progress.
+- **Undo of a reported context** — an Unsuitable-context report's card offers
+  Undo; Undo restores the word's reported material, schedule and card.
+- **Keep going after Today** — once Today is Done, Keep going serves the card
+  most worth the learner's time: it introduces a new word on Today's
+  introduction card one at a time and stays in the stream as each is answered,
+  and an Early review that is not due today is graded there and returns to Keep
+  going.
+- **Keep going with nothing left** — with no candidate worth the time, Keep
+  going says "Nothing worth studying now" and links back to Study.
+- **A Mature review in Keep going** — a Mature word not due today is served
+  there with its ready Review context, and grading it records the context it
+  showed.
+- **Mature reviews rotate contexts** — a Mature review shows a ready Review
+  context from text the learner has read, grades on the same schedule as an
+  introducing sentence, and the next Mature review uses the next context; with
+  none ready the review falls back to the introducing sentence.
+- **The Production card** — a Mature word in Keep going is offered a Production
+  card with its sentence's word blanked and its translation's English target
+  emphasised; Show answer fills the blank and names the word, and a grade
+  writes only the word's Production state, leaving Study progress, maturity and
+  the review log untouched.
+- **An Idiom prepared alongside words** — a German Idiom whose words recur is
+  prepared alongside the day's new words in stream order, counts as an item on
+  Today, and is offered in the batch with them.
+- **A refreshed Idiom sentence** — an Analysis update that changes the sentence
+  holding an Idiom prepares a replacement from the same matched words, keeping
+  the schedule and the earlier card in use until it is ready.
+- **An Idiom waiting for new material** — with its language's Idiom switch off,
+  an Idiom waiting for replacement material returns to its last material, so it
+  is still due and its review is graded.
+- **Idioms in Today** — Today prepares an Idiom beside the words and counts it
+  as an item; taking the batch introduces it, and its card marks every matched
+  word and is graded like a word with its own review log.
+- **An Idiom's reported sentence** — reporting an unsuitable context on an
+  Idiom replaces its sentence and re-introduces it from another on the next
+  Study day, with its schedule kept and the retired sentence never shown again.
+- **Discarding an Idiom** — discarding an Idiom on its introduction leaves its
+  member words in study, and no later batch offers it again; the Corpus page
+  lists it with Restore.
+- **The classical-language cards** — Ancient Greek introduces a new word with
+  the LSJ entry its Gloss cites, marks that sense on the card, credits the
+  entry's pin and the passage's translation, and keeps its pin through a
+  dictionary revision. Latin introduces a new word citing the one stacked
+  Lewis & Short entry the pass chose, and keeps that citation on introduction.
+
 ### Test coverage
 
 `make coverage` writes the NLP service's Python coverage as a Cobertura XML
