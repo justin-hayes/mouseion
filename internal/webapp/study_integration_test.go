@@ -60,27 +60,8 @@ type studyProvider struct {
 	// can change its Learned meaning.
 	glosses map[string]string
 	// mismatches are how many more contextual requests for a lemma answer
-	// lemma_mismatch, and contextual counts the contextual requests per lemma.
+	// lemma_mismatch, the sentence using a different lexeme.
 	mismatches map[string]int
-	contextual map[string]int
-}
-
-// mismatch makes the next count contextual requests for the lemma answer
-// lemma_mismatch: the sentence uses a different lexeme.
-func (p *studyProvider) mismatch(lemma string, count int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.mismatches == nil {
-		p.mismatches = map[string]int{}
-	}
-	p.mismatches[lemma] = count
-}
-
-// contextualRequests is how many contextual requests the lemma has sent.
-func (p *studyProvider) contextualRequests(lemma string) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.contextual[lemma]
 }
 
 // passRequests are the evidence-assisted pass requests received so far.
@@ -160,10 +141,6 @@ func (p *studyProvider) Translate(ctx context.Context, request enrichment.Transl
 	if mismatched {
 		p.mismatches[request.CanonicalLemma]--
 	}
-	if p.contextual == nil {
-		p.contextual = map[string]int{}
-	}
-	p.contextual[request.CanonicalLemma]++
 	p.mu.Unlock()
 	if failing {
 		return enrichment.TranslationResponse{}, errors.New("provider unavailable")

@@ -399,6 +399,9 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.
+- **The card's met line and forms** — a word met while reading shows "Met N×
+  in your reading · last …" and its dictionary forms on the answer side only:
+  the question side shows neither, and the page credits Wiktionary.
 
 ### Test coverage
 
