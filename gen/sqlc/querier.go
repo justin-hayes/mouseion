@@ -13,9 +13,9 @@ import (
 
 type Querier interface {
 	// Records a Primer card's first answer, or a later Got it. Later Again answers
-	// are not stored: they only reorder the batch, so a later Again changes
-	// nothing. A card already completed, or one whose state the caller did not see,
-	// changes no row.
+	// are not stored as answers: they only reorder the batch, moving the card to
+	// its end so the other repeats come first. A card already completed, or one
+	// whose state the caller did not see, changes no row.
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context

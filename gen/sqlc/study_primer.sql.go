@@ -13,38 +13,44 @@ import (
 )
 
 const answerStudyPrimerCard = `-- name: AnswerStudyPrimerCard :execrows
-UPDATE study_primer_card
-   SET first_answer = CASE WHEN first_answer IS NULL THEN $1 ELSE first_answer END,
-       first_answered_at = COALESCE(first_answered_at, $2::timestamptz),
-       got_it_at = CASE WHEN $1::text = 'got-it' THEN $2::timestamptz ELSE got_it_at END,
+UPDATE study_primer_card AS card
+   SET first_answer = CASE WHEN card.first_answer IS NULL THEN $1 ELSE card.first_answer END,
+       first_answered_at = COALESCE(card.first_answered_at, $2::timestamptz),
+       got_it_at = CASE WHEN $1::text = 'got-it' THEN $2::timestamptz ELSE card.got_it_at END,
+       "position" = CASE WHEN NOT $3::boolean AND $1::text = 'again'
+                         THEN (SELECT COALESCE(max(existing."position"), 0) + 1
+                                 FROM study_primer_card existing
+                                WHERE existing.owner_id = card.owner_id
+                                  AND existing.batch_id = card.batch_id)
+                         ELSE card."position" END,
        updated_at = $2::timestamptz
- WHERE owner_id = $3 AND id = $4 AND language = $5
-   AND got_it_at IS NULL
-   AND (($6::boolean AND first_answer IS NULL)
-        OR (NOT $6::boolean AND first_answer IS NOT NULL))
+ WHERE card.owner_id = $4 AND card.id = $5 AND card.language = $6
+   AND card.got_it_at IS NULL
+   AND (($3::boolean AND card.first_answer IS NULL)
+        OR (NOT $3::boolean AND card.first_answer IS NOT NULL))
 `
 
 type AnswerStudyPrimerCardParams struct {
 	Answer     pgtype.Text
 	AnsweredAt time.Time
+	First      bool
 	Owner      string
 	ID         string
 	Language   string
-	First      bool
 }
 
 // Records a Primer card's first answer, or a later Got it. Later Again answers
-// are not stored: they only reorder the batch, so a later Again changes
-// nothing. A card already completed, or one whose state the caller did not see,
-// changes no row.
+// are not stored as answers: they only reorder the batch, moving the card to
+// its end so the other repeats come first. A card already completed, or one
+// whose state the caller did not see, changes no row.
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
 		arg.AnsweredAt,
+		arg.First,
 		arg.Owner,
 		arg.ID,
 		arg.Language,
-		arg.First,
 	)
 	if err != nil {
 		return 0, err

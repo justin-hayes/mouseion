@@ -12,6 +12,9 @@ var primerTestTime = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
 func TestStudyPrimerBatchOfferable(t *testing.T) {
 	t.Parallel()
+	// No case passes a forecast review load or a New-word ledger: the rule has
+	// neither input, so the backlog brake and the New-word cap never limit a
+	// Primer batch (ADR 0178 §4).
 	cases := []struct {
 		name   string
 		ledger StudyPrimerBatchLedger
@@ -62,6 +65,19 @@ func TestNextStudyPrimerCardShowsUnseenWordsBeforeAnAgain(t *testing.T) {
 	cards[0].GotItAt = primerTestTime
 	_, ok = NextStudyPrimerCard(cards)
 	assert.False(t, ok, "no card is left when every card is complete")
+}
+
+func TestNextStudyPrimerCardRotatesRepeatedAgains(t *testing.T) {
+	t.Parallel()
+	// A later Again moves a card to the batch's end, behind its other repeats;
+	// the store returns the cards in that position order.
+	cards := []StudyPrimerCard{
+		{ID: "b", Position: 1, FirstAnswer: StudyGradeAgain},
+		{ID: "a", Position: 2, FirstAnswer: StudyGradeAgain},
+	}
+	next, ok := NextStudyPrimerCard(cards)
+	require.True(t, ok)
+	assert.Equal(t, "b", next.ID, "the card whose Again was later moves behind the other repeat")
 }
 
 func TestNextStudyPrimerCardShowsTheFirstUnanswered(t *testing.T) {

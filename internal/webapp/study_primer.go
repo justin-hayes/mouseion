@@ -8,10 +8,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
+
+// studyPrimerLanguageEligible reports whether a language gets Primer batches:
+// the modern-language provider route only, never a source-evidence language,
+// whose Primer cards are deferred (ADR 0178 §3).
+func studyPrimerLanguageEligible(language string) bool {
+	return !cardpolicy.For(language).SourceEvidence
+}
 
 // studyPrimerOfferView is a Primer batch Today offers: its recorded batch and
 // how many words it holds. The learner takes or declines it with one tap.
@@ -46,6 +54,10 @@ type studyPrimerCardView struct {
 // batch's cards are served whatever the language's Study status is now: the
 // learner started them while Acquiring (ADR 0178 §4, §5).
 func (h *Handler) loadStudyPrimer(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, now time.Time) (bool, error) {
+	if !studyPrimerLanguageEligible(view.Language) {
+		// Source-evidence languages' Primer cards are deferred (ADR 0178 §3).
+		return false, nil
+	}
 	ctx, store, day := r.Context(), h.services.Store.Study, domain.StudyDay(now)
 	cards, err := store.ListStudyPrimerCards(ctx, owner, view.Language, day)
 	if err != nil {
@@ -320,6 +332,9 @@ func primerMaterialStates(material []domain.StudyMaterial) map[domain.StudyItem]
 // primerToday is what the day's Primer step holds for Today, read without
 // recording an offer, so the Study overview's work-left rule can include it.
 func (h *Handler) primerToday(ctx context.Context, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (domain.StudyPrimerToday, error) {
+	if !studyPrimerLanguageEligible(language) {
+		return domain.StudyPrimerToday{}, nil
+	}
 	store, day := h.services.Store.Study, domain.StudyDay(now)
 	cards, err := store.ListStudyPrimerCards(ctx, owner, language, day)
 	if err != nil {

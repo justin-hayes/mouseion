@@ -383,6 +383,16 @@ func studyScenarios() []Scenario {
 	}
 }
 
+// studyPrimerCardByID is the card with the ID, or nil.
+func studyPrimerCardByID(cards []domain.StudyPrimerCard, id string) *domain.StudyPrimerCard {
+	for i := range cards {
+		if cards[i].ID == id {
+			return &cards[i]
+		}
+	}
+	return nil
+}
+
 // readyStudyWord reserves a word's Study material and marks it ready.
 func readyStudyWord(t *testing.T, store StudyStore, owner string, identity domain.StudyItem) string {
 	t.Helper()
@@ -541,20 +551,35 @@ func primerBatchScenario(t *testing.T, h Harness) {
 	assert.Empty(t, cards[0].FirstAnswer)
 	assert.False(t, cards[0].Complete())
 
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeAgain, true, now))
-	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, true, now), domain.ErrStudyStale,
+	hausCard, hundCard := cards[0].ID, cards[1].ID
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeAgain, true, now))
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeGotIt, true, now), domain.ErrStudyStale,
 		"a card whose first answer the caller did not see is stale")
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, false, now.Add(time.Minute)))
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hundCard, domain.StudyGradeAgain, true, now))
+
+	// Both cards repeat once; a later Again moves its card to the batch's end,
+	// so the other repeat comes first.
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeAgain, false, now.Add(time.Minute)))
 	cards, err = progressStore.ListStudyPrimerCards(owner, Language, day)
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyGradeAgain, cards[0].FirstAnswer, "a later Got it keeps the first answer")
-	assert.False(t, cards[0].GotItAt.IsZero())
-	assert.True(t, cards[0].Complete())
-	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeAgain, false, now), domain.ErrStudyStale,
-		"a completed card takes no more answers")
-	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(h.Seeds().OtherOwner(), Language, cards[0].ID, domain.StudyGradeGotIt, false, now), domain.ErrNotFound)
+	assert.Equal(t, hundCard, cards[0].ID, "the later Again moved Haus behind Hund")
+	next, ok := domain.NextStudyPrimerCard(cards)
+	require.True(t, ok)
+	assert.Equal(t, hundCard, next.ID)
 
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeGotIt, true, now))
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeGotIt, false, now.Add(2*time.Minute)))
+	cards, err = progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	storedHaus := studyPrimerCardByID(cards, hausCard)
+	require.NotNil(t, storedHaus)
+	assert.Equal(t, domain.StudyGradeAgain, storedHaus.FirstAnswer, "a later Got it keeps the first answer")
+	assert.False(t, storedHaus.GotItAt.IsZero())
+	assert.True(t, storedHaus.Complete())
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeAgain, false, now), domain.ErrStudyStale,
+		"a completed card takes no more answers")
+	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(h.Seeds().OtherOwner(), Language, hausCard, domain.StudyGradeGotIt, false, now), domain.ErrNotFound)
+
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hundCard, domain.StudyGradeGotIt, false, now.Add(3*time.Minute)))
 	ledger, err = progressStore.StudyPrimerBatchLedger(owner, Language, day)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day, Offered: 1, Taken: 1}, ledger)

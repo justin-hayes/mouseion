@@ -84,12 +84,9 @@ CREATE TABLE public.study_primer_card (
 );
 
 -- A word is in a batch at most once, and a batch holds one card per position.
+-- The position index is also the read path for a batch's cards.
 CREATE UNIQUE INDEX study_primer_card_identity_idx
     ON public.study_primer_card(owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator);
 
 CREATE UNIQUE INDEX study_primer_card_position_idx
-    ON public.study_primer_card(owner_id, batch_id, "position");
-
--- The day's cards are read with their batches by owner, language and day.
-CREATE INDEX study_primer_card_batch_idx
     ON public.study_primer_card(owner_id, batch_id, "position");

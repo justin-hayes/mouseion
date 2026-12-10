@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +250,28 @@ func TestStudyPrimerOfferOnlyUnderAcquiring(t *testing.T) {
 	assert.Zero(t, store.signalsReads, "no offer is computed under Maintaining")
 }
 
+// TestStudyPrimerIsDeferredForSourceEvidenceLanguages checks a Latin or Ancient
+// Greek page offers no Primer batch, even with a Primer horizon and ready
+// material, because their Primer cards are deferred (ADR 0178 §3).
+func TestStudyPrimerIsDeferredForSourceEvidenceLanguages(t *testing.T) {
+	t.Parallel()
+	tisch := domain.WordItem("la", "bellum", "NOUN", "")
+	store := &primerStudyStore{
+		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
+	}
+	h := newPrimerTestHandler(store, nil)
+	view := &studyPageView{Language: "la", Status: domain.StudyStatusAcquiring}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/la/study", nil)
+	served, err := h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, served)
+	assert.Zero(t, store.signalsReads, "a source-evidence language's Primer step is not read")
+	state, err := h.primerToday(t.Context(), "owner", "la", domain.StudyStatusAcquiring, nil, primerTestNow)
+	require.NoError(t, err)
+	assert.False(t, state.Awaiting())
+}
+
 // TestStudyPrimerCardsAreServedAfterAStatusChange checks a taken batch is still
 // served when the language became Maintaining after it was taken.
 func TestStudyPrimerCardsAreServedAfterAStatusChange(t *testing.T) {
@@ -358,6 +381,31 @@ func TestPrimerTodayReportsCardsAndOffers(t *testing.T) {
 	state, err = h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, nil, primerTestNow)
 	require.NoError(t, err)
 	assert.False(t, state.OfferOnHand, "the day's cap stops further offers")
+}
+
+// TestStudyPrimerOfferIsNotLimitedByTheBacklogBrake checks a review backlog that
+// stops New-word batches still leaves the Primer offer, because a Primer batch
+// adds no reviews (ADR 0178 §4).
+func TestStudyPrimerOfferIsNotLimitedByTheBacklogBrake(t *testing.T) {
+	t.Parallel()
+	tisch := primerWord("tisch")
+	store := &primerStudyStore{
+		signals:       domain.StudyPrimerSignals{BookID: "book-reading", Words: map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2}}},
+		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady}},
+	}
+	h := newPrimerTestHandler(store, nil)
+	progress := make([]domain.StudyProgress, 0, domain.StudyBrakeNoBatchForecast)
+	for i := range domain.StudyBrakeNoBatchForecast {
+		progress = append(progress, domain.StudyProgress{
+			StudyItem: domain.WordItem("de", "due-"+strconv.Itoa(i), "NOUN", ""),
+			Memory:    domain.StudyMemory{State: domain.StudyStateReview, Due: primerTestNow.Add(-time.Hour)},
+		})
+	}
+	require.Zero(t, domain.StudyBatchesAllowed(domain.StudyStatusAcquiring, domain.StudyForecast(progress, primerTestNow)),
+		"the backlog brake leaves no New-word batch")
+	state, err := h.primerToday(t.Context(), "owner", "de", domain.StudyStatusAcquiring, progress, primerTestNow)
+	require.NoError(t, err)
+	assert.True(t, state.OfferOnHand, "the Primer offer does not read the backlog brake")
 }
 
 // TestStudyPrimerLoadIsNotPartOfTheOrdinaryPage checks a Primer card takes the

@@ -295,10 +295,11 @@ func (s *PostgresStore) ListStudyPrimerCards(ctx context.Context, owner, languag
 }
 
 // AnswerStudyPrimerCard records a card's answer: the first answer on its first
-// showing, or a later Got it. A later Again changes nothing, because only the
-// first answer is stored. first says the caller rendered an unanswered card, so
-// a repeated tap is domain.ErrStudyStale; a card that is not the learner's, or
-// is not in the language, is ErrNotFound.
+// showing, or a later Got it. A later Again is not stored as an answer; it
+// moves the card to its batch's end, which is the whole of the reorder. first
+// says the caller rendered an unanswered card, so a repeated tap is
+// domain.ErrStudyStale; a card that is not the learner's, or is not in the
+// language, is ErrNotFound.
 func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
 	if !validUUID(cardID) {
 		return ErrNotFound

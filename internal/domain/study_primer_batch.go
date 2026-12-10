@@ -67,7 +67,8 @@ func StudyPrimerBatchOfferable(ledger StudyPrimerBatchLedger, status StudyStatus
 
 // StudyPrimerCard is one word of a taken Primer batch, and the word's first
 // answer in it (ADR 0178 §5, §7). FirstAnswer is empty until the first showing
-// is answered; a later Got it sets GotItAt and keeps the first answer.
+// is answered; a later Got it sets GotItAt and keeps the first answer. A later
+// Again moves the card to the batch's end, which is its Position.
 type StudyPrimerCard struct {
 	ID, OwnerID, BatchID string
 	StudyItem
@@ -82,10 +83,11 @@ type StudyPrimerCard struct {
 func (c StudyPrimerCard) Complete() bool { return !c.GotItAt.IsZero() }
 
 // NextStudyPrimerCard returns the card a taken batch shows next, in the batch's
-// order: the first word not yet answered, then a word first answered Again that
-// is not yet completed. An Again is shown again later in its batch, after the
-// words the learner has not seen. cards are in batch and position order. ok is
-// false when every card is complete.
+// order: the first word not yet answered, then a word answered Again that is
+// not yet completed. An Again is shown again later in its batch, after the
+// words the learner has not seen and, because a later Again moves the card to
+// the batch's end, after its other repeats. cards are in batch and position
+// order. ok is false when every card is complete.
 func NextStudyPrimerCard(cards []StudyPrimerCard) (StudyPrimerCard, bool) {
 	for _, card := range cards {
 		if card.FirstAnswer == "" {

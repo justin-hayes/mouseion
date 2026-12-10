@@ -283,9 +283,9 @@ func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDa
 }
 
 // AnswerStudyPrimerCard records a card's first answer, or a later Got it. A
-// later Again changes nothing. A card already completed, or one whose state the
-// caller did not see, is domain.ErrStudyStale; another learner's card is
-// errNotFound.
+// later Again is not stored as an answer; it moves the card to its batch's end.
+// A card already completed, or one whose state the caller did not see, is
+// domain.ErrStudyStale; another learner's card is errNotFound.
 func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID string, answer domain.StudyGrade, first bool, now time.Time) error {
 	if _, ok := domain.ParseStudyGrade(string(answer)); !ok {
 		return fmt.Errorf("answer study primer card: unknown grade %q", answer)
@@ -310,7 +310,24 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 	if answer == domain.StudyGradeGotIt {
 		card.GotItAt = now.UTC()
 	}
+	if !first && answer == domain.StudyGradeAgain {
+		// A later Again is not stored as an answer; it only reorders the
+		// batch, so the card moves behind its other repeats.
+		card.Position = s.primerNextPositionLocked(owner, card.BatchID)
+	}
 	return nil
+}
+
+// primerNextPositionLocked is one past the batch's last card position. The
+// caller holds s.mu.
+func (s *Store) primerNextPositionLocked(owner, batchID string) int {
+	next := 0
+	for _, card := range s.studyPrimerCards {
+		if card.OwnerID == owner && card.BatchID == batchID && card.Position >= next {
+			next = card.Position + 1
+		}
+	}
+	return next
 }
 
 // studyPrimerCardLocked is the learner's card with the ID, or nil. The caller

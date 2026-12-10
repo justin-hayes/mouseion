@@ -80,15 +80,21 @@ SELECT * FROM study_primer_card
 
 -- name: AnswerStudyPrimerCard :execrows
 -- Records a Primer card's first answer, or a later Got it. Later Again answers
--- are not stored: they only reorder the batch, so a later Again changes
--- nothing. A card already completed, or one whose state the caller did not see,
--- changes no row.
-UPDATE study_primer_card
-   SET first_answer = CASE WHEN first_answer IS NULL THEN sqlc.arg('answer') ELSE first_answer END,
-       first_answered_at = COALESCE(first_answered_at, sqlc.arg('answered_at')::timestamptz),
-       got_it_at = CASE WHEN sqlc.arg('answer')::text = 'got-it' THEN sqlc.arg('answered_at')::timestamptz ELSE got_it_at END,
+-- are not stored as answers: they only reorder the batch, moving the card to
+-- its end so the other repeats come first. A card already completed, or one
+-- whose state the caller did not see, changes no row.
+UPDATE study_primer_card AS card
+   SET first_answer = CASE WHEN card.first_answer IS NULL THEN sqlc.arg('answer') ELSE card.first_answer END,
+       first_answered_at = COALESCE(card.first_answered_at, sqlc.arg('answered_at')::timestamptz),
+       got_it_at = CASE WHEN sqlc.arg('answer')::text = 'got-it' THEN sqlc.arg('answered_at')::timestamptz ELSE card.got_it_at END,
+       "position" = CASE WHEN NOT sqlc.arg('first')::boolean AND sqlc.arg('answer')::text = 'again'
+                         THEN (SELECT COALESCE(max(existing."position"), 0) + 1
+                                 FROM study_primer_card existing
+                                WHERE existing.owner_id = card.owner_id
+                                  AND existing.batch_id = card.batch_id)
+                         ELSE card."position" END,
        updated_at = sqlc.arg('answered_at')::timestamptz
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND language = sqlc.arg('language')
-   AND got_it_at IS NULL
-   AND ((sqlc.arg('first')::boolean AND first_answer IS NULL)
-        OR (NOT sqlc.arg('first')::boolean AND first_answer IS NOT NULL));
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
+   AND card.got_it_at IS NULL
+   AND ((sqlc.arg('first')::boolean AND card.first_answer IS NULL)
+        OR (NOT sqlc.arg('first')::boolean AND card.first_answer IS NOT NULL));
