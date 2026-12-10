@@ -84,11 +84,39 @@ func TestStudyDiscardIsIgnoredOnceTheCardIsHeld(t *testing.T) {
 	card := onlyDueStudyWord(t, store)
 	form := discardCardForm(card, csrf)
 
-	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/discards", form, cookies).Code)
-	assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/discards", form, cookies).Code)
+	first := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
 	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, first.Header().Get("Location"), "the redirect carries the Undo offer's discard")
+
+	second := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
 	assert.Len(t, discards, 1)
+}
+
+// A successful Undo of a review discard returns to Today and lifts the hold.
+func TestStudyUndoOfAReviewDiscardLiftsTheHold(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/discards", discardCardForm(card, csrf), cookies).Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+
+	response := readingTestRequest(t, h, "/study/discards/"+discards[0].ID+"/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	stored, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, stored, "the discard is gone")
+	word := onlyDueStudyWord(t, store)
+	assert.False(t, word.Held, "the word is back in study")
 }
 
 // Undo is refused for a discard that is unknown or that another Study action

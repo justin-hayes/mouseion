@@ -200,6 +200,32 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Empty(t, elsewhere)
 		}},
+		{Name: "a correction toward a discarded identity is still offered nowhere", Run: func(t *testing.T, h Harness) {
+			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
+			bookID := seedReviewBook(t, h)
+			pfad := studyNoun("pfad")
+			word := introducedStudyWord(t, h, owner, pfad)
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			before, err := h.StudyCorrections().ListStudyOccurrences(owner, pfad)
+			require.NoError(t, err)
+			corrected := reviewProposal(h, bookID, "correct", "pfad", reviewOccurrence(t, h, bookID, 0))
+			require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(corrected, previewProposal(t, h, corrected)))
+			after, err := h.StudyCorrections().ListStudyOccurrences(owner, pfad)
+			require.NoError(t, err)
+			assert.Len(t, after, len(before)+1, "the correction moves a weg occurrence onto the discarded identity")
+
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, discard.ID, stored[0].ID)
+			stream, err := h.Study().GetStudyStream(owner, Language)
+			require.NoError(t, err)
+			for _, offered := range domain.WithoutStudyProgress(stream.Ordered(nil), nil, domain.StudyUnofferedIdentities(nil, stored)) {
+				assert.NotEqual(t, pfad, offered.StudyItem, "the corrected occurrence is Discarded, so it is not offered")
+			}
+		}},
 		{Name: "the language's discards list oldest first", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
 			older := introducedStudyWord(t, h, owner, studyNoun("haus"))
