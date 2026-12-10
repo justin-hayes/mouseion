@@ -70,7 +70,7 @@ func TestStudyAnalysisUpdateThatChangesTheSentenceRepreparesAWordNotYetIntroduce
 
 	// The Analysis update changes the sentence that holds haus's token but not
 	// buch's.
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
 	s.page()
 	s.prepare("de")

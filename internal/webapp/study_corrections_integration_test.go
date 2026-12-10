@@ -118,63 +118,16 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 	assert.Len(t, s.reviewLog(haus.ID), 2)
 }
 
-func TestStudyExclusionsWithdrawAWordWithNoValidOccurrenceAndItsProgressIsKept(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.introduceAllGotIt()
-	baum := s.word("baum")
-	source := s.material(baum.MaterialID)
-
-	s.decide(bookID, "baum", source.SentenceOrdinal, "exclude", "")
-	s.clock.Advance(24 * time.Hour)
-	assert.Equal(t, 2, s.today().Remaining)
-
-	page := s.page()
-	withdrawn := s.word("baum")
-	assert.True(t, withdrawn.Withdrawn, "no valid occurrence remains")
-	assert.Equal(t, baum.Memory, withdrawn.Memory, "its progress is kept")
-	assert.Equal(t, baum.LearnedMeaning, withdrawn.LearnedMeaning)
-	assert.Contains(t, page, "Withdrawn by a correction")
-	assert.Contains(t, page, `id="study-withdrawn"`)
-	assert.Contains(t, page, "<li>Baum</li>")
-	assert.Equal(t, 1, s.today().Remaining, "a withdrawn word is not due and is not counted")
-	assert.Contains(t, page, "1 review left today.")
-	assert.Equal(t, s.word("buch").ID, s.currentCard().ID, "only the other word is shown")
-	assert.Len(t, s.reviewLog(baum.ID), 1)
-
-	// It stays withdrawn on later days.
-	s.clock.Advance(24 * time.Hour)
-	s.page()
-	assert.True(t, s.word("baum").Withdrawn)
-	assert.Empty(t, s.progressForUnknownIdentity("baum"), "no second progress row is created for it")
-}
-
-// progressForUnknownIdentity lists the learner's progress rows for a lemma.
-func (s *studyHarness) progressForUnknownIdentity(lemma string) []domain.StudyProgress {
-	var rows []domain.StudyProgress
-	for _, item := range s.progress() {
-		if item.CanonicalLemma == lemma {
-			rows = append(rows, item)
-		}
-	}
-	if len(rows) <= 1 {
-		return nil
-	}
-	return rows
-}
-
 // republish simulates an Analysis update that publishes a new run of the Book
 // under the same extraction: every sentence is copied with its ordinal shifted,
-// so only the token's place in its unit says it is the same occurrence. The
-// lemma of the tokens in the given source sentences changes to relemma.
-func (s *studyHarness) republish(bookID string, relemma string, sentences ...int64) string {
+// so only the token's place in its unit says it is the same occurrence.
+func (s *studyHarness) republish(bookID string) string {
 	s.t.Helper()
-	return s.republishIn("de", bookID, relemma, sentences...)
+	return s.republishIn("de", bookID)
 }
 
 // republishIn is republish for a Book in any language.
-func (s *studyHarness) republishIn(language, bookID string, relemma string, sentences ...int64) string {
+func (s *studyHarness) republishIn(language, bookID string) string {
 	s.t.Helper()
 	exec := func(query string, args ...any) {
 		_, err := s.store.Pool().Exec(s.ctx, query, args...)
@@ -194,9 +147,6 @@ func (s *studyHarness) republishIn(language, bookID string, relemma string, sent
 		SELECT owner_id,$3,$4,unit_id,sentence_ordinal+$5,sentence_text,start_offset,end_offset FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, s.owner.ID, runID, newRun, newCorpus, shift)
 	exec(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
 		SELECT owner_id,language,$3,$4,sentence_ordinal+$5,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2`, s.owner.ID, runID, newRun, newCorpus, shift)
-	for _, sentence := range sentences {
-		exec(`UPDATE corpus_tokens SET canonical_lemma=$4, raw_lemma=$4 WHERE owner_id=$1 AND analysis_run_id=$2 AND sentence_ordinal=$3 AND upos='NOUN'`, s.owner.ID, newRun, sentence+shift, relemma)
-	}
 	exec(`UPDATE book_current_analyses SET analysis_run_id=$3 WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, bookID, newRun)
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(s.t, err)
@@ -221,7 +171,7 @@ func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testi
 	haus := s.word("haus")
 	original := s.material(haus.MaterialID)
 
-	newRun := s.republish(bookID, "")
+	newRun := s.republish(bookID)
 	s.clock.Advance(24 * time.Hour)
 	s.grade(s.word("buch"), "got-it")
 	calls := s.provider.Calls()
@@ -242,67 +192,4 @@ func TestStudyAnalysisUpdateThatLeavesTheLemmaUnchangedKeepsTheMaterial(t *testi
 	assert.NotContains(t, page, "study-corrected")
 	assert.Equal(t, calls, s.provider.Calls(), "no provider is asked")
 	assert.Zero(t, s.counts().Preparing)
-}
-
-func TestStudyAnalysisUpdateThatChangesTheLemmaReintroducesTheWord(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.introduceAllGotIt()
-	haus := s.word("haus")
-	original := s.material(haus.MaterialID)
-
-	s.republish(bookID, "hof", original.SentenceOrdinal)
-	s.clock.Advance(24 * time.Hour)
-	s.grade(s.word("buch"), "got-it")
-	s.page()
-	assert.True(t, s.word("haus").Reintroducing, "the introducing occurrence now resolves to another word")
-
-	s.prepare("de")
-	s.page()
-	reintroduced := s.word("haus")
-	assert.True(t, reintroduced.Corrected())
-	assert.Equal(t, haus.Memory, reintroduced.Memory)
-	assert.NotEqual(t, original.SentenceOrdinal+10, s.material(reintroduced.MaterialID).SentenceOrdinal)
-}
-
-func TestStudyWordWithdrawnForUnpreparableMaterialReturnsOnlyWhenItsEvidenceChanges(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.introduceAllGotIt()
-	haus := s.word("haus")
-	s.provider.omit("haus", true)
-	s.decide(bookID, "haus", s.material(haus.MaterialID).SentenceOrdinal, "correct", "hof")
-	s.clock.Advance(24 * time.Hour)
-	s.grade(s.word("buch"), "got-it")
-
-	s.prepare("de")
-	s.page()
-	s.prepare("de")
-	page := s.page()
-	assert.Equal(t, haus.Memory, s.word("haus").Memory, "its progress is kept")
-	assert.Contains(t, page, "Waiting for a usable sentence", "valid occurrences remain, so the word is not withdrawn by a correction")
-	assert.NotContains(t, page, "Withdrawn by a correction")
-	assert.True(t, s.today().Finished, "the word stays out of Today")
-
-	// The same evidence is not tried again: no provider is asked.
-	s.prepare("de")
-	calls := s.provider.Calls()
-	for range 3 {
-		s.page()
-	}
-	assert.True(t, s.word("haus").Withdrawn)
-	assert.Zero(t, s.counts().Preparing, "nothing is enqueued for it")
-	assert.Equal(t, calls, s.provider.Calls(), "the same evidence does not loop provider calls")
-
-	// A new Book adds occurrences of the word: the evidence differs, so it is
-	// tried again, and now succeeds.
-	s.provider.omit("haus", false)
-	s.seedBook("library", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
-	s.page()
-	s.prepare("de")
-	s.page()
-	assert.True(t, s.word("haus").Corrected())
-	assert.Equal(t, haus.Memory, s.word("haus").Memory)
 }

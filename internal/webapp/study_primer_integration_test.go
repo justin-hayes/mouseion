@@ -3,9 +3,11 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -165,4 +167,24 @@ func providerCallsFor(s *studyHarness, lemma string) int {
 		}
 	}
 	return calls
+}
+
+// markStarted records a Reading Book status for an analysed Book, without a
+// qualifying Reading day, so the Book is Started.
+func (s *studyHarness) markStarted(t *testing.T, book domain.Book) {
+	t.Helper()
+	digest := fmt.Sprintf("started%032x", time.Now().UnixNano())
+	device, err := s.store.CreateDevice(s.ctx, s.owner.ID, "Palma", "started-"+digest, "keyhash")
+	require.NoError(t, err)
+	observed := time.Now().UTC()
+	receipt, err := s.store.RecordBookStatuses(s.ctx, s.owner.ID, device.ID, domain.BookStatusBatch{
+		Documents: []domain.BookStatusDocument{{Digest: digest, Title: book.Title, Authors: "Study"}},
+		Statuses: []domain.BookStatusReport{{
+			Digest: digest, Status: domain.BookStatusReading,
+			StatusDate: observed.Format(time.DateOnly), ObservedAt: observed,
+		}},
+	}, observed)
+	require.NoError(t, err)
+	require.Equal(t, 1, receipt.Accepted)
+	require.NoError(t, s.store.LinkUnlinkedDocument(s.ctx, s.owner.ID, digest, book.ID))
 }

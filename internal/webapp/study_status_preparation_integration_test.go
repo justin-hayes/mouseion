@@ -39,7 +39,7 @@ func TestPlanningPreparesNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			s := newStudyHarness(t)
-			s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3}, testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
+			s.seedBook("reading", studyWordPair()...)
 			s.setStatus(status)
 
 			require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
@@ -61,7 +61,7 @@ func TestPlanningStillPreparesReintroductionsUnderMaintainingAndPaused(t *testin
 			s := newStudyHarness(t)
 			s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
 			// A word in study whose material a correction replaced is pending.
-			s.seedWord("de", "kind", "review", s.clock.Now().Add(time.Hour), nil)
+			s.seedWord("de", "kind", s.clock.Now().Add(time.Hour))
 			s.exec(`UPDATE study_material SET state='pending', omission_reason='' WHERE owner_id=$1 AND canonical_lemma='kind'`, s.owner.ID)
 			s.setStatus(status)
 

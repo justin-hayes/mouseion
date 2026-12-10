@@ -155,6 +155,7 @@ func TestSourceCardHasNoPassageSectionWithoutAPassage(t *testing.T) {
 	assert.Contains(t, body, "study-dictionary")
 	assert.NotContains(t, body, "study-passage")
 	assert.NotContains(t, body, "Not a translation of this sentence")
+	assert.Contains(t, body, cardpolicy.GreekSourceNotice, "the source notices are still shown")
 }
 
 func TestSourceCardOmitsAnEntryNoLongerInTheIndex(t *testing.T) {
@@ -302,4 +303,8 @@ func TestSourceCardShowsEachCitedGreekHomographSeparatelyWithItsLabel(t *testing
 	require.Len(t, view.Source.Entries, 1, "only the cited homograph is shown")
 	assert.Equal(t, "say", view.Source.Entries[0].Outline[0].Definitions)
 	assert.True(t, view.Source.Entries[0].Outline[0].Cited, "the shared sense ID is flagged in the cited entry alone")
+	body = renderCard(t, "grc", view, view.Source.Notices())
+	assert.Contains(t, body, "<sup>2</sup>", "the entry is labelled by its position")
+	assert.Contains(t, body, "say")
+	assert.NotContains(t, body, ">lay", "the uncited homograph is not shown")
 }

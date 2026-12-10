@@ -7,16 +7,17 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
-	"unicode/utf8"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,6 +61,10 @@ func (f *fakeIdiomLookup) IdiomEntries(_ context.Context, language, word string)
 	}
 	return found, nil
 }
+
+// insideSentence is the seeded sentence of "haus"; the entry "mit dem haus"
+// makes it an Idiom candidate.
+const insideSentence = "Anna ist nicht mit dem haus."
 
 // germanIdiom is a dictionary entry whose headword is the space-separated
 // words, with one sense a card can cite.
@@ -120,10 +125,6 @@ type idiomAnswer string
 const (
 	// idiomConfirmed resolves the idiom: a Gloss citing the entry's first sense.
 	idiomConfirmed idiomAnswer = "confirmed"
-	// idiomLiteralUse says the sentence uses the words literally.
-	idiomLiteralUse idiomAnswer = "literal_use"
-	// idiomAmbiguous says no sense can be defended.
-	idiomAmbiguous idiomAnswer = "ambiguous"
 	// idiomOtherSense resolves the idiom with a Gloss citing the entry's second
 	// sense.
 	idiomOtherSense idiomAnswer = "other-sense"
@@ -133,8 +134,6 @@ const (
 
 // answerIdioms makes the provider answer the headword's idiom-card requests
 // the given way. An unanswered headword is confirmed.
-//
-//nolint:unparam // the harness is shared by every Idiom test, whichever headword it answers
 func (p *studyProvider) answerIdioms(headword string, answer idiomAnswer) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -162,13 +161,6 @@ func (p *studyProvider) answerIdiom(request enrichment.TranslationRequest) (enri
 	switch answer {
 	case idiomFailure:
 		return enrichment.TranslationResponse{}, errors.New("provider unavailable")
-	case idiomLiteralUse, idiomAmbiguous:
-		kind := enrichment.ContextualGlossUnresolvedLiteralUse
-		if answer == idiomAmbiguous {
-			kind = enrichment.ContextualGlossUnresolvedAmbiguous
-		}
-		return enrichment.TranslationResponse{ContextOnly: true, UnresolvedKind: kind, UnresolvedReason: string(answer),
-			SentenceTranslation: "Idiom: " + request.ExampleSentence, SentenceTranslationTargets: request.IdiomMatchedForms}, nil
 	case idiomConfirmed, idiomOtherSense:
 	}
 	response := enrichment.TranslationResponse{
@@ -184,24 +176,6 @@ func (p *studyProvider) answerIdiom(request enrichment.TranslationRequest) (enri
 	return response, nil
 }
 
-// addSentenceWithPreposition adds one more sentence of "haus" to the Book's
-// corpus whose preposition ("mit" in the seeded sentences) is the given
-// three-letter word, so a headword such as "mit dem haus" matches the seeded
-// sentences and not this one. With weaker set, "nicht" becomes "jetzt", a
-// deictic word that lowers the sentence's quality score below the seeded
-// sentence's. It returns the sentence text.
-func (s *studyHarness) addSentenceWithPreposition(key, preposition string, weaker bool) string {
-	s.t.Helper()
-	require.Len(s.t, preposition, 3, "a same-length word keeps every offset")
-	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
-	sentence.Text = strings.Replace(sentence.Text, "mit", preposition, 1)
-	sentence.Tokens[3].Surface, sentence.Tokens[3].RawLemma, sentence.Tokens[3].CanonicalLemma = preposition, preposition, preposition
-	if weaker {
-		weakenSentence(&sentence)
-	}
-	return s.appendSentence(key, sentence)
-}
-
 // weakenSentence makes the sentence score lower on quality without changing its
 // length: "nicht" becomes the deictic "jetzt".
 func weakenSentence(sentence *testutil.SeededSentence) {
@@ -209,15 +183,18 @@ func weakenSentence(sentence *testutil.SeededSentence) {
 	sentence.Tokens[2].Surface, sentence.Tokens[2].RawLemma, sentence.Tokens[2].CanonicalLemma = "jetzt", "jetzt", "jetzt"
 }
 
-// appendSentence seeds the sentence after the Book's last one.
-func (s *studyHarness) appendSentence(key string, sentence testutil.SeededSentence) string {
-	s.t.Helper()
-	var runID, corpusID string
-	var ordinal, offset int64
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT analysis_run_id::text, corpus_id::text, max(sentence_ordinal)+1, max(end_offset)+1 FROM corpus_sentences WHERE owner_id=$1 GROUP BY analysis_run_id, corpus_id ORDER BY max(sentence_ordinal) DESC LIMIT 1`, s.owner.ID).Scan(&runID, &corpusID, &ordinal, &offset))
-	testutil.SeedCorpusSentence(s.t, s.ctx, s.store.Pool(), s.owner.ID, corpusID, "de", runID, domain.EPUBUnitID(0, key), ordinal, offset, sentence)
-	var bookID string
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND title=$2`, s.owner.ID, "Study "+key).Scan(&bookID))
-	s.seedBookReadSpanAt(s.t, bookID, runID, corpusID, domain.EPUBUnitID(0, key), offset, offset+int64(utf8.RuneCountInString(sentence.Text)), s.clock.Now().Add(-time.Hour))
-	return sentence.Text
+// The acceptance tests rely on the weakened sentence scoring below the seeded
+// one; this pins that, so a change to the sentence-quality rules cannot make
+// them pass vacuously.
+func TestWeakenedSentenceScoresBelowTheSeededSentence(t *testing.T) {
+	t.Parallel()
+	score := func(sentence testutil.SeededSentence) float64 {
+		quality := sentencequality.ScoreSentenceQuality("de", "haus", 0, analyzer.Sentence{Text: sentence.Text, Tokens: sentence.Tokens})
+		require.True(t, quality.Accepted)
+		return quality.GDEXScore + float64(quality.Score)
+	}
+	seeded := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
+	weaker := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
+	weakenSentence(&weaker)
+	assert.Greater(t, score(seeded), score(weaker))
 }

@@ -69,6 +69,13 @@ func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
 // clock the test controls.
 func studyFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, *fixtures.Store, *testutil.ManualClock) {
 	t.Helper()
+	return studyFixtureSessionWith(t, nil)
+}
+
+// studyFixtureSessionWith is studyFixtureSession with one service configured
+// before the handler is built.
+func studyFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store, *testutil.ManualClock) {
+	t.Helper()
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC))
 	var fixtureStore *fixtures.Store
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
@@ -79,6 +86,9 @@ func studyFixtureSession(t *testing.T) (http.Handler, []*http.Cookie, string, *f
 		services.StudyScheduler = study.NewScheduler()
 		services.StudyRecaller = study.NewScheduler()
 		services.Clock = clock.Func()
+		if configure != nil {
+			configure(services)
+		}
 	})
 	return h, cookies, csrf, fixtureStore, clock
 }

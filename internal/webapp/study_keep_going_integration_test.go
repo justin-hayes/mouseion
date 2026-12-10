@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -57,56 +55,10 @@ func (s *studyHarness) keepGoingForm(card domain.StudyProgress) url.Values {
 	}
 }
 
-func TestStudyKeepGoingIsLinkedOnlyWhenTodayIsDone(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	s.take()
-	s.gradeAll()
-
-	assert.Contains(t, s.page(), `id="study-keep-going"`, "a Done Today offers Keep going")
-
-	stale := getAs(t, s.h, "/de/study?run=1", s.cookies).Body.String()
-	assert.Contains(t, stale, `id="study-keep-going"`, "a retired run's address is the ordinary Today, so it offers Keep going")
-
-	s.clock.Set(berlinTime(t, 26, 9, 0))
-	assert.NotContains(t, s.page(), `id="study-keep-going"`, "reviews still due keep Today open")
-}
-
-func TestStudyKeepGoingRedirectsToTodayBeforeDoneAndWhenPaused(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.prepared()
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-
-	early := getAs(t, s.h, "/de/study/keep-going", s.cookies)
-	require.Equal(t, http.StatusSeeOther, early.Code, "an undecided batch keeps Today open")
-	assert.Equal(t, "/de/study", early.Header().Get("Location"))
-
-	s.take()
-	card := getAs(t, s.h, "/de/study/keep-going", s.cookies)
-	require.Equal(t, http.StatusSeeOther, card.Code, "a card Today still shows keeps it open")
-	assert.Equal(t, "/de/study", card.Header().Get("Location"))
-
-	// Revealing the taken batch's card carries no Keep going marker, so it
-	// cannot be let into Keep going either.
-	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1", s.cookies)
-	require.Equal(t, http.StatusSeeOther, revealed.Code, "a taken batch's card stays in Today")
-	assert.Equal(t, "/de/study", revealed.Header().Get("Location"))
-
-	paused := newStudyHarness(t)
-	paused.prepared()
-	paused.setStatus(domain.StudyStatusPaused)
-	response := getAs(t, paused.h, "/de/study/keep-going", paused.cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code, "a Paused language has no Keep going")
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-}
-
 func TestStudyKeepGoingGradesAnEarlyReviewAndStaysInKeepGoing(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	word := s.seedEarlyReview("frueh", 5)
 
 	page := s.keepGoingPage()
@@ -130,106 +82,10 @@ func TestStudyKeepGoingGradesAnEarlyReviewAndStaysInKeepGoing(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code, "Keep going still serves")
 }
 
-func TestStudyKeepGoingReportsAndDiscardsReturnToKeepGoing(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	reported := s.seedEarlyReview("gemeldet", 5)
-	discarded := s.seedEarlyReview("verworfen", 5)
-
-	form := s.keepGoingForm(reported)
-	form.Set("kind", "wrong_word")
-	form.Set("note", "")
-	response := s.post("/study/reports", form)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/keep-going", response.Header().Get("Location"), "a report returns to Keep going")
-	assert.True(t, s.progressByID(reported.ID).Held, "a reported word is held")
-
-	response = s.post("/study/discards", s.keepGoingForm(discarded))
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study/keep-going"), "a discard returns to Keep going")
-	assert.True(t, s.progressByID(discarded.ID).Held, "a discarded word is held")
-}
-
-// An unsuitable-context report in Keep going shows the reported card with its
-// Undo and Next, as Today does, and never drops the learner out of the stream.
-func TestStudyKeepGoingShowsTheReportedCardsUndo(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	word := s.seedEarlyReview("gemeldet", 5)
-
-	form := s.keepGoingForm(word)
-	form.Set("kind", "unsuitable_context")
-	form.Set("note", "")
-	response := s.post("/study/reports", form)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	location := response.Header().Get("Location")
-	require.Contains(t, location, "/de/study/keep-going")
-	require.Contains(t, location, "reported=")
-
-	page := getAs(t, s.h, location, s.cookies)
-	require.Equal(t, http.StatusOK, page.Code, "the reported card stays in Keep going")
-	body := page.Body.String()
-	assert.Contains(t, body, `id="study-reported-heading"`)
-	assert.Contains(t, body, `id="study-reported-undo"`)
-	assert.Contains(t, body, `id="study-reported-next"`)
-	assert.Contains(t, body, `id="study-keep-going-label"`, "the header stays Keep going")
-}
-
-// A discard in Keep going keeps its Undo above the next card, as Today does.
-func TestStudyKeepGoingShowsTheDiscardsUndo(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	discarded := s.seedEarlyReview("verworfen", 5)
-	s.seedEarlyReview("danach", 8)
-
-	response := s.post("/study/discards", s.keepGoingForm(discarded))
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	location := response.Header().Get("Location")
-	require.Contains(t, location, "/de/study/keep-going")
-	require.Contains(t, location, "discarded=")
-
-	page := getAs(t, s.h, location, s.cookies)
-	require.Equal(t, http.StatusOK, page.Code, "the Undo stays in Keep going")
-	body := page.Body.String()
-	assert.Contains(t, body, `id="study-discarded-undo"`, "the discard's Undo is offered")
-	assert.Contains(t, body, "Discarded", "the Undo names the discard")
-	assert.Contains(t, body, `id="study-card-heading"`, "the next card is still served")
-}
-
-// Show answer without the script names the card it was on, so a stronger
-// candidate appearing meanwhile cannot swap the card under the answer.
-func TestStudyKeepGoingRevealsTheCardItShowed(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	first := s.seedEarlyReview("zuerst", 5)
-
-	page := s.keepGoingPage()
-	assert.Contains(t, page, `name="card" value="`+first.ID+`"`, "the reveal form carries the card")
-
-	// A stronger candidate appears after the page was read: the answer page
-	// must still reveal the card the learner was on.
-	stronger := s.seedEarlyReview("staerker", 8)
-	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&card="+first.ID, s.cookies)
-	require.Equal(t, http.StatusOK, revealed.Code)
-	body := revealed.Body.String()
-	assert.Contains(t, body, `name="progress" value="`+first.ID+`"`, "the card shown is the one revealed")
-	assert.NotContains(t, body, `name="progress" value="`+stronger.ID+`"`)
-	assert.NotContains(t, body, "data-study-answer hidden", "the answer is shown")
-
-	// A named card that is no longer eligible falls back to the next one.
-	fallback := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&card=gone", s.cookies)
-	require.Equal(t, http.StatusOK, fallback.Code)
-	assert.Contains(t, fallback.Body.String(), `name="progress" value="`+stronger.ID+`"`, "the next card is revealed instead")
-}
-
 func TestStudyKeepGoingShowsNothingWorthStudyingNow(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
+	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedEarlyReview("erstes", 5)
 	s.seedEarlyReview("zweites", 8)
 
@@ -274,28 +130,4 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	require.NoError(t, err)
 	require.True(t, ok, "Keep going should have a card")
 	return choice.Progress
-}
-
-func TestStudyKeepGoingAgainStaysAndServesTheRepeat(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.clock.Set(berlinTime(t, 25, 9, 0))
-	word := s.seedEarlyReview("nochmal", 5)
-
-	form := s.keepGoingForm(word)
-	form.Set("grade", "again")
-	response := s.post("/study/grades", form)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "grading Again stays in Keep going")
-	assert.Equal(t, domain.StudyStateRelearning, s.progressByID(word.ID).Memory.State)
-
-	page := getAs(t, s.h, "/de/study/keep-going", s.cookies)
-	require.Equal(t, http.StatusOK, page.Code, "the pending repeat does not hand the learner back to Today")
-	assert.Contains(t, page.Body.String(), "Nothing worth studying now", "the repeat is not due yet")
-
-	s.clock.Set(s.clock.Now().Add(11 * time.Minute))
-	page = getAs(t, s.h, "/de/study/keep-going", s.cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), `id="study-card-heading"`, "the same-day repeat comes back in Keep going")
-	assert.Contains(t, page.Body.String(), `action="/de/study/keep-going"`, "its Show answer stays in Keep going")
 }

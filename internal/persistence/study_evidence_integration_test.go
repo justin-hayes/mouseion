@@ -173,15 +173,18 @@ VALUES ($1, 'word', 'de', 'haus', 'NOUN', '', $2, $3, 'introduction', now(), CUR
 		"the word's material targets (superseded included), Review-context form and Already-known form, and no other word's")
 }
 
-// seedEvidenceBook creates one analysed Book with a single sentence and a Read
-// span that covers it, returning the Book, corpus and run the test decorates
+// evidenceUnit is the one unit of every Book seedEvidenceBook creates.
+const evidenceUnit = "epub-unit-v1:0:chapter"
+
+// seedEvidenceBook creates one analysed Book with a single sentence in
+// evidenceUnit and a Read span that covers it, returning the Book, corpus and run the test decorates
 // with decisions.
-func seedEvidenceBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, device, title, suffix, digest, unit, sentence string, tokens []concordanceToken, startedAt time.Time) (bookID, corpusID, runID string) {
+func seedEvidenceBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, device, title, suffix, digest, sentence string, tokens []concordanceToken, startedAt time.Time) (bookID, corpusID, runID string) {
 	t.Helper()
 	book, source := createConcordanceBook(t, ctx, store, owner, title, suffix,
 		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", sentence, 0, uint64(len(sentence)))})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
-		UnitID: unit, Ordinal: 0, Text: sentence, Start: 0, End: int64(len(sentence)), Tokens: tokens,
+		UnitID: evidenceUnit, Ordinal: 0, Text: sentence, Start: 0, End: int64(len(sentence)), Tokens: tokens,
 	}})
 	corpusID = corpusIDForSource(t, ctx, store, owner, source.ID)
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM corpora WHERE owner_id=$1 AND id=$2`, owner, corpusID).Scan(&runID))
@@ -194,7 +197,7 @@ VALUES ($1, $2, $3, $4, $4, $5, 30)
 RETURNING id::text`, owner, digest, device, "/body/DocFragment[1]/body/p[1]/text().0", startedAt).Scan(&spanID))
 	_, err = store.Pool().Exec(ctx, `
 INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
-VALUES ($1, $2, $3, $4, 0, $5, 'exact', 'exact')`, spanID, runID, corpusID, unit, len(sentence))
+VALUES ($1, $2, $3, $4, 0, $5, 'exact', 'exact')`, spanID, runID, corpusID, evidenceUnit, len(sentence))
 	require.NoError(t, err)
 	return book.ID, corpusID, runID
 }
@@ -213,16 +216,15 @@ func TestStudyEvidenceAppliesCorrectionsExclusionsAndPersonEntities(t *testing.T
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-decisions-palma", "keyhash")
 	require.NoError(t, err)
 	started := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
-	const unit = "epub-unit-v1:0:chapter"
 	book, corpus, run := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Entscheidungen", "decisions",
-		"studyevevidencedecisions", unit, "Ein Hund bellt laut.", []concordanceToken{
+		"studyevevidencedecisions", "Ein Hund bellt laut.", []concordanceToken{
 			{Surface: "Ein", Lemma: "ein", Upos: "DET", Dependency: "det", Head: 1, Start: 0, End: 3},
 			{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "sb", Head: 1, Start: 4, End: 8},
 			{Surface: "bellt", Lemma: "bellen", Upos: "VERB", Dependency: "root", Head: 1, Start: 9, End: 14},
 			{Surface: "laut", Lemma: "laut", Upos: "ADV", Dependency: "adv", Head: 1, Start: 15, End: 19},
 		}, started)
-	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, unit, 4, 8, "katze", false)
-	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, unit, 9, 14, "", true)
+	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, evidenceUnit, 4, 8, "katze", false)
+	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, evidenceUnit, 9, 14, "", true)
 	_, err = store.Pool().Exec(ctx, `
 INSERT INTO corpus_named_entities (owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
 VALUES ($1, $2, $3, 0, 3, 3, 'person')`, owner.ID, run, corpus)
@@ -237,7 +239,7 @@ VALUES ($1, $2, $3, 0, 3, 3, 'person')`, owner.ID, run, corpus)
 	require.True(t, event.At.Equal(started))
 
 	// A correction restores a person name as vocabulary evidence (ADR 0148).
-	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, unit, 15, 19, "lautstärke", false)
+	insertOccurrenceDecision(t, ctx, store, owner.ID, book, corpus, run, evidenceUnit, 15, 19, "lautstärke", false)
 	facts, err = store.StudyEvidence(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	require.Len(t, facts.Events, 2)
@@ -361,15 +363,14 @@ func TestStudyEvidenceSplitsNotInStudyByPrimingAtEachEventsMoment(t *testing.T) 
 	require.NoError(t, err)
 
 	answeredAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
-	const unit = "epub-unit-v1:0:chapter"
 	const sentence = "Haus"
 	tokens := []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4}}
 	// One Book is read and looked up before the first answer, the other after
 	// it, so each event is classified at its own moment.
 	_, _, beforeRun := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Vorher", "before", "studyevevidenceprimedbefore",
-		unit, sentence, tokens, answeredAt.Add(-time.Hour))
+		sentence, tokens, answeredAt.Add(-time.Hour))
 	_, _, afterRun := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Nachher", "after", "studyevevidenceprimedafter",
-		unit, sentence, tokens, answeredAt.Add(time.Hour))
+		sentence, tokens, answeredAt.Add(time.Hour))
 
 	insertLookup := func(runID, digest string, at time.Time) {
 		var lookupID string
@@ -379,7 +380,7 @@ VALUES ($1, $2, $3, 'Haus', 'Haus', $4)
 RETURNING id::text`, owner.ID, digest, device.ID, at).Scan(&lookupID))
 		_, err := store.Pool().Exec(ctx, `
 INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
-VALUES ($1, $2, $3, 0, 4, 0, 0)`, lookupID, runID, unit)
+VALUES ($1, $2, $3, 0, 4, 0, 0)`, lookupID, runID, evidenceUnit)
 		require.NoError(t, err)
 	}
 	insertLookup(beforeRun, "studyevevidenceprimedbefore", answeredAt.Add(-55*time.Minute))
