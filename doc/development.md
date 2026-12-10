@@ -447,6 +447,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **A Mature review in Keep going** — a Mature word not due today is served
   there with its ready Review context, and grading it records the context it
   showed.
+- **Mature reviews rotate contexts** — a Mature review shows a ready Review
+  context from text the learner has read, grades on the same schedule as an
+  introducing sentence, and the next Mature review uses the next context; with
+  none ready the review falls back to the introducing sentence.
 
 ### Test coverage
 
