@@ -113,6 +113,98 @@ func TestNextStudyKeepGoingServesADueSameDayRepeatFirst(t *testing.T) {
 	assert.False(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{repeat}, keepGoingNow), "a repeat not yet due is not served first")
 }
 
+// pendingRepeat is a word still repeating on the same day, due in fromNow: a
+// same-day repeat that is not due yet.
+func pendingRepeat(lemma string, fromNow time.Duration) domain.StudyProgress {
+	word := earlyWord(lemma, 5, 5)
+	word.Memory.State = domain.StudyStateRelearning
+	word.Memory.Due = keepGoingNow.Add(fromNow)
+	word.Memory.LastReview = keepGoingNow.Add(-time.Minute)
+	return word
+}
+
+func TestNextStudyKeepGoingServesAPendingSameDayRepeatInsteadOfStopping(t *testing.T) {
+	t.Parallel()
+	repeat := pendingRepeat("spaeter", 5*time.Minute)
+
+	item, ok := keepGoing(t, []domain.StudyProgress{repeat}, domain.StudyStatusAcquiring)
+	require.True(t, ok, "a pending same-day repeat keeps Keep going from stopping")
+	assert.Equal(t, "spaeter", item.CanonicalLemma)
+}
+
+func TestNextStudyKeepGoingPrefersAScoredCardToAPendingRepeat(t *testing.T) {
+	t.Parallel()
+	candidate := earlyWord("kandidat", 5, 5)
+	repeat := pendingRepeat("spaeter", time.Minute)
+
+	item, ok := keepGoing(t, []domain.StudyProgress{candidate, repeat}, domain.StudyStatusAcquiring)
+	require.True(t, ok)
+	assert.Equal(t, "kandidat", item.CanonicalLemma, "a scored card above the stop score beats a pending repeat")
+}
+
+func TestNextStudyKeepGoingServesTheSoonestPendingRepeat(t *testing.T) {
+	t.Parallel()
+	later := pendingRepeat("spaeter", 8*time.Minute)
+	sooner := pendingRepeat("frueher", 2*time.Minute)
+
+	item, ok := keepGoing(t, []domain.StudyProgress{later, sooner}, domain.StudyStatusAcquiring)
+	require.True(t, ok)
+	assert.Equal(t, "frueher", item.CanonicalLemma, "the soonest pending repeat comes first")
+
+	// Equal due times keep the order Today's repeats use: the lower lemma.
+	first := pendingRepeat("anfang", 5*time.Minute)
+	second := pendingRepeat("zweit", 5*time.Minute)
+	item, ok = keepGoing(t, []domain.StudyProgress{second, first}, domain.StudyStatusAcquiring)
+	require.True(t, ok)
+	assert.Equal(t, "anfang", item.CanonicalLemma)
+}
+
+func TestNextStudyKeepGoingServesAPendingRepeatWhenNothingIsWorthTheTime(t *testing.T) {
+	t.Parallel()
+	// A very hard word with a large stability is below KeepGoingStopScore.
+	hard := earlyWord("hart", 1000, 320)
+	hard.Memory.Difficulty = 10
+	repeat := pendingRepeat("spaeter", 5*time.Minute)
+
+	item, ok := keepGoing(t, []domain.StudyProgress{hard, repeat}, domain.StudyStatusAcquiring)
+	require.True(t, ok, "the pending repeat is served instead of ending")
+	assert.Equal(t, "spaeter", item.CanonicalLemma)
+}
+
+func TestNextStudyKeepGoingDoesNotServeAPendingRepeatItMayNotOffer(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		mutate func(*domain.StudyProgress)
+	}{
+		{"held", func(p *domain.StudyProgress) { p.Held = true }},
+		{"withdrawn", func(p *domain.StudyProgress) { p.Withdrawn = true }},
+		{"reintroducing", func(p *domain.StudyProgress) { p.Reintroducing = true }},
+		{"re-introduced today", func(p *domain.StudyProgress) { p.ContextReportedAt = keepGoingNow.Add(-time.Hour) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repeat := pendingRepeat("gesperrt", 5*time.Minute)
+			tc.mutate(&repeat)
+			_, ok := keepGoing(t, []domain.StudyProgress{repeat}, domain.StudyStatusAcquiring)
+			assert.False(t, ok, "a pending repeat it may not offer does not keep Keep going going")
+		})
+	}
+}
+
+func TestNextStudyKeepGoingDoesNotServeAPendingRepeatFromAnotherStudyDay(t *testing.T) {
+	t.Parallel()
+	// A repeat capped at the next Study-day boundary belongs to the day it
+	// falls in and is not pulled forward.
+	repeat := pendingRepeat("morgen", 0)
+	repeat.Memory.LastReview = domain.StudyDayStart(keepGoingNow)
+	repeat.Memory.Due = domain.NextStudyDayStart(keepGoingNow)
+
+	_, ok := keepGoing(t, []domain.StudyProgress{repeat}, domain.StudyStatusAcquiring)
+	assert.False(t, ok, "a repeat from another Study day is not served early")
+}
+
 func TestNextStudyKeepGoingNeverOffersAWordDueInToday(t *testing.T) {
 	t.Parallel()
 	dueToday := earlyWord("heute", 5, 5)

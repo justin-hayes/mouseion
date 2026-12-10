@@ -60,9 +60,9 @@ func productionReview(progressID string, stability float64, elapsed int) domain.
 
 // productionRepeat is Production progress still repeating on the same day: a
 // learning memory due now.
-func productionRepeat(progressID string) domain.ProductionProgress {
+func productionRepeat() domain.ProductionProgress {
 	return domain.ProductionProgress{
-		ID: "production-" + progressID, ProgressID: progressID,
+		ID: "production-haus", ProgressID: "haus",
 		Memory: domain.StudyMemory{State: domain.StudyStateLearning, Due: keepGoingNow.Add(-time.Minute), LastReview: keepGoingNow.Add(-10 * time.Minute)},
 	}
 }
@@ -134,7 +134,7 @@ func TestNextStudyKeepGoingExcludesAProductionReviewAboveTheRecallFloor(t *testi
 func TestNextStudyKeepGoingServesAProductionRepeatFirst(t *testing.T) {
 	t.Parallel()
 	// A production repeat is served before any scored candidate.
-	repeat := productionCandidate("haus", productionRepeat("haus"))
+	repeat := productionCandidate("haus", productionRepeat())
 	other := productionCandidate("maus", domain.ProductionProgress{})
 
 	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{other, repeat}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
@@ -143,7 +143,7 @@ func TestNextStudyKeepGoingServesAProductionRepeatFirst(t *testing.T) {
 	assert.Equal(t, "haus", choice.Production.Progress.CanonicalLemma, "a due production repeat comes first")
 
 	// A production repeat that is not due yet is not served first.
-	notYet := productionCandidate("haus", productionRepeat("haus"))
+	notYet := productionCandidate("haus", productionRepeat())
 	notYet.Production.Memory.Due = keepGoingNow.Add(time.Minute)
 	choice, ok = keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{notYet, other}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
 	require.True(t, ok)
@@ -153,7 +153,7 @@ func TestNextStudyKeepGoingServesAProductionRepeatFirst(t *testing.T) {
 
 func TestNextStudyKeepGoingServesAProductionRepeatBeforeARecognitionRepeat(t *testing.T) {
 	t.Parallel()
-	production := productionCandidate("haus", productionRepeat("haus"))
+	production := productionCandidate("haus", productionRepeat())
 	recognition := earlyWord("wiederholung", 5, 5)
 	recognition.Memory.State = domain.StudyStateRelearning
 	recognition.Memory.Due = keepGoingNow.Add(-time.Minute)
@@ -163,6 +163,64 @@ func TestNextStudyKeepGoingServesAProductionRepeatBeforeARecognitionRepeat(t *te
 	require.True(t, ok)
 	require.NotNil(t, choice.Production, "a production repeat is served before a recognition repeat")
 	assert.Equal(t, production.Progress.ID, choice.Production.Progress.ID)
+}
+
+func TestNextStudyKeepGoingServesAPendingProductionRepeatWhenItWouldStop(t *testing.T) {
+	t.Parallel()
+	pending := productionCandidate("haus", productionRepeat())
+	pending.Production.Memory.Due = keepGoingNow.Add(5 * time.Minute)
+
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{pending}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok, "a pending production repeat keeps Keep going from stopping")
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, pending.Production.ID, choice.Production.Production.ID)
+
+	// The soonest pending Production repeat wins; on equal due times the lower
+	// Production ID, as productionRepeats orders them.
+	later := pending
+	later.Production.ID = "production-maus"
+	later.Production.ProgressID = "maus"
+	later.Progress = matureProductionWord("maus")
+	sooner := pending
+	sooner.Production = productionRepeat()
+	sooner.Production.Memory.Due = keepGoingNow.Add(time.Minute)
+	choice, ok = keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{later, sooner}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, "production-haus", choice.Production.Production.ID)
+
+	tied := later
+	tied.Production.Memory.Due = sooner.Production.Memory.Due
+	choice, ok = keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{tied, sooner}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, "production-haus", choice.Production.Production.ID, "the lower Production ID wins a tie")
+}
+
+func TestNextStudyKeepGoingServesTheSoonestPendingRepeatOfEitherKind(t *testing.T) {
+	t.Parallel()
+	production := productionCandidate("haus", productionRepeat())
+	recognition := pendingRepeat("wiederholung", 5*time.Minute)
+
+	// The sooner pending production repeat is served.
+	production.Production.Memory.Due = keepGoingNow.Add(2 * time.Minute)
+	choice, ok := keepGoingChoiceWithProduction(t, []domain.StudyProgress{recognition}, nil, []domain.StudyProductionCandidate{production}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, production.Production.ID, choice.Production.Production.ID)
+
+	// The sooner pending recognition repeat is served.
+	sooner := pendingRepeat("frueher", time.Minute)
+	choice, ok = keepGoingChoiceWithProduction(t, []domain.StudyProgress{sooner}, nil, []domain.StudyProductionCandidate{production}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	assert.Equal(t, "frueher", choice.Progress.CanonicalLemma)
+
+	// On equal due times a Production repeat keeps the order the due-repeat
+	// rule pins.
+	equal := pendingRepeat("gleichzeitig", 2*time.Minute)
+	choice, ok = keepGoingChoiceWithProduction(t, []domain.StudyProgress{equal}, nil, []domain.StudyProductionCandidate{production}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	require.True(t, ok)
+	require.NotNil(t, choice.Production, "a production repeat comes before a recognition one at the same due time")
 }
 
 func TestNextStudyKeepGoingScoresAFirstProductionAttemptBetweenAStopAndANewWord(t *testing.T) {
