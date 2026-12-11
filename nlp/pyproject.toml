@@ -114,6 +114,14 @@ python_version = "3.13"
 # `from mouseion.v1 import ...` resolves to its .pyi stubs; the path is relative
 # to the repository root, where `make lint` runs mypy.
 mypy_path = "gen/python"
+# Reject unannotated or partially annotated definitions, and check the bodies
+# of any that predate these flags. Optional parameters must say so explicitly,
+# and an ignore that no longer suppresses an error fails the check.
+check_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
 
 # The runtime dependencies below ship no py.typed marker. Stanza has no stub
 # package; for grpc and google.protobuf we use these per-module overrides rather
@@ -130,3 +138,10 @@ module = [
     "stanza.*",
 ]
 ignore_missing_imports = true
+
+# The gRPC server stubs are generated without annotations; the generated
+# protobuf .pyi stubs still type the request, response and servicer messages.
+[[tool.mypy.overrides]]
+module = ["mouseion.v1.normalized_corpus_pb2_grpc"]
+disallow_incomplete_defs = false
+disallow_untyped_defs = false

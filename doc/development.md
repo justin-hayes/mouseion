@@ -51,6 +51,7 @@ with `golangci-lint fmt ./...` and
 the configuration in `nlp/pyproject.toml`. The generated protobuf package is on
 the type search path, so the gRPC request and response messages are typed;
 third-party libraries without stubs are listed in per-module overrides there.
+Unannotated or partly annotated functions are rejected.
 
 The Python lint also covers security (`S`, flake8-bandit) and complexity
 (`C90`, `PLR0911`, `PLR0912`, `PLR0913`, `PLR0915`). Their thresholds are set
