@@ -57,9 +57,9 @@ Before handoff:
   passed and before marking it ready: CI skips SonarQube Cloud on drafts.
 
 SonarQube Cloud's gate stays the authority.
-When `.golangci.yml` changes, verify it with `golangci-lint config verify`;
-`golangci-lint run --fast-only ./...` is optional fast feedback, not a
-replacement for the final full-tree run.
+`make lint-go` verifies `.golangci.yml` with the pinned binary's
+`config verify` before it lints; `golangci-lint run --fast-only ./...` is
+optional fast feedback, not a replacement for the final full-tree run.
 
 ## Generated artifacts
 
