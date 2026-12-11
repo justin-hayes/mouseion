@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 WEBAPP = ROOT / "internal" / "webapp"
 TOOL_CACHE = ROOT / ".tmp" / "frontend-css"
@@ -34,7 +33,9 @@ def main() -> None:
     )
     require(compiler.is_file(), f"Tailwind compiler not found: {compiler}")
 
-    with tempfile.TemporaryDirectory(prefix="frontend-css-sources-", dir=ROOT / ".tmp") as temp:
+    with tempfile.TemporaryDirectory(
+        prefix="frontend-css-sources-", dir=ROOT / ".tmp"
+    ) as temp:
         fixture_root = Path(temp)
         fixture_webapp = fixture_root / "internal" / "webapp"
         fixture_styles = fixture_webapp / "styles"
@@ -44,7 +45,9 @@ def main() -> None:
         for name in ("components.go",):
             shutil.copy2(WEBAPP / name, fixture_webapp / name)
         (fixture_webapp / "static").mkdir()
-        shutil.copy2(WEBAPP / "static" / "my-books.js", fixture_webapp / "static" / "my-books.js")
+        shutil.copy2(
+            WEBAPP / "static" / "my-books.js", fixture_webapp / "static" / "my-books.js"
+        )
         shutil.copytree(WEBAPP / "styles", fixture_styles, dirs_exist_ok=True)
 
         entry = fixture_styles / "app.css"
@@ -110,10 +113,19 @@ def main() -> None:
         first = output_a.read_text(encoding="utf-8")
 
         for relative, candidate in included.items():
-            require(selector(candidate) in first, f"declared source not emitted ({relative}): {candidate}")
+            require(
+                selector(candidate) in first,
+                f"declared source not emitted ({relative}): {candidate}",
+            )
         for relative, candidate in excluded.items():
-            require(selector(candidate) not in first, f"undeclared source leaked into CSS ({relative}): {candidate}")
-        require(first != committed_css.decode("utf-8"), "authored source change did not make the committed stylesheet stale")
+            require(
+                selector(candidate) not in first,
+                f"undeclared source leaked into CSS ({relative}): {candidate}",
+            )
+        require(
+            first != committed_css.decode("utf-8"),
+            "authored source change did not make the committed stylesheet stale",
+        )
         require(
             hashlib.sha256(output_a.read_bytes()).digest()
             == hashlib.sha256(output_b.read_bytes()).digest(),

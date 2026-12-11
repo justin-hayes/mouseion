@@ -258,9 +258,9 @@ python-complexity:
 	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
-	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
-	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
-	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src
+	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts tools/*.py
+	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts tools/*.py
+	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src tools/*.py
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool
