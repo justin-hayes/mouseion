@@ -431,6 +431,11 @@ cannot quietly delete the last end-to-end test of a feature.
   next Study day; the batch ledger, the new-word allowance and Today's finish
   line are unchanged, and a word that became ineligible after the page was
   shown is left untouched while the rest confirms.
+- **Discarding a word on a Screening page** — ticking a word's Discard and
+  confirming applies the existing discard by vocabulary identity in the same
+  transaction: the word claims no knowledge, leaves Screening and Study and the
+  Book's analyzable-token total, and appears in the Corpus page's Discarded
+  list, where Restore makes it eligible for Screening again.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

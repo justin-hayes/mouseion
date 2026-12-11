@@ -82,18 +82,20 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 	return screening, nil
 }
 
-// RecordStudyScreeningPage answers Already known for every still-eligible word
-// of a confirmed Screening page, in one transaction (ADR 0179 §5-7). Each word
-// gets a superseded unpreparable placeholder, Mature Study progress with the
-// spread's due time, and an Already-known event with source screening; no
-// review-log row is written and the batch ledger is untouched. A submitted word
-// that is no longer eligible is skipped and returned, and the rest of the page
-// still confirms: a progress row appearing, a Discard, a hold, a lost Read-text
-// occurrence or a fall below the floor all leave it out. A page with no
-// eligible word writes nothing.
+// RecordStudyScreeningPage answers a confirmed Screening page in one
+// transaction (ADR 0179 §5-7). An Already-known word gets a superseded
+// unpreparable placeholder, Mature Study progress with the spread's due time,
+// and an Already-known event with source screening; no review-log row is
+// written and the batch ledger is untouched. A word answered Discard gets the
+// existing identity-keyed discard and no Study progress, so it leaves Screening
+// and Study (ADR 0146, ADR 0179 §10). A submitted word that is no longer
+// eligible is skipped and returned, and the rest of the page still confirms: a
+// progress row appearing, a discard, a hold, a lost Read-text occurrence or a
+// fall below the floor all leave it out. A page with no eligible word writes
+// nothing.
 func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	if len(answer.Words) == 0 {
+	if len(answer.Answers) == 0 {
 		return nil, nil
 	}
 	day, err := studyDayDate(domain.StudyDay(answer.AnsweredAt))
@@ -104,7 +106,7 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words)
+		confirmed, discarded, pageSkipped, err := txStore.screeningPageAnswers(ctx, owner, language, answer.Answers)
 		if err != nil {
 			return err
 		}
@@ -114,7 +116,10 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 			return err
 		}
 		due := domain.SpreadStudyScreeningFirstReviews(len(confirmed), load, answer.AnsweredAt)
-		return screeningWriteWords(ctx, q, owner, language, day, confirmed, due, answer.AnsweredAt)
+		if err := screeningWriteWords(ctx, q, owner, language, day, confirmed, due, answer.AnsweredAt); err != nil {
+			return err
+		}
+		return screeningWriteDiscards(ctx, q, owner, language, discarded, answer.AnsweredAt)
 	})
 	if err != nil {
 		return nil, err
@@ -122,33 +127,46 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 	return skipped, nil
 }
 
-// screeningPageWords re-checks a submitted page inside the transaction, so one
-// shown before a change confirms only the words it still has. It returns the
-// eligible words in Screening order and the skipped ones in submitted order.
-func (s *PostgresStore) screeningPageWords(ctx context.Context, owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem, err error) {
+// screeningPageAnswers re-checks a submitted page inside the transaction, so
+// one shown before a change answers only the words it still has. It returns the
+// eligible Already-known words in Screening order, the eligible Discard words,
+// and the skipped ones in submitted order. A repeated identity keeps its first
+// answer, so a duplicated discard is one discard and never a second write.
+func (s *PostgresStore) screeningPageAnswers(ctx context.Context, owner, language string, submitted []domain.StudyScreeningWordAnswer) (confirmed, discarded, skipped []domain.StudyItem, err error) {
 	eligible, err := s.screeningEligibleCandidates(ctx, owner, language)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	wanted := make(map[domain.StudyItem]bool, len(submitted))
-	for _, item := range submitted {
-		wanted[normalizedStudyIdentity(item)] = true
+	wanted := make(map[domain.StudyItem]domain.StudyScreeningAnswerKind, len(submitted))
+	for _, answer := range submitted {
+		item := normalizedStudyIdentity(answer.StudyItem)
+		item.Language = language
+		if _, seen := wanted[item]; !seen {
+			wanted[item] = answer.Answer
+		}
 	}
 	confirmed = make([]domain.StudyItem, 0, len(wanted))
 	for _, candidate := range eligible {
-		if wanted[candidate.StudyItem] {
-			confirmed = append(confirmed, candidate.StudyItem)
-			delete(wanted, candidate.StudyItem)
+		answer, ok := wanted[candidate.StudyItem]
+		if !ok {
+			continue
 		}
+		if answer == domain.StudyScreeningAnswerDiscard {
+			discarded = append(discarded, candidate.StudyItem)
+		} else {
+			confirmed = append(confirmed, candidate.StudyItem)
+		}
+		delete(wanted, candidate.StudyItem)
 	}
-	for _, item := range submitted {
-		item = normalizedStudyIdentity(item)
-		if wanted[item] {
+	for _, answer := range submitted {
+		item := normalizedStudyIdentity(answer.StudyItem)
+		item.Language = language
+		if _, ok := wanted[item]; ok {
 			skipped = append(skipped, item)
 			delete(wanted, item)
 		}
 	}
-	return confirmed, skipped, nil
+	return confirmed, discarded, skipped, nil
 }
 
 // screeningWriteWords stores one page's confirmed words: each word's superseded
@@ -181,6 +199,24 @@ func screeningWriteWords(ctx context.Context, q *sqlcgen.Queries, owner, languag
 			Owner: owner, Progress: progressID,
 		}); err != nil {
 			return fmt.Errorf("insert Screening Already-known event: %w", err)
+		}
+	}
+	return nil
+}
+
+// screeningWriteDiscards stores one page's Discard answers: the existing
+// identity-keyed discard, with no Study progress behind it because a Screening
+// word is not in Study (ADR 0146, ADR 0179 §10). InsertStudyDiscard keeps a
+// standing discard, so a repeated answer is the discard. A confirmed page has no
+// Undo; Restore is the remedy.
+func screeningWriteDiscards(ctx context.Context, q *sqlcgen.Queries, owner, language string, words []domain.StudyItem, answeredAt time.Time) error {
+	for _, item := range words {
+		if _, err := q.InsertStudyDiscard(ctx, sqlcgen.InsertStudyDiscardParams{
+			Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: language,
+			CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
+			DiscardedAt: answeredAt.UTC(),
+		}); err != nil {
+			return fmt.Errorf("insert Screening discard: %w", err)
 		}
 	}
 	return nil

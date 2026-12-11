@@ -114,41 +114,77 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 	return tallies
 }
 
-// RecordStudyScreeningPage answers Already known for every still-eligible word
-// of a confirmed Screening page (ADR 0179 §5-7) with the fixture store's
-// transitions, in one critical section. Each word gets a superseded
-// unpreparable placeholder, Mature Study progress with the spread's due time,
-// and an Already-known event with source screening; no review-log row is
-// written and the batch ledger is untouched. A submitted word that is no longer
-// eligible is skipped and returned, and the rest of the page still confirms.
+// RecordStudyScreeningPage answers a confirmed Screening page (ADR 0179 §5-7)
+// with the fixture store's transitions, in one critical section. An
+// Already-known word gets a superseded unpreparable placeholder, Mature Study
+// progress with the spread's due time, and an Already-known event with source
+// screening; no review-log row is written and the batch ledger is untouched. A
+// word answered Discard gets the existing identity-keyed discard and no Study
+// progress, so it leaves Screening and Study (ADR 0146, ADR 0179 §10). A
+// submitted word that is no longer eligible is skipped and returned, and the
+// rest of the page still confirms.
 func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	if len(answer.Words) == 0 {
+	if len(answer.Answers) == 0 {
 		return nil, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	submitted := make([]domain.StudyItem, 0, len(answer.Words))
-	for _, item := range answer.Words {
-		submitted = append(submitted, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
+	submitted := make([]domain.StudyScreeningWordAnswer, 0, len(answer.Answers))
+	for _, submittedAnswer := range answer.Answers {
+		item := domain.WordItem(language, submittedAnswer.CanonicalLemma, submittedAnswer.UPOS, submittedAnswer.LexicalDiscriminator)
+		submitted = append(submitted, domain.StudyScreeningWordAnswer{StudyItem: item, Answer: submittedAnswer.Answer})
 	}
-	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted)
+	confirmed, discarded, skipped := s.screeningPageAnswersLocked(owner, language, submitted)
 	if len(confirmed) > 0 {
 		s.writeScreeningWordsLocked(owner, language, confirmed, answer.AnsweredAt)
+	}
+	for _, item := range discarded {
+		s.storeScreeningDiscardLocked(owner, item, answer.AnsweredAt)
+	}
+	if len(confirmed) > 0 || len(discarded) > 0 {
 		s.noteStudyActionLocked(owner, language)
 	}
 	return skipped, nil
 }
 
-// screeningPageWordsLocked re-checks a submitted page against the fixture's
-// current state. It returns the eligible words in Screening order and the
-// skipped ones in submitted order. The caller holds s.mu.
-func (s *Store) screeningPageWordsLocked(owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem) {
+// screeningPageAnswersLocked re-checks a submitted page against the fixture's
+// current state. It returns the eligible Already-known words in Screening order,
+// the eligible Discard words, and the skipped ones in submitted order. A
+// repeated identity keeps its first answer, so a duplicated discard is one
+// discard. The caller holds s.mu.
+func (s *Store) screeningPageAnswersLocked(owner, language string, submitted []domain.StudyScreeningWordAnswer) (confirmed, discarded, skipped []domain.StudyItem) {
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	table := s.StudyFrequencyTable(language)
 	if status != domain.StudyStatusAcquiring || len(table) == 0 {
-		return nil, submitted
+		return nil, nil, screeningSubmitted(submitted)
 	}
+	wanted := screeningWantedAnswers(submitted)
+	for _, candidate := range s.screeningEligibleLocked(owner, language, status, table) {
+		answer, ok := wanted[candidate.StudyItem]
+		if !ok {
+			continue
+		}
+		if answer == domain.StudyScreeningAnswerDiscard {
+			discarded = append(discarded, candidate.StudyItem)
+		} else {
+			confirmed = append(confirmed, candidate.StudyItem)
+		}
+		delete(wanted, candidate.StudyItem)
+	}
+	for _, answer := range submitted {
+		if _, ok := wanted[answer.StudyItem]; ok {
+			skipped = append(skipped, answer.StudyItem)
+			delete(wanted, answer.StudyItem)
+		}
+	}
+	return confirmed, discarded, skipped
+}
+
+// screeningEligibleLocked is the language's eligible Screening words in
+// Screening order, composing the candidate facts with the fixture's learner
+// state. The caller holds s.mu.
+func (s *Store) screeningEligibleLocked(owner, language string, status domain.StudyStatus, table domain.StudyFrequencyTable) []domain.StudyScreeningCandidate {
 	tallies := s.screeningTalliesLocked(owner, language)
 	identities := make([]domain.StudyItem, 0, len(tallies))
 	for identity := range tallies {
@@ -165,23 +201,39 @@ func (s *Store) screeningPageWordsLocked(owner, language string, submitted []dom
 			eligible = append(eligible, *candidate)
 		}
 	}
-	wanted := make(map[domain.StudyItem]bool, len(submitted))
-	for _, item := range submitted {
-		wanted[item] = true
-	}
-	for _, candidate := range domain.OrderStudyScreening(eligible, table) {
-		if wanted[candidate.StudyItem] {
-			confirmed = append(confirmed, candidate.StudyItem)
-			delete(wanted, candidate.StudyItem)
+	return domain.OrderStudyScreening(eligible, table)
+}
+
+// screeningWantedAnswers is the submitted page's answers by identity, keeping
+// the first of a repeated identity.
+func screeningWantedAnswers(submitted []domain.StudyScreeningWordAnswer) map[domain.StudyItem]domain.StudyScreeningAnswerKind {
+	wanted := make(map[domain.StudyItem]domain.StudyScreeningAnswerKind, len(submitted))
+	for _, answer := range submitted {
+		if _, seen := wanted[answer.StudyItem]; !seen {
+			wanted[answer.StudyItem] = answer.Answer
 		}
 	}
-	for _, item := range submitted {
-		if wanted[item] {
-			skipped = append(skipped, item)
-			delete(wanted, item)
-		}
+	return wanted
+}
+
+// screeningSubmitted is a submitted page's identities in submitted order.
+func screeningSubmitted(submitted []domain.StudyScreeningWordAnswer) []domain.StudyItem {
+	items := make([]domain.StudyItem, 0, len(submitted))
+	for _, answer := range submitted {
+		items = append(items, answer.StudyItem)
 	}
-	return confirmed, skipped
+	return items
+}
+
+// storeScreeningDiscardLocked keeps a confirmed page's Discard answer. The word
+// has no Study progress, so the discard removes none; a repeated answer is
+// skipped as no longer eligible, so it keeps the standing discard. There is no
+// Undo on a confirmed page: Restore is the remedy. The caller holds s.mu.
+func (s *Store) storeScreeningDiscardLocked(owner string, item domain.StudyItem, answeredAt time.Time) {
+	s.storeStudyDiscardLocked(domain.StudyDiscard{
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: item,
+		DiscardedAt: answeredAt.UTC(),
+	})
 }
 
 // writeScreeningWordsLocked stores one page's confirmed words: each word's

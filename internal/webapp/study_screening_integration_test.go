@@ -150,8 +150,8 @@ func TestStudyScreeningIsOfferedOnlyForAcquiringLanguagesWithFrequencyData(t *te
 }
 
 // TestStudyScreeningPageWorksWithoutJavaScript holds the page is one plain GET
-// with no script behind it: a learner can open it with scripting off, and
-// nothing on it can be submitted yet.
+// with no script behind it: a learner can open it with scripting off and answer
+// it, with every word starting Already known and each offering Discard.
 func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -164,7 +164,8 @@ func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(page, `class="study-screening__word"`))
 	assert.Contains(t, page, `action="/study/screening"`, "Confirm is one plain form")
 	assert.Contains(t, page, `>Confirm<`)
-	assert.NotContains(t, page, `type="checkbox"`, "every word starts Already known")
+	assert.Equal(t, 3, strings.Count(page, `type="checkbox"`), "every word offers a Discard answer")
+	assert.NotContains(t, page, `type="checkbox" checked`, "an unchecked discard is Already known")
 	assert.NotContains(t, page, "study-card__sentence")
 }
 
@@ -237,6 +238,64 @@ func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 		"Screening does not count against the new-word allowance")
 }
 
+// TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack holds a
+// Discard on a Screening page: the word claims no knowledge, leaves the Book's
+// analyzable-token total, never appears on a later page, and returns to the page
+// and coverage after Restore (ADR 0146 §6, ADR 0179 §10).
+func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {"wiese": 4.0}}))
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 2})
+	corpusID := s.screeningCorpusID(book)
+	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	values := screeningFormWords(t, page.Body.String())
+	require.Len(t, values, 1)
+
+	response := s.post("/study/screening", url.Values{
+		"language": {"de"}, "word": values, "discard": values,
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	assert.Empty(t, s.progress(), "a discarded word never enters Study")
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.WordItem("de", "wiese", "NOUN", ""), discards[0].StudyItem)
+
+	after, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, before.MatureTokenCount, after.MatureTokenCount, "Discard claims no knowledge")
+	assert.Equal(t, before.AnalyzableTokenCount-2, after.AnalyzableTokenCount,
+		"the word's occurrences leave the analyzable-token total")
+
+	later := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	assert.Contains(t, later, "No words left to screen")
+	assert.NotContains(t, later, "Wiese", "the word never appears on a later page")
+
+	restore := s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, restore.Code)
+	discards, err = s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
+
+	restored, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, before.AnalyzableTokenCount, restored.AnalyzableTokenCount, "Restore returns the coverage")
+	assert.Equal(t, before.MatureTokenCount, restored.MatureTokenCount)
+
+	again := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	assert.Contains(t, again, "Wiese", "a restored word is eligible again")
+	assert.Equal(t, 1, strings.Count(again, `class="study-screening__word"`))
+}
+
 // TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages holds the store's
 // first-review load: a full day's 40 words push the next page to the following
 // Study day, and a word that has had its first review frees its place
@@ -259,8 +318,12 @@ func TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages(t *testing.T) {
 	}
 	confirm := func(from, to int) {
 		t.Helper()
+		answers := make([]domain.StudyScreeningWordAnswer, 0, to-from)
+		for _, item := range identities[from:to] {
+			answers = append(answers, domain.StudyScreeningWordAnswer{StudyItem: item, Answer: domain.StudyScreeningAnswerAlreadyKnown})
+		}
 		skipped, err := s.store.RecordStudyScreeningPage(s.ctx, s.owner.ID, "de", domain.StudyScreeningAnswer{
-			Words: identities[from:to], AnsweredAt: s.clock.Now(),
+			Answers: answers, AnsweredAt: s.clock.Now(),
 		})
 		require.NoError(t, err)
 		require.Empty(t, skipped)
@@ -368,4 +431,52 @@ END $$;`)
 			assert.Equal(t, 1, material, "only the seeded word's material remains")
 		})
 	}
+}
+
+// TestStudyScreeningConfirmClaimsNothingWhenADiscardFails holds the page's one
+// transaction with a Discard answer: Already-known words written before the
+// failing discard roll back with it.
+func TestStudyScreeningConfirmClaimsNothingWhenADiscardFails(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedScreeningWords()
+	_, err := s.store.Pool().Exec(s.ctx, `
+CREATE FUNCTION reject_screening_discard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
+  RETURN NEW;
+END $$;`)
+	require.NoError(t, err)
+	_, err = s.store.Pool().Exec(s.ctx,
+		`CREATE TRIGGER reject_screening_discard BEFORE INSERT ON study_discard FOR EACH ROW EXECUTE FUNCTION reject_screening_discard();`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_screening_discard ON study_discard`); err != nil {
+			t.Logf("drop the test trigger: %v", err)
+		}
+		if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_screening_discard()`); err != nil {
+			t.Logf("drop the test trigger function: %v", err)
+		}
+	})
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	values := screeningFormWords(t, page)
+	wiese := screeningWordValue(domain.WordItem("de", "wiese", "NOUN", ""))
+	require.Contains(t, values, wiese)
+
+	response := s.post("/study/screening", url.Values{
+		"language": {"de"}, "word": values, "discard": {wiese},
+	})
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+	progress := s.progress()
+	require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
+	assert.Equal(t, "baum", progress[0].CanonicalLemma)
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1, "only the seeded Tisch discard remains")
+	assert.Equal(t, "tisch", discards[0].CanonicalLemma)
 }

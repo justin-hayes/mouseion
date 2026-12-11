@@ -7415,6 +7415,23 @@
     color: var(--muted);
     font-size: 0.875rem;
   }
+  .study-screening__answer {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: var(--space-2);
+    margin: 0 0 0 auto;
+    padding: 0 var(--space-1);
+    color: var(--muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .study-screening__answer input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ink-blue);
+  }
 }
 @layer components {
   .book-breadcrumb {

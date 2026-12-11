@@ -75,11 +75,33 @@ type StudyScreeningReviewDay struct {
 	Reviewed  int
 }
 
+// StudyScreeningAnswerKind is the answer one word of a confirmed Screening page
+// carries. Every word starts Already known (ADR 0179 §5); a learner may answer
+// it otherwise before confirming.
+type StudyScreeningAnswerKind string
+
+const (
+	// StudyScreeningAnswerAlreadyKnown is the default answer: the word becomes
+	// Mature at once (ADR 0179 §6).
+	StudyScreeningAnswerAlreadyKnown StudyScreeningAnswerKind = "already_known"
+	// StudyScreeningAnswerDiscard is the learner's answer that Study never
+	// offers the word: the existing discard by vocabulary identity, applied in
+	// the page's transaction (ADR 0146, ADR 0179 §10).
+	StudyScreeningAnswerDiscard StudyScreeningAnswerKind = "discard"
+)
+
+// StudyScreeningWordAnswer is one word of a confirmed Screening page and the
+// answer it carries.
+type StudyScreeningWordAnswer struct {
+	StudyItem
+	Answer StudyScreeningAnswerKind
+}
+
 // StudyScreeningAnswer is one confirmed Screening page waiting to be stored:
-// the words the page showed, in Screening order, and when the learner confirmed
-// it.
+// the words the page showed, in Screening order, each with its answer, and when
+// the learner confirmed it.
 type StudyScreeningAnswer struct {
-	Words      []StudyItem
+	Answers    []StudyScreeningWordAnswer
 	AnsweredAt time.Time
 }
 

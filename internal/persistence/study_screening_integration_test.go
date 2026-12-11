@@ -98,6 +98,168 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 	})
 }
 
+// seedScreeningWriteBook gives the learner Read text meeting Haus, Hund, Wiese
+// and Baum, each above the store's stated frequency floor. It returns the mixed
+// case's two words and the atomicity test's two words.
+func seedScreeningWriteBook(t *testing.T, ctx context.Context, store *PostgresStore, suffix string) (owner string, haus, hund, wiese, baum domain.StudyItem) {
+	t.Helper()
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "de" {
+			return domain.StudyFrequencyTable{"haus": 5.0, "hund": 4.5, "wiese": 4.0, "baum": 3.5}
+		}
+		return nil
+	})
+	user, err := store.CreateUser(ctx, "study-screening-discard-"+suffix)
+	require.NoError(t, err)
+	const text = "Haus Hund Wiese Baum"
+	unit := concordanceUnit(0, "chapter", text, 0, uint64(len(text)))
+	book := newUpcomingBook(t, ctx, store, user.ID, suffix, "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, text,
+			concordanceToken{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4},
+			concordanceToken{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Start: 5, End: 9},
+			concordanceToken{Surface: "Wiese", Lemma: "wiese", Upos: "NOUN", Dependency: "root", Start: 10, End: 15},
+			concordanceToken{Surface: "Baum", Lemma: "baum", Upos: "NOUN", Dependency: "root", Start: 16, End: 20},
+		),
+	})
+	unitID, start, end := book.sentenceBounds(t, 0)
+	book.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC().Add(-time.Hour))
+	buildScreeningCounts(t, ctx, store, user.ID, book)
+	return user.ID, domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", ""),
+		domain.WordItem("de", "wiese", "NOUN", ""), domain.WordItem("de", "baum", "NOUN", "")
+}
+
+// TestRecordStudyScreeningPageAppliesADiscardInTheSameWrite holds the page's
+// mixed answers (ADR 0179 §10): the Already-known word enters Study, the
+// Discard word gets the existing identity-keyed discard and no progress, a
+// repeated and duplicated answer keeps the standing discard, and Restore makes
+// the word eligible again.
+func TestRecordStudyScreeningPageAppliesADiscardInTheSameWrite(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, haus, hund, _, _ := seedScreeningWriteBook(t, ctx, store, "mixed")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	answer := func(answers ...domain.StudyScreeningWordAnswer) domain.StudyScreeningAnswer {
+		return domain.StudyScreeningAnswer{Answers: answers, AnsweredAt: now}
+	}
+
+	skipped, err := store.RecordStudyScreeningPage(ctx, owner, "de", answer(
+		domain.StudyScreeningWordAnswer{StudyItem: haus, Answer: domain.StudyScreeningAnswerAlreadyKnown},
+		domain.StudyScreeningWordAnswer{StudyItem: hund, Answer: domain.StudyScreeningAnswerDiscard},
+	))
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+
+	progress, err := store.ListStudyProgress(ctx, owner, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "only the Already-known word enters Study")
+	assert.Equal(t, haus, progress[0].StudyItem)
+	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, haus, events[0].StudyItem)
+	discards, err := store.ListStudyDiscards(ctx, owner, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, hund, discards[0].StudyItem)
+	assert.False(t, discards[0].RemovedProgress(), "a Screening word has no Study progress to remove")
+	standing := discards[0].ID
+
+	// A duplicate identity and a repeat keep the standing discard.
+	stillSkipped, err := store.RecordStudyScreeningPage(ctx, owner, "de", answer(
+		domain.StudyScreeningWordAnswer{StudyItem: hund, Answer: domain.StudyScreeningAnswerDiscard},
+		domain.StudyScreeningWordAnswer{StudyItem: hund, Answer: domain.StudyScreeningAnswerDiscard},
+	))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []domain.StudyItem{hund}, stillSkipped)
+	discards, err = store.ListStudyDiscards(ctx, owner, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, standing, discards[0].ID)
+
+	require.NoError(t, store.RestoreStudyDiscard(ctx, owner, standing, now.Add(time.Hour)))
+	restoredSkipped, err := store.RecordStudyScreeningPage(ctx, owner, "de", answer(
+		domain.StudyScreeningWordAnswer{StudyItem: hund, Answer: domain.StudyScreeningAnswerAlreadyKnown},
+	))
+	require.NoError(t, err)
+	assert.Empty(t, restoredSkipped, "a restored word is eligible again")
+	progress, err = store.ListStudyProgress(ctx, owner, "de")
+	require.NoError(t, err)
+	assert.Len(t, progress, 2)
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err = store.RecordStudyScreeningPage(canceled, owner, "de", answer(
+		domain.StudyScreeningWordAnswer{StudyItem: haus, Answer: domain.StudyScreeningAnswerAlreadyKnown},
+	))
+	require.Error(t, err, "a canceled write fails before it writes anything")
+}
+
+// TestScreeningPageAnswersFailsWhenItsEligibilityReadFails holds the page
+// write's read error inside the transaction.
+func TestScreeningPageAnswersFailsWhenItsEligibilityReadFails(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-read-error")
+	require.NoError(t, err)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, _, _, err = store.screeningPageAnswers(canceled, owner.ID, "de", []domain.StudyScreeningWordAnswer{
+		{StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Answer: domain.StudyScreeningAnswerAlreadyKnown},
+	})
+	require.Error(t, err)
+}
+
+// TestRecordStudyScreeningPageRollsBackThePageWhenADiscardFails holds the
+// page's one transaction with a Discard included: the Already-known word
+// written before the failing discard rolls back with it, and no discard
+// remains.
+func TestRecordStudyScreeningPageRollsBackThePageWhenADiscardFails(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, _, _, wiese, baum := seedScreeningWriteBook(t, ctx, store, "atomic")
+
+	_, err := store.Pool().Exec(ctx, `
+CREATE FUNCTION reject_baum_discard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.canonical_lemma = 'baum' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
+  RETURN NEW;
+END $$;`)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx,
+		`CREATE TRIGGER reject_baum_discard BEFORE INSERT ON study_discard FOR EACH ROW EXECUTE FUNCTION reject_baum_discard();`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if _, err := store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_baum_discard ON study_discard`); err != nil {
+			t.Logf("drop the test trigger: %v", err)
+		}
+		if _, err := store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_baum_discard()`); err != nil {
+			t.Logf("drop the test trigger function: %v", err)
+		}
+	})
+
+	_, err = store.RecordStudyScreeningPage(ctx, owner, "de", domain.StudyScreeningAnswer{
+		Answers: []domain.StudyScreeningWordAnswer{
+			{StudyItem: wiese, Answer: domain.StudyScreeningAnswerAlreadyKnown},
+			{StudyItem: baum, Answer: domain.StudyScreeningAnswerDiscard},
+		},
+		AnsweredAt: time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC),
+	})
+	require.Error(t, err)
+
+	progress, err := store.ListStudyProgress(ctx, owner, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "the Already-known word rolled back with the failing discard")
+	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	discards, err := store.ListStudyDiscards(ctx, owner, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
+}
+
 // TestListStudyScreeningCandidatesAppliesCorrectionsAndVocabularyEvidence holds
 // that the read keeps the candidate projection's effective identities: a
 // corrected token moves to the corrected lemma, an excluded occurrence is never

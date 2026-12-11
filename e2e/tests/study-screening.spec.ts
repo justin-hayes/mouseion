@@ -57,22 +57,29 @@ test.describe('Study Screening', () => {
       await page.goto('/de/study/screening');
       await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
       await expect(page.locator('#study-screening-count')).toHaveText('4 words waiting to be screened.');
+      await expect(page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' })).not.toBeChecked();
     });
   });
 
-  // This test confirms the whole page, so it runs last: the fixture server is
+  // This test answers the whole page, so it runs last: the fixture server is
   // shared by every test in this file and keeps the confirmed state.
-  test('confirming the page answers its words Already known and shows the empty state', async ({ page }) => {
+  test('discarding a word before confirming answers the rest Already known', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study/screening');
     await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
 
+    // Discard one word, then confirm the page: every word is answered, and the
+    // discarded one leaves Screening and Study (ADR 0179 §10).
+    const discard = page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' });
+    await discard.check();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
-    // The next page is the empty state: every waiting word was answered.
     await expect(page).toHaveURL(/\/de\/study\/screening/);
     await expect(page.getByRole('heading', { name: 'No words left to screen' })).toBeVisible();
     await expect(page.locator('#study-screening-words')).toHaveCount(0);
+
+    await page.goto('/de/corpus');
+    await expect(page.locator('#study-discards')).toContainText('Tisch');
 
     await page.goto('/de/study');
     await expect(page.locator('#study-screening-link')).toHaveCount(0);
