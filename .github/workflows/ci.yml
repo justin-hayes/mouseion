@@ -210,9 +210,9 @@ jobs:
       - name: Python lint
         if: needs.changes.outputs.python == 'true'
         run: |
-          .venv/bin/ruff check nlp/src nlp/tests nlp/scripts
-          .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts
-          .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts
+          .venv/bin/ruff check nlp/src nlp/tests nlp/scripts tools/*.py
+          .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts tools/*.py
+          .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
 
       # Cognitive complexity at SonarQube Cloud's python:S3776 limit, so it
       # fails here before the quality gate (make python-complexity).
@@ -227,7 +227,7 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
         run: |
           mkdir -p .tmp/lint
-          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts > .tmp/lint/ruff-report.json || true
+          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts tools/*.py > .tmp/lint/ruff-report.json || true
           test -s .tmp/lint/ruff-report.json
 
       # ------------------------------------------------------------------
