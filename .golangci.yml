@@ -74,6 +74,9 @@ linters:
     - unqueryvet # SELECT * in SQL strings
     - iotamixing # iota mixed with explicit values in one const block
     - tparallel # inconsistent t.Parallel use in tests and subtests
+    - gocyclo # cyclomatic complexity cap; threshold below
+    - maintidx # per-function maintainability index; at the default threshold
+    - mirror # bytes/strings conversions use the matching package's helpers
     # Layering (#1974, #1975). ADR 0091's package groups are gated below in
     # settings, with deny messages that cite the ADR section at stake.
     - depguard
@@ -265,6 +268,10 @@ linters:
       # Matches SonarQube Cloud's go:S3776 default of 15, so the local gate
       # and Sonar agree; no further ratchet step follows.
       min-complexity: 15
+    gocyclo:
+      # A function with 30 independent paths is too tangled to keep in mind,
+      # so it gets split before it grows further.
+      min-complexity: 30
     funlen:
       # A constructor or handler that outgrows these limits is doing too much,
       # so it gets split into named steps instead of growing further.
@@ -327,6 +334,8 @@ linters:
           - nestif
           - funlen
           - cyclop
+          - gocyclo
+          - maintidx
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed.
       - path-except: ^internal/
@@ -344,10 +353,12 @@ linters:
           - thelper
         source: 'Run: func\(t \*testing\.T, h Harness\) \{'
       # Store contract scenario builders are data tables: each Run body walks
-      # one fixture scenario, so its length tracks coverage, not complexity.
+      # one fixture scenario, so its length and maintainability track coverage,
+      # not complexity.
       - path: internal/storecontract/
         linters:
           - funlen
+          - maintidx
       # An integration test (and an internal/webapp test) runs in parallel with
       # the others, each with its own database or fixture store, while its
       # subtests often walk one shared harness in order, so they must stay

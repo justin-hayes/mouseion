@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,8 +114,8 @@ func TestActivityPopoverShowsAPercentAndBarOnlyForRealProgress(t *testing.T) {
 			withPercent++
 		}
 	}
-	assert.Equal(t, withPercent, bytes.Count([]byte(html), []byte(`class="activity-popover__percent"`)), "one percent per Book that reports one")
-	assert.Equal(t, withPercent, bytes.Count([]byte(html), []byte(`class="activity-popover__bar"`)), "one bar per percent")
+	assert.Equal(t, withPercent, strings.Count(html, `class="activity-popover__percent"`), "one percent per Book that reports one")
+	assert.Equal(t, withPercent, strings.Count(html, `class="activity-popover__bar"`), "one bar per percent")
 }
 
 func TestActivityPopoverReadyRowNamesTheLocalTime(t *testing.T) {
