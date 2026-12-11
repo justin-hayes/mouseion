@@ -107,15 +107,19 @@ func StudyNewWordAllowance(status StudyStatus, forecast int) int {
 
 // StudyNewWordCount is how many new words entered study on the current Study
 // day: the words whose introduction falls on or after the day's start and
-// before the next day's start, however they were introduced. The words of a
-// taken batch, an Already-known answer and a carried-over word re-taken today
-// all count, because each sets the introduction time to when it was taken. A
-// word whose progress row goes drops out. It reads the progress already loaded,
-// so it needs no stored count.
+// before the next day's start, however they were introduced, except by
+// Screening, which takes no part in the new-word allowance (ADR 0179 §1). The
+// words of a taken batch, an Already-known answer and a carried-over word
+// re-taken today all count, because each sets the introduction time to when it
+// was taken. A word whose progress row goes drops out. It reads the progress
+// already loaded, so it needs no stored count.
 func StudyNewWordCount(progress []StudyProgress, now time.Time) int {
 	start, end := StudyDayStart(now), NextStudyDayStart(now)
 	count := 0
 	for _, item := range progress {
+		if item.Screened {
+			continue
+		}
 		if !item.IntroducedAt.Before(start) && item.IntroducedAt.Before(end) {
 			count++
 		}
@@ -207,8 +211,8 @@ func StudyUnintroducedBatchWords(progress []StudyProgress, ledger StudyBatchLedg
 	start := StudyDayStart(now)
 	instants := map[int64]int{}
 	for _, item := range progress {
-		if item.IntroducedAt.Before(start) {
-			continue
+		if item.Screened || item.IntroducedAt.Before(start) {
+			continue // Screening is not a batch introduction (ADR 0179 §1)
 		}
 		instants[item.IntroducedAt.UnixNano()]++
 	}
@@ -249,12 +253,16 @@ func studyIntroducedBefore(a, b StudyProgress) bool {
 // StudyCurrentBatch returns the words of the latest New-word batch taken on the
 // current Study day, in introduction order. A batch's words are introduced
 // together, so they share the take's introduction time. A withdrawn or held
-// word is left out: it has no card to answer. The batch is empty when none was
-// taken on the current Study day.
+// word is left out: it has no card to answer. A screened word was introduced
+// outside a batch, so it is never part of one (ADR 0179 §1). The batch is empty
+// when none was taken on the current Study day.
 func StudyCurrentBatch(progress []StudyProgress, now time.Time) []StudyProgress {
 	start := StudyDayStart(now)
 	var latest time.Time
 	for _, item := range progress {
+		if item.Screened {
+			continue
+		}
 		if !item.IntroducedAt.Before(start) && item.IntroducedAt.After(latest) {
 			latest = item.IntroducedAt
 		}
@@ -264,6 +272,9 @@ func StudyCurrentBatch(progress []StudyProgress, now time.Time) []StudyProgress 
 	}
 	var batch []StudyProgress
 	for _, item := range progress {
+		if item.Screened {
+			continue
+		}
 		if item.IntroducedAt.Equal(latest) && !item.Withdrawn && !item.Held {
 			batch = append(batch, item)
 		}

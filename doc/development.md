@@ -425,6 +425,12 @@ cannot quietly delete the last end-to-end test of a feature.
   of speech, with words in study and Discarded words left out; Maintaining,
   Paused and a language without frequency data offer no Screening and no link,
   and a learner with nothing met sees the empty state.
+- **Confirming a Screening page** — confirming answers every still-eligible
+  word Already known in one transaction, so each is Mature at once and the
+  Book's Mature coverage rises immediately, with its first review due on the
+  next Study day; the batch ledger, the new-word allowance and Today's finish
+  line are unchanged, and a word that became ineligible after the page was
+  shown is left untouched while the rest confirms.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

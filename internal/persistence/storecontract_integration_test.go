@@ -441,6 +441,14 @@ func (h *postgresHarness) ListStudyScreeningCandidates(owner, language string) (
 	return h.store.ListStudyScreeningCandidates(h.ctx, owner, language)
 }
 
+func (h *postgresHarness) RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
+	return h.store.RecordStudyScreeningPage(h.ctx, owner, language, answer)
+}
+
+func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, error) {
+	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
+}
+
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(h.ctx, owner, language)
 }

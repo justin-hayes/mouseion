@@ -147,6 +147,9 @@ type Querier interface {
 	// The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 	// so SQL needs no time zone.
 	CountStudyReviewsDueByLanguage(ctx context.Context, arg CountStudyReviewsDueByLanguageParams) ([]CountStudyReviewsDueByLanguageRow, error)
+	// How many words the learner has answered Already known on a Screening page,
+	// which the Study page's Screening link shows (ADR 0179 §1).
+	CountStudyScreenedWords(ctx context.Context, arg CountStudyScreenedWordsParams) (int64, error)
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
 	// Study reports (ADR 0135, spec #2714): a learner's report that a word's Study
 	// material is wrong. See migration 000073.
@@ -590,6 +593,16 @@ type Querier interface {
 	// the word returns no row: the conflict names no index, so one-ahead
 	// preparation stores nothing twice.
 	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
+	// The superseded unpreparable placeholder a Screening Already-known answer
+	// points the word's progress at (ADR 0179 §6). It is superseded at insert, so
+	// it never takes the word's one current-material place, even when the word
+	// already has prepared material (ADR 0136 cutover, migration 000081).
+	InsertStudyScreeningMaterial(ctx context.Context, arg InsertStudyScreeningMaterialParams) (string, error)
+	// The word's Study progress after a Screening Already-known answer: Mature at
+	// once, with the lemma as its placeholder Learned meaning and the due time the
+	// first-review spread chose (ADR 0179 §6-7). The caller passes the memory
+	// domain.StudyAlreadyKnownMemory gives, with its due date replaced.
+	InsertStudyScreeningProgress(ctx context.Context, arg InsertStudyScreeningProgressParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
 	// pin as its learned meaning. A word already in study, held by an open
@@ -1152,6 +1165,8 @@ type Querier interface {
 	// material replaces (migration 000081): it is not a correction.
 	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 	// discarded (ADR 0146 §5).
+	// screened is true while the word was answered Already known on a Screening
+	// page (ADR 0179 §6), so it never counts against the new-word allowance.
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
@@ -1231,6 +1246,13 @@ type Querier interface {
 	// the frequency forms read it; its part of speech stays the token's, and its
 	// discriminator is cleared as selection.Effective clears it.
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
+	// The screened first reviews already scheduled on each Study day, and how many
+	// of them have had that review, so a confirmed page keeps every day under
+	// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
+	// Already-known event has source 'screening'; it has had its first review when
+	// its review log has a row. The day is the Berlin date of the due time, which
+	// Screening always sets to a Study-day start.
+	ListStudyScreeningReviewLoad(ctx context.Context, arg ListStudyScreeningReviewLoadParams) ([]ListStudyScreeningReviewLoadRow, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
 	ListStudySentenceDecisions(ctx context.Context, arg ListStudySentenceDecisionsParams) ([]ListStudySentenceDecisionsRow, error)

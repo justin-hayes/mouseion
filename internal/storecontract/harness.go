@@ -340,6 +340,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 // The domain orders them and applies the remaining eligibility.
 type StudyScreeningStore interface {
 	ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error)
+	// RecordStudyScreeningPage answers Already known for a confirmed page's
+	// still-eligible words in one transaction, and returns the ones it skipped.
+	RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
+	// CountStudyScreenedWords is how many words the learner has screened.
+	CountStudyScreenedWords(owner, language string) (int, error)
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

@@ -535,6 +535,10 @@ const (
 	// the configured dictionary has no entry for (ADR 0138 §1). It is terminal:
 	// no provider is asked.
 	StudyOmissionNoDictionaryEntry = "no-dictionary-entry"
+	// StudyOmissionScreening is the superseded placeholder a Screening page's
+	// Already known answer writes; real material replaces it before the first
+	// review (ADR 0179 §6, §8).
+	StudyOmissionScreening = "screening"
 )
 
 // ErrInvalidStudyMaterial rejects Study material input that names no word or

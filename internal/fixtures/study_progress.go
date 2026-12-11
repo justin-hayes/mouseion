@@ -28,6 +28,7 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 	for _, item := range s.studyProgress {
 		if item.OwnerID == owner && item.Language == language {
 			item.Reintroducing = s.studySuperseded[item.MaterialID]
+			item.Screened = s.screenedLocked(owner, item.ID)
 			item.Held = s.studyHeldLocked(owner, item.StudyItem)
 			item.ContextReportedAt = s.contextReportedAtLocked(owner, item.ID)
 			progress = append(progress, item)

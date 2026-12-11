@@ -14,6 +14,9 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 	@ShellLayout("Screening", &user, csrf, NavigationStudy) {
 		@PageHeader("Screening", "Words from your reading, most common in the language first.", nil)
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		if view.Skipped > 0 {
+			<p id="study-screening-skipped">{ screeningSkippedText(view.Skipped) }</p>
+		}
 		if len(view.Words) == 0 {
 			@EmptyStateWithIcon(EmptyIconCheck, "No words left to screen", "You have screened every word you have met in this language. Read more, and the words you meet will appear here.") {
 				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
@@ -22,11 +25,16 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 			<section class="study-screening" aria-labelledby="study-screening-heading">
 				<h2 id="study-screening-heading">Words waiting</h2>
 				<p id="study-screening-count">{ screeningWordsText(len(view.Words), view.Total) }</p>
-				<ol id="study-screening-words" class="study-screening__words">
-					for _, word := range view.Words {
-						@studyScreeningWordRow(view.Language, word)
-					}
-				</ol>
+				<form method="post" action="/study/screening">
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					<ol id="study-screening-words" class="study-screening__words">
+						for _, word := range view.Words {
+							@studyScreeningWordRow(view.Language, word)
+						}
+					</ol>
+					<button class="button" type="submit">Confirm</button>
+				</form>
 			</section>
 		}
 	}
@@ -37,6 +45,7 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 // it, so the word itself stays one line.
 templ studyScreeningWordRow(language string, word studyScreeningWordView) {
 	<li class="study-screening__word">
+		<input type="hidden" name="word" value={ screeningWordValue(word.Identity) }/>
 		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
 		if word.PartOfSpeech != "" {
 			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
@@ -62,4 +71,22 @@ func screeningWaitingText(count int) string {
 		return "1 word waiting"
 	}
 	return fmt.Sprintf("%d words waiting", count)
+}
+
+// screeningScreenedText is the Study page link's count of words already
+// screened.
+func screeningScreenedText(count int) string {
+	if count == 1 {
+		return "1 word screened"
+	}
+	return fmt.Sprintf("%d words screened", count)
+}
+
+// screeningSkippedText says how many words a confirmation left untouched
+// because they are no longer eligible.
+func screeningSkippedText(count int) string {
+	if count == 1 {
+		return "1 word was no longer available to screen and was left untouched."
+	}
+	return fmt.Sprintf("%d words were no longer available to screen and were left untouched.", count)
 }

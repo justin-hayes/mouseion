@@ -2,6 +2,7 @@ package domain
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,73 @@ func screeningCandidate(lemma, upos string, occurrences int64, forms ...string) 
 
 func TestScreeningPageSizeIsForty(t *testing.T) {
 	assert.Equal(t, 40, ScreeningPageSize)
+}
+
+func TestScreeningFirstReviewsPerDayIsForty(t *testing.T) {
+	assert.Equal(t, 40, ScreeningFirstReviewsPerDay)
+}
+
+// screeningSpreadNow is an afternoon in Berlin, so the next Study day starts at
+// 05:00 the following calendar day.
+var screeningSpreadNow = time.Date(2026, time.December, 10, 15, 0, 0, 0, studyLocation)
+
+// screeningDay names the Study day an instant falls in.
+func screeningDay(at time.Time) string { return StudyDayStart(at).Format(time.DateOnly) }
+
+func TestSpreadStudyScreeningFirstReviewsStartsOnTheNextStudyDay(t *testing.T) {
+	due := SpreadStudyScreeningFirstReviews(2, nil, screeningSpreadNow)
+	require.Len(t, due, 2)
+	next := NextStudyDayStart(screeningSpreadNow)
+	assert.True(t, next.Equal(due[0]), "the first review starts on the next Study day, not today")
+	assert.True(t, next.Equal(due[1]))
+}
+
+func TestSpreadStudyScreeningFirstReviewsCapsEachStudyDay(t *testing.T) {
+	due := SpreadStudyScreeningFirstReviews(ScreeningFirstReviewsPerDay+5, nil, screeningSpreadNow)
+	require.Len(t, due, ScreeningFirstReviewsPerDay+5)
+	first := NextStudyDayStart(screeningSpreadNow)
+	second := NextStudyDayStart(first)
+	for i := range ScreeningFirstReviewsPerDay {
+		assert.True(t, first.Equal(due[i]), "word %d fills the first day", i)
+	}
+	for i := ScreeningFirstReviewsPerDay; i < len(due); i++ {
+		assert.True(t, second.Equal(due[i]), "word %d spills onto the next day", i)
+	}
+}
+
+func TestSpreadStudyScreeningFirstReviewsCarriesOverEarlierPages(t *testing.T) {
+	next := NextStudyDayStart(screeningSpreadNow)
+	load := []StudyScreeningReviewDay{{StudyDay: screeningDay(next), Scheduled: ScreeningFirstReviewsPerDay - 2}}
+	due := SpreadStudyScreeningFirstReviews(5, load, screeningSpreadNow)
+	require.Len(t, due, 5)
+	assert.True(t, next.Equal(due[0]), "the last two places of the first day are filled first")
+	assert.True(t, next.Equal(due[1]))
+	assert.True(t, NextStudyDayStart(next).Equal(due[2]), "the rest move to the next day")
+	assert.True(t, NextStudyDayStart(next).Equal(due[4]))
+}
+
+func TestSpreadStudyScreeningFirstReviewsCountsOnlyWordsAwaitingTheirFirstReview(t *testing.T) {
+	next := NextStudyDayStart(screeningSpreadNow)
+	// Five of the day's 45 screened words have had their first review, so only
+	// 40 still count against the cap: the day is full.
+	load := []StudyScreeningReviewDay{{StudyDay: screeningDay(next), Scheduled: 45, Reviewed: 5}}
+	due := SpreadStudyScreeningFirstReviews(1, load, screeningSpreadNow)
+	require.Len(t, due, 1)
+	assert.True(t, NextStudyDayStart(next).Equal(due[0]), "a full day of unreviewed words is skipped")
+
+	// Ten reviewed leaves room for the page.
+	load = []StudyScreeningReviewDay{{StudyDay: screeningDay(next), Scheduled: 45, Reviewed: 10}}
+	due = SpreadStudyScreeningFirstReviews(1, load, screeningSpreadNow)
+	require.Len(t, due, 1)
+	assert.True(t, next.Equal(due[0]), "reviewed words free their places")
+}
+
+func TestSpreadStudyScreeningFirstReviewsIgnoresDaysBeforeTheNext(t *testing.T) {
+	today := StudyDayStart(screeningSpreadNow)
+	load := []StudyScreeningReviewDay{{StudyDay: screeningDay(today), Scheduled: 400}}
+	due := SpreadStudyScreeningFirstReviews(1, load, screeningSpreadNow)
+	require.Len(t, due, 1)
+	assert.True(t, NextStudyDayStart(screeningSpreadNow).Equal(due[0]), "a full earlier day never delays the next page")
 }
 
 func TestStudyFrequencyTotalSumsTheLemmaAndItsForms(t *testing.T) {
