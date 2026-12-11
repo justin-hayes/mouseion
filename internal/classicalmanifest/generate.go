@@ -969,7 +969,7 @@ func checkIdentity(previous, next classical.Definition) error {
 }
 
 // checkRevision enforces monotonic revisions and a bump for content changes.
-func checkRevision(next classical.Definition, previous classical.Definition, hadPrevious bool) error {
+func checkRevision(next, previous classical.Definition, hadPrevious bool) error {
 	if !hadPrevious {
 		return nil
 	}

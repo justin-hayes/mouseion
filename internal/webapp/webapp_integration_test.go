@@ -52,7 +52,7 @@ func createAccount(t *testing.T, ctx context.Context, store *persistence.Postgre
 	return u
 }
 
-func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _ string, source string) (analysis.Handle, error) {
+func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (analysis.Handle, error) {
 	r.owner, r.source, r.scope = owner, source, ""
 	r.calls++
 	return analysis.Handle{ID: 42, DisplayNumber: 1}, nil

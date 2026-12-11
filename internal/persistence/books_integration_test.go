@@ -120,14 +120,15 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	require.NoError(t, err)
 	foundPromotion := false
 	for i := range view {
-		if view[i].Book.ID == promotion.ID {
-			foundPromotion = true
-			require.NotNil(t, view[i].Acquired, "promoted read model")
-			assert.Equal(t, promotionSource.ID, view[i].Acquired.Source.ID, "promoted read model")
-			assert.Equal(t, "de", view[i].Book.LanguageTag, "promoted read model")
-			assert.Equal(t, domain.BookAcquiredUnassessed, view[i].EvidenceState(), "promoted read model")
-			break
+		if view[i].Book.ID != promotion.ID {
+			continue
 		}
+		foundPromotion = true
+		require.NotNil(t, view[i].Acquired, "promoted read model")
+		assert.Equal(t, promotionSource.ID, view[i].Acquired.Source.ID, "promoted read model")
+		assert.Equal(t, "de", view[i].Book.LanguageTag, "promoted read model")
+		assert.Equal(t, domain.BookAcquiredUnassessed, view[i].EvidenceState(), "promoted read model")
+		break
 	}
 	assert.True(t, foundPromotion, "promoted book missing from My Books read model")
 

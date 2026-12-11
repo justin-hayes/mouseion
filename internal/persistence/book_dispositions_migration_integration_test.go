@@ -73,7 +73,7 @@ func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) 
 	assert.NotEmpty(t, toRead.Items, "the migrated To Read Books remain visible")
 }
 
-func assertMigrationDisposition(t *testing.T, pool *pgxpool.Pool, owner, book string, want string) {
+func assertMigrationDisposition(t *testing.T, pool *pgxpool.Pool, owner, book, want string) {
 	t.Helper()
 	var got string
 	err := pool.QueryRow(context.Background(), `SELECT disposition FROM book_dispositions WHERE owner_id=$1 AND book_id=$2`, owner, book).Scan(&got)

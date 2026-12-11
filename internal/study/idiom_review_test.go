@@ -38,8 +38,7 @@ type reviewFakeStore struct {
 }
 
 func (s *reviewFakeStore) fail(method string) error {
-	switch s.failing {
-	case method:
+	if s.failing == method {
 		return errReviewStore
 	}
 	if s.missing == method {

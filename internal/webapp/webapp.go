@@ -313,6 +313,13 @@ type Services struct {
 // server's recoverable timeout page wins over the browser-side one.
 const defaultInteractiveReadTimeout = 8 * time.Second
 
+type Handler struct {
+	services Services
+	mux      *http.ServeMux
+	// languagePages are the per-language routes served under /{language}/.
+	languagePages map[string]languagePrefixed
+}
+
 // now returns the current time from the injected clock.
 func (h *Handler) now() time.Time { return h.services.Clock() }
 
@@ -324,13 +331,6 @@ func (h *Handler) interactiveReadTimeout() time.Duration {
 		return h.services.InteractiveReadTimeout
 	}
 	return defaultInteractiveReadTimeout
-}
-
-type Handler struct {
-	services Services
-	mux      *http.ServeMux
-	// languagePages are the per-language routes served under /{language}/.
-	languagePages map[string]languagePrefixed
 }
 
 // NewWithError builds the handler, filling in services the caller may leave

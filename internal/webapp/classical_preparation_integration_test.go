@@ -49,7 +49,7 @@ type preparationRequests struct {
 }
 
 // preparationHarness provisions a fixture without a reference translation.
-func preparationHarness(t *testing.T) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) {
+func preparationHarness(t *testing.T) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) { //nolint:gocritic // tooManyResultsChecker: the harness hands back independent handles; grouping them would churn every caller
 	t.Helper()
 	return preparationHarnessWithTranslation(t, nil)
 }
@@ -59,7 +59,7 @@ func preparationHarness(t *testing.T) (context.Context, *persistence.PostgresSto
 // non-nil translationData adds the reviewed translation pin to both Reading
 // units and serves those bytes from the translation layer. The River client is
 // created but not started, so a test can inspect the queued jobs first.
-func preparationHarnessWithTranslation(t *testing.T, translationData []byte) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) {
+func preparationHarnessWithTranslation(t *testing.T, translationData []byte) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) { //nolint:gocritic // tooManyResultsChecker: the harness hands back independent handles; grouping them would churn every caller
 	t.Helper()
 	return preparationHarnessForSource(t, preparationSource{
 		file: "oga-src-book1.conllu", firstStart: "1.1.1", firstEnd: "1.1.2", firstWords: 4, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 2,
@@ -83,7 +83,7 @@ type preparationSource struct {
 
 // preparationHarnessForSource is preparationHarnessWithTranslation for any
 // testdata file, so a test can prepare the file that carries the syntax cases.
-func preparationHarnessForSource(t *testing.T, source preparationSource, translationData []byte) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) {
+func preparationHarnessForSource(t *testing.T, source preparationSource, translationData []byte) (context.Context, *persistence.PostgresStore, *pgxpool.Pool, *Handler, *analysis.Service, *river.Client[pgx.Tx], preparationRequests, classicalPreparationFixture) { //nolint:gocritic // tooManyResultsChecker: the harness hands back independent handles; grouping them would churn every caller
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)

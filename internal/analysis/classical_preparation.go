@@ -604,7 +604,7 @@ func (c ClassicalPreparationConfig) fetchPinnedSource(ctx context.Context, layer
 	if err != nil {
 		return nil, &classical.PreparationError{Code: classical.CodeSourceLayerUnknown}
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, http.NoBody)
 	if err != nil {
 		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
 	}
@@ -689,7 +689,7 @@ func (c ClassicalPreparationConfig) fetchArchiveMember(ctx context.Context, laye
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, layer.ArchiveURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, layer.ArchiveURL, http.NoBody)
 	if err != nil {
 		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
 	}

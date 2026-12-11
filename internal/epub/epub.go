@@ -635,7 +635,7 @@ func decodeXMLFile(files map[string]*zip.File, name string, dst any) (err error)
 	return nil
 }
 
-func extractXHTML(f *zip.File) (text string, heading string, err error) {
+func extractXHTML(f *zip.File) (text, heading string, err error) {
 	if f == nil {
 		return "", "", errors.New("manifest resource is missing")
 	}

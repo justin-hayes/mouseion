@@ -118,14 +118,14 @@ func (s *primerStudyStore) ListStudyDiscards(context.Context, string, string) ([
 	return s.discards, s.discardsErr
 }
 
-func (s *primerStudyStore) DiscardStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, _ time.Time) (domain.StudyDiscard, error) {
+func (s *primerStudyStore) DiscardStudyPrimerCard(_ context.Context, _, _, cardID string, _ time.Time) (domain.StudyDiscard, error) {
 	s.discardedCard = cardID
 	return s.discarded, s.discardErr
 }
 
 func (s *primerStudyStore) StudyFrequencyTable(string) domain.StudyFrequencyTable { return nil }
 
-func (s *primerStudyStore) GetStudyMaterial(_ context.Context, _ string, id string) (domain.StudyMaterial, error) {
+func (s *primerStudyStore) GetStudyMaterial(_ context.Context, _, id string) (domain.StudyMaterial, error) {
 	material, ok := s.material[id]
 	if !ok {
 		return domain.StudyMaterial{}, domain.ErrNotFound
@@ -142,17 +142,17 @@ func (s *primerStudyStore) RecordStudyPrimerBatchOffer(context.Context, string, 
 	return s.offered, nil
 }
 
-func (s *primerStudyStore) TakeStudyPrimerBatch(_ context.Context, _ string, _ string, _ time.Time, _ int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+func (s *primerStudyStore) TakeStudyPrimerBatch(_ context.Context, _, _ string, _ time.Time, _ int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	s.takenBatch, s.takenWords = batchID, words
 	return domain.StudyPrimerBatch{ID: batchID, Outcome: domain.StudyPrimerBatchTaken}, s.takeErr
 }
 
-func (s *primerStudyStore) DeclineStudyPrimerBatch(_ context.Context, _ string, _ string, _ time.Time, _ int, batchID string) error {
+func (s *primerStudyStore) DeclineStudyPrimerBatch(_ context.Context, _, _ string, _ time.Time, _ int, batchID string) error {
 	s.declined = batchID
 	return s.declineErr
 }
 
-func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _ string, _ string, cardID string, answer domain.StudyGrade, _ time.Time) error {
+func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _, _, cardID string, answer domain.StudyGrade, _ time.Time) error {
 	s.answeredID, s.answered = cardID, answer
 	return s.answerErr
 }

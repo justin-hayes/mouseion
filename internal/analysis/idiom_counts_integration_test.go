@@ -22,7 +22,7 @@ import (
 // fakeIdiomIndex serves idiom entries by component word.
 type fakeIdiomIndex struct{ entries []idiom.Entry }
 
-func (f fakeIdiomIndex) IdiomEntries(_ context.Context, _ string, word string) ([]idiom.Entry, error) {
+func (f fakeIdiomIndex) IdiomEntries(_ context.Context, _, word string) ([]idiom.Entry, error) {
 	var found []idiom.Entry
 	for _, entry := range f.entries {
 		for _, w := range entry.Words {

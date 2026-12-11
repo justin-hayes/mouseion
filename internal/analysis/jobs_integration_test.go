@@ -44,7 +44,7 @@ func putAnalysisSourceWithUnits(ctx context.Context, store *persistence.Postgres
 
 func countingTagAnalyzer(calls *int) *analyzertest.Fake {
 	return &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
-		*calls = *calls + 1
+		*calls++
 		length := uint64(len([]rune(req.Document.Text)))
 		return analyzer.Result{
 			SchemaVersion: "1.0.0", Language: req.Language,
