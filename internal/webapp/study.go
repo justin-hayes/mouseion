@@ -351,6 +351,9 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	if err := h.services.Store.Study.RetireClosedStudyReports(r.Context(), owner, language, h.now()); err != nil {
 		return err
 	}
+	// The corrections are made, so the page's counts and batch offer can share
+	// one read of each word's Corpus forms for the frequency floor.
+	r = r.WithContext(withStudyFormsRead(r.Context(), owner, language))
 	// The reported card is read first: while its Undo offer is shown, the page
 	// offers no new batch behind it.
 	if err := h.loadReportedCard(r, owner, view); err != nil {
@@ -1033,7 +1036,7 @@ func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, lang
 	if table == nil || len(identities) == 0 {
 		return identities, nil
 	}
-	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
@@ -1077,7 +1080,7 @@ func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owne
 	if len(identities) == 0 {
 		return progress, nil
 	}
-	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
