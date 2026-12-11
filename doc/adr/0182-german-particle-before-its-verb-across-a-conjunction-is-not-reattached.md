@@ -28,3 +28,9 @@ Screening.
   unaffected.
 - A rare true particle separated from its verb by a conjunction is no longer
   joined; the base lemma is the safe fallback.
+
+## Related
+
+- [ADR 0061](0061-german-separable-verb-lemmatization.md)
+- [ADR 0107](0107-analysis-pipeline-identity-and-analysis-updates.md)
+- [ADR 0113](0113-german-advmod-separable-verb-recovery.md)

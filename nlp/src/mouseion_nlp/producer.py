@@ -74,7 +74,7 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # (ADR 0172).
 # Version 15 stops reattaching a particle that precedes its verb across a
 # conjunction or punctuation (*durch und rief*), where it belongs to an
-# earlier verb (ADR 0061 amendment).
+# earlier verb (ADR 0182).
 GERMAN_NORMALIZATION_VERSION = "15"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
