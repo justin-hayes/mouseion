@@ -119,7 +119,9 @@
 
     function clearPending() {
       if (!pending) return;
-      pending.disabled.forEach((button) => { button.disabled = false; });
+      pending.disabled.forEach((button) => {
+        button.disabled = false;
+      });
       pending.submitter?.removeAttribute?.('aria-busy');
       pending = null;
     }

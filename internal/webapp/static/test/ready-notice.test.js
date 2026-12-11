@@ -7,7 +7,12 @@ const assert = require('node:assert/strict');
 const { install, dismiss } = require('../ready-notice.js');
 
 function fakeNotice() {
-  return { removed: false, remove() { this.removed = true; } };
+  return {
+    removed: false,
+    remove() {
+      this.removed = true;
+    },
+  };
 }
 
 function fakeTarget({ button = null } = {}) {
