@@ -104,27 +104,6 @@ func TestStudyFrequencyTotalSumsTheLemmaAndItsForms(t *testing.T) {
 	assert.Zero(t, StudyFrequencyTotal(WordItem("de", "haus", "NOUN", ""), nil, nil), "no table, no evidence")
 }
 
-func TestStudyScreeningEligibleNeedsAWordOfAnAnalyzablePartOfSpeech(t *testing.T) {
-	table := screeningTable(map[string]float64{"haus": 5.0})
-	status := StudyStatusAcquiring
-
-	word := screeningCandidate("haus", "NOUN", 1)
-	assert.True(t, StudyScreeningEligible(word, status, table), "a noun is a word")
-
-	for _, upos := range []string{"NOUN", "VERB", "ADJ", "ADV"} {
-		candidate := screeningCandidate("haus", upos, 1)
-		assert.True(t, StudyScreeningEligible(candidate, status, table), upos)
-	}
-	for _, upos := range []string{"PRON", "DET", "ADP", "PART", ""} {
-		candidate := screeningCandidate("haus", upos, 1)
-		assert.False(t, StudyScreeningEligible(candidate, status, table), upos)
-	}
-
-	idiom := screeningCandidate("ins gras beissen", "", 1)
-	idiom.ItemKind = StudyItemIdiom
-	assert.False(t, StudyScreeningEligible(idiom, status, table), "Screening handles words only")
-}
-
 func TestStudyScreeningEligibleNeedsAnAcquiringLanguageWithFrequencyData(t *testing.T) {
 	table := screeningTable(map[string]float64{"haus": 5.0})
 	candidate := screeningCandidate("haus", "NOUN", 1)
@@ -134,6 +113,10 @@ func TestStudyScreeningEligibleNeedsAnAcquiringLanguageWithFrequencyData(t *test
 	assert.False(t, StudyScreeningEligible(candidate, StudyStatusPaused, table), "Paused takes no new words")
 	assert.False(t, StudyScreeningEligible(candidate, StudyStatusAcquiring, nil), "no frequency data, no order")
 	assert.False(t, StudyScreeningEligible(candidate, StudyStatusAcquiring, StudyFrequencyTable{}), "an empty table has no data")
+
+	idiom := screeningCandidate("ins gras beissen", "", 1)
+	idiom.ItemKind = StudyItemIdiom
+	assert.False(t, StudyScreeningEligible(idiom, StudyStatusAcquiring, table), "Screening handles words only")
 }
 
 func TestStudyScreeningEligibleAppliesTheStudyFrequencyFloor(t *testing.T) {

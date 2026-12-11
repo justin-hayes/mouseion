@@ -40,12 +40,12 @@ type StudyScreeningCandidate struct {
 }
 
 // StudyScreeningEligible reports whether a word may be screened (ADR 0179 §3):
-// a word (never an Idiom) of an analyzable part of speech, in an Acquiring
-// language with frequency data, above the Study frequency floor, with no Study
-// progress, not Discarded, held or answered Not yet, and met at least once in
-// Read text.
+// a word (never an Idiom), in an Acquiring language with frequency data, above
+// the Study frequency floor, with no Study progress, not Discarded, held or
+// answered Not yet, and met at least once in Read text. The store read leaves
+// occurrences of other parts of speech out before they reach this rule.
 func StudyScreeningEligible(candidate StudyScreeningCandidate, status StudyStatus, table StudyFrequencyTable) bool {
-	if candidate.IsIdiom() || !studyScreeningAnalyzablePOS(candidate.UPOS) {
+	if candidate.IsIdiom() {
 		return false
 	}
 	if status != StudyStatusAcquiring || len(table) == 0 {
@@ -55,18 +55,6 @@ func StudyScreeningEligible(candidate StudyScreeningCandidate, status StudyStatu
 		return false
 	}
 	return !StudyFrequencyBelowFloor(candidate.StudyItem, candidate.Forms, table)
-}
-
-// studyScreeningAnalyzablePOS is the parts of speech Screening offers. It
-// mirrors selection.DefaultConfig's AllowedPOS, which domain cannot import
-// without a cycle; the candidate read already applies the same rule, so this
-// check is the rule's own statement rather than the only guard.
-func studyScreeningAnalyzablePOS(upos string) bool {
-	switch upos {
-	case "NOUN", "VERB", "ADJ", "ADV":
-		return true
-	}
-	return false
 }
 
 // StudyScreeningReviewDay is one Study day's screened first reviews: how many
