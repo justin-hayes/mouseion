@@ -41,14 +41,15 @@ jobs:
           # The pull request's base and head commits must be present to diff them.
           fetch-depth: 0
 
-      - name: Test change classification
-        run: tools/ci-changes_test.sh
+      # One target runs every tools/*_test.sh: a gate script with a failing
+      # test cannot merge, and a new test file runs with no workflow edit. It
+      # also runs the two coverage-preview tests, which no other job runs.
+      - name: Test tools
+        run: make check-tools
 
-      - name: Test the budget report
-        run: tools/budget-report_test.sh
-
+      # check-tools ran tools/adr_test.sh; this checks the ADR files themselves.
       - name: Check ADR files
-        run: make check-adr
+        run: tools/adr.sh check doc/adr
 
       - name: Classify changes
         id: classify

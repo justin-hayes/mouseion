@@ -86,6 +86,7 @@ Split a function it flags rather than suppressing it.
 | `make browser-smoke-webkit` | Only the WebKit projects of that suite |
 | `make screenshot-my-books` | Regenerate the README screenshots in `doc/images/` (see "Regenerating screenshots"; not part of CI) |
 | `make check-dockerfile-go` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive; CI runs it on Go changes |
+| `make check-tools` | Run every `tools/*_test.sh`, failing if any fails. CI's `changes` job runs it on every pull request, so a new tool test runs with no workflow edit |
 | `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
@@ -578,7 +579,7 @@ successful CI run for that commit; it exits 3 while CI is still running. A
 report CI did not upload belongs to a check the change did not need and is
 skipped. The artifacts are kept for one day; after that, re-run CI.
 `tools/coverage-new_test.sh` and `tools/coverage-new-ci_test.sh` test both, and
-each target runs its test first.
+each target runs its test first; `make check-tools` runs both tests in CI.
 
 Test coverage here means line and branch coverage: the share of statements the
 tests execute and the share of conditional branches they take. The Cobertura
@@ -836,8 +837,9 @@ Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
 check. "Build and test" runs the Go steps for `go`, the Python steps for
 `python`, and the regeneration checks for `generated`; `frontend` adds the
 stylesheet check. Before classifying a pull request, the `changes` job runs
-`tools/ci-changes_test.sh`, `tools/budget-report_test.sh` and
-`tools/adr_test.sh`, so a change to any of them is tested on that same run.
+`make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
+picked up with no workflow edit and a change to any tool is tested on that same
+run. It then checks the ADR files themselves with `tools/adr.sh check doc/adr`.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |

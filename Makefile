@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-adr adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-adr check-tools adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -195,6 +195,7 @@ lint-go: go-tmp
 			exit 1; \
 		;; \
 	esac
+	"$(GOLANGCI_LINT)" config verify
 	"$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
 
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
@@ -326,6 +327,18 @@ check-dockerfile-go:
 check-adr:
 	tools/adr_test.sh
 	tools/adr.sh check doc/adr
+
+# Every tools/*_test.sh must pass, so a gate script with a broken test cannot
+# merge and a new test file runs without a workflow edit. CI's changes job runs
+# this on every pull request. Every test runs; the target fails after all have
+# reported so one failure cannot hide another.
+check-tools:
+	@status=0; \
+	for test in tools/*_test.sh; do \
+		printf '== %s\n' "$$test"; \
+		"$$test" || status=1; \
+	done; \
+	exit $$status
 
 # Lists every ADR's number, title and status from the files themselves, current
 # decisions first and superseded ones after. `tools/adr.sh list --current`
