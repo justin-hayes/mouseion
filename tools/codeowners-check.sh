@@ -7,8 +7,9 @@
 # The check follows CODEOWNERS pattern semantics: a leading '/' anchors a
 # pattern to the repository root, a pattern without a slash matches a file name
 # at any depth, a trailing '/' matches a directory and everything under it,
-# '*' stays within one path segment and '**' crosses segments. Any matching
-# rule covers a file; the last rule only decides the owner.
+# '*' stays within one path segment and '**' crosses segments. The last
+# matching rule wins, as on GitHub: a matching rule with no owner removes
+# coverage, so only a last match that names an owner covers a file.
 #
 # Usage: tools/codeowners-check.sh [CODEOWNERS-file] [tracked-file-list]
 #   Both default to this script's repository root: .github/CODEOWNERS and the
@@ -110,10 +111,12 @@ pattern_regex() {
   fi
 }
 
-# read_codeowners <file> fills codeowners_rules with the pattern of every rule,
-# ignoring blank lines and comments.
+# read_codeowners <file> fills codeowners_patterns with the pattern of every
+# rule and codeowners_owned with 1 when that rule names an owner, 0 when it
+# does not, ignoring blank lines and comments.
 read_codeowners() {
-  codeowners_rules=()
+  codeowners_patterns=()
+  codeowners_owned=()
   local line pattern owners
   while IFS= read -r line || [[ -n $line ]]; do
     line=${line%$'\r'}
@@ -122,9 +125,13 @@ read_codeowners() {
     pattern=${line%%[[:space:]]*}
     owners=${line#"$pattern"}
     owners=${owners#"${owners%%[![:space:]]*}"}
-    # A pattern without an owner is not a rule; it does not assign review.
-    [[ -n $owners ]] || continue
-    codeowners_rules+=("$pattern")
+    codeowners_patterns+=("$pattern")
+    # A line with no owner is a real rule: on GitHub it removes coverage.
+    if [[ -n $owners ]]; then
+      codeowners_owned+=(1)
+    else
+      codeowners_owned+=(0)
+    fi
   done <"$1"
 }
 
@@ -151,11 +158,11 @@ check() {
     mapfile -t tracked <<<"$listed"
   fi
 
-  local -a codeowners_rules=()
+  local -a codeowners_patterns=() codeowners_owned=()
   read_codeowners "$codeowners"
 
   local -a uncovered=()
-  local file gate rule covered
+  local file gate rule i last_rule last_owned
   for file in "${tracked[@]}"; do
     [[ -n $file ]] || continue
     gate=''
@@ -167,16 +174,21 @@ check() {
       fi
     done
     [[ -n $gate ]] || continue
-    covered=0
-    for rule in "${codeowners_rules[@]}"; do
+    # The last matching rule wins, so an ownerless later rule removes coverage.
+    last_rule=''
+    last_owned=0
+    for ((i = 0; i < ${#codeowners_patterns[@]}; i++)); do
+      rule=${codeowners_patterns[i]}
       pattern_regex "$rule"
       if [[ $file =~ $glob_regex ]]; then
-        covered=1
-        break
+        last_rule=$rule
+        last_owned=${codeowners_owned[i]}
       fi
     done
-    if ((!covered)); then
+    if [[ -z $last_rule ]]; then
       uncovered+=("$file matches gate pattern $gate but no CODEOWNERS rule covers it")
+    elif ((!last_owned)); then
+      uncovered+=("$file matches gate pattern $gate but its last matching CODEOWNERS rule ($last_rule) has no owner")
     fi
   done
 

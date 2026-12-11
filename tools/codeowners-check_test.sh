@@ -109,12 +109,30 @@ else
   say_ok "non-gate files are not reported"
 fi
 
-echo "== a pattern without an owner is not a rule"
+echo "== an ownerless rule does not cover a file"
 dir=$work/ownerless
 codeowners "$dir/CODEOWNERS" '/tools/'
 tracked "$dir/tracked" 'tools/check.sh'
 run_check "$dir/CODEOWNERS" "$dir/tracked"
-expect_fail "a pattern without an owner does not cover a file" "tools/check.sh"
+expect_fail "an ownerless rule leaves the file uncovered" "tools/check.sh" "no owner"
+
+echo "== a later ownerless rule removes coverage"
+dir=$work/removed-owner
+codeowners "$dir/CODEOWNERS" \
+  '/tools/ @owner' \
+  '/tools/ci-changes.sh'
+tracked "$dir/tracked" 'tools/ci-changes.sh'
+run_check "$dir/CODEOWNERS" "$dir/tracked"
+expect_fail "a later ownerless rule leaves the file uncovered" "tools/ci-changes.sh" "no owner"
+
+echo "== a later owned rule restores coverage"
+dir=$work/restored-owner
+codeowners "$dir/CODEOWNERS" \
+  '/tools/ci-changes.sh' \
+  '/tools/ @owner'
+tracked "$dir/tracked" 'tools/ci-changes.sh'
+run_check "$dir/CODEOWNERS" "$dir/tracked"
+expect_pass "a later owned rule covers the file again"
 
 echo "== a nested Dockerfile matched by an any-depth rule"
 dir=$work/nested-dockerfile
