@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -162,12 +163,18 @@ def test_stale_committed_stylesheet_fails(tmp_path, monkeypatch) -> None:
 
 def test_script_entry_point_exits_with_failure_status(tmp_path, monkeypatch) -> None:
     make_fixture(tmp_path, monkeypatch, committed_css="/* stale */\n")
+    script = tmp_path / "root" / "tools" / "verify-frontend-css-sources.py"
+    script.write_bytes(VERIFIER.read_bytes())
+
+    result = subprocess.run(  # noqa: S603 -- fixed argv, script built by the test
+        [sys.executable, str(script)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1
+    assert STALE in result.stderr
+
     # Compile under the verifier's own name so coverage sees the __main__
     # guard, but hand it a fixture __file__ so ROOT resolves inside tmp_path.
-    script = tmp_path / "root" / "tools" / "verify-frontend-css-sources.py"
     code = compile(VERIFIER.read_text(encoding="utf-8"), str(VERIFIER), "exec")
-
     with pytest.raises(SystemExit) as exit:
         exec(code, {"__name__": "__main__", "__file__": str(script)})  # noqa: S102
-
     assert exit.value.code == STALE
