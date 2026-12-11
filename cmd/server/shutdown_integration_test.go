@@ -60,15 +60,15 @@ func TestShutdownLeavesNoJobRunning(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		// The sequence run follows: serve and drain, then the one staged stop.
-		err := serveUntilShutdown(signalCtx, newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener)
-		stopRiverClient(client, &err)
+		err := serveUntilShutdown(signalCtx, newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout)
+		stopRiverClient(client, &err, defaultRiverSoftStopTimeout, defaultRiverHardStopTimeout)
 		done <- err
 	}()
 	signal()
 	select {
 	case err := <-done:
 		require.NoError(t, err)
-	case <-time.After(httpShutdownTimeout + riverSoftStopTimeout + riverHardStopTimeout + 2*time.Second):
+	case <-time.After(defaultHTTPShutdownTimeout + defaultRiverSoftStopTimeout + defaultRiverHardStopTimeout + 2*time.Second):
 		t.Fatal("shutdown overran its deadlines")
 	}
 
