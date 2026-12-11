@@ -159,6 +159,9 @@ type Store struct {
 	studyReportSeq map[string]int
 	// studyDiscards is every item the learner discarded and has not restored.
 	studyDiscards []domain.StudyDiscard
+	// studyScreeningNotYet is every word the learner answered Not yet on a
+	// Screening page, which claims nothing (ADR 0179 §9).
+	studyScreeningNotYet []domain.StudyScreeningNotYet
 	// studyDiscardSeq records how many Study actions there were when each
 	// discard was made, so Undo can tell whether another action followed.
 	studyDiscardSeq map[string]int

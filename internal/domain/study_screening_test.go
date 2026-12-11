@@ -175,9 +175,20 @@ func TestStudyScreeningEligibleNeedsNoStudyStateAndAReadTextOccurrence(t *testin
 	discarded.Discarded = true
 	assert.False(t, StudyScreeningEligible(discarded, status, table), "a Discarded word stays out")
 
+	notYet := base
+	notYet.NotYet = true
+	assert.False(t, StudyScreeningEligible(notYet, status, table), "a word answered Not yet never returns to Screening")
+
 	unread := base
 	unread.InReadText = false
 	assert.False(t, StudyScreeningEligible(unread, status, table), "a word never met in Read text is not screened")
+}
+
+func TestStudyScreeningNotYetOnPageKeepsOnlyConfirmedWords(t *testing.T) {
+	haus, hund, tisch := WordItem("de", "haus", "NOUN", ""), WordItem("de", "hund", "NOUN", ""), WordItem("de", "tisch", "NOUN", "")
+	answers := StudyScreeningNotYetOnPage([]StudyItem{haus, hund}, []StudyItem{hund, tisch})
+	assert.Equal(t, map[StudyItem]bool{hund: true}, answers,
+		"an answer for a word the confirmation skipped is ignored")
 }
 
 func TestOrderStudyScreeningRanksByFrequencyThenOccurrencesThenKey(t *testing.T) {

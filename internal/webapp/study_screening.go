@@ -167,8 +167,13 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
+	notYet, err := parseScreeningNotYet(r.Form["not_yet"], language, words)
+	if err != nil {
+		http.Error(w, "invalid answer", http.StatusBadRequest)
+		return
+	}
 	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, domain.StudyScreeningAnswer{
-		Words: words, AnsweredAt: h.now(),
+		Words: words, NotYet: notYet, AnsweredAt: h.now(),
 	})
 	if err != nil {
 		fail(w, err)
@@ -227,6 +232,27 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 		words = append(words, item)
 	}
 	return words, nil
+}
+
+// parseScreeningNotYet reads the words a confirmed page turned to Not yet. A
+// value must be an identity the page posted as a word, and no word repeats: the
+// page writes one value per word. An absent value is Already known, the page's
+// default.
+func parseScreeningNotYet(values []string, language string, words []domain.StudyItem) ([]domain.StudyItem, error) {
+	notYet, err := parseScreeningWords(values, language)
+	if err != nil {
+		return nil, err
+	}
+	onPage := make(map[domain.StudyItem]bool, len(words))
+	for _, item := range words {
+		onPage[item] = true
+	}
+	for _, item := range notYet {
+		if !onPage[item] {
+			return nil, errScreeningWord
+		}
+	}
+	return notYet, nil
 }
 
 // screeningSkipped is how many words the last confirmation left untouched.

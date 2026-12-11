@@ -431,6 +431,10 @@ cannot quietly delete the last end-to-end test of a feature.
   next Study day; the batch ledger, the new-word allowance and Today's finish
   line are unchanged, and a word that became ineligible after the page was
   shown is left untouched while the rest confirms.
+- **Answering a Screening word Not yet** — tapping a word turns it from Already
+  known to Not yet and back without JavaScript; confirming the Not yet answer
+  writes no Study progress and changes no coverage, the word never returns to
+  Screening, and a New-word batch later introduces it with its ordinary Gloss.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

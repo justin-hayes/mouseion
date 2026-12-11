@@ -19,8 +19,9 @@ import (
 //
 // The fixture store's Read text is the whole of every Book it can quote, so an
 // occurrence in a seeded Book is met in Read text. A seeded Study candidate
-// with no occurrence behind it is not: the word was never met. The domain
-// orders the words and decides the rest.
+// with no occurrence behind it is not: the word was never met. A word the
+// learner answered Not yet is never met again. The domain orders the words and
+// decides the rest.
 func (s *Store) ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	tallies := s.screeningTallies(owner, language)
@@ -100,7 +101,7 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
 			identity, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, language, occurrence)
-			if !counts {
+			if !counts || s.studyScreeningNotYetLocked(owner, identity) {
 				continue
 			}
 			candidate := tallies[identity]
@@ -114,13 +115,14 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 	return tallies
 }
 
-// RecordStudyScreeningPage answers Already known for every still-eligible word
-// of a confirmed Screening page (ADR 0179 §5-7) with the fixture store's
-// transitions, in one critical section. Each word gets a superseded
-// unpreparable placeholder, Mature Study progress with the spread's due time,
-// and an Already-known event with source screening; no review-log row is
-// written and the batch ledger is untouched. A submitted word that is no longer
-// eligible is skipped and returned, and the rest of the page still confirms.
+// RecordStudyScreeningPage stores a confirmed Screening page (ADR 0179 §5,
+// §7, §9) with the fixture store's transitions, in one critical section. Each
+// word left Already known gets a superseded unpreparable placeholder, Mature
+// Study progress with the spread's due time, and an Already-known event with
+// source screening; each word turned to Not yet gets only its Not yet answer,
+// which claims nothing. No review-log row is written and the batch ledger is
+// untouched. A submitted word that is no longer eligible is skipped and
+// returned, and the rest of the page still confirms.
 func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if len(answer.Words) == 0 {
@@ -132,9 +134,14 @@ func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language stri
 	for _, item := range answer.Words {
 		submitted = append(submitted, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
 	}
+	submittedNotYet := make([]domain.StudyItem, 0, len(answer.NotYet))
+	for _, item := range answer.NotYet {
+		submittedNotYet = append(submittedNotYet, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
+	}
 	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted)
 	if len(confirmed) > 0 {
-		s.writeScreeningWordsLocked(owner, language, confirmed, answer.AnsweredAt)
+		notYet := domain.StudyScreeningNotYetOnPage(confirmed, submittedNotYet)
+		s.writeScreeningWordsLocked(owner, language, confirmed, notYet, answer.AnsweredAt)
 		s.noteStudyActionLocked(owner, language)
 	}
 	return skipped, nil
@@ -184,13 +191,29 @@ func (s *Store) screeningPageWordsLocked(owner, language string, submitted []dom
 	return confirmed, skipped
 }
 
-// writeScreeningWordsLocked stores one page's confirmed words: each word's
-// superseded placeholder, Mature progress at its spread due time, and its
-// Already-known event. The caller holds s.mu.
-func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain.StudyItem, answeredAt time.Time) {
+// writeScreeningWordsLocked stores one page's confirmed words: each word the
+// learner left Already known gets its superseded placeholder, Mature progress
+// at its spread due time, and its Already-known event; each Not yet word gets
+// only its Not yet answer, which claims nothing (ADR 0179 §9). The caller holds
+// s.mu.
+func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain.StudyItem, notYet map[domain.StudyItem]bool, answeredAt time.Time) {
+	alreadyKnown := make([]domain.StudyItem, 0, len(words))
+	for _, item := range words {
+		if !notYet[item] {
+			alreadyKnown = append(alreadyKnown, item)
+		}
+	}
 	load := s.screeningReviewLoadLocked(owner, language)
-	due := domain.SpreadStudyScreeningFirstReviews(len(words), load, answeredAt)
-	for i, item := range words {
+	due := domain.SpreadStudyScreeningFirstReviews(len(alreadyKnown), load, answeredAt)
+	dueAt := 0
+	for _, item := range words {
+		item.Language = language
+		if notYet[item] {
+			s.studyScreeningNotYet = append(s.studyScreeningNotYet, domain.StudyScreeningNotYet{
+				OwnerID: owner, StudyItem: item, AnsweredAt: answeredAt.UTC(),
+			})
+			continue
+		}
 		materialID := fmt.Sprintf("fixture-study-material-%d", len(s.studyMaterial)+1)
 		s.studyMaterial = append(s.studyMaterial, domain.StudyMaterial{
 			ID: materialID, OwnerID: owner, StudyItem: item,
@@ -202,7 +225,8 @@ func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain
 		}
 		s.studySuperseded[materialID] = true
 		memory := domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, answeredAt)
-		memory.Due = due[i]
+		memory.Due = due[dueAt]
+		dueAt++
 		progressID := s.nextStudyProgressIDLocked()
 		s.studyProgress = append(s.studyProgress, domain.StudyProgress{
 			ID: progressID, OwnerID: owner, StudyItem: item, MaterialID: materialID,
@@ -253,6 +277,18 @@ func (s *Store) screeningReviewLoadLocked(owner, language string) []domain.Study
 func (s *Store) screenedReviewedLocked(owner, progressID string) bool {
 	for _, entry := range s.studyReviewLog {
 		if entry.OwnerID == owner && entry.ProgressID == progressID {
+			return true
+		}
+	}
+	return false
+}
+
+// studyScreeningNotYetLocked reports whether the learner answered the word Not
+// yet on a Screening page, so Screening never offers it again. The caller holds
+// s.mu.
+func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyItem) bool {
+	for _, answer := range s.studyScreeningNotYet {
+		if answer.OwnerID == owner && answer.StudyItem == identity {
 			return true
 		}
 	}
