@@ -160,8 +160,15 @@ func (f cleanupFixture) create(t *testing.T, name string, isTemplate bool) strin
 
 func (f cleanupFixture) exists(t *testing.T, name string) bool {
 	t.Helper()
+	return databaseExists(t, f.admin, name)
+}
+
+// databaseExists reports whether the server behind admin has a database by
+// that name.
+func databaseExists(t *testing.T, admin *pgx.Conn, name string) bool {
+	t.Helper()
 	var exists bool
-	require.NoError(t, f.admin.QueryRow(context.Background(),
+	require.NoError(t, admin.QueryRow(context.Background(),
 		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists))
 	return exists
 }
@@ -321,20 +328,10 @@ func databaseName(t *testing.T, databaseURL string) string {
 	return strings.TrimPrefix(u.Path, "/")
 }
 
-// databaseExists reports whether the server has a database by that name.
-func databaseExists(t *testing.T, name string) bool {
-	t.Helper()
-	ctx := context.Background()
-	admin := connect(t, integrationServerURL(t, ctx))
-	var exists bool
-	require.NoError(t, admin.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists))
-	return exists
-}
-
 func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	admin := connect(t, integrationServerURL(t, ctx))
 	var clone string
 	t.Run("a test uses a clone and finishes", func(t *testing.T) {
 		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
@@ -349,12 +346,13 @@ func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
 	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
 	defer cancel()
 	drops.drain(drainCtx)
-	require.False(t, databaseExists(t, clone), "a finished test's clone is dropped once the queue drains")
+	require.False(t, databaseExists(t, admin, clone), "a finished test's clone is dropped once the queue drains")
 }
 
 func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	admin := connect(t, integrationServerURL(t, ctx))
 	var finished string
 	t.Run("an earlier test uses a clone and finishes", func(t *testing.T) {
 		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
@@ -378,8 +376,8 @@ func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
 	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
 	defer cancel()
 	drops.drain(drainCtx)
-	require.False(t, databaseExists(t, finished), "the finished clone is dropped")
-	require.True(t, databaseExists(t, laterName), "the later clone is still there")
+	require.False(t, databaseExists(t, admin, finished), "the finished clone is dropped")
+	require.True(t, databaseExists(t, admin, laterName), "the later clone is still there")
 	require.NoError(t, later.Ping(ctx))
 }
 

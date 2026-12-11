@@ -625,8 +625,10 @@ func (q *backgroundDrops) work() {
 	}
 }
 
-// drain waits until this process has dropped every clone queued so far, or
-// ctx expires. Drops enqueued after it returns are not waited for.
+// drain waits until this process's queue is empty, so every clone queued so
+// far, and any queued by another test while it waits, has been dropped; ctx
+// bounds the wait. It never looks at the server, so it cannot drain another
+// process's clones.
 func (q *backgroundDrops) drain(ctx context.Context) {
 	stop := context.AfterFunc(ctx, func() {
 		q.mu.Lock()
