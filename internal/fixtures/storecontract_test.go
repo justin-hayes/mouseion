@@ -399,6 +399,10 @@ func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.
 	return h.store.ListStudyCandidates(context.Background(), owner, language)
 }
 
+func (h *contractHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return h.store.ListStudyFrequencyForms(context.Background(), owner, language, identities)
+}
+
 func (h *contractHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {
 	return h.store.ListStudyScreeningCandidates(context.Background(), owner, language)
 }

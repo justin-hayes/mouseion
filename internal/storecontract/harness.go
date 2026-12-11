@@ -238,6 +238,11 @@ type ClassicalStore interface {
 type StudyStore interface { //nolint:interfacebloat // the Study stream and Study material surface under test
 	ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error)
 	ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
+	// ListStudyFrequencyForms is the distinct Corpus surface forms of each given
+	// effective vocabulary identity, so the Study frequency floor can sum them
+	// with the canonical lemma (ADR 0160). An identity with no eligible
+	// occurrence is absent; an Idiom has no forms.
+	ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
@@ -456,6 +461,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyScreeningScenarios()...)
+	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, studyProductionScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
