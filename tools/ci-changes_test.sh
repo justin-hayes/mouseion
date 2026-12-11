@@ -175,6 +175,29 @@ for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 
   esac
 done
 
+# The changes job runs one target that globs every tools/*_test.sh, so a new
+# test file runs with no workflow edit and no test runs twice in that job.
+if grep -Eq '^ +run: make check-tools$' "$workflow"; then
+  echo "ok   changes job runs make check-tools"
+else
+  echo "FAIL changes job does not run make check-tools"
+  failures=$((failures + 1))
+fi
+
+for stale in tools/ci-changes_test.sh tools/budget-report_test.sh; do
+  if grep -q "run: $stale" "$workflow"; then
+    echo "FAIL changes job still runs $stale directly, so it runs twice"
+    failures=$((failures + 1))
+  fi
+done
+
+if grep -A5 '^check-tools:' Makefile | grep -q 'tools/\*_test.sh'; then
+  echo "ok   make check-tools discovers tools/*_test.sh"
+else
+  echo "FAIL make check-tools does not glob tools/*_test.sh"
+  failures=$((failures + 1))
+fi
+
 # job_if prints the job-level if: line of one job.
 job_if() {
   awk -v job="$1" '
