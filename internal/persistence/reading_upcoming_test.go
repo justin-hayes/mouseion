@@ -46,10 +46,13 @@ func TestStudyReadingBooksTakesTheCurrentReadingInItsLanguage(t *testing.T) {
 // rather than failing the whole read.
 func TestUpcomingMorphologyDecodesEachStoredValueOnce(t *testing.T) {
 	t.Parallel()
-	morphology := &upcomingMorphology{decoded: map[string]map[string]string{}}
+	newMorphology := func() *upcomingMorphology {
+		return &upcomingMorphology{decoded: map[string]map[string]string{}}
+	}
 
 	t.Run("a stored feature set is decoded once and reused", func(t *testing.T) {
 		t.Parallel()
+		morphology := newMorphology()
 		first := morphology.of(`{"Case":"Nom","Number":"Sing"}`)
 		require.Len(t, first, 2)
 		assert.Equal(t, "Nom", first["Case"])
@@ -62,12 +65,13 @@ func TestUpcomingMorphologyDecodesEachStoredValueOnce(t *testing.T) {
 
 	t.Run("no stored features give none", func(t *testing.T) {
 		t.Parallel()
+		morphology := newMorphology()
 		assert.Empty(t, morphology.of(""))
 		assert.Empty(t, morphology.of("{}"))
 	})
 
 	t.Run("a value the string map cannot represent gives no features", func(t *testing.T) {
 		t.Parallel()
-		assert.Empty(t, morphology.of(`{"Case":`))
+		assert.Empty(t, newMorphology().of(`{"Case":`))
 	})
 }
