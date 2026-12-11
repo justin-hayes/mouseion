@@ -1102,7 +1102,8 @@ one by hand, then regenerate and verify as listed.
 ## Conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/):
-  `type(scope): imperative summary`.
+  `type(scope): imperative summary`. A pull request's title is checked, because
+  the squash merge uses it as the commit message on `main`.
 - Work on a feature branch and open a pull request that references its issue.
 - Use the domain vocabulary in [`CONTEXT.md`](../CONTEXT.md).
 - Record consequential decisions as ADRs in [`doc/adr/`](adr/), taking the next

@@ -321,6 +321,16 @@ jobs:
       pull-requests: read
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The title becomes the squash commit message on main. Pass it through an
+      # environment variable, never interpolated into the script text.
+      - name: Check the pull request title is a Conventional Commit
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: tools/pr-title.sh "$PR_TITLE"
+
       - name: Check every commit has an allowed author
         env:
           GH_TOKEN: ${{ github.token }}
