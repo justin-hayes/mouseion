@@ -135,3 +135,57 @@ VALUES ($1,$2,$3,0,2,2,'person')`, owner.ID, runID, corpusID)
 	require.True(t, domain.StudyFrequencyBelowFloor(identity, forms[identity], table),
 		"only vocabulary evidence counts, so the ineligible surfaces cannot lift the word")
 }
+
+// TestListStudyFrequencyFormsCountsASurfaceOnAnyValidOccurrence holds that the
+// read lists a surface when at least one of its occurrences is valid evidence,
+// wherever it falls among the surface's other occurrences, and lists none when
+// every occurrence is excluded or inside a person entity.
+func TestListStudyFrequencyFormsCountsASurfaceOnAnyValidOccurrence(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-frequency-any-valid")
+	require.NoError(t, err)
+
+	const text = "Haus Haus Hof Hof Hut Hut Hain Hain"
+	unitID := "epub-unit-v1:0:chapter"
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Frequency any valid", "study-frequency-any-valid", []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", text, 0, uint64(len(text))),
+	})
+	token := func(surface string, start int64) concordanceToken {
+		return concordanceToken{Surface: surface, Lemma: "haus", Upos: "NOUN", Dependency: "obj", Start: start, End: start + int64(len(surface))}
+	}
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
+		UnitID: unitID, Ordinal: 0, Text: text, Start: 0, End: int64(len(text)),
+		Tokens: []concordanceToken{
+			token("Haus", 0), token("Haus", 5), // the first is excluded, the second is valid
+			token("Hof", 10), token("Hof", 14), // both excluded
+			token("Hut", 18), token("Hut", 22), // both inside a person entity
+			token("Hain", 26), token("Hain", 31), // the second is in a person entity, the first is valid
+		},
+	}})
+	var runID, corpusID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT r.id::text, r.corpus_id::text FROM analysis_runs r
+ WHERE r.owner_id=$1 AND r.source_material_id=$2`, owner.ID, source.ID).Scan(&runID, &corpusID))
+	for _, span := range [][2]int64{{0, 4}, {10, 13}, {14, 17}} {
+		_, err = store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections
+  (owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset, excluded)
+VALUES ($1,$2,$3,$4,$5,$6,$7,true)`, owner.ID, book.ID, corpusID, runID, unitID, span[0], span[1])
+		require.NoError(t, err)
+	}
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_named_entities(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
+VALUES ($1,$2,$3,0,4,5,'person'), ($1,$2,$3,0,7,7,'person')`, owner.ID, runID, corpusID)
+	require.NoError(t, err)
+	tx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, tx, owner.ID, book.ID, source.ID, runID, corpusID, "de"))
+	require.NoError(t, tx.Commit(ctx))
+
+	identity := domain.WordItem("de", "haus", "NOUN", "")
+	forms, err := store.ListStudyFrequencyForms(ctx, owner.ID, "de", []domain.StudyItem{identity})
+	require.NoError(t, err)
+	require.Equal(t, []string{"Hain", "Haus"}, forms[identity])
+}

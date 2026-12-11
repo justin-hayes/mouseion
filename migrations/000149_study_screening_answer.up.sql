@@ -15,11 +15,11 @@
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs in one transaction; a failure leaves the schema unchanged
--- apart from golang-migrate's dirty version. To tell an unapplied 147 from a
--- failed 148, read schema_migrations: version 147 with dirty = false means 148
--- never ran, so restart; version 148 with dirty = true means the failed run
--- applied nothing, so fix the reported cause, `migrate force 147` (the
--- migration before 148), and restart so the migration runs 148 again. See
+-- apart from golang-migrate's dirty version. To tell an unapplied 148 from a
+-- failed 149, read schema_migrations: version 148 with dirty = false means 149
+-- never ran, so restart; version 149 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 148` (the
+-- migration before 149), and restart so the migration runs 149 again. See
 -- doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a malformed statement leaves the event constraint absent

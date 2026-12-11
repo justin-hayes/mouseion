@@ -1,4 +1,4 @@
--- The development convenience rollback of 000148 (ADR 0038, ADR 0070).
+-- The development convenience rollback of 000149 (ADR 0038, ADR 0070).
 -- Re-narrowing study_already_known_event's source check fails while any
 -- screening event exists: delete those rows by hand before rolling back if the
 -- screened history may be lost. Production rollback is forward-only.

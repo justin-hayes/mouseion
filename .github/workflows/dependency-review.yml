@@ -50,8 +50,14 @@ jobs:
           # version). sonarqube-scan-action is LGPL-3.0: it runs only in CI
           # (sonarqube.yml) and is never built into or shipped with Mouseion,
           # so it is exempted here rather than allowing LGPL-3.0 for every
-          # runtime dependency.
+          # runtime dependency. golang.org/x/net is BSD-3-Clause; GitHub
+          # reports it as "BSD-3-Clause AND
+          # LicenseRef-scancode-google-patent-license-golang" because it folds
+          # the Go project's PATENTS grant into the expression. That is a
+          # detection artifact, not a second license, so the package is
+          # exempted rather than adding the LicenseRef to allow-licenses.
           allow-dependencies-licenses: >-
-            pkg:githubactions/SonarSource/sonarqube-scan-action
+            pkg:githubactions/SonarSource/sonarqube-scan-action,
+            pkg:golang/golang.org/x/net
           # Post the findings on the pull request, not just in the job log.
           comment-summary-in-pr: always
