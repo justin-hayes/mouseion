@@ -16,26 +16,27 @@ import (
 // three times the measured value, recorded beside it.
 //
 // The read must count every Started Book's upcoming words by reading only to
-// the horizon in keyset pages. Reading each Book in full touches several times
-// more blocks.
+// the horizon in keyset pages, joining only the page's sentences and person
+// entities and skipping non-vocabulary tokens, on both custom and generic plans
+// (#3677). The pre-#3677 query measured 492,151 blocks on this fixture and over
+// a million once pgx switched to a generic plan, so it fails this budget.
 //
-// measured 492,105 blocks.
-const studyReadingSignalsWorkBudget int64 = 1_500_000
+// measured 19,354 blocks (11,077 blocks on a warmed generic plan).
+const studyReadingSignalsWorkBudget int64 = 60_000
 
 // studyTierBookWorkBudget is how many database blocks the tier Book read may
-// touch. It repeats the language-wide read for one item, so it sits near the
-// same value.
+// touch. It delegates to StudyPlacement, so it reads the same pages.
 //
-// measured 492,105 blocks.
-const studyTierBookWorkBudget int64 = 1_500_000
+// measured 19,328 blocks.
+const studyTierBookWorkBudget int64 = 60_000
 
 // studyPlacementWorkBudget is how many database blocks placing one word may
 // touch on the same library. It counts only that word and stops at the page that
 // reaches the horizon, so it reads the same pages as the language-wide read; it is about three
 // times the measured value, recorded beside it.
 //
-// measured 492,105 blocks.
-const studyPlacementWorkBudget int64 = 1_500_000
+// measured 19,292 blocks.
+const studyPlacementWorkBudget int64 = 60_000
 
 // TestStudyReadingSignalsWorkOnNovelLengthBooks is the database-work
 // counterpart of TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks. It
@@ -111,5 +112,21 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 	})
 	t.Run("placing one word stays within its work budget", func(t *testing.T) {
 		work.RequireWithin(t, "StudyPlacement", studyPlacementWorkBudget)
+	})
+
+	// PostgreSQL switches a prepared statement to a generic plan after five
+	// executions on a connection. Run enough reads across the pool to cross
+	// that threshold on every connection, then measure again so a generic-plan
+	// blowup fails CI (#3677).
+	for range 6 {
+		_, err = store.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+	}
+	work = testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), studyReadingSignalsWorkBudget, nil, func() {
+		signals, err = store.StudyReadingSignals(ctx, owner.ID, "de")
+	})
+	require.NoError(t, err)
+	t.Run("the language-wide read stays within its work budget on a warmed generic plan", func(t *testing.T) {
+		work.RequireWithin(t, "StudyReadingSignals (generic plan)", studyReadingSignalsWorkBudget)
 	})
 }

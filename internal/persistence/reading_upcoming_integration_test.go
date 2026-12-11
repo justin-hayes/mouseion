@@ -409,8 +409,9 @@ func TestStudyReadingSignalsStartsAtUnitsAfterTheFirst(t *testing.T) {
 // A unit-precision Reading position partway through a long unit starts the
 // upcoming text at the unit's start, as the Book's beginning of that unit, so the
 // words before the position in the unit still count and the earlier units do
-// not. The long unit spans more than one page, so the horizon is read across
-// pages from the unit's start (#3677).
+// not. The unit's long sentence holds 20,000 non-vocabulary tokens, which the
+// page skips inside the scan, so the horizon counts the vocabulary tokens after
+// them from the unit's start (#3677).
 func TestStudyReadingSignalsCountsALongUnitFromItsStartWhenTheUnitAnchorIsPartwayThrough(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -447,7 +448,7 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,2,20000+g,'neu','neu','neu','NOUN','root'
 	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("vor")], "the unit's words before the position still count")
 	assert.Zero(t, signals.UpcomingCurrent[f.word("alt")], "an earlier unit is not upcoming")
-	assert.Equal(t, domain.UpcomingHorizon-1, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages from the unit's start")
+	assert.Equal(t, domain.UpcomingHorizon-1, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted from the unit's start, past the skipped non-vocabulary tokens")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
 }
 
@@ -596,19 +597,27 @@ func TestStudyReadingSignalsReadsPastAFullPageToTheHorizon(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "upcoming-pages")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
-	// One sentence whose tokens carry the reading order. A full page of
-	// non-vocabulary "der" tokens (DET is no allowed part of speech) uses no
-	// horizon up, so the 15,000 "neu" tokens after it are counted on the second
-	// page: the count must cross the page boundary rather than stop at it.
+	// One sentence whose tokens carry the reading order: non-vocabulary "der"
+	// tokens (DET, skipped inside the query) followed by a full page of
+	// person-entity "anna" NOUNs (returned on the first page, then discarded by
+	// Go) and finally 15,000 counted "neu" NOUNs. Neither non-vocabulary nor
+	// person-entity tokens use horizon up, so the count must cross the page
+	// boundary rather than stop at it.
 	f := newUpcomingBook(t, ctx, store, owner.ID, "pages", "reading",
 		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "füll", 0, 4)},
 		[]concordanceSentence{upcomingSentence(unit, 0, 0, "füll")})
 	_, err = store.Pool().Exec(ctx, `
 INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
-SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,g,'der','der','der','DET','det',0,'{}'::jsonb,g*2,g*2+1,'','' FROM generate_series(0,19999) g
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,g,'der','der','der','DET','det',0,'{}'::jsonb,g*2,g*2+1,'','' FROM generate_series(0,9999) g
 UNION ALL
-SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root',0,'{}'::jsonb,(20000+g)*2,(20000+g)*2+1,'','' FROM generate_series(0,14999) g`,
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,10000+g,'anna','anna','anna','NOUN','root',0,'{}'::jsonb,(10000+g)*2,(10000+g)*2+1,'','' FROM generate_series(0,19999) g
+UNION ALL
+SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,30000+g,'neu','neu','neu','NOUN','root',0,'{}'::jsonb,(30000+g)*2,(30000+g)*2+1,'','' FROM generate_series(0,14999) g`,
 		owner.ID, f.runID, f.corpus)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,first_word_ordinal,last_word_ordinal,type)
+VALUES($1,$2,$3,0,10000,29999,'person')`, owner.ID, f.runID, f.corpus)
 	require.NoError(t, err)
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
@@ -617,15 +626,19 @@ SELECT $1::uuid,'de',$2::uuid,$3::uuid,0,20000+g,'neu','neu','neu','NOUN','root'
 
 	assert.Equal(t, domain.UpcomingHorizon, signals.UpcomingCurrent[f.word("neu")], "the horizon is counted across pages")
 	assert.NotContains(t, signals.UpcomingCurrent, f.word("der"), "a non-vocabulary token uses no horizon")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("anna"), "a person-entity token uses no horizon")
 
 	// A word's placement reads a page no longer than the horizon still open, not
-	// a full 20,000-token page.
+	// a full 20,000-token page, and skips non-vocabulary DET tokens inside SQL.
 	rows, err := store.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner.ID, Book: f.book.ID, Language: "de",
-		AfterSentence: -1, AfterToken: -1, PageSize: upcomingPageSize(domain.UpcomingHorizon),
+		AfterSentence: -1, AfterToken: -1,
+		Uposes: upcomingAllowedUPOS(), PrefixDependency: domain.SeparablePrefixDependency,
+		PageSize: upcomingPageSize(domain.UpcomingHorizon),
 	})
 	require.NoError(t, err)
 	assert.Len(t, rows, upcomingPageSize(domain.UpcomingHorizon))
+	assert.EqualValues(t, 10000, rows[0].TokenOrdinal, "DET tokens before the vocabulary tokens are skipped in SQL")
 }
 
 func TestStudyReadingSignalsAppliesCorrectionsExclusionsAndBuckets(t *testing.T) {
@@ -890,4 +903,62 @@ func TestStudyReadingSignalsIgnoresUnanalysedAndUnreadyBooks(t *testing.T) {
 	assert.Empty(t, signals.UpcomingOther, "a Started Book without a current analysis or ready counts contributes no other-Book counts")
 	assert.Equal(t, started.book.ID, signals.CurrentBookID)
 	assert.Equal(t, 1, signals.UpcomingCurrent[started.word("haus")])
+}
+
+// A correction on a shared span applies only to the span's first token even
+// when that first token is a non-vocabulary part of speech skipped by the page
+// filter (ADR 0150), and a separable verb prefix with an ADP part of speech
+// still splits its verb without counting as vocabulary (#3677).
+func TestStudyReadingSignalsAppliesSharedSpanAndNonVocabPrefixRules(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-shared-span-prefix")
+	require.NoError(t, err)
+	const unit = "epub-unit-v1:0:chapter"
+	f := newUpcomingBook(t, ctx, store, owner.ID, "sharedspan", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "im haus am berg stehe an haus", 0, 29)},
+		[]concordanceSentence{
+			upcomingSentence(unit, 0, 0, "im haus am berg",
+				// Shared span [0,7): first token is DET (skipped by SQL UPOS filter),
+				// second is NOUN. A correction on [0,7) must NOT apply to "haus".
+				concordanceToken{Surface: "im", Lemma: "in", Upos: "DET", Dependency: "case", Head: 1, Start: 0, End: 2},
+				concordanceToken{Surface: "haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Morphology: map[string]string{"Case": "Dat", "Number": "Sing"}, Start: 0, End: 2},
+				// Shared span [8,15): both tokens are NOUN; correction on [8,15)
+				// applies only to the first ("berg"), not the second ("tal").
+				concordanceToken{Surface: "berg", Lemma: "berg", Upos: "NOUN", Dependency: "conj", Morphology: map[string]string{"Case": "Dat", "Number": "Sing"}, Start: 8, End: 15},
+				concordanceToken{Surface: "tal", Lemma: "tal", Upos: "NOUN", Dependency: "conj", Start: 8, End: 15},
+				// Same start_offset as [8,15) with a different end_offset: must not
+				// match the [8,15) correction even though start_offset is in the unit's
+				// correction_starts multirange.
+				concordanceToken{Surface: "fluss", Lemma: "fluss", Upos: "NOUN", Dependency: "conj", Start: 8, End: 12},
+			),
+			upcomingSentence(unit, 1, 16, "stehe an",
+				// Separable verb with an ADP particle (not in AllowedPOS): the verb
+				// must still be recorded as split in UpcomingForms.
+				concordanceToken{Surface: "stehe", Lemma: "anstehen", Upos: "VERB", Dependency: "root", Morphology: map[string]string{"VerbForm": "Fin"}, Start: 16, End: 21},
+				concordanceToken{Surface: "an", Lemma: "an", Upos: "ADP", Dependency: "compound:prt", Head: 0, Start: 22, End: 24},
+			),
+		})
+	_, err = store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
+VALUES($1,$2,$3,$4,$5,0,2,'ignoriert','de','1'),
+      ($1,$2,$3,$4,$5,8,15,'gipfel','de','1')`, owner.ID, f.book.ID, f.corpus, f.runID, unit)
+	require.NoError(t, err)
+
+	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
+
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("haus")], "a correction on a shared span starting with DET must not apply to the following NOUN")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("ignoriert"))
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("gipfel")], "the first token of a shared span receives its correction")
+	assert.NotContains(t, signals.UpcomingCurrent, f.word("berg"))
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("tal")], "the second token of a shared span keeps its analyzed lemma")
+	assert.Equal(t, 1, signals.UpcomingCurrent[f.word("fluss")], "a token with a different end_offset does not inherit a correction at the same start_offset")
+
+	verb := domain.WordItem("de", "anstehen", "VERB", "")
+	splitForm := domain.NewStudyContextForm("stehe", map[string]string{"VerbForm": "Fin"}, true)
+	require.Contains(t, signals.UpcomingForms, verb)
+	assert.True(t, signals.UpcomingForms[verb].ReviewContextForms().Contains(splitForm), "an ADP separable prefix still splits its verb")
+	assert.NotContains(t, signals.UpcomingCurrent, domain.WordItem("de", "an", "ADP", ""), "an ADP separable prefix does not count as vocabulary")
 }

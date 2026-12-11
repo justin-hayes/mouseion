@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"fmt"
 
 	"golang.org/x/sync/errgroup"
 
@@ -99,13 +98,9 @@ func (s *PostgresStore) countUpcomingItem(ctx context.Context, owner, language, 
 	tokens, count := 0, 0
 	for tokens < domain.UpcomingHorizon {
 		pageSize := upcomingPageSize(domain.UpcomingHorizon - tokens)
-		rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
-			Owner: owner, Book: bookID, Language: language,
-			FromOffset: start.Offset, FromSentence: start.Sentence,
-			AfterSentence: afterSentence, AfterToken: afterToken, PageSize: pageSize,
-		})
+		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken, pageSize)
 		if err != nil {
-			return 0, fmt.Errorf("read the word's upcoming text: %w", err)
+			return 0, err
 		}
 		if len(rows) == 0 {
 			return count, nil
@@ -133,17 +128,12 @@ func countUpcomingItemRows(structure domain.SnapshotStructure, language string, 
 		if tokens >= domain.UpcomingHorizon {
 			break
 		}
-		identity := lookupIdentity(structure, lookupOccurrence{
-			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos,
-			Dependency: row.Dependency, LexicalDiscriminator: row.LexicalDiscriminator,
-			CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
-		})
-		if identity == nil || identity.Language != language {
+		found, counted := upcomingOccurrenceIdentity(language, structure, row)
+		if !counted {
 			continue
 		}
 		tokens++
-		if domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator) == item {
+		if found == item {
 			count++
 		}
 	}

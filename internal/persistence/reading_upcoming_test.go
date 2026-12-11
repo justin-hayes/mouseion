@@ -6,6 +6,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStudyReadingBooksTakesOnlyItsLanguage(t *testing.T) {
@@ -38,4 +39,35 @@ func TestStudyReadingBooksTakesTheCurrentReadingInItsLanguage(t *testing.T) {
 	_, current := studyReadingBooks(projection, "de")
 
 	assert.Equal(t, "de-current", current, "the one Current reading orders its own language")
+}
+
+// The upcoming read decodes each distinct stored morphology value once, and a
+// value the analyzer's string map cannot represent contributes no features
+// rather than failing the whole read.
+func TestUpcomingMorphologyDecodesEachStoredValueOnce(t *testing.T) {
+	t.Parallel()
+	morphology := &upcomingMorphology{decoded: map[string]map[string]string{}}
+
+	t.Run("a stored feature set is decoded once and reused", func(t *testing.T) {
+		t.Parallel()
+		first := morphology.of(`{"Case":"Nom","Number":"Sing"}`)
+		require.Len(t, first, 2)
+		assert.Equal(t, "Nom", first["Case"])
+		assert.Equal(t, "Sing", first["Number"])
+
+		second := morphology.of(`{"Case":"Nom","Number":"Sing"}`)
+		require.Len(t, morphology.decoded, 1, "the second read is served from the cache")
+		assert.Equal(t, "Nom", second["Case"])
+	})
+
+	t.Run("no stored features give none", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, morphology.of(""))
+		assert.Empty(t, morphology.of("{}"))
+	})
+
+	t.Run("a value the string map cannot represent gives no features", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, morphology.of(`{"Case":`))
+	})
 }

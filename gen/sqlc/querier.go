@@ -1281,19 +1281,32 @@ type Querier interface {
 	// horizon's word tokens are counted, so it never reads the unread rest of a
 	// Book (spec #3261, Further Notes). The keyset is the sentence and token
 	// ordinal; sentence ordinals are assigned in reading order, so this matches the
-	// Book-absolute offset order. The effective identity, corrections, exclusions,
-	// person entities and speaker labels are applied in Go, as the word list
-	// applies them. The correction applies to the first word of a shared span only
-	// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
-	// offset in the unit.
+	// Book-absolute offset order. Only tokens whose UPOS is in the vocabulary set
+	// supplied by Go, or whose dependency marks a separable verb prefix, enter the
+	// page; non-vocabulary tokens such as punctuation and determiners are skipped
+	// inside the index scan so a Book's horizon is read in one page instead of
+	// several (#3677). The set matches exactly because corpus_tokens.upos holds the
+	// analyzer's uppercase tag, the same assumption the frequency-floor read makes.
+	// The effective identity, corrections, exclusions, person entities and speaker
+	// labels are applied in Go, as the word list applies them. The correction
+	// applies to the first word of a shared span only (ADR 0150), checked against
+	// the full corpus_tokens table so an earlier non-vocabulary token on the same
+	// span still suppresses it. The offset is Book-absolute: the unit's start plus
+	// the token's offset in the unit. The offset bound filters the page, as it
+	// always has, and drops nothing on the first page because a Reading start's
+	// offset is its sentence's or its unit's start, so no token of the start
+	// sentence begins before it.
 	//
-	// A token's person entity is one probe of the named entities' primary key
-	// (analysis run, sentence, first word), so its cost follows the page, not the
-	// Book. Do not expand the Book's person entities and join them: the planner
-	// underestimates the page and merge-joins them on the analysis run alone,
-	// comparing every page token with every person token. The section of a unit
-	// before the reading start is skipped by sentence ordinal, so the page never
-	// begins in already-read text.
+	// Materializing the token page lets the query bound corpus_sentences and
+	// corpus_named_entities to the page's [min_sentence, max_sentence] range, so
+	// each is scanned once by primary key instead of probing per token or hashing
+	// the whole Book. Aggregating person entities per sentence into an
+	// int8multirange and corrections per unit into a start-offset int8multirange
+	// keeps the joins 1:1 with the page on both custom and generic plans, without
+	// risking a Cartesian join against source_material_units or per-token probes
+	// against corpus_named_entities and occurrence_lemma_corrections. The one
+	// lateral correction read serves both its lemma and its exclusion, so the
+	// shared-span rule lives in one place (#3677).
 	ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error)
 	// The pending Study material in the language that recorded a reading-evidence
 	// attempt, with its identity and the evidence it saw. The evidence page counts
