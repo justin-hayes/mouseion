@@ -201,6 +201,12 @@ build tag is not analysed.
   server, whose role needs the privilege to read `pg_stat_file` (a failed
   cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
+  A finished test does not wait for its clone's drop: the harness queues the drop
+  on a bounded background pool that runs alongside later tests and coalesces
+  PostgreSQL's forced checkpoints. The pool drops only clones its own process
+  created. Go gives a library no process-exit hook without a `TestMain` in every
+  package, so a clone still queued when a process exits is reaped by the 6-hour
+  cleanup above.
   A test that needs the whole schema calls `testutil.Postgres(t, ctx, persistence.Migrate)`.
   A test that needs a partial schema state, such as the application schema
   before migration 000125, calls `testutil.PostgresAt(t, ctx, key, migrate)`
@@ -231,7 +237,11 @@ build tag is not analysed.
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
-  so only the budget tests run, and a new budget test cannot be left out. Each
+  so only the budget tests run, and a new budget test cannot be left out.
+  Alongside the page and query budgets, this suite runs `testutil`'s exhaustive
+  harness checks: the statement-measurement test and the concurrency matrix for
+  template builds and cleanup. Pull-request CI runs only the harness's
+  correctness tests. Each
   repeatable timed operation runs once by default; set
   `MOUSEION_TEST_BUDGET_REPETITIONS` to a positive whole number to run it that
   many times after its warm-up and judge the fastest, which separates a real
