@@ -5,11 +5,12 @@
 # reviews them.
 #
 # The check follows CODEOWNERS pattern semantics: a leading '/' anchors a
-# pattern to the repository root, a pattern without a slash matches a file name
-# at any depth, a trailing '/' matches a directory and everything under it,
-# '*' stays within one path segment and '**' crosses segments. The last
-# matching rule wins, as on GitHub: a matching rule with no owner removes
-# coverage, so only a last match that names an owner covers a file.
+# pattern to the repository root, a pattern without a slash matches that name
+# at any depth, a pattern naming a directory covers everything under it, a
+# trailing '/' matches only a directory, '*' stays within one path segment and
+# '**' crosses segments. The last matching rule wins, as on GitHub: a matching
+# rule with no owner removes coverage, so only a last match that names an owner
+# covers a file.
 #
 # Usage: tools/codeowners-check.sh [CODEOWNERS-file] [tracked-file-list]
 #   Both default to this script's repository root: .github/CODEOWNERS and the
@@ -48,9 +49,9 @@ file list to `git ls-files`, both at the repository root.
 EOF
 }
 
-# glob_to_regex <pattern> appends the pattern's regular expression to
-# glob_regex. '*' matches within a path segment, '**' crosses them, and '?'
-# matches one non-slash character.
+# glob_to_regex <pattern> appends the pattern's regular expression to the
+# pattern_regex_result out-parameter. '*' matches within a path segment, '**'
+# crosses them, and '?' matches one non-slash character.
 glob_to_regex() {
   local pattern=$1 i=0 char
   while ((i < ${#pattern})); do
@@ -59,56 +60,66 @@ glob_to_regex() {
       '*')
         if [[ ${pattern:i:2} == '**' ]]; then
           if [[ ${pattern:i:3} == '**/' ]]; then
-            glob_regex+='(.*/)?'
+            pattern_regex_result+='(.*/)?'
             i=$((i + 3))
           else
-            glob_regex+='.*'
+            pattern_regex_result+='.*'
             i=$((i + 2))
           fi
         else
-          glob_regex+='[^/]*'
+          pattern_regex_result+='[^/]*'
           i=$((i + 1))
         fi
         ;;
       '?')
-        glob_regex+='[^/]'
+        pattern_regex_result+='[^/]'
         i=$((i + 1))
         ;;
       '.' | '+' | '(' | ')' | '[' | ']' | '{' | '}' | '^' | '$' | '|' | \\)
-        glob_regex+="\\$char"
+        pattern_regex_result+="\\$char"
         i=$((i + 1))
         ;;
       *)
-        glob_regex+=$char
+        pattern_regex_result+=$char
         i=$((i + 1))
         ;;
     esac
   done
 }
 
-# pattern_regex <pattern> sets glob_regex to the anchored expression a
-# repository-relative path must match.
+# pattern_regex <pattern> sets the pattern_regex_result out-parameter to the
+# anchored expression a repository-relative path must match. A trailing slash
+# requires a directory; a pattern without one also matches a directory of that
+# name and everything under it, as on GitHub.
 pattern_regex() {
   local pattern=$1 directory=0
-  glob_regex=''
+  pattern_regex_result=''
   if [[ $pattern == */ ]]; then
     directory=1
     pattern=${pattern%/}
   fi
   if [[ $pattern == /* ]]; then
-    glob_regex+='^'
+    pattern_regex_result+='^'
     pattern=${pattern#/}
   elif [[ $pattern != */* ]]; then
-    glob_regex+='(^|.*/)'
+    pattern_regex_result+='(^|.*/)'
   else
-    glob_regex+='^'
+    pattern_regex_result+='^'
   fi
   glob_to_regex "$pattern"
   if ((directory)); then
-    glob_regex+='/'
+    pattern_regex_result+='/'
   else
-    glob_regex+='$'
+    pattern_regex_result+='(/.*)?$'
   fi
+}
+
+# matches_rule <file> <rule>: a repository-relative path matches the
+# CODEOWNERS pattern.
+matches_rule() {
+  local file=$1 rule=$2
+  pattern_regex "$rule"
+  [[ $file =~ $pattern_regex_result ]]
 }
 
 # read_codeowners <file> fills codeowners_patterns with the pattern of every
@@ -167,8 +178,7 @@ check() {
     [[ -n $file ]] || continue
     gate=''
     for rule in "${gate_patterns[@]}"; do
-      pattern_regex "$rule"
-      if [[ $file =~ $glob_regex ]]; then
+      if matches_rule "$file" "$rule"; then
         gate=$rule
         break
       fi
@@ -179,8 +189,7 @@ check() {
     last_owned=0
     for ((i = 0; i < ${#codeowners_patterns[@]}; i++)); do
       rule=${codeowners_patterns[i]}
-      pattern_regex "$rule"
-      if [[ $file =~ $glob_regex ]]; then
+      if matches_rule "$file" "$rule"; then
         last_rule=$rule
         last_owned=${codeowners_owned[i]}
       fi
