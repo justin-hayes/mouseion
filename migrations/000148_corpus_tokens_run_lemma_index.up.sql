@@ -1,0 +1,34 @@
+-- A Corpus token index keyed by analysis run and lemma identity (#3678). The
+-- Study frequency floor reads each requested word's forms one eligible Book at
+-- a time, by the Book's analysis run, canonical lemma, UPOS and lexical
+-- discriminator. The only lemma index (owner_id, language, canonical_lemma,
+-- upos) cannot narrow to a run, so every per-Book probe fetched each occurrence
+-- of the lemma across the whole library and filtered afterwards. This key
+-- finds only the run's own occurrences, and its trailing surface and dependency
+-- let the read step from one distinct form of a word to the next without
+-- listing every occurrence of a common lemma.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one new index on corpus_tokens, built under a lock that blocks
+-- writes to the table while it builds (analysis publishes tokens, so a
+-- publication waits); no table, column or row changes. Expect a build of
+-- seconds to a minute on a library of millions of tokens.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 147 from a
+-- failed 148, read schema_migrations: version 147 with dirty = false means 148
+-- never ran, so restart; version 148 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 147` (the
+-- migration before 148), and restart so the migration runs 148 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- missing index shows as the forms read of the Study overview slowing again
+-- (MOUSEION_REQUEST_TIMING=queries).
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the index, which only slows the read; it is a
+-- development convenience, not a supported production rollback.
+CREATE INDEX corpus_tokens_run_lemma_idx
+    ON public.corpus_tokens(owner_id, analysis_run_id, canonical_lemma, upos, lexical_discriminator, surface, dependency);
