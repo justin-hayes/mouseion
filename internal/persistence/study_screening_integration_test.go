@@ -82,6 +82,13 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "de" {
+			// Hund leads on frequency alone, though Haus has more occurrences.
+			return domain.StudyFrequencyTable{"hund": 4.5, "haus": 3.5}
+		}
+		return nil
+	})
 	owner, err := store.CreateUser(ctx, "study-screening-read")
 	require.NoError(t, err)
 
@@ -135,6 +142,12 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 		require.Contains(t, indexed, hund)
 		assert.EqualValues(t, 1, indexed[hund].Occurrences)
 		assert.ElementsMatch(t, []string{"Hund"}, indexed[hund].Forms)
+
+		ordered, err := store.screeningEligibleCandidates(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Len(t, ordered, 2)
+		assert.Equal(t, hund, ordered[0].StudyItem, "the higher-frequency word leads")
+		assert.Equal(t, haus, ordered[1].StudyItem)
 	})
 	t.Run("an empty language reads nothing", func(t *testing.T) {
 		candidates, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "")
