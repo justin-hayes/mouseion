@@ -47,7 +47,13 @@ Non-obvious setup:
 For Go-only iteration, run `make lint-go` followed by `go test ./...`.
 
 Before handoff:
-- Run `make lint` for the whole project.
+- Run `make preflight` on a clean tree: it runs what CI runs for a full-change
+  pull request (lint, the JavaScript and Python tests, the unit tests, deadcode,
+  the ADR, Dockerfile and stylesheet checks, the Classical and Study frequency
+  checks, generation freshness, the tools' tests, and the vulnerability scan), so
+  a green run predicts a green CI. Add every new CI check to its prerequisites.
+  The integration and browser suites are opt-in:
+  `make preflight PREFLIGHT_INTEGRATION=1 PREFLIGHT_BROWSER=1`.
 - When the change adds Go, Python, or JavaScript code, run `make coverage-new`
   (it needs the integration-test prerequisites); on a branch cut from another
   branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line

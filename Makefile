@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-adr adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-adr adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -343,6 +343,25 @@ deadcode: go-tmp
 	report=$$(mktemp) && trap 'rm -f "$$report"' EXIT && \
 	go tool deadcode -generated -test=false -f '{{range .Funcs}}{{$$.Path}}.{{.Name}} {{.Position.File}}{{"\n"}}{{end}}' $$mains > "$$report" && \
 	tools/deadcode-check.sh tools/deadcode-allowlist.txt < "$$report"
+
+# `make preflight` runs what CI runs for a full-change pull request, so an agent
+# can get CI's verdict locally before handoff. Add every new CI check to the
+# prerequisite list. The integration and browser suites are separate CI jobs
+# that need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1
+# adds `test-integration` and PREFLIGHT_BROWSER=1 adds `browser-smoke`. The
+# final `git diff --exit-code` reproduces CI's regeneration check, so run it on a
+# clean checkout (commit first); it fails on any diff, as CI does.
+PREFLIGHT_INTEGRATION ?= 0
+PREFLIGHT_BROWSER ?= 0
+PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
+	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
+
+preflight: check-adr check-frontend-css coverage-js build deadcode check-dockerfile-go test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+	tools/ci-changes_test.sh
+	tools/budget-report_test.sh
+	tools/coverage-filter_test.sh
+	uv lock --project nlp --check
+	git diff --exit-code
 
 # Regenerate the committed sqlc query layer (gen/sqlc) from sqlc/queries and
 # the current-state baseline/successor migrations. sqlc is pinned; CI installs
