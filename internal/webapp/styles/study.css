@@ -1438,6 +1438,40 @@ button.study-action[aria-busy="true"],
   background: var(--surface);
 }
 
+/* The word's answer control (ADR 0179 §5): a checkbox in the label, so tapping
+   the word toggles Already known and Not yet and the keyboard reaches it at a
+   44px target. An unchecked box is this page's Already known. */
+.study-screening__answer {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-height: 44px;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.study-screening__answer-input {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.study-screening__not-yet {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.study-screening__answer-input:checked ~ .study-screening__headword,
+.study-screening__answer-input:checked ~ .study-screening__pos {
+  color: var(--in-study-text);
+}
+
+.study-screening__answer-input:checked ~ .study-screening__not-yet {
+  color: var(--in-study-text);
+  font-weight: 600;
+}
+
 .study-screening__headword {
   font-family: var(--font-serif);
   font-weight: 600;
@@ -1448,21 +1482,24 @@ button.study-action[aria-busy="true"],
   font-size: 0.875rem;
 }
 
-.study-screening__answer {
+/* The word's Discard answer (ADR 0179 §10): a quiet checkbox beside the
+   Already-known/Not-yet toggle, submitted with Confirm. */
+.study-screening__discard {
   display: inline-flex;
+  flex: none;
   align-items: center;
   min-height: 44px;
-  gap: var(--space-2);
-  margin: 0 0 0 auto;
+  gap: var(--space-1);
   padding: 0 var(--space-1);
   color: var(--muted);
   font-size: 0.875rem;
   cursor: pointer;
 }
 
-.study-screening__answer input {
-  width: 18px;
-  height: 18px;
+.study-screening__discard-input {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
   margin: 0;
   accent-color: var(--ink-blue);
 }

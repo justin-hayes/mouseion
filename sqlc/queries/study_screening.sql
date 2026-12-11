@@ -13,7 +13,8 @@
 -- entity unless a learner correction names it a word, and an excluded
 -- occurrence contribute nothing. A corrected token is read under its decision's lemma, as
 -- the frequency forms read it; its part of speech stays the token's, and its
--- discriminator is cleared as selection.Effective clears it.
+-- discriminator is cleared as selection.Effective clears it. A word the learner
+-- answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
          cai.source_material_id, cai.snapshot_id
@@ -66,7 +67,14 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
    AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
      WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
        AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
-       AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset);
+       AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
+   AND NOT EXISTS (SELECT 1 FROM study_screening_not_yet n
+     WHERE n.owner_id = e.owner_id AND n.item_kind = 'word'
+       AND n.language = sqlc.arg('language')::text
+       AND n.canonical_lemma = COALESCE(d.canonical_lemma, t.canonical_lemma)
+       AND n.upos = t.upos
+       AND n.lexical_discriminator = CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
+                                          THEN ''::text ELSE t.lexical_discriminator::text END);
 
 -- name: ListStudyScreeningReviewLoad :many
 -- The screened first reviews already scheduled on each Study day, and how many
@@ -120,3 +128,12 @@ VALUES (sqlc.arg('owner'), 'word', sqlc.arg('language'), sqlc.arg('canonical_lem
         sqlc.arg('reps'), sqlc.arg('lapses'), sqlc.arg('remaining_steps'), sqlc.arg('last_review')::timestamptz,
         sqlc.arg('answered_at')::timestamptz, sqlc.arg('answered_at')::timestamptz)
 RETURNING id;
+
+-- name: InsertStudyScreeningNotYet :exec
+-- Records the learner's Not yet answer for one word of a confirmed page
+-- (ADR 0179 §9). It claims nothing: the row only keeps the word out of
+-- Screening, and the word is introduced when a New-word batch reaches it. A
+-- repeated answer keeps the first.
+INSERT INTO study_screening_not_yet (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, answered_at)
+VALUES (sqlc.arg('owner'), 'word', sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'), sqlc.arg('answered_at')::timestamptz)
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING;

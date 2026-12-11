@@ -336,12 +336,14 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3-4): the
 // effective vocabulary identities met in Read text, with their Personal
-// analyzed-Book occurrences and the surface forms the frequency floor sums.
-// The domain orders them and applies the remaining eligibility.
+// analyzed-Book occurrences and the surface forms the frequency floor sums,
+// leaving out a word the learner answered Not yet. The domain orders them and
+// applies the remaining eligibility.
 type StudyScreeningStore interface {
 	ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error)
-	// RecordStudyScreeningPage answers Already known for a confirmed page's
-	// still-eligible words in one transaction, and returns the ones it skipped.
+	// RecordStudyScreeningPage stores a confirmed page's still-eligible words
+	// in one transaction: Already known unless listed in NotYet. It returns the
+	// words it skipped.
 	RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
 	// CountStudyScreenedWords is how many words the learner has screened.
 	CountStudyScreenedWords(owner, language string) (int, error)

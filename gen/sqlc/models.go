@@ -1232,6 +1232,16 @@ type StudyReviewLog struct {
 	ReviewContextID pgtype.UUID
 }
 
+type StudyScreeningNotYet struct {
+	OwnerID              string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	AnsweredAt           time.Time
+}
+
 type SupportedLanguage struct {
 	Language    string
 	DisplayName string

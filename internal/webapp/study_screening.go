@@ -159,21 +159,21 @@ func (h *Handler) loadStudyScreeningLink(ctx context.Context, owner string, view
 	view.ScreeningScreened = screened
 }
 
-// confirmStudyScreening records a confirmed Screening page's per-word answers,
-// then sends the learner on to the next page or the empty state. A word no
-// longer eligible is left untouched and the next page says so.
+// confirmStudyScreening records a confirmed Screening page's Already-known
+// answers, then sends the learner on to the next page or the empty state. A
+// word no longer eligible is left untouched and the next page says so.
 func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
 		return
 	}
-	answers, err := parseScreeningAnswers(r.Form, language)
-	if err != nil || len(answers) == 0 || len(answers) > domain.ScreeningPageSize {
+	words, notYet, discarded, err := parseScreeningAnswers(r.Form, language)
+	if err != nil || len(words) == 0 || len(words) > domain.ScreeningPageSize {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
 	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, domain.StudyScreeningAnswer{
-		Answers: answers, AnsweredAt: h.now(),
+		Words: words, NotYet: notYet, Discarded: discarded, AnsweredAt: h.now(),
 	})
 	if err != nil {
 		fail(w, err)
@@ -209,39 +209,6 @@ func screeningWordValue(item domain.StudyItem) string {
 // errScreeningWord rejects a form value the page could not have written.
 var errScreeningWord = errors.New("webapp: invalid Screening word")
 
-// parseScreeningAnswers reads a confirmed page's per-word answers: the
-// identities it posted, in the order it posted them, each Already known unless
-// the page answered it Discard. A value that is not an identity, a repeated
-// identity, a discard the page did not list, or an answer other than the two
-// the page writes is rejected: the page writes one answer per word.
-func parseScreeningAnswers(form url.Values, language string) ([]domain.StudyScreeningWordAnswer, error) {
-	words, err := parseScreeningWords(form["word"], language)
-	if err != nil {
-		return nil, err
-	}
-	discards := make(map[domain.StudyItem]bool, len(form["discard"]))
-	for _, value := range form["discard"] {
-		item, err := parseScreeningWord(value, language)
-		if err != nil {
-			return nil, err
-		}
-		discards[item] = true
-	}
-	answers := make([]domain.StudyScreeningWordAnswer, 0, len(words))
-	for _, item := range words {
-		answer := domain.StudyScreeningAnswerAlreadyKnown
-		if discards[item] {
-			answer = domain.StudyScreeningAnswerDiscard
-			delete(discards, item)
-		}
-		answers = append(answers, domain.StudyScreeningWordAnswer{StudyItem: item, Answer: answer})
-	}
-	if len(discards) > 0 {
-		return nil, errScreeningWord
-	}
-	return answers, nil
-}
-
 // parseScreeningWords reads the identities a confirmed page posted, in the
 // order it posted them. A value that is not an identity, or a repeated one, is
 // rejected: the page writes one value per word.
@@ -249,10 +216,15 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 	words := make([]domain.StudyItem, 0, len(values))
 	seen := make(map[domain.StudyItem]bool, len(values))
 	for _, value := range values {
-		item, err := parseScreeningWord(value, language)
+		payload, err := base64.RawURLEncoding.DecodeString(value)
 		if err != nil {
-			return nil, err
+			return nil, errScreeningWord
 		}
+		var form screeningWordForm
+		if err := json.Unmarshal(payload, &form); err != nil || form.Lemma == "" || form.UPOS == "" {
+			return nil, errScreeningWord
+		}
+		item := domain.WordItem(language, form.Lemma, form.UPOS, form.Discriminator)
 		if seen[item] {
 			return nil, errScreeningWord
 		}
@@ -262,17 +234,53 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 	return words, nil
 }
 
-// parseScreeningWord reads one posted identity.
-func parseScreeningWord(value, language string) (domain.StudyItem, error) {
-	payload, err := base64.RawURLEncoding.DecodeString(value)
+// parseScreeningAnswers reads a confirmed page's per-word answers: the
+// identities it posted, in order, the ones turned Not yet and the ones
+// Discarded. An absent value is Already known, the page's default. A value that
+// is not an identity the page posted, a repeated value, or a word answered both
+// Not yet and Discard is rejected: a word carries one answer.
+func parseScreeningAnswers(form url.Values, language string) (words, notYet, discarded []domain.StudyItem, err error) {
+	words, err = parseScreeningWords(form["word"], language)
 	if err != nil {
-		return domain.StudyItem{}, errScreeningWord
+		return nil, nil, nil, err
 	}
-	var form screeningWordForm
-	if err := json.Unmarshal(payload, &form); err != nil || form.Lemma == "" || form.UPOS == "" {
-		return domain.StudyItem{}, errScreeningWord
+	notYet, err = screeningAnswersOnPage(form["not_yet"], language, words)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return domain.WordItem(language, form.Lemma, form.UPOS, form.Discriminator), nil
+	discarded, err = screeningAnswersOnPage(form["discard"], language, words)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	notYetOnPage := make(map[domain.StudyItem]bool, len(notYet))
+	for _, item := range notYet {
+		notYetOnPage[item] = true
+	}
+	for _, item := range discarded {
+		if notYetOnPage[item] {
+			return nil, nil, nil, errScreeningWord
+		}
+	}
+	return words, notYet, discarded, nil
+}
+
+// screeningAnswersOnPage reads the words a page answered with one control and
+// rejects a value it did not post as a word.
+func screeningAnswersOnPage(values []string, language string, words []domain.StudyItem) ([]domain.StudyItem, error) {
+	answers, err := parseScreeningWords(values, language)
+	if err != nil {
+		return nil, err
+	}
+	onPage := make(map[domain.StudyItem]bool, len(words))
+	for _, item := range words {
+		onPage[item] = true
+	}
+	for _, item := range answers {
+		if !onPage[item] {
+			return nil, errScreeningWord
+		}
+	}
+	return answers, nil
 }
 
 // screeningSkipped is how many words the last confirmation left untouched.

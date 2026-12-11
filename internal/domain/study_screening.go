@@ -34,13 +34,16 @@ type StudyScreeningCandidate struct {
 	Held bool
 	// Discarded is whether the learner discarded the identity.
 	Discarded bool
+	// NotYet is whether the learner answered the identity Not yet on a
+	// Screening page. Such a word never returns to Screening (ADR 0179 §9).
+	NotYet bool
 }
 
 // StudyScreeningEligible reports whether a word may be screened (ADR 0179 §3):
 // a word (never an Idiom) of an analyzable part of speech, in an Acquiring
 // language with frequency data, above the Study frequency floor, with no Study
-// progress, not Discarded or held, and met at least once in Read text. Not yet
-// is added by the next ticket.
+// progress, not Discarded, held or answered Not yet, and met at least once in
+// Read text.
 func StudyScreeningEligible(candidate StudyScreeningCandidate, status StudyStatus, table StudyFrequencyTable) bool {
 	if candidate.IsIdiom() || !studyScreeningAnalyzablePOS(candidate.UPOS) {
 		return false
@@ -48,7 +51,7 @@ func StudyScreeningEligible(candidate StudyScreeningCandidate, status StudyStatu
 	if status != StudyStatusAcquiring || len(table) == 0 {
 		return false
 	}
-	if candidate.InStudy || candidate.Held || candidate.Discarded || !candidate.InReadText {
+	if candidate.InStudy || candidate.Held || candidate.Discarded || candidate.NotYet || !candidate.InReadText {
 		return false
 	}
 	return !StudyFrequencyBelowFloor(candidate.StudyItem, candidate.Forms, table)
@@ -75,34 +78,55 @@ type StudyScreeningReviewDay struct {
 	Reviewed  int
 }
 
-// StudyScreeningAnswerKind is the answer one word of a confirmed Screening page
-// carries. Every word starts Already known (ADR 0179 §5); a learner may answer
-// it otherwise before confirming.
-type StudyScreeningAnswerKind string
-
-const (
-	// StudyScreeningAnswerAlreadyKnown is the default answer: the word becomes
-	// Mature at once (ADR 0179 §6).
-	StudyScreeningAnswerAlreadyKnown StudyScreeningAnswerKind = "already_known"
-	// StudyScreeningAnswerDiscard is the learner's answer that Study never
-	// offers the word: the existing discard by vocabulary identity, applied in
-	// the page's transaction (ADR 0146, ADR 0179 §10).
-	StudyScreeningAnswerDiscard StudyScreeningAnswerKind = "discard"
-)
-
-// StudyScreeningWordAnswer is one word of a confirmed Screening page and the
-// answer it carries.
-type StudyScreeningWordAnswer struct {
-	StudyItem
-	Answer StudyScreeningAnswerKind
+// StudyScreeningAnswer is one confirmed Screening page waiting to be stored:
+// the words the page showed, in Screening order, the ones the learner turned to
+// Not yet, the ones they Discarded, and when the learner confirmed it. Every
+// word of Words that is in neither other answer is Already known.
+type StudyScreeningAnswer struct {
+	Words      []StudyItem
+	NotYet     []StudyItem
+	Discarded  []StudyItem
+	AnsweredAt time.Time
 }
 
-// StudyScreeningAnswer is one confirmed Screening page waiting to be stored:
-// the words the page showed, in Screening order, each with its answer, and when
-// the learner confirmed it.
-type StudyScreeningAnswer struct {
-	Answers    []StudyScreeningWordAnswer
+// StudyScreeningNotYet is a learner's Not yet answer on a Screening page
+// (ADR 0179 §9): the word and when the page was confirmed. It claims nothing;
+// the row only keeps the word out of Screening.
+type StudyScreeningNotYet struct {
+	OwnerID string
+	StudyItem
 	AnsweredAt time.Time
+}
+
+// StudyScreeningNotYetOnPage names the confirmed words the learner turned to
+// Not yet. An answer for a word the confirmation skipped is ignored, because a
+// page only answers the words it showed. Identities are compared as given; a
+// caller normalizes them first.
+func StudyScreeningNotYetOnPage(confirmed, notYet []StudyItem) map[StudyItem]bool {
+	return studyScreeningAnswersOnPage(confirmed, notYet)
+}
+
+// StudyScreeningDiscardedOnPage names the confirmed words the learner answered
+// Discard. An answer for a word the confirmation skipped is ignored, because a
+// page only answers the words it showed. Identities are compared as given; a
+// caller normalizes them first.
+func StudyScreeningDiscardedOnPage(confirmed, discarded []StudyItem) map[StudyItem]bool {
+	return studyScreeningAnswersOnPage(confirmed, discarded)
+}
+
+// studyScreeningAnswersOnPage keeps the answers that name a confirmed word.
+func studyScreeningAnswersOnPage(confirmed, answers []StudyItem) map[StudyItem]bool {
+	onPage := make(map[StudyItem]bool, len(confirmed))
+	for _, item := range confirmed {
+		onPage[item] = true
+	}
+	kept := make(map[StudyItem]bool, len(answers))
+	for _, item := range answers {
+		if onPage[item] {
+			kept[item] = true
+		}
+	}
+	return kept
 }
 
 // SpreadStudyScreeningFirstReviews gives each of words words, in Screening

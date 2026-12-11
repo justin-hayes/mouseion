@@ -25,6 +25,7 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 			<section class="study-screening" aria-labelledby="study-screening-heading">
 				<h2 id="study-screening-heading">Words waiting</h2>
 				<p id="study-screening-count">{ screeningWordsText(len(view.Words), view.Total) }</p>
+				<p id="study-screening-hint">Every word is already known unless you tap it. Tap a word you do not know yet; you can change your mind until you confirm.</p>
 				<form method="post" action="/study/screening">
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
@@ -40,18 +41,32 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 	}
 }
 
-// studyScreeningWordRow is one word on a Screening page: its citation headword
-// and its part of speech. The controls a learner answers with are added around
-// it, so the word itself stays one line.
+// studyScreeningWordRow is one word on a Screening page: its citation headword,
+// its part of speech, and the control the learner answers it with. The controls
+// a later ticket adds (Discard) sit beside the answer in their own component, so
+// the word itself stays one line.
 templ studyScreeningWordRow(language string, word studyScreeningWordView) {
 	<li class="study-screening__word">
 		<input type="hidden" name="word" value={ screeningWordValue(word.Identity) }/>
+		@studyScreeningAnswerToggle(language, word)
+		@studyScreeningDiscardControl(language, word)
+	</li>
+}
+
+// studyScreeningAnswerToggle turns one word from Already known (its default)
+// into Not yet and back, with no JavaScript (ADR 0179 §5). It is a checkbox
+// inside the word's label, so tapping the word toggles it and the keyboard
+// reaches it at a 44px target. An unchecked box posts nothing, which the
+// confirm action reads as Already known.
+templ studyScreeningAnswerToggle(language string, word studyScreeningWordView) {
+	<label class="study-screening__answer">
+		<input class="study-screening__answer-input" type="checkbox" name="not_yet" value={ screeningWordValue(word.Identity) }/>
 		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
 		if word.PartOfSpeech != "" {
 			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
 		}
-		@studyScreeningDiscardControl(language, word)
-	</li>
+		<span class="study-screening__not-yet">Not yet</span>
+	</label>
 }
 
 // studyScreeningDiscardControl is one Screening word's Discard answer: a quiet,
@@ -61,9 +76,9 @@ templ studyScreeningWordRow(language string, word studyScreeningWordView) {
 // name names the word and ends "everywhere", as the card's Discard control does.
 // A confirmed page has no Undo; Restore is the remedy.
 templ studyScreeningDiscardControl(language string, word studyScreeningWordView) {
-	<label class="study-screening__answer">
-		<input type="checkbox" name="discard" value={ screeningWordValue(word.Identity) }/>
-		<span>Discard <strong lang={ language }>{ word.DiscardHeadword }</strong> ({ word.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span>
+	<label class="study-screening__discard">
+		<input class="study-screening__discard-input" type="checkbox" name="discard" value={ screeningWordValue(word.Identity) }/>
+		<span>Discard<span class="sr-only">{ " " + word.DiscardHeadword + " (" + word.DiscardPartOfSpeech + ") everywhere" }</span></span>
 	</label>
 }
 
