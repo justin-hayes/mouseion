@@ -124,11 +124,15 @@ func contractReviewOccurrences(owner, bookID string, seeds []storecontract.Occur
 	start := int64(0)
 	for ordinal, seed := range seeds {
 		end := start + int64(utf8.RuneCountInString(seed.Surface))
+		dependency := seed.Dependency
+		if dependency == "" {
+			dependency = "root"
+		}
 		occurrences = append(occurrences, domain.LemmaReviewOccurrence{
 			OwnerID: owner, BookID: bookID, CorpusID: bookID + "-corpus", AnalysisRunID: bookID + "-run",
 			SourceDocumentID: "contract-unit", StartOffset: start, EndOffset: end,
 			SentenceOrdinal: int64(ordinal), TokenOrdinal: 0, Surface: seed.Surface, RawLemma: seed.Lemma,
-			CanonicalLemma: seed.Lemma, UPOS: seed.UPOS, LexicalDiscriminator: seed.LexicalDiscriminator, Dependency: "root", SentenceText: seed.Surface,
+			CanonicalLemma: seed.Lemma, UPOS: seed.UPOS, LexicalDiscriminator: seed.LexicalDiscriminator, Dependency: dependency, SentenceText: seed.Surface,
 		})
 		start = end + 1
 	}
