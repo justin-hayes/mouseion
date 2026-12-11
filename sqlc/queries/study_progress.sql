@@ -4,9 +4,10 @@
 -- name: ListStudyProgress :many
 -- reintroducing is true while the word's own Study material has been
 -- superseded by a correction and its replacement is not yet in place.
--- awaiting_first_material is true while the word, migrated from Known
--- vocabulary as Already known, still points at the placeholder its first Study
--- material replaces (migration 000081): it is not a correction.
+-- awaiting_first_material is true while the word, answered Already known from
+-- Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
+-- still points at the placeholder its first Study material replaces: it is not
+-- a correction.
 -- held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 -- discarded (ADR 0146 §5).
 -- screened is true while the word was answered Already known on a Screening
@@ -15,7 +16,8 @@
 -- a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 -- is none.
 SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
-       (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill')::boolean AS awaiting_first_material,
+       (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
+        OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
        (EXISTS (SELECT 1 FROM study_already_known_event e
                  WHERE e.owner_id = p.owner_id AND e.progress_id = p.id AND e.source = 'screening'))::boolean AS screened,
        (EXISTS (SELECT 1 FROM study_report r
@@ -210,13 +212,15 @@ UPDATE study_progress
 -- name: CompleteStudyReintroductions :execrows
 -- Moves each word whose replacement material is ready onto it: the new
 -- Gloss becomes the learned meaning and the word is marked corrected, unless
--- the replaced material is the placeholder of a word migrated from Known
--- vocabulary: that is its first material, not a correction. The FSRS state is
--- not touched.
+-- the replaced material is the first-material placeholder of a word answered
+-- Already known from Known vocabulary or on a Screening page: that is its
+-- first material, not a correction. The FSRS state is not touched.
 UPDATE study_progress p
    SET material_id = m.id, learned_meaning = m.gloss, learned_sense_ids = m.cited_sense_ids,
        learned_entry_ids = m.cited_entry_ids, learned_dictionary_pin = m.dictionary_pin,
-       corrected_at = CASE WHEN old.omission_reason IS DISTINCT FROM 'known_vocabulary_backfill' THEN sqlc.arg('now')::timestamptz ELSE p.corrected_at END,
+       corrected_at = CASE WHEN old.omission_reason IS DISTINCT FROM 'known_vocabulary_backfill'
+                            AND old.omission_reason IS DISTINCT FROM 'screening'
+                           THEN sqlc.arg('now')::timestamptz ELSE p.corrected_at END,
        updated_at = now()
   FROM study_material m, study_material old
  WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND p.withdrawn_at IS NULL

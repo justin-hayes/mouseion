@@ -83,9 +83,9 @@ type Querier interface {
 	CompleteStudyRefreshes(ctx context.Context, arg CompleteStudyRefreshesParams) (int64, error)
 	// Moves each word whose replacement material is ready onto it: the new
 	// Gloss becomes the learned meaning and the word is marked corrected, unless
-	// the replaced material is the placeholder of a word migrated from Known
-	// vocabulary: that is its first material, not a correction. The FSRS state is
-	// not touched.
+	// the replaced material is the first-material placeholder of a word answered
+	// Already known from Known vocabulary or on a Screening page: that is its
+	// first material, not a correction. The FSRS state is not touched.
 	CompleteStudyReintroductions(ctx context.Context, arg CompleteStudyReintroductionsParams) (int64, error)
 	// A lemma is recognized only from non-excluded effective identities in the
 	// eligible owner/language corpus, across every evidenced part of speech.
@@ -1160,9 +1160,10 @@ type Querier interface {
 	// #2691).
 	// reintroducing is true while the word's own Study material has been
 	// superseded by a correction and its replacement is not yet in place.
-	// awaiting_first_material is true while the word, migrated from Known
-	// vocabulary as Already known, still points at the placeholder its first Study
-	// material replaces (migration 000081): it is not a correction.
+	// awaiting_first_material is true while the word, answered Already known from
+	// Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
+	// still points at the placeholder its first Study material replaces: it is not
+	// a correction.
 	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 	// discarded (ADR 0146 §5).
 	// screened is true while the word was answered Already known on a Screening

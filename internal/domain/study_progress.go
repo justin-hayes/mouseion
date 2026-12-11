@@ -113,9 +113,10 @@ type StudyProgress struct {
 	// card notes the change until the learner answers (MeaningChanged).
 	MeaningRefreshedAt time.Time
 	Reintroducing      bool
-	// AwaitingFirstMaterial is true for a word migrated from Known vocabulary as
-	// Already known whose first Study material is not prepared yet. It is
-	// Reintroducing too, but no correction: the word shows no Corrected mark.
+	// AwaitingFirstMaterial is true for a word answered Already known from Known
+	// vocabulary, or on a Screening page (ADR 0179 §8), whose first Study
+	// material is not prepared yet. It is Reintroducing too, but no correction:
+	// the word shows no Corrected mark.
 	AwaitingFirstMaterial bool
 	// Screened is true for a word a Screening page answered Already known. It
 	// never counts against the new-word allowance (ADR 0179 §1). It is derived

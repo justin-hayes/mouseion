@@ -431,6 +431,11 @@ cannot quietly delete the last end-to-end test of a feature.
   next Study day; the batch ledger, the new-word allowance and Today's finish
   line are unchanged, and a word that became ineligible after the page was
   shown is left untouched while the rest confirms.
+- **A screened word's first review** — when it comes due, its first Study
+  material is prepared from a sentence in Read text and serves the review
+  without a Corrected mark; Got it keeps it Mature and Again is an ordinary
+  lapse, and a word with no passing sentence follows the withdrawn-word path
+  until new evidence returns it.
 - **Discarding a word on a Screening page** — ticking a word's Discard and
   confirming applies the existing discard by vocabulary identity in the same
   transaction: the word claims no knowledge, leaves Screening and Study and the
