@@ -12,7 +12,7 @@ import (
 )
 
 // TestLemmaReviewScopeFollowsSelectionEligibility checks that listing and
-// writing agree with selection.OccurrenceEligible rather than a SQL POS list.
+// writing agree with domain.OccurrenceEligible rather than a SQL POS list.
 func TestLemmaReviewScopeFollowsSelectionEligibility(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

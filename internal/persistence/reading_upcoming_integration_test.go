@@ -633,7 +633,7 @@ VALUES($1,$2,$3,0,10000,29999,'person')`, owner.ID, f.runID, f.corpus)
 	rows, err := store.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner.ID, Book: f.book.ID, Language: "de",
 		AfterSentence: -1, AfterToken: -1,
-		Uposes: upcomingAllowedUPOS(), PrefixDependency: domain.SeparablePrefixDependency,
+		Uposes: domain.VocabularyPartsOfSpeech(), PrefixDependency: domain.SeparablePrefixDependency,
 		PageSize: upcomingPageSize(domain.UpcomingHorizon),
 	})
 	require.NoError(t, err)
@@ -952,8 +952,9 @@ func TestStudyReadingSignalsAppliesSharedSpanAndNonVocabPrefixRules(t *testing.T
 				concordanceToken{Surface: "fluss", Lemma: "fluss", Upos: "NOUN", Dependency: "conj", Start: 8, End: 12},
 			),
 			upcomingSentence(unit, 1, 16, "stehe an",
-				// Separable verb with an ADP particle (not in AllowedPOS): the verb
-				// must still be recorded as split in UpcomingForms.
+				// Separable verb with an ADP particle (not in the vocabulary
+				// part-of-speech set): the verb must still be recorded as split in
+				// UpcomingForms.
 				concordanceToken{Surface: "stehe", Lemma: "anstehen", Upos: "VERB", Dependency: "root", Morphology: map[string]string{"VerbForm": "Fin"}, Start: 16, End: 21},
 				concordanceToken{Surface: "an", Lemma: "an", Upos: "ADP", Dependency: "compound:prt", Head: 0, Start: 22, End: 24},
 			),

@@ -3,6 +3,7 @@ package ancientgreek
 import (
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,9 +48,16 @@ func TestLatinAdmissionKeepsTokensButAdmitsOnlyLatinWords(t *testing.T) {
 	assert.Equal(t, "uideo", tokens[11].CanonicalLemma)
 	assert.Equal(t, "video", tokens[11].Headword, "the headword stays as the source gave it")
 
-	everything := selection.DefaultConfig("corpus")
-	everything.AllowedPOS = map[string]bool{"NOUN": true, "VERB": true, "ADP": true, "CCONJ": true, "SCONJ": true, "PROPN": true, "ADV": true}
-	candidates, err := selection.Project(unit.Result, everything, nil)
+	for _, token := range tokens {
+		switch token.Surface {
+		case "M.", "λόγον":
+			assert.False(t, domain.IsAdmissibleLemma("la", token.CanonicalLemma), "%q is never an identity", token.Surface)
+		default:
+			assert.True(t, domain.IsAdmissibleLemma("la", token.CanonicalLemma), "%q is admissible", token.Surface)
+		}
+	}
+
+	candidates, err := selection.Project(unit.Result, selection.DefaultConfig("corpus"), nil)
 	require.NoError(t, err)
 	identities := map[string]int{}
 	for _, candidate := range candidates {
@@ -63,14 +71,4 @@ func TestLatinAdmissionKeepsTokensButAdmitsOnlyLatinWords(t *testing.T) {
 		assert.NotContains(t, identity, "λόγος", "a Greek-script lemma is never an identity")
 	}
 	assert.Equal(t, 3, identities["uideo|VERB"], "video, uideo and Video share one identity")
-	assert.Equal(t, 1, identities["et|CCONJ"])
-	assert.Equal(t, 1, identities["cum|ADP"], "cum as a preposition")
-	assert.Equal(t, 1, identities["cum|SCONJ"]+identities["cum|CCONJ"], "cum as a conjunction is a separate identity")
-	assert.Contains(t, identities, "rex|NOUN")
-
-	defaults, err := selection.Project(unit.Result, selection.DefaultConfig("corpus"), nil)
-	require.NoError(t, err)
-	for _, candidate := range defaults {
-		assert.NotEqual(t, "que", candidate.Identity.CanonicalLemma, "an enclitic follows the part-of-speech rule")
-	}
 }

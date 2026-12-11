@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -260,30 +259,17 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 	return read, nil
 }
 
-// upcomingAllowedUPOS returns the vocabulary UPOS tags the upcoming token page
-// admits from selection's default config, in a stable order. Passing them from
-// Go keeps the eligibility rule in one place while letting PostgreSQL skip
-// non-vocabulary tokens such as punctuation and determiners inside the scan
-// (#3677).
-func upcomingAllowedUPOS() []string {
-	allowed := sharedLookupSelection.AllowedPOS
-	uposes := make([]string, 0, len(allowed))
-	for upos, ok := range allowed {
-		if ok {
-			uposes = append(uposes, upos)
-		}
-	}
-	slices.Sort(uposes)
-	return uposes
-}
-
 // upcomingPage reads one keyset page of a Book's upcoming tokens.
 func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, afterSentence, afterToken int64, pageSize int) ([]sqlcgen.ListStudyUpcomingOccurrencePageRow, error) {
+	// The vocabulary UPOS tags come from the domain rule. Passing them from Go
+	// keeps the eligibility rule in one place while letting PostgreSQL skip
+	// non-vocabulary tokens such as punctuation and determiners inside the scan
+	// (#3677).
 	rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner, Book: bookID, Language: language,
 		FromOffset: start.Offset, FromSentence: start.Sentence,
 		AfterSentence: afterSentence, AfterToken: afterToken,
-		Uposes: upcomingAllowedUPOS(), PrefixDependency: domain.SeparablePrefixDependency,
+		Uposes: domain.VocabularyPartsOfSpeech(), PrefixDependency: domain.SeparablePrefixDependency,
 		PageSize: pageSize,
 	})
 	if err != nil {

@@ -9,48 +9,47 @@ import (
 )
 
 func TestEffectiveAppliesTheLearnerDecisionBeforeEligibility(t *testing.T) {
-	cfg := DefaultConfig("corpus")
 	fact := OccurrenceFact{Lemma: "Haus", UPOS: "NOUN"}
 
 	t.Run("no decision keeps the analyzer lemma", func(t *testing.T) {
-		id, counts := Effective(cfg, "de", fact, nil)
+		id, counts := Effective("de", fact, nil)
 		assert.Equal(t, Identity{"de", "Haus", "NOUN", ""}, id)
 		assert.True(t, counts)
 	})
 
 	t.Run("a correction replaces the analyzer lemma", func(t *testing.T) {
-		id, counts := Effective(cfg, "de", fact, &OccurrenceDecision{Lemma: "haus"})
+		id, counts := Effective("de", fact, &OccurrenceDecision{Lemma: "haus"})
 		assert.Equal(t, Identity{"de", "haus", "NOUN", ""}, id)
 		assert.True(t, counts)
 	})
 
 	t.Run("an exclusion has no identity and counts as nothing", func(t *testing.T) {
-		id, counts := Effective(cfg, "de", fact, &OccurrenceDecision{Excluded: true})
+		id, counts := Effective("de", fact, &OccurrenceDecision{Excluded: true})
 		assert.Equal(t, Identity{}, id)
 		assert.False(t, counts)
 	})
 
 	t.Run("a separable particle keeps its identity but does not count", func(t *testing.T) {
-		id, counts := Effective(cfg, "de", OccurrenceFact{Lemma: "auf", UPOS: "ADP", Dependency: "compound:prt"}, nil)
+		id, counts := Effective("de", OccurrenceFact{Lemma: "auf", UPOS: "ADP", Dependency: "compound:prt"}, nil)
 		assert.Equal(t, "auf", id.CanonicalLemma)
 		assert.False(t, counts)
 	})
 
 	t.Run("a non-letter lemma does not count, even as a correction", func(t *testing.T) {
-		_, counts := Effective(cfg, "de", OccurrenceFact{Lemma: "1234", UPOS: "NOUN"}, nil)
+		_, counts := Effective("de", OccurrenceFact{Lemma: "1234", UPOS: "NOUN"}, nil)
 		assert.False(t, counts)
-		_, counts = Effective(cfg, "de", fact, &OccurrenceDecision{Lemma: " 42 "})
+		_, counts = Effective("de", fact, &OccurrenceDecision{Lemma: " 42 "})
 		assert.False(t, counts)
 	})
 
 	t.Run("padded UPOS and lemma normalize to the same identity", func(t *testing.T) {
-		id, counts := Effective(cfg, "de", OccurrenceFact{Lemma: " haus ", UPOS: " noun "}, nil)
+		id, counts := Effective("de", OccurrenceFact{Lemma: " haus ", UPOS: " noun "}, nil)
 		assert.Equal(t, Identity{"de", "haus", "NOUN", ""}, id)
 		assert.True(t, counts)
 	})
 
 	t.Run("a disallowed part of speech does not count", func(t *testing.T) {
-		_, counts := Effective(cfg, "de", OccurrenceFact{Lemma: "und", UPOS: "CCONJ"}, nil)
+		_, counts := Effective("de", OccurrenceFact{Lemma: "und", UPOS: "CCONJ"}, nil)
 		assert.False(t, counts)
 	})
 }
@@ -104,22 +103,21 @@ func TestIdentityComparisonIncludesTheLexicalDiscriminator(t *testing.T) {
 // Effective carries the analyzer's discriminator, and a learner correction
 // produces an identity with an empty discriminator.
 func TestEffectiveCarriesTheLexicalDiscriminator(t *testing.T) {
-	cfg := DefaultConfig("corpus")
 	discriminated := OccurrenceFact{Lemma: "lexis", UPOS: "NOUN", LexicalDiscriminator: "morpheus:2"}
 
-	id, counts := Effective(cfg, "grc", discriminated, nil)
+	id, counts := Effective("grc", discriminated, nil)
 	require.True(t, counts)
 	assert.Equal(t, Identity{"grc", "lexis", "NOUN", "morpheus:2"}, id)
 
-	bare, counts := Effective(cfg, "grc", OccurrenceFact{Lemma: "lexis", UPOS: "NOUN"}, nil)
+	bare, counts := Effective("grc", OccurrenceFact{Lemma: "lexis", UPOS: "NOUN"}, nil)
 	require.True(t, counts)
 	assert.Equal(t, Identity{"grc", "lexis", "NOUN", ""}, bare)
 
-	keep, counts := Effective(cfg, "grc", discriminated, &OccurrenceDecision{Lemma: "lexis"})
+	keep, counts := Effective("grc", discriminated, &OccurrenceDecision{Lemma: "lexis"})
 	require.True(t, counts)
 	assert.Equal(t, Identity{"grc", "lexis", "NOUN", "morpheus:2"}, keep, "a keep preserves the analyzer identity")
 
-	corrected, counts := Effective(cfg, "grc", discriminated, &OccurrenceDecision{Lemma: "leksis"})
+	corrected, counts := Effective("grc", discriminated, &OccurrenceDecision{Lemma: "leksis"})
 	require.True(t, counts)
 	assert.Equal(t, Identity{"grc", "leksis", "NOUN", ""}, corrected, "a correction has an empty discriminator")
 }

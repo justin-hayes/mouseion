@@ -370,7 +370,8 @@ flowchart TD
   overview at `/study` lists them, each with its own Today
   ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 - **Candidates** are effective vocabulary identities
-  ([`internal/selection`](internal/selection) holds the eligibility rules) and
+  ([`internal/domain`](internal/domain) owns the eligibility rule;
+  [`internal/selection`](internal/selection) projects occurrences onto them) and
   Idioms ([ADR 0137](doc/adr/0137-idioms-are-study-items.md)) that are not in
   study; held and discarded items stay excluded
   ([ADR 0146](doc/adr/0146-learners-can-discard-study-items.md)).
@@ -555,7 +556,6 @@ flowchart TB
         analyzer[analyzer<br/>gRPC client]
         canonicalization[canonicalization]
         selection[selection]
-        lexical[lexical]
         sentencequality[sentencequality]
         gdex[gdex]
         idiom[idiom]
@@ -584,7 +584,6 @@ flowchart TB
     sourcecheck --> epub & domain
     study --> enrichment & sentencequality & sourceevidence & idiom & persistence
     sentencequality --> gdex
-    selection --> lexical
     constructions --> syntax
     analyzer --> canonicalization
     persistence --> domain & classical
@@ -592,7 +591,7 @@ flowchart TB
 
 | Package | Responsibility |
 | --- | --- |
-| [`domain`](internal/domain) | Core models: corpus, Book, Book state and jobs, reading state projection, Device signals, Study |
+| [`domain`](internal/domain) | Core models: corpus, Book, Book state and jobs, reading state projection, Device signals, Study, and occurrence eligibility |
 | [`persistence`](internal/persistence) | PostgreSQL repositories with explicit ownership boundaries |
 | [`libraryfile`](internal/libraryfile) | Library files kept on the configured directory ([ADR 0144](doc/adr/0144-push-from-calibre-and-serve-a-reading-feed.md)) |
 | [`classical`](internal/classical) | Embedded Classical catalog manifest: Reading-unit definitions, pinned source layers, and translation pins ([ADR 0116](doc/adr/0116-classical-catalog.md)) |
@@ -608,7 +607,7 @@ flowchart TB
 | [`sourcecheck`](internal/sourcecheck) | Extraction-only checks of existing EPUB snapshots against the configured contract |
 | [`conllu`](internal/conllu) | The CoNLL-U export of a Book's published analysis |
 | [`canonicalization`](internal/canonicalization) | Language-specific canonical lemma profiles |
-| [`lexical`](internal/lexical), [`selection`](internal/selection) | Eligibility rules and the projection of occurrences onto vocabulary identities |
+| [`selection`](internal/selection) | The projection of occurrences onto vocabulary identities |
 | [`lemmadisplay`](internal/lemmadisplay), [`textmatch`](internal/textmatch) | Learner-facing lemma formatting and Unicode-safe text matching |
 | [`syntax`](internal/syntax), [`constructions`](internal/constructions) | The source-neutral dependency tree and the Ancient Greek Construction detectors ([ADR 0123](doc/adr/0123-constructions-are-a-derived-reading.md)) |
 | [`idiom`](internal/idiom) | Dictionary-evidenced Idioms in an analysed sentence |

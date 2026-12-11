@@ -115,7 +115,6 @@ named disclosure.*
 
 The language-specific work lives in a Go core
 ([`internal/canonicalization`](internal/canonicalization),
-[`internal/lexical`](internal/lexical),
 [`internal/gdex`](internal/gdex)) and a Python NLP producer
 ([`nlp/`](nlp/src/mouseion_nlp)). Each behavior is specified in a feature
 document and decided in an ADR. The

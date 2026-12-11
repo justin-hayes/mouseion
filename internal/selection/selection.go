@@ -1,7 +1,8 @@
 // Package selection projects analyzed occurrences onto vocabulary identities:
-// which tokens count as vocabulary, under which identity, and how often. It
-// holds no learner state and persists nothing (ADR 0136 removed
-// Recurring-vocabulary selection and its candidate rows).
+// under which identity they count, and how often. Eligibility itself is
+// domain.OccurrenceEligible (ADR 0180). It holds no learner state and persists
+// nothing (ADR 0136 removed Recurring-vocabulary selection and its candidate
+// rows).
 package selection
 
 import (
@@ -11,7 +12,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lexical"
 )
 
 var (
@@ -66,7 +66,6 @@ type OccurrenceDecision struct {
 type SelectionConfig struct {
 	CorpusID       string
 	MinOccurrences int
-	AllowedPOS     map[string]bool
 	// Structure is the exact snapshot's recorded source structure. Speaker-label
 	// tokens are structural non-vocabulary: they contribute no identity,
 	// occurrence count or coverage-denominator token, and a sentence overlapping
@@ -78,8 +77,7 @@ type SelectionConfig struct {
 }
 
 func DefaultConfig(corpusID string) SelectionConfig {
-	return SelectionConfig{CorpusID: corpusID, MinOccurrences: 1,
-		AllowedPOS: map[string]bool{"NOUN": true, "VERB": true, "ADJ": true, "ADV": true}}
+	return SelectionConfig{CorpusID: corpusID, MinOccurrences: 1}
 }
 
 type aggregate struct {
@@ -110,9 +108,9 @@ func Project(corpus analyzer.Result, cfg SelectionConfig, decisions []Occurrence
 }
 
 // validateProjectInput rejects inputs with no meaningful projection: a
-// positive occurrence floor, an allowed-POS set, and a corpus language.
+// positive occurrence floor and a corpus language.
 func validateProjectInput(corpus analyzer.Result, cfg SelectionConfig) error {
-	if cfg.MinOccurrences < 1 || cfg.AllowedPOS == nil || corpus.Language == "" {
+	if cfg.MinOccurrences < 1 || corpus.Language == "" {
 		return ErrInvalidConfig
 	}
 	return nil
@@ -295,7 +293,7 @@ func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.S
 		if insidePersonEntity(sentence.Entities, ti) && !correctionNamesOccurrence(decision, token) {
 			continue
 		}
-		id, counts := Effective(cfg, language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)
+		id, counts := Effective(language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)
 		if !counts {
 			continue
 		}
@@ -346,8 +344,8 @@ type OccurrenceFact struct{ Lemma, UPOS, Dependency, LexicalDiscriminator string
 // A decision that really changes the lemma is a learner correction, whose
 // identity carries no discriminator; a keep preserves the analyzer identity. It
 // returns the identity and whether the occurrence counts at all. An occurrence
-// that OccurrenceEligible rejects keeps its identity but does not count.
-func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decision *OccurrenceDecision) (Identity, bool) {
+// that domain.OccurrenceEligible rejects keeps its identity but does not count.
+func Effective(language string, fact OccurrenceFact, decision *OccurrenceDecision) (Identity, bool) {
 	lemma := fact.Lemma
 	discriminator := fact.LexicalDiscriminator
 	if decision != nil {
@@ -360,20 +358,7 @@ func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decisi
 		lemma = decision.Lemma
 	}
 	id := Identity{language, strings.TrimSpace(lemma), strings.ToUpper(strings.TrimSpace(fact.UPOS)), strings.TrimSpace(discriminator)}
-	return id, OccurrenceEligible(cfg, language, lemma, fact.UPOS, fact.Dependency)
-}
-
-// OccurrenceEligible is the per-occurrence test that decides whether an
-// analyzed token can count as vocabulary at all: it needs a valid lemma, an
-// allowed part of speech (trimmed and upper-cased), must not be a separable
-// verb particle, and must not be a language stopword whose part of speech is
-// otherwise eligible (French ADV ne/n' and pas, ADR 0102). Project and lemma
-// review share it so neither duplicates the rule in SQL.
-func OccurrenceEligible(cfg SelectionConfig, language, lemma, upos, dependency string) bool {
-	return dependency != "compound:prt" &&
-		lexical.IsAdmissibleLemma(language, lemma) &&
-		cfg.AllowedPOS[strings.ToUpper(strings.TrimSpace(upos))] &&
-		!lexical.IsVocabularyStopword(language, lemma, upos)
+	return id, domain.OccurrenceEligible(language, lemma, fact.UPOS, fact.Dependency)
 }
 
 func occurrenceIdentity(token analyzer.Token) OccurrenceIdentity {
