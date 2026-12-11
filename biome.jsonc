@@ -1,14 +1,21 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
-    "includes": [
-      "internal/webapp/static/*.js",
-      "internal/webapp/static/test/*.js",
-      "!!internal/webapp/static/vendor"
-    ]
+    "includes": ["internal/webapp/static/*.js", "internal/webapp/static/test/*.js", "!!internal/webapp/static/vendor"]
   },
   "formatter": {
-    "enabled": false
+    "enabled": true,
+    // Match the scripts' existing style: two-space indent, single quotes,
+    // semicolons and a wide line so deliberate one-liners stay on one line.
+    // The remaining output is the formatter's, applied as its own commit.
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 160
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
   },
   "linter": {
     "enabled": true,
