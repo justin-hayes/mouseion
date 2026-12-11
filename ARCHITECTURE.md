@@ -555,7 +555,6 @@ flowchart TB
         analyzer[analyzer<br/>gRPC client]
         canonicalization[canonicalization]
         selection[selection]
-        lexical[lexical]
         sentencequality[sentencequality]
         gdex[gdex]
         idiom[idiom]
@@ -584,7 +583,6 @@ flowchart TB
     sourcecheck --> epub & domain
     study --> enrichment & sentencequality & sourceevidence & idiom & persistence
     sentencequality --> gdex
-    selection --> lexical
     constructions --> syntax
     analyzer --> canonicalization
     persistence --> domain & classical
@@ -608,7 +606,7 @@ flowchart TB
 | [`sourcecheck`](internal/sourcecheck) | Extraction-only checks of existing EPUB snapshots against the configured contract |
 | [`conllu`](internal/conllu) | The CoNLL-U export of a Book's published analysis |
 | [`canonicalization`](internal/canonicalization) | Language-specific canonical lemma profiles |
-| [`lexical`](internal/lexical), [`selection`](internal/selection) | Eligibility rules and the projection of occurrences onto vocabulary identities |
+| [`selection`](internal/selection) | The projection of occurrences onto vocabulary identities |
 | [`lemmadisplay`](internal/lemmadisplay), [`textmatch`](internal/textmatch) | Learner-facing lemma formatting and Unicode-safe text matching |
 | [`syntax`](internal/syntax), [`constructions`](internal/constructions) | The source-neutral dependency tree and the Ancient Greek Construction detectors ([ADR 0123](doc/adr/0123-constructions-are-a-derived-reading.md)) |
 | [`idiom`](internal/idiom) | Dictionary-evidenced Idioms in an analysed sentence |

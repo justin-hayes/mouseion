@@ -7,7 +7,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/lexical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // LexicalLookupRequest contains the lexical context needed to resolve one
@@ -352,7 +352,7 @@ var greekGraveFunctionWords = []string{"δὲ", "καὶ", "τὲ", "μὲν", "
 
 func lexicalFunctionWordSet(language string) map[string]struct{} {
 	set := map[string]struct{}{}
-	for _, lemma := range lexical.FunctionWordLemmas(language) {
+	for _, lemma := range domain.FunctionWordLemmas(language) {
 		set[lemma] = struct{}{}
 	}
 	if language == "grc" {
