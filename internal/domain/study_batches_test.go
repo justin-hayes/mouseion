@@ -361,6 +361,30 @@ func TestStudyNewWordCountCountsTakenAlreadyKnownAndRetakenWords(t *testing.T) {
 	require.Len(t, StudyUnintroduced(retaken, now), 2, "the taken and re-taken words still wait to be answered")
 }
 
+func TestStudyCurrentBatchLeavesScreenedWordsOut(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	batch := untouched("batch", berlin(11, 26, 6, 0))
+	screened := reviewWord("screened", StudyStateReview, NextStudyDayStart(now), now)
+	screened.Screened = true
+	screened.IntroducedAt = berlin(11, 26, 7, 0)
+
+	current := StudyCurrentBatch([]StudyProgress{batch, screened}, now)
+	require.Len(t, current, 1)
+	assert.Equal(t, "batch", current[0].CanonicalLemma, "a screened word never becomes the current batch")
+}
+
+func TestStudyUnintroducedBatchWordsLeaveScreenedWordsOut(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	batch := untouched("batch", berlin(11, 26, 6, 0))
+	screened := reviewWord("screened", StudyStateReview, NextStudyDayStart(now), now)
+	screened.Screened = true
+	screened.IntroducedAt = berlin(11, 26, 7, 0)
+
+	words := StudyUnintroducedBatchWords([]StudyProgress{batch, screened}, StudyBatchLedger{Taken: 1}, now)
+	require.Len(t, words, 1)
+	assert.Equal(t, "batch", words[0].CanonicalLemma, "a screened introduction is not a batch's instant")
+}
+
 func TestStudyForecastCountsScreenedFirstReviews(t *testing.T) {
 	now := berlin(11, 26, 9, 0)
 	next := NextStudyDayStart(now)

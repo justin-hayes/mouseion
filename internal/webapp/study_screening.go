@@ -163,7 +163,7 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	words, err := parseScreeningWords(r.Form["word"], language)
-	if err != nil || len(words) == 0 {
+	if err != nil || len(words) == 0 || len(words) > domain.ScreeningPageSize {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}

@@ -478,16 +478,21 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 	haus := screeningWordValue(domain.WordItem("de", "haus", "NOUN", ""))
 	notJSON := base64.RawURLEncoding.EncodeToString([]byte("x"))
 	missingFields := base64.RawURLEncoding.EncodeToString([]byte("{}"))
+	tooMany := make([]string, 0, domain.ScreeningPageSize+1)
+	for i := 0; i <= domain.ScreeningPageSize; i++ {
+		tooMany = append(tooMany, screeningWordValue(domain.WordItem("de", fmt.Sprintf("wort%02d", i), "NOUN", "")))
+	}
 	for name, tc := range map[string]struct {
 		values url.Values
 		want   int
 	}{
-		"no word":        {values: url.Values{"csrf_token": {csrf}, "language": {"de"}}, want: http.StatusBadRequest},
-		"not base64":     {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {"!"}}, want: http.StatusBadRequest},
-		"not JSON":       {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {notJSON}}, want: http.StatusBadRequest},
-		"missing fields": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
-		"repeated word":  {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
-		"missing CSRF":   {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
+		"no word":          {values: url.Values{"csrf_token": {csrf}, "language": {"de"}}, want: http.StatusBadRequest},
+		"not base64":       {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {"!"}}, want: http.StatusBadRequest},
+		"not JSON":         {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {notJSON}}, want: http.StatusBadRequest},
+		"missing fields":   {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
+		"repeated word":    {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
+		"more than a page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": tooMany}, want: http.StatusBadRequest},
+		"missing CSRF":     {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

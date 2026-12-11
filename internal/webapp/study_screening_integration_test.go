@@ -4,10 +4,12 @@ package webapp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -233,6 +235,66 @@ func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	assert.Equal(t, ledgerBefore, s.ledger(), "Screening writes no batch ledger")
 	assert.Equal(t, allowanceBefore, domain.StudyNewWordCount(s.progress(), s.clock.Now()),
 		"Screening does not count against the new-word allowance")
+}
+
+// TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages holds the store's
+// first-review load: a full day's 40 words push the next page to the following
+// Study day, and a word that has had its first review frees its place
+// (ADR 0179 §7).
+func TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	lemmas := make([]string, 0, domain.ScreeningFirstReviewsPerDay+2)
+	words := make([]testutil.CorpusWord, 0, cap(lemmas))
+	for i := range cap(lemmas) {
+		lemma := fmt.Sprintf("wort%02d", i)
+		lemmas = append(lemmas, lemma)
+		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+	}
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(lemmas...)}))
+	s.seedBook("reading", words...)
+	identities := make([]domain.StudyItem, 0, len(lemmas))
+	for _, lemma := range lemmas {
+		identities = append(identities, domain.WordItem("de", lemma, "NOUN", ""))
+	}
+	confirm := func(from, to int) {
+		t.Helper()
+		skipped, err := s.store.RecordStudyScreeningPage(s.ctx, s.owner.ID, "de", domain.StudyScreeningAnswer{
+			Words: identities[from:to], AnsweredAt: s.clock.Now(),
+		})
+		require.NoError(t, err)
+		require.Empty(t, skipped)
+	}
+	dueOf := func(lemma string) time.Time {
+		t.Helper()
+		for _, word := range s.progress() {
+			if word.CanonicalLemma == lemma {
+				return word.Memory.Due
+			}
+		}
+		require.FailNow(t, "no progress for "+lemma)
+		return time.Time{}
+	}
+
+	confirm(0, domain.ScreeningFirstReviewsPerDay)
+	confirm(domain.ScreeningFirstReviewsPerDay, domain.ScreeningFirstReviewsPerDay+1)
+	next := domain.NextStudyDayStart(s.clock.Now())
+	following := domain.NextStudyDayStart(next)
+	assert.True(t, next.Equal(dueOf(lemmas[0])), "a full day spreads its words on the next Study day")
+	assert.True(t, following.Equal(dueOf(lemmas[domain.ScreeningFirstReviewsPerDay])),
+		"the word after a full day moves to the following one")
+
+	// Its first review frees one of the next day's places.
+	_, err := s.store.Pool().Exec(s.ctx, `
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
+SELECT $1, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jsonb
+  FROM study_progress p
+ WHERE p.owner_id = $1 AND p.language = 'de' AND p.canonical_lemma = $4`,
+		s.owner.ID, s.clock.Now(), domain.StudyDay(s.clock.Now()), lemmas[0])
+	require.NoError(t, err)
+	confirm(domain.ScreeningFirstReviewsPerDay+1, domain.ScreeningFirstReviewsPerDay+2)
+	assert.True(t, next.Equal(dueOf(lemmas[domain.ScreeningFirstReviewsPerDay+1])),
+		"a reviewed word frees the next day's place")
 }
 
 // TestStudyScreeningConfirmSkipsAWordNoLongerEligible holds a stale page: a
