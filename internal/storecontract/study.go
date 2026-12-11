@@ -10,8 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// studyWord is a word identity with no lexical discriminator.
+func studyWord(language, lemma, upos string) domain.StudyItem {
+	return domain.WordItem(language, lemma, upos, "")
+}
+
 func studyNoun(lemma string) domain.StudyItem {
-	return domain.StudyItem{Language: Language, CanonicalLemma: lemma, UPOS: "NOUN"}
+	return studyWord(Language, lemma, "NOUN")
 }
 
 func studyReadyContent() domain.StudyMaterialReadyContent {

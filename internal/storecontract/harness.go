@@ -139,6 +139,15 @@ type OccurrenceSeed struct {
 	Surface, Lemma, UPOS, LexicalDiscriminator, Dependency string
 }
 
+// DependencyOrRoot is the seed's syntactic relation, root when it leaves it
+// empty.
+func (seed OccurrenceSeed) DependencyOrRoot() string {
+	if seed.Dependency == "" {
+		return "root"
+	}
+	return seed.Dependency
+}
+
 // DeclaresUnusable reports whether the seed names identity as one the Book's
 // analysis cannot gate, so a gated Start must not freeze it.
 func (seed BookSeed) DeclaresUnusable(identity domain.SnapshotIdentity) bool {

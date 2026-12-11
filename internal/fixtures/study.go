@@ -214,11 +214,12 @@ func (s *Store) SeedStudyCandidate(owner string, candidate domain.StudyCandidate
 	s.studyCandidates = append(s.studyCandidates, seededStudyCandidate{owner: owner, StudyCandidate: candidate})
 }
 
-// effectiveStudyIdentityLocked applies the learner's decision to one occurrence:
-// an exclusion removes it, a correction replaces its lemma, and an occurrence
-// the selection eligibility rule rejects (a separable particle, a function word,
-// a part of speech outside vocabulary) does not count. The caller holds s.mu.
-func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occurrence domain.LemmaReviewOccurrence) (domain.StudyItem, bool) {
+// resolvedStudyIdentityLocked applies the learner's decision to one occurrence:
+// an exclusion removes it and a correction replaces its lemma, which also
+// clears the lexical discriminator. It is what a Study read that follows the
+// learner's evidence resolves an occurrence to, whether or not Study counts it.
+// The caller holds s.mu.
+func (s *Store) resolvedStudyIdentityLocked(owner, bookID, language string, occurrence domain.LemmaReviewOccurrence) (domain.StudyItem, bool) {
 	key := fixtureLemmaCorrectionKey(owner, bookID, occurrence.AnalysisRunID, occurrence.StartOffset, occurrence.EndOffset)
 	if s.lemmaExclusions[key] {
 		return domain.StudyItem{}, false
@@ -227,7 +228,16 @@ func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occ
 	if corrected := s.lemmaCorrections[key]; corrected != "" {
 		identity.CanonicalLemma, identity.LexicalDiscriminator = corrected, ""
 	}
-	if !selection.OccurrenceEligible(selection.DefaultConfig(""), language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
+	return identity, true
+}
+
+// effectiveStudyIdentityLocked resolves one occurrence under the learner's
+// decision and keeps it only when the selection eligibility rule counts it as
+// vocabulary; a separable particle, a function word, and a part of speech
+// outside vocabulary do not count. The caller holds s.mu.
+func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occurrence domain.LemmaReviewOccurrence) (domain.StudyItem, bool) {
+	identity, counts := s.resolvedStudyIdentityLocked(owner, bookID, language, occurrence)
+	if !counts || !selection.OccurrenceEligible(selection.DefaultConfig(""), language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
 		return domain.StudyItem{}, false
 	}
 	return identity, true
@@ -817,8 +827,8 @@ func (s *Store) fixtureOccurrenceIdentifies(owner string, identity domain.StudyI
 				occurrence.SentenceOrdinal != ref.SentenceOrdinal || occurrence.TokenOrdinal != ref.TokenOrdinal {
 				continue
 			}
-			effective, counts := s.effectiveStudyIdentityLocked(owner, ref.BookID, identity.Language, occurrence)
-			return counts && effective == identity
+			effective, resolves := s.resolvedStudyIdentityLocked(owner, ref.BookID, identity.Language, occurrence)
+			return resolves && effective == identity
 		}
 	}
 	return false
