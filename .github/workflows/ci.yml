@@ -88,6 +88,13 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: make check-frontend-css
 
+      # First-party JavaScript is linted by the pinned Biome binary, which
+      # tools/biome.sh downloads and checksum-verifies like the CSS build tools.
+      # It needs no Node.js (doc/development.md).
+      - name: JavaScript lint
+        if: needs.changes.outputs.frontend == 'true'
+        run: tools/biome.sh lint
+
       # First-party JavaScript runs under Node's built-in test runner, with no
       # npm packages (doc/development.md). Node is pinned to the browser-smoke
       # job's major version so both jobs read the scripts the same way.

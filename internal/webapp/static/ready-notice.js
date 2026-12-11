@@ -1,7 +1,7 @@
 // Ready notices. The header's activity poll appends a notice to the page's
 // live region when a Book becomes ready to read; its Dismiss button removes
 // it. Without JavaScript nothing polls, so no notice ever appears.
-(function (browserDocument) {
+((browserDocument) => {
   // dismiss removes the notice whose Dismiss button was activated and
   // reports whether it did.
   function dismiss(evt) {

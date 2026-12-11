@@ -185,7 +185,7 @@ test('keys are ignored with modifiers, repeats, typing, or no matching enabled b
     keydown({ isComposing: true }), keydown({ target: { closest: () => ({}) } }),
     keydown({ key: '2' }), keydown({ key: '9' }),
   ];
-  ignored.forEach((evt) => doc.listeners.keydown(evt));
+  ignored.forEach((evt) => { doc.listeners.keydown(evt); });
   assert.ok(ignored.every((evt) => !evt.prevented));
   assert.equal(button.clicked, 0);
 });
@@ -384,7 +384,7 @@ function pendingButton(name) {
 }
 
 function pendingPage(count) {
-  const buttons = Array.from({ length: count }, (_, i) => pendingButton('b' + i));
+  const buttons = Array.from({ length: count }, (_, i) => pendingButton(`b${i}`));
   const scope = { querySelectorAll: (selector) => (selector === 'button' ? buttons : []) };
   const forms = buttons.map((button) => {
     const form = fakeForm(button);

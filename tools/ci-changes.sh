@@ -113,6 +113,11 @@ classify() {
       mark go
       echo "go command: $path" >&2 ;;
 
+    # The first-party JavaScript lint configuration only runs the frontend checks.
+    biome.json | biome.jsonc)
+      mark frontend
+      echo "JavaScript lint configuration: $path" >&2 ;;
+
     # Embedded frontend assets and templates are compiled into the server.
     internal/webapp/styles/*)
       mark frontend
