@@ -47,7 +47,19 @@ func TestRepositoryHasNoRetiredTableReferences(t *testing.T) {
 	require.NoError(t, err)
 	references, err := scanRepository(repositoryRoot(t), retired)
 	require.NoError(t, err)
-	assert.Empty(t, references, "source names a table retired by the Study cutover")
+	if len(references) > 0 {
+		t.Fatalf("source names a table retired by the Study cutover:\n%s", describeReferences(references))
+	}
+}
+
+// describeReferences renders the gate failure so it names each file, line,
+// table and ADR.
+func describeReferences(references []reference) string {
+	lines := make([]string, 0, len(references))
+	for _, ref := range references {
+		lines = append(lines, "  "+ref.String())
+	}
+	return strings.Join(lines, "\n")
 }
 
 // TestRetiredTablesIncludeStudyCutover pins the acceptance set: the derived
@@ -421,6 +433,13 @@ func stripSQLNoise(src []byte) []byte {
 	return out
 }
 
+// Exemptions from the scan, and why no value list is needed:
+//   - *_test.go: the migration integration tests name retired tables to prove
+//     their drops, so the scan covers non-test files only.
+//   - known_vocabulary_backfill: an omission reason stored as a value in
+//     sqlc/queries/study_progress.sql, not a table. Identifier-boundary
+//     matching keeps it out, like any longer identifier.
+//
 // retiredMatcher finds retired table names used as SQL identifiers.
 type retiredMatcher struct {
 	patterns map[string]*regexp.Regexp
