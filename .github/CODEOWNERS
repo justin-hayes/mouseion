@@ -35,6 +35,7 @@
 /e2e/playwright.config.ts        @justin-hayes
 /e2e/package.json                @justin-hayes
 /e2e/package-lock.json           @justin-hayes
+/koreader/.busted                @justin-hayes
 /koreader/.luacheckrc            @justin-hayes
 /calibre-plugin/pyproject.toml   @justin-hayes
 /doc/development.md              @justin-hayes

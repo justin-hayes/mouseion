@@ -38,7 +38,8 @@ environment templates (`.env*`), the agent instructions
 (`AGENTS.md`), the quality-gate configuration (`.golangci.yml`, `tools/`,
 `Makefile`, `sonar-project.properties`, `sqlc.yaml`,
 `e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`,
-`koreader/.luacheckrc`, `calibre-plugin/pyproject.toml`), and the process
+`koreader/.busted`, `koreader/.luacheckrc`,
+`calibre-plugin/pyproject.toml`), and the process
 documents (`doc/development.md`, `doc/autonomous-change-policy.md`).
 
 A pull request touching one of those paths must remain blocked until the
