@@ -317,13 +317,15 @@ func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T)
 
 	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
 	require.Len(t, screeningFormWords(t, page), 2)
+	assert.Contains(t, strings.ToLower(page), "buch", "the page shows the word before the answer")
 	buch := screeningWordValue(domain.WordItem("de", "buch", "NOUN", ""))
 	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": {buch}, "not_yet": {buch}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 
 	assert.Empty(t, s.progress(), "Not yet claims nothing: no Study progress")
-	assert.NotContains(t, getAs(t, s.h, "/de/study/screening", s.cookies).Body.String(), `>Buch<`,
-		"a word answered Not yet never returns to Screening")
+	next := strings.ToLower(getAs(t, s.h, "/de/study/screening", s.cookies).Body.String())
+	assert.NotContains(t, next, "buch", "a word answered Not yet never returns to Screening")
+	assert.Contains(t, next, "haus", "the rest of the page still waits")
 	after, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
 	require.NoError(t, err)
 	assert.Equal(t, before.MatureTokenCount, after.MatureTokenCount, "Not yet changes no coverage")
