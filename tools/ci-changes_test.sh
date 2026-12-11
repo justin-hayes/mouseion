@@ -74,6 +74,8 @@ expect "shared npm dependency runs browser" "browser" \
   e2e/package-lock.json
 expect "shared Playwright config runs browser" "browser" \
   e2e/playwright.config.ts
+expect "TypeScript config runs browser" "browser" \
+  e2e/tsconfig.json
 expect "browser test runs browser" "browser" \
   e2e/tests/smoke.spec.ts
 expect "browser support code runs browser" "browser" \

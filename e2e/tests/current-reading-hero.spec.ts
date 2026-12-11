@@ -128,7 +128,7 @@ test.describe('the Current reading hero', () => {
     await expect(summary).toContainText('Ένα ξεκινημένο βιβλίο');
     await expect(summary).toContainText('January 2, 2026');
     await expect(summary.getByRole('link', { name: 'Show in Your books' })).toHaveAttribute('href', '/reading#reading-started');
-    await expect(page.locator('#also-reading')).toHaveCount(0, 'no started Book was read within the recent window');
+    await expect(page.locator('#also-reading'), 'no started Book was read within the recent window').toHaveCount(0);
   });
 
   test('shows the one hero whatever the language filter', async ({ page }) => {

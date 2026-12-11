@@ -53,7 +53,7 @@ test.describe('Study Already known', () => {
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
-    await expect(page.getByRole('button', { name: 'Already known' })).toHaveCount(0, "a repeat is never offered Already known");
+    await expect(page.getByRole('button', { name: 'Already known' }), 'a repeat is never offered Already known').toHaveCount(0);
     await noOverflow();
   });
 });
