@@ -43,6 +43,7 @@ linters:
     - gocognit # cognitive complexity cap; threshold below
     - nestif # deeply nested if blocks; at the default threshold
     - funlen # functions over 120 lines or 70 statements; thresholds below
+    - cyclop # cyclomatic complexity cap; wide if/switch chains; threshold below
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
     - interfacebloat # interfaces with too many methods
@@ -270,6 +271,12 @@ linters:
       lines: 120
       statements: 70
       ignore-comments: true
+    cyclop:
+      # gocognit under-weights wide if/switch chains, so cyclop caps raw
+      # cyclomatic complexity too. Package average off: one complex function
+      # is not excused by simple neighbours.
+      max-complexity: 20
+      package-average: 0
     gocritic:
       # Only likely-bug checks; style and performance checks stay off. A
       # disabled tag overrides an enabled one, so experimental and opinionated
@@ -319,6 +326,7 @@ linters:
           - gocognit
           - nestif
           - funlen
+          - cyclop
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed.
       - path-except: ^internal/
