@@ -756,11 +756,11 @@ nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
 First-party scripts live in `internal/webapp/static/` and are embedded with the
 server: `my-books.js`, `ready-notice.js` and `layout.js` load on every page, and
 `book.js`, `devices.js` and `study.js` only on the Book detail, Devices and
-Study session pages. The scripts other than `my-books.js` have unit tests under
-`static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
-the browser suite checks it. They are linted by the pinned Biome binary
-(`tools/biome.sh`); the rules and any justified disables live in `biome.jsonc`,
-so no npm packages are involved.
+Study session pages. Every script has unit tests under `static/test/` (see
+"Tests"); a page must stay usable with scripts disabled, and the browser suite
+checks it. They are linted by the pinned Biome binary (`tools/biome.sh`); the
+rules and any justified disables live in `biome.jsonc`, so no npm packages are
+involved.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links

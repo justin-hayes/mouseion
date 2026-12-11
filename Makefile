@@ -88,7 +88,7 @@ test: python-test-preflight js-preflight go-tmp
 	$(MAKE) test-js
 
 # First-party JavaScript unit tests (Node's built-in runner, no npm packages).
-JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js internal/webapp/static/test/layout.test.js
+JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js internal/webapp/static/test/layout.test.js internal/webapp/static/test/my-books.test.js
 
 js-preflight:
 	@command -v node >/dev/null 2>&1 || { \
