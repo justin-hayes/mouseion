@@ -77,10 +77,43 @@ linters:
     # and exclusions below.
     - forbidigo
 
-  # Evaluated and rejected; do not re-add without revisiting the reason here:
-  # - contextcheck: false positives on templ-generated code.
-  # - wrapcheck, err113, goconst, inamedparam, revive: high volume, mostly noise.
-  # - dupword: false positives on German test data.
+  # Evaluated and rejected; do not re-add without revisiting the reason here.
+  # Each count is total/production (non-test) findings, measured 2026-12-11 at
+  # d13a399fe with golangci-lint 2.14.0, each linter alone over the repo with
+  # generated files excluded.
+  # - contextcheck: 114/44; false positives on templ-generated code.
+  # - wrapcheck: 1179/978; high volume, mostly noise.
+  # - err113: 921/629; high volume, mostly noise.
+  # - goconst: 4653/364; high volume, mostly noise.
+  # - inamedparam: 408/400; high volume, mostly noise.
+  # - revive: high volume, mostly noise.
+  # - dupword: 66/4; false positives on German test data.
+  # - lll at 120: 10509/3386; at 160: 3146/977; at 200: 1098/349. Most hits
+  #   are table literals and test data, so any limit only adds churn.
+  # - varnamelen: 2548/1247; short names are idiomatic for locals and receivers.
+  # - exhaustruct: 11266/2258; partial literals are normal for optional fields
+  #   and fixtures.
+  # - mnd: 1557/1557; self-describing literals in fixtures and tables lose
+  #   meaning when named.
+  # - gochecknoglobals: 237/166; package-level lookup tables and fixtures are
+  #   intentional.
+  # - nonamedreturns: 522/378; named returns document long signatures and match
+  #   interfaces.
+  # - noinlineerr: 1255/1142; `if err := ...; err != nil` is idiomatic Go.
+  # - embeddedstructfieldcheck: 113/51; field order and blank lines are
+  #   cosmetic.
+  # - funcorder: 75/57; files group by concern, not by constructor/method order.
+  # - govet shadow: 267/153; short-scope shadows are common and usually
+  #   harmless.
+  # - govet fieldalignment: 796/457; reordering fields trades readable layout
+  #   for negligible space.
+  # - ireturn: 62/10; returning interfaces marks deliberate seams for callers.
+  # - prealloc: 84/13; the remaining slices are small or conditionally grown.
+  # - paralleltest, repo-wide: 1630 test findings (0 production); only
+  #   integration and webapp tests run in parallel, so requiring it elsewhere
+  #   would churn sequential tests.
+  # - gocognit in tests: 25 test findings (0 production); linear test scenarios
+  #   exceed the threshold, so the `_test.go` exclusion stays.
 
   settings:
     # ADR 0091. Rules are keyed by file glob; each deny cites the ADR section
