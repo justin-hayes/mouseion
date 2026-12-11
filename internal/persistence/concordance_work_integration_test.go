@@ -12,8 +12,8 @@ import (
 )
 
 // TestConcordanceLookupWorkOnALargeLibrary is the database-work counterpart of
-// TestConcordanceLookupStaysInteractiveOnALargeLibrary. It seeds the same
-// twelve-Book, 552,000-token library, makes the same seven lookups, asserts the
+// TestConcordanceLookupStaysInteractiveOnALargeLibrary. It clones the same
+// twelve-Book, 552,000-token template, makes the same seven lookups, asserts the
 // same results, and holds each lookup's shared and temporary block work to a
 // budget. It runs in the ordinary parallel integration suite.
 //
@@ -36,13 +36,12 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 		t.Skip("seeds a large corpus")
 	}
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-work")
-	require.NoError(t, err)
-	books := seedScaleLibrary(t, ctx, store, owner.ID, documentationScaleLibrary)
+	databaseURL, owner := documentationScaleDatabase(t, ctx)
+	store := openIntegrationStore(t, ctx, databaseURL)
+	books := scaleLibraryBooks(t, ctx, store, owner)
 	priority := books[len(books)/2]
 	var tokens int64
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner.ID).Scan(&tokens))
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner).Scan(&tokens))
 	require.Equal(t, int64(documentationScaleLibrary.books*documentationScaleLibrary.units*documentationScaleLibrary.sentencesPerUnit*10), tokens)
 
 	lookups := []struct {
@@ -72,7 +71,7 @@ func TestConcordanceLookupWorkOnALargeLibrary(t *testing.T) {
 			var result domain.ConcordanceResult
 			var lookupErr error
 			work := testutil.MeasureDatabaseWorkWithin(t, ctx, store.Pool(), tc.budget, nil, func() {
-				result, lookupErr = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				result, lookupErr = store.ListVocabularyConcordance(ctx, owner, "de", tc.lookup)
 			})
 			require.NoError(t, lookupErr)
 			t.Run("matches the expected form", func(t *testing.T) {
