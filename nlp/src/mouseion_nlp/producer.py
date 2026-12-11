@@ -72,7 +72,10 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # Version 14 moves a German Adjectival noun off a colliding noun's lemma when
 # its surface and the determiner before it rule out every reading as that noun
 # (ADR 0172).
-GERMAN_NORMALIZATION_VERSION = "14"
+# Version 15 stops reattaching a particle that precedes its verb across a
+# conjunction or punctuation (*durch und rief*), where it belongs to an
+# earlier verb (ADR 0061 amendment).
+GERMAN_NORMALIZATION_VERSION = "15"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -488,6 +491,21 @@ def recovered_adjectival_noun_lemma(tokens: list[Any], token_ordinal: int) -> st
     if token.surface.casefold() not in _adjectival_noun_forms(collision.adjectival_lemma):
         return None
     return collision.adjectival_lemma
+
+
+def _particle_split_from_verb(tokens: list[Any], particle_ordinal: int, verb_ordinal: int) -> bool:
+    """Report a particle that precedes its verb across a conjunction or punctuation.
+
+    A particle before its verb with a coordinating conjunction, subordinator or
+    punctuation between them (*durch und rief*) belongs to an earlier verb, so
+    Stanza's head is an attachment error.
+    """
+    if particle_ordinal > verb_ordinal:
+        return False
+    return any(
+        token.pos in {"CCONJ", "SCONJ", "PUNCT"}
+        for token in tokens[particle_ordinal + 1 : verb_ordinal]
+    )
 
 
 def recovered_advmod_particles(
@@ -1055,10 +1073,11 @@ class Producer:
                 continue
             particles = [
                 token
-                for token in tokens
+                for token_ordinal, token in enumerate(tokens)
                 if token.head == verb_ordinal
                 and token.dependency == "compound:prt"
                 and token.surface.casefold() in GERMAN_SEPARABLE_PREFIXES
+                and not _particle_split_from_verb(tokens, token_ordinal, verb_ordinal)
             ]
             recovered = recovered_advmod_particles(tokens, verb_ordinal, verb.canonical_lemma)
             if particles:
