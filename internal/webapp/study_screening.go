@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -27,10 +28,13 @@ type studyScreeningPageView struct {
 
 // studyScreeningWordView is one word on a Screening page: its citation
 // headword, with its article for a German noun the dictionary index gives one
-// for, and its part of speech. Identity is what the page's form posts.
+// for, and its part of speech. DiscardHeadword and DiscardPartOfSpeech name the
+// word on its Discard control, as the card's Discard control is named. Identity
+// is what the page's form posts.
 type studyScreeningWordView struct {
-	Identity               domain.StudyItem
-	Headword, PartOfSpeech string
+	Identity                             domain.StudyItem
+	Headword, PartOfSpeech               string
+	DiscardHeadword, DiscardPartOfSpeech string
 }
 
 // studyScreening serves /{language}/study/screening: the next page of words the
@@ -126,6 +130,7 @@ func (h *Handler) studyScreeningWordView(ctx context.Context, language string, i
 	if !item.IsIdiom() && item.UPOS != "" {
 		view.PartOfSpeech = capitalized(concordancePartOfSpeechName(item.UPOS))
 	}
+	view.DiscardHeadword, view.DiscardPartOfSpeech = studyDiscardName(language, item)
 	return view
 }
 
@@ -162,18 +167,13 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	words, err := parseScreeningWords(r.Form["word"], language)
+	words, notYet, discarded, err := parseScreeningAnswers(r.Form, language)
 	if err != nil || len(words) == 0 || len(words) > domain.ScreeningPageSize {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
-	notYet, err := parseScreeningNotYet(r.Form["not_yet"], language, words)
-	if err != nil {
-		http.Error(w, "invalid answer", http.StatusBadRequest)
-		return
-	}
 	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, domain.StudyScreeningAnswer{
-		Words: words, NotYet: notYet, AnsweredAt: h.now(),
+		Words: words, NotYet: notYet, Discarded: discarded, AnsweredAt: h.now(),
 	})
 	if err != nil {
 		fail(w, err)
@@ -234,12 +234,40 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 	return words, nil
 }
 
-// parseScreeningNotYet reads the words a confirmed page turned to Not yet. A
-// value must be an identity the page posted as a word, and no word repeats: the
-// page writes one value per word. An absent value is Already known, the page's
-// default.
-func parseScreeningNotYet(values []string, language string, words []domain.StudyItem) ([]domain.StudyItem, error) {
-	notYet, err := parseScreeningWords(values, language)
+// parseScreeningAnswers reads a confirmed page's per-word answers: the
+// identities it posted, in order, the ones turned Not yet and the ones
+// Discarded. An absent value is Already known, the page's default. A value that
+// is not an identity the page posted, a repeated value, or a word answered both
+// Not yet and Discard is rejected: a word carries one answer.
+func parseScreeningAnswers(form url.Values, language string) (words, notYet, discarded []domain.StudyItem, err error) {
+	words, err = parseScreeningWords(form["word"], language)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	notYet, err = screeningAnswersOnPage(form["not_yet"], language, words)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	discarded, err = screeningAnswersOnPage(form["discard"], language, words)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	notYetOnPage := make(map[domain.StudyItem]bool, len(notYet))
+	for _, item := range notYet {
+		notYetOnPage[item] = true
+	}
+	for _, item := range discarded {
+		if notYetOnPage[item] {
+			return nil, nil, nil, errScreeningWord
+		}
+	}
+	return words, notYet, discarded, nil
+}
+
+// screeningAnswersOnPage reads the words a page answered with one control and
+// rejects a value it did not post as a word.
+func screeningAnswersOnPage(values []string, language string, words []domain.StudyItem) ([]domain.StudyItem, error) {
+	answers, err := parseScreeningWords(values, language)
 	if err != nil {
 		return nil, err
 	}
@@ -247,12 +275,12 @@ func parseScreeningNotYet(values []string, language string, words []domain.Study
 	for _, item := range words {
 		onPage[item] = true
 	}
-	for _, item := range notYet {
+	for _, item := range answers {
 		if !onPage[item] {
 			return nil, errScreeningWord
 		}
 	}
-	return notYet, nil
+	return answers, nil
 }
 
 // screeningSkipped is how many words the last confirmation left untouched.

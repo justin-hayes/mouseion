@@ -80,11 +80,12 @@ type StudyScreeningReviewDay struct {
 
 // StudyScreeningAnswer is one confirmed Screening page waiting to be stored:
 // the words the page showed, in Screening order, the ones the learner turned to
-// Not yet, and when the learner confirmed it. Every word of Words that is not
-// in NotYet is Already known.
+// Not yet, the ones they Discarded, and when the learner confirmed it. Every
+// word of Words that is in neither other answer is Already known.
 type StudyScreeningAnswer struct {
 	Words      []StudyItem
 	NotYet     []StudyItem
+	Discarded  []StudyItem
 	AnsweredAt time.Time
 }
 
@@ -102,17 +103,30 @@ type StudyScreeningNotYet struct {
 // page only answers the words it showed. Identities are compared as given; a
 // caller normalizes them first.
 func StudyScreeningNotYetOnPage(confirmed, notYet []StudyItem) map[StudyItem]bool {
+	return studyScreeningAnswersOnPage(confirmed, notYet)
+}
+
+// StudyScreeningDiscardedOnPage names the confirmed words the learner answered
+// Discard. An answer for a word the confirmation skipped is ignored, because a
+// page only answers the words it showed. Identities are compared as given; a
+// caller normalizes them first.
+func StudyScreeningDiscardedOnPage(confirmed, discarded []StudyItem) map[StudyItem]bool {
+	return studyScreeningAnswersOnPage(confirmed, discarded)
+}
+
+// studyScreeningAnswersOnPage keeps the answers that name a confirmed word.
+func studyScreeningAnswersOnPage(confirmed, answers []StudyItem) map[StudyItem]bool {
 	onPage := make(map[StudyItem]bool, len(confirmed))
 	for _, item := range confirmed {
 		onPage[item] = true
 	}
-	answers := make(map[StudyItem]bool, len(notYet))
-	for _, item := range notYet {
+	kept := make(map[StudyItem]bool, len(answers))
+	for _, item := range answers {
 		if onPage[item] {
-			answers[item] = true
+			kept[item] = true
 		}
 	}
-	return answers
+	return kept
 }
 
 // SpreadStudyScreeningFirstReviews gives each of words words, in Screening

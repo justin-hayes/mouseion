@@ -120,9 +120,11 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 // word left Already known gets a superseded unpreparable placeholder, Mature
 // Study progress with the spread's due time, and an Already-known event with
 // source screening; each word turned to Not yet gets only its Not yet answer,
-// which claims nothing. No review-log row is written and the batch ledger is
-// untouched. A submitted word that is no longer eligible is skipped and
-// returned, and the rest of the page still confirms.
+// which claims nothing; each word answered Discard gets the existing
+// identity-keyed discard and no Study progress (ADR 0146, ADR 0179 §10). No
+// review-log row is written and the batch ledger is untouched. A submitted word
+// that is no longer eligible is skipped and returned, and the rest of the page
+// still confirms.
 func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if len(answer.Words) == 0 {
@@ -138,10 +140,15 @@ func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language stri
 	for _, item := range answer.NotYet {
 		submittedNotYet = append(submittedNotYet, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
 	}
+	submittedDiscarded := make([]domain.StudyItem, 0, len(answer.Discarded))
+	for _, item := range answer.Discarded {
+		submittedDiscarded = append(submittedDiscarded, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
+	}
 	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted)
 	if len(confirmed) > 0 {
 		notYet := domain.StudyScreeningNotYetOnPage(confirmed, submittedNotYet)
-		s.writeScreeningWordsLocked(owner, language, confirmed, notYet, answer.AnsweredAt)
+		discarded := domain.StudyScreeningDiscardedOnPage(confirmed, submittedDiscarded)
+		s.writeScreeningWordsLocked(owner, language, confirmed, notYet, discarded, answer.AnsweredAt)
 		s.noteStudyActionLocked(owner, language)
 	}
 	return skipped, nil
@@ -194,12 +201,13 @@ func (s *Store) screeningPageWordsLocked(owner, language string, submitted []dom
 // writeScreeningWordsLocked stores one page's confirmed words: each word the
 // learner left Already known gets its superseded placeholder, Mature progress
 // at its spread due time, and its Already-known event; each Not yet word gets
-// only its Not yet answer, which claims nothing (ADR 0179 §9). The caller holds
-// s.mu.
-func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain.StudyItem, notYet map[domain.StudyItem]bool, answeredAt time.Time) {
+// only its Not yet answer, which claims nothing (ADR 0179 §9); each Discard word
+// gets only the existing identity-keyed discard, which removes no progress
+// (ADR 0146, ADR 0179 §10). The caller holds s.mu.
+func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain.StudyItem, notYet, discarded map[domain.StudyItem]bool, answeredAt time.Time) {
 	alreadyKnown := make([]domain.StudyItem, 0, len(words))
 	for _, item := range words {
-		if !notYet[item] {
+		if !notYet[item] && !discarded[item] {
 			alreadyKnown = append(alreadyKnown, item)
 		}
 	}
@@ -211,6 +219,15 @@ func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain
 		if notYet[item] {
 			s.studyScreeningNotYet = append(s.studyScreeningNotYet, domain.StudyScreeningNotYet{
 				OwnerID: owner, StudyItem: item, AnsweredAt: answeredAt.UTC(),
+			})
+			continue
+		}
+		if discarded[item] {
+			s.storeStudyDiscardLocked(domain.StudyDiscard{
+				ID:          fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1),
+				OwnerID:     owner,
+				StudyItem:   item,
+				DiscardedAt: answeredAt.UTC(),
 			})
 			continue
 		}

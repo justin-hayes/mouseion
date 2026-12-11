@@ -440,6 +440,11 @@ cannot quietly delete the last end-to-end test of a feature.
   known to Not yet and back without JavaScript; confirming the Not yet answer
   writes no Study progress and changes no coverage, the word never returns to
   Screening, and a New-word batch later introduces it with its ordinary Gloss.
+- **Discarding a word on a Screening page** — ticking a word's Discard and
+  confirming applies the existing discard by vocabulary identity in the same
+  transaction: the word claims no knowledge, leaves Screening and Study and the
+  Book's analyzable-token total, and appears in the Corpus page's Discarded
+  list, where Restore makes it eligible for Screening again.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

@@ -1481,3 +1481,25 @@ button.study-action[aria-busy="true"],
   color: var(--muted);
   font-size: 0.875rem;
 }
+
+/* The word's Discard answer (ADR 0179 §10): a quiet checkbox beside the
+   Already-known/Not-yet toggle, submitted with Confirm. */
+.study-screening__discard {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.study-screening__discard-input {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  accent-color: var(--ink-blue);
+}

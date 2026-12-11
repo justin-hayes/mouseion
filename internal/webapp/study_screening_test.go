@@ -408,6 +408,20 @@ func screeningFormWords(t *testing.T, page string) []string {
 	return values
 }
 
+var screeningFormDiscard = regexp.MustCompile(`name="discard" value="([^"]+)"`)
+
+// screeningFormDiscards reads the identities a rendered Screening page's
+// Discard answers name.
+func screeningFormDiscards(t *testing.T, page string) []string {
+	t.Helper()
+	matches := screeningFormDiscard.FindAllStringSubmatch(page, -1)
+	values := make([]string, 0, len(matches))
+	for _, match := range matches {
+		values = append(values, match[1])
+	}
+	return values
+}
+
 func TestStudyScreeningConfirmAnswersThePageAndShowsTheScreenedCount(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := screeningConfirmSession(t)
@@ -497,7 +511,12 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 		"repeated Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
 			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", "")), screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
 		"malformed Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "not_yet": {"!"}}, want: http.StatusBadRequest},
-		"missing CSRF":      {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
+		"Discard for a word not on the page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
+			"discard": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
+		"malformed Discard": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "discard": {"!"}}, want: http.StatusBadRequest},
+		"both Not yet and Discard": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
+			"not_yet": {haus}, "discard": {haus}}, want: http.StatusBadRequest},
+		"missing CSRF": {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -520,6 +539,12 @@ func TestStudyScreeningPageRendersTheNotYetToggle(t *testing.T) {
 		"every word has its own answer control")
 	assert.NotRegexp(t, `name="not_yet" value="[^"]*" checked`, page, "every word starts Already known")
 	assert.Equal(t, 2, strings.Count(page, `>Not yet<`), "each control names the answer it gives")
+	assert.Equal(t, 2, strings.Count(page, `class="study-screening__discard-input" type="checkbox" name="discard"`),
+		"every word offers its own Discard answer")
+	assert.NotRegexp(t, `name="discard" value="[^"]*" checked`, page, "no word starts Discarded")
+	assert.ElementsMatch(t, screeningFormWords(t, page), screeningFormDiscards(t, page),
+		"a Discard answer names its own word")
+	assert.Equal(t, 2, strings.Count(page, `>Discard<span class="sr-only">`), "each Discard control names the word")
 }
 
 func TestStudyScreeningConfirmAnswersAWordNotYet(t *testing.T) {
@@ -547,6 +572,68 @@ func TestStudyScreeningConfirmAnswersAWordNotYet(t *testing.T) {
 	assert.NotContains(t, next, `>Hund<`, "a word answered Not yet never returns to Screening")
 	assert.Contains(t, next, `>das Haus<`, "the rest of the page still waits")
 	assert.Contains(t, next, `>der Tisch<`)
+}
+
+func TestStudyScreeningConfirmDiscardsAWordAndAnswersTheRestAlreadyKnown(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+	values, discards := screeningFormWords(t, page), screeningFormDiscards(t, page)
+	require.Len(t, values, 3)
+	require.Len(t, discards, 3)
+
+	// Hund is the second word in the stated order; its Discard answer is the
+	// second value.
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values, "discard": {discards[1]},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 2, "two words answer Already known")
+	for _, word := range progress {
+		assert.NotEqual(t, "hund", word.CanonicalLemma, "the discarded word claims no progress")
+		assert.True(t, word.Screened)
+		assert.True(t, domain.IsStudyMature(word))
+		assert.True(t, domain.NextStudyDayStart(clock.Now()).Equal(word.Memory.Due))
+	}
+	events, err := store.ListStudyAlreadyKnownEvents(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+
+	discarded, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discarded, 1)
+	assert.Equal(t, domain.WordItem("de", "hund", "NOUN", ""), discarded[0].StudyItem)
+	assert.False(t, discarded[0].RemovedProgress(), "a Screening word has no Study progress to remove")
+
+	// The discarded word leaves Screening with the two it was confirmed with.
+	next := getAs(t, h, "/de/study/screening", cookies).Body.String()
+	assert.Contains(t, next, "No words left to screen")
+}
+
+func TestStudyScreeningConfirmSkipsAStaleDiscard(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+	values, discards := screeningFormWords(t, page), screeningFormDiscards(t, page)
+	require.Len(t, discards, 3)
+	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": values, "discard": {discards[1]}}
+	first := readingTestRequest(t, h, "/study/screening", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+
+	// The same answered page posted again skips every word, including the
+	// discard that already stands, rather than failing.
+	again := readingTestRequest(t, h, "/study/screening", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Contains(t, again.Header().Get("Location"), "skipped=3")
+	discarded, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discarded, 1, "a repeat keeps the standing discard")
 }
 
 func TestStudyScreeningConfirmTreatsAnAbsentAnswerAsAlreadyKnown(t *testing.T) {

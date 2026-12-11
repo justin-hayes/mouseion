@@ -49,6 +49,7 @@ templ studyScreeningWordRow(language string, word studyScreeningWordView) {
 	<li class="study-screening__word">
 		<input type="hidden" name="word" value={ screeningWordValue(word.Identity) }/>
 		@studyScreeningAnswerToggle(language, word)
+		@studyScreeningDiscardControl(language, word)
 	</li>
 }
 
@@ -65,6 +66,19 @@ templ studyScreeningAnswerToggle(language string, word studyScreeningWordView) {
 			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
 		}
 		<span class="study-screening__not-yet">Not yet</span>
+	</label>
+}
+
+// studyScreeningDiscardControl is one Screening word's Discard answer: a quiet,
+// 44px checkbox submitted with Confirm, applying the existing Discard by
+// vocabulary identity in the page's transaction (ADR 0146, ADR 0179 §10). Every
+// word starts Already known, so an unchecked box is that answer. Its accessible
+// name names the word and ends "everywhere", as the card's Discard control does.
+// A confirmed page has no Undo; Restore is the remedy.
+templ studyScreeningDiscardControl(language string, word studyScreeningWordView) {
+	<label class="study-screening__discard">
+		<input class="study-screening__discard-input" type="checkbox" name="discard" value={ screeningWordValue(word.Identity) }/>
+		<span>Discard<span class="sr-only">{ " " + word.DiscardHeadword + " (" + word.DiscardPartOfSpeech + ") everywhere" }</span></span>
 	</label>
 }
 

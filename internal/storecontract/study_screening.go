@@ -195,6 +195,69 @@ func studyScreeningScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Len(t, stillOne, 1)
 		}},
+		{Name: "a confirmed Screening page discards a word in the same write", Run: func(t *testing.T, h Harness) {
+			owner, screening := h.Seeds().Owner(), h.StudyScreening()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+			}})
+			haus, hund := studyNoun("haus"), studyNoun("hund")
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			answer := domain.StudyScreeningAnswer{
+				Words:      []domain.StudyItem{haus, hund},
+				Discarded:  []domain.StudyItem{hund},
+				AnsweredAt: now,
+			}
+
+			skipped, err := screening.RecordStudyScreeningPage(owner, Language, answer)
+			require.NoError(t, err)
+			assert.Empty(t, skipped, "both words are eligible")
+
+			progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, progress, 1, "only the Already-known word enters Study")
+			assert.Equal(t, haus, progress[0].StudyItem)
+
+			events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, events, 1, "the discarded word claims nothing")
+			assert.Equal(t, haus, events[0].StudyItem)
+
+			discards, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, discards, 1)
+			assert.Equal(t, hund, discards[0].StudyItem)
+			assert.False(t, discards[0].RemovedProgress(), "the discarded word had no Study progress to remove")
+			standing := discards[0].ID
+
+			// A repeat keeps the standing discard and never fails; a discarded
+			// word is no longer eligible.
+			repeated := domain.StudyScreeningAnswer{
+				Words: []domain.StudyItem{hund}, Discarded: []domain.StudyItem{hund},
+				AnsweredAt: now.Add(time.Minute),
+			}
+			stillSkipped, err := screening.RecordStudyScreeningPage(owner, Language, repeated)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []domain.StudyItem{hund}, stillSkipped)
+			discards, err = h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, discards, 1)
+			assert.Equal(t, standing, discards[0].ID, "a repeat keeps the standing discard")
+
+			// Restore deletes it and the word is eligible again.
+			require.NoError(t, h.StudyDiscards().RestoreStudyDiscard(owner, standing, now.Add(time.Hour)))
+			discards, err = h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, discards)
+			restoredSkipped, err := screening.RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+				Words: []domain.StudyItem{hund}, AnsweredAt: now.Add(2 * time.Hour),
+			})
+			require.NoError(t, err)
+			assert.Empty(t, restoredSkipped, "a restored word is eligible again")
+			progress, err = h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, progress, 2)
+		}},
 		{Name: "a Screening page is skipped for a language that does not offer it", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{

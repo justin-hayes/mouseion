@@ -60,34 +60,43 @@ test.describe('Study Screening', () => {
       await expect(page.locator('#study-screening-words input[type=checkbox]:checked')).toHaveCount(0);
 
       // A word toggles to Not yet and back with no script behind it.
-      const toggle = page.locator('#study-screening-words > li').first().getByRole('checkbox');
+      const toggle = page.locator('#study-screening-words > li').first().getByRole('checkbox', { name: /Not yet/ });
       await toggle.check();
       await expect(toggle).toBeChecked();
       await toggle.uncheck();
       await expect(toggle).not.toBeChecked();
+
+      // Every word also offers its own Discard answer, unchecked by default.
+      await expect(page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' })).not.toBeChecked();
     });
   });
 
-  // This test confirms the whole page, so it runs last: the fixture server is
+  // This test answers the whole page, so it runs last: the fixture server is
   // shared by every test in this file and keeps the confirmed state.
-  test('confirming the page answers its words Already known and shows the empty state', async ({ page }) => {
+  test('a word turns to Not yet, another is discarded, and confirming answers the rest', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study/screening');
     await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
 
     // A word turns to Not yet and back before the page is confirmed.
-    const toggle = page.locator('#study-screening-words > li').nth(1).getByRole('checkbox');
+    const toggle = page.locator('#study-screening-words > li').nth(1).getByRole('checkbox', { name: /Not yet/ });
     await toggle.check();
     await expect(toggle).toBeChecked();
     await toggle.uncheck();
     await expect(toggle).not.toBeChecked();
 
+    // One word is Discarded, so it leaves Screening and Study with the rest
+    // answered Already known (ADR 0179 §10).
+    await page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' }).check();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
     // The next page is the empty state: every waiting word was answered.
     await expect(page).toHaveURL(/\/de\/study\/screening/);
     await expect(page.getByRole('heading', { name: 'No words left to screen' })).toBeVisible();
     await expect(page.locator('#study-screening-words')).toHaveCount(0);
+
+    await page.goto('/de/corpus');
+    await expect(page.locator('#study-discards')).toContainText('Tisch');
 
     await page.goto('/de/study');
     await expect(page.locator('#study-screening-link')).toHaveCount(0);
