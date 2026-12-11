@@ -377,7 +377,7 @@ func (h *postgresHarness) seedLemmaOccurrences(t *testing.T, owner, bookID, sour
 	for ordinal, seed := range seeds {
 		end := start + int64(utf8.RuneCountInString(seed.Surface))
 		h.exec(t, `INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, owner, runID, corpusID, unitID, ordinal, seed.Surface, start, end)
-		h.exec(t, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset) VALUES($1,$2,$3,$4,$5,0,$6,$7,$7,$8,'root',0,'{}',$9,$10)`, owner, language, runID, corpusID, ordinal, seed.Surface, seed.Lemma, seed.UPOS, start, end)
+		h.exec(t, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset) VALUES($1,$2,$3,$4,$5,0,$6,$7,$7,$8,$11,0,'{}',$9,$10)`, owner, language, runID, corpusID, ordinal, seed.Surface, seed.Lemma, seed.UPOS, start, end, seed.DependencyOrRoot())
 		start = end + 1
 	}
 	tx, err := h.store.Pool().Begin(h.ctx)
@@ -435,6 +435,10 @@ func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, ident
 
 func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return h.store.ListStudyFrequencyForms(h.ctx, owner, language, identities)
 }
 
 func (h *postgresHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {

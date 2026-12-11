@@ -128,7 +128,7 @@ func contractReviewOccurrences(owner, bookID string, seeds []storecontract.Occur
 			OwnerID: owner, BookID: bookID, CorpusID: bookID + "-corpus", AnalysisRunID: bookID + "-run",
 			SourceDocumentID: "contract-unit", StartOffset: start, EndOffset: end,
 			SentenceOrdinal: int64(ordinal), TokenOrdinal: 0, Surface: seed.Surface, RawLemma: seed.Lemma,
-			CanonicalLemma: seed.Lemma, UPOS: seed.UPOS, LexicalDiscriminator: seed.LexicalDiscriminator, Dependency: "root", SentenceText: seed.Surface,
+			CanonicalLemma: seed.Lemma, UPOS: seed.UPOS, LexicalDiscriminator: seed.LexicalDiscriminator, Dependency: seed.DependencyOrRoot(), SentenceText: seed.Surface,
 		})
 		start = end + 1
 	}
@@ -397,6 +397,10 @@ func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, ident
 
 func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(context.Background(), owner, language)
+}
+
+func (h *contractHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return h.store.ListStudyFrequencyForms(context.Background(), owner, language, identities)
 }
 
 func (h *contractHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {

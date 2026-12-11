@@ -133,9 +133,19 @@ func (s BookTextSeed) Extracted() (string, domain.ExtractedUnits) {
 
 // OccurrenceSeed is one observed token of a Book's analysis. LexicalDiscriminator
 // is empty for modern-language tokens and scheme-qualified for source homographs
-// such as morpheus:2.
+// such as morpheus:2. Dependency is the analyzer's syntactic relation; empty
+// means root, and compound:prt marks a separable verb particle.
 type OccurrenceSeed struct {
-	Surface, Lemma, UPOS, LexicalDiscriminator string
+	Surface, Lemma, UPOS, LexicalDiscriminator, Dependency string
+}
+
+// DependencyOrRoot is the seed's syntactic relation, root when it leaves it
+// empty.
+func (seed OccurrenceSeed) DependencyOrRoot() string {
+	if seed.Dependency == "" {
+		return "root"
+	}
+	return seed.Dependency
 }
 
 // DeclaresUnusable reports whether the seed names identity as one the Book's
@@ -238,6 +248,11 @@ type ClassicalStore interface {
 type StudyStore interface { //nolint:interfacebloat // the Study stream and Study material surface under test
 	ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error)
 	ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
+	// ListStudyFrequencyForms is the distinct Corpus surface forms of each given
+	// effective vocabulary identity, so the Study frequency floor can sum them
+	// with the canonical lemma (ADR 0160). An identity with no eligible
+	// occurrence is absent; an Idiom has no forms.
+	ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
@@ -456,6 +471,8 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyScreeningScenarios()...)
+	scenarios = append(scenarios, studyEligibilityScenarios()...)
+	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, studyProductionScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
