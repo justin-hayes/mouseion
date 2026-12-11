@@ -1,0 +1,372 @@
+package webapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// screeningFrequencies is a small table the tests state, so the order and the
+// floor never depend on the real wordfreq data.
+func screeningFrequencies(values map[string]float64) domain.StudyFrequencySource {
+	table := domain.StudyFrequencyTable(values)
+	return func(string) domain.StudyFrequencyTable { return table }
+}
+
+// screeningFixtureSession is a learner whose German Book holds occurrences of
+// Haus and Hund, with a stated frequency table.
+func screeningFixtureSession(t *testing.T, values map[string]float64) (http.Handler, []*http.Cookie) {
+	t.Helper()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(values))
+	seedScreeningOccurrences(store)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+	})
+	return h, cookies
+}
+
+// seedScreeningOccurrences gives the fixture Book two occurrences of Haus and
+// one of Hund, so the learner has met them in Read text.
+func seedScreeningOccurrences(store *fixtures.Store) {
+	for i, word := range []string{"haus", "haus", "hund"} {
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: int64(40 + 10*i), EndOffset: int64(44 + 10*i),
+			SentenceOrdinal: int64(2 + i), TokenOrdinal: 1, Surface: word, RawLemma: word,
+			CanonicalLemma: word, UPOS: "NOUN", SentenceText: "Hier steht " + word + " im Satz.",
+		})
+	}
+}
+
+func TestStudyScreeningPageShowsTheWordsWaitingInFrequencyOrder(t *testing.T) {
+	t.Parallel()
+	h, cookies := screeningFixtureSession(t, map[string]float64{"haus": 4.0, "hund": 3.5, "tisch": 3.0})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	require.Contains(t, page, `id="study-screening-words"`)
+	assert.Contains(t, page, `id="study-screening-count">2 words waiting to be screened.`)
+	// The German noun carries its article; the word with no dictionary entry
+	// stays as written. Both show their part of speech.
+	assert.Contains(t, page, `>das Haus<`)
+	assert.Contains(t, page, `>Hund<`)
+	assert.Regexp(t, `study-screening__headword" lang="de">das Haus</span>\s*<span class="study-screening__pos">Noun</span>`, page)
+	assert.Less(t, strings.Index(page, "das Haus"), strings.Index(page, "Hund"),
+		"the most common word leads")
+
+	for _, absent := range []string{"study-card__sentence", "study-card__gloss", "study-card__translation", "Meaning"} {
+		assert.NotContains(t, page, absent, "a Screening word carries no %q", absent)
+	}
+}
+
+func TestStudyPageLinksToScreeningWhileWordsWait(t *testing.T) {
+	t.Parallel()
+	h, cookies := screeningFixtureSession(t, map[string]float64{"haus": 4.0, "hund": 3.5})
+
+	response := getAs(t, h, "/de/study", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-screening-link"`)
+	assert.Contains(t, page, `href="/de/study/screening"`)
+	assert.Contains(t, page, `id="study-screening-waiting">2 words waiting`)
+}
+
+func TestStudyPageLeavesScreeningOutWhenNoneIsOffered(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status       domain.StudyStatus
+		frequencies  map[string]float64
+		expectLinked bool
+	}{
+		"Maintaining":          {status: domain.StudyStatusMaintaining, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}},
+		"Paused":               {status: domain.StudyStatusPaused, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}},
+		"no frequency data":    {status: domain.StudyStatusAcquiring, frequencies: nil},
+		"no words waiting":     {status: domain.StudyStatusAcquiring, frequencies: map[string]float64{"tisch": 5.0}},
+		"Acquiring with words": {status: domain.StudyStatusAcquiring, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}, expectLinked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(tc.frequencies))
+			seedScreeningOccurrences(store)
+			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
+			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+			page := getAs(t, h, "/de/study", cookies).Body.String()
+
+			if tc.expectLinked {
+				assert.Contains(t, page, `id="study-screening-link"`)
+				return
+			}
+			assert.NotContains(t, page, `id="study-screening-link"`)
+		})
+	}
+}
+
+func TestStudyScreeningPageIsTheEmptyStateWithoutEligibleWords(t *testing.T) {
+	t.Parallel()
+	// The table has data but none of the words the learner has met: both are
+	// below the floor, so the page has nothing to screen.
+	h, cookies := screeningFixtureSession(t, map[string]float64{"tisch": 5.0})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, "No words left to screen")
+	assert.NotContains(t, page, `id="study-screening-words"`)
+	assert.NotContains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-screening-link"`,
+		"the Study page gives no link to an empty page")
+}
+
+func TestStudyScreeningGoesBackToStudyWhenTheLanguageOffersNone(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status      domain.StudyStatus
+		frequencies map[string]float64
+	}{
+		"Maintaining":       {status: domain.StudyStatusMaintaining, frequencies: map[string]float64{"haus": 4.0}},
+		"Paused":            {status: domain.StudyStatusPaused, frequencies: map[string]float64{"haus": 4.0}},
+		"no frequency data": {status: domain.StudyStatusAcquiring, frequencies: nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(tc.frequencies))
+			seedScreeningOccurrences(store)
+			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
+			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+			response := getAs(t, h, "/de/study/screening", cookies)
+
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		})
+	}
+}
+
+func TestStudyScreeningPageCountsAWordWithoutAPartOfSpeech(t *testing.T) {
+	t.Parallel()
+	primer := newPrimerTestHandler(&primerStudyStore{}, nil)
+
+	assert.Equal(t, "1 word waiting to be screened.", screeningWordsText(1, 1))
+	assert.Equal(t, "2 words waiting to be screened.", screeningWordsText(2, 2))
+	assert.Equal(t, "Showing 40 of 41 words waiting to be screened.", screeningWordsText(40, 41))
+	assert.Equal(t, "1 word waiting", screeningWaitingText(1))
+	assert.Equal(t, "2 words waiting", screeningWaitingText(2))
+
+	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
+	assert.Equal(t, "haus", word.Headword, "a word with no part of speech has no capitalised noun form")
+	assert.Empty(t, word.PartOfSpeech, "a word with no part of speech shows none")
+}
+
+// screeningReadFailure is a Study store whose Screening read fails.
+type screeningReadFailure struct{ StudyStore }
+
+func (screeningReadFailure) ListStudyScreeningCandidates(context.Context, string, string) ([]domain.StudyScreeningCandidate, error) {
+	return nil, errors.New("screening unavailable")
+}
+
+// screeningProgressFailure is a Study store whose progress read fails.
+type screeningProgressFailure struct{ StudyStore }
+
+func (screeningProgressFailure) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
+	return nil, errors.New("progress unavailable")
+}
+
+// screeningReportsFailure is a Study store whose open-report read fails.
+type screeningReportsFailure struct{ StudyStore }
+
+func (screeningReportsFailure) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	return nil, errors.New("reports unavailable")
+}
+
+// screeningStatusFailure is a Study store whose status read fails.
+type screeningStatusFailure struct{ StudyStore }
+
+func (screeningStatusFailure) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	return nil, errors.New("statuses unavailable")
+}
+
+// screeningStoreWith is a fixture store with occurrences and one failing read.
+func screeningStoreWith(t *testing.T, wrap func(StudyStore) StudyStore) (http.Handler, []*http.Cookie) {
+	t.Helper()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(store)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+		services.Store.Study = wrap(services.Store.Study)
+	})
+	return h, cookies
+}
+
+func TestStudyScreeningPageFailsWhenItsReadFails(t *testing.T) {
+	t.Parallel()
+	base := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(base)
+	h, cookies, _, _ := fixtureSessionWithStore(t, base, func(services *Services) {
+		services.Store.Study = screeningReadFailure{StudyStore: services.Store.Study}
+	})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code, "a failed Screening read leaves Today standing")
+	assert.NotContains(t, page.Body.String(), `id="study-screening-link"`)
+}
+
+func TestStudyScreeningPageFailsWhenALearnerStateReadFails(t *testing.T) {
+	t.Parallel()
+	for name, wrap := range map[string]func(StudyStore) StudyStore{
+		"progress": func(store StudyStore) StudyStore { return screeningProgressFailure{StudyStore: store} },
+		"reports":  func(store StudyStore) StudyStore { return screeningReportsFailure{StudyStore: store} },
+		"statuses": func(store StudyStore) StudyStore { return screeningStatusFailure{StudyStore: store} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies := screeningStoreWith(t, wrap)
+			response := getAs(t, h, "/de/study/screening", cookies)
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+			assert.Equal(t, http.StatusInternalServerError, getAs(t, h, "/de/study", cookies).Code,
+				"the Study page fails the same way")
+		})
+	}
+}
+
+func TestStudyScreeningGoesBackToStudyWhenStudyDoesNotServeTheLanguage(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0}))
+	seedScreeningOccurrences(store)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.StudyAvailable = func(string) bool { return false }
+	})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+func TestStudyScreeningPageShowsAtMostOnePage(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	values := make(map[string]float64, domain.ScreeningPageSize+1)
+	for i := 0; i <= domain.ScreeningPageSize; i++ {
+		lemma := fmt.Sprintf("wort%02d", i)
+		values[lemma] = 4.0 + float64(i)/1000
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: int64(i * 10), EndOffset: int64(i*10 + 5),
+			SentenceOrdinal: int64(i + 1), TokenOrdinal: 1, Surface: lemma, RawLemma: lemma,
+			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + lemma + ".",
+		})
+	}
+	store.WithStudyFrequencies(screeningFrequencies(values))
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Equal(t, domain.ScreeningPageSize, strings.Count(page, `class="study-screening__word"`))
+	assert.Contains(t, page, `id="study-screening-count">Showing 40 of 41 words waiting to be screened.`)
+}
+
+// failingDictionary is a dictionary index whose lookup fails.
+type failingDictionary struct{}
+
+func (failingDictionary) Name() string    { return "failing" }
+func (failingDictionary) Version() string { return "1" }
+func (failingDictionary) Lookup(context.Context, enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
+	return enrichment.LexicalEntry{}, false, errors.New("dictionary unavailable")
+}
+
+func TestStudyScreeningPageShowsTheBareHeadwordWhenTheDictionaryFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(store)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = failingDictionary{}
+	})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `lang="de">Haus<`, "a failed lookup leaves the bare headword")
+	assert.NotContains(t, page, `>das Haus<`)
+}
+
+// screeningHeldStore holds Hund with an open Wrong-word report.
+type screeningHeldStore struct{ StudyStore }
+
+func (screeningHeldStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	return []domain.StudyReport{{
+		StudyItem: domain.WordItem("de", "hund", "NOUN", ""), Kind: domain.StudyReportWrongWord,
+	}}, nil
+}
+
+// screeningWithdrawnStore reports Hund's only progress as withdrawn.
+type screeningWithdrawnStore struct{ StudyStore }
+
+func (screeningWithdrawnStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
+	return []domain.StudyProgress{{
+		StudyItem: domain.WordItem("de", "hund", "NOUN", ""), Withdrawn: true,
+	}}, nil
+}
+
+func TestStudyScreeningPageLeavesOutAWordHeldOrWithdrawn(t *testing.T) {
+	t.Parallel()
+	for name, wrap := range map[string]func(StudyStore) StudyStore{
+		"held by a Wrong-word report": func(store StudyStore) StudyStore { return screeningHeldStore{StudyStore: store} },
+		"withdrawn from study":        func(store StudyStore) StudyStore { return screeningWithdrawnStore{StudyStore: store} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies := screeningStoreWith(t, wrap)
+			page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+			assert.Contains(t, page, `>das Haus<`)
+			assert.NotContains(t, page, `>Hund<`)
+			assert.Contains(t, page, `id="study-screening-count">1 word waiting to be screened.`)
+		})
+	}
+}
+
+func TestStudyScreeningPageLeavesOutAWordBelowTheFloorOrNeverMet(t *testing.T) {
+	t.Parallel()
+	t.Run("below the floor", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0}))
+		seedScreeningOccurrences(store)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+		assert.Contains(t, page, `>Haus<`, "the word above the floor stays")
+		assert.NotContains(t, page, `>Hund<`, "a word with no frequency evidence is below the floor")
+	})
+	t.Run("never met in Read text", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: 10, EndOffset: 14,
+			SentenceOrdinal: 2, TokenOrdinal: 1, Surface: "haus", RawLemma: "haus",
+			CanonicalLemma: "haus", UPOS: "NOUN", SentenceText: "Hier steht haus.",
+		})
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+		assert.Contains(t, page, `>Haus<`)
+		assert.NotContains(t, page, `>Hund<`, "a word with no occurrence is not met in Read text")
+	})
+}

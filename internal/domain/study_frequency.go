@@ -112,6 +112,17 @@ func StudyFrequencyBelowFloor(item StudyItem, forms []string, table StudyFrequen
 	if item.IsIdiom() || len(table) == 0 {
 		return false
 	}
+	return StudyFrequencyTotal(item, forms, table) < math.Pow(10, StudyFrequencyFloor)
+}
+
+// StudyFrequencyTotal is the summed Zipf frequency of an item's canonical lemma
+// and its distinct Corpus surface forms, the evidence the Study frequency floor
+// compares with StudyFrequencyFloor (ADR 0160). An Idiom has no evidence. It is
+// exposed so Screening can rank by the same sum the floor uses (ADR 0179 §4).
+func StudyFrequencyTotal(item StudyItem, forms []string, table StudyFrequencyTable) float64 {
+	if item.IsIdiom() || len(table) == 0 {
+		return 0
+	}
 	total := 0.0
 	seen := make(map[string]bool, len(forms)+1)
 	add := func(surface string) {
@@ -128,5 +139,5 @@ func StudyFrequencyBelowFloor(item StudyItem, forms []string, table StudyFrequen
 	for _, form := range forms {
 		add(form)
 	}
-	return total < math.Pow(10, StudyFrequencyFloor)
+	return total
 }

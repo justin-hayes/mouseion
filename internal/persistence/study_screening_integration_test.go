@@ -1,0 +1,173 @@
+//go:build integration
+
+package persistence
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// buildScreeningCounts builds the Book's vocabulary count projection, which the
+// candidate read requires.
+func buildScreeningCounts(t *testing.T, ctx context.Context, store *PostgresStore, owner string, book *upcomingBook) {
+	t.Helper()
+	tx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, BuildVocabularyBrowseCountsTx(ctx, tx, owner, book.book.ID, book.source.ID, book.runID, book.corpus, "de"))
+	require.NoError(t, tx.Commit(ctx))
+}
+
+// TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText holds the read
+// behind a Screening page (ADR 0179 §3): the effective identities with an
+// occurrence in the language's Read text, with their Personal analyzed-Book
+// occurrences and the surface forms the floor sums. A word outside Read text,
+// and one in another language, is absent.
+func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-read")
+	require.NoError(t, err)
+
+	const text = "Haus Hauser Hund"
+	unit := concordanceUnit(0, "chapter", text, 0, uint64(len(text)))
+	book := newUpcomingBook(t, ctx, store, owner.ID, "screening", "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, "Haus Hauser", concordanceToken{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4}, concordanceToken{Surface: "Hauser", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 5, End: 11}),
+		upcomingSentence("epub-unit-v1:0:chapter", 1, 12, "Hund", concordanceToken{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Start: 12, End: 16}),
+	})
+	unitID, hausStart, hausEnd := book.sentenceBounds(t, 0)
+	book.placeReadSpan(t, unitID, hausStart, hausEnd, 30, time.Now().UTC().Add(-time.Hour))
+	buildScreeningCounts(t, ctx, store, owner.ID, book)
+
+	byIdentity := func() map[domain.StudyItem]domain.StudyScreeningCandidate {
+		t.Helper()
+		candidates, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		indexed := make(map[domain.StudyItem]domain.StudyScreeningCandidate, len(candidates))
+		for _, candidate := range candidates {
+			indexed[candidate.StudyItem] = candidate
+		}
+		return indexed
+	}
+
+	haus, hund := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", "")
+	t.Run("a word met in Read text is read with its occurrences and every distinct form", func(t *testing.T) {
+		indexed := byIdentity()
+		require.Contains(t, indexed, haus)
+		assert.EqualValues(t, 2, indexed[haus].Occurrences)
+		assert.ElementsMatch(t, []string{"Haus", "Hauser"}, indexed[haus].Forms)
+		assert.True(t, indexed[haus].InReadText)
+	})
+	t.Run("a word outside Read text is absent", func(t *testing.T) {
+		assert.NotContains(t, byIdentity(), hund)
+	})
+	t.Run("another language and another learner read nothing", func(t *testing.T) {
+		otherLanguage, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "it")
+		require.NoError(t, err)
+		assert.Empty(t, otherLanguage)
+		otherOwner, err := store.CreateUser(ctx, "study-screening-other")
+		require.NoError(t, err)
+		none, err := store.ListStudyScreeningCandidates(ctx, otherOwner.ID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, none)
+	})
+
+	t.Run("reading the next sentence adds its word", func(t *testing.T) {
+		_, hundStart, hundEnd := book.sentenceBounds(t, 1)
+		book.placeReadSpan(t, unitID, hundStart, hundEnd, 30, time.Now().UTC().Add(-time.Hour))
+		indexed := byIdentity()
+		require.Contains(t, indexed, hund)
+		assert.EqualValues(t, 1, indexed[hund].Occurrences)
+		assert.ElementsMatch(t, []string{"Hund"}, indexed[hund].Forms)
+	})
+	t.Run("an empty language reads nothing", func(t *testing.T) {
+		candidates, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "")
+		require.NoError(t, err)
+		assert.Empty(t, candidates)
+	})
+	t.Run("a canceled read fails", func(t *testing.T) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err := store.ListStudyScreeningCandidates(canceled, owner.ID, "de")
+		require.Error(t, err)
+	})
+}
+
+// TestListStudyScreeningCandidatesAppliesCorrectionsAndVocabularyEvidence holds
+// that the read keeps the candidate projection's effective identities: a
+// corrected token moves to the corrected lemma, an excluded occurrence is never
+// met, and a person-entity token contributes nothing.
+func TestListStudyScreeningCandidatesAppliesCorrectionsAndVocabularyEvidence(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-evidence")
+	require.NoError(t, err)
+
+	const text = "Weg Weg Anna"
+	unit := concordanceUnit(0, "chapter", text, 0, uint64(len(text)))
+	book := newUpcomingBook(t, ctx, store, owner.ID, "evidence", "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, text,
+			concordanceToken{Surface: "Weg", Lemma: "weg", Upos: "NOUN", Dependency: "root", Start: 0, End: 3},
+			concordanceToken{Surface: "Weg", Lemma: "weg", Upos: "NOUN", Dependency: "root", Start: 4, End: 7},
+			concordanceToken{Surface: "Anna", Lemma: "anna", Upos: "NOUN", Dependency: "root", Start: 8, End: 12},
+		),
+	})
+	unitID, start, end := book.sentenceBounds(t, 0)
+	book.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC().Add(-time.Hour))
+
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO corpus_named_entities(owner_id,analysis_run_id,corpus_id,sentence_ordinal,type,first_word_ordinal,last_word_ordinal)
+VALUES($1,$2,$3,0,'person',2,2)`, owner.ID, book.runID, book.corpus)
+	require.NoError(t, err)
+
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections
+  (owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset,
+   canonical_lemma, normalization_profile, normalization_version)
+VALUES ($1,$2,$3,$4,$5,0,3,'pfad','test','1')`, owner.ID, book.book.ID, book.corpus, book.runID, unitID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections
+  (owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset, excluded)
+VALUES ($1,$2,$3,$4,$5,4,7,true)`, owner.ID, book.book.ID, book.corpus, book.runID, unitID)
+	require.NoError(t, err)
+	buildScreeningCounts(t, ctx, store, owner.ID, book)
+
+	candidates, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	byIdentity := make(map[domain.StudyItem]domain.StudyScreeningCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byIdentity[candidate.StudyItem] = candidate
+	}
+	require.Contains(t, byIdentity, domain.WordItem("de", "pfad", "NOUN", ""))
+	assert.EqualValues(t, 1, byIdentity[domain.WordItem("de", "pfad", "NOUN", "")].Occurrences,
+		"a correction moves the occurrence to the corrected identity")
+	assert.NotContains(t, byIdentity, domain.WordItem("de", "weg", "NOUN", ""),
+		"the excluded occurrence was the identity's only one left")
+	assert.NotContains(t, byIdentity, domain.WordItem("de", "anna", "NOUN", ""),
+		"a person-entity word without a correction is not vocabulary evidence")
+
+	// A correction that names the person-entity occurrence a word makes it
+	// vocabulary evidence, as selection.Effective does (ADR 0148).
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO occurrence_lemma_corrections
+  (owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset,
+   canonical_lemma, normalization_profile, normalization_version)
+VALUES ($1,$2,$3,$4,$5,8,12,'mensch','test','1')`, owner.ID, book.book.ID, book.corpus, book.runID, unitID)
+	require.NoError(t, err)
+	buildScreeningCounts(t, ctx, store, owner.ID, book)
+	candidates, err = store.ListStudyScreeningCandidates(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	byIdentity = make(map[domain.StudyItem]domain.StudyScreeningCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byIdentity[candidate.StudyItem] = candidate
+	}
+	require.Contains(t, byIdentity, domain.WordItem("de", "mensch", "NOUN", ""))
+	assert.EqualValues(t, 1, byIdentity[domain.WordItem("de", "mensch", "NOUN", "")].Occurrences)
+}

@@ -1216,6 +1216,21 @@ type Querier interface {
 	// sentence is known in.
 	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
+	// Screening (ADR 0179): the words a Screening page may offer.
+	// The effective vocabulary identities with at least one occurrence inside the
+	// given Book-absolute Read text ranges, so Screening offers only words the
+	// learner has met (ADR 0179 §3, ADR 0159). The ranges are the ones
+	// domain.StudyReadTextOf returns, as parallel arrays: a Book id and the
+	// half-open start and end of each range in its current analysis.
+	//
+	// The eligibility is ListStudyCandidates': a Book in the study language whose
+	// Browse counts are ready at the builder version this file reads. The same
+	// vocabulary rules apply: a token on a speaker label, one inside a person
+	// entity unless a learner correction names it a word, and an excluded
+	// occurrence contribute nothing. A corrected token is read under its decision's lemma, as
+	// the frequency forms read it; its part of speech stays the token's, and its
+	// discriminator is cleared as selection.Effective clears it.
+	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
 	ListStudySentenceDecisions(ctx context.Context, arg ListStudySentenceDecisionsParams) ([]ListStudySentenceDecisionsRow, error)

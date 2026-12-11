@@ -121,6 +121,14 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyDiscardUndoStore
 	StudyEvidenceStore
 	StudyMaterialPlacementStore
+	StudyScreeningStore
+}
+
+// StudyScreeningStore is the Screening page's read (ADR 0179 §3-4): the words
+// the learner could screen, with the Corpus facts the domain rule decides on.
+// It never reads Study material, sentences, Glosses or the New-word reason.
+type StudyScreeningStore interface {
+	ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error)
 }
 
 // StudyMaterialPlacementStore is where each current ready material's

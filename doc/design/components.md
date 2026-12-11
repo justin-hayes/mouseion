@@ -232,6 +232,31 @@ has a card to answer, or a Primer batch is on offer.
   places, so the next offer follows while any remains; the day ends its Primer
   offers once both are used.
 
+## Screening page
+
+A Screening page ([ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md))
+is the Study surface apart from Today where a learner answers Already known for
+many words at a time. It uses the ordinary page shell, not the focus layout: it
+is a list to read, not a card flow.
+
+- **Words.** One ordered list of up to 40 words, most common in the language
+  first. Each row is one 44px line with the citation headword in Literata (a
+  German noun with its article where the dictionary gives one) and its part of
+  speech, and nothing else: no Gloss, sentence, translation or New-word reason.
+  The word is the tap target; the answer controls are added inside the row.
+- **Order and count.** The list says "N words waiting to be screened." above its
+  words, or "Showing 40 of N words waiting to be screened." when it is full, and
+  the Study page links here while the language is Acquiring, has External
+  frequency evidence and has words waiting, with "N words waiting" on the link.
+  The link is part of Today's details page; a card or an undecided batch offer
+  takes the focus layout and leaves the count unread, so the link appears once
+  Today shows its details.
+- **Empty state.** The shared `EmptyState` pattern with a check icon: "No words
+  left to screen", telling the learner to read more, and a **Back to Study**
+  action.
+- **Works without JavaScript.** The page is a plain GET with no script behind
+  it; the toggles and Confirm are ordinary form controls.
+
 ## Keep going
 
 **Keep going** (`/{language}/study/keep-going`, ADR 0164) is the optional stream
