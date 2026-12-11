@@ -24,16 +24,21 @@ type primerStudyStore struct {
 	StudyStore
 	cards         []domain.StudyPrimerCard
 	records       []domain.StudyPrimerCardRecord
+	progress      []domain.StudyProgress
+	progressReads int
 	material      map[string]domain.StudyMaterial
 	todayMaterial []domain.StudyMaterial
 	signals       domain.StudyPrimerSignals
 	encounters    map[domain.LookupIdentity]domain.EncounterStats
 	lookups       map[domain.StudyItem]int64
 	stream        domain.StudyStream
+	candidatesErr error
 	ledger        domain.StudyPrimerBatchLedger
+	batchLedger   domain.StudyBatchLedger
 	placement     domain.StudyPlacement
 	placements    int
 	signalsReads  int
+	streamReads   int
 	offered       domain.StudyPrimerBatch
 	takenBatch    string
 	takenWords    []domain.StudyBatchItem
@@ -52,11 +57,12 @@ type primerStudyStore struct {
 }
 
 func (s *primerStudyStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
-	return nil, nil
+	s.progressReads++
+	return s.progress, nil
 }
 
 func (s *primerStudyStore) StudyBatchLedger(context.Context, string, string, string) (domain.StudyBatchLedger, error) {
-	return domain.StudyBatchLedger{}, nil
+	return s.batchLedger, nil
 }
 
 func (s *primerStudyStore) ListStudyPrimerCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
@@ -85,7 +91,15 @@ func (s *primerStudyStore) IdentityLookupCounts(context.Context, string, string,
 }
 
 func (s *primerStudyStore) GetStudyStreamAmong(context.Context, string, string, []domain.StudyItem) (domain.StudyStream, error) {
+	s.streamReads++
 	return s.stream, nil
+}
+
+func (s *primerStudyStore) ListStudyCandidatesAmong(context.Context, string, string, []domain.StudyItem) ([]domain.StudyCandidate, error) {
+	if s.candidatesErr != nil {
+		return nil, s.candidatesErr
+	}
+	return s.stream.Candidates, nil
 }
 
 func (s *primerStudyStore) ListCurrentStudyMaterial(context.Context, string, string) ([]domain.StudyMaterial, error) {
@@ -251,6 +265,7 @@ func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 		{StudyItem: tisch, MaterialID: "m-tisch"},
 		{StudyItem: fenster, MaterialID: "m-fenster"},
 	}, batch, "the count ranks first, then the soonest first occurrence; a pending word is not offered")
+	assert.Zero(t, store.streamReads, "Primer facts read only candidate occurrence counts, never the language-wide reading signals")
 }
 
 // TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch checks the offer's
@@ -616,4 +631,107 @@ func TestStudyPrimerDiscardReadFailure(t *testing.T) {
 	store.cardsErr = assert.AnError
 	_, err = h.loadStudyPrimer(request, "owner", view, nil, primerTestNow)
 	require.ErrorIs(t, err, assert.AnError, "a failed card read serves nothing")
+}
+
+// TestStudyPrimerOfferPropagatesCandidateReadFailure ensures a candidate read
+// error fails the Primer offer rather than silently ranking with zero counts.
+func TestStudyPrimerOfferPropagatesCandidateReadFailure(t *testing.T) {
+	t.Parallel()
+	tisch := primerWord("tisch")
+	store := &primerStudyStore{
+		signals: domain.StudyPrimerSignals{
+			Source: domain.StudyPrimerSource{BookID: "book-reading"},
+			Words:  map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2, First: 1}},
+		},
+		todayMaterial: []domain.StudyMaterial{{ID: "m-tisch", StudyItem: tisch, State: domain.StudyMaterialReady}},
+		candidatesErr: assert.AnError,
+	}
+	h := newPrimerTestHandler(store, nil)
+	_, err := h.primerOfferBatch(t.Context(), newPrimerDay("owner", "de", primerTestNow), nil)
+	require.ErrorIs(t, err, assert.AnError)
+}
+
+// TestStudyWorkLeftSkipsUnneededUpcomingReads checks that the Study overview
+// stops checking batch and Primer offers as soon as an earlier rule already
+// keeps Today open (#3677).
+func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
+	t.Parallel()
+	lang := domain.StudyPriorityLanguage{Language: "de", Name: "German", Served: true, Status: domain.StudyStatusAcquiring}
+	tisch := primerWord("tisch")
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/study", nil)
+
+	t.Run("due reviews short-circuit before progress, batch and Primer reads", func(t *testing.T) {
+		t.Parallel()
+		store := &primerStudyStore{}
+		h := newPrimerTestHandler(store, nil)
+		left, err := h.studyWorkLeft(request, "owner", lang, 2, primerTestNow)
+		require.NoError(t, err)
+		assert.True(t, left)
+		assert.Zero(t, store.progressReads)
+		assert.Zero(t, store.streamReads)
+		assert.Zero(t, store.signalsReads)
+	})
+
+	t.Run("unintroduced words short-circuit before batch and Primer reads", func(t *testing.T) {
+		t.Parallel()
+		store := &primerStudyStore{
+			progress: []domain.StudyProgress{{
+				StudyItem:    tisch,
+				IntroducedAt: primerTestNow,
+				Memory:       domain.StudyMemory{State: domain.StudyStateNew},
+			}},
+		}
+		h := newPrimerTestHandler(store, nil)
+		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		require.NoError(t, err)
+		assert.True(t, left)
+		assert.Zero(t, store.streamReads)
+		assert.Zero(t, store.signalsReads)
+	})
+
+	t.Run("an open New-word batch skips the Primer read", func(t *testing.T) {
+		t.Parallel()
+		store := &primerStudyStore{
+			todayMaterial: []domain.StudyMaterial{{ID: "m-tisch", StudyItem: tisch, State: domain.StudyMaterialReady}},
+			stream:        domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: tisch, Occurrences: 5}}},
+			signals: domain.StudyPrimerSignals{
+				Source: domain.StudyPrimerSource{BookID: "book-reading"},
+				Words:  map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2, First: 1}},
+			},
+		}
+		h := newPrimerTestHandler(store, nil)
+		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		require.NoError(t, err)
+		assert.True(t, left)
+		assert.Equal(t, 1, store.streamReads)
+		assert.Zero(t, store.signalsReads, "an undecided New-word batch already keeps Today open")
+	})
+
+	t.Run("when no New-word batch holds Today open, Primer decides", func(t *testing.T) {
+		t.Parallel()
+		store := &primerStudyStore{
+			batchLedger:   domain.StudyBatchLedger{Declined: 1},
+			todayMaterial: []domain.StudyMaterial{{ID: "m-tisch", StudyItem: tisch, State: domain.StudyMaterialReady}},
+			stream:        domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: tisch, Occurrences: 5}}},
+			signals: domain.StudyPrimerSignals{
+				Source: domain.StudyPrimerSource{BookID: "book-reading"},
+				Words:  map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2, First: 1}},
+			},
+		}
+		h := newPrimerTestHandler(store, nil)
+		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		require.NoError(t, err)
+		assert.True(t, left)
+		assert.Equal(t, 1, store.signalsReads)
+	})
+
+	t.Run("nothing due, no batch and no Primer leaves Today done", func(t *testing.T) {
+		t.Parallel()
+		store := &primerStudyStore{}
+		h := newPrimerTestHandler(store, nil)
+		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		require.NoError(t, err)
+		assert.False(t, left)
+		assert.Equal(t, 1, store.signalsReads)
+	})
 }

@@ -26,6 +26,58 @@ var readingSignalsScaleLibrary = scaleLibrary{books: 5, units: 8, sentencesPerUn
 // anchors at, by unit precision.
 const readingSignalsScaleAnchorUnit = 4
 
+// seedReadingSignalsBook seeds one Started Book in reading order with
+// production-shaped prose density: half of its tokens are non-vocabulary parts
+// of speech (DET, PUNCT, ADP, PRON, CCONJ) and half are vocabulary words
+// (NOUN, VERB, ADJ, ADV), inserted in (sentence_ordinal, token_ordinal) order
+// as real analysis runs persist them. That leaves 30,000 vocabulary tokens in
+// the second half of the Book (twice the 15,000-token horizon) while forcing a
+// naive unfiltered scan to read ~35,000 raw tokens across multiple pages (#3677).
+func seedReadingSignalsBook(t *testing.T, ctx context.Context, store *PostgresStore, owner string, index int, library scaleLibrary) string {
+	t.Helper()
+	bookID, corpus, run := seedScaleBookShell(t, ctx, store, owner, index, library)
+	sentences := library.units * library.sentencesPerUnit
+	_, err := store.Pool().Exec(ctx, `
+		INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,
+			surface,raw_lemma,canonical_lemma,upos,dependency,head,start_offset,end_offset)
+		SELECT $1, 'de', $2, $3, s, k, w.surface, w.lemma, w.lemma, w.upos, 'dep', 0,
+		       (s % $4) * 60 + k * 6, (s % $4) * 60 + k * 6 + 5
+		  FROM generate_series(0, $5::bigint - 1) AS s
+		 CROSS JOIN generate_series(0, 9) AS k
+		 CROSS JOIN LATERAL (SELECT
+		       CASE k
+		         WHEN 0 THEN 'Der'
+		         WHEN 2 THEN 'mit'
+		         WHEN 5 THEN 'er'
+		         WHEN 7 THEN 'und'
+		         WHEN 9 THEN '.'
+		         ELSE 'w' || ((s * 7 + k * 13 + $6::bigint) % 2500)
+		       END AS surface,
+		       CASE k
+		         WHEN 0 THEN 'der'
+		         WHEN 2 THEN 'mit'
+		         WHEN 5 THEN 'er'
+		         WHEN 7 THEN 'und'
+		         WHEN 9 THEN '.'
+		         ELSE 'w' || ((s * 7 + k * 13 + $6::bigint) % 2500)
+		       END AS lemma,
+		       CASE k
+		         WHEN 0 THEN 'DET'
+		         WHEN 2 THEN 'ADP'
+		         WHEN 4 THEN 'VERB'
+		         WHEN 5 THEN 'PRON'
+		         WHEN 6 THEN 'ADJ'
+		         WHEN 7 THEN 'CCONJ'
+		         WHEN 8 THEN 'ADV'
+		         WHEN 9 THEN 'PUNCT'
+		         ELSE 'NOUN'
+		       END AS upos) w
+		 ORDER BY s, k`,
+		owner, run, corpus, library.sentencesPerUnit, sentences, index)
+	require.NoError(t, err)
+	return bookID
+}
+
 // seedReadingSignalsScale seeds the Started Books, anchors each Reading position
 // partway through its Book, makes the first the Current
 // reading with one qualifying page visit, builds the Browse projection the
@@ -40,7 +92,10 @@ const readingSignalsScaleAnchorUnit = 4
 func seedReadingSignalsScale(t *testing.T, ctx context.Context, store *PostgresStore, owner string) []string {
 	t.Helper()
 	library := readingSignalsScaleLibrary
-	books := seedScaleLibrary(t, ctx, store, owner, library)
+	books := make([]string, library.books)
+	for i := range books {
+		books[i] = seedReadingSignalsBook(t, ctx, store, owner, i, library)
+	}
 	device, err := store.CreateDevice(ctx, owner, "Palma", "reading-signals-"+uuid.NewString(), "keyhash")
 	require.NoError(t, err)
 	now := time.Now().UTC()

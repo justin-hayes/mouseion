@@ -175,70 +175,142 @@ const listStudyUpcomingOccurrencePage = `-- name: ListStudyUpcomingOccurrencePag
 WITH eligible AS MATERIALIZED (
   SELECT ca.owner_id, ca.book_id, ca.analysis_run_id, ca.corpus_id, ca.source_material_id, ca.snapshot_id
     FROM current_analysis_identity ca
-   WHERE ca.owner_id = $7::uuid AND ca.book_id = $8::uuid
+   WHERE ca.owner_id = $2::uuid AND ca.book_id = $3::uuid
+),
+units AS MATERIALIZED (
+  SELECT u.unit_id, u.start_offset
+    FROM eligible ca
+    JOIN source_material_units u
+      ON u.owner_id = ca.owner_id
+     AND u.source_material_id = ca.source_material_id
+     AND u.snapshot_id = ca.snapshot_id
+),
+corrections AS MATERIALIZED (
+  SELECT c.owner_id, c.corpus_id, c.analysis_run_id,
+         c.source_document_id, c.start_offset, c.end_offset, c.canonical_lemma, c.excluded
+    FROM eligible ca
+    JOIN occurrence_lemma_corrections c
+      ON c.owner_id = ca.owner_id
+     AND c.corpus_id = ca.corpus_id
+     AND c.analysis_run_id = ca.analysis_run_id
+     AND c.book_id = ca.book_id
+),
+correction_units AS MATERIALIZED (
+  SELECT c.source_document_id AS unit_id,
+         range_agg(int8range(c.start_offset, c.start_offset, '[]')) AS starts
+    FROM corrections c
+   GROUP BY c.source_document_id
+),
+page AS MATERIALIZED (
+  SELECT t0.sentence_ordinal, t0.token_ordinal,
+         t0.start_offset, t0.end_offset,
+         t0.surface, t0.morphology, t0.head,
+         t0.canonical_lemma, t0.upos, t0.dependency,
+         t0.lexical_discriminator
+    FROM eligible ca
+    CROSS JOIN LATERAL (
+      SELECT t0.sentence_ordinal, t0.token_ordinal,
+             t0.start_offset, t0.end_offset,
+             t0.surface, t0.morphology, t0.head,
+             t0.canonical_lemma, t0.upos, t0.dependency,
+             t0.lexical_discriminator
+        FROM corpus_tokens t0
+       WHERE t0.analysis_run_id = ca.analysis_run_id
+         AND t0.language = $4::text
+         AND (t0.sentence_ordinal, t0.token_ordinal) > ($5::bigint, $6::bigint)
+         AND t0.sentence_ordinal >= $7::bigint
+         AND (t0.upos = ANY($8::text[]) OR t0.dependency = $9::text)
+       ORDER BY t0.sentence_ordinal, t0.token_ordinal
+       LIMIT $10::int
+    ) t0
+),
+bounds AS MATERIALIZED (
+  SELECT min(sentence_ordinal) AS min_sentence, max(sentence_ordinal) AS max_sentence
+    FROM page
+),
+raw_sentences AS MATERIALIZED (
+  SELECT cs.sentence_ordinal, cs.unit_id
+    FROM eligible ca
+    JOIN bounds b ON b.min_sentence IS NOT NULL
+    JOIN corpus_sentences cs
+      ON cs.analysis_run_id = ca.analysis_run_id
+     AND cs.sentence_ordinal >= b.min_sentence
+     AND cs.sentence_ordinal <= b.max_sentence
+   WHERE cs.owner_id = ca.owner_id
+     AND cs.corpus_id = ca.corpus_id
+),
+person_entities AS MATERIALIZED (
+  SELECT pe.sentence_ordinal,
+         range_agg(int8range(pe.first_word_ordinal, pe.last_word_ordinal, '[]')) AS spans
+    FROM eligible ca
+    JOIN bounds b ON b.min_sentence IS NOT NULL
+    JOIN corpus_named_entities pe
+      ON pe.analysis_run_id = ca.analysis_run_id
+     AND pe.sentence_ordinal >= b.min_sentence
+     AND pe.sentence_ordinal <= b.max_sentence
+   WHERE pe.owner_id = ca.owner_id
+     AND pe.corpus_id = ca.corpus_id
+     AND pe.type = 'person'
+   GROUP BY pe.sentence_ordinal
+   ORDER BY pe.sentence_ordinal
+),
+sentence_meta AS MATERIALIZED (
+  SELECT cs.sentence_ordinal, cs.unit_id,
+         u.start_offset AS unit_start_offset,
+         pe.spans AS person_spans,
+         cu.starts AS correction_starts
+    FROM raw_sentences cs
+    JOIN units u ON u.unit_id = cs.unit_id
+    LEFT JOIN person_entities pe ON pe.sentence_ordinal = cs.sentence_ordinal
+    LEFT JOIN correction_units cu ON cu.unit_id = cs.unit_id
 )
 SELECT t.sentence_ordinal,
        t.token_ordinal,
-       t.unit_id::text AS unit_id,
+       s.unit_id::text AS unit_id,
        t.start_offset::bigint AS token_start,
        t.end_offset::bigint AS token_end,
        t.surface::text AS surface,
        COALESCE(t.morphology, '{}'::jsonb)::text AS morphology,
        t.head::bigint AS head,
-       t.language::text AS language,
        t.canonical_lemma::text AS canonical_lemma,
        t.upos::text AS upos,
        t.dependency::text AS dependency,
        t.lexical_discriminator::text AS lexical_discriminator,
-       COALESCE(t.headword, '')::text AS headword,
-       COALESCE(c.canonical_lemma, '')::text AS corrected_lemma,
-       COALESCE(c.excluded, false)::boolean AS excluded,
-       EXISTS (SELECT 1 FROM corpus_named_entities pe
-                WHERE pe.analysis_run_id = t.analysis_run_id AND pe.sentence_ordinal = t.sentence_ordinal
-                  AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal
-                  AND pe.owner_id = t.owner_id AND pe.corpus_id = t.corpus_id
-                  AND pe.type = 'person')::boolean AS in_person_entity
-  FROM eligible ca
-  CROSS JOIN LATERAL (
-    SELECT p0.owner_id, p0.language, p0.analysis_run_id, p0.corpus_id, p0.sentence_ordinal, p0.token_ordinal, p0.surface, p0.raw_lemma, p0.canonical_lemma, p0.upos, p0.morphology, p0.start_offset, p0.end_offset, p0.dependency, p0.head, p0.lexical_discriminator, p0.headword, p0.search_key, p0.head_unprinted_node, p0.native_tag, cs.unit_id
-      FROM (
-        SELECT t0.owner_id, t0.language, t0.analysis_run_id, t0.corpus_id, t0.sentence_ordinal, t0.token_ordinal, t0.surface, t0.raw_lemma, t0.canonical_lemma, t0.upos, t0.morphology, t0.start_offset, t0.end_offset, t0.dependency, t0.head, t0.lexical_discriminator, t0.headword, t0.search_key, t0.head_unprinted_node, t0.native_tag
-          FROM corpus_tokens t0
-         WHERE t0.analysis_run_id = ca.analysis_run_id
-           AND t0.language = $1::text
-           AND (t0.sentence_ordinal, t0.token_ordinal) > ($2::bigint, $3::bigint)
-           AND t0.sentence_ordinal >= $4::bigint
-         ORDER BY t0.sentence_ordinal, t0.token_ordinal
-         LIMIT $5::int
-      ) p0
-      JOIN corpus_sentences cs ON cs.owner_id = p0.owner_id AND cs.analysis_run_id = p0.analysis_run_id
-       AND cs.corpus_id = p0.corpus_id AND cs.sentence_ordinal = p0.sentence_ordinal
-      JOIN source_material_units u ON u.owner_id = ca.owner_id
-       AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
-       AND u.unit_id = cs.unit_id
-     WHERE (u.start_offset + p0.start_offset) >= $6::bigint
-     ORDER BY p0.sentence_ordinal, p0.token_ordinal
-  ) t
-  LEFT JOIN occurrence_lemma_corrections c ON c.owner_id = ca.owner_id AND c.book_id = ca.book_id
-   AND c.corpus_id = ca.corpus_id AND c.analysis_run_id = ca.analysis_run_id
-   AND c.source_document_id = t.unit_id AND c.start_offset = t.start_offset AND c.end_offset = t.end_offset
-   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-     WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id
-       AND dw.corpus_id = t.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
-       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
-       AND dw.token_ordinal < t.token_ordinal)
+       COALESCE(d.canonical_lemma, '')::text AS corrected_lemma,
+       COALESCE(d.excluded, false)::boolean AS excluded,
+       COALESCE(t.token_ordinal <@ s.person_spans, false)::boolean AS in_person_entity
+  FROM page t
+  JOIN sentence_meta s ON s.sentence_ordinal = t.sentence_ordinal
+  LEFT JOIN LATERAL (
+    SELECT c.canonical_lemma, c.excluded
+      FROM corrections c
+     WHERE s.correction_starts IS NOT NULL
+       AND t.start_offset <@ s.correction_starts
+       AND c.source_document_id = s.unit_id
+       AND c.start_offset = t.start_offset
+       AND c.end_offset = t.end_offset
+       AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+         WHERE dw.owner_id = c.owner_id AND dw.analysis_run_id = c.analysis_run_id
+           AND dw.corpus_id = c.corpus_id AND dw.sentence_ordinal = t.sentence_ordinal
+           AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+           AND dw.token_ordinal < t.token_ordinal)
+     LIMIT 1
+  ) d ON true
+ WHERE (s.unit_start_offset + t.start_offset) >= $1::bigint
  ORDER BY t.sentence_ordinal, t.token_ordinal
 `
 
 type ListStudyUpcomingOccurrencePageParams struct {
-	Language      string
-	AfterSentence int64
-	AfterToken    int64
-	FromSentence  int64
-	PageSize      int
-	FromOffset    int64
-	Owner         string
-	Book          string
+	FromOffset       int64
+	Owner            string
+	Book             string
+	Language         string
+	AfterSentence    int64
+	AfterToken       int64
+	FromSentence     int64
+	Uposes           []string
+	PrefixDependency string
+	PageSize         int
 }
 
 type ListStudyUpcomingOccurrencePageRow struct {
@@ -250,12 +322,10 @@ type ListStudyUpcomingOccurrencePageRow struct {
 	Surface              string
 	Morphology           string
 	Head                 int64
-	Language             string
 	CanonicalLemma       string
 	Upos                 string
 	Dependency           string
 	LexicalDiscriminator string
-	Headword             string
 	CorrectedLemma       string
 	Excluded             bool
 	InPersonEntity       bool
@@ -267,29 +337,44 @@ type ListStudyUpcomingOccurrencePageRow struct {
 // horizon's word tokens are counted, so it never reads the unread rest of a
 // Book (spec #3261, Further Notes). The keyset is the sentence and token
 // ordinal; sentence ordinals are assigned in reading order, so this matches the
-// Book-absolute offset order. The effective identity, corrections, exclusions,
-// person entities and speaker labels are applied in Go, as the word list
-// applies them. The correction applies to the first word of a shared span only
-// (ADR 0150). The offset is Book-absolute: the unit's start plus the token's
-// offset in the unit.
+// Book-absolute offset order. Only tokens whose UPOS is in the vocabulary set
+// supplied by Go, or whose dependency marks a separable verb prefix, enter the
+// page; non-vocabulary tokens such as punctuation and determiners are skipped
+// inside the index scan so a Book's horizon is read in one page instead of
+// several (#3677). The set matches exactly because corpus_tokens.upos holds the
+// analyzer's uppercase tag, the same assumption the frequency-floor read makes.
+// The effective identity, corrections, exclusions, person entities and speaker
+// labels are applied in Go, as the word list applies them. The correction
+// applies to the first word of a shared span only (ADR 0150), checked against
+// the full corpus_tokens table so an earlier non-vocabulary token on the same
+// span still suppresses it. The offset is Book-absolute: the unit's start plus
+// the token's offset in the unit. The offset bound filters the page, as it
+// always has, and drops nothing on the first page because a Reading start's
+// offset is its sentence's or its unit's start, so no token of the start
+// sentence begins before it.
 //
-// A token's person entity is one probe of the named entities' primary key
-// (analysis run, sentence, first word), so its cost follows the page, not the
-// Book. Do not expand the Book's person entities and join them: the planner
-// underestimates the page and merge-joins them on the analysis run alone,
-// comparing every page token with every person token. The section of a unit
-// before the reading start is skipped by sentence ordinal, so the page never
-// begins in already-read text.
+// Materializing the token page lets the query bound corpus_sentences and
+// corpus_named_entities to the page's [min_sentence, max_sentence] range, so
+// each is scanned once by primary key instead of probing per token or hashing
+// the whole Book. Aggregating person entities per sentence into an
+// int8multirange and corrections per unit into a start-offset int8multirange
+// keeps the joins 1:1 with the page on both custom and generic plans, without
+// risking a Cartesian join against source_material_units or per-token probes
+// against corpus_named_entities and occurrence_lemma_corrections. The one
+// lateral correction read serves both its lemma and its exclusion, so the
+// shared-span rule lives in one place (#3677).
 func (q *Queries) ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListStudyUpcomingOccurrencePageParams) ([]ListStudyUpcomingOccurrencePageRow, error) {
 	rows, err := q.db.Query(ctx, listStudyUpcomingOccurrencePage,
+		arg.FromOffset,
+		arg.Owner,
+		arg.Book,
 		arg.Language,
 		arg.AfterSentence,
 		arg.AfterToken,
 		arg.FromSentence,
+		arg.Uposes,
+		arg.PrefixDependency,
 		arg.PageSize,
-		arg.FromOffset,
-		arg.Owner,
-		arg.Book,
 	)
 	if err != nil {
 		return nil, err
@@ -307,12 +392,10 @@ func (q *Queries) ListStudyUpcomingOccurrencePage(ctx context.Context, arg ListS
 			&i.Surface,
 			&i.Morphology,
 			&i.Head,
-			&i.Language,
 			&i.CanonicalLemma,
 			&i.Upos,
 			&i.Dependency,
 			&i.LexicalDiscriminator,
-			&i.Headword,
 			&i.CorrectedLemma,
 			&i.Excluded,
 			&i.InPersonEntity,

@@ -94,8 +94,13 @@ func (h *Handler) studyWorkLeftOf(r *http.Request, owner string, plan *studyPlan
 // studyWorkLeft is whether the language's Today is not done: reviews are due,
 // a Primer batch or its cards are on hand, or a New-word batch is undecided.
 // The offers are read, never recorded; recording happens only when Today shows
-// them.
+// them. It stops as soon as an earlier rule keeps Today open so /study avoids
+// unneeded upcoming-text reads (#3677).
 func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
+	// Reviews still due keep Today open, and no offer can change that.
+	if due > 0 {
+		return true, nil
+	}
 	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, l.Language)
 	if err != nil {
 		return false, err
@@ -104,14 +109,20 @@ func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPri
 	if err != nil {
 		return false, err
 	}
+	// Words taken earlier but not yet introduced are cards Today still shows,
+	// while the offer is withheld, so Today is not done until they are done.
+	if len(domain.StudyUnintroduced(progress, now)) > 0 {
+		return true, nil
+	}
 	offer, err := h.studyBatchOffer(r, owner, l.Language, l.Status, progress, now)
 	if err != nil {
 		return false, err
 	}
-	today := domain.StudyToday{Remaining: due, Finished: due == 0}
-	// Words taken earlier but not yet introduced are cards Today still shows,
-	// while the offer is withheld, so Today is not done until they are done.
-	if len(domain.StudyUnintroduced(progress, now)) > 0 {
+	today := domain.StudyToday{Finished: true}
+	if !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0, domain.StudyPrimerToday{}) {
+		// An undecided New-word batch keeps Today open on its own, and the
+		// Primer read cannot change that, so it is only made once the batch is
+		// answered.
 		return true, nil
 	}
 	primer, err := h.primerToday(r.Context(), newPrimerDay(owner, l.Language, now), l.Status, progress)

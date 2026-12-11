@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -117,12 +118,22 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 	if err := group.Wait(); err != nil {
 		return err
 	}
+	maxWords := 0
+	for _, read := range reads {
+		if read != nil && len(read.counts) > maxWords {
+			maxWords = len(read.counts)
+		}
+	}
+	if maxWords > 0 {
+		signals.UpcomingForms = make(map[domain.StudyItem]domain.StudyUpcomingFormSet, maxWords)
+	}
+	featuresByMorphology := &upcomingMorphology{decoded: map[string]map[string]string{}}
 	for i, book := range started {
 		read := reads[i]
 		if read == nil {
 			continue
 		}
-		addUpcomingForms(signals.UpcomingForms, book.BookID, read.pending, read.prefixes)
+		addUpcomingForms(signals.UpcomingForms, book.BookID, read.pending, read.prefixes, featuresByMorphology)
 		if book.BookID == current {
 			signals.UpcomingCurrent = read.counts
 			continue
@@ -135,17 +146,17 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 // StudyTierBook is the Book that earned an item's reading tier (spec #3261):
 // the Current reading for tiers 1 and 2, the Book whose upcoming text placed a
 // tier-3 item, and "" when the item's tier has no Book preference. It reads the
-// same signals and placement the stream orders by, so the Book matches the
-// reason the card shows.
+// same placement the stream orders by, without building every word's counts or
+// upcoming forms.
 func (s *PostgresStore) StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error) {
 	if item.IsIdiom() {
 		return "", nil
 	}
-	signals, err := s.StudyReadingSignals(ctx, owner, item.Language)
+	placement, err := s.StudyPlacement(ctx, owner, item)
 	if err != nil {
 		return "", err
 	}
-	return domain.StudyPlacementOf(item, signals).BookID, nil
+	return placement.BookID, nil
 }
 
 // studyStartedBook is one Started Book in the Study language, with the Last read
@@ -249,12 +260,31 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 	return read, nil
 }
 
+// upcomingAllowedUPOS returns the vocabulary UPOS tags the upcoming token page
+// admits from selection's default config, in a stable order. Passing them from
+// Go keeps the eligibility rule in one place while letting PostgreSQL skip
+// non-vocabulary tokens such as punctuation and determiners inside the scan
+// (#3677).
+func upcomingAllowedUPOS() []string {
+	allowed := sharedLookupSelection.AllowedPOS
+	uposes := make([]string, 0, len(allowed))
+	for upos, ok := range allowed {
+		if ok {
+			uposes = append(uposes, upos)
+		}
+	}
+	slices.Sort(uposes)
+	return uposes
+}
+
 // upcomingPage reads one keyset page of a Book's upcoming tokens.
 func (s *PostgresStore) upcomingPage(ctx context.Context, owner, language, bookID string, start studyUpcomingStart, afterSentence, afterToken int64, pageSize int) ([]sqlcgen.ListStudyUpcomingOccurrencePageRow, error) {
 	rows, err := s.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner, Book: bookID, Language: language,
 		FromOffset: start.Offset, FromSentence: start.Sentence,
-		AfterSentence: afterSentence, AfterToken: afterToken, PageSize: pageSize,
+		AfterSentence: afterSentence, AfterToken: afterToken,
+		Uposes: upcomingAllowedUPOS(), PrefixDependency: domain.SeparablePrefixDependency,
+		PageSize: pageSize,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the Started Books' upcoming text: %w", err)
@@ -327,10 +357,9 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
-		Language: occurrence.Language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
+		Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
 		Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator,
-		Headword: occurrence.Headword, CorrectedLemma: occurrence.CorrectedLemma,
-		Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
+		CorrectedLemma: occurrence.CorrectedLemma, Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
 	})
 	if identity == nil || identity.Language != language {
 		return domain.StudyItem{}, false
@@ -342,8 +371,9 @@ func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStruct
 // each Book's count of them, so a Review context can prefer a form in the
 // upcoming text and Keep going can name where a Distinct form is coming up. It
 // runs after the read so a separable prefix on a later page still splits its
-// verb.
-func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, bookID string, pending []upcomingFormOccurrence, prefixes map[upcomingPrefix]struct{}) {
+// verb. morphology decodes each distinct stored feature set once for the whole
+// language-wide read.
+func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, bookID string, pending []upcomingFormOccurrence, prefixes map[upcomingPrefix]struct{}, morphology *upcomingMorphology) {
 	if forms == nil {
 		return
 	}
@@ -354,24 +384,32 @@ func addUpcomingForms(forms map[domain.StudyItem]domain.StudyUpcomingFormSet, bo
 			forms[occurrence.item] = byForm
 		}
 		_, split := prefixes[upcomingPrefix{sentence: occurrence.sentence, head: occurrence.token}]
-		byForm.Add(domain.NewStudyContextForm(occurrence.surface, upcomingMorphology(occurrence.morphology), split), bookID)
+		byForm.Add(domain.NewStudyContextForm(occurrence.surface, morphology.of(occurrence.morphology), split), bookID)
 	}
 }
 
-// upcomingMorphology decodes a token's stored features. A value the analyzer's
-// string map cannot represent contributes no features rather than failing the
-// whole upcoming read.
-func upcomingMorphology(stored string) map[string]string {
+// upcomingMorphology decodes the stored features the upcoming read builds forms
+// from, remembering each distinct stored value so repeated morphological
+// bundles are parsed once.
+type upcomingMorphology struct {
+	decoded map[string]map[string]string
+}
+
+// of returns a token's decoded features. A value the analyzer's string map
+// cannot represent contributes no features rather than failing the whole
+// upcoming read.
+func (m *upcomingMorphology) of(stored string) map[string]string {
+	if features, ok := m.decoded[stored]; ok {
+		return features
+	}
 	// The overwhelmingly common case is a token with no features; skip the
 	// decoder for the stored empty object so the language-wide read stays fast.
-	if len(stored) == 2 && stored[0] == '{' && stored[1] == '}' {
-		return nil
-	}
-	morphology := map[string]string{}
-	if len(stored) > 0 {
-		if err := json.Unmarshal([]byte(stored), &morphology); err != nil {
-			return map[string]string{}
+	features := map[string]string{}
+	if stored != "" && stored != "{}" {
+		if err := json.Unmarshal([]byte(stored), &features); err != nil {
+			features = map[string]string{}
 		}
 	}
-	return morphology
+	m.decoded[stored] = features
+	return features
 }

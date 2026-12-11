@@ -245,7 +245,9 @@ func (h *Handler) primerFacts(ctx context.Context, day primerDay, progress []dom
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
-	stream, err := store.GetStudyStreamAmong(ctx, day.Owner, day.Language, identities)
+	// Primer selection reads only candidate occurrence counts across the
+	// language's Books, never the language-wide reading signals (#3677).
+	candidates, err := store.ListStudyCandidatesAmong(ctx, day.Owner, day.Language, identities)
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
@@ -255,7 +257,7 @@ func (h *Handler) primerFacts(ctx context.Context, day primerDay, progress []dom
 	}
 	return domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
 		Signals:    signals,
-		Stream:     stream,
+		Stream:     domain.StudyStream{Candidates: candidates},
 		Encounters: encounters,
 		Lookups:    lookups,
 		TooRare:    primerTooRare(identities, above),

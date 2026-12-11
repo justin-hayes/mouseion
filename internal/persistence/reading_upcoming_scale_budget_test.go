@@ -14,16 +14,13 @@ import (
 
 // studyReadingSignalsBudget is how long the language-wide reading signals may
 // take on a library of five novel-length Started Books with their Reading
-// positions partway through. The read is the input of every batch offer and
-// every planning run, and of the New-word reason per card shown; it must stay
-// interactive (spec #3261, Further Notes, and #3677). Before the horizon bound
-// it measured about 3.1 s for four 100,000-token Books on a 16-core machine,
-// nearly all of it reading the rest of each Book once. Reading only to the
-// horizon in keyset pages brought it to about 0.19 s for those four Books; on
-// this five-Book library, one at a time, in full 20,000-token pages, it took
-// about 0.4 s, and reading the Books at once in pages sized to the horizon still
-// open takes about 0.25 s. The budget sits between the two, so a return to
-// reading the Books one after another or in fixed pages fails it.
+// positions partway through and realistic prose non-vocabulary density. The
+// read is the input of every batch offer and every planning run, and of the
+// New-word reason per card shown; it must stay interactive (spec #3261, Further
+// Notes, and #3677). Reading each Book's sentences and person entities bounded
+// to the page and skipping non-vocabulary tokens in SQL keeps all five Books
+// around ~180 ms (and StudyPlacement around ~80–150 ms); the previous query
+// needed multiple pages per Book and per-token probes and fails this budget.
 const studyReadingSignalsBudget = 320 * time.Millisecond
 
 // TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks seeds five Started

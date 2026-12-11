@@ -196,11 +196,9 @@ func seedScaleLibrary(t *testing.T, ctx context.Context, store *PostgresStore, o
 	return books
 }
 
-// seedScaleBook creates one analyzed Book. Every sentence starts with "Der"
-// (lemma "der"); one sentence in fifty carries "aufstehen", written "stand",
-// as its fifth token; the rest are drawn from a 20,000-word vocabulary.
-// Token and sentence offsets are unit-relative, 60 characters per sentence.
-func seedScaleBook(t *testing.T, ctx context.Context, store *PostgresStore, owner string, index int, library scaleLibrary) string {
+// seedScaleBookShell creates one analyzed Book and bulk-loads its units and
+// sentences in reading order, returning the Book, corpus, and analysis run IDs.
+func seedScaleBookShell(t *testing.T, ctx context.Context, store *PostgresStore, owner string, index int, library scaleLibrary) (bookID, corpus, run string) {
 	t.Helper()
 	units := make([]domain.ExtractedUnit, library.units)
 	var offset uint64
@@ -211,16 +209,28 @@ func seedScaleBook(t *testing.T, ctx context.Context, store *PostgresStore, owne
 	}
 	book, source := createConcordanceBook(t, ctx, store, owner, fmt.Sprintf("Scale Book %02d", index), fmt.Sprintf("scale-%s-%d", owner, index), units)
 	insertConcordanceAnalysis(t, ctx, store, source, true, nil)
-	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, book.ID)
+	corpus, run = currentSentenceStudyAnalysis(t, ctx, store, owner, book.ID)
 	sentences := library.units * library.sentencesPerUnit
 	_, err := store.Pool().Exec(ctx, `
 		INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset)
 		SELECT $1, $2, $3, 'epub-unit-v1:' || (n / $5) || ':scale-' || $4::int || '-' || (n / $5),
 		       n, 'Satz ' || n, (n % $5) * 60, (n % $5) * 60 + 59
-		  FROM generate_series(0, $6::bigint - 1) AS n`,
+		  FROM generate_series(0, $6::bigint - 1) AS n
+		 ORDER BY n`,
 		owner, run, corpus, index, library.sentencesPerUnit, sentences)
 	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `
+	return book.ID, corpus, run
+}
+
+// seedScaleBook creates one analyzed Book. Every sentence starts with "Der"
+// (lemma "der"); one sentence in fifty carries "aufstehen", written "stand",
+// as its fifth token; the rest are drawn from a 20,000-word vocabulary.
+// Token and sentence offsets are unit-relative, 60 characters per sentence.
+func seedScaleBook(t *testing.T, ctx context.Context, store *PostgresStore, owner string, index int, library scaleLibrary) string {
+	t.Helper()
+	bookID, corpus, run := seedScaleBookShell(t, ctx, store, owner, index, library)
+	sentences := library.units * library.sentencesPerUnit
+	_, err := store.Pool().Exec(ctx, `
 		INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,
 			surface,raw_lemma,canonical_lemma,upos,dependency,head,start_offset,end_offset)
 		SELECT $1, 'de', $2, $3, s, k, w.surface, w.lemma, w.lemma, w.upos, 'dep', 0,
@@ -235,5 +245,5 @@ func seedScaleBook(t *testing.T, ctx context.Context, store *PostgresStore, owne
 		       CASE WHEN k = 0 THEN 'DET' WHEN k = 4 THEN 'VERB' ELSE 'NOUN' END AS upos) w`,
 		owner, run, corpus, library.sentencesPerUnit, sentences, index)
 	require.NoError(t, err)
-	return book.ID
+	return bookID
 }
