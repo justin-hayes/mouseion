@@ -804,8 +804,9 @@ Two repository rulesets protect `main`:
   force-pushing to it. Repository admins can bypass it, but only when merging a
   pull request, never by pushing to `main` directly.
 - **Required checks** requires `Build and test`, `Browser smoke`,
-  `Integration tests`, `Go lint`, and the SonarQube Cloud quality gate
-  (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
+  `Integration tests`, `Go lint`, `Go vulnerability check`, `Commit authors`,
+  `KOReader plugin lint and test`, `Dependency review`, and the SonarQube Cloud
+  quality gate (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
   the ruleset has to be disabled for the merge that fixes it.
 
 A job that the change classifier skips counts as passing, which is why the
