@@ -201,6 +201,12 @@ build tag is not analysed.
   server, whose role needs the privilege to read `pg_stat_file` (a failed
   cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
+  A finished test does not wait for its clone's drop: the harness queues the drop
+  on a bounded background pool that runs alongside later tests and coalesces
+  PostgreSQL's forced checkpoints. The pool drops only clones its own process
+  created. Go gives a library no process-exit hook without a `TestMain` in every
+  package, so a clone still queued when a process exits is reaped by the 6-hour
+  cleanup above.
   A test that needs the whole schema calls `testutil.Postgres(t, ctx, persistence.Migrate)`.
   A test that needs a partial schema state, such as the application schema
   before migration 000125, calls `testutil.PostgresAt(t, ctx, key, migrate)`

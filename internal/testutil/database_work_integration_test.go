@@ -130,6 +130,11 @@ func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
 		var count int64
 		require.NoError(t, other.QueryRow(ctx, `SELECT count(*) FROM work_probe WHERE id < 10`).Scan(&count))
 	})
+	// The subtest's clone was queued for a background drop; wait for it, so the
+	// measurement sees the database gone as it did when cleanup dropped it.
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	drops.drain(drainCtx)
 
 	MeasureDatabaseWork(t, ctx, pool, func() {})
 	var left int64
