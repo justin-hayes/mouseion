@@ -253,6 +253,21 @@ else
   failures=$((failures + 1))
 fi
 
+# The CODEOWNERS coverage guard runs before classification, like the ADR
+# check, so every pull request, documentation-only ones included, gets the
+# verdict. It must be a step of the changes job itself.
+if awk '
+  $0 == "  changes:" { inside = 1; next }
+  inside && /^  [a-z-]+:/ { exit }
+  inside && /^        run: make check-codeowners$/ { found = 1 }
+  END { exit(found ? 0 : 1) }
+' "$workflow"; then
+  echo "ok   changes job runs the CODEOWNERS coverage guard"
+else
+  echo "FAIL changes job does not run the CODEOWNERS coverage guard"
+  failures=$((failures + 1))
+fi
+
 if command -v actionlint >/dev/null 2>&1; then
   if actionlint "$workflow"; then
     echo "ok   actionlint accepts $workflow"

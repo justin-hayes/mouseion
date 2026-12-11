@@ -51,6 +51,9 @@ jobs:
       - name: Check ADR files
         run: tools/adr.sh check doc/adr
 
+      - name: Check CODEOWNERS coverage
+        run: make check-codeowners
+
       - name: Classify changes
         id: classify
         env:

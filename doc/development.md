@@ -839,7 +839,8 @@ check. "Build and test" runs the Go steps for `go`, the Python steps for
 stylesheet check. Before classifying a pull request, the `changes` job runs
 `make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
 picked up with no workflow edit and a change to any tool is tested on that same
-run. It then checks the ADR files themselves with `tools/adr.sh check doc/adr`.
+run. It then checks the ADR files themselves with `tools/adr.sh check doc/adr`
+and runs `make check-codeowners`.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |
