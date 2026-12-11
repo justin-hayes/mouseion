@@ -22,6 +22,56 @@ func buildScreeningCounts(t *testing.T, ctx context.Context, store *PostgresStor
 	require.NoError(t, tx.Commit(ctx))
 }
 
+// TestListStudyProgressReadsAScreeningPlaceholderAsAwaitingItsFirstMaterial
+// holds ADR 0179 §8: a Screening page's superseded placeholder is the word's
+// first Study material waiting, not a correction, and the real material that
+// replaces it completes the word without marking it corrected.
+func TestListStudyProgressReadsAScreeningPlaceholderAsAwaitingItsFirstMaterial(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-first-material")
+	require.NoError(t, err)
+
+	answeredAt := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	due := domain.NextStudyDayStart(answeredAt)
+	var placeholderID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, omission_reason, superseded_at)
+VALUES($1, 'de', 'haus', 'NOUN', 'unpreparable', 'screening', $2)
+RETURNING id::text`, owner.ID, answeredAt).Scan(&placeholderID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_progress(owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+VALUES($1, 'de', 'haus', 'NOUN', $2, $3, 'haus', 'review', $4, 30, 5, 30, 1, $3)`,
+		owner.ID, placeholderID, answeredAt, due)
+	require.NoError(t, err)
+
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	word := progress[0]
+	assert.True(t, word.Reintroducing, "the placeholder is superseded")
+	assert.True(t, word.AwaitingFirstMaterial, "it is the word's first material waiting, not a correction")
+	assert.False(t, word.Corrected())
+
+	// The material prepared from Read text replaces the placeholder: the word
+	// was never corrected, only answered Already known on a Screening page.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation)
+VALUES($1, 'de', 'haus', 'NOUN', 'ready', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0, 'Anna ist nicht mit dem Haus.', 'Haus', 'house', 'Anna is not with the house.')`, owner.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.CompleteStudyReintroductions(ctx, owner.ID, "de", due.Add(time.Hour)))
+
+	progress, err = store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	word = progress[0]
+	assert.False(t, word.Reintroducing)
+	assert.False(t, word.AwaitingFirstMaterial)
+	assert.True(t, word.CorrectedAt.IsZero(), "a first material is not a correction")
+	assert.False(t, word.Corrected())
+}
+
 // TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText holds the read
 // behind a Screening page (ADR 0179 §3): the effective identities with an
 // occurrence in the language's Read text, with their Personal analyzed-Book

@@ -110,7 +110,9 @@ const completeStudyReintroductions = `-- name: CompleteStudyReintroductions :exe
 UPDATE study_progress p
    SET material_id = m.id, learned_meaning = m.gloss, learned_sense_ids = m.cited_sense_ids,
        learned_entry_ids = m.cited_entry_ids, learned_dictionary_pin = m.dictionary_pin,
-       corrected_at = CASE WHEN old.omission_reason IS DISTINCT FROM 'known_vocabulary_backfill' THEN $1::timestamptz ELSE p.corrected_at END,
+       corrected_at = CASE WHEN old.omission_reason IS DISTINCT FROM 'known_vocabulary_backfill'
+                            AND old.omission_reason IS DISTINCT FROM 'screening'
+                           THEN $1::timestamptz ELSE p.corrected_at END,
        updated_at = now()
   FROM study_material m, study_material old
  WHERE p.owner_id = $2 AND p.language = $3 AND p.withdrawn_at IS NULL
@@ -129,9 +131,9 @@ type CompleteStudyReintroductionsParams struct {
 
 // Moves each word whose replacement material is ready onto it: the new
 // Gloss becomes the learned meaning and the word is marked corrected, unless
-// the replaced material is the placeholder of a word migrated from Known
-// vocabulary: that is its first material, not a correction. The FSRS state is
-// not touched.
+// the replaced material is the first-material placeholder of a word answered
+// Already known from Known vocabulary or on a Screening page: that is its
+// first material, not a correction. The FSRS state is not touched.
 func (q *Queries) CompleteStudyReintroductions(ctx context.Context, arg CompleteStudyReintroductionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeStudyReintroductions, arg.Now, arg.Owner, arg.Language)
 	if err != nil {
@@ -534,7 +536,8 @@ func (q *Queries) ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlan
 const listStudyProgress = `-- name: ListStudyProgress :many
 
 SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, p.meaning_refreshed_at, (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
-       (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill')::boolean AS awaiting_first_material,
+       (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
+        OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
        (EXISTS (SELECT 1 FROM study_already_known_event e
                  WHERE e.owner_id = p.owner_id AND e.progress_id = p.id AND e.source = 'screening'))::boolean AS screened,
        (EXISTS (SELECT 1 FROM study_report r
@@ -571,9 +574,10 @@ type ListStudyProgressRow struct {
 // #2691).
 // reintroducing is true while the word's own Study material has been
 // superseded by a correction and its replacement is not yet in place.
-// awaiting_first_material is true while the word, migrated from Known
-// vocabulary as Already known, still points at the placeholder its first Study
-// material replaces (migration 000081): it is not a correction.
+// awaiting_first_material is true while the word, answered Already known from
+// Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
+// still points at the placeholder its first Study material replaces: it is not
+// a correction.
 // held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 // discarded (ADR 0146 §5).
 // screened is true while the word was answered Already known on a Screening
