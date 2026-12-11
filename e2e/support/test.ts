@@ -116,6 +116,7 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
 });
 
 export { expect };
+export type { Page, Locator } from '@playwright/test';
 
 // isCompactProject reports whether the running project uses a compact viewport.
 export const isCompactProject = () => test.info().project.name.startsWith('compact');

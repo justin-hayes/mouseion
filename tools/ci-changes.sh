@@ -96,7 +96,7 @@ classify() {
 
     # Browser suite inputs. Shared npm configuration is browser-only; the
     # screenshot project's dependency on it is covered by the rule above.
-    e2e/tests/* | e2e/support/* | e2e/playwright.config.ts | e2e/package.json | e2e/package-lock.json)
+    e2e/tests/* | e2e/support/* | e2e/playwright.config.ts | e2e/tsconfig.json | e2e/package.json | e2e/package-lock.json)
       mark browser
       echo "browser suite: $path" >&2 ;;
 
