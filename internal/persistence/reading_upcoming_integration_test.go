@@ -829,6 +829,24 @@ func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.
 // A word coming up once in the Current reading and looked up once is tier 1
 // (ADR 0156), and the one-word placement an introduction card reads agrees
 // with the language-wide signals.
+// A failed page read fails the word's placement rather than reporting a count.
+func TestStudyPlacementFailsWhenTheUpcomingPageCannotBeRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "upcoming-read-failure")
+	require.NoError(t, err)
+	f := newUpcomingBook(t, ctx, store, owner.ID, "readfailure", "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", "haus", 0, 4)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:chapter", 0, 0, "haus", noun("haus", 0, 4))})
+	start := f.anchorAt(0, domain.PositionPrecisionExact)
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err = store.countUpcomingItem(canceled, owner.ID, "de", f.book.ID, studyUpcomingStart{Offset: start}, f.word("haus"))
+	require.Error(t, err, "a canceled read fails the word's upcoming count")
+}
+
 func TestStudyPlacementOfAnUpcomingWordLookedUpIsTierOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
