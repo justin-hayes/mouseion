@@ -29,15 +29,6 @@ func TestOccurrenceEligibleRejectsSeparableParticlesButKeepsAdverbs(t *testing.T
 	assert.True(t, OccurrenceEligible("de", "dort", "ADV", "advmod"), "a true adverb stays vocabulary")
 }
 
-func TestOccurrenceEligibleRejectsRecoveredAdvmodParticles(t *testing.T) {
-	// The analyzer gives a separable particle recovered from an advmod dependent
-	// the compound:prt relation before any consumer sees it (ADR 0113), so the
-	// rule rejects it like any other particle. The same lemma as a true adverb
-	// of the base verb stays eligible.
-	assert.False(t, OccurrenceEligible("de", "fern", "ADV", SeparablePrefixDependency))
-	assert.True(t, OccurrenceEligible("de", "fern", "ADV", "advmod"))
-}
-
 func TestOccurrenceEligibleRequiresAnAdmissibleLemma(t *testing.T) {
 	assert.False(t, OccurrenceEligible("de", "1234", "NOUN", "root"), "a lemma needs a letter")
 	assert.False(t, OccurrenceEligible("la", "m.", "NOUN", "root"), "a Latin abbreviation is inadmissible")

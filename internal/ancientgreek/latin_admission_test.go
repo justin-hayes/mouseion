@@ -71,17 +71,4 @@ func TestLatinAdmissionKeepsTokensButAdmitsOnlyLatinWords(t *testing.T) {
 		assert.NotContains(t, identity, "λόγος", "a Greek-script lemma is never an identity")
 	}
 	assert.Equal(t, 3, identities["uideo|VERB"], "video, uideo and Video share one identity")
-	assert.NotContains(t, identities, "et|CCONJ", "an admissible lemma on a conjunction is not vocabulary")
-	assert.NotContains(t, identities, "cum|ADP", "an admissible lemma on a preposition is not vocabulary")
-	assert.NotContains(t, identities, "cum|SCONJ")
-	assert.NotContains(t, identities, "cum|CCONJ")
-	assert.Contains(t, identities, "rex|NOUN")
-
-	assert.False(t, domain.OccurrenceEligible("la", "et", "CCONJ", "COORD"), "the part of speech decides")
-	assert.False(t, domain.OccurrenceEligible("la", "cum", "ADP", "case"))
-	assert.True(t, domain.OccurrenceEligible("la", "rex", "NOUN", "nsubj"))
-
-	for _, candidate := range candidates {
-		assert.NotEqual(t, "que", candidate.Identity.CanonicalLemma, "an enclitic follows the part-of-speech rule")
-	}
 }

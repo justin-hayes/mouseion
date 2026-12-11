@@ -24,10 +24,6 @@ type lookupOccurrence struct {
 	InPersonEntity bool
 }
 
-// sharedLookupSelection is selection's default configuration, shared by every
-// per-token lookupIdentity call. It is read-only; no caller mutates it.
-var sharedLookupSelection = selection.DefaultConfig("")
-
 // lookupIdentity is the effective vocabulary identity of a resolved Lookup's
 // occurrence, applied as the Book's word list applies it: a confirmed correction
 // moves it to the corrected identity, and an excluded occurrence, one that counts
@@ -50,7 +46,7 @@ func lookupIdentity(structure domain.SnapshotStructure, o lookupOccurrence) *dom
 	case o.CorrectedLemma != "":
 		decision = &selection.OccurrenceDecision{Lemma: o.CorrectedLemma}
 	}
-	identity, counts := selection.Effective(sharedLookupSelection, o.Language,
+	identity, counts := selection.Effective(o.Language,
 		selection.OccurrenceFact{Lemma: o.CanonicalLemma, UPOS: o.UPOS, Dependency: o.Dependency, LexicalDiscriminator: o.LexicalDiscriminator}, decision)
 	if !counts {
 		return nil
