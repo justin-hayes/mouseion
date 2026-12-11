@@ -330,12 +330,7 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 		entryHandles := map[string]string{}
 		for i := range candidateSenses {
 			if input.RequireEvidenceAssistedPass {
-				if entryID, _, ok := SplitEntryEvidenceID(candidateSenses[i].EvidenceID); ok {
-					if _, seen := entryHandles[entryID]; !seen {
-						entryHandles[entryID] = "h" + strconv.Itoa(len(entryHandles)+1)
-					}
-					candidateSenses[i].Entry = entryHandles[entryID]
-				}
+				candidateSenses[i].Entry = evidenceEntryHandle(entryHandles, candidateSenses[i])
 			}
 			if handle, ok := handles.toHandle[candidateSenses[i].EvidenceID]; ok {
 				candidateSenses[i].EvidenceID = handle
@@ -375,6 +370,20 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 		return nil, fmt.Errorf("encode LLM request: %w", err)
 	}
 	return body, nil
+}
+
+// evidenceEntryHandle returns the short entry handle for one candidate sense
+// under the evidence-assisted contract, allocating it on first use. It leaves
+// the sense's existing Entry when the evidence ID names no entry.
+func evidenceEntryHandle(entryHandles map[string]string, sense LexicalSense) string {
+	entryID, _, ok := SplitEntryEvidenceID(sense.EvidenceID)
+	if !ok {
+		return sense.Entry
+	}
+	if _, seen := entryHandles[entryID]; !seen {
+		entryHandles[entryID] = "h" + strconv.Itoa(len(entryHandles)+1)
+	}
+	return entryHandles[entryID]
 }
 
 func promptForRequest(input TranslationRequest) string {
