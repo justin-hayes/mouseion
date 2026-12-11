@@ -260,7 +260,7 @@ python-complexity:
 lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
-	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src
+	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool
