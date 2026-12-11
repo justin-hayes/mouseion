@@ -164,7 +164,10 @@ func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(page, `class="study-screening__word"`))
 	assert.Contains(t, page, `action="/study/screening"`, "Confirm is one plain form")
 	assert.Contains(t, page, `>Confirm<`)
-	assert.NotContains(t, page, `type="checkbox"`, "every word starts Already known")
+	assert.Equal(t, 3, strings.Count(page, `type="checkbox" name="not_yet"`),
+		"every word has a plain answer control")
+	assert.NotRegexp(t, `name="not_yet" value="[^"]*" checked`, page, "every word starts Already known")
+	assert.Contains(t, page, `id="study-screening-hint"`, "the page states the default")
 	assert.NotContains(t, page, "study-card__sentence")
 }
 
@@ -295,6 +298,93 @@ SELECT $1, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jsonb
 	confirm(domain.ScreeningFirstReviewsPerDay+1, domain.ScreeningFirstReviewsPerDay+2)
 	assert.True(t, next.Equal(dueOf(lemmas[domain.ScreeningFirstReviewsPerDay+1])),
 		"a reviewed word frees the next day's place")
+}
+
+// TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily holds ADR 0179
+// §9: a Not yet answer writes no Study progress and changes no coverage, the
+// word never returns to Screening, and it is introduced in the ordinary way
+// when a New-word batch reaches it.
+func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus", "buch")}))
+	book := s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	corpusID := s.screeningCorpusID(book)
+	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	require.Len(t, screeningFormWords(t, page), 2)
+	assert.Contains(t, strings.ToLower(page), "buch", "the page shows the word before the answer")
+	buch := screeningWordValue(domain.WordItem("de", "buch", "NOUN", ""))
+	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": {buch}, "not_yet": {buch}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	assert.Empty(t, s.progress(), "Not yet claims nothing: no Study progress")
+	next := strings.ToLower(getAs(t, s.h, "/de/study/screening", s.cookies).Body.String())
+	assert.NotContains(t, next, "buch", "a word answered Not yet never returns to Screening")
+	assert.Contains(t, next, "haus", "the rest of the page still waits")
+	after, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, before.MatureTokenCount, after.MatureTokenCount, "Not yet changes no coverage")
+
+	// The word is still an ordinary New-word candidate, introduced with its Gloss.
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
+	s.take()
+	progress := s.progress()
+	require.Len(t, progress, 2, "the batch introduces both words")
+	var introduced domain.StudyProgress
+	for _, word := range progress {
+		if word.CanonicalLemma == "buch" {
+			introduced = word
+		}
+	}
+	require.Equal(t, "buch", introduced.CanonicalLemma, "the word answered Not yet is still a New-word candidate")
+	assert.Equal(t, "the buch (gloss)", introduced.LearnedMeaning)
+	assert.False(t, introduced.Screened, "the ordinary introduction is not a screened answer")
+}
+
+// TestStudyScreeningConfirmClaimsNothingWhenTheNotYetWriteFails holds the Not
+// yet answers in the page's one transaction: a later write failure rolls back
+// the words before it.
+func TestStudyScreeningConfirmClaimsNothingWhenTheNotYetWriteFails(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedScreeningWords()
+	_, err := s.store.Pool().Exec(s.ctx, `
+CREATE FUNCTION reject_wiese() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
+  RETURN NEW;
+END $$;`)
+	require.NoError(t, err)
+	_, err = s.store.Pool().Exec(s.ctx, `CREATE TRIGGER reject_wiese BEFORE INSERT ON study_screening_not_yet FOR EACH ROW EXECUTE FUNCTION reject_wiese();`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_wiese ON study_screening_not_yet`); err != nil {
+			t.Logf("drop the test trigger: %v", err)
+		}
+		if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_wiese()`); err != nil {
+			t.Logf("drop the test trigger function: %v", err)
+		}
+	})
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	values := screeningFormWords(t, page)
+	wiese := screeningWordValue(domain.WordItem("de", "wiese", "NOUN", ""))
+	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": append(values[:1], wiese), "not_yet": {wiese}})
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+	progress := s.progress()
+	require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
+	assert.Equal(t, "baum", progress[0].CanonicalLemma)
+	var answers int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, s.owner.ID).Scan(&answers))
+	assert.Zero(t, answers, "the Not yet answer rolled back with the page")
 }
 
 // TestStudyScreeningConfirmSkipsAWordNoLongerEligible holds a stale page: a

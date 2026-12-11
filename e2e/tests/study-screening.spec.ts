@@ -57,6 +57,14 @@ test.describe('Study Screening', () => {
       await page.goto('/de/study/screening');
       await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
       await expect(page.locator('#study-screening-count')).toHaveText('4 words waiting to be screened.');
+      await expect(page.locator('#study-screening-words input[type=checkbox]:checked')).toHaveCount(0);
+
+      // A word toggles to Not yet and back with no script behind it.
+      const toggle = page.locator('#study-screening-words > li').first().getByRole('checkbox');
+      await toggle.check();
+      await expect(toggle).toBeChecked();
+      await toggle.uncheck();
+      await expect(toggle).not.toBeChecked();
     });
   });
 
@@ -66,6 +74,13 @@ test.describe('Study Screening', () => {
     await signIn(page);
     await page.goto('/de/study/screening');
     await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
+
+    // A word turns to Not yet and back before the page is confirmed.
+    const toggle = page.locator('#study-screening-words > li').nth(1).getByRole('checkbox');
+    await toggle.check();
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await expect(toggle).not.toBeChecked();
 
     await page.getByRole('button', { name: 'Confirm' }).click();
 

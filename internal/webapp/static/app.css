@@ -7407,6 +7407,31 @@
     border-radius: var(--radius-lg);
     background: var(--surface);
   }
+  .study-screening__answer {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    min-height: 44px;
+    gap: var(--space-3);
+    cursor: pointer;
+  }
+  .study-screening__answer-input {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .study-screening__not-yet {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .study-screening__answer-input:checked ~ .study-screening__headword, .study-screening__answer-input:checked ~ .study-screening__pos {
+    color: var(--in-study-text);
+  }
+  .study-screening__answer-input:checked ~ .study-screening__not-yet {
+    color: var(--in-study-text);
+    font-weight: 600;
+  }
   .study-screening__headword {
     font-family: var(--font-serif);
     font-weight: 600;

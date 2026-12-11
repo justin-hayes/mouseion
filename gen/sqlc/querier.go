@@ -598,6 +598,11 @@ type Querier interface {
 	// it never takes the word's one current-material place, even when the word
 	// already has prepared material (ADR 0136 cutover, migration 000081).
 	InsertStudyScreeningMaterial(ctx context.Context, arg InsertStudyScreeningMaterialParams) (string, error)
+	// Records the learner's Not yet answer for one word of a confirmed page
+	// (ADR 0179 §9). It claims nothing: the row only keeps the word out of
+	// Screening, and the word is introduced when a New-word batch reaches it. A
+	// repeated answer keeps the first.
+	InsertStudyScreeningNotYet(ctx context.Context, arg InsertStudyScreeningNotYetParams) error
 	// The word's Study progress after a Screening Already-known answer: Mature at
 	// once, with the lemma as its placeholder Learned meaning and the due time the
 	// first-review spread chose (ADR 0179 §6-7). The caller passes the memory
@@ -1245,7 +1250,8 @@ type Querier interface {
 	// entity unless a learner correction names it a word, and an excluded
 	// occurrence contribute nothing. A corrected token is read under its decision's lemma, as
 	// the frequency forms read it; its part of speech stays the token's, and its
-	// discriminator is cleared as selection.Effective clears it.
+	// discriminator is cleared as selection.Effective clears it. A word the learner
+	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
 	// The screened first reviews already scheduled on each Study day, and how many
 	// of them have had that review, so a confirmed page keeps every day under

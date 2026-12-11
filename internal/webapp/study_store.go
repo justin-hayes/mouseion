@@ -130,9 +130,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 // material, sentences, Glosses or the New-word reason.
 type StudyScreeningStore interface {
 	ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error)
-	// RecordStudyScreeningPage answers Already known for every still-eligible
-	// word of a confirmed page in one transaction, and returns the words it
-	// skipped because they are no longer eligible.
+	// RecordStudyScreeningPage stores a confirmed page's still-eligible words
+	// in one transaction: each is Already known unless it is listed in NotYet.
+	// It returns the words it skipped because they are no longer eligible.
 	RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
 	// CountStudyScreenedWords is how many words the learner has answered
 	// Already known on a Screening page in the language.

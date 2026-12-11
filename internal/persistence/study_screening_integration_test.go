@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -220,4 +221,121 @@ VALUES ($1,$2,$3,$4,$5,8,12,'mensch','test','1')`, owner.ID, book.book.ID, book.
 	}
 	require.Contains(t, byIdentity, domain.WordItem("de", "mensch", "NOUN", ""))
 	assert.EqualValues(t, 1, byIdentity[domain.WordItem("de", "mensch", "NOUN", "")].Occurrences)
+}
+
+// TestRecordStudyScreeningPageAnswersAWordNotYet holds the store's Not yet
+// answer (ADR 0179 §9): it is stored in the page's transaction, writes no Study
+// progress, and removes the word from that learner's Screening while another
+// learner still reads it.
+func TestRecordStudyScreeningPageAnswersAWordNotYet(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-not-yet")
+	require.NoError(t, err)
+
+	const text = "Haus Hund"
+	unit := concordanceUnit(0, "chapter", text, 0, uint64(len(text)))
+	book := newUpcomingBook(t, ctx, store, owner.ID, "notyet", "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, text,
+			concordanceToken{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4},
+			concordanceToken{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Start: 5, End: 9},
+		),
+	})
+	unitID, start, end := book.sentenceBounds(t, 0)
+	book.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC().Add(-time.Hour))
+	buildScreeningCounts(t, ctx, store, owner.ID, book)
+
+	otherOwner, err := store.CreateUser(ctx, "study-screening-not-yet-other")
+	require.NoError(t, err)
+	otherBook := newUpcomingBook(t, ctx, store, otherOwner.ID, "notyetother", "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
+		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, text,
+			concordanceToken{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4},
+			concordanceToken{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Start: 5, End: 9},
+		),
+	})
+	otherUnitID, otherStart, otherEnd := otherBook.sentenceBounds(t, 0)
+	otherBook.placeReadSpan(t, otherUnitID, otherStart, otherEnd, 30, time.Now().UTC().Add(-time.Hour))
+	buildScreeningCounts(t, ctx, store, otherOwner.ID, otherBook)
+
+	haus, hund := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", "")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	answer := domain.StudyScreeningAnswer{Words: []domain.StudyItem{haus, hund}, NotYet: []domain.StudyItem{hund}, AnsweredAt: now}
+	skipped, err := store.RecordStudyScreeningPage(ctx, owner.ID, "de", answer)
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "Not yet writes no Study progress")
+	assert.Equal(t, "haus", progress[0].CanonicalLemma)
+
+	var lemma, language string
+	var answeredAt time.Time
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT canonical_lemma, language, answered_at FROM study_screening_not_yet
+ WHERE owner_id=$1 AND upos='NOUN' AND lexical_discriminator=''`, owner.ID).Scan(&lemma, &language, &answeredAt))
+	assert.Equal(t, "hund", lemma)
+	assert.Equal(t, "de", language)
+	assert.True(t, now.Equal(answeredAt), "the answer keeps the confirmation's time")
+
+	byIdentity := func(ownerID string) map[domain.StudyItem]bool {
+		t.Helper()
+		candidates, err := store.ListStudyScreeningCandidates(ctx, ownerID, "de")
+		require.NoError(t, err)
+		indexed := make(map[domain.StudyItem]bool, len(candidates))
+		for _, candidate := range candidates {
+			indexed[candidate.StudyItem] = true
+		}
+		return indexed
+	}
+	assert.NotContains(t, byIdentity(owner.ID), hund, "a word answered Not yet never returns to Screening")
+	assert.Contains(t, byIdentity(owner.ID), haus, "the eligibility read still sees the screened word")
+	assert.Contains(t, byIdentity(otherOwner.ID), hund, "another learner's answer removes nothing from this learner")
+
+	again, err := store.RecordStudyScreeningPage(ctx, owner.ID, "de", answer)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, answer.Words, again, "a repeat is skipped, not failed")
+	var answers int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, owner.ID).Scan(&answers))
+	assert.Equal(t, 1, answers, "a repeat writes no second row")
+}
+
+// TestStudyScreeningNotYetIsOneAnswerPerIdentity holds the new table's key
+// (ADR 0179 §11): one Not yet answer per identity per learner, and the identity
+// keeps the word's shape as Study progress does.
+func TestStudyScreeningNotYetIsOneAnswerPerIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-not-yet-unique")
+	require.NoError(t, err)
+
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_screening_not_yet (owner_id, language, canonical_lemma, upos, answered_at)
+VALUES ($1, 'de', 'haus', 'NOUN', now())`, owner.ID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_screening_not_yet (owner_id, language, canonical_lemma, upos, answered_at)
+VALUES ($1, 'de', 'haus', 'NOUN', now())`, owner.ID)
+	require.Error(t, err, "a second answer for the identity is rejected")
+
+	// The generated insert keeps the first answer rather than failing a page.
+	params := sqlcgen.InsertStudyScreeningNotYetParams{
+		Owner: owner.ID, Language: "de", CanonicalLemma: "hund", Upos: "NOUN", AnsweredAt: time.Now().UTC(),
+	}
+	require.NoError(t, store.queries().InsertStudyScreeningNotYet(ctx, params))
+	require.NoError(t, store.queries().InsertStudyScreeningNotYet(ctx, params), "a repeated answer is harmless")
+	var answers int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1 AND canonical_lemma='hund'`, owner.ID).Scan(&answers))
+	assert.Equal(t, 1, answers)
+
+	// An Idiom leaves upos empty; a word keeps it.
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_screening_not_yet (owner_id, item_kind, language, canonical_lemma, upos, answered_at)
+VALUES ($1, 'idiom', 'de', 'ins gras beissen', '', now())`, owner.ID)
+	require.NoError(t, err, "an Idiom has no part of speech")
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_screening_not_yet (owner_id, item_kind, language, canonical_lemma, upos, answered_at)
+VALUES ($1, 'word', 'de', 'no upos', '', now())`, owner.ID)
+	require.Error(t, err, "a word without a part of speech is rejected")
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_screening_not_yet (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, answered_at)
+VALUES ($1, 'idiom', 'de', 'ins gras beissen', '', 'x', now())`, owner.ID)
+	require.Error(t, err, "an Idiom keeps an empty discriminator")
 }

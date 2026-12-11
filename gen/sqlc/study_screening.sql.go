@@ -65,6 +65,37 @@ func (q *Queries) InsertStudyScreeningMaterial(ctx context.Context, arg InsertSt
 	return id, err
 }
 
+const insertStudyScreeningNotYet = `-- name: InsertStudyScreeningNotYet :exec
+INSERT INTO study_screening_not_yet (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, answered_at)
+VALUES ($1, 'word', $2, $3, $4, $5, $6::timestamptz)
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
+`
+
+type InsertStudyScreeningNotYetParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	AnsweredAt           time.Time
+}
+
+// Records the learner's Not yet answer for one word of a confirmed page
+// (ADR 0179 §9). It claims nothing: the row only keeps the word out of
+// Screening, and the word is introduced when a New-word batch reaches it. A
+// repeated answer keeps the first.
+func (q *Queries) InsertStudyScreeningNotYet(ctx context.Context, arg InsertStudyScreeningNotYetParams) error {
+	_, err := q.db.Exec(ctx, insertStudyScreeningNotYet,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.AnsweredAt,
+	)
+	return err
+}
+
 const insertStudyScreeningProgress = `-- name: InsertStudyScreeningProgress :one
 INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id,
                             introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses,
@@ -181,6 +212,13 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
      WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
        AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
        AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
+   AND NOT EXISTS (SELECT 1 FROM study_screening_not_yet n
+     WHERE n.owner_id = e.owner_id AND n.item_kind = 'word'
+       AND n.language = $1::text
+       AND n.canonical_lemma = COALESCE(d.canonical_lemma, t.canonical_lemma)
+       AND n.upos = t.upos
+       AND n.lexical_discriminator = CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
+                                          THEN ''::text ELSE t.lexical_discriminator::text END)
 `
 
 type ListStudyScreeningIdentitiesParams struct {
@@ -211,7 +249,8 @@ type ListStudyScreeningIdentitiesRow struct {
 // entity unless a learner correction names it a word, and an excluded
 // occurrence contribute nothing. A corrected token is read under its decision's lemma, as
 // the frequency forms read it; its part of speech stays the token's, and its
-// discriminator is cleared as selection.Effective clears it.
+// discriminator is cleared as selection.Effective clears it. A word the learner
+// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 func (q *Queries) ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyScreeningIdentities,
 		arg.Language,

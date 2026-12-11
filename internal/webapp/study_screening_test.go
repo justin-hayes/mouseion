@@ -492,7 +492,12 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 		"missing fields":   {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
 		"repeated word":    {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
 		"more than a page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": tooMany}, want: http.StatusBadRequest},
-		"missing CSRF":     {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
+		"Not yet for a word not on the page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
+			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
+		"repeated Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
+			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", "")), screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
+		"malformed Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "not_yet": {"!"}}, want: http.StatusBadRequest},
+		"missing CSRF":      {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -500,6 +505,66 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 			assert.Equal(t, tc.want, response.Code)
 		})
 	}
+}
+
+func TestStudyScreeningPageRendersTheNotYetToggle(t *testing.T) {
+	t.Parallel()
+	h, cookies := screeningFixtureSession(t, map[string]float64{"haus": 4.0, "hund": 3.5})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-screening-hint"`, "the page says Already known is the default")
+	assert.Equal(t, 2, strings.Count(page, `class="study-screening__answer-input" type="checkbox" name="not_yet"`),
+		"every word has its own answer control")
+	assert.NotRegexp(t, `name="not_yet" value="[^"]*" checked`, page, "every word starts Already known")
+	assert.Equal(t, 2, strings.Count(page, `>Not yet<`), "each control names the answer it gives")
+}
+
+func TestStudyScreeningConfirmAnswersAWordNotYet(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	hund := screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))
+
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": {hund}, "not_yet": {hund},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "Not yet claims nothing: no Study progress")
+	events, err := store.ListStudyAlreadyKnownEvents(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events, "Not yet is not an Already-known answer")
+
+	next := getAs(t, h, "/de/study/screening", cookies).Body.String()
+	assert.NotContains(t, next, `>Hund<`, "a word answered Not yet never returns to Screening")
+	assert.Contains(t, next, `>das Haus<`, "the rest of the page still waits")
+	assert.Contains(t, next, `>der Tisch<`)
+}
+
+func TestStudyScreeningConfirmTreatsAnAbsentAnswerAsAlreadyKnown(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies)
+	values := screeningFormWords(t, page.Body.String())
+	require.NotEmpty(t, values)
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values[:1],
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "a word with no answer posted is Already known")
+	assert.True(t, progress[0].Screened)
 }
 
 // screeningCountFailure is a Study store whose screened-word count fails.
