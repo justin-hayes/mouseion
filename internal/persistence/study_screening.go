@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // ListStudyScreeningCandidates reads the words a Screening page may offer
@@ -44,11 +43,10 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 	if err != nil {
 		return nil, fmt.Errorf("list Screening identities in Read text: %w", err)
 	}
-	cfg := selection.DefaultConfig("")
 	identities := make([]domain.StudyItem, 0, len(rows))
 	seen := make(map[domain.StudyItem]bool, len(rows))
 	for _, row := range rows {
-		if !selection.OccurrenceEligible(cfg, language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(language, row.CanonicalLemma, row.Upos, row.Dependency) {
 			continue // not vocabulary evidence: a separable particle or a function word
 		}
 		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)

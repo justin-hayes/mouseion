@@ -7,7 +7,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/classical"
-	"github.com/justin-hayes/mouseion/internal/selection"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // MaxSplitWordRate is the share of a Latin Work's words that may be one-letter
@@ -322,11 +322,9 @@ type LatinLSLookup func(lemma string) bool
 // eligible occurrences (noun, verb, adjective and adverb, after admission)
 // match a Lewis & Short key.
 func dictionaryMatchGate(occurrences []ancientgreek.LatinOccurrence, lookup LatinLSLookup) GateResult {
-	// The default configuration allows exactly noun, verb, adjective and adverb.
-	config := selection.DefaultConfig("classical-gate")
 	eligible, matched := 0, 0
 	for _, occurrence := range occurrences {
-		if !selection.OccurrenceEligible(config, classical.LanguageLatin, occurrence.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
+		if !domain.OccurrenceEligible(classical.LanguageLatin, occurrence.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
 			continue
 		}
 		eligible++

@@ -952,8 +952,9 @@ func TestStudyReadingSignalsAppliesSharedSpanAndNonVocabPrefixRules(t *testing.T
 				concordanceToken{Surface: "fluss", Lemma: "fluss", Upos: "NOUN", Dependency: "conj", Start: 8, End: 12},
 			),
 			upcomingSentence(unit, 1, 16, "stehe an",
-				// Separable verb with an ADP particle (not in AllowedPOS): the verb
-				// must still be recorded as split in UpcomingForms.
+				// Separable verb with an ADP particle (not in the vocabulary
+				// part-of-speech set): the verb must still be recorded as split in
+				// UpcomingForms.
 				concordanceToken{Surface: "stehe", Lemma: "anstehen", Upos: "VERB", Dependency: "root", Morphology: map[string]string{"VerbForm": "Fin"}, Start: 16, End: 21},
 				concordanceToken{Surface: "an", Lemma: "an", Upos: "ADP", Dependency: "compound:prt", Head: 0, Start: 22, End: 24},
 			),

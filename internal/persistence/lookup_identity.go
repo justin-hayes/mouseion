@@ -25,9 +25,7 @@ type lookupOccurrence struct {
 }
 
 // sharedLookupSelection is selection's default configuration, shared by every
-// per-token lookupIdentity call so hot scans (such as the Upcoming text horizon
-// read) do not build an AllowedPOS map per token. It is read-only; no caller
-// mutates it.
+// per-token lookupIdentity call. It is read-only; no caller mutates it.
 var sharedLookupSelection = selection.DefaultConfig("")
 
 // lookupIdentity is the effective vocabulary identity of a resolved Lookup's

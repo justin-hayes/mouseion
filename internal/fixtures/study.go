@@ -13,7 +13,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // ListStudyCandidates derives the Study stream's candidates from the analyzed
@@ -232,12 +231,12 @@ func (s *Store) resolvedStudyIdentityLocked(owner, bookID, language string, occu
 }
 
 // effectiveStudyIdentityLocked resolves one occurrence under the learner's
-// decision and keeps it only when the selection eligibility rule counts it as
+// decision and keeps it only when the domain eligibility rule counts it as
 // vocabulary; a separable particle, a function word, and a part of speech
 // outside vocabulary do not count. The caller holds s.mu.
 func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occurrence domain.LemmaReviewOccurrence) (domain.StudyItem, bool) {
 	identity, counts := s.resolvedStudyIdentityLocked(owner, bookID, language, occurrence)
-	if !counts || !selection.OccurrenceEligible(selection.DefaultConfig(""), language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
+	if !counts || !domain.OccurrenceEligible(language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
 		return domain.StudyItem{}, false
 	}
 	return identity, true
