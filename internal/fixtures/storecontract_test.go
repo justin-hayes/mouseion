@@ -225,6 +225,7 @@ func (h *contractHarness) ListStudyProductionReviewLog(owner, productionID strin
 func (h *contractHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
 	return h.store.ListStudyProductionSentenceUses(context.Background(), owner, language)
 }
+
 func (h *contractHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

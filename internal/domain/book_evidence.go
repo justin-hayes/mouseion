@@ -351,11 +351,17 @@ func classifyPreparation(status *ClassicalPreparationStatus) preparationEvidence
 	}
 	switch status.State {
 	case ClassicalPreparationQueued:
-		return preparationEvidence{PreparationClassification{State: PreparationQueued}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
-			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleQueued, Since: status.Since}}
+		return preparationEvidence{
+			PreparationClassification{State: PreparationQueued},
+			BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleQueued, Since: status.Since},
+		}
 	case ClassicalPreparationRunning:
-		return preparationEvidence{PreparationClassification{State: PreparationRunning}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
-			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleRunning, Since: status.Since}}
+		return preparationEvidence{
+			PreparationClassification{State: PreparationRunning},
+			BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobClassicalPreparation, State: JobLifecycleRunning, Since: status.Since},
+		}
 	case "":
 	}
 	switch status.Stage {

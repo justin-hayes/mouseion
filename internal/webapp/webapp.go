@@ -199,18 +199,20 @@ type BookAnalysisExportStore interface {
 	ExportBookAnalysis(ctx context.Context, owner, bookID string, sink domain.AnalysisExportSink) error
 }
 
-type csrfFailureContextKey struct{}
-type Analysis interface {
-	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
-	Get(context.Context, string, int64) (analysis.Status, error)
-	Reconcile(context.Context, string, int64) (analysis.Status, error)
-	Retry(context.Context, string, int64) (analysis.Handle, error)
-	// RetryClassicalGeneration re-enqueues a failed device-file generation.
-	RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
-	Cancel(context.Context, string, int64) (analysis.Status, error)
-	EnqueueBrowseCountRebuild(context.Context, string, string) error
-	GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
-}
+type (
+	csrfFailureContextKey struct{}
+	Analysis              interface {
+		SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+		Get(context.Context, string, int64) (analysis.Status, error)
+		Reconcile(context.Context, string, int64) (analysis.Status, error)
+		Retry(context.Context, string, int64) (analysis.Handle, error)
+		// RetryClassicalGeneration re-enqueues a failed device-file generation.
+		RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
+		Cancel(context.Context, string, int64) (analysis.Status, error)
+		EnqueueBrowseCountRebuild(context.Context, string, string) error
+		GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
+	}
+)
 
 // ClassicalPreparation is the To Read preparation seam for a classical Book.
 // A nil seam leaves Reading changes working without a preparation job.
@@ -447,6 +449,7 @@ func NewWithError(s Services) (*Handler, error) {
 	h.mux.Handle("GET /study-language", h.user(http.HandlerFunc(h.studyLanguageSwitch)))
 	return h, nil
 }
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
 	r = withTheme(r)
@@ -456,6 +459,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.mux.ServeHTTP(w, r)
 }
+
 func (h *Handler) user(next http.Handler) http.Handler {
 	return h.services.WebAuth.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := user(r)
@@ -474,9 +478,11 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	}))
 }
+
 func render(w http.ResponseWriter, r *http.Request, component interface {
 	Render(context.Context, io.Writer) error
-}) {
+},
+) {
 	if _, failed := r.Context().Value(csrfFailureContextKey{}).(error); failed {
 		return
 	}
@@ -490,6 +496,7 @@ func render(w http.ResponseWriter, r *http.Request, component interface {
 		return
 	}
 }
+
 func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) string {
 	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) >= 32 {
 		return c.Value
@@ -500,6 +507,7 @@ func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) string {
 	}
 	return token
 }
+
 func (h *Handler) rotateCSRF(w http.ResponseWriter, r *http.Request) string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -524,12 +532,15 @@ func (h *Handler) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+
 func (h *Handler) setSession(w http.ResponseWriter, token string) {
 	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
 }
+
 func (h *Handler) clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, "", h.services.SecureCookies, -1))
 }
+
 func redirect(w http.ResponseWriter, r *http.Request, path string) {
 	// SafeReturnPath preserves local navigation while rejecting absolute and
 	// scheme-relative destinations supplied through request parameters.
@@ -547,7 +558,8 @@ func fail(w http.ResponseWriter, err error) {
 
 func renderStatus(w http.ResponseWriter, r *http.Request, status int, component interface {
 	Render(context.Context, io.Writer) error
-}) {
+},
+) {
 	if _, failed := r.Context().Value(csrfFailureContextKey{}).(error); failed {
 		return
 	}

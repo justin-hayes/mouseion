@@ -134,8 +134,10 @@ func TestAdaptInterleavesUnprintedNodesInSourceOrder(t *testing.T) {
 		tokens[i] = Token{Ordinal: int64(i), Surface: string(rune('a' + i)), Relation: "ATR", Head: 0}
 	}
 	tree := Adapt(tokens, []UnprintedNode{
-		{SourceID: "10", Relation: "OBJ"}, {SourceID: "2", Relation: "PRED"},
-		{SourceID: "9", Relation: "OBJ", HeadUnprintedNode: "10"}, {SourceID: "3", Relation: "OBJ", HeadUnprintedNode: "2"},
+		{SourceID: "10", Relation: "OBJ"},
+		{SourceID: "2", Relation: "PRED"},
+		{SourceID: "9", Relation: "OBJ", HeadUnprintedNode: "10"},
+		{SourceID: "3", Relation: "OBJ", HeadUnprintedNode: "2"},
 	})
 	var order []string
 	for _, node := range tree.Nodes {

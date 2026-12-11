@@ -92,8 +92,10 @@ func run(ctx context.Context, args []string, output io.Writer, open identityStor
 	return writeReport(output, report)
 }
 
-type identityStoreOpener func(context.Context, string) (identityStore, error)
-type dictionaryIndexOpener func(context.Context, string) (dictionaryIndex, error)
+type (
+	identityStoreOpener   func(context.Context, string) (identityStore, error)
+	dictionaryIndexOpener func(context.Context, string) (dictionaryIndex, error)
+)
 
 // hitRateReport is the counts-only summary of one run. WithEntry counts
 // identities the Wiktionary index resolves; LSJUnambiguous counts identities

@@ -23,7 +23,8 @@ func studyScreeningScenarios() []Scenario {
 		{Name: "study Screening reads the words met in Read text with their occurrences and forms", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{

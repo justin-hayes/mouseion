@@ -125,9 +125,11 @@ func analyzeZumBook(t *testing.T, s *lookupsSetup, suffix string, form zumForm) 
 				word("Haus", "haus", "NOUN", "obl", 1, nil, 15, 19),
 			}
 		}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{sentence},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{sentence},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"},
+		}
 	})
 	require.NoError(t, s.store.SetActiveStudyLanguage(t.Context(), s.alice.ID, "de"))
 	return fixture

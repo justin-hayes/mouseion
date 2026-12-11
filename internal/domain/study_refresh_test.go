@@ -45,7 +45,8 @@ func TestReviewStudySentence(t *testing.T) {
 		{
 			"the occurrence is still in its own run",
 			StudySentenceEvidence{Source: source, Current: source, Sentence: "a", CurrentSentence: "a"},
-			StudyOccurrenceRef{}, StudyRefreshNone,
+			StudyOccurrenceRef{},
+			StudyRefreshNone,
 		},
 		{
 			"the same token in the same sentence names the new analysis",
@@ -70,12 +71,14 @@ func TestReviewStudySentence(t *testing.T) {
 		{
 			"the current analysis does not hold the token",
 			StudySentenceEvidence{Source: source, Sentence: "a"},
-			StudyOccurrenceRef{}, StudyRefreshNone,
+			StudyOccurrenceRef{},
+			StudyRefreshNone,
 		},
 		{
 			"another token is not this occurrence",
 			StudySentenceEvidence{Source: source, Current: otherToken, Sentence: "a", CurrentSentence: "b"},
-			StudyOccurrenceRef{}, StudyRefreshNone,
+			StudyOccurrenceRef{},
+			StudyRefreshNone,
 		},
 	}
 	for _, test := range tests {

@@ -44,6 +44,7 @@ func setup(t *testing.T) (*persistence.PostgresStore, *auth.Service, http.Handle
 	s := auth.New(store, time.Hour)
 	return store, s, New(s, false, time.Hour)
 }
+
 func request(t *testing.T, h http.Handler, method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), method, path, bytes.NewBufferString(body))
@@ -55,6 +56,7 @@ func request(t *testing.T, h http.Handler, method, path, body string, cookie *ht
 	h.ServeHTTP(w, r)
 	return w
 }
+
 func TestAuthenticationAndAuthorizationAgainstPostgres(t *testing.T) {
 	t.Parallel()
 	store, s, h := setup(t)

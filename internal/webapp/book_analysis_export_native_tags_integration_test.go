@@ -43,17 +43,19 @@ func frenchExportBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBook
 		word := func(surface, lemma, upos, dependency string, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: 1, Location: at(start, end)}
 		}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: "fr", Sentences: []analyzer.Sentence{{
-			Text: text, Location: at(0, uint64(len([]rune(text)))),
-			Tokens: []analyzer.Token{
-				word("Le", "le", "DET", "det", 0, 2),
-				word("chat", "chat", "NOUN", "root", 3, 7),
-				word("dort", "dormir", "VERB", "cop", 8, 12),
-				word(".", ".", "PUNCT", "punct", 12, 13),
-			},
-		}},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: "fr", Sentences: []analyzer.Sentence{{
+				Text: text, Location: at(0, uint64(len([]rune(text)))),
+				Tokens: []analyzer.Token{
+					word("Le", "le", "DET", "det", 0, 2),
+					word("chat", "chat", "NOUN", "root", 3, 7),
+					word("dort", "dormir", "VERB", "cop", 8, 12),
+					word(".", ".", "PUNCT", "punct", 12, 13),
+				},
+			}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "french", Version: "2"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "french", Version: "2"},
+		}
 	}, analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "fr", Ready: true, SupportedFeatures: []string{analyzer.FeatureDepparse},
 	}}}})

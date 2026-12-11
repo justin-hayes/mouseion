@@ -184,8 +184,10 @@ func TestRefreshRetryNeededOnlyForNewEvidenceOrDictionary(t *testing.T) {
 	newer.AnalysisRunID = "run-3"
 	assert.True(t, refreshRetryNeeded(failed, newer, ""), "a new analysis run is new evidence")
 
-	noEntry := domain.StudyRefresh{State: domain.StudyMaterialUnpreparable, EvidenceFingerprint: fingerprint,
-		OmissionReason: domain.StudyOmissionNoDictionaryEntry, OmissionDictionaryPin: "pin-1"}
+	noEntry := domain.StudyRefresh{
+		State: domain.StudyMaterialUnpreparable, EvidenceFingerprint: fingerprint,
+		OmissionReason: domain.StudyOmissionNoDictionaryEntry, OmissionDictionaryPin: "pin-1",
+	}
 	assert.False(t, refreshRetryNeeded(noEntry, current, "pin-1"), "the same dictionary is not asked again")
 	assert.True(t, refreshRetryNeeded(noEntry, current, "pin-2"), "a different dictionary may answer")
 }

@@ -446,7 +446,8 @@ func (s *Store) GetVocabularySentenceStudy(_ context.Context, _, book, _, _, uni
 // fixtureSentenceStudy builds the default, fully aligned fixture sentence so
 // every sentence-study scenario starts from the same evidence.
 func fixtureSentenceStudy(book string, sentence, target int64, targetSurface string) domain.SentenceStudy {
-	return domain.SentenceStudy{BookID: book, BookTitle: "Der lange Weg nach Hause", ChapterTitle: "Kapitel 1", TargetSurface: targetSurface,
+	return domain.SentenceStudy{
+		BookID: book, BookTitle: "Der lange Weg nach Hause", ChapterTitle: "Kapitel 1", TargetSurface: targetSurface,
 		SentenceText: "Das Haus sieht gut aus.", UnitText: "Das Haus sieht gut aus.",
 		SentenceStartOffset: 0, SentenceEndOffset: 23, SentenceOrdinal: sentence, TargetOrdinal: target,
 		Tokens: []domain.SentenceStudyToken{
@@ -456,7 +457,8 @@ func fixtureSentenceStudy(book string, sentence, target int64, targetSurface str
 			{Surface: "gut", RawLemma: "gut", EffectiveLemma: "gut", UPOS: "ADV", Dependency: "advmod", HeadOrdinal: 2, HeadSurface: "sieht", Ordinal: 3, StartOffset: 15, EndOffset: 18},
 			{Surface: "aus", RawLemma: "aus", EffectiveLemma: "aus", UPOS: "PART", Dependency: "compound:prt", HeadOrdinal: 2, HeadSurface: "sieht", Ordinal: 4, StartOffset: 19, EndOffset: 22, Morphology: map[string]string{"PartType": "Sep"}},
 			{Surface: ".", RawLemma: ".", EffectiveLemma: ".", UPOS: "PUNCT", Dependency: "punct", HeadOrdinal: 2, HeadSurface: "sieht", Ordinal: 5, StartOffset: 22, EndOffset: 23},
-		}}
+		},
+	}
 }
 
 // fixturePoetrySentence is a short synthetic verse excerpt with four authorial
@@ -728,8 +730,10 @@ var fixtureSyntaxCitations = []string{"1.1.1", "1.1.2"}
 // target (ὅτι).
 func fixtureSyntaxStudy(book string, sentence, target int64, targetSurface string) domain.SentenceStudy {
 	greek := func(ordinal, start, end int64, surface, upos, relation string, head int64) domain.SentenceStudyToken {
-		return domain.SentenceStudyToken{Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
-			UPOS: upos, Dependency: relation, HeadOrdinal: head, Ordinal: ordinal, StartOffset: start, EndOffset: end}
+		return domain.SentenceStudyToken{
+			Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
+			UPOS: upos, Dependency: relation, HeadOrdinal: head, Ordinal: ordinal, StartOffset: start, EndOffset: end,
+		}
 	}
 	tokens := []domain.SentenceStudyToken{
 		greek(0, 0, 5, "λέγει", "VERB", "PRED", 0),
@@ -785,8 +789,10 @@ func fixtureSyntaxLongStudy(book string, sentence, target int64, targetSurface s
 		surface := words[i%len(words)]
 		start := int64(len(text))
 		text = append(text, []rune(surface)...)
-		tokens = append(tokens, domain.SentenceStudyToken{Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
-			UPOS: "NOUN", Dependency: "ATR", HeadOrdinal: 0, Ordinal: int64(i), StartOffset: start, EndOffset: int64(len(text))})
+		tokens = append(tokens, domain.SentenceStudyToken{
+			Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
+			UPOS: "NOUN", Dependency: "ATR", HeadOrdinal: 0, Ordinal: int64(i), StartOffset: start, EndOffset: int64(len(text)),
+		})
 	}
 	every := func(from, to, step int) []int {
 		var out []int

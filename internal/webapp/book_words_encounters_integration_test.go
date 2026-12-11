@@ -191,19 +191,21 @@ func TestWordListCountsEachMemberOfAMultiwordToken(t *testing.T) {
 		word := func(surface, lemma, upos, dependency string, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: 1, Location: at(start, end)}
 		}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
-			Text: text, Location: at(0, uint64(len([]rune(text)))),
-			Tokens: []analyzer.Token{
-				word("Er", "er", "PRON", "nsubj", 0, 2),
-				word("geht", "gehen", "VERB", "root", 3, 7),
-				word("zu", "zu", "NOUN", "case", 8, 11),
-				word("dem", "der", "NOUN", "det", 8, 11),
-				word("Haus", "haus", "NOUN", "obl", 12, 16),
-			},
-			MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "zum", Location: at(8, 11)}},
-		}},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
+				Text: text, Location: at(0, uint64(len([]rune(text)))),
+				Tokens: []analyzer.Token{
+					word("Er", "er", "PRON", "nsubj", 0, 2),
+					word("geht", "gehen", "VERB", "root", 3, 7),
+					word("zu", "zu", "NOUN", "case", 8, 11),
+					word("dem", "der", "NOUN", "det", 8, 11),
+					word("Haus", "haus", "NOUN", "obl", 12, 16),
+				},
+				MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "zum", Location: at(8, 11)}},
+			}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"},
+		}
 	})
 	digest := "encountermultiworddigest"
 	_, err := s.store.Pool().Exec(t.Context(), `
