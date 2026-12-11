@@ -340,7 +340,10 @@ linters:
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-  uniq-by-line: true
+  # Report every finding on a line, not just the first linter's: a line can
+  # carry defects from two linters, and hiding the second one leaves it for a
+  # later change to discover (#3741).
+  uniq-by-line: false
 
 run:
   timeout: 5m
