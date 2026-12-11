@@ -3,7 +3,6 @@ package webapp
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -98,18 +97,13 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 	if err != nil {
 		return nil, err
 	}
-	inStudy := make(map[domain.StudyItem]bool, len(progress))
+	progressItems := make([]domain.StudyItem, 0, len(progress))
 	for _, item := range progress {
-		inStudy[item.StudyItem] = true
+		progressItems = append(progressItems, item.StudyItem)
 	}
-	heldSet := make(map[domain.StudyItem]bool, len(held))
-	for _, item := range held {
-		heldSet[item] = true
-	}
-	discardedSet := make(map[domain.StudyItem]bool, len(discarded))
-	for _, item := range discarded {
-		discardedSet[item] = true
-	}
+	inStudy := screeningItemSet(progressItems)
+	heldSet := screeningItemSet(held)
+	discardedSet := screeningItemSet(discarded)
 	table := h.studyFrequencyTable(language)
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
@@ -121,6 +115,15 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 		}
 	}
 	return domain.OrderStudyScreening(eligible, table), nil
+}
+
+// screeningItemSet is the set of the given identities.
+func screeningItemSet(items []domain.StudyItem) map[domain.StudyItem]bool {
+	set := make(map[domain.StudyItem]bool, len(items))
+	for _, item := range items {
+		set[item] = true
+	}
+	return set
 }
 
 // studyScreeningWordView is one word's citation headword and part of speech.
@@ -167,14 +170,13 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	words, notYet, discarded, err := parseScreeningAnswers(r.Form, language)
-	if err != nil || len(words) == 0 || len(words) > domain.ScreeningPageSize {
+	answer, err := parseScreeningAnswers(r.Form, language)
+	if err != nil || len(answer.Words) == 0 || len(answer.Words) > domain.ScreeningPageSize {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
-	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, domain.StudyScreeningAnswer{
-		Words: words, NotYet: notYet, Discarded: discarded, AnsweredAt: h.now(),
-	})
+	answer.AnsweredAt = h.now()
+	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, answer)
 	if err != nil {
 		fail(w, err)
 		return
@@ -186,24 +188,17 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 	redirect(w, r, target)
 }
 
-// screeningWordForm is one word's identity as a Screening form carries it: the
-// page posts opaque values, and the language comes from the form itself.
-type screeningWordForm struct {
-	Lemma         string `json:"lemma"`
-	UPOS          string `json:"upos"`
-	Discriminator string `json:"discriminator"`
-}
-
-// screeningWordValue encodes a word's identity in a Screening form.
+// screeningWordValue encodes a word's identity in a Screening form: the page
+// posts opaque values, and the language comes from the form itself. A query
+// string carries the strings without an error path; an empty discriminator is
+// simply absent.
 func screeningWordValue(item domain.StudyItem) string {
-	payload, err := json.Marshal(screeningWordForm{
-		Lemma: item.CanonicalLemma, UPOS: item.UPOS, Discriminator: item.LexicalDiscriminator,
-	})
-	if err != nil {
-		// A StudyItem's strings always encode.
-		panic("webapp: encode a Screening word: " + err.Error())
+	values := url.Values{
+		"lemma":         {item.CanonicalLemma},
+		"upos":          {item.UPOS},
+		"discriminator": {item.LexicalDiscriminator},
 	}
-	return base64.RawURLEncoding.EncodeToString(payload)
+	return base64.RawURLEncoding.EncodeToString([]byte(values.Encode()))
 }
 
 // errScreeningWord rejects a form value the page could not have written.
@@ -220,11 +215,11 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 		if err != nil {
 			return nil, errScreeningWord
 		}
-		var form screeningWordForm
-		if err := json.Unmarshal(payload, &form); err != nil || form.Lemma == "" || form.UPOS == "" {
+		form, err := url.ParseQuery(string(payload))
+		if err != nil || form.Get("lemma") == "" || form.Get("upos") == "" {
 			return nil, errScreeningWord
 		}
-		item := domain.WordItem(language, form.Lemma, form.UPOS, form.Discriminator)
+		item := domain.WordItem(language, form.Get("lemma"), form.Get("upos"), form.Get("discriminator"))
 		if seen[item] {
 			return nil, errScreeningWord
 		}
@@ -237,31 +232,23 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 // parseScreeningAnswers reads a confirmed page's per-word answers: the
 // identities it posted, in order, the ones turned Not yet and the ones
 // Discarded. An absent value is Already known, the page's default. A value that
-// is not an identity the page posted, a repeated value, or a word answered both
-// Not yet and Discard is rejected: a word carries one answer.
-func parseScreeningAnswers(form url.Values, language string) (words, notYet, discarded []domain.StudyItem, err error) {
-	words, err = parseScreeningWords(form["word"], language)
+// is not an identity the page posted or a repeated value is rejected. A word
+// may name both answers; the stores let Discard win, so the learner's later
+// intent is not a failed page.
+func parseScreeningAnswers(form url.Values, language string) (domain.StudyScreeningAnswer, error) {
+	words, err := parseScreeningWords(form["word"], language)
 	if err != nil {
-		return nil, nil, nil, err
+		return domain.StudyScreeningAnswer{}, err
 	}
-	notYet, err = screeningAnswersOnPage(form["not_yet"], language, words)
+	notYet, err := screeningAnswersOnPage(form["not_yet"], language, words)
 	if err != nil {
-		return nil, nil, nil, err
+		return domain.StudyScreeningAnswer{}, err
 	}
-	discarded, err = screeningAnswersOnPage(form["discard"], language, words)
+	discarded, err := screeningAnswersOnPage(form["discard"], language, words)
 	if err != nil {
-		return nil, nil, nil, err
+		return domain.StudyScreeningAnswer{}, err
 	}
-	notYetOnPage := make(map[domain.StudyItem]bool, len(notYet))
-	for _, item := range notYet {
-		notYetOnPage[item] = true
-	}
-	for _, item := range discarded {
-		if notYetOnPage[item] {
-			return nil, nil, nil, errScreeningWord
-		}
-	}
-	return words, notYet, discarded, nil
+	return domain.StudyScreeningAnswer{Words: words, NotYet: notYet, Discarded: discarded}, nil
 }
 
 // screeningAnswersOnPage reads the words a page answered with one control and
@@ -271,10 +258,7 @@ func screeningAnswersOnPage(values []string, language string, words []domain.Stu
 	if err != nil {
 		return nil, err
 	}
-	onPage := make(map[domain.StudyItem]bool, len(words))
-	for _, item := range words {
-		onPage[item] = true
-	}
+	onPage := screeningItemSet(words)
 	for _, item := range answers {
 		if !onPage[item] {
 			return nil, errScreeningWord

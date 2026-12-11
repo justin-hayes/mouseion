@@ -14,7 +14,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -704,4 +706,177 @@ END $$;`)
 	require.NoError(t, err)
 	require.Len(t, discards, 1, "only the seeded Tisch discard remains")
 	assert.Equal(t, "tisch", discards[0].CanonicalLemma)
+}
+
+// TestStudyScreeningDiscardWinsOverNotYet holds a word answered both ways: the
+// stronger answer records the Discard and nothing else, rather than failing the
+// page (ADR 0179 §5, §9-10).
+func TestStudyScreeningDiscardWinsOverNotYet(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("wiese")}))
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1})
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	values := screeningFormWords(t, page)
+	require.Len(t, values, 1)
+
+	response := s.post("/study/screening", url.Values{
+		"language": {"de"}, "word": values, "not_yet": values, "discard": values,
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	assert.Empty(t, s.progress(), "Discard claims no knowledge")
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.WordItem("de", "wiese", "NOUN", ""), discards[0].StudyItem)
+	var answers int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, s.owner.ID).Scan(&answers))
+	assert.Zero(t, answers, "Discard wins over Not yet")
+}
+
+// screeningAnalysis is the Book's current run, corpus and source, which a
+// correction and a count rebuild name.
+func (s *studyHarness) screeningAnalysis(book domain.Book) (runID, corpusID, sourceID string) {
+	s.t.Helper()
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+SELECT analysis_run_id::text, corpus_id::text, source_material_id::text
+  FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, book.ID).Scan(&runID, &corpusID, &sourceID))
+	return runID, corpusID, sourceID
+}
+
+// rebuildScreeningCounts rebuilds the Book's Browse-count projection after a
+// correction, as the Lemma review job does.
+func (s *studyHarness) rebuildScreeningCounts(book domain.Book) {
+	s.t.Helper()
+	runID, corpusID, sourceID := s.screeningAnalysis(book)
+	tx, err := s.store.Pool().Begin(s.ctx)
+	require.NoError(s.t, err)
+	testutil.Cleanup(s.t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
+	require.NoError(s.t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, sourceID, runID, corpusID, "de"))
+	require.NoError(s.t, tx.Commit(s.ctx))
+}
+
+// seedScreeningHeldReport holds one word with an open Wrong-word report and no
+// Study progress, as a report made before the word's first review does.
+func (s *studyHarness) seedScreeningHeldReport(book domain.Book, lemma string) {
+	s.t.Helper()
+	var materialID string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason)
+VALUES ($1, 'de', $2, 'NOUN', 'unpreparable', 'sentence-quality') RETURNING id::text`,
+		s.owner.ID, lemma).Scan(&materialID))
+	runID, corpusID, _ := s.screeningAnalysis(book)
+	_, err := s.store.Pool().Exec(s.ctx, `
+INSERT INTO study_report (owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, kind, note,
+                          book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
+                          sentence, target_word, gloss, sentence_translation, created_at)
+VALUES ($1, 'de', $2, 'NOUN', '', $3, 'wrong_word', '', $4, $5, $6, 0, 0,
+        'Das Haus steht.', 'Haus', 'house', 'The house stands.', $7)`,
+		s.owner.ID, lemma, materialID, book.ID, runID, corpusID, s.clock.Now())
+	require.NoError(s.t, err)
+}
+
+// correctScreeningOccurrence confirms a correction of one surface occurrence,
+// as the Lemma review screen does.
+func (s *studyHarness) correctScreeningOccurrence(book domain.Book, surface, lemma string) {
+	s.t.Helper()
+	runID, _, _ := s.screeningAnalysis(book)
+	_, err := s.store.Pool().Exec(s.ctx, `
+INSERT INTO occurrence_lemma_corrections
+  (owner_id, book_id, corpus_id, analysis_run_id, source_document_id, start_offset, end_offset,
+   canonical_lemma, normalization_profile, normalization_version, excluded)
+SELECT t.owner_id, $2, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset, t.end_offset,
+       $4, 'german', '1', false
+  FROM corpus_tokens t
+  JOIN corpus_sentences s ON s.owner_id=t.owner_id AND s.analysis_run_id=t.analysis_run_id
+   AND s.corpus_id=t.corpus_id AND s.sentence_ordinal=t.sentence_ordinal
+ WHERE t.owner_id=$1 AND t.analysis_run_id=$3 AND t.surface=$5
+ ORDER BY t.start_offset LIMIT 1`,
+		s.owner.ID, book.ID, runID, lemma, surface)
+	require.NoError(s.t, err)
+}
+
+// TestStudyScreeningEligibilityAtTheWebAppSeam holds the page's whole
+// eligibility rule at the app seam: a held word, a word below the floor and a
+// word never met in Read text stay out, and a confirmed Lemma correction moves
+// the word the page offers (ADR 0179 §3).
+func TestStudyScreeningEligibilityAtTheWebAppSeam(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
+		"haus": 5.0, "seite": 4.0, "buch": 4.0, "wiese": 3.8, "fenster": 4.0, "tisch": 2.9,
+	}}))
+	readBook := s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1},
+	)
+	unreadBook := s.seedBook("never-read", testutil.CorpusWord{Lemma: "fenster", UPOS: "NOUN", Occurrences: 1})
+	s.clearBookReadText(t, unreadBook)
+	s.seedScreeningHeldReport(readBook, "haus")
+	s.correctScreeningOccurrence(readBook, "buch", "seite")
+	s.rebuildScreeningCounts(readBook)
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+
+	assert.Contains(t, page, ">Wiese<", "the word in Read text and above the floor waits")
+	assert.Contains(t, page, ">Seite<", "a corrected word is offered under its corrected lemma")
+	assert.NotContains(t, page, "Haus", "a word held by an open Wrong-word report stays out")
+	assert.NotContains(t, page, "Tisch", "a word below the floor stays out")
+	assert.NotContains(t, page, "Fenster", "a word never met in Read text stays out")
+	assert.NotContains(t, page, ">Buch<", "the corrected word no longer appears under its old lemma")
+}
+
+// TestStudyScreeningBacklogBrakeAnswersScreenedReviews holds the brake through
+// the pages: a confirmed Screening page's 100 first reviews lower Today's
+// offer to one batch, and taking it leaves no further batch to offer
+// (ADR 0179 §7).
+func TestStudyScreeningBacklogBrakeAnswersScreenedReviews(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	screenLemmas := make([]string, 0, domain.StudyBrakeOneBatchForecast)
+	screenWords := make([]testutil.CorpusWord, 0, cap(screenLemmas))
+	for i := range cap(screenLemmas) {
+		lemma := fmt.Sprintf("screening%03d", i)
+		screenLemmas = append(screenLemmas, lemma)
+		screenWords = append(screenWords, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+	}
+	newLemmas := make([]string, 0, domain.StudyBatchSize)
+	newWords := make([]testutil.CorpusWord, 0, cap(newLemmas))
+	for i := range cap(newLemmas) {
+		lemma := fmt.Sprintf("new%03d", i)
+		newLemmas = append(newLemmas, lemma)
+		newWords = append(newWords, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+	}
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(append(screenLemmas, newLemmas...)...)}))
+	s.seedBook("screening", screenWords...)
+
+	for range 3 {
+		s.confirmScreeningPage()
+	}
+	finalPage := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	assert.Contains(t, finalPage, "No words left to screen", "the pages are confirmed")
+	assert.NotContains(t, finalPage, `id="study-screening-words"`)
+	require.Len(t, s.progress(), len(screenLemmas), "every screened word enters Study")
+
+	// The words the brake leaves for tomorrow are ordinary new words, met in
+	// Read text so their material can be prepared.
+	s.seedBook("new-words", newWords...)
+	s.page()
+	s.prepare("de")
+	page := s.page()
+	assert.Contains(t, page, "Learn these words", "the brake still allows one batch")
+	s.take()
+	s.gradeAll()
+
+	page = s.page()
+	assert.NotContains(t, page, "Learn these words",
+		"the one batch the brake allowed is taken, so Today offers no second")
 }

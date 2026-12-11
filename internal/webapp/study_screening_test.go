@@ -502,7 +502,7 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 	}{
 		"no word":          {values: url.Values{"csrf_token": {csrf}, "language": {"de"}}, want: http.StatusBadRequest},
 		"not base64":       {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {"!"}}, want: http.StatusBadRequest},
-		"not JSON":         {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {notJSON}}, want: http.StatusBadRequest},
+		"not a word form":  {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {notJSON}}, want: http.StatusBadRequest},
 		"missing fields":   {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
 		"repeated word":    {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
 		"more than a page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": tooMany}, want: http.StatusBadRequest},
@@ -514,9 +514,7 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 		"Discard for a word not on the page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
 			"discard": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
 		"malformed Discard": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "discard": {"!"}}, want: http.StatusBadRequest},
-		"both Not yet and Discard": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
-			"not_yet": {haus}, "discard": {haus}}, want: http.StatusBadRequest},
-		"missing CSRF": {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
+		"missing CSRF":      {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

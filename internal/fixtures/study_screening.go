@@ -22,17 +22,16 @@ import (
 // with no occurrence behind it is not: the word was never met. A word the
 // learner answered Not yet is never met again. The domain orders the words and
 // decides the rest.
-func (s *Store) ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
+func (s *Store) ListStudyScreeningCandidates(_ context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	tallies := s.screeningTallies(owner, language)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tallies := s.screeningTalliesLocked(owner, language)
 	identities := make([]domain.StudyItem, 0, len(tallies))
 	for identity := range tallies {
 		identities = append(identities, identity)
 	}
-	forms, err := s.ListStudyFrequencyForms(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
+	forms := s.studyFrequencyFormsLocked(owner, language, identities)
 	screening := make([]domain.StudyScreeningCandidate, 0, len(tallies))
 	for identity, candidate := range tallies {
 		candidate.Forms = distinctForms(forms[identity])
@@ -61,16 +60,26 @@ func distinctForms(forms []string) []string {
 // and the dictionary gives every one of these a German article.
 var screeningScenarioWords = []string{"tisch", "fenster"}
 
-// SeedScreeningScenario gives German four words the learner has met in Read
-// text, with a small frequency table so the browser spec sees a stated order:
-// Haus, Hund, Tisch, Fenster. It changes nothing outside its own fixture
-// server.
+// screeningScenarioPageWords is how many further words the scenario adds, so
+// the page the browser spec meets is full and a confirmation lands on a
+// non-empty next page. The fixture server already seeds Haus and Hund; two
+// words plus these make one more than a page.
+var screeningScenarioPageWords = domain.ScreeningPageSize - 2
+
+// SeedScreeningScenario gives German words the learner has met in Read text,
+// with a small frequency table so the browser spec sees a stated order: Haus,
+// Hund, Tisch and Fenster first, then enough further words to fill a page and
+// leave a next one. It changes nothing outside its own fixture server.
 func (s *Store) SeedScreeningScenario(owner string) {
+	table := domain.StudyFrequencyTable{"haus": 5.0, "hund": 4.7, "tisch": 4.5, "fenster": 4.2}
+	for i := range screeningScenarioPageWords {
+		table[fmt.Sprintf("screening%02d", i)] = 3.5
+	}
 	s.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if canonicalization.NormalizeLanguage(language) != "de" {
 			return domain.StudyFrequencyTableFor(language)
 		}
-		return domain.StudyFrequencyTable{"haus": 5.0, "hund": 4.7, "tisch": 4.5, "fenster": 4.2}
+		return table
 	})
 	for i, lemma := range screeningScenarioWords {
 		s.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
@@ -80,19 +89,20 @@ func (s *Store) SeedScreeningScenario(owner string) {
 			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + lemma + " im Satz.",
 		})
 	}
+	for i := range screeningScenarioPageWords {
+		lemma := fmt.Sprintf("screening%02d", i)
+		s.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: owner, BookID: BookID, CorpusID: "fixture-corpus", AnalysisRunID: ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: int64(300 + 10*i), EndOffset: int64(305 + 10*i),
+			SentenceOrdinal: int64(105 + i), TokenOrdinal: 1, Surface: lemma, RawLemma: lemma,
+			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + lemma + " im Satz.",
+		})
+	}
 }
 
-// screeningTallies counts each identity's occurrences across the language's
-// seeded Books. Every Book the store can quote contributes; a seeded candidate
-// with no occurrence is absent.
-func (s *Store) screeningTallies(owner, language string) map[domain.StudyItem]*domain.StudyScreeningCandidate {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.screeningTalliesLocked(owner, language)
-}
-
-// screeningTalliesLocked is screeningTallies for a caller that already holds
-// s.mu.
+// screeningTalliesLocked counts each identity's occurrences across the
+// language's seeded Books. Every Book the store can quote contributes; a seeded
+// candidate with no occurrence is absent. The caller holds s.mu.
 func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyItem]*domain.StudyScreeningCandidate {
 	tallies := map[domain.StudyItem]*domain.StudyScreeningCandidate{}
 	for _, book := range s.books {
@@ -124,7 +134,7 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 // identity-keyed discard and no Study progress (ADR 0146, ADR 0179 §10). No
 // review-log row is written and the batch ledger is untouched. A submitted word
 // that is no longer eligible is skipped and returned, and the rest of the page
-// still confirms.
+// still confirms. A word answered both Not yet and Discard is Discarded.
 func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if len(answer.Words) == 0 {
@@ -216,18 +226,20 @@ func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain
 	dueAt := 0
 	for _, item := range words {
 		item.Language = language
-		if notYet[item] {
-			s.studyScreeningNotYet = append(s.studyScreeningNotYet, domain.StudyScreeningNotYet{
-				OwnerID: owner, StudyItem: item, AnsweredAt: answeredAt.UTC(),
-			})
-			continue
-		}
 		if discarded[item] {
+			// Discard wins over Not yet: the stronger answer leaves the word
+			// out of Study and out of Screening.
 			s.storeStudyDiscardLocked(domain.StudyDiscard{
 				ID:          fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1),
 				OwnerID:     owner,
 				StudyItem:   item,
 				DiscardedAt: answeredAt.UTC(),
+			})
+			continue
+		}
+		if notYet[item] {
+			s.studyScreeningNotYet = append(s.studyScreeningNotYet, domain.StudyScreeningNotYet{
+				OwnerID: owner, StudyItem: item, AnsweredAt: answeredAt.UTC(),
 			})
 			continue
 		}

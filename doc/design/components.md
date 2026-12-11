@@ -243,14 +243,22 @@ is a list to read, not a card flow.
   first. Each row is one 44px line with the citation headword in Literata (a
   German noun with its article where the dictionary gives one) and its part of
   speech, and nothing else: no Gloss, sentence, translation or New-word reason.
-  The word is the tap target; the answer controls are added inside the row.
+  The word is the tap target.
+- **Answers.** Every word starts **Already known**. Its row holds a **Not yet**
+  checkbox inside the word's label and a quiet **Discard** checkbox named
+  "Discard <word> (<part of speech>) everywhere"; both are ordinary form
+  controls submitted together with **Confirm**, which records the page in one
+  write. A word may name both answers, and Discard wins. A confirmed page has no
+  Undo; Restore is the remedy. A confirmation that left a stale word untouched
+  says how many.
 - **Order and count.** The list says "N words waiting to be screened." above its
   words, or "Showing 40 of N words waiting to be screened." when it is full, and
   the Study page links here while the language is Acquiring, has External
-  frequency evidence and has words waiting, with "N words waiting" on the link.
-  The link is part of Today's details page; a card or an undecided batch offer
-  takes the focus layout and leaves the count unread, so the link appears once
-  Today shows its details.
+  frequency evidence and has words waiting. The link is "Screen words you
+  already know" followed by the separate counts "N words waiting" and, once any
+  word is screened, "M words screened". The link is part of Today's details
+  page; a card or an undecided batch offer takes the focus layout and leaves the
+  count unread, so the link appears once Today shows its details.
 - **Empty state.** The shared `EmptyState` pattern with a check icon: "No words
   left to screen", telling the learner to read more, and a **Back to Study**
   action.
