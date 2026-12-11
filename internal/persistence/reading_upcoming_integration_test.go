@@ -633,7 +633,7 @@ VALUES($1,$2,$3,0,10000,29999,'person')`, owner.ID, f.runID, f.corpus)
 	rows, err := store.queries().ListStudyUpcomingOccurrencePage(ctx, sqlcgen.ListStudyUpcomingOccurrencePageParams{
 		Owner: owner.ID, Book: f.book.ID, Language: "de",
 		AfterSentence: -1, AfterToken: -1,
-		Uposes: upcomingAllowedUPOS(), PrefixDependency: domain.SeparablePrefixDependency,
+		Uposes: domain.VocabularyPartsOfSpeech(), PrefixDependency: domain.SeparablePrefixDependency,
 		PageSize: upcomingPageSize(domain.UpcomingHorizon),
 	})
 	require.NoError(t, err)

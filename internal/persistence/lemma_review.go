@@ -59,7 +59,7 @@ func listLemmaReviewOccurrences(ctx context.Context, q *sqlcgen.Queries, owner, 
 // ListCorpusLemmaReviewOccurrences resolves one observed form with one analyzer
 // lemma in the current completed analysis of every Book in the owner's My
 // Books of the language, with each occurrence's learner decision
-// applied. Domain decides which occurrences count as vocabulary, as in a
+// applied. The domain rule decides which occurrences count as vocabulary, as in a
 // Book's own review. A word inside a person entity is still listed so it stays
 // correctable; only a correction makes it count (ADR 0148 decision 5).
 func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, owner, language, surface, lemma string) ([]domain.LemmaReviewOccurrence, error) {

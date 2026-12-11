@@ -293,7 +293,7 @@ func aggregateSentence(aggs map[Identity]*aggregate, si int, sentence analyzer.S
 		if insidePersonEntity(sentence.Entities, ti) && !correctionNamesOccurrence(decision, token) {
 			continue
 		}
-		id, counts := Effective(cfg, language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)
+		id, counts := Effective(language, OccurrenceFact{Lemma: token.CanonicalLemma, UPOS: token.UPOS, Dependency: token.Dependency, LexicalDiscriminator: token.LexicalDiscriminator}, decision)
 		if !counts {
 			continue
 		}
@@ -345,7 +345,7 @@ type OccurrenceFact struct{ Lemma, UPOS, Dependency, LexicalDiscriminator string
 // identity carries no discriminator; a keep preserves the analyzer identity. It
 // returns the identity and whether the occurrence counts at all. An occurrence
 // that domain.OccurrenceEligible rejects keeps its identity but does not count.
-func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decision *OccurrenceDecision) (Identity, bool) {
+func Effective(language string, fact OccurrenceFact, decision *OccurrenceDecision) (Identity, bool) {
 	lemma := fact.Lemma
 	discriminator := fact.LexicalDiscriminator
 	if decision != nil {

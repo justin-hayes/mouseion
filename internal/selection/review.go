@@ -29,7 +29,7 @@ func ReviewIdentityAfter(language string, occurrence domain.LemmaReviewOccurrenc
 }
 
 func reviewIdentity(language string, occurrence domain.LemmaReviewOccurrence, decision *OccurrenceDecision) Identity {
-	id, counts := Effective(DefaultConfig(""), language, OccurrenceFact{Lemma: occurrence.CanonicalLemma, UPOS: occurrence.UPOS, Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator}, decision)
+	id, counts := Effective(language, OccurrenceFact{Lemma: occurrence.CanonicalLemma, UPOS: occurrence.UPOS, Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator}, decision)
 	if !counts {
 		return Identity{}
 	}

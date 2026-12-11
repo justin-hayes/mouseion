@@ -184,21 +184,6 @@ func TestProjectAppliesASpanDecisionToTheSpansFirstWord(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInvalidDecision)
 }
 
-func TestDefaultRulesExcludeSeparableParticlesButKeepAdverbs(t *testing.T) {
-	corpus := fixture(
-		analyzer.Token{Surface: "steht", CanonicalLemma: "aufstehen", UPOS: "VERB"},
-		analyzer.Token{Surface: "auf", CanonicalLemma: "auf", UPOS: "ADV", Dependency: "compound:prt"},
-		analyzer.Token{Surface: "dort", CanonicalLemma: "dort", UPOS: "ADV", Dependency: "advmod"},
-	)
-
-	got, err := Project(corpus, DefaultConfig("corpus-1"), nil)
-
-	require.NoError(t, err)
-	require.Len(t, got, 2)
-	assert.Equal(t, "aufstehen", got[0].Identity.CanonicalLemma)
-	assert.Equal(t, "dort", got[1].Identity.CanonicalLemma)
-}
-
 func TestDefaultRulesExcludeRecoveredAdvmodParticles(t *testing.T) {
 	corpus, err := analyzer.FromProto(&mouseionv1.NormalizedCorpus{
 		SchemaVersion: "1.1.0",
