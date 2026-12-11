@@ -552,7 +552,7 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 }
 
 const listStudyFrequencyForms = `-- name: ListStudyFrequencyForms :many
-WITH eligible AS MATERIALIZED (
+WITH RECURSIVE eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
          cai.source_material_id, cai.snapshot_id
     FROM current_analysis_identity cai
@@ -569,42 +569,75 @@ wanted AS MATERIALIZED (
          ($5::text[])[i]::text AS lexical_discriminator
     FROM generate_subscripts($3::text[], 1) AS i
 ),
-raw_forms AS (
-  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, tokens.surface, tokens.dependency
-    FROM wanted w
-    JOIN eligible e ON e.owner_id = $2
-    JOIN LATERAL (
-      SELECT t.surface, t.analysis_run_id, t.corpus_id, t.sentence_ordinal,
-             t.start_offset, t.end_offset, t.token_ordinal, t.dependency::text AS dependency
+walk AS (
+  -- Each Book's distinct (surface, dependency) pairs of a word, found by
+  -- stepping through the run-and-lemma token index from one pair to the next (a
+  -- skip scan), so the read costs the word's distinct forms and not every
+  -- occurrence of a common lemma.
+  (SELECT e.book_id, e.analysis_run_id, e.corpus_id, w.canonical_lemma, w.upos, w.lexical_discriminator,
+          first.surface, first.dependency
+     FROM wanted w
+     CROSS JOIN eligible e
+     CROSS JOIN LATERAL (
+       SELECT t.surface, t.dependency::text AS dependency
+         FROM corpus_tokens t
+        WHERE t.owner_id = e.owner_id AND t.analysis_run_id = e.analysis_run_id
+          AND t.canonical_lemma = w.canonical_lemma AND t.upos = w.upos
+          AND t.lexical_discriminator = w.lexical_discriminator
+          AND t.corpus_id = e.corpus_id AND t.language = $1::text
+        ORDER BY t.surface, t.dependency
+        LIMIT 1
+     ) first)
+  UNION ALL
+  SELECT k.book_id, k.analysis_run_id, k.corpus_id, k.canonical_lemma, k.upos, k.lexical_discriminator,
+         n.surface, n.dependency
+    FROM walk k
+    CROSS JOIN LATERAL (
+      SELECT t.surface, t.dependency::text AS dependency
         FROM corpus_tokens t
-       WHERE t.owner_id = e.owner_id
-         AND t.analysis_run_id = e.analysis_run_id AND t.corpus_id = e.corpus_id
-         AND t.language = $1::text
-         AND t.canonical_lemma = w.canonical_lemma AND t.upos = w.upos
-         AND t.lexical_discriminator = w.lexical_discriminator
-       OFFSET 0
-    ) tokens ON true
-    JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = tokens.analysis_run_id
-     AND s.corpus_id = tokens.corpus_id AND s.sentence_ordinal = tokens.sentence_ordinal
-    LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
-     AND d.analysis_run_id = tokens.analysis_run_id AND d.corpus_id = tokens.corpus_id
-     AND d.source_document_id = s.unit_id AND d.start_offset = tokens.start_offset AND d.end_offset = tokens.end_offset
-     AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-       WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = tokens.analysis_run_id AND dw.corpus_id = tokens.corpus_id
-         AND dw.sentence_ordinal = tokens.sentence_ordinal
-         AND dw.start_offset = tokens.start_offset AND dw.end_offset = tokens.end_offset
-         AND dw.token_ordinal < tokens.token_ordinal)
-   WHERE NOT COALESCE(d.excluded, false)
-     AND (d.canonical_lemma IS NULL OR d.canonical_lemma = w.canonical_lemma)
-     AND NOT EXISTS (SELECT 1 FROM corpus_named_entities pe
-       WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = tokens.analysis_run_id
-         AND pe.corpus_id = tokens.corpus_id AND pe.sentence_ordinal = tokens.sentence_ordinal
-         AND pe.type = 'person'
-         AND pe.first_word_ordinal <= tokens.token_ordinal AND pe.last_word_ordinal >= tokens.token_ordinal)
-     AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
-       WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
-         AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
-         AND rs.start_offset < tokens.end_offset AND rs.end_offset > tokens.start_offset)
+       WHERE t.owner_id = $2::uuid AND t.analysis_run_id = k.analysis_run_id
+         AND t.canonical_lemma = k.canonical_lemma AND t.upos = k.upos
+         AND t.lexical_discriminator = k.lexical_discriminator
+         AND t.corpus_id = k.corpus_id AND t.language = $1::text
+         AND (t.surface, t.dependency) > (k.surface, k.dependency)
+       ORDER BY t.surface, t.dependency
+       LIMIT 1
+    ) n
+),
+raw_forms AS (
+  SELECT f.canonical_lemma, f.upos, f.lexical_discriminator, f.surface, f.dependency
+    FROM walk f
+    JOIN eligible e ON e.book_id = f.book_id AND e.analysis_run_id = f.analysis_run_id
+   WHERE EXISTS (
+     SELECT 1
+       FROM corpus_tokens tokens
+       JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = tokens.analysis_run_id
+        AND s.corpus_id = tokens.corpus_id AND s.sentence_ordinal = tokens.sentence_ordinal
+       LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+        AND d.analysis_run_id = tokens.analysis_run_id AND d.corpus_id = tokens.corpus_id
+        AND d.source_document_id = s.unit_id AND d.start_offset = tokens.start_offset AND d.end_offset = tokens.end_offset
+        AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+          WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = tokens.analysis_run_id AND dw.corpus_id = tokens.corpus_id
+            AND dw.sentence_ordinal = tokens.sentence_ordinal
+            AND dw.start_offset = tokens.start_offset AND dw.end_offset = tokens.end_offset
+            AND dw.token_ordinal < tokens.token_ordinal)
+      WHERE tokens.owner_id = e.owner_id AND tokens.analysis_run_id = e.analysis_run_id
+        AND tokens.corpus_id = e.corpus_id AND tokens.language = $1::text
+        AND tokens.canonical_lemma = f.canonical_lemma AND tokens.upos = f.upos
+        AND tokens.lexical_discriminator = f.lexical_discriminator
+        AND tokens.surface = f.surface AND tokens.dependency = f.dependency
+        AND NOT COALESCE(d.excluded, false)
+        AND (d.canonical_lemma IS NULL OR d.canonical_lemma = f.canonical_lemma)
+        AND NOT EXISTS (SELECT 1 FROM corpus_named_entities pe
+          WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = tokens.analysis_run_id
+            AND pe.corpus_id = tokens.corpus_id AND pe.sentence_ordinal = tokens.sentence_ordinal
+            AND pe.type = 'person'
+            AND pe.first_word_ordinal <= tokens.token_ordinal AND pe.last_word_ordinal >= tokens.token_ordinal)
+        AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+          WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
+            AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+            AND rs.start_offset < tokens.end_offset AND rs.end_offset > tokens.start_offset)
+   )
 ),
 corrected_forms AS (
   SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, t.surface, t.dependency::text AS dependency
