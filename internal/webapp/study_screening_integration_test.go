@@ -369,3 +369,139 @@ END $$;`)
 		})
 	}
 }
+
+// confirmScreeningPage submits the words the German Screening page shows.
+func (s *studyHarness) confirmScreeningPage() {
+	s.t.Helper()
+	page := getAs(s.t, s.h, "/de/study/screening", s.cookies)
+	require.Equal(s.t, http.StatusOK, page.Code)
+	values := screeningFormWords(s.t, page.Body.String())
+	require.NotEmpty(s.t, values)
+	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	require.Equal(s.t, http.StatusSeeOther, response.Code)
+}
+
+// TestScreenedWordsFirstReviewIsPreparedFromReadTextWithoutACorrection is the
+// screened word's essential path (ADR 0179 §8): confirming writes no provider
+// call; when its first review comes due the word waits for its first material,
+// not a correction; the material prepared from Read text then serves the
+// review without the Corrected mark.
+func TestScreenedWordsFirstReviewIsPreparedFromReadTextWithoutACorrection(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(screeningFrequenciesForScreening())
+	book := s.seedBook("screening", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.confirmScreeningPage()
+
+	screenedLemma := s.word("haus").CanonicalLemma
+	assert.Zero(t, providerCallsFor(s, screenedLemma), "confirming a page calls no provider")
+	assert.NotContains(t, s.materialByLemma(), "haus", "confirming prepares no material")
+
+	// The first review is due on the next Study day. Until its material is
+	// prepared the review waits for its sentence, not for a correction.
+	s.clock.Set(berlinTime(t, 26, 8))
+	page := s.page()
+	assert.Contains(t, page, `id="study-preparing"`, "a screened word waits for its first material")
+	assert.NotContains(t, page, `id="study-reintroducing"`, "a screened word is not a correction")
+	waiting := s.word("haus")
+	assert.True(t, waiting.Reintroducing, "its placeholder is superseded")
+	assert.True(t, waiting.AwaitingFirstMaterial)
+	assert.False(t, waiting.Corrected())
+
+	s.prepare("de")
+	assert.Equal(t, 1, providerCallsFor(s, screenedLemma), "one provider call prepares the first material")
+
+	page = s.page()
+	haus := s.word("haus")
+	material := s.material(haus.MaterialID)
+	require.Equal(t, domain.StudyMaterialReady, material.State)
+	assert.Equal(t, book.ID, material.BookID, "the material comes from the Book the learner read")
+	assert.NotEmpty(t, readRangesFor(s, book.ID), "its sentence lies in Read text")
+	assert.False(t, haus.AwaitingFirstMaterial)
+	assert.False(t, haus.Corrected(), "the first material is not a correction")
+	assert.NotContains(t, page, `id="study-corrected"`, "the card shows no Corrected note")
+
+	card := s.currentCard()
+	require.Equal(t, haus.ID, card.ID)
+	sentenceBeforeTarget, _, found := strings.Cut(material.Sentence, material.TargetWord)
+	require.True(t, found, "the sentence contains its target word")
+	assert.Contains(t, page, sentenceBeforeTarget, "the review shows the sentence prepared from Read text")
+	assert.Contains(t, page, material.TargetWord)
+	assert.Contains(t, page, material.Gloss)
+}
+
+// TestScreenedWordAgainLapsesAndGotItKeepsMaturity holds the screened word's
+// first review is an ordinary Mature review (ADR 0179 §8): Got it keeps it
+// Mature, and Again is an ordinary lapse that ends maturity.
+func TestScreenedWordAgainLapsesAndGotItKeepsMaturity(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(screeningFrequenciesForScreening())
+	s.seedBook("screening",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.confirmScreeningPage()
+
+	s.clock.Set(berlinTime(t, 26, 8))
+	s.prepare("de")
+	s.page()
+	haus, buch := s.word("haus"), s.word("buch")
+	require.True(t, domain.IsStudyMature(haus))
+	require.True(t, domain.IsStudyMature(buch))
+
+	s.grade(haus, "got-it")
+	kept := s.word("haus")
+	assert.True(t, domain.IsStudyMature(kept), "Got it keeps the screened word Mature")
+	assert.Zero(t, kept.Memory.Lapses)
+	assert.Equal(t, domain.StudyStateReview, kept.Memory.State)
+
+	s.grade(buch, "again")
+	lapsed := s.word("buch")
+	assert.False(t, domain.IsStudyMature(lapsed), "Again is an ordinary lapse")
+	assert.EqualValues(t, 1, lapsed.Memory.Lapses)
+	assert.Equal(t, domain.StudyStateRelearning, lapsed.Memory.State)
+}
+
+// TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns holds
+// a screened word follows the backfilled word's path when Read text holds no
+// sentence that passes the gate: it is withdrawn with its progress kept, the
+// Study page names it, and new evidence returns it to its first material
+// (ADR 0179 §8).
+func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("buch")}))
+	s.seedBook("screening", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1, Fragment: true})
+	s.confirmScreeningPage()
+
+	s.clock.Set(berlinTime(t, 26, 8))
+	s.prepare("de")
+	page := s.page()
+
+	withdrawn := s.word("buch")
+	assert.True(t, withdrawn.Withdrawn)
+	assert.False(t, withdrawn.Corrected(), "waiting for a sentence is not a correction")
+	assert.Equal(t, "buch", withdrawn.LearnedMeaning, "its placeholder progress is kept")
+	current := s.materialByLemma()["buch"]
+	assert.Equal(t, domain.StudyMaterialUnpreparable, current.State)
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, current.OmissionReason)
+	assert.Contains(t, page, `id="study-waiting-sentence"`)
+	assert.Contains(t, page, "Buch")
+
+	// A new Book gives the word a sentence that passes the gate, so it returns
+	// and is prepared as its first material.
+	s.seedBook("screening-evidence", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
+	s.page()
+	require.False(t, s.word("buch").Withdrawn, "new evidence returns the word")
+	s.prepare("de")
+	page = s.page()
+
+	returned := s.word("buch")
+	material := s.material(returned.MaterialID)
+	require.Equal(t, domain.StudyMaterialReady, material.State)
+	assert.False(t, returned.Corrected(), "the returned word's first material is not a correction")
+	assert.NotContains(t, page, `id="study-corrected"`)
+	sentenceBeforeTarget, _, found := strings.Cut(material.Sentence, material.TargetWord)
+	require.True(t, found, "the sentence contains its target word")
+	assert.Contains(t, page, sentenceBeforeTarget)
+}
