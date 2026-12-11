@@ -179,6 +179,26 @@ func TestBookLookupsDoNotMarkAWordAboveTheFloor(t *testing.T) {
 	assert.NotContains(t, body, "Too rare to study")
 }
 
+// TestBookLookupsDoNotMarkAWordWithoutAFrequencyTable holds that a Book's
+// language with no frequency table has no floor, so its Lookups carry no badge
+// (ADR 0160 decision 6).
+func TestBookLookupsDoNotMarkAWordWithoutAFrequencyTable(t *testing.T) {
+	t.Parallel()
+	stub := &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{bookLookupOf("Puella", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "", Surface: "Puella", After: " rosam amat."},
+		Identity: &domain.LookupIdentity{Language: "la", CanonicalLemma: "puella", UPOS: "NOUN"},
+	})}}}
+	noTables := func(string) domain.StudyFrequencyTable { return nil }
+	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore().WithStudyFrequencies(noTables), func(s *Services) { s.Store.Lookups = stub })
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Contains(t, body, "data-lookup-resolved-word", "the resolved word is still listed")
+	assert.NotContains(t, body, "data-lookup-too-rare", "a language with no frequency table has no floor")
+}
+
 func TestBookLookupsMarkEachWordOfAMultiwordLookupOnItsOwn(t *testing.T) {
 	t.Parallel()
 	body := lookupBodyFor(t, bookLookupOf("zum", "zum", "Er geht", "Haus.", domain.LookupResolution{
