@@ -437,6 +437,10 @@ func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.
 	return h.store.ListStudyCandidates(h.ctx, owner, language)
 }
 
+func (h *postgresHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return h.store.ListStudyFrequencyForms(h.ctx, owner, language, identities)
+}
+
 func (h *postgresHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {
 	return h.store.ListStudyScreeningCandidates(h.ctx, owner, language)
 }
