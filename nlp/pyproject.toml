@@ -42,6 +42,12 @@ torch = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The suite must not decay quietly: unknown markers and misspelled config keys
+# are errors, warnings are errors, and an xfail that starts passing fails.
+# Tolerate a warning only with a specific, commented filter appended below.
+addopts = "--strict-markers --strict-config -ra"
+filterwarnings = ["error"]
+xfail_strict = true
 
 [tool.coverage.run]
 # make coverage runs from the repository root. Relative filenames, and no
