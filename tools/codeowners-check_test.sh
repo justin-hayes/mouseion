@@ -17,20 +17,22 @@ say_fail() {
   failures=$((failures + 1))
 }
 
-# codeowners <path> <line>...: writes a CODEOWNERS fixture.
-codeowners() {
+# write_fixture <path> <line>...: writes one line per argument.
+write_fixture() {
   local path=$1
   shift
   mkdir -p "$(dirname "$path")"
   printf '%s\n' "$@" >"$path"
 }
 
+# codeowners <path> <line>...: writes a CODEOWNERS fixture.
+codeowners() {
+  write_fixture "$@"
+}
+
 # tracked <path> <file>...: writes a tracked-file fixture, one path per line.
 tracked() {
-  local path=$1
-  shift
-  mkdir -p "$(dirname "$path")"
-  printf '%s\n' "$@" >"$path"
+  write_fixture "$@"
 }
 
 # run_check <codeowners> <tracked>: sets status, out and err.
@@ -161,6 +163,15 @@ tracked "$dir/tracked" \
   'nlp/Dockerfile'
 run_check "$dir/CODEOWNERS" "$dir/tracked"
 expect_pass "a slash-less pattern matches a nested file"
+
+echo "== a rule without a trailing slash covers a directory"
+dir=$work/directory-rule
+codeowners "$dir/CODEOWNERS" '/tools @owner'
+tracked "$dir/tracked" \
+  'tools/check.sh' \
+  'tools/nested/deep.sh'
+run_check "$dir/CODEOWNERS" "$dir/tracked"
+expect_pass "a rule naming a directory covers everything under it"
 
 echo "== a rule that matches a later path is enough"
 dir=$work/blocks
