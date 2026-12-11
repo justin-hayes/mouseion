@@ -133,9 +133,10 @@ func (s BookTextSeed) Extracted() (string, domain.ExtractedUnits) {
 
 // OccurrenceSeed is one observed token of a Book's analysis. LexicalDiscriminator
 // is empty for modern-language tokens and scheme-qualified for source homographs
-// such as morpheus:2.
+// such as morpheus:2. Dependency is the analyzer's syntactic relation; empty
+// means root, and compound:prt marks a separable verb particle.
 type OccurrenceSeed struct {
-	Surface, Lemma, UPOS, LexicalDiscriminator string
+	Surface, Lemma, UPOS, LexicalDiscriminator, Dependency string
 }
 
 // DeclaresUnusable reports whether the seed names identity as one the Book's
@@ -461,6 +462,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
 	scenarios = append(scenarios, studyScreeningScenarios()...)
+	scenarios = append(scenarios, studyEligibilityScenarios()...)
 	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, studyProductionScenarios()...)

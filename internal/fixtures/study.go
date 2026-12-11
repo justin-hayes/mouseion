@@ -13,6 +13,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // ListStudyCandidates derives the Study stream's candidates from the analyzed
@@ -214,8 +215,9 @@ func (s *Store) SeedStudyCandidate(owner string, candidate domain.StudyCandidate
 }
 
 // effectiveStudyIdentityLocked applies the learner's decision to one occurrence:
-// an exclusion removes it and a correction replaces its lemma. The caller holds
-// s.mu.
+// an exclusion removes it, a correction replaces its lemma, and an occurrence
+// the selection eligibility rule rejects (a separable particle, a function word,
+// a part of speech outside vocabulary) does not count. The caller holds s.mu.
 func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occurrence domain.LemmaReviewOccurrence) (domain.StudyItem, bool) {
 	key := fixtureLemmaCorrectionKey(owner, bookID, occurrence.AnalysisRunID, occurrence.StartOffset, occurrence.EndOffset)
 	if s.lemmaExclusions[key] {
@@ -224,6 +226,9 @@ func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occ
 	identity := domain.StudyItem{Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: strings.ToUpper(occurrence.UPOS), LexicalDiscriminator: occurrence.LexicalDiscriminator}
 	if corrected := s.lemmaCorrections[key]; corrected != "" {
 		identity.CanonicalLemma, identity.LexicalDiscriminator = corrected, ""
+	}
+	if !selection.OccurrenceEligible(selection.DefaultConfig(""), language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency) {
+		return domain.StudyItem{}, false
 	}
 	return identity, true
 }
