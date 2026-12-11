@@ -195,6 +195,7 @@ lint-go: go-tmp
 			exit 1; \
 		;; \
 	esac
+	"$(GOLANGCI_LINT)" config verify
 	"$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
 
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
