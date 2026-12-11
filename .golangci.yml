@@ -27,7 +27,7 @@ linters:
     - reassign # reassigning package variables of other packages
     - predeclared # shadowing predeclared identifiers
     - recvcheck # mixed value and pointer receivers
-    - gocritic # likely-bug diagnostics only; settings below
+    - gocritic # likely-bug diagnostics and style checks; settings below
     # Resources, I/O, and data access.
     - bodyclose # HTTP response bodies are closed
     - sqlclosecheck # sql rows and statements are closed
@@ -289,15 +289,20 @@ linters:
       max-complexity: 20
       package-average: 0
     gocritic:
-      # Only likely-bug checks; style and performance checks stay off. A
-      # disabled tag overrides an enabled one, so experimental and opinionated
+      # Likely-bug (diagnostic) and style checks; performance checks stay off.
+      # A disabled tag overrides an enabled one, so experimental and opinionated
       # are not disabled here: that would also drop the diagnostic checks that
       # carry those tags (deferInLoop, badLock, uncheckedInlineErr, sqlQuery, ...).
       enabled-tags:
         - diagnostic
-      disabled-tags:
         - style
+      disabled-tags:
         - performance
+      disabled-checks:
+        # Naming results costs a line and adds little in short functions.
+        - unnamedResult
+        # revive's import-shadowing covers the same mistake.
+        - importShadow
     interfacebloat:
       max: 10
     exhaustive:

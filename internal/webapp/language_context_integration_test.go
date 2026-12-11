@@ -21,7 +21,7 @@ import (
 
 // languageContextHandler builds a learner with a German Book and an Italian
 // Catalog Book, so two study languages exist, and logs them in.
-func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *persistence.PostgresStore, domain.User, domain.Book) {
+func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *persistence.PostgresStore, domain.User, domain.Book) { //nolint:gocritic // tooManyResultsChecker: the harness hands back independent handles; grouping them would churn every caller
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)

@@ -24,7 +24,7 @@ func (s dueCountFailure) CountStudyReviewsDueByLanguage(context.Context, string,
 
 func TestShellShowsTheDueCount(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) { services.Clock = func() time.Time { return time.Now() } })
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) { services.Clock = time.Now })
 	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
 	page := getAs(t, h, "/reading", cookies).Body.String()
 	assert.Contains(t, page, `aria-label="Study, 2 reviews due"`)

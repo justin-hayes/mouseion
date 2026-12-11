@@ -53,17 +53,6 @@ const (
 	RunCompleted          LatestRunSignal = "completed"
 )
 
-// SettledForUnchangedLibraryFile reports whether the Book's current content is
-// an EPUB revision with the analysis published for it, and its latest run
-// completed. A queued, running, failed or cancelled run leaves the Book
-// unsettled. Only a settled Book compares a pushed file with its revision
-// (ADR 0149 decision 3).
-func (s AnalysisSignals) SettledForUnchangedLibraryFile() bool {
-	return s.Content == ContentCurrentEPUB &&
-		s.Published == PublishedCurrent &&
-		s.LatestRun == RunCompleted
-}
-
 // AnalysisSignals is the typed input to ClassifyBookEvidence. The zero value
 // describes a Book with no acquired content and no analysis.
 type AnalysisSignals struct {
@@ -96,6 +85,17 @@ type AnalysisSignals struct {
 	// EPUBAcquisition is the Book's durable EPUB acquisition failure. Like
 	// ClassicalPreparation it applies only while no analysis is in effect.
 	EPUBAcquisition *EPUBAcquisitionStatus
+}
+
+// SettledForUnchangedLibraryFile reports whether the Book's current content is
+// an EPUB revision with the analysis published for it, and its latest run
+// completed. A queued, running, failed or cancelled run leaves the Book
+// unsettled. Only a settled Book compares a pushed file with its revision
+// (ADR 0149 decision 3).
+func (s AnalysisSignals) SettledForUnchangedLibraryFile() bool {
+	return s.Content == ContentCurrentEPUB &&
+		s.Published == PublishedCurrent &&
+		s.LatestRun == RunCompleted
 }
 
 // PreparationState is the learner-facing state of a Book's classical
@@ -276,17 +276,18 @@ func ClassifyBookEvidence(signals AnalysisSignals, toRead bool, language string)
 	preparation := classifyPreparation(signals.ClassicalPreparation)
 	acquisition := classifyEPUBAcquisition(signals.EPUBAcquisition)
 	withdrawn := preparation.classification.State == PreparationWithdrawn
-	if preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
+	switch {
+	case preparation.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)):
 		evidence = preparation.evidence
 		phase = preparation.phase
 		recovery = preparation.recovery
 		job = preparation.job
-	} else if acquisition.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)) {
+	case acquisition.classification.Applies() && !analysisInEffect(evidencePhase, runOrNone(signals.LatestRun)):
 		evidence = acquisition.evidence
 		phase = acquisition.phase
 		recovery = acquisition.recovery
 		job = acquisition.job
-	} else {
+	default:
 		// A failure never applies beside an analysis in effect, and an empty
 		// status never presents a preparation or acquisition state.
 		preparation = preparationEvidence{}

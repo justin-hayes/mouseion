@@ -261,7 +261,7 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 // other lookup reads its own language's entries. A link whose masculine entry
 // is absent from the index falls back to the weak lemma's own row, as an index
 // without the link would, and reports no Adjectival-noun fact.
-func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, adjectival germanAdjectivalNoun, isAdjectival bool, err error) {
+func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, adjectival germanAdjectivalNoun, isAdjectival bool, err error) { //nolint:gocritic // tooManyResultsChecker: the results are one lookup's evidence, destructured together; a struct would obscure the nil-on-error returns
 	adjectival, isAdjectival = i.germanAdjectivalNoun(language, lemma, upos)
 	entryLemma := lemma
 	if isAdjectival {

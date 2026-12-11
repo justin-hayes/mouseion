@@ -191,7 +191,7 @@ func (h *classicalFailureHarness) addBook(owner string) string {
 // moveToRead submits the preparation Add already queued for its To Read Book.
 // It uses Reading's retry route so every failure-table test exercises the same
 // reading-intent submission the Add route uses.
-func (h *classicalFailureHarness) moveToRead(_ string, bookID string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
+func (h *classicalFailureHarness) moveToRead(_, bookID string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
 	h.t.Helper()
 	return perform(h.t, h.h, http.MethodPost, "/reading/books/"+bookID+"/reanalyze", url.Values{
 		"csrf_token": {csrf},
