@@ -32,6 +32,7 @@ gate_patterns=(
   '/e2e/playwright.config.ts'
   '/e2e/package.json'
   '/e2e/package-lock.json'
+  '/koreader/.busted'
   '/koreader/.luacheckrc'
   '/calibre-plugin/pyproject.toml'
   '/doc/development.md'
