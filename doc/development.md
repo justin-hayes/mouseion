@@ -181,7 +181,12 @@ build tag is not analysed.
   one named, reusable Testcontainers PostgreSQL instance; a template database is
   migrated once per migration set and every test gets its own clone, so tests
   are isolated and packages run in parallel. Without Docker, set
-  `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
+  `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Where the
+  test container is removed with the job (CI), set
+  `MOUSEION_TEST_DISPOSABLE_CONTAINER=1`; the harness then skips the per-test
+  drops described below and relies on the container's removal. Leave it unset
+  locally, where the named container is reused and skipped drops would
+  accumulate `mouseion_t_*` databases until the 6-hour cleanup. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
   major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
   container, which tested against PostgreSQL 16.

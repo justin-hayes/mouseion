@@ -313,7 +313,10 @@ func databaseName(t *testing.T, databaseURL string) string {
 }
 
 func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
-	t.Parallel()
+	// The drop this test asserts happens only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
 	admin := connect(t, integrationServerURL(t, ctx))
 	var clone string
@@ -333,8 +336,37 @@ func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
 	require.False(t, databaseExists(t, admin, clone), "a finished test's clone is dropped once the queue drains")
 }
 
+// TestDisposableContainerLeavesClonesForTheContainer checks the drop path is
+// skipped end to end: the clone a test finishes with survives the queue
+// draining, so removing the container is what discards it.
+func TestDisposableContainerLeavesClonesForTheContainer(t *testing.T) {
+	// The variable is process-wide, so this test cannot run in parallel with
+	// the tests it would affect.
+	t.Setenv(disposableTestContainerEnv, "1")
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	admin := connect(t, adminURL)
+	databaseURL, _ := Postgres(t, ctx, migrateFreshTemplate)
+	name := databaseName(t, databaseURL)
+	Cleanup(t, "clone left by disposable-container mode", func() error {
+		return dropDatabase(context.Background(), adminURL, name)
+	})
+
+	// Draining waits for every queued drop, including this clone's if one
+	// were queued. TestMain performs the same drain at process exit.
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	drops.drain(drainCtx)
+
+	require.True(t, databaseExists(t, admin, name),
+		"disposable-container mode leaves the clone for the container's removal")
+}
+
 func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
-	t.Parallel()
+	// The drops this test asserts happen only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
 	admin := connect(t, integrationServerURL(t, ctx))
 	var finished string

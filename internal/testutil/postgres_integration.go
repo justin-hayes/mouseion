@@ -114,7 +114,13 @@ func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func
 	// waiting for PostgreSQL 19's forced checkpoint. The queue drops only names
 	// this process created. Anything a process exits with still queued is reaped
 	// by the age-based cleanup on the next run.
-	t.Cleanup(func() { drops.enqueue(backgroundDrop{adminURL: adminURL, name: name}) })
+	//
+	// A disposable container is removed with the run, so dropping its clones
+	// only buys checkpoints for databases about to disappear. The mode is
+	// opt-in because the named container is reused locally.
+	if !disposableTestContainer() {
+		t.Cleanup(func() { drops.enqueue(backgroundDrop{adminURL: adminURL, name: name}) })
+	}
 
 	databaseURL, err := withDatabase(adminURL, name)
 	if err != nil {

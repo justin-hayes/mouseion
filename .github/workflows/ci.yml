@@ -467,6 +467,8 @@ jobs:
       # migrated template, so packages run in parallel. GO_COVERAGE=1 also
       # writes the coverage profile the SonarQube Cloud job reads.
       - name: Go integration test
+        env:
+          MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
         run: make test-integration RACE=1 GO_COVERAGE=1
 
       - name: Upload coverage for SonarQube Cloud
