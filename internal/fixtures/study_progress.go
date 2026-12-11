@@ -340,21 +340,21 @@ func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, 
 	if !ok {
 		return domain.StudyCard{}, errNotFound
 	}
-	var context *domain.ReviewContext
+	var reviewContext *domain.ReviewContext
 	if domain.StudyReviewRotates(progress) {
 		ready, has, err := s.NextStudyReviewContext(ctx, owner, progress, language)
 		if err != nil {
 			return domain.StudyCard{}, err
 		}
 		if has {
-			context = &ready
+			reviewContext = &ready
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, material := range s.studyMaterial {
 		if material.OwnerID == owner && material.ID == progress.MaterialID {
-			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material), Context: context}, nil
+			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material), Context: reviewContext}, nil
 		}
 	}
 	return domain.StudyCard{}, errNotFound

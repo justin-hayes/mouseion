@@ -938,7 +938,7 @@ func (b *builder) checkRetainedTranslations() error {
 
 // validateLayerPin compares one recorded pin with layers.json. Verify mode
 // relies on this when it has no upstream bytes.
-func (b *builder) validateLayerPin(layerKey, fileName string, size int64, sha256 string) error {
+func (b *builder) validateLayerPin(layerKey, fileName string, size int64, digest string) error {
 	layer, ok := b.layers.Layer(layerKey)
 	if !ok {
 		return fmt.Errorf("classical: %s names unknown layer %q", fileName, layerKey)
@@ -947,7 +947,7 @@ func (b *builder) validateLayerPin(layerKey, fileName string, size int64, sha256
 	if !ok || file.Size == 0 || file.SHA256 == "" {
 		return fmt.Errorf("classical: %s has no size and SHA-256 pin in layers.json", fileName)
 	}
-	if file.Size != size || file.SHA256 != sha256 {
+	if file.Size != size || file.SHA256 != digest {
 		return fmt.Errorf("classical: %s pin does not match layers.json", fileName)
 	}
 	return nil

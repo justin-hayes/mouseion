@@ -34,9 +34,9 @@ var updateGolden = flag.Bool("update-classical-epub-golden", false, "rewrite tes
 func TestGeneratedEPUBReadsBackAsThePublishedSentences(t *testing.T) {
 	t.Parallel()
 	input := greekInput(t)
-	bytes := generate(t, input)
+	document := generate(t, input)
 
-	container := readContainer(t, bytes)
+	container := readContainer(t, document)
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
 
 	require.Len(t, packageDocument.Metadata.Titles, 1)
@@ -90,8 +90,8 @@ func TestGeneratedEPUBMimetypeCarriesNoExtraField(t *testing.T) {
 func TestGeneratedEPUBBreaksASpineFileInsideAFusedSentence(t *testing.T) {
 	t.Parallel()
 	input := fusedSentenceInput(t)
-	bytes := generate(t, input)
-	container := readContainer(t, bytes)
+	document := generate(t, input)
+	container := readContainer(t, document)
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
 	spine := bodyEntries(t, container, packageDocument)
 	require.Len(t, spine, 2)
@@ -613,8 +613,8 @@ func parseCover(t *testing.T, data []byte) coverDocument {
 func TestGeneratedEPUBReadsLatinMetadata(t *testing.T) {
 	t.Parallel()
 	input := latinInput(t)
-	bytes := generate(t, input)
-	container := readContainer(t, bytes)
+	document := generate(t, input)
+	container := readContainer(t, document)
 	packageDocument := parsePackage(t, container["OEBPS/package.opf"])
 	assert.Equal(t, []string{"la"}, packageDocument.Metadata.Languages)
 	assert.Equal(t, []string{"Caesar"}, packageDocument.Metadata.Creators)
@@ -1016,15 +1016,15 @@ func manualSentence(text string, words []string, base int) analyzer.Sentence {
 
 func generate(t *testing.T, input Input) []byte {
 	t.Helper()
-	bytes, _ := generateWithRanges(t, input)
-	return bytes
+	content, _ := generateWithRanges(t, input)
+	return content
 }
 
 func generateWithRanges(t *testing.T, input Input) ([]byte, []TextRange) {
 	t.Helper()
-	bytes, ranges, err := Generate(input)
+	content, ranges, err := Generate(input)
 	require.NoError(t, err)
-	return bytes, ranges
+	return content, ranges
 }
 
 // textSpineIndexes returns the spine positions of the body text files.
