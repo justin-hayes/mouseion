@@ -241,7 +241,11 @@ build tag is not analysed.
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
-  so only the budget tests run, and a new budget test cannot be left out. Each
+  so only the budget tests run, and a new budget test cannot be left out.
+  Alongside the page and query budgets, this suite runs `testutil`'s exhaustive
+  harness checks: the statement-measurement test and the concurrency matrix for
+  template builds and cleanup. Pull-request CI runs only the harness's
+  correctness tests. Each
   repeatable timed operation runs once by default; set
   `MOUSEION_TEST_BUDGET_REPETITIONS` to a positive whole number to run it that
   many times after its warm-up and judge the fastest, which separates a real
