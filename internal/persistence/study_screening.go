@@ -93,19 +93,18 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 // ledger is untouched. A submitted word that is no longer eligible is skipped
 // and returned, and the rest of the page still confirms: a progress row
 // appearing, a Discard, a hold, a Not yet answer, a lost Read-text occurrence or
-// a fall below the floor all leave it out. A page with no eligible word writes
-// nothing.
+// a fall below the floor all leave it out. A word answered both Not yet and
+// Discard is Discarded. A page with no eligible word writes nothing.
 func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if len(answer.Words) == 0 {
 		return nil, nil
 	}
-	day, err := studyDayDate(domain.StudyDay(answer.AnsweredAt))
-	if err != nil {
-		return nil, err
-	}
+	// The Study day's date is the calendar date of its Berlin start, so it
+	// cannot fail the way parsing a stored day name can.
+	day := pgtype.Date{Time: domain.StudyDayStart(answer.AnsweredAt), Valid: true}
 	var skipped []domain.StudyItem
-	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
 		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words)
@@ -121,7 +120,14 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 		if err != nil {
 			return err
 		}
-		due := domain.SpreadStudyScreeningFirstReviews(len(confirmed)-len(notYet)-len(discarded), load, answer.AnsweredAt)
+		answered := make(map[domain.StudyItem]bool, len(notYet)+len(discarded))
+		for item := range notYet {
+			answered[item] = true
+		}
+		for item := range discarded {
+			answered[item] = true
+		}
+		due := domain.SpreadStudyScreeningFirstReviews(len(confirmed)-len(answered), load, answer.AnsweredAt)
 		return screeningWriteWords(ctx, q, owner, language, day, confirmed, notYet, discarded, due, answer.AnsweredAt)
 	})
 	if err != nil {
@@ -175,19 +181,22 @@ func (s *PostgresStore) screeningPageWords(ctx context.Context, owner, language 
 // spread due time, and its Already-known event; each Not yet word gets only its
 // Not yet answer, which claims nothing (ADR 0179 §9); each Discard word gets
 // only the existing identity-keyed discard, with no Study progress behind it
-// (ADR 0146, ADR 0179 §10). due holds one time per Already-known word, in
-// Screening order. A confirmed page has no Undo; Restore is the remedy.
+// (ADR 0146, ADR 0179 §10). A word answered both is Discarded. due holds one
+// time per Already-known word, in Screening order. A confirmed page has no
+// Undo; Restore is the remedy.
 func screeningWriteWords(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, words []domain.StudyItem, notYet, discarded map[domain.StudyItem]bool, due []time.Time, answeredAt time.Time) error {
 	dueAt := 0
 	for _, item := range words {
 		item.Language = language
 		switch {
-		case notYet[normalizedStudyIdentity(item)]:
-			if err := screeningWriteNotYet(ctx, q, owner, language, item, answeredAt); err != nil {
+		case discarded[normalizedStudyIdentity(item)]:
+			// Discard wins over Not yet: the learner's stronger answer leaves
+			// the word out of Study and out of Screening.
+			if err := screeningWriteDiscard(ctx, q, owner, language, item, answeredAt); err != nil {
 				return err
 			}
-		case discarded[normalizedStudyIdentity(item)]:
-			if err := screeningWriteDiscard(ctx, q, owner, language, item, answeredAt); err != nil {
+		case notYet[normalizedStudyIdentity(item)]:
+			if err := screeningWriteNotYet(ctx, q, owner, language, item, answeredAt); err != nil {
 				return err
 			}
 		default:

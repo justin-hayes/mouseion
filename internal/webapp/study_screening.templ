@@ -8,8 +8,9 @@ import (
 
 // StudyScreeningPage is a Screening page: the words the learner could screen,
 // most common in the language first, each shown only as its citation headword
-// and part of speech (ADR 0179 §2). Nothing can be confirmed yet; the page
-// reads no Study material and makes no provider call.
+// and part of speech (ADR 0179 §2). A word starts Already known; Not yet and
+// Discard are its other answers, and Confirm records the page. The page reads
+// no Study material and makes no provider call.
 templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageView) {
 	@ShellLayout("Screening", &user, csrf, NavigationStudy) {
 		@PageHeader("Screening", "Words from your reading, most common in the language first.", nil)
@@ -42,9 +43,9 @@ templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageV
 }
 
 // studyScreeningWordRow is one word on a Screening page: its citation headword,
-// its part of speech, and the control the learner answers it with. The controls
-// a later ticket adds (Discard) sit beside the answer in their own component, so
-// the word itself stays one line.
+// its part of speech, and the answers the learner can give it. The Not yet
+// toggle and the Discard control sit beside each other in their own components,
+// so the word itself stays one line.
 templ studyScreeningWordRow(language string, word studyScreeningWordView) {
 	<li class="study-screening__word">
 		<input type="hidden" name="word" value={ screeningWordValue(word.Identity) }/>

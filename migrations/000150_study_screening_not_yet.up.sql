@@ -24,9 +24,9 @@
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs as one transaction; a failure leaves the schema unchanged
--- apart from golang-migrate's dirty version. To tell an unapplied 149 from a
+-- apart from golang-migrate's dirty version. To tell an unapplied 150 from a
 -- failed 150, read schema_migrations: version 149 with dirty = false means 150
--- never ran, so restart; version 149 with dirty = true means the failed run
+-- never ran, so restart; version 150 with dirty = true means the failed run
 -- applied nothing, so fix the reported cause, `migrate force 149` (the
 -- migration before 150), and restart so the migration runs 150 again. See
 -- doc/operations.md ("Start the rest of the stack").

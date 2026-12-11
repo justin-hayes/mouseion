@@ -277,6 +277,8 @@ func TestSeedScreeningIfRequested(t *testing.T) {
 			require.True(t, candidate.InReadText)
 		}
 		require.Subset(t, lemmas, []string{"tisch", "fenster"})
+		require.GreaterOrEqual(t, len(candidates), domain.ScreeningPageSize,
+			"the page is full; the server's own Haus and Hund fill the next")
 		require.InDelta(t, 4.5, store.StudyFrequencyTable("de")["tisch"], 1e-9, "the spec states its own order")
 		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
 	})

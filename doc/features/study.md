@@ -393,8 +393,8 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
 
 ### Screening
 
-Proposed by [ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md);
-not yet implemented ([#3682](https://github.com/justin-hayes/mouseion/issues/3682)).
+Implemented in [#3682](https://github.com/justin-hayes/mouseion/issues/3682),
+decided by [ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md).
 
 A learner who already reads a language well can bring Study up to date on
 **Screening**, without waiting for New-word batches to reach the words they
