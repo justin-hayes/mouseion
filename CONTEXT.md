@@ -139,8 +139,9 @@ _Avoid_: personal corpus counts, universal Greek frequency.
 **Part-of-speech share**:
 How much of a lemma's use in the learner's analyzed Books one vocabulary
 identity accounts for: its Personal analyzed-Book occurrences divided by the
-lemma's analyzed-Book occurrences under every part of speech, including ones
-that are never vocabulary such as PART, ADP, AUX or DET. A rare mis-tag has a
+lemma's analyzed-Book occurrences under every part of speech, after the same
+confirmed occurrence decisions, including parts of speech that are never
+vocabulary such as PART, ADP, AUX or DET. A rare mis-tag has a
 tiny share: *nicht*/ADV is 1 of 1,319 *nicht* occurrences. Only Screening's
 order uses it (ADR 0181); it is not part of the Study frequency floor.
 _Avoid_: POS ratio, tag confidence, lemma share.
@@ -1203,8 +1204,8 @@ The Study surface, apart from Today, where a learner who already reads a
 language answers Already known for many words at a time, each shown only as its
 headword and part of speech. Words come most common first: by the External
 frequency evidence of the lemma's own form weighted by the word's
-Part-of-speech share, so rare mis-tags and lemmas missing from the frequency
-table go last (ADR 0181). Only words met in Read text appear, and each claim is
+Part-of-speech share, so rare mis-tags sink and lemmas missing from the
+frequency table go last (ADR 0181). Only words met in Read text appear, and each claim is
 confirmed by the word's first review, prepared from that text (ADR 0179).
 _Avoid_: placement test, bulk mark as known, vocabulary import, triage.
 

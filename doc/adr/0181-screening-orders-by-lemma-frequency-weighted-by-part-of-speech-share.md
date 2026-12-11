@@ -1,11 +1,11 @@
 # ADR 0181: Screening orders words by lemma frequency weighted by part-of-speech share
 
-Status: **Accepted** · Date: 2026-12-11 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#3705](https://github.com/justin-hayes/mouseion/issues/3705)** · Date: 2026-12-11 · Author: Justin + OpenCode
 
 Recorded by [#3704](https://github.com/justin-hayes/mouseion/issues/3704).
 
 It amends [ADR 0179](0179-screening-answers-already-known-many-words-at-a-time.md)
-decision 4 (§4), the order of the words on a Screening page. ADR 0179 is not
+decision 4, the order of the words on a Screening page. ADR 0179 is not
 edited beyond its status line; this ADR records the change.
 
 Unchanged: which words are eligible (ADR 0179 decision 3), the Study frequency
@@ -104,7 +104,7 @@ and so on: words an experienced reader knows, which is what Screening is for.
   the separable-verb noise on page 1, since *voraussein* still sums *war* and
   *waren*.
 - **Feed the share into the Study frequency floor.** Rejected. 242 words
-  would leave Study entirely, including legitimate minority uses. The floor
+  would leave Study entirely. The floor
   decides whether a word is worth studying; this ADR only decides which
   eligible words Screening shows first.
 
