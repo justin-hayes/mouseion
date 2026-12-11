@@ -331,13 +331,16 @@ func TestAnalyzableStatisticsComputesExplainableSentenceProfile(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-func TestDefaultIncludesSingletonAndConfigOverridesFilters(t *testing.T) {
+// TestDefaultIncludesSingletonAndExcludesProperNouns proves the fixed rule
+// admits a single occurrence and keeps the PROPN fallback of ADR 0148: with no
+// entity span naming the word, its part of speech alone still keeps it out.
+func TestDefaultIncludesSingletonAndExcludesProperNouns(t *testing.T) {
 	cfg := DefaultConfig("c")
 	assert.Equal(t, 1, cfg.MinOccurrences, "MinOccurrences=%d, want 1", cfg.MinOccurrences)
-	cfg.AllowedPOS["PROPN"] = true
-	got, err := Project(fixture(tok("Berlin", "Berlin", "PROPN")), cfg, nil)
+	got, err := Project(fixture(tok("Haus", "Haus", "NOUN"), tok("Berlin", "Berlin", "PROPN")), cfg, nil)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
+	assert.Equal(t, "Haus", got[0].Identity.CanonicalLemma, "a proper noun is not vocabulary without an entity to name a person")
 	assert.Equal(t, 1, got[0].OccurrenceCount)
 }
 
@@ -401,16 +404,6 @@ func TestFrenchFixtureFiltersAndAggregatesVocabulary(t *testing.T) {
 	}
 }
 
-func TestOccurrenceEligibleExcludesFrenchNegationAdverbs(t *testing.T) {
-	cfg := DefaultConfig("")
-	assert.False(t, OccurrenceEligible(cfg, "fr", "ne", "ADV", "advmod"))
-	assert.False(t, OccurrenceEligible(cfg, "fr-FR", "pas", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible(cfg, "fr", "pas", "NOUN", "obj"), "NOUN pas stays eligible")
-	assert.True(t, OccurrenceEligible(cfg, "fr", "près", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible(cfg, "fr", "où", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible(cfg, "de", "pas", "ADV", "advmod"), "other languages are unaffected")
-}
-
 func TestFrenchBaseLemmaGroupsPronominalAndPlainUses(t *testing.T) {
 	corpus := frenchFixture(
 		tok("lave", "laver", "VERB"),
@@ -442,14 +435,12 @@ func TestFrenchNegationAdverbsStayOutOfTheCoverageDenominator(t *testing.T) {
 }
 
 func TestProjectRejectsInvalidConfig(t *testing.T) {
-	allowed := map[string]bool{"NOUN": true}
 	for name, test := range map[string]struct {
 		corpus analyzer.Result
 		config SelectionConfig
 	}{
-		"zero minimum":     {analyzer.Result{Language: "de"}, SelectionConfig{MinOccurrences: 0, AllowedPOS: allowed}},
-		"no allowed parts": {analyzer.Result{Language: "de"}, SelectionConfig{MinOccurrences: 1}},
-		"missing language": {analyzer.Result{}, SelectionConfig{MinOccurrences: 1, AllowedPOS: allowed}},
+		"zero minimum":     {analyzer.Result{Language: "de"}, SelectionConfig{MinOccurrences: 0}},
+		"missing language": {analyzer.Result{}, SelectionConfig{MinOccurrences: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Project(test.corpus, test.config, nil)
@@ -570,21 +561,6 @@ func TestProjectKeepsAnExplicitEmptyReferenceListForLabelOnlyContext(t *testing.
 	assert.JSONEq(t, "[]", string(encoded))
 }
 
-// agdtRelations is the AGDT relation inventory a native Greek run stores in
-// Dependency. None of them is compound:prt, so none excludes an occurrence.
-var agdtRelations = []string{"ATR", "ADV", "OBJ", "AuxY", "SBJ", "PRED", "AuxK", "AuxX", "AuxP", "COORD", "AuxC", "AuxZ", "PNOM", "ExD", "OCOMP", "ATV", "AtvV", "AuxG", "APOS"}
-
-func TestOccurrenceEligibleIgnoresAGDTRelationsForGreek(t *testing.T) {
-	cfg := DefaultConfig("")
-	for _, relation := range agdtRelations {
-		t.Run(relation, func(t *testing.T) {
-			assert.True(t, OccurrenceEligible(cfg, "grc", "λόγος", "NOUN", relation), "an AGDT label never makes a Greek noun ineligible")
-			assert.True(t, OccurrenceEligible(cfg, "grc", "λέγω", "VERB", relation))
-			assert.False(t, OccurrenceEligible(cfg, "grc", "καί", "CCONJ", relation), "the part of speech still decides")
-		})
-	}
-}
-
 // languageFixture builds a one-sentence-per-token corpus in any language.
 func languageFixture(language string, tokens ...analyzer.Token) analyzer.Result {
 	corpus := frenchFixture(tokens...)
@@ -622,14 +598,6 @@ func TestLatinFunctionWordsLeaveVocabularySelection(t *testing.T) {
 		tok("vero", "uero", "VERB"), tok("nunc", "nunc", "ADV"), tok("rex", "rex", "NOUN"),
 	))
 	assert.Equal(t, map[string]int{"que/ADV": 1, "uero/VERB": 1, "nunc/ADV": 1, "rex/NOUN": 1}, counts)
-}
-
-func TestOccurrenceEligibleKeepsModernGreekFunctionWords(t *testing.T) {
-	cfg := DefaultConfig("")
-	assert.True(t, OccurrenceEligible(cfg, "el", "και", "ADV", "advmod"))
-	assert.False(t, OccurrenceEligible(cfg, "grc", "καί", "ADV", "advmod"))
-	assert.False(t, OccurrenceEligible(cfg, "la", "non", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible(cfg, "de", "non", "ADV", "advmod"))
 }
 
 // TestPersonEntityWordsLeaveVocabularyAndOtherEntityWordsStay covers ADR 0148

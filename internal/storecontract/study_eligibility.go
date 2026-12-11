@@ -49,8 +49,8 @@ func requireStudyIneligible(t *testing.T, h Harness, owner, language string, ide
 	assert.Empty(t, read[identity], "an ineligible occurrence has no frequency form")
 }
 
-// studyEligibilityScenarios pin the selection eligibility rule in the Study
-// reads: an occurrence that selection does not count as vocabulary contributes
+// studyEligibilityScenarios pin the occurrence eligibility rule in the Study
+// reads: an occurrence that domain does not count as vocabulary contributes
 // no candidate, no Screening word and no frequency form, while an eligible
 // occurrence of the same Book does.
 func studyEligibilityScenarios() []Scenario {
@@ -101,7 +101,7 @@ func studyEligibilityScenarios() []Scenario {
 		}},
 		{Name: "study occurrences list an ineligible occurrence while Study counts only the eligible one", Run: func(t *testing.T, h Harness) {
 			// ListStudyOccurrences follows the learner's corrections and
-			// exclusions, not the selection eligibility rule: PostgreSQL's
+			// exclusions, not the occurrence eligibility rule: PostgreSQL's
 			// concordance read lists an occurrence Study never counts. The
 			// fixtures store must not drop it from this read.
 			owner := h.Seeds().Owner()
@@ -117,7 +117,7 @@ func studyEligibilityScenarios() []Scenario {
 		}},
 		{Name: "study eligibility is judged on the corrected lemma, as PostgreSQL does", Run: func(t *testing.T, h Harness) {
 			// PostgreSQL reads a corrected occurrence under the decision's lemma
-			// and only then applies selection.OccurrenceEligible, so a correction
+			// and only then applies domain.OccurrenceEligible, so a correction
 			// to an inadmissible lemma removes the occurrence. The fixtures store
 			// must make the same call.
 			owner := h.Seeds().Owner()

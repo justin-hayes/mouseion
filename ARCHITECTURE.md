@@ -370,7 +370,8 @@ flowchart TD
   overview at `/study` lists them, each with its own Today
   ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 - **Candidates** are effective vocabulary identities
-  ([`internal/selection`](internal/selection) holds the eligibility rules) and
+  ([`internal/domain`](internal/domain) owns the eligibility rule;
+  [`internal/selection`](internal/selection) projects occurrences onto them) and
   Idioms ([ADR 0137](doc/adr/0137-idioms-are-study-items.md)) that are not in
   study; held and discarded items stay excluded
   ([ADR 0146](doc/adr/0146-learners-can-discard-study-items.md)).
@@ -590,7 +591,7 @@ flowchart TB
 
 | Package | Responsibility |
 | --- | --- |
-| [`domain`](internal/domain) | Core models: corpus, Book, Book state and jobs, reading state projection, Device signals, Study |
+| [`domain`](internal/domain) | Core models: corpus, Book, Book state and jobs, reading state projection, Device signals, Study, and occurrence eligibility |
 | [`persistence`](internal/persistence) | PostgreSQL repositories with explicit ownership boundaries |
 | [`libraryfile`](internal/libraryfile) | Library files kept on the configured directory ([ADR 0144](doc/adr/0144-push-from-calibre-and-serve-a-reading-feed.md)) |
 | [`classical`](internal/classical) | Embedded Classical catalog manifest: Reading-unit definitions, pinned source layers, and translation pins ([ADR 0116](doc/adr/0116-classical-catalog.md)) |

@@ -14,7 +14,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // ListStudyCandidates returns the effective vocabulary identities Study could
@@ -101,7 +100,7 @@ func (s *PostgresStore) WithStudyFrequencies(source domain.StudyFrequencySource)
 // them with the canonical lemma (ADR 0160). It reads only the identities asked
 // for, and its eligibility is the candidates' eligible Corpus. Only vocabulary
 // evidence counts: a speaker label and an uncorrected person-entity word are
-// excluded in SQL, and selection.OccurrenceEligible applies here so a separable
+// excluded in SQL, and domain.OccurrenceEligible applies here so a separable
 // particle, an inadmissible lemma or a function word contributes no surface
 // (ADR 0087). An Idiom has no forms to read here.
 func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
@@ -133,13 +132,12 @@ func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, lang
 	if err != nil {
 		return nil, fmt.Errorf("list study frequency forms: %w", err)
 	}
-	cfg := selection.DefaultConfig("")
 	for _, row := range rows {
 		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
 		if !wanted[identity] {
 			continue
 		}
-		if !selection.OccurrenceEligible(cfg, language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(language, row.CanonicalLemma, row.Upos, row.Dependency) {
 			continue // not vocabulary evidence: a separable particle or a function word
 		}
 		forms[identity] = append(forms[identity], row.Surface)

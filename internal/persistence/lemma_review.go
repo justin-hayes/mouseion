@@ -8,11 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
 // listEligibleLemmaReviewRows fetches candidate occurrences and keeps only
-// those selection counts as vocabulary (ADR 0087). A word inside a person
+// those the domain rule counts as vocabulary (ADR 0087). A word inside a person
 // entity stays listed: it is not vocabulary evidence, but it must remain
 // correctable so the learner can restore it with a Lemma correction (ADR 0148
 // decision 5).
@@ -21,10 +20,9 @@ func listEligibleLemmaReviewRows(ctx context.Context, q *sqlcgen.Queries, owner,
 	if err != nil {
 		return nil, err
 	}
-	cfg := selection.DefaultConfig("")
 	eligible := rows[:0]
 	for _, row := range rows {
-		if selection.OccurrenceEligible(cfg, row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if domain.OccurrenceEligible(row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
 			eligible = append(eligible, row)
 		}
 	}
@@ -61,7 +59,7 @@ func listLemmaReviewOccurrences(ctx context.Context, q *sqlcgen.Queries, owner, 
 // ListCorpusLemmaReviewOccurrences resolves one observed form with one analyzer
 // lemma in the current completed analysis of every Book in the owner's My
 // Books of the language, with each occurrence's learner decision
-// applied. Selection decides which occurrences count as vocabulary, as in a
+// applied. Domain decides which occurrences count as vocabulary, as in a
 // Book's own review. A word inside a person entity is still listed so it stays
 // correctable; only a correction makes it count (ADR 0148 decision 5).
 func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, owner, language, surface, lemma string) ([]domain.LemmaReviewOccurrence, error) {
@@ -69,10 +67,9 @@ func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, ow
 	if err != nil {
 		return nil, err
 	}
-	cfg := selection.DefaultConfig("")
 	result := make([]domain.LemmaReviewOccurrence, 0, len(rows))
 	for _, row := range rows {
-		if !selection.OccurrenceEligible(cfg, row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
 			continue
 		}
 		occurrence := domain.LemmaReviewOccurrence{
@@ -199,9 +196,9 @@ func putLemmaDecisionTx(ctx context.Context, q *sqlcgen.Queries, decision domain
 
 // validateLemmaDecision rereads the occurrence and its current correction under
 // the caller's locks, and reports whether applying decision would change stored
-// correction state. A person-entity word passes OccurrenceEligible just like any
-// other, so the learner can correct it and restore it to vocabulary (ADR 0148
-// decision 5).
+// correction state. A person-entity word passes domain.OccurrenceEligible just
+// like any other, so the learner can correct it and restore it to vocabulary
+// (ADR 0148 decision 5).
 func validateLemmaDecision(ctx context.Context, q *sqlcgen.Queries, decision domain.LemmaReviewDecision) (bool, pgtype.Text, error) {
 	occurrence := decision.Occurrence
 	evidence, err := q.GetCurrentAnalysisOccurrenceEvidence(ctx, sqlcgen.GetCurrentAnalysisOccurrenceEvidenceParams{
@@ -214,7 +211,7 @@ func validateLemmaDecision(ctx context.Context, q *sqlcgen.Queries, decision dom
 	if err != nil {
 		return false, pgtype.Text{}, err
 	}
-	if !selection.OccurrenceEligible(selection.DefaultConfig(""), evidence.Language, evidence.CanonicalLemma, evidence.Upos, evidence.Dependency) {
+	if !domain.OccurrenceEligible(evidence.Language, evidence.CanonicalLemma, evidence.Upos, evidence.Dependency) {
 		return false, pgtype.Text{}, ErrNotFound
 	}
 	current, err := q.ListOccurrenceLemmaCorrections(ctx, sqlcgen.ListOccurrenceLemmaCorrectionsParams{

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -261,20 +260,12 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 }
 
 // upcomingAllowedUPOS returns the vocabulary UPOS tags the upcoming token page
-// admits from selection's default config, in a stable order. Passing them from
+// admits from the domain rule's set, in a stable order. Passing them from
 // Go keeps the eligibility rule in one place while letting PostgreSQL skip
 // non-vocabulary tokens such as punctuation and determiners inside the scan
 // (#3677).
 func upcomingAllowedUPOS() []string {
-	allowed := sharedLookupSelection.AllowedPOS
-	uposes := make([]string, 0, len(allowed))
-	for upos, ok := range allowed {
-		if ok {
-			uposes = append(uposes, upos)
-		}
-	}
-	slices.Sort(uposes)
-	return uposes
+	return domain.VocabularyPartsOfSpeech()
 }
 
 // upcomingPage reads one keyset page of a Book's upcoming tokens.

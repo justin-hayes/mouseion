@@ -2228,7 +2228,7 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 	values := map[string]entry{}
 	for _, sentence := range result.Sentences {
 		for _, token := range sentence.Tokens {
-			if token.Dependency == "compound:prt" || !domain.IsAdmissibleLemma(result.Language, token.CanonicalLemma) {
+			if token.Dependency == domain.SeparablePrefixDependency || !domain.IsAdmissibleLemma(result.Language, token.CanonicalLemma) {
 				continue
 			}
 			raw, err := json.Marshal(token.Morphology)
