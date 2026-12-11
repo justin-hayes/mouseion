@@ -1253,6 +1253,14 @@ type Querier interface {
 	// discriminator is cleared as selection.Effective clears it. A word the learner
 	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
+	// Each given lemma's Personal analyzed-Book occurrences under every part of
+	// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books
+	// are ListStudyScreeningIdentities': in the study language, current analysis,
+	// Browse counts ready. Every token counts, including parts of speech Screening
+	// never offers and occurrences that are not Eligible occurrences; only an
+	// excluded occurrence decision removes one, and a corrected token is read under
+	// its decision's lemma, as the Screening identities read it.
+	ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error)
 	// The screened first reviews already scheduled on each Study day, and how many
 	// of them have had that review, so a confirmed page keeps every day under
 	// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its

@@ -282,6 +282,75 @@ func (q *Queries) ListStudyScreeningIdentities(ctx context.Context, arg ListStud
 	return items, nil
 }
 
+const listStudyScreeningLemmaOccurrences = `-- name: ListStudyScreeningLemmaOccurrences :many
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+     AND b.language_tag = $2::text
+    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+     AND r.language = $2::text AND r.builder_version = 5
+   WHERE cai.owner_id = $3
+)
+SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
+       count(*)::bigint AS occurrences
+  FROM eligible e
+  JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = e.analysis_run_id
+   AND s.corpus_id = e.corpus_id
+  JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+   AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+   AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
+   AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+       AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
+ WHERE NOT COALESCE(d.excluded, false)
+   AND COALESCE(d.canonical_lemma, t.canonical_lemma) = ANY($1::text[])
+ GROUP BY 1
+`
+
+type ListStudyScreeningLemmaOccurrencesParams struct {
+	Lemmas   []string
+	Language string
+	Owner    string
+}
+
+type ListStudyScreeningLemmaOccurrencesRow struct {
+	CanonicalLemma string
+	Occurrences    int64
+}
+
+// Each given lemma's Personal analyzed-Book occurrences under every part of
+// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books
+// are ListStudyScreeningIdentities': in the study language, current analysis,
+// Browse counts ready. Every token counts, including parts of speech Screening
+// never offers and occurrences that are not Eligible occurrences; only an
+// excluded occurrence decision removes one, and a corrected token is read under
+// its decision's lemma, as the Screening identities read it.
+func (q *Queries) ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyScreeningLemmaOccurrences, arg.Lemmas, arg.Language, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyScreeningLemmaOccurrencesRow{}
+	for rows.Next() {
+		var i ListStudyScreeningLemmaOccurrencesRow
+		if err := rows.Scan(&i.CanonicalLemma, &i.Occurrences); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyScreeningReviewLoad = `-- name: ListStudyScreeningReviewLoad :many
 SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day,
        count(*)::bigint AS scheduled,

@@ -20,8 +20,14 @@ const ScreeningFirstReviewsPerDay = 40
 type StudyScreeningCandidate struct {
 	StudyItem
 	// Occurrences is the identity's Personal analyzed-Book occurrences, the
-	// second order key.
+	// part-of-speech share's numerator and the second order key (ADR 0181).
 	Occurrences int64
+	// LemmaOccurrences is the Personal analyzed-Book occurrences of the
+	// identity's lemma under every part of speech, including ones Screening
+	// never offers and occurrences that are not Eligible occurrences, over the
+	// same Books and after the same confirmed occurrence decisions. It is the
+	// denominator of the part-of-speech share (ADR 0181 §1).
+	LemmaOccurrences int64
 	// Forms are the identity's distinct Corpus surface forms, which the floor
 	// sums with the lemma (ADR 0160).
 	Forms []string
@@ -154,20 +160,40 @@ func SpreadStudyScreeningFirstReviews(words int, load []StudyScreeningReviewDay,
 	return due
 }
 
-// OrderStudyScreening orders words for a Screening page (ADR 0179 §4): summed
-// External frequency evidence highest first, then Personal analyzed-Book
-// occurrences, then ADR 0156's deterministic key. The reading tiers play no
-// part. The input is not modified.
+// StudyScreeningPOSShare is an identity's part-of-speech share: its Personal
+// analyzed-Book occurrences over those of its lemma under every part of speech
+// (ADR 0181 §1). A lemma-wide total of zero or less gives a share of zero, so
+// nothing divides by zero.
+func StudyScreeningPOSShare(candidate StudyScreeningCandidate) float64 {
+	if candidate.LemmaOccurrences <= 0 || candidate.Occurrences <= 0 {
+		return 0
+	}
+	return min(float64(candidate.Occurrences)/float64(candidate.LemmaOccurrences), 1)
+}
+
+// StudyScreeningScore is the first Screening order key: the External frequency
+// evidence of the lemma's own form, not summed with its surface forms,
+// multiplied by the part-of-speech share (ADR 0181 §2). A lemma absent from the
+// frequency table scores zero (ADR 0181 §4).
+func StudyScreeningScore(candidate StudyScreeningCandidate, table StudyFrequencyTable) float64 {
+	return StudyFrequencyTotal(candidate.StudyItem, nil, table) * StudyScreeningPOSShare(candidate)
+}
+
+// OrderStudyScreening orders words for a Screening page (ADR 0181, amending
+// ADR 0179 §4): lemma frequency × part-of-speech share highest first, then
+// Personal analyzed-Book occurrences, then ADR 0156's deterministic key. The
+// reading tiers play no part, and the floor still sums the lemma's forms. The
+// input is not modified.
 func OrderStudyScreening(candidates []StudyScreeningCandidate, table StudyFrequencyTable) []StudyScreeningCandidate {
 	ordered := append([]StudyScreeningCandidate{}, candidates...)
-	totals := make(map[StudyItem]float64, len(ordered))
+	scores := make(map[StudyItem]float64, len(ordered))
 	for _, candidate := range ordered {
-		totals[candidate.StudyItem] = StudyFrequencyTotal(candidate.StudyItem, candidate.Forms, table)
+		scores[candidate.StudyItem] = StudyScreeningScore(candidate, table)
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i], ordered[j]
-		if totals[a.StudyItem] != totals[b.StudyItem] {
-			return totals[a.StudyItem] > totals[b.StudyItem]
+		if scores[a.StudyItem] != scores[b.StudyItem] {
+			return scores[a.StudyItem] > scores[b.StudyItem]
 		}
 		if a.Occurrences != b.Occurrences {
 			return a.Occurrences > b.Occurrences

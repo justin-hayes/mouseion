@@ -33,8 +33,10 @@ func (s *Store) ListStudyScreeningCandidates(_ context.Context, owner, language 
 	}
 	forms := s.studyFrequencyFormsLocked(owner, language, identities)
 	screening := make([]domain.StudyScreeningCandidate, 0, len(tallies))
+	lemmaTotals := s.screeningLemmaOccurrencesLocked(owner, language)
 	for identity, candidate := range tallies {
 		candidate.Forms = distinctForms(forms[identity])
+		candidate.LemmaOccurrences = lemmaTotals[identity.CanonicalLemma]
 		screening = append(screening, *candidate)
 	}
 	return screening, nil
@@ -125,6 +127,26 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 	return tallies
 }
 
+// screeningLemmaOccurrencesLocked counts each lemma's occurrences across the
+// language's seeded Books under every part of speech, including the ones
+// Screening never offers and occurrences that are not Eligible occurrences
+// (ADR 0181 §1). Only an excluded occurrence decision removes one, and a
+// corrected occurrence counts under its decision's lemma. The caller holds s.mu.
+func (s *Store) screeningLemmaOccurrencesLocked(owner, language string) map[string]int64 {
+	totals := map[string]int64{}
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || canonicalization.NormalizeLanguage(book.Source.Language) != language || book.BookID == "" {
+			continue
+		}
+		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
+			if identity, counts := s.resolvedStudyIdentityLocked(owner, book.BookID, language, occurrence); counts {
+				totals[identity.CanonicalLemma]++
+			}
+		}
+	}
+	return totals
+}
+
 // RecordStudyScreeningPage stores a confirmed Screening page (ADR 0179 §5,
 // §7, §9) with the fixture store's transitions, in one critical section. Each
 // word left Already known gets a superseded unpreparable placeholder, Mature
@@ -180,8 +202,10 @@ func (s *Store) screeningPageWordsLocked(owner, language string, submitted []dom
 	}
 	forms := s.studyFrequencyFormsLocked(owner, language, identities)
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(tallies))
+	lemmaTotals := s.screeningLemmaOccurrencesLocked(owner, language)
 	for identity, candidate := range tallies {
 		candidate.Forms = distinctForms(forms[identity])
+		candidate.LemmaOccurrences = lemmaTotals[identity.CanonicalLemma]
 		candidate.InStudy = s.progressIndexLocked(owner, identity) >= 0
 		candidate.Held = s.studyHeldLocked(owner, identity)
 		candidate.Discarded = s.studyDiscardedLocked(owner, identity)

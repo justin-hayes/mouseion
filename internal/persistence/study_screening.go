@@ -73,14 +73,43 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 	if err != nil {
 		return nil, err
 	}
+	lemmaTotals, err := s.screeningLemmaOccurrences(ctx, owner, language, wanted)
+	if err != nil {
+		return nil, err
+	}
 	screening := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		screening = append(screening, domain.StudyScreeningCandidate{
 			StudyItem: candidate.StudyItem, Occurrences: candidate.Occurrences,
-			Forms: forms[candidate.StudyItem], InReadText: true,
+			LemmaOccurrences: lemmaTotals[candidate.CanonicalLemma],
+			Forms:            forms[candidate.StudyItem], InReadText: true,
 		})
 	}
 	return screening, nil
+}
+
+// screeningLemmaOccurrences reads the Personal analyzed-Book occurrences of each
+// candidate's lemma under every part of speech (ADR 0181 §1), keyed by lemma.
+func (s *PostgresStore) screeningLemmaOccurrences(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[string]int64, error) {
+	seen := make(map[string]bool, len(identities))
+	lemmas := make([]string, 0, len(identities))
+	for _, identity := range identities {
+		if !seen[identity.CanonicalLemma] {
+			seen[identity.CanonicalLemma] = true
+			lemmas = append(lemmas, identity.CanonicalLemma)
+		}
+	}
+	rows, err := s.queries().ListStudyScreeningLemmaOccurrences(ctx, sqlcgen.ListStudyScreeningLemmaOccurrencesParams{
+		Owner: owner, Language: language, Lemmas: lemmas,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list Screening lemma occurrences: %w", err)
+	}
+	totals := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		totals[row.CanonicalLemma] = row.Occurrences
+	}
+	return totals, nil
 }
 
 // RecordStudyScreeningPage stores a confirmed Screening page in one

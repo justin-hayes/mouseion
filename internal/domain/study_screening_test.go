@@ -20,8 +20,10 @@ func screeningCandidate(lemma, upos string, occurrences int64, forms ...string) 
 	return StudyScreeningCandidate{
 		StudyItem:   WordItem("de", lemma, upos, ""),
 		Occurrences: occurrences,
-		Forms:       forms,
-		InReadText:  true,
+		// A word of a single part of speech: its share is 1.
+		LemmaOccurrences: occurrences,
+		Forms:            forms,
+		InReadText:       true,
 	}
 }
 
@@ -217,13 +219,45 @@ func TestOrderStudyScreeningRanksByFrequencyThenOccurrencesThenKey(t *testing.T)
 	assert.Equal(t, "fenster", ordered[4].CanonicalLemma, "occurrences never outrank a higher frequency")
 }
 
-func TestOrderStudyScreeningSumsEveryForm(t *testing.T) {
-	table := screeningTable(map[string]float64{"accorgere": 2.7, "accorgo": 2.7, "accorsi": 2.5})
-	low := screeningCandidate("accorgere", "VERB", 1)
-	high := screeningCandidate("accorgere", "VERB", 1, "accorgo", "accorsi")
-	high.Forms = []string{"accorgo", "accorsi"}
+func TestOrderStudyScreeningIgnoresSurfaceForms(t *testing.T) {
+	table := screeningTable(map[string]float64{"accorgere": 2.7, "accorgo": 5.0, "tisch": 3.0})
+	forms := screeningCandidate("accorgere", "VERB", 1, "accorgo")
+	plain := screeningCandidate("tisch", "NOUN", 1)
 
-	ordered := OrderStudyScreening([]StudyScreeningCandidate{low, high}, table)
+	ordered := OrderStudyScreening([]StudyScreeningCandidate{forms, plain}, table)
 	require.Len(t, ordered, 2)
-	assert.Equal(t, high.StudyItem, ordered[0].StudyItem, "the form sum, not the lemma alone, ranks a word")
+	assert.Equal(t, plain.StudyItem, ordered[0].StudyItem, "a surface form's frequency never lifts its lemma's rank")
+}
+
+func TestOrderStudyScreeningWeighsFrequencyByPartOfSpeechShare(t *testing.T) {
+	table := screeningTable(map[string]float64{"nicht": 6.0, "haus": 4.0, "wohl": 4.5})
+	misTag := screeningCandidate("nicht", "NOUN", 1)
+	misTag.LemmaOccurrences = 1319
+	attested := screeningCandidate("haus", "NOUN", 5)
+	adv := screeningCandidate("wohl", "ADV", 2)
+	adv.LemmaOccurrences = 8 // the rest is PART or another part Screening never offers
+
+	ordered := OrderStudyScreening([]StudyScreeningCandidate{misTag, adv, attested}, table)
+	require.Len(t, ordered, 3)
+	assert.Equal(t, attested.StudyItem, ordered[0].StudyItem, "a well-attested word outranks a rare mis-tag of a commoner lemma")
+	assert.Equal(t, adv.StudyItem, ordered[1].StudyItem, "a minority use ranks by its share")
+	assert.Equal(t, misTag.StudyItem, ordered[2].StudyItem)
+}
+
+func TestOrderStudyScreeningScoresAnAbsentLemmaZeroAndLast(t *testing.T) {
+	table := screeningTable(map[string]float64{"haus": 4.0, "voraus": 3.0})
+	absent := screeningCandidate("voraussein", "VERB", 50, "voraus")
+	known := screeningCandidate("haus", "NOUN", 1)
+
+	ordered := OrderStudyScreening([]StudyScreeningCandidate{absent, known}, table)
+	assert.Equal(t, []StudyItem{known.StudyItem, absent.StudyItem}, []StudyItem{ordered[0].StudyItem, ordered[1].StudyItem})
+	assert.Zero(t, StudyScreeningScore(absent, table))
+	assert.True(t, StudyScreeningEligible(absent, StudyStatusAcquiring, table), "a zero score leaves the word eligible")
+}
+
+func TestStudyScreeningPOSShareSurvivesAZeroLemmaTotal(t *testing.T) {
+	candidate := screeningCandidate("haus", "NOUN", 3)
+	candidate.LemmaOccurrences = 0
+	assert.Zero(t, StudyScreeningPOSShare(candidate))
+	assert.InDelta(t, 0.25, StudyScreeningPOSShare(StudyScreeningCandidate{Occurrences: 1, LemmaOccurrences: 4}), 1e-9)
 }
