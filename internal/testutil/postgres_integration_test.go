@@ -97,6 +97,13 @@ func TestRepairTemplateReportsAnInstallFailure(t *testing.T) {
 	require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
 }
 
+// The cleanup policy's age thresholds stay sub-second, so a test crosses them
+// with a short wait instead of a long sleep.
+const (
+	cleanupThreshold = 250 * time.Millisecond
+	cleanupAge       = 500 * time.Millisecond
+)
+
 // cleanupFixture is a cleanup policy over a unique pair of name prefixes, so a
 // test never touches the databases other parallel tests are using.
 type cleanupFixture struct {
@@ -117,8 +124,8 @@ func newCleanupFixture(t *testing.T) cleanupFixture {
 		testPrefix:     "mouseion_cleanup_t_" + id + "_",
 		templatePrefix: "mouseion_cleanup_tmpl_" + id + "_",
 		keepTemplate:   "mouseion_cleanup_tmpl_" + id + "_keep",
-		testAge:        time.Second,
-		tmplAge:        time.Second,
+		testAge:        cleanupThreshold,
+		tmplAge:        cleanupThreshold,
 	}}
 }
 
@@ -151,8 +158,8 @@ func (f cleanupFixture) exists(t *testing.T, name string) bool {
 }
 
 // age waits until every database created so far is older than the policy's
-// thresholds.
-func age() { time.Sleep(1500 * time.Millisecond) }
+// sub-second thresholds.
+func age() { time.Sleep(cleanupAge) }
 
 func TestCleanupDropsAnAbandonedTestDatabase(t *testing.T) {
 	t.Parallel()
