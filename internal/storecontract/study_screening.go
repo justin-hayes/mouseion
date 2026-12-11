@@ -49,6 +49,30 @@ func studyScreeningScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Empty(t, other, "the read is scoped to the screening language")
 		}},
+		{Name: "study Screening supplies each lemma's occurrences under every part of speech", Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "nicht", Lemma: "nicht", UPOS: "ADV"},
+				{Surface: "nicht", Lemma: "nicht", UPOS: "PART"},
+				{Surface: "nicht", Lemma: "nicht", UPOS: "PART"},
+				{Surface: "nicht", Lemma: "nicht", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			}})
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "nicht", Lemma: "nicht", UPOS: "PART"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			}})
+
+			candidates, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+			require.NoError(t, err)
+			byIdentity := screeningByIdentity(candidates)
+			adv := domain.WordItem(Language, "nicht", "ADV", "")
+			require.Contains(t, byIdentity, adv)
+			assert.EqualValues(t, 1, byIdentity[adv].Occurrences)
+			assert.EqualValues(t, 5, byIdentity[adv].LemmaOccurrences, "the total counts parts of speech Screening never offers, across Books")
+			assert.EqualValues(t, 5, byIdentity[studyNoun("nicht")].LemmaOccurrences, "every identity of a lemma shares its total")
+			assert.EqualValues(t, 2, byIdentity[studyNoun("haus")].LemmaOccurrences)
+		}},
 		{Name: "study Screening applies a Lemma correction and an Occurrence exclusion", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedReviewBook(t, h)
@@ -65,6 +89,8 @@ func studyScreeningScenarios() []Scenario {
 			require.NoError(t, err)
 			byIdentity = screeningByIdentity(candidates)
 			assert.EqualValues(t, 1, byIdentity[studyNoun("pfad")].Occurrences, "a correction moves one occurrence to the corrected identity")
+			assert.EqualValues(t, 1, byIdentity[studyNoun("pfad")].LemmaOccurrences, "a correction moves the lemma-wide count with it")
+			assert.EqualValues(t, 1, byIdentity[studyNoun("weg")].LemmaOccurrences)
 			assert.EqualValues(t, 1, byIdentity[studyNoun("weg")].Occurrences)
 
 			excluded := reviewProposal(h, bookID, "exclude", "", reviewOccurrence(t, h, bookID, 1))
@@ -74,6 +100,7 @@ func studyScreeningScenarios() []Scenario {
 			byIdentity = screeningByIdentity(candidates)
 			assert.EqualValues(t, 1, byIdentity[studyNoun("pfad")].Occurrences, "an excluded occurrence is never met in Read text")
 			assert.NotContains(t, byIdentity, studyNoun("weg"), "an identity with no occurrence left is absent")
+			assert.EqualValues(t, 1, byIdentity[studyNoun("pfad")].LemmaOccurrences, "an excluded occurrence leaves the lemma-wide count")
 		}},
 		{Name: "study Screening reads nothing without Read text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()

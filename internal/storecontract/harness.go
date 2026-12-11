@@ -349,9 +349,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
 }
 
-// StudyScreeningStore is the Screening page's read (ADR 0179 §3-4): the
+// StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the
 // effective vocabulary identities met in Read text, with their Personal
-// analyzed-Book occurrences and the surface forms the frequency floor sums,
+// analyzed-Book occurrences, their lemma's occurrences under every part of
+// speech (the part-of-speech share's denominator) and the surface forms the
+// frequency floor sums,
 // leaving out a word the learner answered Not yet. The domain orders them and
 // applies the remaining eligibility.
 type StudyScreeningStore interface {
