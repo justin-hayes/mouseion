@@ -210,7 +210,7 @@ func TestOrderStudyScreeningRanksByFrequencyThenOccurrencesThenKey(t *testing.T)
 
 	ordered := OrderStudyScreening(candidates, table)
 	require.Len(t, ordered, 5)
-	assert.Equal(t, "hund", ordered[0].CanonicalLemma, "the highest summed frequency leads, ranked by occurrences")
+	assert.Equal(t, "hund", ordered[0].CanonicalLemma, "the highest lemma frequency leads, ranked by occurrences")
 	assert.Equal(t, "haus", ordered[1].CanonicalLemma, "an equal frequency and occurrence count falls to the key")
 	assert.Equal(t, "NOUN", ordered[1].UPOS)
 	assert.Equal(t, "haus", ordered[2].CanonicalLemma)

@@ -118,7 +118,8 @@ func StudyFrequencyBelowFloor(item StudyItem, forms []string, table StudyFrequen
 // StudyFrequencyTotal is the summed Zipf frequency of an item's canonical lemma
 // and its distinct Corpus surface forms, the evidence the Study frequency floor
 // compares with StudyFrequencyFloor (ADR 0160). An Idiom has no evidence. It is
-// exposed so Screening can read the frequency of a lemma's own form (ADR 0181 §2): called without forms it is that evidence alone.
+// exposed so Screening can read the frequency of a lemma's own form
+// (ADR 0181 §2): called without forms it is that evidence alone.
 func StudyFrequencyTotal(item StudyItem, forms []string, table StudyFrequencyTable) float64 {
 	if item.IsIdiom() || len(table) == 0 {
 		return 0
