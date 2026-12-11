@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,11 +19,10 @@ import (
 func TestKnownVocabularyCleanupDeletesOnlyImportsAndDiscardsPendingJobs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAtWithRiver(t, ctx, 33)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Seed at version 33 so migration 34 runs as a real successor migration.
-	moveApplicationMigrationsTo(t, databaseURL, 33)
+	// Start at version 33 so migration 34 runs as a real successor migration.
 	owner, err := store.CreateUser(ctx, "known-cleanup-owner")
 	require.NoError(t, err)
 
