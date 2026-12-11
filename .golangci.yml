@@ -44,6 +44,7 @@ linters:
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
     - interfacebloat # interfaces with too many methods
+    - iface # identical interfaces in one package are merged, not duplicated
     - modernize # replace outdated idioms with current stdlib equivalents
     - intrange # integer range loops where they fit
     - perfsprint # cheaper alternatives to fmt.Sprintf
