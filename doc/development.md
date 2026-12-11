@@ -833,8 +833,8 @@ Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
 check. "Build and test" runs the Go steps for `go`, the Python steps for
 `python`, and the regeneration checks for `generated`; `frontend` adds the
 stylesheet check. Before classifying a pull request, the `changes` job runs
-`tools/ci-changes_test.sh`, `tools/budget-report_test.sh` and
-`tools/adr_test.sh`, so a change to any of them is tested on that same run.
+`tools/ci-changes_test.sh`, `tools/budget-report_test.sh`, `make check-adr` and
+`make check-codeowners`, so a change to any of them is tested on that same run.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |
