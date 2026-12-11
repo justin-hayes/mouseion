@@ -421,7 +421,8 @@ cannot quietly delete the last end-to-end test of a feature.
   nothing and records no report or batch offer.
 - **Screening the words met in Read text** — an Acquiring language with
   frequency data links to its Screening page while words wait; the page shows
-  up to 40 words in frequency order, each only as its citation headword and part
+  up to 40 words in frequency order (the order is proved at the domain and
+  page-render seams), each only as its citation headword and part
   of speech, with words in study and Discarded words left out; Maintaining,
   Paused and a language without frequency data offer no Screening and no link,
   and a learner with nothing met sees the empty state.

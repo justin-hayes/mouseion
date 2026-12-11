@@ -128,7 +128,22 @@ func TestRecordStudyScreeningPageRollsBackThePageWhenAWriteFails(t *testing.T) {
 			ctx := context.Background()
 			store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 			owner, _, _, wiese, baum := seedScreeningWriteBook(t, ctx, store, fmt.Sprintf("%x", uuid.New())[:16])
+			// One word already in study and one already discarded, so a rollback
+			// that also removed earlier state would fail the assertions below.
 			_, err := store.Pool().Exec(ctx, `
+WITH m AS (
+  INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason)
+  VALUES ($1, 'de', 'hund', 'NOUN', 'unpreparable', 'sentence-quality')
+  RETURNING id)
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+SELECT $1, 'de', 'hund', 'NOUN', id, $2, 'seeded', 'review', $3, 5, 5, 1, 1, $2 FROM m`,
+				owner, now, now.AddDate(0, 0, 1))
+			require.NoError(t, err)
+			_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at)
+VALUES ($1, 'de', 'tisch', 'NOUN', $2)`, owner, now)
+			require.NoError(t, err)
+			_, err = store.Pool().Exec(ctx, `
 CREATE FUNCTION reject_baum_write() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.canonical_lemma = 'baum' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
@@ -159,20 +174,22 @@ END $$;`)
 
 			progress, err := store.ListStudyProgress(ctx, owner, "de")
 			require.NoError(t, err)
-			assert.Empty(t, progress, "the words written before the failing one rolled back")
+			require.Len(t, progress, 1, "the existing progress survives the rollback")
+			assert.Equal(t, "hund", progress[0].CanonicalLemma)
 			events, err := store.ListStudyAlreadyKnownEvents(ctx, owner, "de")
 			require.NoError(t, err)
 			assert.Empty(t, events)
-			var material, answers, discards int
+			var material, answers int
 			require.NoError(t, store.Pool().QueryRow(ctx,
 				`SELECT count(*) FROM study_material WHERE owner_id=$1`, owner).Scan(&material))
-			assert.Zero(t, material, "no placeholder material remains")
+			assert.Equal(t, 1, material, "the existing material survives the rollback")
 			require.NoError(t, store.Pool().QueryRow(ctx,
 				`SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, owner).Scan(&answers))
 			assert.Zero(t, answers, "no Not yet answer remains")
-			require.NoError(t, store.Pool().QueryRow(ctx,
-				`SELECT count(*) FROM study_discard WHERE owner_id=$1`, owner).Scan(&discards))
-			assert.Zero(t, discards, "no discard remains")
+			discards, err := store.ListStudyDiscards(ctx, owner, "de")
+			require.NoError(t, err)
+			require.Len(t, discards, 1, "the existing discard survives the rollback")
+			assert.Equal(t, "tisch", discards[0].CanonicalLemma)
 		})
 	}
 }
