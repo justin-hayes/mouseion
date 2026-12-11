@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +17,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 )
+
+// TestMain drains this package's queued drops before the process exits, so a
+// run of testutil's own tests leaves no clone behind. Other packages have no
+// process-exit hook without a TestMain of their own, so a clone their last
+// tests leave queued is reaped by the age-based cleanup on the next run.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	ctx, cancel := context.WithTimeout(context.Background(), dropDrainTimeout)
+	drops.drain(ctx)
+	cancel()
+	os.Exit(code)
+}
 
 // migrateFreshTemplate stands in for an application migration, so a test can
 // build a template database instead of reusing one.
@@ -297,6 +311,76 @@ func connect(t *testing.T, url string) *pgx.Conn {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
 	return conn
+}
+
+// databaseName returns the database a testutil URL points at.
+func databaseName(t *testing.T, databaseURL string) string {
+	t.Helper()
+	u, err := url.Parse(databaseURL)
+	require.NoError(t, err)
+	return strings.TrimPrefix(u.Path, "/")
+}
+
+// databaseExists reports whether the server has a database by that name.
+func databaseExists(t *testing.T, name string) bool {
+	t.Helper()
+	ctx := context.Background()
+	admin := connect(t, integrationServerURL(t, ctx))
+	var exists bool
+	require.NoError(t, admin.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists))
+	return exists
+}
+
+func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var clone string
+	t.Run("a test uses a clone and finishes", func(t *testing.T) {
+		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+		clone = databaseName(t, databaseURL)
+		_, err := pool.Exec(ctx, `CREATE TABLE finished_probe(id bigint)`)
+		require.NoError(t, err)
+	})
+
+	// The finished test only queued its drop. TestMain performs this drain at
+	// process exit; a run that exits with drops queued leaves them to the
+	// age-based cleanup.
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	drops.drain(drainCtx)
+	require.False(t, databaseExists(t, clone), "a finished test's clone is dropped once the queue drains")
+}
+
+func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var finished string
+	t.Run("an earlier test uses a clone and finishes", func(t *testing.T) {
+		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+		finished = databaseName(t, databaseURL)
+		_, err := pool.Exec(ctx, `CREATE TABLE earlier_probe(id bigint)`)
+		require.NoError(t, err)
+	})
+
+	// The earlier clone's drop is queued. A later clone comes from the
+	// template, so the pending drop neither removes it nor leaks the earlier
+	// clone's table into it.
+	laterURL, later := Postgres(t, ctx, migrateFreshTemplate)
+	laterName := databaseName(t, laterURL)
+	require.NotEqual(t, finished, laterName)
+	var inherited bool
+	require.NoError(t, later.QueryRow(ctx, `SELECT to_regclass('earlier_probe') IS NOT NULL`).Scan(&inherited))
+	require.False(t, inherited, "a later clone does not inherit a finished clone's table")
+	_, err := later.Exec(ctx, `CREATE TABLE later_probe(id bigint)`)
+	require.NoError(t, err)
+
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	drops.drain(drainCtx)
+	require.False(t, databaseExists(t, finished), "the finished clone is dropped")
+	require.True(t, databaseExists(t, laterName), "the later clone is still there")
+	require.NoError(t, later.Ping(ctx))
 }
 
 func TestDifferentTemplatesBuildAtTheSameTime(t *testing.T) {

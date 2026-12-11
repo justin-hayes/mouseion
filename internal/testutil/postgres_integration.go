@@ -110,9 +110,11 @@ func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func
 	if err := createDatabase(ctx, adminURL, name, key, migrate); err != nil {
 		t.Fatalf("create integration database: %v", err)
 	}
-	Cleanup(t, "integration database", func() error {
-		return dropDatabase(context.Background(), adminURL, name)
-	})
+	// A finished test hands its clone to the background drop queue instead of
+	// waiting for PostgreSQL 19's forced checkpoint. The queue drops only names
+	// this process created. Anything a process exits with still queued is reaped
+	// by the age-based cleanup on the next run.
+	t.Cleanup(func() { drops.enqueue(backgroundDrop{adminURL: adminURL, name: name}) })
 
 	databaseURL, err := withDatabase(adminURL, name)
 	if err != nil {
@@ -122,7 +124,7 @@ func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func
 	if err != nil {
 		t.Fatalf("open integration database: %v", err)
 	}
-	// Registered after the drop so the pool closes first.
+	// Registered after the drop is queued so the pool closes first.
 	t.Cleanup(pool.Close)
 	if err = pool.Ping(ctx); err != nil {
 		t.Fatalf("ping integration database: %v", err)
@@ -545,6 +547,101 @@ func dropDatabase(ctx context.Context, adminURL, name string) (err error) {
 	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
 	_, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)+" WITH (FORCE)")
 	return err
+}
+
+// dropWorkers bounds how many finished tests' clones are dropped at once.
+// PostgreSQL 19 forces a checkpoint on every drop (about 120 ms), and a run
+// drops about 1,500 clones, so dropping them inside each test's cleanup made
+// every test pay for one. Drops run alongside later tests instead, and
+// concurrent drops coalesce their checkpoints. The bound keeps the queue from
+// overwhelming the server.
+const dropWorkers = 12
+
+// dropTimeout bounds one background drop. A connection to the server may hang;
+// a clone that is not dropped in time is left to the age-based cleanup.
+const dropTimeout = time.Minute
+
+// dropDrainTimeout bounds waiting for this process's queued drops at exit.
+const dropDrainTimeout = 2 * time.Minute
+
+// backgroundDrop is a clone this process has finished with.
+type backgroundDrop struct {
+	adminURL, name string
+}
+
+// backgroundDrops queues the clones this process created for the workers that
+// drop them. It holds only names postgresWithKey made, so it never drops
+// another process's database, and draining it waits only for this process's
+// queue: it never looks at the server.
+//
+// It is a queue rather than a bounded channel so enqueuing from a test's
+// cleanup never blocks; a long run's drops cannot back up behind the workers
+// and stall later tests.
+type backgroundDrops struct {
+	mu      sync.Mutex
+	idle    *sync.Cond // signalled when pending changes or a worker finishes
+	pending []backgroundDrop
+	running int
+}
+
+var drops = startBackgroundDrops(dropWorkers)
+
+func startBackgroundDrops(workers int) *backgroundDrops {
+	q := &backgroundDrops{}
+	q.idle = sync.NewCond(&q.mu)
+	for range workers {
+		go q.work()
+	}
+	return q
+}
+
+func (q *backgroundDrops) enqueue(job backgroundDrop) {
+	q.mu.Lock()
+	q.pending = append(q.pending, job)
+	q.idle.Broadcast()
+	q.mu.Unlock()
+}
+
+func (q *backgroundDrops) work() {
+	for {
+		q.mu.Lock()
+		for len(q.pending) == 0 {
+			q.idle.Wait()
+		}
+		job := q.pending[0]
+		q.pending = q.pending[1:]
+		q.running++
+		q.mu.Unlock()
+
+		ctx, cancel := context.WithTimeout(context.Background(), dropTimeout)
+		// A clone that cannot be dropped stays until the age-based cleanup.
+		_ = dropDatabase(ctx, job.adminURL, job.name) //nolint:errcheck // reaped by the age-based cleanup
+		cancel()
+
+		q.mu.Lock()
+		q.running--
+		q.idle.Broadcast()
+		q.mu.Unlock()
+	}
+}
+
+// drain waits until this process has dropped every clone queued so far, or
+// ctx expires. Drops enqueued after it returns are not waited for.
+func (q *backgroundDrops) drain(ctx context.Context) {
+	stop := context.AfterFunc(ctx, func() {
+		q.mu.Lock()
+		q.idle.Broadcast()
+		q.mu.Unlock()
+	})
+	defer stop()
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for len(q.pending) > 0 || q.running > 0 {
+		if ctx.Err() != nil {
+			return
+		}
+		q.idle.Wait()
+	}
 }
 
 func withDatabase(rawURL, name string) (string, error) {
