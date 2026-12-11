@@ -16,7 +16,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/jobstop"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivertype"
 )
 
 const (
@@ -43,11 +42,6 @@ func (EPUBAcquisitionArgs) Kind() string { return EPUBAcquisitionQueue }
 // EPUBAcquisitionHandle reports the one live job a submission found or inserted.
 type EPUBAcquisitionHandle struct {
 	JobID int64
-}
-
-// jobInserter is the River enqueue seam the acquisition submission uses.
-type jobInserter interface {
-	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 // SubmitEPUBAcquisition enqueues one acquisition job for a Book. A live job for

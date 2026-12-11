@@ -103,13 +103,6 @@ type ClassicalPreparationRegistrationStore interface {
 	GreekImportStore
 }
 
-// classicalJobInserter is the River enqueue seam the preparation worker uses to
-// start the separate translation import. It is set after the River client is
-// created, mirroring the catalogue-sync worker.
-type classicalJobInserter interface {
-	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
-}
-
 // ClassicalPreparationConfig supplies the release's reviewed layer pins and the
 // acquisition bounds.
 type ClassicalPreparationConfig struct {
@@ -361,7 +354,7 @@ type ClassicalPreparationWorker struct {
 
 	Store   ClassicalPreparationStore
 	Writer  ancientgreek.ImportWriter
-	Client  classicalJobInserter
+	Client  jobInserter
 	Config  ClassicalPreparationConfig
 	mu      sync.Mutex
 	cached  *ancientgreek.ParsedWork
