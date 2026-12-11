@@ -313,7 +313,10 @@ func databaseName(t *testing.T, databaseURL string) string {
 }
 
 func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
-	t.Parallel()
+	// The drop this test asserts happens only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
 	admin := connect(t, integrationServerURL(t, ctx))
 	var clone string
@@ -360,7 +363,10 @@ func TestDisposableContainerLeavesClonesForTheContainer(t *testing.T) {
 }
 
 func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
-	t.Parallel()
+	// The drops this test asserts happen only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
 	admin := connect(t, integrationServerURL(t, ctx))
 	var finished string

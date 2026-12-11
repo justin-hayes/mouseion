@@ -63,7 +63,10 @@ func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 }
 
 func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
-	t.Parallel()
+	// The drop this test asserts happens only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
 	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
 	var dropped uint32
