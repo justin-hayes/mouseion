@@ -78,6 +78,18 @@ func TestLoadServerConfigNeedsNoSecret(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestLoadServerConfigUsesProductionShutdownTimeouts(t *testing.T) {
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useLibraryFileDir(t)
+
+	cfg, err := loadServerConfig()
+
+	require.NoError(t, err)
+	assert.Equal(t, 3*time.Second, cfg.httpShutdownTimeout)
+	assert.Equal(t, 2*time.Second, cfg.riverSoftStopTimeout)
+	assert.Equal(t, 3*time.Second, cfg.riverHardStopTimeout)
+}
+
 func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
