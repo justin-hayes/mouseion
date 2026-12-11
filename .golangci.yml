@@ -61,6 +61,9 @@ linters:
     - misspell # common English misspellings
     - nolintlint # nolint comments are specific, explained, and still needed
     - gocheckcompilerdirectives # malformed //go: directives
+    # A curated rule set replaces revive's noisy defaults (#3749); the rules
+    # and the ones left off are named in settings below.
+    - revive
     # Zero-finding guards (#1815): these report nothing today, so they stay on
     # to block the defects they catch from being reintroduced.
     - bidichk # bidirectional Unicode control characters in source
@@ -93,7 +96,8 @@ linters:
   # - err113: 921/629; high volume, mostly noise.
   # - goconst: 4653/364; high volume, mostly noise.
   # - inamedparam: 408/400; high volume, mostly noise.
-  # - revive: high volume, mostly noise.
+  # - revive defaults: high volume, mostly noise; the curated rules above are
+  #   enabled instead, and the ones left off are named in settings (#3749).
   # - dupword: 66/4; false positives on German test data.
   # - lll at 120: 10509/3386; at 160: 3146/977; at 200: 1098/349. Most hits
   #   are table literals and test data, so any limit only adds churn.
@@ -306,6 +310,21 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    revive:
+      # The curated rules replace revive's high-volume defaults (#3749):
+      # import-shadowing and unused-parameter catch real mistakes, and the rest
+      # simplify control flow. unused-receiver and context-as-argument stay off
+      # because a receiver or context is named for its role, not as a mistake;
+      # the exported-comment rules (exported, package-comments, comments) stay
+      # off because internal packages are documented at package and file level.
+      rules:
+        - name: import-shadowing
+        - name: unused-parameter
+        - name: bare-return
+        - name: if-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: early-return
     paralleltest:
       # Subtests often walk one shared harness in order, so only top-level
       # tests must call t.Parallel. This keeps those subtests unflagged while

@@ -1192,10 +1192,10 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 	face := newCardFace(language, card.Progress, sentence, target, translation, card.Material.SentenceTranslationTargets, showAnswer)
 	contextKind, contextID := domain.ReviewContextIntroducing, ""
 	if card.Context != nil {
-		context := card.Context
-		face = newCardFace(language, card.Progress, context.Sentence, context.TargetWord, context.SentenceTranslation, context.SentenceTranslationTargets, showAnswer)
-		face.Gloss = context.Gloss
-		contextKind, contextID = domain.ReviewContextReview, context.ID
+		reviewContext := card.Context
+		face = newCardFace(language, card.Progress, reviewContext.Sentence, reviewContext.TargetWord, reviewContext.SentenceTranslation, reviewContext.SentenceTranslationTargets, showAnswer)
+		face.Gloss = reviewContext.Gloss
+		contextKind, contextID = domain.ReviewContextReview, reviewContext.ID
 	}
 	if card.Progress.IsIdiom() {
 		face.markIdiom(card.Material.Sentence, idiomForms(card.Material.TargetWord))

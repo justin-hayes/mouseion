@@ -128,7 +128,7 @@ func TestCachedCapabilityProviderSharesInFlightLookup(t *testing.T) {
 	var lookups sync.WaitGroup
 	lookups.Add(callers)
 	results := make(chan Capabilities, callers)
-	errors := make(chan error, callers)
+	errs := make(chan error, callers)
 	for range callers {
 		go func() {
 			defer lookups.Done()
@@ -136,7 +136,7 @@ func TestCachedCapabilityProviderSharesInFlightLookup(t *testing.T) {
 			<-start
 			value, err := provider.GetCapabilities(context.Background())
 			results <- value
-			errors <- err
+			errs <- err
 		}()
 	}
 	ready.Wait()
@@ -159,7 +159,7 @@ func TestCachedCapabilityProviderSharesInFlightLookup(t *testing.T) {
 	lookups.Wait()
 	assert.Equal(t, int32(1), calls.Load(), "capability RPC calls = %d, want 1", calls.Load())
 	for range callers {
-		err := <-errors
+		err := <-errs
 		require.NoError(t, err, "capability lookup error = %v", err)
 		value := <-results
 		require.Len(t, value.Languages, 1)

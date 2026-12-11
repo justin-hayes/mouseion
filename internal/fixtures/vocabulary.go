@@ -654,7 +654,7 @@ func (s *Store) corpusVocabulary(corpusID string) (domain.AnalysisCorpusVocabula
 
 // GetProjectedCorpusVocabulary supplies the fixture Book's projected effective
 // counts as data, always ready, so coverage never depends on a real projection.
-func (s *Store) GetProjectedCorpusVocabulary(ctx context.Context, owner, corpusID string) (domain.ProjectedCorpusVocabulary, error) {
+func (s *Store) GetProjectedCorpusVocabulary(_ context.Context, _, corpusID string) (domain.ProjectedCorpusVocabulary, error) {
 	vocabulary, err := s.corpusVocabulary(corpusID)
 	if err != nil {
 		return domain.ProjectedCorpusVocabulary{}, err

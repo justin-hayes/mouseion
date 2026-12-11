@@ -31,7 +31,7 @@ func (m *memoryStore) createUser(n, h string) (domain.User, error) {
 	return u, nil
 }
 func (m *memoryStore) HasUsers(context.Context) (bool, error) { return len(m.users) > 0, nil }
-func (m *memoryStore) CreateFirstUserAndSession(ctx context.Context, n, h, token string, _ time.Time) (domain.User, bool, error) {
+func (m *memoryStore) CreateFirstUserAndSession(_ context.Context, n, h, token string, _ time.Time) (domain.User, bool, error) {
 	if len(m.users) > 0 {
 		return domain.User{}, false, nil
 	}

@@ -297,12 +297,12 @@ func (s *PostgresStore) NextStudyCardAmong(ctx context.Context, owner, language 
 	}
 	card := domain.StudyCard{Progress: progress, Material: material}
 	if domain.StudyReviewRotates(progress) {
-		context, ready, err := s.NextStudyReviewContext(ctx, owner, progress, language)
+		reviewContext, ready, err := s.NextStudyReviewContext(ctx, owner, progress, language)
 		if err != nil {
 			return domain.StudyCard{}, err
 		}
 		if ready {
-			card.Context = &context
+			card.Context = &reviewContext
 		}
 	}
 	return card, nil

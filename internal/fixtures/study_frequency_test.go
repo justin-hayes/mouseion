@@ -13,7 +13,7 @@ import (
 // read asks for it.
 func TestStudyFrequencyReadsIgnoreIdioms(t *testing.T) {
 	t.Parallel()
-	store := NewStore().WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+	store := NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
 		return domain.StudyFrequencyTable{"haus": 5.0}
 	})
 	idiom := domain.IdiomItem("de", "ins gras beissen")

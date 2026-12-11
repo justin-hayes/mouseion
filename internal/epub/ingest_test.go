@@ -39,7 +39,7 @@ func (m *memoryStore) GetExtractedUnitSnapshot(_ context.Context, _, _ string) (
 	return "snapshot:test", m.units, nil
 }
 
-func (m *memoryStore) PutSourceMaterialWithExtractedSnapshot(_ context.Context, v domain.SourceMaterial, units ExtractedUnits, structure domain.SnapshotStructure) (domain.SourceMaterial, error) {
+func (m *memoryStore) PutSourceMaterialWithExtractedSnapshot(_ context.Context, v domain.SourceMaterial, units ExtractedUnits, _ domain.SnapshotStructure) (domain.SourceMaterial, error) {
 	m.puts++
 	v.ID = "source-id"
 	m.source = v

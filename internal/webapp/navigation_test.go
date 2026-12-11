@@ -95,9 +95,9 @@ func TestAuthenticatedShellAccountDisclosureNamesLearnerAndKeepsLogoutNative(t *
 
 func TestAuthenticatedNavigationUsesLinksNotButtonControls(t *testing.T) {
 	t.Parallel()
-	for _, context := range []NavigationContext{NavigationReading, NavigationStudy, NavigationCorpus, NavigationCatalogs} {
-		t.Run(string(context), func(t *testing.T) {
-			navigation := renderedPrimaryNavigation(t, renderShell(t, context))
+	for _, destination := range []NavigationContext{NavigationReading, NavigationStudy, NavigationCorpus, NavigationCatalogs} {
+		t.Run(string(destination), func(t *testing.T) {
+			navigation := renderedPrimaryNavigation(t, renderShell(t, destination))
 			assert.NotContains(t, navigation, `class="site-nav__link btn`)
 			assert.NotContains(t, navigation, `role="button"`)
 			assert.Equal(t, 4, strings.Count(navigation, `<a href="/`), "four destinations remain native links")

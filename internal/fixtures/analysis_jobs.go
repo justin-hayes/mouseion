@@ -225,7 +225,7 @@ func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, strin
 	return analysis.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, nil
 }
 
-func (a Analysis) Get(ctx context.Context, owner string, id int64) (analysis.Status, error) {
+func (a Analysis) Get(_ context.Context, _ string, id int64) (analysis.Status, error) {
 	if state, ok := a.cancellableJobState(id); ok {
 		return analysis.Status{ID: id, DisplayNumber: 19, State: rivertype.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
 	}
