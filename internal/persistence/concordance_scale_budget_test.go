@@ -21,10 +21,11 @@ import (
 // all of it in PostgreSQL; the old plans took 4 to 60 s.
 const concordanceScaleBudget = 2 * time.Second
 
-// TestConcordanceLookupStaysInteractiveOnALargeLibrary seeds about 550,000
-// token occurrences across a dozen Books, the documentation-screenshot library
-// in #2595, and holds that lemma and form lookups answer well within the
-// interactive read limit. Nothing collects statistics, as on a freshly loaded
+// TestConcordanceLookupStaysInteractiveOnALargeLibrary clones a template
+// holding about 550,000 token occurrences across a dozen Books, the
+// documentation-screenshot library in #2595, and holds that lemma and form
+// lookups answer well within the interactive read limit. Nothing collects
+// statistics, as on a freshly loaded
 // database: the planner must not need them. A plan that joins and sorts the
 // whole corpus before applying the lemma or form filter, or that rescans the
 // candidates once per small-table row, takes many seconds here.
@@ -33,14 +34,13 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 		t.Skip("seeds a large corpus")
 	}
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-scale")
-	require.NoError(t, err)
+	databaseURL, owner := documentationScaleDatabase(t, ctx)
+	store := openIntegrationStore(t, ctx, databaseURL)
 	library := documentationScaleLibrary
-	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
+	books := scaleLibraryBooks(t, ctx, store, owner)
 	priority := books[len(books)/2]
 	var tokens int64
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner.ID).Scan(&tokens))
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM corpus_tokens WHERE owner_id=$1`, owner).Scan(&tokens))
 	require.Equal(t, int64(library.books*library.units*library.sentencesPerUnit*10), tokens)
 
 	lookups := []struct {
@@ -70,7 +70,7 @@ func TestConcordanceLookupStaysInteractiveOnALargeLibrary(t *testing.T) {
 			for i := range runs {
 				started := time.Now()
 				var result domain.ConcordanceResult
-				result, errs[i] = store.ListVocabularyConcordance(ctx, owner.ID, "de", tc.lookup)
+				result, errs[i] = store.ListVocabularyConcordance(ctx, owner, "de", tc.lookup)
 				runs[i] = time.Since(started)
 				t.Log(testutil.BudgetRunLog(tc.name, i+1, repetitions, runs[i]))
 				matches[i] = result.Match

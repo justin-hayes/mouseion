@@ -20,7 +20,7 @@ import (
 // occurrence (#2705).
 const studyCorrectionCheckBudget = 100 * time.Millisecond
 
-// TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs seeds the 552,000
+// TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs clones the 552,000
 // token library of the concordance scale test, where "der" occurs 55,200
 // times, and holds that the check of a due word's introducing occurrence costs
 // the same for it as for a rare word, and that the search for another valid
@@ -30,13 +30,12 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 		t.Skip("seeds a large corpus")
 	}
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-correction-scale")
-	require.NoError(t, err)
+	databaseURL, owner := documentationScaleDatabase(t, ctx)
+	store := openIntegrationStore(t, ctx, databaseURL)
 	library := documentationScaleLibrary
-	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
+	books := scaleLibraryBooks(t, ctx, store, owner)
 	bookIndex := 5
-	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, books[bookIndex])
+	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, books[bookIndex])
 	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "DET"}
 	aufstehen := domain.StudyItem{Language: "de", CanonicalLemma: "aufstehen", UPOS: "VERB"}
 
@@ -53,7 +52,7 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 	timed := func(t *testing.T, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, time.Duration) {
 		t.Helper()
 		started := time.Now()
-		found, err := store.FindStudyOccurrences(ctx, owner.ID, identity, source)
+		found, err := store.FindStudyOccurrences(ctx, owner, identity, source)
 		elapsed := time.Since(started)
 		require.NoError(t, err)
 		return found, elapsed
@@ -110,7 +109,7 @@ func TestStudyCorrectionCheckStaysFastHoweverCommonTheWordIs(t *testing.T) {
 
 	t.Run("an excluded source finds another valid occurrence without listing them all", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
-		insertOccurrenceDecision(t, ctx, store, owner.ID, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
+		insertOccurrenceDecision(t, ctx, store, owner, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
 		found, elapsed := measure(t, "stopping at the first valid occurrence after an exclusion", concordanceScaleBudget, der, source)
 		require.Len(t, found, 1)
 		assert.NotEqual(t, source, found[0])
