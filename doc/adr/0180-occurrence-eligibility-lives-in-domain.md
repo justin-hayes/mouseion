@@ -8,7 +8,7 @@ tracked by [#3696](https://github.com/justin-hayes/mouseion/issues/3696).
 It amends [ADR 0087](0087-vocabulary-counts-come-only-from-selection.md)
 Decision 1, which names `selection` as the only home of the vocabulary
 eligibility rule. It updates the references to that home in
-[ADR 0091](0091-go-package-layering.md) (Context and §6) and
+[ADR 0091](0091-go-package-layering.md) (Context) and
 [ADR 0140](0140-classical-function-words-leave-vocabulary.md) (Decision). Those
 ADRs are not edited; this one records the change.
 
@@ -29,9 +29,10 @@ occurrence** has no single home that every module can reach.
   it mirrors `selection` because importing it would create a cycle.
 
 Anyone asking "which words count as vocabulary?" has to read three packages and
-a copy. [ADR 0052](0052-domain-owns-evidence-classification.md) already makes
-the domain the owner of evidence classification, and it rejects a separate
-package for it. [ADR 0091](0091-go-package-layering.md) §1 lets `domain` import
+a copy. [ADR 0052](0052-domain-owns-evidence-classification.md) makes the
+domain the owner of evidence classification and rejects a separate package for
+pure derivations over domain facts; occurrence eligibility is such a
+classification. [ADR 0091](0091-go-package-layering.md) §1 lets `domain` import
 only the standard library and `canonicalization`. `lexical` imports only
 `canonicalization`, so it can join `domain` without a cycle.
 
@@ -57,14 +58,14 @@ only the standard library and `canonicalization`. `lexical` imports only
 4. **`lexical` folds into `domain`.** Its lemma check, function-word lemmas,
    vocabulary stopwords and lemma admissibility move to `domain`, and the package
    is deleted. ADR 0140's mechanism (a canonical lemma plus part of speech ADV)
-   is unchanged; it is now domain's stopword check, called by
-   `domain.OccurrenceEligible`, where ADR 0140 names `lexical.IsVocabularyStopword`
-   and an `OccurrenceEligible` shared through `selection`.
+   is unchanged; where ADR 0140 names `lexical.IsVocabularyStopword` and the
+   shared `OccurrenceEligible`, read domain's stopword check and
+   `domain.OccurrenceEligible`.
 5. **`selection` keeps projection.** Candidate aggregation, effective identities,
    coverage statistics, review impact and its thresholds stay in `selection`,
-   which calls the domain rule. ADR 0091's Context and §6 rationale, which name
-   `selection` as where the eligibility rule lives, now read `domain` for the
-   rule and `selection` for vocabulary counts.
+   which calls the domain rule. Where ADR 0091's Context says the eligibility
+   rule lives only in `selection`, read `domain`. §6's "to `selection` for
+   vocabulary counts (ADR 0087)" still holds.
 6. **The rule judges analysis only.** It decides on language, lemma, part of
    speech and dependency. Lemma corrections and Occurrence exclusions (ADR 0081,
    ADR 0087), person names (ADR 0148) and speaker labels (ADR 0103) are separate
@@ -93,16 +94,19 @@ only the standard library and `canonicalization`. `lexical` imports only
 - **Keep the rule in `selection`.** Rejected: `domain` cannot import
   `selection`, so the domain either keeps a copy of the part-of-speech list that
   can drift or cannot apply the rule at all.
-- **A leaf `lexical` package owning the whole rule.** Rejected: it would keep
-  eligibility outside the domain that owns evidence classification, which ADR
-  0052 rejects, and leave readers with a second package to find. Every caller
-  already imports `domain`.
+- **A leaf `lexical` package owning the whole rule.** Rejected: ADR 0091 §1
+  denies `domain` every internal package but `canonicalization`, so `domain`
+  could not call it without amending that rule. It would also keep eligibility
+  outside the domain that owns evidence classification (ADR 0052) and leave
+  readers a second package to find; every caller already imports `domain`.
 
 ## Related
 
 - [ADR 0052: The domain owns evidence classification](0052-domain-owns-evidence-classification.md)
+- [ADR 0081: Learner-owned occurrence lemma corrections](0081-learner-owned-occurrence-lemma-corrections.md)
 - [ADR 0087: Vocabulary counts come only from selection](0087-vocabulary-counts-come-only-from-selection.md)
 - [ADR 0091: Go package layering](0091-go-package-layering.md)
 - [ADR 0102: French language support](0102-french-language-support.md)
+- [ADR 0103: Version source structure without rewriting frozen evidence](0103-source-structure-and-poetry-evidence.md)
 - [ADR 0140: Ancient Greek and Latin function words leave vocabulary](0140-classical-function-words-leave-vocabulary.md)
 - [ADR 0148: Named entities from the analysis](0148-named-entities-from-the-analysis.md)

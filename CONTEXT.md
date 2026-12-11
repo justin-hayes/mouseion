@@ -1636,7 +1636,8 @@ its lemma is an admissible word in its language, its part of speech is NOUN,
 VERB, ADJ or ADV, it is not a Separable particle, and it is not a closed-list
 function word such as French *pas* or Greek *δέ*. The domain owns the rule
 (ADR 0180), and SQL never restates it. Lemma corrections, Occurrence exclusions,
-person names and speaker labels are separate decisions, not part of it.
+person names and speaker labels are separate decisions, not part of it, as are
+Study's own checks such as the Study frequency floor.
 _Avoid_: vocabulary token, content word, valid occurrence.
 
 **Lexical discriminator**:
