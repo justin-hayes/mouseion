@@ -105,6 +105,11 @@ offered an Analysis update where eligible (ADR 0107); an update can end a Study 
 (ADR 0135). A past-tense *konnte … nicht umhin* that Stanza tags `AUX` is
 not reattached.
 
+A particle that precedes its head verb with a conjunction, subordinator or
+punctuation between them (*… König durch und rief*) belongs to an earlier verb
+and is not reattached (ADR 0182, #3709). The German normalization version
+moved from 14 to 15 for this.
+
 ### ADVMod recovery
 
 When Stanza tags a separated particle as an adverb, the verb token keeps the

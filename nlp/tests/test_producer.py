@@ -335,7 +335,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "14"
+    assert artifact.normalization_profile.version == "15"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -566,7 +566,47 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "14"
+    assert artifact.normalization_profile.version == "15"
+
+
+def test_german_particle_before_verb_across_conjunction_is_not_reattached() -> None:
+    def tok(text: str, lemma: str, upos: str, start: int, id: int, head: int, deprel: str):  # noqa: PLR0913
+        return SimpleNamespace(
+            words=[
+                word(
+                    text,
+                    lemma,
+                    upos,
+                    None,
+                    start,
+                    start + len(text),
+                    id=id,
+                    head=head,
+                    deprel=deprel,
+                )
+            ]
+        )
+
+    result = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text="Er brach durch und rief.",
+                tokens=[
+                    tok("Er", "er", "PRON", 0, 1, 2, "nsubj"),
+                    tok("brach", "brechen", "VERB", 3, 2, 0, "root"),
+                    tok("durch", "durch", "ADV", 9, 3, 5, "compound:prt"),
+                    tok("und", "und", "CCONJ", 15, 4, 5, "cc"),
+                    tok("rief", "rufen", "VERB", 19, 5, 2, "conj"),
+                    tok(".", ".", "PUNCT", 23, 6, 2, "punct"),
+                ],
+            )
+        ]
+    )
+    producer = Producer(pipeline_factory=lambda language: lambda text: result)
+
+    tokens = producer.analyze("fixture", "de").sentences[0].tokens
+
+    assert tokens[4].canonical_lemma == "rufen"
 
 
 def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
@@ -765,7 +805,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "14"
+    assert artifact.normalization_profile.version == "15"
 
 
 def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> Any:
@@ -3373,7 +3413,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "14"
+    assert producer.normalization_identity("de")[1] == "15"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
