@@ -748,9 +748,8 @@ nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
 First-party scripts live in `internal/webapp/static/` and are embedded with the
 server: `my-books.js` and `ready-notice.js` load on every page, and `book.js`,
 `devices.js` and `study.js` only on the Book detail, Devices and Study session
-pages. The scripts other than `my-books.js` have unit tests under
-`static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
-the browser suite checks it.
+pages. Every script has unit tests under `static/test/` (see "Tests"); a page
+must stay usable with scripts disabled, and the browser suite checks it.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links
