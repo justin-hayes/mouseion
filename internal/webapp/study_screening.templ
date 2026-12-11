@@ -1,0 +1,122 @@
+package webapp
+
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyScreeningPage is a Screening page: the words the learner could screen,
+// most common in the language first, each shown only as its citation headword
+// and part of speech (ADR 0179 §2). A word starts Already known; Not yet and
+// Discard are its other answers, and Confirm records the page. The page reads
+// no Study material and makes no provider call.
+templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageView) {
+	@ShellLayout("Screening", &user, csrf, NavigationStudy) {
+		@PageHeader("Screening", "Words from your reading, most common in the language first.", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		if view.Skipped > 0 {
+			<p id="study-screening-skipped">{ screeningSkippedText(view.Skipped) }</p>
+		}
+		if len(view.Words) == 0 {
+			@EmptyStateWithIcon(EmptyIconCheck, "No words left to screen", "You have screened every word you have met in this language. Read more, and the words you meet will appear here.") {
+				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
+			}
+		} else {
+			<section class="study-screening" aria-labelledby="study-screening-heading">
+				<h2 id="study-screening-heading">Words waiting</h2>
+				<p id="study-screening-count">{ screeningWordsText(len(view.Words), view.Total) }</p>
+				<p id="study-screening-hint">Every word is already known unless you tap it. Tap a word you do not know yet; you can change your mind until you confirm.</p>
+				<form method="post" action="/study/screening">
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					<ol id="study-screening-words" class="study-screening__words">
+						for _, word := range view.Words {
+							@studyScreeningWordRow(view.Language, word)
+						}
+					</ol>
+					<button class="button" type="submit">Confirm</button>
+				</form>
+			</section>
+		}
+	}
+}
+
+// studyScreeningWordRow is one word on a Screening page: its citation headword,
+// its part of speech, and the answers the learner can give it. The Not yet
+// toggle and the Discard control sit beside each other in their own components,
+// so the word itself stays one line.
+templ studyScreeningWordRow(language string, word studyScreeningWordView) {
+	<li class="study-screening__word">
+		<input type="hidden" name="word" value={ screeningWordValue(word.Identity) }/>
+		@studyScreeningAnswerToggle(language, word)
+		@studyScreeningDiscardControl(language, word)
+	</li>
+}
+
+// studyScreeningAnswerToggle turns one word from Already known (its default)
+// into Not yet and back, with no JavaScript (ADR 0179 §5). It is a checkbox
+// inside the word's label, so tapping the word toggles it and the keyboard
+// reaches it at a 44px target. An unchecked box posts nothing, which the
+// confirm action reads as Already known.
+templ studyScreeningAnswerToggle(language string, word studyScreeningWordView) {
+	<label class="study-screening__answer">
+		<input class="study-screening__answer-input" type="checkbox" name="not_yet" value={ screeningWordValue(word.Identity) }/>
+		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
+		if word.PartOfSpeech != "" {
+			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
+		}
+		<span class="study-screening__not-yet">Not yet</span>
+	</label>
+}
+
+// studyScreeningDiscardControl is one Screening word's Discard answer: a quiet,
+// 44px checkbox submitted with Confirm, applying the existing Discard by
+// vocabulary identity in the page's transaction (ADR 0146, ADR 0179 §10). Every
+// word starts Already known, so an unchecked box is that answer. Its accessible
+// name names the word and ends "everywhere", as the card's Discard control does.
+// A confirmed page has no Undo; Restore is the remedy.
+templ studyScreeningDiscardControl(language string, word studyScreeningWordView) {
+	<label class="study-screening__discard">
+		<input class="study-screening__discard-input" type="checkbox" name="discard" value={ screeningWordValue(word.Identity) }/>
+		<span>Discard<span class="sr-only">{ " " + word.DiscardHeadword + " (" + word.DiscardPartOfSpeech + ") everywhere" }</span></span>
+	</label>
+}
+
+// screeningWordsText says how many words the page shows, and how many wait when
+// the page is full.
+func screeningWordsText(shown, total int) string {
+	if total > shown {
+		return fmt.Sprintf("Showing %d of %d words waiting to be screened.", shown, total)
+	}
+	if shown == 1 {
+		return "1 word waiting to be screened."
+	}
+	return fmt.Sprintf("%d words waiting to be screened.", shown)
+}
+
+// screeningWaitingText is the Study page link's count.
+func screeningWaitingText(count int) string {
+	if count == 1 {
+		return "1 word waiting"
+	}
+	return fmt.Sprintf("%d words waiting", count)
+}
+
+// screeningScreenedText is the Study page link's count of words already
+// screened.
+func screeningScreenedText(count int) string {
+	if count == 1 {
+		return "1 word screened"
+	}
+	return fmt.Sprintf("%d words screened", count)
+}
+
+// screeningSkippedText says how many words a confirmation left untouched
+// because they are no longer eligible.
+func screeningSkippedText(count int) string {
+	if count == 1 {
+		return "1 word was no longer available to screen and was left untouched."
+	}
+	return fmt.Sprintf("%d words were no longer available to screen and were left untouched.", count)
+}

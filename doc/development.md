@@ -5,7 +5,7 @@ How to build, test, and change Mouseion. For running an installation, see the
 
 ## Toolchain
 
-- Go 1.27.4
+- Go 1.27.5
 - Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (3.14 needs
   a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
 - Protobuf compiler 29.x for regenerating the shared contract (`protoc-gen-go`
@@ -419,6 +419,32 @@ cannot quietly delete the last end-to-end test of a feature.
   by name with the reviews still due in it, links a served language into its
   Today, and marks a language with nothing due as Done. Opening it prepares
   nothing and records no report or batch offer.
+- **Screening the words met in Read text** — an Acquiring language with
+  frequency data links to its Screening page while words wait; the page shows
+  up to 40 words in frequency order, each only as its citation headword and part
+  of speech, with words in study and Discarded words left out; Maintaining,
+  Paused and a language without frequency data offer no Screening and no link,
+  and a learner with nothing met sees the empty state.
+- **Confirming a Screening page** — confirming answers every still-eligible
+  word Already known in one transaction, so each is Mature at once and the
+  Book's Mature coverage rises immediately, with its first review due on the
+  next Study day; the batch ledger, the new-word allowance and Today's finish
+  line are unchanged, and a word that became ineligible after the page was
+  shown is left untouched while the rest confirms.
+- **A screened word's first review** — when it comes due, its first Study
+  material is prepared from a sentence in Read text and serves the review
+  without a Corrected mark; Got it keeps it Mature and Again is an ordinary
+  lapse, and a word with no passing sentence follows the withdrawn-word path
+  until new evidence returns it.
+- **Answering a Screening word Not yet** — tapping a word turns it from Already
+  known to Not yet and back without JavaScript; confirming the Not yet answer
+  writes no Study progress and changes no coverage, the word never returns to
+  Screening, and a New-word batch later introduces it with its ordinary Gloss.
+- **Discarding a word on a Screening page** — ticking a word's Discard and
+  confirming applies the existing discard by vocabulary identity in the same
+  transaction: the word claims no knowledge, leaves Screening and Study and the
+  Book's analyzable-token total, and appears in the Corpus page's Discarded
+  list, where Restore makes it eligible for Screening again.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

@@ -87,6 +87,15 @@ templ studyTodayDetails(view studyPageView) {
 		}
 	</section>
 	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
+	if view.ScreeningWaiting > 0 {
+		<p id="study-screening-link">
+			<a href={ templ.SafeURL(studyLanguagePath(pageKindStudyScreening, view.Language)) }>Screen words you already know</a>
+			<span id="study-screening-waiting">{ screeningWaitingText(view.ScreeningWaiting) }</span>
+			if view.ScreeningScreened > 0 {
+				<span id="study-screening-screened">{ screeningScreenedText(view.ScreeningScreened) }</span>
+			}
+		</p>
+	}
 	if len(view.WaitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
 			<h2 id="study-waiting-sentence-heading">Waiting for a usable sentence</h2>

@@ -117,6 +117,11 @@ type studyPageView struct {
 	// KeepGoing is true on the Keep going page and on the forms it renders, so
 	// every action returns there instead of Today. It is never part of a run.
 	KeepGoing bool
+	// ScreeningWaiting is how many words Screening would offer now; zero leaves
+	// the link out. ScreeningScreened is how many words the learner has already
+	// screened in the language.
+	ScreeningWaiting  int
+	ScreeningScreened int
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -346,6 +351,9 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	if err := h.services.Store.Study.RetireClosedStudyReports(r.Context(), owner, language, h.now()); err != nil {
 		return err
 	}
+	// The corrections are made, so the page's counts and batch offer can share
+	// one read of each word's Corpus forms for the frequency floor.
+	r = r.WithContext(withStudyFormsRead(r.Context(), owner, language))
 	// The reported card is read first: while its Undo offer is shown, the page
 	// offers no new batch behind it.
 	if err := h.loadReportedCard(r, owner, view); err != nil {
@@ -354,7 +362,16 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
-	return h.loadStudyView(r, owner, view)
+	if err := h.loadStudyView(r, owner, view); err != nil {
+		return err
+	}
+	// Screening's count reads Read text, and a card page promises none while a
+	// batch offer promises exactly one (spec #3452, #3453). It is Today's
+	// details page, which shows the link, that pays for it.
+	if !studyFocused(*view) {
+		h.loadStudyScreeningLink(r.Context(), owner, view)
+	}
+	return nil
 }
 
 // noteCorrections records the words a correction left waiting for new
@@ -1019,7 +1036,7 @@ func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, lang
 	if table == nil || len(identities) == 0 {
 		return identities, nil
 	}
-	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
@@ -1063,7 +1080,7 @@ func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owne
 	if len(identities) == 0 {
 		return progress, nil
 	}
-	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}

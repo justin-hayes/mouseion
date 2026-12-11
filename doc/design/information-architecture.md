@@ -158,8 +158,10 @@ session, the New-word offer and the Study status lines. **Keep going**
 (`/{language}/study/keep-going`) is the optional stream after Today is Done: the
 same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
-reports. **Study evidence** (`/{language}/study/evidence`) shows Lookups per 100
-Encounters by the word's Study state when the learner met it.
+reports. **Screening** (`/{language}/study/screening`) is the surface apart from
+Today where a learner answers Already known for many words at a time, most
+common first. **Study evidence** (`/{language}/study/evidence`) shows Lookups
+per 100 Encounters by the word's Study state when the learner met it.
 
 ### Corpus
 
@@ -239,6 +241,7 @@ Reading (/reading; /{language}/reading redirects)
 
 Study (/study)
     Today and the Study session (/{language}/study)
+    Screening (/{language}/study/screening)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)

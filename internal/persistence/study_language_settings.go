@@ -16,7 +16,7 @@ import (
 // StudyLanguageStatuses is the Study status the learner chose for each study
 // language; a language with none is absent and is Acquiring (ADR 0145).
 func (s *PostgresStore) StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyLanguageStatuses(ctx, owner)
+	rows, err := s.queries().ListStudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return nil, fmt.Errorf("list Study statuses: %w", err)
 	}

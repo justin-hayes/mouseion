@@ -98,6 +98,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedAncientGreekVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	seedPrimerIfRequested(store)
+	seedScreeningIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
@@ -476,6 +477,17 @@ func seedPrimerIfRequested(store *fixtures.Store) {
 	if err := store.SeedPrimerScenario(fixtures.OwnerID); err != nil {
 		log.Fatalf("seed Primer scenario: %v", err)
 	}
+}
+
+// seedScreeningIfRequested gives German four words the learner has met, with a
+// stated frequency table, when the Screening browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_SCREENING), so the page's words and order are the
+// spec's own. Every other spec keeps its usual Study state.
+func seedScreeningIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_SCREENING") != "1" {
+		return
+	}
+	store.SeedScreeningScenario(fixtures.OwnerID)
 }
 
 // seedUnlinkedDocuments gives the Devices page three Unlinked documents: one a

@@ -94,6 +94,12 @@ func (s *Store) WithStudyFrequencies(source domain.StudyFrequencySource) *Store 
 func (s *Store) ListStudyFrequencyForms(_ context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.studyFrequencyFormsLocked(owner, language, identities), nil
+}
+
+// studyFrequencyFormsLocked is ListStudyFrequencyForms for a caller that already
+// holds s.mu.
+func (s *Store) studyFrequencyFormsLocked(owner, language string, identities []domain.StudyItem) map[domain.StudyItem][]string {
 	wanted := make(map[domain.StudyItem]bool, len(identities))
 	for _, identity := range identities {
 		if identity.IsIdiom() {
@@ -114,7 +120,7 @@ func (s *Store) ListStudyFrequencyForms(_ context.Context, owner, language strin
 			}
 		}
 	}
-	return forms, nil
+	return forms
 }
 
 // studyStream pairs the candidates just read, the one place a stream's ordering

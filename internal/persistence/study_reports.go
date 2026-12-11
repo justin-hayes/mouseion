@@ -248,7 +248,7 @@ func (s *PostgresStore) GetOpenStudyReport(ctx context.Context, owner, language,
 // ListOpenStudyReports returns the learner's open reports of the kind in the
 // study language, oldest first.
 func (s *PostgresStore) ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
-	rows, err := sqlcgen.New(s.pool).ListOpenStudyReports(ctx, sqlcgen.ListOpenStudyReportsParams{
+	rows, err := s.queries().ListOpenStudyReports(ctx, sqlcgen.ListOpenStudyReportsParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language), Kind: string(kind),
 	})
 	if err != nil {
