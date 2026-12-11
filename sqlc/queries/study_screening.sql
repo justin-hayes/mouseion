@@ -149,12 +149,13 @@ ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discr
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
-    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_tag = sqlc.arg('language')::text
-    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
-     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
    WHERE cai.owner_id = sqlc.arg('owner')
+     AND EXISTS (SELECT 1 FROM books b
+                  WHERE b.owner_id = cai.owner_id AND b.id = cai.book_id AND b.language_tag = sqlc.arg('language')::text)
+     AND EXISTS (SELECT 1 FROM vocabulary_browse_count_readiness r
+                  WHERE r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+                    AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+                    AND r.language = sqlc.arg('language')::text AND r.builder_version = 5)
 )
 SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
        count(*)::bigint AS occurrences
@@ -166,11 +167,10 @@ SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
    AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
-   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+   AND t.token_ordinal = (SELECT min(dw.token_ordinal) FROM corpus_tokens dw
      WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
        AND dw.sentence_ordinal = t.sentence_ordinal
-       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
-       AND dw.token_ordinal < t.token_ordinal)
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset)
  WHERE NOT COALESCE(d.excluded, false)
    AND COALESCE(d.canonical_lemma, t.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[])
  GROUP BY 1;

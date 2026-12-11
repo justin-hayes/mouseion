@@ -490,3 +490,19 @@ VALUES ($1, 'word', 'de', 'no upos', '', now())`, owner.ID)
 VALUES ($1, 'idiom', 'de', 'ins gras beissen', '', 'x', now())`, owner.ID)
 	require.Error(t, err, "an Idiom keeps an empty discriminator")
 }
+
+// TestScreeningLemmaOccurrencesReportsAFailedRead holds that a failed lemma-wide
+// count fails the Screening read instead of ranking every share as zero
+// (ADR 0181 §1).
+func TestScreeningLemmaOccurrencesReportsAFailedRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	_, err := store.screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de",
+		[]domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "list Screening lemma occurrences")
+}
