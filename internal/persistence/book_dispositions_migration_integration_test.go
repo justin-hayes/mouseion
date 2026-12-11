@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,12 +14,11 @@ import (
 func TestBookDispositionBackfillUsesDeterministicLegacyPrecedence(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAtWithRiver(t, ctx, 15)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Seed legacy state at version 15 so migration 16 is exercised as a real
-	// successor data migration; migrations 17 and 18 are then applied afterward.
-	moveApplicationMigrationsTo(t, databaseURL, 15)
+	// Start at version 15 so migration 16 is exercised as a real successor
+	// data migration; migrations 17 and 18 are then applied afterward.
 	owner, err := store.CreateUser(ctx, "disposition-backfill-owner")
 	require.NoError(t, err)
 	otherOwner, err := store.CreateUser(ctx, "disposition-backfill-other")
