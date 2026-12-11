@@ -2,6 +2,7 @@ package storecontract
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -80,6 +81,85 @@ func studyScreeningScenarios() []Scenario {
 			candidates, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, candidates)
+		}},
+		{Name: "a confirmed Screening page records Mature progress, a placeholder and a screening event", Run: func(t *testing.T, h Harness) {
+			owner, screening := h.Seeds().Owner(), h.StudyScreening()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+			}})
+			words := []domain.StudyItem{studyNoun("haus"), studyNoun("hund")}
+			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+			answer := domain.StudyScreeningAnswer{Words: words, AnsweredAt: now}
+
+			skipped, err := screening.RecordStudyScreeningPage(owner, Language, answer)
+			require.NoError(t, err)
+			assert.Empty(t, skipped, "every eligible word confirms")
+
+			progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, progress, 2)
+			due := domain.NextStudyDayStart(now)
+			for _, word := range progress {
+				assert.True(t, domain.IsStudyMature(word), "%s enters study Mature", word.CanonicalLemma)
+				assert.Equal(t, domain.StudyStateReview, word.Memory.State)
+				assert.EqualValues(t, domain.StudyAlreadyKnownDays, word.Memory.ScheduledDays)
+				assert.InDelta(t, float64(domain.StudyAlreadyKnownDays), word.Memory.Stability, 1e-9)
+				assert.InDelta(t, 5, word.Memory.Difficulty, 1e-9)
+				assert.EqualValues(t, 1, word.Memory.Reps)
+				assert.True(t, now.Equal(word.Memory.LastReview))
+				assert.True(t, due.Equal(word.Memory.Due), "the first review is spread to the next Study day")
+				assert.Equal(t, word.CanonicalLemma, word.LearnedMeaning, "the lemma is the placeholder Learned meaning")
+				assert.True(t, word.Screened, "the word is marked as screened")
+				logs, err := h.StudyProgress().ListStudyReviewLog(owner, word.ID)
+				require.NoError(t, err)
+				assert.Empty(t, logs, "an Already-known answer writes no review-log row")
+			}
+
+			events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, events, 2)
+			for _, event := range events {
+				assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
+				assert.True(t, now.Equal(event.AnsweredAt))
+			}
+			count, err := screening.CountStudyScreenedWords(owner, Language)
+			require.NoError(t, err)
+			assert.Equal(t, 2, count)
+
+			again, err := screening.RecordStudyScreeningPage(owner, Language, answer)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, words, again, "an already-answered page skips its words rather than failing")
+			stillThere, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, stillThere, 2)
+			count, err = screening.CountStudyScreenedWords(owner, Language)
+			require.NoError(t, err)
+			assert.Equal(t, 2, count)
+
+			other, err := screening.RecordStudyScreeningPage(h.Seeds().OtherOwner(), Language, answer)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, words, other, "another learner's page leaves every word untouched")
+
+			empty, err := screening.RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{})
+			require.NoError(t, err)
+			assert.Empty(t, empty, "an empty page writes nothing")
+		}},
+		{Name: "a Screening page is skipped for a language that does not offer it", Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			}})
+			require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusMaintaining, time.Now()))
+			words := []domain.StudyItem{studyNoun("haus")}
+			skipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+				Words: words, AnsweredAt: time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC),
+			})
+			require.NoError(t, err)
+			assert.Equal(t, words, skipped, "a Maintaining language takes no screened words")
+			progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, progress)
 		}},
 	}
 }

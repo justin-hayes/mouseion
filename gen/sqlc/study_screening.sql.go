@@ -7,7 +7,124 @@ package sqlc
 
 import (
 	"context"
+	"time"
 )
+
+const countStudyScreenedWords = `-- name: CountStudyScreenedWords :one
+SELECT count(*)::bigint AS screened
+  FROM study_already_known_event
+ WHERE owner_id = $1 AND language = $2
+   AND source = 'screening'
+`
+
+type CountStudyScreenedWordsParams struct {
+	Owner    string
+	Language string
+}
+
+// How many words the learner has answered Already known on a Screening page,
+// which the Study page's Screening link shows (ADR 0179 §1).
+func (q *Queries) CountStudyScreenedWords(ctx context.Context, arg CountStudyScreenedWordsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countStudyScreenedWords, arg.Owner, arg.Language)
+	var screened int64
+	err := row.Scan(&screened)
+	return screened, err
+}
+
+const insertStudyScreeningMaterial = `-- name: InsertStudyScreeningMaterial :one
+INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason, superseded_at, created_at, updated_at)
+VALUES ($1, 'word', $2, $3, $4, $5,
+        'unpreparable', 'screening', $6::timestamptz, $6::timestamptz, $6::timestamptz)
+RETURNING id
+`
+
+type InsertStudyScreeningMaterialParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	AnsweredAt           time.Time
+}
+
+// The superseded unpreparable placeholder a Screening Already-known answer
+// points the word's progress at (ADR 0179 §6). It is superseded at insert, so
+// it never takes the word's one current-material place, even when the word
+// already has prepared material (ADR 0136 cutover, migration 000081).
+func (q *Queries) InsertStudyScreeningMaterial(ctx context.Context, arg InsertStudyScreeningMaterialParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertStudyScreeningMaterial,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.AnsweredAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertStudyScreeningProgress = `-- name: InsertStudyScreeningProgress :one
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id,
+                            introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses,
+                            remaining_steps, last_review, created_at, updated_at)
+VALUES ($1, 'word', $2, $3, $4, $5,
+        $6, $7::timestamptz, $8,
+        $9, $10::timestamptz, $11, $12, $13,
+        $14, $15, $16, $17::timestamptz,
+        $7::timestamptz, $7::timestamptz)
+RETURNING id
+`
+
+type InsertStudyScreeningProgressParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Material             string
+	AnsweredAt           time.Time
+	LearnedMeaning       string
+	State                string
+	Due                  time.Time
+	Stability            float64
+	Difficulty           float64
+	ScheduledDays        int64
+	Reps                 int64
+	Lapses               int64
+	RemainingSteps       int
+	LastReview           time.Time
+}
+
+// The word's Study progress after a Screening Already-known answer: Mature at
+// once, with the lemma as its placeholder Learned meaning and the due time the
+// first-review spread chose (ADR 0179 §6-7). The caller passes the memory
+// domain.StudyAlreadyKnownMemory gives, with its due date replaced.
+func (q *Queries) InsertStudyScreeningProgress(ctx context.Context, arg InsertStudyScreeningProgressParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertStudyScreeningProgress,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.Material,
+		arg.AnsweredAt,
+		arg.LearnedMeaning,
+		arg.State,
+		arg.Due,
+		arg.Stability,
+		arg.Difficulty,
+		arg.ScheduledDays,
+		arg.Reps,
+		arg.Lapses,
+		arg.RemainingSteps,
+		arg.LastReview,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
 
 const listStudyScreeningIdentities = `-- name: ListStudyScreeningIdentities :many
 
@@ -116,6 +233,58 @@ func (q *Queries) ListStudyScreeningIdentities(ctx context.Context, arg ListStud
 			&i.LexicalDiscriminator,
 			&i.Dependency,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyScreeningReviewLoad = `-- name: ListStudyScreeningReviewLoad :many
+SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day,
+       count(*)::bigint AS scheduled,
+       count(*) FILTER (WHERE EXISTS (
+           SELECT 1 FROM study_review_log l
+            WHERE l.owner_id = p.owner_id AND l.progress_id = p.id
+       ))::bigint AS reviewed
+  FROM study_progress p
+  JOIN study_already_known_event e ON e.owner_id = p.owner_id AND e.progress_id = p.id
+ WHERE p.owner_id = $1 AND p.language = $2
+   AND e.source = 'screening'
+ GROUP BY 1
+ ORDER BY 1
+`
+
+type ListStudyScreeningReviewLoadParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyScreeningReviewLoadRow struct {
+	StudyDay  string
+	Scheduled int64
+	Reviewed  int64
+}
+
+// The screened first reviews already scheduled on each Study day, and how many
+// of them have had that review, so a confirmed page keeps every day under
+// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
+// Already-known event has source 'screening'; it has had its first review when
+// its review log has a row. The day is the Berlin date of the due time, which
+// Screening always sets to a Study-day start.
+func (q *Queries) ListStudyScreeningReviewLoad(ctx context.Context, arg ListStudyScreeningReviewLoadParams) ([]ListStudyScreeningReviewLoadRow, error) {
+	rows, err := q.db.Query(ctx, listStudyScreeningReviewLoad, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyScreeningReviewLoadRow{}
+	for rows.Next() {
+		var i ListStudyScreeningReviewLoadRow
+		if err := rows.Scan(&i.StudyDay, &i.Scheduled, &i.Reviewed); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

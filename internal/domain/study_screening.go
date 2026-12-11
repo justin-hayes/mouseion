@@ -1,10 +1,17 @@
 package domain
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
 
 // ScreeningPageSize is how many words a Screening page shows (ADR 0179 §1). It
 // is provisional and the same for every language.
 const ScreeningPageSize = 40
+
+// ScreeningFirstReviewsPerDay is the most screened first reviews a Study day
+// takes (ADR 0179 §7). It is provisional and the same for every language.
+const ScreeningFirstReviewsPerDay = 40
 
 // StudyScreeningCandidate is one effective vocabulary identity and the facts
 // Screening decides on (ADR 0179 §3). The store supplies the Corpus facts; the
@@ -57,6 +64,48 @@ func studyScreeningAnalyzablePOS(upos string) bool {
 		return true
 	}
 	return false
+}
+
+// StudyScreeningReviewDay is one Study day's screened first reviews: how many
+// words are scheduled on it and how many of those have already had their first
+// review. Only the unreviewed ones count towards ScreeningFirstReviewsPerDay.
+type StudyScreeningReviewDay struct {
+	StudyDay  string
+	Scheduled int
+	Reviewed  int
+}
+
+// StudyScreeningAnswer is one confirmed Screening page waiting to be stored:
+// the words the page showed, in Screening order, and when the learner confirmed
+// it.
+type StudyScreeningAnswer struct {
+	Words      []StudyItem
+	AnsweredAt time.Time
+}
+
+// SpreadStudyScreeningFirstReviews gives each of words words, in Screening
+// order, the start of the earliest Study day, from the next Study day on, that
+// holds fewer than ScreeningFirstReviewsPerDay screened first reviews still
+// awaiting their first review (ADR 0179 §7). load names the days that already
+// hold screened words and how many of them have been reviewed; earlier days are
+// history and never delay a new page.
+func SpreadStudyScreeningFirstReviews(words int, load []StudyScreeningReviewDay, now time.Time) []time.Time {
+	awaiting := make(map[string]int, len(load))
+	for _, day := range load {
+		waiting := max(day.Scheduled-day.Reviewed, 0)
+		awaiting[day.StudyDay] += waiting
+	}
+	due := make([]time.Time, 0, words)
+	for day := NextStudyDayStart(now); len(due) < words; day = NextStudyDayStart(day) {
+		room := max(ScreeningFirstReviewsPerDay-awaiting[StudyDay(day)], 0)
+		for range room {
+			if len(due) == words {
+				break
+			}
+			due = append(due, day)
+		}
+	}
+	return due
 }
 
 // OrderStudyScreening orders words for a Screening page (ADR 0179 §4): summed

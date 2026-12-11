@@ -117,7 +117,12 @@ type StudyProgress struct {
 	// Already known whose first Study material is not prepared yet. It is
 	// Reintroducing too, but no correction: the word shows no Corrected mark.
 	AwaitingFirstMaterial bool
-	CreatedAt, UpdatedAt  time.Time
+	// Screened is true for a word a Screening page answered Already known. It
+	// never counts against the new-word allowance (ADR 0179 §1). It is derived
+	// from the word's screening Already-known event, so it outlives the
+	// placeholder the answer writes.
+	Screened             bool
+	CreatedAt, UpdatedAt time.Time
 }
 
 // StudyContextReplaced reports that the learner reported the word's context as
@@ -186,6 +191,9 @@ const (
 	// StudyAlreadyKnownBackfill is a word carried over from the retired Known
 	// vocabulary (spec #2727).
 	StudyAlreadyKnownBackfill StudyAlreadyKnownSource = "backfill"
+	// StudyAlreadyKnownScreening is the learner's answer on a Screening page
+	// (ADR 0179 §6).
+	StudyAlreadyKnownScreening StudyAlreadyKnownSource = "screening"
 )
 
 // StudyAlreadyKnownEvent is one stored Already-known event. It is never a

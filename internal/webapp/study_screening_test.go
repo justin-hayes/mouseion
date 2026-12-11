@@ -2,9 +2,12 @@ package webapp
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -369,4 +373,171 @@ func TestStudyScreeningPageLeavesOutAWordBelowTheFloorOrNeverMet(t *testing.T) {
 		assert.Contains(t, page, `>Haus<`)
 		assert.NotContains(t, page, `>Hund<`, "a word with no occurrence is not met in Read text")
 	})
+}
+
+// screeningConfirmSession is a signed-in learner with German Screening words
+// and a stated frequency table, whose clock the test controls.
+func screeningConfirmSession(t *testing.T) (http.Handler, []*http.Cookie, string, *fixtures.Store, *testutil.ManualClock) {
+	t.Helper()
+	return studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		store.WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5, "tisch": 3.0}))
+		seedScreeningOccurrences(store)
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: 80, EndOffset: 85,
+			SentenceOrdinal: 6, TokenOrdinal: 1, Surface: "tisch", RawLemma: "tisch",
+			CanonicalLemma: "tisch", UPOS: "NOUN", SentenceText: "Hier steht tisch im Satz.",
+		})
+		services.Dictionary = fixtures.Dictionary{}
+	})
+}
+
+var screeningFormWord = regexp.MustCompile(`name="word" value="([^"]+)"`)
+
+// screeningFormWords reads the identities a rendered Screening page posts.
+func screeningFormWords(t *testing.T, page string) []string {
+	t.Helper()
+	matches := screeningFormWord.FindAllStringSubmatch(page, -1)
+	require.NotEmpty(t, matches, "the page posts its words")
+	values := make([]string, 0, len(matches))
+	for _, match := range matches {
+		values = append(values, match[1])
+	}
+	return values
+}
+
+func TestStudyScreeningConfirmAnswersThePageAndShowsTheScreenedCount(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	values := screeningFormWords(t, page.Body.String())
+	require.Len(t, values, 3)
+
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values[:2],
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 2)
+	due := domain.NextStudyDayStart(clock.Now())
+	for _, word := range progress {
+		assert.True(t, word.Screened)
+		assert.True(t, domain.IsStudyMature(word))
+		assert.True(t, due.Equal(word.Memory.Due))
+	}
+
+	// One word waits, so the Study link shows both counts. Opening Study offers
+	// a batch; declining it shows Today's details, the link among them.
+	first := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, first.Code)
+	decline := readingTestRequest(t, h, "/study/batches/decline", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, decline.Code)
+	studyPage := getAs(t, h, "/de/study", cookies).Body.String()
+	assert.Contains(t, studyPage, `id="study-screening-waiting">1 word waiting`)
+	assert.Contains(t, studyPage, `id="study-screening-screened">2 words screened`)
+	// The next page holds the word that did not confirm.
+	assert.Contains(t, getAs(t, h, "/de/study/screening", cookies).Body.String(), `id="study-screening-words"`)
+}
+
+func TestStudyScreeningConfirmLeavesStaleWordsUntouchedAndSaysSo(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := screeningConfirmSession(t)
+
+	page := getAs(t, h, "/de/study/screening", cookies).Body.String()
+	values := screeningFormWords(t, page)
+	stale := screeningWordValue(domain.WordItem("de", "wiese", "NOUN", ""))
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": append(values[:1], stale),
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, response.Header().Get("Location"), "skipped=1")
+
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "the stale word is left untouched")
+	assert.NotEqual(t, "wiese", progress[0].CanonicalLemma)
+
+	next := getAs(t, h, "/de/study/screening?skipped=1", cookies).Body.String()
+	assert.Contains(t, next, `id="study-screening-skipped"`)
+	assert.Contains(t, next, "1 word was no longer available to screen and was left untouched.")
+}
+
+func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _, _ := screeningConfirmSession(t)
+
+	haus := screeningWordValue(domain.WordItem("de", "haus", "NOUN", ""))
+	notJSON := base64.RawURLEncoding.EncodeToString([]byte("x"))
+	missingFields := base64.RawURLEncoding.EncodeToString([]byte("{}"))
+	for name, tc := range map[string]struct {
+		values url.Values
+		want   int
+	}{
+		"no word":        {values: url.Values{"csrf_token": {csrf}, "language": {"de"}}, want: http.StatusBadRequest},
+		"not base64":     {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {"!"}}, want: http.StatusBadRequest},
+		"not JSON":       {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {notJSON}}, want: http.StatusBadRequest},
+		"missing fields": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
+		"repeated word":  {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
+		"missing CSRF":   {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			response := readingTestRequest(t, h, "/study/screening", tc.values, cookies)
+			assert.Equal(t, tc.want, response.Code)
+		})
+	}
+}
+
+// screeningCountFailure is a Study store whose screened-word count fails.
+type screeningCountFailure struct{ StudyStore }
+
+func (screeningCountFailure) CountStudyScreenedWords(context.Context, string, string) (int, error) {
+	return 0, errors.New("count unavailable")
+}
+
+func TestStudyScreeningLinkSurvivesAFailedScreenedCount(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(store)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+		services.Store.Study = screeningCountFailure{StudyStore: services.Store.Study}
+	})
+
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-screening-link"`, "a failed count leaves the link to the words waiting")
+	assert.NotContains(t, page.Body.String(), `id="study-screening-screened"`)
+}
+
+// screeningWriteFailure is a Study store whose Screening confirmation fails.
+type screeningWriteFailure struct{ StudyStore }
+
+func (screeningWriteFailure) RecordStudyScreeningPage(context.Context, string, string, domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
+	return nil, errors.New("screening unavailable")
+}
+
+func TestStudyScreeningConfirmFailsWhenTheWriteFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(store)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+		services.Store.Study = screeningWriteFailure{StudyStore: services.Store.Study}
+	})
+	values := screeningFormWords(t, getAs(t, h, "/de/study/screening", cookies).Body.String())
+
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values,
+	}, cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
 }

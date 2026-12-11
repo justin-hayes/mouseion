@@ -18,7 +18,7 @@ import (
 // ListStudyProgress returns every word the learner has in study in the study
 // language, oldest introduction first.
 func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyProgress(ctx, sqlcgen.ListStudyProgressParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	rows, err := s.queries().ListStudyProgress(ctx, sqlcgen.ListStudyProgressParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {
 		return nil, fmt.Errorf("list study progress: %w", err)
 	}
@@ -27,6 +27,7 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 		item := studyProgressFromRow(row.StudyProgress)
 		item.Reintroducing = row.Reintroducing
 		item.AwaitingFirstMaterial = row.AwaitingFirstMaterial
+		item.Screened = row.Screened
 		item.Held = row.Held
 		if row.ContextReportedAt.Unix() != 0 {
 			item.ContextReportedAt = row.ContextReportedAt

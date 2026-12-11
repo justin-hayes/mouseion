@@ -67,3 +67,56 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
      WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
        AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
        AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset);
+
+-- name: ListStudyScreeningReviewLoad :many
+-- The screened first reviews already scheduled on each Study day, and how many
+-- of them have had that review, so a confirmed page keeps every day under
+-- ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
+-- Already-known event has source 'screening'; it has had its first review when
+-- its review log has a row. The day is the Berlin date of the due time, which
+-- Screening always sets to a Study-day start.
+SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day,
+       count(*)::bigint AS scheduled,
+       count(*) FILTER (WHERE EXISTS (
+           SELECT 1 FROM study_review_log l
+            WHERE l.owner_id = p.owner_id AND l.progress_id = p.id
+       ))::bigint AS reviewed
+  FROM study_progress p
+  JOIN study_already_known_event e ON e.owner_id = p.owner_id AND e.progress_id = p.id
+ WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
+   AND e.source = 'screening'
+ GROUP BY 1
+ ORDER BY 1;
+
+-- name: CountStudyScreenedWords :one
+-- How many words the learner has answered Already known on a Screening page,
+-- which the Study page's Screening link shows (ADR 0179 §1).
+SELECT count(*)::bigint AS screened
+  FROM study_already_known_event
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
+   AND source = 'screening';
+
+-- name: InsertStudyScreeningMaterial :one
+-- The superseded unpreparable placeholder a Screening Already-known answer
+-- points the word's progress at (ADR 0179 §6). It is superseded at insert, so
+-- it never takes the word's one current-material place, even when the word
+-- already has prepared material (ADR 0136 cutover, migration 000081).
+INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason, superseded_at, created_at, updated_at)
+VALUES (sqlc.arg('owner'), 'word', sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'),
+        'unpreparable', 'screening', sqlc.arg('answered_at')::timestamptz, sqlc.arg('answered_at')::timestamptz, sqlc.arg('answered_at')::timestamptz)
+RETURNING id;
+
+-- name: InsertStudyScreeningProgress :one
+-- The word's Study progress after a Screening Already-known answer: Mature at
+-- once, with the lemma as its placeholder Learned meaning and the due time the
+-- first-review spread chose (ADR 0179 §6-7). The caller passes the memory
+-- domain.StudyAlreadyKnownMemory gives, with its due date replaced.
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id,
+                            introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses,
+                            remaining_steps, last_review, created_at, updated_at)
+VALUES (sqlc.arg('owner'), 'word', sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'), sqlc.arg('lexical_discriminator'),
+        sqlc.arg('material'), sqlc.arg('answered_at')::timestamptz, sqlc.arg('learned_meaning'),
+        sqlc.arg('state'), sqlc.arg('due')::timestamptz, sqlc.arg('stability'), sqlc.arg('difficulty'), sqlc.arg('scheduled_days'),
+        sqlc.arg('reps'), sqlc.arg('lapses'), sqlc.arg('remaining_steps'), sqlc.arg('last_review')::timestamptz,
+        sqlc.arg('answered_at')::timestamptz, sqlc.arg('answered_at')::timestamptz)
+RETURNING id;

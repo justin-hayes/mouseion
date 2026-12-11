@@ -3,10 +3,13 @@
 package webapp
 
 import (
+	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -35,16 +38,17 @@ func screeningFrequenciesForScreening() domain.StudyFrequencySource {
 }
 
 // seedScreeningWords seeds the Book and puts Baum in study and Tisch in the
-// learner's discards, so both are ineligible.
-func (s *studyHarness) seedScreeningWords() {
+// learner's discards, so both are ineligible. It returns the Book.
+func (s *studyHarness) seedScreeningWords() domain.Book {
 	s.t.Helper()
 	s.useFrequencies(screeningFrequenciesForScreening())
-	s.seedBook("reading", screeningWords()...)
+	book := s.seedBook("reading", screeningWords()...)
 	s.seedScreeningStudyWord("baum")
 	_, err := s.store.Pool().Exec(s.ctx, `
 INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at)
 VALUES ($1, 'de', 'tisch', 'NOUN', $2)`, s.owner.ID, s.clock.Now())
 	require.NoError(s.t, err)
+	return book
 }
 
 // seedScreeningStudyWord puts a word in study, due tomorrow so it is not a
@@ -156,6 +160,150 @@ func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
 	page := response.Body.String()
 	assert.Contains(t, page, `id="study-screening-words"`)
 	assert.Equal(t, 3, strings.Count(page, `class="study-screening__word"`))
-	assert.NotContains(t, page, `type="checkbox"`, "nothing can be confirmed yet")
+	assert.Contains(t, page, `action="/study/screening"`, "Confirm is one plain form")
+	assert.Contains(t, page, `>Confirm<`)
+	assert.NotContains(t, page, `type="checkbox"`, "every word starts Already known")
 	assert.NotContains(t, page, "study-card__sentence")
+}
+
+// screeningCorpusID is the corpus of the Book the harness seeded.
+func (s *studyHarness) screeningCorpusID(book domain.Book) string {
+	s.t.Helper()
+	var corpusID string
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`,
+		s.owner.ID, book.ID).Scan(&corpusID))
+	return corpusID
+}
+
+// TestStudyScreeningConfirmAnswersThePageAlreadyKnown holds a whole page
+// answering Already known: its words become Mature at once, raise the Book's
+// Mature coverage, record screening events with the spread's due dates, and
+// leave the batch ledger, the new-word allowance and Today's finish line
+// untouched (ADR 0179 §1, §6-7).
+func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	book := s.seedScreeningWords()
+	corpusID := s.screeningCorpusID(book)
+	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+	todayBefore, ledgerBefore := s.today(), s.ledger()
+	allowanceBefore := domain.StudyNewWordCount(s.progress(), s.clock.Now())
+
+	page := getAs(t, s.h, "/de/study/screening", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	values := screeningFormWords(t, page.Body.String())
+	require.Len(t, values, 3, "Haus, Buch and Wiese are eligible")
+
+	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
+
+	progress := s.progress()
+	require.Len(t, progress, 4, "the three words join Baum in study")
+	due := domain.NextStudyDayStart(s.clock.Now())
+	screened := 0
+	for _, word := range progress {
+		if !word.Screened {
+			continue
+		}
+		screened++
+		assert.True(t, domain.IsStudyMature(word), "%s is Mature at once", word.CanonicalLemma)
+		assert.True(t, due.Equal(word.Memory.Due), "%s is due on the next Study day", word.CanonicalLemma)
+		assert.Equal(t, word.CanonicalLemma, word.LearnedMeaning)
+		logs := s.reviewLog(word.ID)
+		assert.Empty(t, logs, "Already known is never a grade")
+	}
+	assert.Equal(t, 3, screened)
+
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 3)
+	for _, event := range events {
+		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
+	}
+
+	after, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, before.MatureTokenCount+9, after.MatureTokenCount, "Haus, Buch and Wiese count Mature at once")
+	assert.Greater(t, after.MatureTokenCount, before.MatureTokenCount)
+
+	assert.Equal(t, todayBefore, s.today(), "Screening is not part of Today's finish line")
+	assert.Equal(t, ledgerBefore, s.ledger(), "Screening writes no batch ledger")
+	assert.Equal(t, allowanceBefore, domain.StudyNewWordCount(s.progress(), s.clock.Now()),
+		"Screening does not count against the new-word allowance")
+}
+
+// TestStudyScreeningConfirmSkipsAWordNoLongerEligible holds a stale page: a
+// word that entered study after the page was shown is left untouched and
+// reported, and the rest of the page still confirms (ADR 0179 §5).
+func TestStudyScreeningConfirmSkipsAWordNoLongerEligible(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedScreeningWords()
+	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	values := screeningFormWords(t, page)
+
+	// Haus enters study after the page was computed.
+	s.seedScreeningStudyWord("haus")
+
+	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/screening?skipped=1", response.Header().Get("Location"))
+
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 2, "the rest of the page still confirms")
+	for _, event := range events {
+		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
+		assert.NotEqual(t, "haus", event.CanonicalLemma, "the stale word is left untouched")
+	}
+}
+
+// TestStudyScreeningConfirmClaimsNothingWhenAWriteFails holds the page's one
+// transaction: a write that fails after earlier words claims none of them. Each
+// case fails a different insert of the page, Wiese's, so the words before it
+// were written and must roll back.
+func TestStudyScreeningConfirmClaimsNothingWhenAWriteFails(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"study_material", "study_progress", "study_already_known_event"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			s := newStudyHarness(t)
+			s.seedScreeningWords()
+			_, err := s.store.Pool().Exec(s.ctx, `
+CREATE FUNCTION reject_wiese() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
+  RETURN NEW;
+END $$;`)
+			require.NoError(t, err)
+			_, err = s.store.Pool().Exec(s.ctx, `CREATE TRIGGER reject_wiese BEFORE INSERT ON `+table+` FOR EACH ROW EXECUTE FUNCTION reject_wiese();`)
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_wiese ON `+table); err != nil {
+					t.Logf("drop the test trigger: %v", err)
+				}
+				if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_wiese()`); err != nil {
+					t.Logf("drop the test trigger function: %v", err)
+				}
+			})
+
+			page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+			values := screeningFormWords(t, page)
+			response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+			progress := s.progress()
+			require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
+			assert.Equal(t, "baum", progress[0].CanonicalLemma)
+			events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+			require.NoError(t, err)
+			assert.Empty(t, events)
+			var material int
+			require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_material WHERE owner_id=$1`, s.owner.ID).Scan(&material))
+			assert.Equal(t, 1, material, "only the seeded word's material remains")
+		})
+	}
 }

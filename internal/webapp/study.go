@@ -118,8 +118,10 @@ type studyPageView struct {
 	// every action returns there instead of Today. It is never part of a run.
 	KeepGoing bool
 	// ScreeningWaiting is how many words Screening would offer now; zero leaves
-	// the link out.
-	ScreeningWaiting int
+	// the link out. ScreeningScreened is how many words the learner has already
+	// screened in the language.
+	ScreeningWaiting  int
+	ScreeningScreened int
 }
 
 // cardFace is what a graded card and a reported card present alike: the

@@ -59,4 +59,22 @@ test.describe('Study Screening', () => {
       await expect(page.locator('#study-screening-count')).toHaveText('4 words waiting to be screened.');
     });
   });
+
+  // This test confirms the whole page, so it runs last: the fixture server is
+  // shared by every test in this file and keeps the confirmed state.
+  test('confirming the page answers its words Already known and shows the empty state', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study/screening');
+    await expect(page.locator('#study-screening-words > li')).toHaveCount(4);
+
+    await page.getByRole('button', { name: 'Confirm' }).click();
+
+    // The next page is the empty state: every waiting word was answered.
+    await expect(page).toHaveURL(/\/de\/study\/screening/);
+    await expect(page.getByRole('heading', { name: 'No words left to screen' })).toBeVisible();
+    await expect(page.locator('#study-screening-words')).toHaveCount(0);
+
+    await page.goto('/de/study');
+    await expect(page.locator('#study-screening-link')).toHaveCount(0);
+  });
 });

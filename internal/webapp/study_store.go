@@ -124,11 +124,19 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyScreeningStore
 }
 
-// StudyScreeningStore is the Screening page's read (ADR 0179 §3-4): the words
-// the learner could screen, with the Corpus facts the domain rule decides on.
-// It never reads Study material, sentences, Glosses or the New-word reason.
+// StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):
+// the words the learner could screen, with the Corpus facts the domain rule
+// decides on, and a confirmed page's answers. The read never reads Study
+// material, sentences, Glosses or the New-word reason.
 type StudyScreeningStore interface {
 	ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error)
+	// RecordStudyScreeningPage answers Already known for every still-eligible
+	// word of a confirmed page in one transaction, and returns the words it
+	// skipped because they are no longer eligible.
+	RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
+	// CountStudyScreenedWords is how many words the learner has answered
+	// Already known on a Screening page in the language.
+	CountStudyScreenedWords(ctx context.Context, owner, language string) (int, error)
 }
 
 // StudyMaterialPlacementStore is where each current ready material's

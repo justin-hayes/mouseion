@@ -361,6 +361,41 @@ func TestStudyNewWordCountCountsTakenAlreadyKnownAndRetakenWords(t *testing.T) {
 	require.Len(t, StudyUnintroduced(retaken, now), 2, "the taken and re-taken words still wait to be answered")
 }
 
+func TestStudyForecastCountsScreenedFirstReviews(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	next := NextStudyDayStart(now)
+	screened := reviewWord("screened", StudyStateReview, next, now)
+	screened.Memory.ScheduledDays = StudyAlreadyKnownDays
+	screened.Screened = true
+
+	assert.Equal(t, 1, StudyForecast([]StudyProgress{screened}, now), "a screened first review is an ordinary review in the forecast")
+	assert.Equal(t, StudyBatchesPerDay, StudyBatchesAllowed(StudyStatusAcquiring, StudyForecast([]StudyProgress{screened}, now)))
+
+	many := make([]StudyProgress, 0, StudyBrakeOneBatchForecast)
+	for i := range StudyBrakeOneBatchForecast {
+		word := screened
+		word.CanonicalLemma = fmt.Sprintf("screened%03d", i)
+		many = append(many, word)
+	}
+	assert.Equal(t, 1, StudyBatchesAllowed(StudyStatusAcquiring, StudyForecast(many, now)),
+		"the backlog brake responds to screened reviews")
+}
+
+func TestStudyNewWordCountLeavesScreenedWordsOut(t *testing.T) {
+	now := berlin(11, 26, 9, 0)
+	batch := untouched("batch", berlin(11, 26, 5, 0))
+	screened := untouched("screened", berlin(11, 26, 6, 0))
+	screened.Memory = StudyAlreadyKnownMemory(screened.Memory, screened.IntroducedAt)
+	screened.Screened = true
+
+	assert.Zero(t, StudyNewWordCount([]StudyProgress{screened}, now), "Screening is not a New-word introduction")
+	allowance := StudyNewWordAllowance(StudyStatusAcquiring, 0)
+	assert.Equal(t, 3, StudyNewWordBatchesLeft(StudyNewWordCount([]StudyProgress{screened}, now), allowance),
+		"a screened word leaves the day's allowance unchanged")
+	assert.Equal(t, 1, StudyNewWordCount([]StudyProgress{batch, screened}, now),
+		"a batch's word still counts beside a screened one")
+}
+
 // Both daylight-saving changes move the clock by an hour, so the Study day is
 // 23 or 25 hours long, and the count follows the boundary at 05:00 local.
 func TestStudyNewWordCountUsesTheStudyDayBoundaryAcrossDaylightSavingChanges(t *testing.T) {

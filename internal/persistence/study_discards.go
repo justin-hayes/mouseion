@@ -92,7 +92,7 @@ func repeatedStudyDiscard(ctx context.Context, q *sqlcgen.Queries, owner string,
 // ListStudyDiscards returns the learner's discards in a study language, oldest
 // first.
 func (s *PostgresStore) ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyDiscards(ctx, sqlcgen.ListStudyDiscardsParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	rows, err := s.queries().ListStudyDiscards(ctx, sqlcgen.ListStudyDiscardsParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {
 		return nil, fmt.Errorf("list study discards: %w", err)
 	}

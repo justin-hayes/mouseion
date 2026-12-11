@@ -62,7 +62,7 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 	if len(lemmas) == 0 {
 		return nil, nil
 	}
-	rows, err := sqlcgen.New(s.pool).ListStudyCandidates(ctx, sqlcgen.ListStudyCandidatesParams{Owner: owner, Language: language, OnlyLemmas: true, Lemmas: lemmas})
+	rows, err := s.queries().ListStudyCandidates(ctx, sqlcgen.ListStudyCandidatesParams{Owner: owner, Language: language, OnlyLemmas: true, Lemmas: lemmas})
 	if err != nil {
 		return nil, fmt.Errorf("list study candidates among: %w", err)
 	}
@@ -127,7 +127,7 @@ func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, lang
 	if len(lemmas) == 0 {
 		return forms, nil
 	}
-	rows, err := sqlcgen.New(s.pool).ListStudyFrequencyForms(ctx, sqlcgen.ListStudyFrequencyFormsParams{
+	rows, err := s.queries().ListStudyFrequencyForms(ctx, sqlcgen.ListStudyFrequencyFormsParams{
 		Owner: owner, Language: language, Lemmas: lemmas, Uposes: uposes, Discriminators: discriminators,
 	})
 	if err != nil {

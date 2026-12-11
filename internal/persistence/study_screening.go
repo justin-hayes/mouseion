@@ -3,7 +3,10 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -34,7 +37,7 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 	if len(books) == 0 {
 		return nil, nil
 	}
-	rows, err := sqlcgen.New(s.pool).ListStudyScreeningIdentities(ctx, sqlcgen.ListStudyScreeningIdentitiesParams{
+	rows, err := s.queries().ListStudyScreeningIdentities(ctx, sqlcgen.ListStudyScreeningIdentitiesParams{
 		Owner: owner, Language: language, Books: books, Starts: starts, Ends: ends,
 	})
 	if err != nil {
@@ -77,6 +80,192 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 		})
 	}
 	return screening, nil
+}
+
+// RecordStudyScreeningPage answers Already known for every still-eligible word
+// of a confirmed Screening page, in one transaction (ADR 0179 §5-7). Each word
+// gets a superseded unpreparable placeholder, Mature Study progress with the
+// spread's due time, and an Already-known event with source screening; no
+// review-log row is written and the batch ledger is untouched. A submitted word
+// that is no longer eligible is skipped and returned, and the rest of the page
+// still confirms: a progress row appearing, a Discard, a hold, a lost Read-text
+// occurrence or a fall below the floor all leave it out. A page with no
+// eligible word writes nothing.
+func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if len(answer.Words) == 0 {
+		return nil, nil
+	}
+	day, err := studyDayDate(domain.StudyDay(answer.AnsweredAt))
+	if err != nil {
+		return nil, err
+	}
+	var skipped []domain.StudyItem
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words)
+		if err != nil {
+			return err
+		}
+		skipped = pageSkipped
+		load, err := screeningReviewLoad(ctx, q, owner, language)
+		if err != nil {
+			return err
+		}
+		due := domain.SpreadStudyScreeningFirstReviews(len(confirmed), load, answer.AnsweredAt)
+		return screeningWriteWords(ctx, q, owner, language, day, confirmed, due, answer.AnsweredAt)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return skipped, nil
+}
+
+// screeningPageWords re-checks a submitted page inside the transaction, so one
+// shown before a change confirms only the words it still has. It returns the
+// eligible words in Screening order and the skipped ones in submitted order.
+func (s *PostgresStore) screeningPageWords(ctx context.Context, owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem, err error) {
+	eligible, err := s.screeningEligibleCandidates(ctx, owner, language)
+	if err != nil {
+		return nil, nil, err
+	}
+	wanted := make(map[domain.StudyItem]bool, len(submitted))
+	for _, item := range submitted {
+		wanted[normalizedStudyIdentity(item)] = true
+	}
+	confirmed = make([]domain.StudyItem, 0, len(wanted))
+	for _, candidate := range eligible {
+		if wanted[candidate.StudyItem] {
+			confirmed = append(confirmed, candidate.StudyItem)
+			delete(wanted, candidate.StudyItem)
+		}
+	}
+	for _, item := range submitted {
+		item = normalizedStudyIdentity(item)
+		if wanted[item] {
+			skipped = append(skipped, item)
+			delete(wanted, item)
+		}
+	}
+	return confirmed, skipped, nil
+}
+
+// screeningWriteWords stores one page's confirmed words: each word's superseded
+// placeholder, Mature progress at its spread due time, and its Already-known
+// event.
+func screeningWriteWords(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, words []domain.StudyItem, due []time.Time, answeredAt time.Time) error {
+	for i, item := range words {
+		item.Language = language
+		materialID, err := q.InsertStudyScreeningMaterial(ctx, sqlcgen.InsertStudyScreeningMaterialParams{
+			Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+			LexicalDiscriminator: item.LexicalDiscriminator, AnsweredAt: answeredAt.UTC(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert Screening material: %w", err)
+		}
+		memory := domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, answeredAt)
+		memory.Due = due[i]
+		progressID, err := q.InsertStudyScreeningProgress(ctx, sqlcgen.InsertStudyScreeningProgressParams{
+			Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+			LexicalDiscriminator: item.LexicalDiscriminator, Material: materialID, AnsweredAt: answeredAt.UTC(),
+			LearnedMeaning: item.CanonicalLemma, State: string(memory.State), Due: memory.Due.UTC(),
+			Stability: memory.Stability, Difficulty: memory.Difficulty, ScheduledDays: memory.ScheduledDays,
+			Reps: memory.Reps, Lapses: memory.Lapses, RemainingSteps: memory.RemainingSteps, LastReview: memory.LastReview.UTC(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert Screening progress: %w", err)
+		}
+		if err := q.InsertStudyAlreadyKnownEvent(ctx, sqlcgen.InsertStudyAlreadyKnownEventParams{
+			Source: string(domain.StudyAlreadyKnownScreening), AnsweredAt: answeredAt.UTC(), StudyDay: day,
+			Owner: owner, Progress: progressID,
+		}); err != nil {
+			return fmt.Errorf("insert Screening Already-known event: %w", err)
+		}
+	}
+	return nil
+}
+
+// screeningReviewLoad reads the screened first reviews already scheduled per
+// Study day, so a page's spread fills the earliest days under the cap.
+func screeningReviewLoad(ctx context.Context, q *sqlcgen.Queries, owner, language string) ([]domain.StudyScreeningReviewDay, error) {
+	rows, err := q.ListStudyScreeningReviewLoad(ctx, sqlcgen.ListStudyScreeningReviewLoadParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, fmt.Errorf("list Screening first-review load: %w", err)
+	}
+	load := make([]domain.StudyScreeningReviewDay, 0, len(rows))
+	for _, row := range rows {
+		load = append(load, domain.StudyScreeningReviewDay{
+			StudyDay: row.StudyDay, Scheduled: int(row.Scheduled), Reviewed: int(row.Reviewed),
+		})
+	}
+	return load, nil
+}
+
+// screeningEligibleCandidates is the language's eligible Screening words in
+// Screening order, composing the candidate facts with the learner state exactly
+// as the page does. The write calls it inside its transaction, so eligibility
+// is decided and stored against one state.
+func (s *PostgresStore) screeningEligibleCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
+	statuses, err := s.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	status := domain.StudyStatusOf(statuses, language)
+	table := s.StudyFrequencyTable(language)
+	if status != domain.StudyStatusAcquiring || len(table) == 0 {
+		return nil, nil
+	}
+	candidates, err := s.ListStudyScreeningCandidates(ctx, owner, language)
+	if err != nil || len(candidates) == 0 {
+		return nil, err
+	}
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	inStudy := make(map[domain.StudyItem]bool, len(progress))
+	for _, item := range progress {
+		inStudy[item.StudyItem] = true
+	}
+	held := make(map[domain.StudyItem]bool)
+	for _, item := range domain.StudyHeldIdentities(reports) {
+		held[item] = true
+	}
+	discarded := make(map[domain.StudyItem]bool)
+	for _, item := range domain.StudyDiscardedIdentities(discards) {
+		discarded[item] = true
+	}
+	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		candidate.InStudy = inStudy[candidate.StudyItem]
+		candidate.Held = held[candidate.StudyItem]
+		candidate.Discarded = discarded[candidate.StudyItem]
+		if domain.StudyScreeningEligible(candidate, status, table) {
+			eligible = append(eligible, candidate)
+		}
+	}
+	return domain.OrderStudyScreening(eligible, table), nil
+}
+
+// CountStudyScreenedWords is how many words the learner has answered Already
+// known on a Screening page in the language, which the Study link shows.
+func (s *PostgresStore) CountStudyScreenedWords(ctx context.Context, owner, language string) (int, error) {
+	screened, err := s.queries().CountStudyScreenedWords(ctx, sqlcgen.CountStudyScreenedWordsParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count screened words: %w", err)
+	}
+	return int(screened), nil
 }
 
 // screeningReadRanges flattens each Book's Read text into parallel range arrays

@@ -2,8 +2,12 @@ package webapp
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
+	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -16,12 +20,16 @@ type studyScreeningPageView struct {
 	Words                   []studyScreeningWordView
 	// Total is how many words are eligible, which may be more than Words holds.
 	Total int
+	// Skipped is how many words the last confirmation left untouched because
+	// they were no longer eligible.
+	Skipped int
 }
 
 // studyScreeningWordView is one word on a Screening page: its citation
 // headword, with its article for a German noun the dictionary index gives one
-// for, and its part of speech.
+// for, and its part of speech. Identity is what the page's form posts.
 type studyScreeningWordView struct {
+	Identity               domain.StudyItem
 	Headword, PartOfSpeech string
 }
 
@@ -46,7 +54,7 @@ func (h *Handler) studyScreening(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	view := studyScreeningPageView{Language: language, LanguageLabel: label, Total: len(candidates)}
+	view := studyScreeningPageView{Language: language, LanguageLabel: label, Total: len(candidates), Skipped: screeningSkipped(r)}
 	if len(candidates) > domain.ScreeningPageSize {
 		candidates = candidates[:domain.ScreeningPageSize]
 	}
@@ -114,7 +122,7 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 // studyScreeningWordView is one word's citation headword and part of speech.
 func (h *Handler) studyScreeningWordView(ctx context.Context, language string, item domain.StudyItem) studyScreeningWordView {
 	headword, _, _ := h.studyCitationHeadword(ctx, language, item)
-	view := studyScreeningWordView{Headword: headword}
+	view := studyScreeningWordView{Identity: item, Headword: headword}
 	if !item.IsIdiom() && item.UPOS != "" {
 		view.PartOfSpeech = capitalized(concordancePartOfSpeechName(item.UPOS))
 	}
@@ -138,4 +146,94 @@ func (h *Handler) loadStudyScreeningLink(ctx context.Context, owner string, view
 		return
 	}
 	view.ScreeningWaiting = len(candidates)
+	screened, err := h.services.Store.Study.CountStudyScreenedWords(ctx, owner, view.Language)
+	if err != nil {
+		log.Printf("mouseion: count screened words for the Study link: %v", err)
+		return
+	}
+	view.ScreeningScreened = screened
+}
+
+// confirmStudyScreening records a confirmed Screening page's Already-known
+// answers, then sends the learner on to the next page or the empty state. A
+// word no longer eligible is left untouched and the next page says so.
+func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) {
+	language, _, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	words, err := parseScreeningWords(r.Form["word"], language)
+	if err != nil || len(words) == 0 {
+		http.Error(w, "invalid answer", http.StatusBadRequest)
+		return
+	}
+	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, domain.StudyScreeningAnswer{
+		Words: words, AnsweredAt: h.now(),
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	target := studyLanguagePath(pageKindStudyScreening, language)
+	if len(skipped) > 0 {
+		target = studyBackWith(target, "skipped="+strconv.Itoa(len(skipped)))
+	}
+	redirect(w, r, target)
+}
+
+// screeningWordForm is one word's identity as a Screening form carries it: the
+// page posts opaque values, and the language comes from the form itself.
+type screeningWordForm struct {
+	Lemma         string `json:"lemma"`
+	UPOS          string `json:"upos"`
+	Discriminator string `json:"discriminator"`
+}
+
+// screeningWordValue encodes a word's identity in a Screening form.
+func screeningWordValue(item domain.StudyItem) string {
+	payload, err := json.Marshal(screeningWordForm{
+		Lemma: item.CanonicalLemma, UPOS: item.UPOS, Discriminator: item.LexicalDiscriminator,
+	})
+	if err != nil {
+		// A StudyItem's strings always encode.
+		panic("webapp: encode a Screening word: " + err.Error())
+	}
+	return base64.RawURLEncoding.EncodeToString(payload)
+}
+
+// errScreeningWord rejects a form value the page could not have written.
+var errScreeningWord = errors.New("webapp: invalid Screening word")
+
+// parseScreeningWords reads the identities a confirmed page posted, in the
+// order it posted them. A value that is not an identity, or a repeated one, is
+// rejected: the page writes one value per word.
+func parseScreeningWords(values []string, language string) ([]domain.StudyItem, error) {
+	words := make([]domain.StudyItem, 0, len(values))
+	seen := make(map[domain.StudyItem]bool, len(values))
+	for _, value := range values {
+		payload, err := base64.RawURLEncoding.DecodeString(value)
+		if err != nil {
+			return nil, errScreeningWord
+		}
+		var form screeningWordForm
+		if err := json.Unmarshal(payload, &form); err != nil || form.Lemma == "" || form.UPOS == "" {
+			return nil, errScreeningWord
+		}
+		item := domain.WordItem(language, form.Lemma, form.UPOS, form.Discriminator)
+		if seen[item] {
+			return nil, errScreeningWord
+		}
+		seen[item] = true
+		words = append(words, item)
+	}
+	return words, nil
+}
+
+// screeningSkipped is how many words the last confirmation left untouched.
+func screeningSkipped(r *http.Request) int {
+	skipped, err := strconv.Atoi(r.URL.Query().Get("skipped"))
+	if err != nil || skipped < 0 {
+		return 0
+	}
+	return skipped
 }

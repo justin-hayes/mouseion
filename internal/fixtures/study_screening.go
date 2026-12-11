@@ -5,6 +5,8 @@ package fixtures
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -21,7 +23,7 @@ import (
 // orders the words and decides the rest.
 func (s *Store) ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	tallies := s.screeningTalliesLocked(owner, language)
+	tallies := s.screeningTallies(owner, language)
 	identities := make([]domain.StudyItem, 0, len(tallies))
 	for identity := range tallies {
 		identities = append(identities, identity)
@@ -79,12 +81,18 @@ func (s *Store) SeedScreeningScenario(owner string) {
 	}
 }
 
-// screeningTalliesLocked counts each identity's occurrences across the
-// language's seeded Books. Every Book the store can quote contributes; a
-// seeded candidate with no occurrence is absent.
-func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyItem]*domain.StudyScreeningCandidate {
+// screeningTallies counts each identity's occurrences across the language's
+// seeded Books. Every Book the store can quote contributes; a seeded candidate
+// with no occurrence is absent.
+func (s *Store) screeningTallies(owner, language string) map[domain.StudyItem]*domain.StudyScreeningCandidate {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.screeningTalliesLocked(owner, language)
+}
+
+// screeningTalliesLocked is screeningTallies for a caller that already holds
+// s.mu.
+func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyItem]*domain.StudyScreeningCandidate {
 	tallies := map[domain.StudyItem]*domain.StudyScreeningCandidate{}
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || canonicalization.NormalizeLanguage(book.Source.Language) != language || book.BookID == "" {
@@ -104,4 +112,174 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 		}
 	}
 	return tallies
+}
+
+// RecordStudyScreeningPage answers Already known for every still-eligible word
+// of a confirmed Screening page (ADR 0179 §5-7) with the fixture store's
+// transitions, in one critical section. Each word gets a superseded
+// unpreparable placeholder, Mature Study progress with the spread's due time,
+// and an Already-known event with source screening; no review-log row is
+// written and the batch ledger is untouched. A submitted word that is no longer
+// eligible is skipped and returned, and the rest of the page still confirms.
+func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if len(answer.Words) == 0 {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	submitted := make([]domain.StudyItem, 0, len(answer.Words))
+	for _, item := range answer.Words {
+		submitted = append(submitted, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
+	}
+	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted)
+	if len(confirmed) > 0 {
+		s.writeScreeningWordsLocked(owner, language, confirmed, answer.AnsweredAt)
+		s.noteStudyActionLocked(owner, language)
+	}
+	return skipped, nil
+}
+
+// screeningPageWordsLocked re-checks a submitted page against the fixture's
+// current state. It returns the eligible words in Screening order and the
+// skipped ones in submitted order. The caller holds s.mu.
+func (s *Store) screeningPageWordsLocked(owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem) {
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	table := s.StudyFrequencyTable(language)
+	if status != domain.StudyStatusAcquiring || len(table) == 0 {
+		return nil, submitted
+	}
+	tallies := s.screeningTalliesLocked(owner, language)
+	identities := make([]domain.StudyItem, 0, len(tallies))
+	for identity := range tallies {
+		identities = append(identities, identity)
+	}
+	forms := s.studyFrequencyFormsLocked(owner, language, identities)
+	eligible := make([]domain.StudyScreeningCandidate, 0, len(tallies))
+	for identity, candidate := range tallies {
+		candidate.Forms = distinctForms(forms[identity])
+		candidate.InStudy = s.progressIndexLocked(owner, identity) >= 0
+		candidate.Held = s.studyHeldLocked(owner, identity)
+		candidate.Discarded = s.studyDiscardedLocked(owner, identity)
+		if domain.StudyScreeningEligible(*candidate, status, table) {
+			eligible = append(eligible, *candidate)
+		}
+	}
+	wanted := make(map[domain.StudyItem]bool, len(submitted))
+	for _, item := range submitted {
+		wanted[item] = true
+	}
+	for _, candidate := range domain.OrderStudyScreening(eligible, table) {
+		if wanted[candidate.StudyItem] {
+			confirmed = append(confirmed, candidate.StudyItem)
+			delete(wanted, candidate.StudyItem)
+		}
+	}
+	for _, item := range submitted {
+		if wanted[item] {
+			skipped = append(skipped, item)
+			delete(wanted, item)
+		}
+	}
+	return confirmed, skipped
+}
+
+// writeScreeningWordsLocked stores one page's confirmed words: each word's
+// superseded placeholder, Mature progress at its spread due time, and its
+// Already-known event. The caller holds s.mu.
+func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain.StudyItem, answeredAt time.Time) {
+	load := s.screeningReviewLoadLocked(owner, language)
+	due := domain.SpreadStudyScreeningFirstReviews(len(words), load, answeredAt)
+	for i, item := range words {
+		materialID := fmt.Sprintf("fixture-study-material-%d", len(s.studyMaterial)+1)
+		s.studyMaterial = append(s.studyMaterial, domain.StudyMaterial{
+			ID: materialID, OwnerID: owner, StudyItem: item,
+			State: domain.StudyMaterialUnpreparable, OmissionReason: domain.StudyOmissionScreening,
+			CreatedAt: answeredAt.UTC(), UpdatedAt: answeredAt.UTC(),
+		})
+		if s.studySuperseded == nil {
+			s.studySuperseded = map[string]bool{}
+		}
+		s.studySuperseded[materialID] = true
+		memory := domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, answeredAt)
+		memory.Due = due[i]
+		progressID := s.nextStudyProgressIDLocked()
+		s.studyProgress = append(s.studyProgress, domain.StudyProgress{
+			ID: progressID, OwnerID: owner, StudyItem: item, MaterialID: materialID,
+			IntroducedAt: answeredAt.UTC(), LearnedMeaning: item.CanonicalLemma, Memory: memory,
+			CreatedAt: answeredAt.UTC(), UpdatedAt: answeredAt.UTC(),
+		})
+		s.studyAlreadyKnown = append(s.studyAlreadyKnown, domain.StudyAlreadyKnownEvent{
+			ID: fmt.Sprintf("fixture-study-already-known-%d", len(s.studyAlreadyKnown)+1), OwnerID: owner, StudyItem: item,
+			ProgressID: progressID, MaterialID: materialID, Source: domain.StudyAlreadyKnownScreening,
+			AnsweredAt: answeredAt.UTC(), StudyDay: domain.StudyDay(answeredAt),
+		})
+	}
+}
+
+// screeningReviewLoadLocked is the screened first reviews already scheduled per
+// Study day: each screened word counts, and one with a review-log row has had
+// its first review. The caller holds s.mu.
+func (s *Store) screeningReviewLoadLocked(owner, language string) []domain.StudyScreeningReviewDay {
+	byDay := map[string]*domain.StudyScreeningReviewDay{}
+	for _, event := range s.studyAlreadyKnown {
+		if event.OwnerID != owner || event.Language != language || event.Source != domain.StudyAlreadyKnownScreening {
+			continue
+		}
+		progress := s.progressByIDLocked(owner, event.ProgressID)
+		if progress == nil {
+			continue
+		}
+		day := domain.StudyDay(progress.Memory.Due)
+		entry := byDay[day]
+		if entry == nil {
+			entry = &domain.StudyScreeningReviewDay{StudyDay: day}
+			byDay[day] = entry
+		}
+		entry.Scheduled++
+		if s.screenedReviewedLocked(owner, progress.ID) {
+			entry.Reviewed++
+		}
+	}
+	load := make([]domain.StudyScreeningReviewDay, 0, len(byDay))
+	for _, entry := range byDay {
+		load = append(load, *entry)
+	}
+	return load
+}
+
+// screenedReviewedLocked reports whether the word has had a graded review.
+// The caller holds s.mu.
+func (s *Store) screenedReviewedLocked(owner, progressID string) bool {
+	for _, entry := range s.studyReviewLog {
+		if entry.OwnerID == owner && entry.ProgressID == progressID {
+			return true
+		}
+	}
+	return false
+}
+
+// screenedLocked reports whether the word was answered Already known on a
+// Screening page. The caller holds s.mu.
+func (s *Store) screenedLocked(owner, progressID string) bool {
+	for _, event := range s.studyAlreadyKnown {
+		if event.OwnerID == owner && event.ProgressID == progressID && event.Source == domain.StudyAlreadyKnownScreening {
+			return true
+		}
+	}
+	return false
+}
+
+// CountStudyScreenedWords is how many words the learner has answered Already
+// known on a Screening page in the language, which the Study link shows.
+func (s *Store) CountStudyScreenedWords(_ context.Context, owner, language string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for _, event := range s.studyAlreadyKnown {
+		if event.OwnerID == owner && event.Language == language && event.Source == domain.StudyAlreadyKnownScreening {
+			count++
+		}
+	}
+	return count, nil
 }
