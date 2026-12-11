@@ -206,7 +206,11 @@ build tag is not analysed.
   PostgreSQL's forced checkpoints. The pool drops only clones its own process
   created. Go gives a library no process-exit hook without a `TestMain` in every
   package, so a clone still queued when a process exits is reaped by the 6-hour
-  cleanup above.
+  cleanup above. Where the container is removed with the job (CI), set
+  `MOUSEION_TEST_DISPOSABLE_CONTAINER=1`; the harness then skips the per-test
+  drops and relies on the container's removal. Leave it unset locally, where the
+  named container is reused and skipped drops would accumulate `mouseion_t_*`
+  databases until the 6-hour cleanup.
   A test that needs the whole schema calls `testutil.Postgres(t, ctx, persistence.Migrate)`.
   A test that needs a partial schema state, such as the application schema
   before migration 000125, calls `testutil.PostgresAt(t, ctx, key, migrate)`
