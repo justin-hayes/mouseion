@@ -12,7 +12,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lexical"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
 )
@@ -207,7 +206,7 @@ func (s *Service) resolve(ctx context.Context, owner, bookID string, p Proposal)
 	lemma := ""
 	if p.Action == "correct" {
 		lemma = profile.Canonical(strings.TrimSpace(p.Lemma))
-		if !lexical.IsAdmissibleLemma(p.Language, lemma) {
+		if !domain.IsAdmissibleLemma(p.Language, lemma) {
 			return domain.LemmaReviewProposal{}, domain.ErrLemmaReviewLemma
 		}
 	}

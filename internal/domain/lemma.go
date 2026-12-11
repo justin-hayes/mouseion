@@ -1,5 +1,4 @@
-// Package lexical defines shared vocabulary eligibility rules.
-package lexical
+package domain
 
 import (
 	"strings"

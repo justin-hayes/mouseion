@@ -11,7 +11,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/lexical"
 )
 
 var (
@@ -371,9 +370,9 @@ func Effective(cfg SelectionConfig, language string, fact OccurrenceFact, decisi
 // review share it so neither duplicates the rule in SQL.
 func OccurrenceEligible(cfg SelectionConfig, language, lemma, upos, dependency string) bool {
 	return dependency != "compound:prt" &&
-		lexical.IsAdmissibleLemma(language, lemma) &&
+		domain.IsAdmissibleLemma(language, lemma) &&
 		cfg.AllowedPOS[strings.ToUpper(strings.TrimSpace(upos))] &&
-		!lexical.IsVocabularyStopword(language, lemma, upos)
+		!domain.IsVocabularyStopword(language, lemma, upos)
 }
 
 func occurrenceIdentity(token analyzer.Token) OccurrenceIdentity {

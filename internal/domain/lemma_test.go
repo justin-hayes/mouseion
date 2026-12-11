@@ -1,4 +1,4 @@
-package lexical
+package domain
 
 import (
 	"testing"

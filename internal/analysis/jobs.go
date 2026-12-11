@@ -22,7 +22,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
-	"github.com/justin-hayes/mouseion/internal/lexical"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
@@ -2229,7 +2228,7 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 	values := map[string]entry{}
 	for _, sentence := range result.Sentences {
 		for _, token := range sentence.Tokens {
-			if token.Dependency == "compound:prt" || !lexical.IsAdmissibleLemma(result.Language, token.CanonicalLemma) {
+			if token.Dependency == "compound:prt" || !domain.IsAdmissibleLemma(result.Language, token.CanonicalLemma) {
 				continue
 			}
 			raw, err := json.Marshal(token.Morphology)
