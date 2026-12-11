@@ -21,6 +21,7 @@ const (
 	pageKindStudyKeepGoing studyLanguagePageKind = "study-keep-going"
 	pageKindStudyReports   studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
+	pageKindStudyScreening studyLanguagePageKind = "study-screening"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -44,6 +45,7 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindStudyKeepGoing: {Path: "study/keep-going", Landing: pageKindStudy},
 	pageKindStudyReports:   {Path: "study/reports", Landing: pageKindStudy},
 	pageKindStudyEvidence:  {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindStudyScreening: {Path: "study/screening", Landing: pageKindStudy},
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced

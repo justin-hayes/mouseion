@@ -419,6 +419,12 @@ cannot quietly delete the last end-to-end test of a feature.
   by name with the reviews still due in it, links a served language into its
   Today, and marks a language with nothing due as Done. Opening it prepares
   nothing and records no report or batch offer.
+- **Screening the words met in Read text** — an Acquiring language with
+  frequency data links to its Screening page while words wait; the page shows
+  up to 40 words in frequency order, each only as its citation headword and part
+  of speech, with words in study and Discarded words left out; Maintaining,
+  Paused and a language without frequency data offer no Screening and no link,
+  and a learner with nothing met sees the empty state.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.

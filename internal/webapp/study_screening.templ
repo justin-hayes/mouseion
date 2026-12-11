@@ -1,0 +1,65 @@
+package webapp
+
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyScreeningPage is a Screening page: the words the learner could screen,
+// most common in the language first, each shown only as its citation headword
+// and part of speech (ADR 0179 §2). Nothing can be confirmed yet; the page
+// reads no Study material and makes no provider call.
+templ StudyScreeningPage(user domain.User, csrf string, view studyScreeningPageView) {
+	@ShellLayout("Screening", &user, csrf, NavigationStudy) {
+		@PageHeader("Screening", "Words from your reading, most common in the language first.", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		if len(view.Words) == 0 {
+			@EmptyStateWithIcon(EmptyIconCheck, "No words left to screen", "You have screened every word you have met in this language. Read more, and the words you meet will appear here.") {
+				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
+			}
+		} else {
+			<section class="study-screening" aria-labelledby="study-screening-heading">
+				<h2 id="study-screening-heading">Words waiting</h2>
+				<p id="study-screening-count">{ screeningWordsText(len(view.Words), view.Total) }</p>
+				<ol id="study-screening-words" class="study-screening__words">
+					for _, word := range view.Words {
+						@studyScreeningWordRow(view.Language, word)
+					}
+				</ol>
+			</section>
+		}
+	}
+}
+
+// studyScreeningWordRow is one word on a Screening page: its citation headword
+// and its part of speech. The controls a learner answers with are added around
+// it, so the word itself stays one line.
+templ studyScreeningWordRow(language string, word studyScreeningWordView) {
+	<li class="study-screening__word">
+		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
+		if word.PartOfSpeech != "" {
+			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
+		}
+	</li>
+}
+
+// screeningWordsText says how many words the page shows, and how many wait when
+// the page is full.
+func screeningWordsText(shown, total int) string {
+	if total > shown {
+		return fmt.Sprintf("Showing %d of %d words waiting to be screened.", shown, total)
+	}
+	if shown == 1 {
+		return "1 word waiting to be screened."
+	}
+	return fmt.Sprintf("%d words waiting to be screened.", shown)
+}
+
+// screeningWaitingText is the Study page link's count.
+func screeningWaitingText(count int) string {
+	if count == 1 {
+		return "1 word waiting"
+	}
+	return fmt.Sprintf("%d words waiting", count)
+}

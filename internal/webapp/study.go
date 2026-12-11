@@ -117,6 +117,9 @@ type studyPageView struct {
 	// KeepGoing is true on the Keep going page and on the forms it renders, so
 	// every action returns there instead of Today. It is never part of a run.
 	KeepGoing bool
+	// ScreeningWaiting is how many words Screening would offer now; zero leaves
+	// the link out.
+	ScreeningWaiting int
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -354,7 +357,16 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
-	return h.loadStudyView(r, owner, view)
+	if err := h.loadStudyView(r, owner, view); err != nil {
+		return err
+	}
+	// Screening's count reads Read text, and a card page promises none while a
+	// batch offer promises exactly one (spec #3452, #3453). It is Today's
+	// details page, which shows the link, that pays for it.
+	if !studyFocused(*view) {
+		h.loadStudyScreeningLink(r.Context(), owner, view)
+	}
+	return nil
 }
 
 // noteCorrections records the words a correction left waiting for new

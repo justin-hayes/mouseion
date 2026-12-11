@@ -199,12 +199,13 @@ func (h *contractHarness) ClearEPUBAcquisitionFailure(owner, bookID string) erro
 	return h.store.ClearEPUBAcquisitionFailure(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) Store() storecontract.Store                      { return h }
-func (h *contractHarness) LemmaReview() storecontract.LemmaReviewStore     { return h }
-func (h *contractHarness) BookState() storecontract.BookStateStore         { return h }
-func (h *contractHarness) Classical() storecontract.ClassicalStore         { return h }
-func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
-func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) Store() storecontract.Store                        { return h }
+func (h *contractHarness) LemmaReview() storecontract.LemmaReviewStore       { return h }
+func (h *contractHarness) BookState() storecontract.BookStateStore           { return h }
+func (h *contractHarness) Classical() storecontract.ClassicalStore           { return h }
+func (h *contractHarness) Study() storecontract.StudyStore                   { return h }
+func (h *contractHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
+func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
 func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -396,6 +397,10 @@ func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, ident
 
 func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidates(context.Background(), owner, language)
+}
+
+func (h *contractHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {
+	return h.store.ListStudyScreeningCandidates(context.Background(), owner, language)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

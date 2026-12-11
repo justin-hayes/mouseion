@@ -160,27 +160,38 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, owner string, view *study
 // noun the dictionary index gives one for) and its dictionary forms line. No
 // dictionary, no entry, or a failed read leaves the bare headword and no forms.
 func (h *Handler) studyPrimerCardForms(ctx context.Context, language string, card domain.StudyPrimerCard) (headword, forms string) {
-	headword = lemmadisplay.Format(language, card.CanonicalLemma, card.UPOS)
-	if h.services.Dictionary == nil || card.IsIdiom() || !studyFormsApply(language, card.UPOS) {
-		return headword, ""
-	}
-	entry, found, err := h.services.Dictionary.Lookup(ctx, enrichment.LexicalLookupRequest{
-		Language: language, CanonicalLemma: card.CanonicalLemma, UPOS: card.UPOS,
-	})
-	if err != nil {
-		log.Printf("mouseion: look up Primer card forms: %v", err)
-		return headword, ""
-	}
+	headword, entry, found := h.studyCitationHeadword(ctx, language, card.StudyItem)
 	if !found {
 		return headword, ""
 	}
-	forms = studyFormsLine(language, card.UPOS, headword, entry)
-	if strings.EqualFold(strings.TrimSpace(card.UPOS), "NOUN") {
+	return headword, studyFormsLine(language, card.UPOS, lemmadisplay.Format(language, card.CanonicalLemma, card.UPOS), entry)
+}
+
+// studyCitationHeadword is a word's citation headword, with its article for a
+// noun the dictionary index gives one for, and the entry it read it from. It
+// reports false when there is no dictionary entry, so a caller that shows forms
+// reads nothing twice.
+func (h *Handler) studyCitationHeadword(ctx context.Context, language string, item domain.StudyItem) (string, enrichment.LexicalEntry, bool) {
+	headword := lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS)
+	if h.services.Dictionary == nil || item.IsIdiom() || !studyFormsApply(language, item.UPOS) {
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	entry, found, err := h.services.Dictionary.Lookup(ctx, enrichment.LexicalLookupRequest{
+		Language: language, CanonicalLemma: item.CanonicalLemma, UPOS: item.UPOS,
+	})
+	if err != nil {
+		log.Printf("mouseion: look up citation forms: %v", err)
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	if !found {
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	if strings.EqualFold(strings.TrimSpace(item.UPOS), "NOUN") {
 		if article := strings.TrimSpace(entry.Article); article != "" {
 			headword = withArticle(article, headword)
 		}
 	}
-	return headword, forms
+	return headword, entry, true
 }
 
 // primerOfferBatch is the Primer batch Today would offer now: the ranked Primer
