@@ -21,16 +21,26 @@ func TestCardMarksATargetWhoseApostropheEndsItsWord(t *testing.T) {
 		name, sentence, target string
 		want                   markedSplit
 	}{
-		{"an elided target is marked before the next word", "Di com’era fatto il tuo paese.", "com’",
-			markedSplit{"Di ", "com’", "era fatto il tuo paese.", true}},
-		{"a straight apostrophe ends an elided target too", "Di com'era fatto il tuo paese.", "com'",
-			markedSplit{"Di ", "com'", "era fatto il tuo paese.", true}},
-		{"a one-letter elided article is marked", "Vidi l’uomo.", "l’",
-			markedSplit{"Vidi ", "l’", "uomo.", true}},
-		{"the elided target is found past an earlier elision", "L'inizio dell'anno.", "dell'",
-			markedSplit{"L'inizio ", "dell'", "anno.", true}},
-		{"a leading-apostrophe target is marked after a word", "Dammi’sto libro.", "’sto",
-			markedSplit{"Dammi", "’sto", " libro.", true}},
+		{
+			"an elided target is marked before the next word", "Di com’era fatto il tuo paese.", "com’",
+			markedSplit{"Di ", "com’", "era fatto il tuo paese.", true},
+		},
+		{
+			"a straight apostrophe ends an elided target too", "Di com'era fatto il tuo paese.", "com'",
+			markedSplit{"Di ", "com'", "era fatto il tuo paese.", true},
+		},
+		{
+			"a one-letter elided article is marked", "Vidi l’uomo.", "l’",
+			markedSplit{"Vidi ", "l’", "uomo.", true},
+		},
+		{
+			"the elided target is found past an earlier elision", "L'inizio dell'anno.", "dell'",
+			markedSplit{"L'inizio ", "dell'", "anno.", true},
+		},
+		{
+			"a leading-apostrophe target is marked after a word", "Dammi’sto libro.", "’sto",
+			markedSplit{"Dammi", "’sto", " libro.", true},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

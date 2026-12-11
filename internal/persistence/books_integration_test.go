@@ -200,7 +200,6 @@ func TestMyBooksPersistenceAndBackfill(t *testing.T) {
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM book_aliases WHERE owner_id=$1 AND value='must-not-commit'`, alice.ID).Scan(&invalidAliases)
 	require.NoError(t, err)
 	assert.Zero(t, invalidAliases, "failed alias left partial row")
-
 }
 
 func TestActiveStudyLanguagePersistenceResolvesLazily(t *testing.T) {

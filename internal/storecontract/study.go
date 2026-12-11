@@ -37,8 +37,10 @@ func studyScenarios() []Scenario {
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
-				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 			candidates, err := h.Study().ListStudyCandidates(owner, Language)
@@ -710,7 +712,8 @@ func studyCandidatesAmongScenario() Scenario {
 			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 		}})
 		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"},
 		}})
 
@@ -747,7 +750,8 @@ func studyStreamScenario() Scenario {
 			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 		}})
 		h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+			{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+			{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			{Surface: "Katze", Lemma: "katze", UPOS: "NOUN"},
 		}})
 

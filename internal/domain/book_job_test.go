@@ -66,8 +66,10 @@ func TestClassifyBookEvidenceReportsTheActiveJob(t *testing.T) {
 		},
 		{
 			name: "preparation beside an analysis in effect is not the Book's job",
-			signals: AnalysisSignals{Content: ContentCurrentImported, Published: PublishedCurrent, LatestRun: RunCompleted,
-				ClassicalPreparation: &ClassicalPreparationStatus{State: ClassicalPreparationRunning, Since: since}},
+			signals: AnalysisSignals{
+				Content: ContentCurrentImported, Published: PublishedCurrent, LatestRun: RunCompleted,
+				ClassicalPreparation: &ClassicalPreparationStatus{State: ClassicalPreparationRunning, Since: since},
+			},
 			want: ActiveJob{},
 		},
 	}

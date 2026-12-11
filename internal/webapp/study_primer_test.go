@@ -476,8 +476,10 @@ func TestStudyPrimerOfferIsNotLimitedByTheBacklogBrake(t *testing.T) {
 // focus layout and a Primer offer does too.
 func TestStudyPrimerLoadIsNotPartOfTheOrdinaryPage(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{Language: "de", Available: true, Finished: true,
-		PrimerOffer: &studyPrimerOfferView{BatchID: "batch-1", Words: 10}}
+	view := studyPageView{
+		Language: "de", Available: true, Finished: true,
+		PrimerOffer: &studyPrimerOfferView{BatchID: "batch-1", Words: 10},
+	}
 	require.True(t, studyFocused(view))
 	page := renderStudyPage(t, view)
 	assert.Contains(t, page, `id="study-primer-batch-heading"`)

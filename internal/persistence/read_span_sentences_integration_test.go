@@ -133,10 +133,14 @@ func TestStudyMaterialSentencesFindTheCurrentSentenceHoldingTheToken(t *testing.
 		ordinal, token     int64
 		start, bookOffset  int64
 	}{
-		{name: "a token whose sentence the current analysis joined to the one before", id: drei,
-			sentence: "eins zwei drei vier", ordinal: 0, token: 2, start: 10, bookOffset: unitStart + 10},
-		{name: "a token whose sentence the current analysis split", id: acht,
-			sentence: "acht", ordinal: 3, token: 0, start: 39, bookOffset: unitStart + 39},
+		{
+			name: "a token whose sentence the current analysis joined to the one before", id: drei,
+			sentence: "eins zwei drei vier", ordinal: 0, token: 2, start: 10, bookOffset: unitStart + 10,
+		},
+		{
+			name: "a token whose sentence the current analysis split", id: acht,
+			sentence: "acht", ordinal: 3, token: 0, start: 39, bookOffset: unitStart + 39,
+		},
 	}
 	for _, want := range cases {
 		t.Run(want.name, func(t *testing.T) {

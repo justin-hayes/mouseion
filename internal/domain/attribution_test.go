@@ -22,7 +22,8 @@ func TestSnapshotStructureAttributionAt(t *testing.T) {
 
 	t.Run("heading resets preceding attribution", func(t *testing.T) {
 		unit := attributionUnit("Erster.\n\nAuftritt\n\nSatz.")
-		structure := SnapshotStructure{Recorded: true, ConventionSet: StructureConventionSet,
+		structure := SnapshotStructure{
+			Recorded: true, ConventionSet: StructureConventionSet,
 			RoleSpans:     []UnitRoleSpan{{UnitID: unit.ID, Role: SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 7}},
 			HeadingResets: []UnitHeadingReset{{UnitID: unit.ID, Offset: 9}},
 		}
@@ -31,7 +32,8 @@ func TestSnapshotStructureAttributionAt(t *testing.T) {
 
 	t.Run("a label after a heading supplies attribution again", func(t *testing.T) {
 		unit := attributionUnit("Erster.\n\nAuftritt\n\nZweiter. Satz.")
-		structure := SnapshotStructure{Recorded: true, ConventionSet: StructureConventionSet,
+		structure := SnapshotStructure{
+			Recorded: true, ConventionSet: StructureConventionSet,
 			RoleSpans: []UnitRoleSpan{
 				{UnitID: unit.ID, Role: SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 7},
 				{UnitID: unit.ID, Role: SourceStructureRoleSpeaker, StartOffset: 19, EndOffset: 27},

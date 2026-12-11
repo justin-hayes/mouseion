@@ -71,8 +71,11 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 		return acquisitionEvidence{}
 	}
 	if status.State.Active() {
-		return acquisitionEvidence{AcquisitionClassification{State: AcquisitionInProgress}, BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
-			ActiveJob{Kind: BookJobEPUBAcquisition, State: status.State, Since: status.Since}}
+		return acquisitionEvidence{
+			AcquisitionClassification{State: AcquisitionInProgress},
+			BookAcquiredUnassessed, PhaseAnalyzing, RecoveryNone,
+			ActiveJob{Kind: BookJobEPUBAcquisition, State: status.State, Since: status.Since},
+		}
 	}
 	switch status.Stage {
 	case BookPreparationStageEntry:

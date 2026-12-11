@@ -57,17 +57,19 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 		return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, NativeTag: nativeTag, Location: at(start, end)}
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, NativeTagScheme: scheme, Sentences: []analyzer.Sentence{{
-			Text: nativeTagText, Location: at(0, uint64(len([]rune(nativeTagText)))),
-			Tokens: []analyzer.Token{
-				word("Der", "der", "DET", "ART", "det", 1, 0, 3),
-				word("Hund", "hund", "NOUN", "NN", "nsubj", 2, 4, 8),
-				word("schläft", "schlafen", "VERB", "VVFIN", "root", 2, 9, 16),
-				word(".", ".", "PUNCT", "", "punct", 2, 16, 17),
-			},
-		}},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, NativeTagScheme: scheme, Sentences: []analyzer.Sentence{{
+				Text: nativeTagText, Location: at(0, uint64(len([]rune(nativeTagText)))),
+				Tokens: []analyzer.Token{
+					word("Der", "der", "DET", "ART", "det", 1, 0, 3),
+					word("Hund", "hund", "NOUN", "NN", "nsubj", 2, 4, 8),
+					word("schläft", "schlafen", "VERB", "VVFIN", "root", 2, 9, 16),
+					word(".", ".", "PUNCT", "", "punct", 2, 16, 17),
+				},
+			}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "9"}}, nil
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "9"},
+		}, nil
 	}}
 	provider := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true, NativeTagScheme: "stts",

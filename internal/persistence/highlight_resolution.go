@@ -148,12 +148,14 @@ func resolveHighlightsAgainstAnalysis(ctx context.Context, q *sqlcgen.Queries, o
 	if err != nil {
 		return nil, err
 	}
-	r := &highlightResolver{q: q, owner: owner, current: current, units: units,
+	r := &highlightResolver{
+		q: q, owner: owner, current: current, units: units,
 		bySpine:   map[int64]sqlcgen.ListSnapshotUnitsForHighlightsRow{},
 		generated: generated,
 		spine:     spine,
 		runes:     map[string][]rune{},
-		sentences: map[string][]domain.HighlightSentenceSpan{}}
+		sentences: map[string][]domain.HighlightSentenceSpan{},
+	}
 	for _, u := range units {
 		if _, seen := r.bySpine[u.SpineIndex]; !seen {
 			r.bySpine[u.SpineIndex] = u

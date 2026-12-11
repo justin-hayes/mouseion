@@ -43,14 +43,18 @@ func (m *memoryStore) ListStudyProgress(_ context.Context, owner, language strin
 
 // matureWord is a word whose scheduled interval has reached maturity.
 func matureWord(owner, language, lemma, upos string) domain.StudyProgress {
-	return domain.StudyProgress{OwnerID: owner, StudyItem: domain.WordItem(language, lemma, upos, ""),
-		Memory: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.MatureDays}}
+	return domain.StudyProgress{
+		OwnerID: owner, StudyItem: domain.WordItem(language, lemma, upos, ""),
+		Memory: domain.StudyMemory{State: domain.StudyStateReview, ScheduledDays: domain.MatureDays},
+	}
 }
 
 // learningWord is a word in study that is not yet Mature.
 func learningWord(owner, language, lemma, upos string) domain.StudyProgress {
-	return domain.StudyProgress{OwnerID: owner, StudyItem: domain.WordItem(language, lemma, upos, ""),
-		Memory: domain.StudyMemory{State: domain.StudyStateLearning}}
+	return domain.StudyProgress{
+		OwnerID: owner, StudyItem: domain.WordItem(language, lemma, upos, ""),
+		Memory: domain.StudyMemory{State: domain.StudyStateLearning},
+	}
 }
 
 func TestCoverageCountsMatureAgainstInStudyWords(t *testing.T) {

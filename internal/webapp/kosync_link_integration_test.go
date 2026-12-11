@@ -148,8 +148,14 @@ func TestPositionAgeReadsAsTimeSinceTheReport(t *testing.T) {
 		ago  time.Duration
 		want string
 	}{
-		{30 * time.Second, "just now"}, {-time.Minute, "just now"}, {time.Minute, "1 minute ago"}, {59 * time.Minute, "59 minutes ago"},
-		{time.Hour, "1 hour ago"}, {5 * time.Hour, "5 hours ago"}, {24 * time.Hour, "1 day ago"}, {6 * 24 * time.Hour, "6 days ago"},
+		{30 * time.Second, "just now"},
+		{-time.Minute, "just now"},
+		{time.Minute, "1 minute ago"},
+		{59 * time.Minute, "59 minutes ago"},
+		{time.Hour, "1 hour ago"},
+		{5 * time.Hour, "5 hours ago"},
+		{24 * time.Hour, "1 day ago"},
+		{6 * 24 * time.Hour, "6 days ago"},
 		{8 * 24 * time.Hour, "November 21, 2026"},
 	} {
 		assert.Equal(t, tc.want, positionAge(now.Add(-tc.ago), now), tc.ago.String())

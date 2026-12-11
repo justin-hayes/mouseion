@@ -534,7 +534,8 @@ func studyProgressFromRow(row sqlcgen.StudyProgress) domain.StudyProgress {
 	if row.MeaningRefreshedAt.Valid {
 		meaningRefreshed = row.MeaningRefreshedAt.Time
 	}
-	return domain.StudyProgress{CorrectedAt: corrected, MeaningRefreshedAt: meaningRefreshed,
+	return domain.StudyProgress{
+		CorrectedAt: corrected, MeaningRefreshedAt: meaningRefreshed,
 		ID: row.ID, OwnerID: row.OwnerID,
 		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
 		MaterialID: row.MaterialID, IntroducedAt: row.IntroducedAt, LearnedMeaning: row.LearnedMeaning,

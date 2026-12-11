@@ -528,7 +528,8 @@ func preparationRowsFor(t *testing.T, jobs []domain.BookPreparationJob, bookID s
 func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Pool, store *PostgresStore, owner, title string, progress int, createdAt time.Time) (job struct {
 	jobID, displayNumber int64
 	bookID, sourceID     string
-}) {
+},
+) {
 	t.Helper()
 	book, err := store.CreateBook(ctx, domain.Book{
 		OwnerID: owner, Title: title,

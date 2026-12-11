@@ -739,7 +739,9 @@ func isBlock(s string) bool {
 	}
 	return false
 }
+
 func cleanSpace(s string) string { return strings.Join(strings.FieldsFunc(s, unicode.IsSpace), " ") }
+
 func firstNonBlank(v []string) string {
 	for _, s := range v {
 		if s = strings.TrimSpace(s); s != "" {
@@ -748,9 +750,11 @@ func firstNonBlank(v []string) string {
 	}
 	return ""
 }
+
 func hasNavProperty(value string) bool {
 	return slices.Contains(strings.Fields(strings.ToLower(value)), "nav")
 }
+
 func invalid(message string, err error) error {
 	if err == nil {
 		return fmt.Errorf("%w: %s", ErrInvalidEPUB, message)

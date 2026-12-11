@@ -130,9 +130,11 @@ func TestBookDetailMarksEachWordOfAMultiwordLookupOnItsOwn(t *testing.T) {
 			word("haus", "haus", "NOUN", "obl", 1, 18, 22),
 		}
 		sentence.MultiwordTokens = []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "Zirbelfarnhaus", Location: at(8, 22)}}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{sentence},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{sentence},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "8"},
+		}
 	})
 	setup := &resolutionSetup{lookupsSetup: s, book: fixture.book, source: fixture.source, runID: fixture.runID}
 	setup.postAndResolve(t, lookupJSON{Digest: lookupsDigest, Word: "Zirbelfarnhaus", Selection: "Zirbelfarnhaus", ContextBefore: "Er geht", ContextAfter: ".", LookedUpAt: 1790000001})

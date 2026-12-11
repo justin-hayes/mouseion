@@ -80,5 +80,7 @@ func (a *GRPCAnalyzer) Close() error {
 	return a.conn.Close()
 }
 
-var _ Analyzer = (*GRPCAnalyzer)(nil)
-var _ CapabilityProvider = (*GRPCAnalyzer)(nil)
+var (
+	_ Analyzer           = (*GRPCAnalyzer)(nil)
+	_ CapabilityProvider = (*GRPCAnalyzer)(nil)
+)

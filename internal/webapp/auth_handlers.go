@@ -18,6 +18,7 @@ func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	render(w, r, LoginPage(h.csrf(w, r), r.URL.Query().Get("error"), webauth.SafeReturnPath(r.URL.Query().Get("next")), !hasUsers))
 }
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		h.services.WebAuth.ServeHTTP(w, r)
@@ -39,6 +40,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	redirect(w, r, webauth.SafeReturnPath(r.FormValue("next")))
 }
+
 func (h *Handler) onboard(w http.ResponseWriter, r *http.Request) {
 	hasUsers, err := h.services.Auth.HasUsers(r.Context())
 	if err != nil {
@@ -68,6 +70,7 @@ func (h *Handler) onboard(w http.ResponseWriter, r *http.Request) {
 	}
 	redirect(w, r, "/")
 }
+
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		if c, err := r.Cookie(webauth.CookieName); err == nil {
@@ -92,6 +95,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	h.clearSession(w)
 	redirect(w, r, "/login")
 }
+
 func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		if err := h.services.Auth.LogoutEverywhere(r.Context(), user(r).ID); err != nil {

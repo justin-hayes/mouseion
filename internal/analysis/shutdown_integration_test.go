@@ -114,8 +114,10 @@ func TestAnalysisJobStoppedByShutdownRunsAgainAndCompletes(t *testing.T) {
 			Sentences: []analyzer.Sentence{{
 				Text:     "Hallo Berlin.",
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 0, EndOffset: 13},
-				Tokens: []analyzer.Token{{Surface: "Hallo", RawLemma: "hallo", CanonicalLemma: "hallo", UPOS: "INTJ", Dependency: "root", Head: 0,
-					Morphology: map[string]string{}, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 0, EndOffset: 5}}},
+				Tokens: []analyzer.Token{{
+					Surface: "Hallo", RawLemma: "hallo", CanonicalLemma: "hallo", UPOS: "INTJ", Dependency: "root", Head: 0,
+					Morphology: map[string]string{}, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 0, EndOffset: 5},
+				}},
 			}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "6"},

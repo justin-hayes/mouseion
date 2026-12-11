@@ -348,7 +348,8 @@ func (e *fakeEnricher) EnrichExternalContextual(_ context.Context, candidate enr
 func occurrence(book, text string, ordinal int64) domain.ConcordanceResultOccurrence {
 	return domain.ConcordanceResultOccurrence{
 		Surface: "Haus", CanonicalLemma: "haus", EffectiveLemma: "haus", UPOS: "NOUN", SentenceText: text,
-		BookID: book, AnalysisRunID: "run-" + book, CorpusID: "corpus-" + book, SentenceOrdinal: ordinal, BookStartOffset: ordinal * 100}
+		BookID: book, AnalysisRunID: "run-" + book, CorpusID: "corpus-" + book, SentenceOrdinal: ordinal, BookStartOffset: ordinal * 100,
+	}
 }
 
 func newWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {

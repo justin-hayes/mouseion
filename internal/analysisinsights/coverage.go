@@ -16,8 +16,10 @@ var ErrStatisticsUnavailable = errors.New("analysis insights: corpus statistics 
 // ready. Coverage is then withheld rather than derived from raw corpus counts.
 var ErrCountsUpdating = errors.New("analysis insights: vocabulary counts updating")
 
-var thresholdTargets = [...]int{95, 97, 99}
-var projectionSizes = [...]int64{10, 25, 50}
+var (
+	thresholdTargets = [...]int{95, 97, 99}
+	projectionSizes  = [...]int64{10, 25, 50}
+)
 
 const (
 	topUnknownLimit   = 5
