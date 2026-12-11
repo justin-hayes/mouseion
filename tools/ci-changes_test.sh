@@ -216,6 +216,20 @@ else
   failures=$((failures + 1))
 fi
 
+# The Commit authors job validates the pull request title, which becomes the
+# squash commit message on main. It needs a checkout to reach tools/.
+authors_job=$(awk '
+  $0 == "  commit-authors:" { inside = 1; next }
+  inside && /^  [a-z-]+:/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $authors_job == *'actions/checkout@'* && $authors_job == *'tools/pr-title.sh'* && $authors_job == *'github.event.pull_request.title'* ]]; then
+  echo "ok   Commit authors checks the pull request title"
+else
+  echo "FAIL Commit authors does not check the pull request title"
+  failures=$((failures + 1))
+fi
+
 if command -v actionlint >/dev/null 2>&1; then
   if actionlint "$workflow"; then
     echo "ok   actionlint accepts $workflow"
