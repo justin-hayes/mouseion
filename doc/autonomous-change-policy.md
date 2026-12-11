@@ -27,10 +27,19 @@ The required CI checks currently are:
 
 `.github/CODEOWNERS` assigns Justin as the owner for changes that can alter
 security, data integrity, build trust, or deployment behavior. These include
-workflows, migrations, architecture decisions and the product summary
-(`doc/adr/`, `doc/product.md`), auth/security code, dependency manifests,
-container and infrastructure files, environment templates, the agent
-instructions (`AGENTS.md`), and the ownership policy itself.
+workflows/CI and the ownership policy itself (`.github/`), `migrations/`,
+architecture decisions and the product summary (`doc/adr/`, `doc/product.md`),
+auth/security code (`internal/auth/`, `internal/webauth/`,
+`internal/security/`), dependency manifests (`go.mod`/`go.sum`,
+`nlp/pyproject.toml`, `nlp/uv.lock`), container and infrastructure files
+(Dockerfiles at any depth, `compose*.yml`, `compose*.yaml`,
+`docker-compose*.yml`, `docker-compose*.yaml`, `infra/`, `deploy/`),
+environment templates (`.env*`), the agent instructions
+(`AGENTS.md`), the quality-gate configuration (`.golangci.yml`, `tools/`,
+`Makefile`, `sonar-project.properties`, `sqlc.yaml`,
+`e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`,
+`koreader/.luacheckrc`, `calibre-plugin/pyproject.toml`), and the process
+documents (`doc/development.md`, `doc/autonomous-change-policy.md`).
 
 A pull request touching one of those paths must remain blocked until the
 CODEOWNER review is complete. Stale approvals should be dismissed when new
