@@ -1,6 +1,6 @@
 # ADR 0179: Screening answers Already known many words at a time
 
-Status: **Accepted; implementation follows [#3682](https://github.com/justin-hayes/mouseion/issues/3682)** · Date: 2026-12-10 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#3682](https://github.com/justin-hayes/mouseion/issues/3682); decision 4 amended by [ADR 0181](0181-screening-orders-by-lemma-frequency-weighted-by-part-of-speech-share.md)** · Date: 2026-12-10 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. The stored shape is settled here,
 before any SQL is written ([ADR 0038](0038-schema-change-governance.md),
