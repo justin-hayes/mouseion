@@ -42,6 +42,7 @@ linters:
     # Complexity and maintainability.
     - gocognit # cognitive complexity cap; threshold below
     - nestif # deeply nested if blocks; at the default threshold
+    - funlen # functions over 120 lines or 70 statements; thresholds below
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
     - interfacebloat # interfaces with too many methods
@@ -263,6 +264,12 @@ linters:
       # Matches SonarQube Cloud's go:S3776 default of 15, so the local gate
       # and Sonar agree; no further ratchet step follows.
       min-complexity: 15
+    funlen:
+      # A constructor or handler that outgrows these limits is doing too much,
+      # so it gets split into named steps instead of growing further.
+      lines: 120
+      statements: 70
+      ignore-comments: true
     gocritic:
       # Only likely-bug checks; style and performance checks stay off. A
       # disabled tag overrides an enabled one, so experimental and opinionated
@@ -304,10 +311,14 @@ linters:
     generated: strict
     warn-unused: true
     rules:
+      # Test functions are linear scenario walks: a long one reports its
+      # arrangement, action, and assertions in order, so length is not the
+      # maintainability risk it is in production code.
       - path: _test\.go
         linters:
           - gocognit
           - nestif
+          - funlen
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed.
       - path-except: ^internal/
@@ -324,6 +335,11 @@ linters:
         linters:
           - thelper
         source: 'Run: func\(t \*testing\.T, h Harness\) \{'
+      # Store contract scenario builders are data tables: each Run body walks
+      # one fixture scenario, so its length tracks coverage, not complexity.
+      - path: internal/storecontract/
+        linters:
+          - funlen
       # An integration test (and an internal/webapp test) runs in parallel with
       # the others, each with its own database or fixture store, while its
       # subtests often walk one shared harness in order, so they must stay
