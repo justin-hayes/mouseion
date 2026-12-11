@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from .producer import GERMAN_SEPARABLE_PREFIXES, Producer, recovered_advmod_particles
+from .producer import Producer, is_reattachable_particle, recovered_advmod_particles
 
 # These prefixes have common non-particle uses in ordinary prose. They are not
 # rejected by the producer, but are called out for a human review of the sample.
@@ -109,7 +109,9 @@ def _measure_verb(
         and token_index != verb_index
     ]
     accepted = [
-        token for token in particles if token.surface.casefold() in GERMAN_SEPARABLE_PREFIXES
+        token
+        for token_index, token in enumerate(tokens)
+        if token in particles and is_reattachable_particle(tokens, verb_index, token_index)
     ]
     tally.skipped_particle_count += len(particles) - len(accepted)
     recoveries = _advmod_recoveries(tokens, verb_index, verb)

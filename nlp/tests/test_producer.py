@@ -335,7 +335,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "15"
+    assert artifact.normalization_profile.version == "16"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -566,7 +566,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "15"
+    assert artifact.normalization_profile.version == "16"
 
 
 def test_german_particle_before_verb_across_conjunction_is_not_reattached() -> None:
@@ -805,7 +805,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "15"
+    assert artifact.normalization_profile.version == "16"
 
 
 def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> Any:
@@ -3413,7 +3413,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "15"
+    assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
@@ -3753,3 +3753,155 @@ def test_german_ordinal_merger_unwraps_multiword_tokens() -> None:
     assert merge_german_ordinal_sentences(sentences) == [
         ["am", "3.", ("zum", ("zu", "dem")), "Mai"]
     ]
+
+
+def _separable_case(text: str, spec: list[tuple[str, str, str, int, str]]) -> list:
+    """Analyze one German sentence; spec rows are (text, lemma, upos, head, deprel)."""
+    words = []
+    offset = 0
+    for index, (surface, lemma, upos, head, deprel) in enumerate(spec, start=1):
+        start = text.index(surface, offset)
+        offset = start + len(surface)
+        words.append(
+            SimpleNamespace(
+                words=[
+                    word(
+                        surface,
+                        lemma,
+                        upos,
+                        None,
+                        start,
+                        offset,
+                        id=index,
+                        head=head,
+                        deprel=deprel,
+                    )
+                ]
+            )
+        )
+    result = SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=words)])
+    producer = Producer(pipeline_factory=lambda language: lambda t: result)
+    return producer.analyze("fixture", "de").sentences[0].tokens
+
+
+def test_german_circumposition_closer_is_not_reattached() -> None:
+    cases = [
+        (
+            "Ein Hieb traf ihn von der Seite her.",
+            [
+                ("Ein", "ein", "DET", 2, "det"),
+                ("Hieb", "Hieb", "NOUN", 3, "nsubj"),
+                ("traf", "treffen", "VERB", 0, "root"),
+                ("ihn", "er", "PRON", 3, "obj"),
+                ("von", "von", "ADP", 6, "case"),
+                ("der", "der", "DET", 6, "det"),
+                ("Seite", "Seite", "NOUN", 3, "obl"),
+                ("her", "her", "ADV", 3, "compound:prt"),
+            ],
+            2,
+            "treffen",
+        ),
+        (
+            "Er wußte aus Erfahrung heraus.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("wußte", "wissen", "VERB", 0, "root"),
+                ("aus", "aus", "ADP", 4, "case"),
+                ("Erfahrung", "Erfahrung", "NOUN", 2, "obl"),
+                ("heraus", "heraus", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "wissen",
+        ),
+        (
+            "Er verband den Adel über die Grenzen hinweg.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("verband", "verbinden", "VERB", 0, "root"),
+                ("den", "der", "DET", 4, "det"),
+                ("Adel", "Adel", "NOUN", 2, "obj"),
+                ("über", "über", "ADP", 7, "case"),
+                ("die", "der", "DET", 7, "det"),
+                ("Grenzen", "Grenze", "NOUN", 2, "obl"),
+                ("hinweg", "hinweg", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "verbinden",
+        ),
+    ]
+    for text, spec, verb_index, expected in cases:
+        assert _separable_case(text, spec)[verb_index].canonical_lemma == expected
+
+
+def test_german_predicative_adjective_is_not_reattached() -> None:
+    tokens = _separable_case(
+        "Amadeus hatte die Hände frei.",
+        [
+            ("Amadeus", "Amadeus", "PROPN", 2, "nsubj"),
+            ("hatte", "haben", "VERB", 0, "root"),
+            ("die", "der", "DET", 4, "det"),
+            ("Hände", "Hand", "NOUN", 2, "obj"),
+            ("frei", "frei", "ADJ", 2, "compound:prt"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "haben"
+
+
+def test_german_genuine_separable_verbs_still_reattach() -> None:
+    tokens = _separable_case(
+        "Die Engländer waren den Franzosen voraus.",
+        [
+            ("Die", "der", "DET", 2, "det"),
+            ("Engländer", "Engländer", "NOUN", 3, "nsubj"),
+            ("waren", "sein", "VERB", 0, "root"),
+            ("den", "der", "DET", 5, "det"),
+            ("Franzosen", "Franzose", "NOUN", 3, "iobj"),
+            ("voraus", "voraus", "ADV", 3, "compound:prt"),
+        ],
+    )
+    assert tokens[2].canonical_lemma == "voraussein"
+    tokens = _separable_case(
+        "Er saß Ratsversammlungen vor.",
+        [
+            ("Er", "er", "PRON", 2, "nsubj"),
+            ("saß", "sitzen", "VERB", 0, "root"),
+            ("Ratsversammlungen", "Ratsversammlung", "NOUN", 2, "obj"),
+            ("vor", "vor", "ADV", 2, "compound:prt"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "vorsitzen"
+    tokens = _separable_case(
+        "Er sprach auf sie ein.",
+        [
+            ("Er", "er", "PRON", 2, "nsubj"),
+            ("sprach", "sprechen", "VERB", 0, "root"),
+            ("auf", "auf", "ADP", 4, "case"),
+            ("sie", "sie", "PRON", 2, "obl"),
+            ("ein", "ein", "ADV", 2, "compound:prt"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "einsprechen"
+
+
+def test_german_recoveries_and_hin_verbs_still_reattach() -> None:
+    cases = [
+        ("Er sah auf sie herab.", "sehen", "sah", "herab", "herabsehen", "auf"),
+        ("Er wies auf sie hin.", "weisen", "wies", "hin", "hinweisen", "auf"),
+        (
+            "Er lief von sie auseinander.",
+            "laufen",
+            "lief",
+            "auseinander",
+            "auseinanderlaufen",
+            "von",
+        ),
+        ("Er tat nach.", "tun", "tat", "nach", "nachtun", ""),
+        ("Er machte sie nieder.", "machen", "machte", "nieder", "niedermachen", ""),
+    ]
+    for text, lemma, form, particle, expected, opener in cases:
+        spec = [("Er", "er", "PRON", 2, "nsubj"), (form, lemma, "VERB", 0, "root")]
+        if opener:
+            spec.append((opener, opener, "ADP", 4, "case"))
+            spec.append(("sie", "sie", "PRON", 2, "obl"))
+        spec.append((particle, particle, "ADV", 2, "compound:prt"))
+        assert _separable_case(text, spec)[1].canonical_lemma == expected

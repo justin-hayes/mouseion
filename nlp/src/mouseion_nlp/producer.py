@@ -75,7 +75,9 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # Version 15 stops reattaching a particle that precedes its verb across a
 # conjunction or punctuation (*durch und rief*), where it belongs to an
 # earlier verb (ADR 0182).
-GERMAN_NORMALIZATION_VERSION = "15"
+# Version 16 stops reattaching a circumposition's closing particle and a
+# predicative adjective to the verb (ADR 0183).
+GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
@@ -197,6 +199,23 @@ GERMAN_POST_1996_EQUIVALENCES = {
     **GERMAN_NORMALIZATION_POLICY["equivalences"],
     **GERMAN_NORMALIZATION_POLICY.get("v6_equivalences", {}),
 }
+
+# Circumpositions: the closing particle of `opener ... closer` is half of a
+# preposition phrase, not the particle of a separable verb (ADR 0183).
+GERMAN_CIRCUMPOSITIONS = frozenset(
+    {
+        ("von", "her"),
+        ("aus", "heraus"),
+        ("über", "hinweg"),
+        ("in", "hinein"),
+        ("um", "herum"),
+    }
+)
+
+# A particle Stanza tags ADJ after one of these verbs is a predicative
+# adjective (*die Hände frei*), not a separable prefix.
+GERMAN_COPULAR_VERBS = frozenset({"haben", "sein", "werden", "bleiben"})
+
 
 # Keep this closed: the dependency relation alone is not sufficient to
 # distinguish separable particles from free adverbs and homographs.
@@ -768,6 +787,25 @@ def _primary_lemma(lemma: str) -> str:
     return alternatives[0] if alternatives else ""
 
 
+def is_reattachable_particle(tokens: list[Any], verb_ordinal: int, particle_ordinal: int) -> bool:
+    """Say whether a `compound:prt` dependent joins its verb's lemma (ADR 0061, 0182, 0183)."""
+    particle = tokens[particle_ordinal]
+    surface = particle.surface.casefold()
+    if surface not in GERMAN_SEPARABLE_PREFIXES:
+        return False
+    if _particle_split_from_verb(tokens, particle_ordinal, verb_ordinal):
+        return False
+    if particle.pos == "ADJ" and tokens[verb_ordinal].canonical_lemma in GERMAN_COPULAR_VERBS:
+        return False
+    for opener_ordinal in range(particle_ordinal - 1, -1, -1):
+        opener = tokens[opener_ordinal]
+        if opener.pos == "PUNCT":
+            break
+        if opener.pos == "ADP" and (opener.surface.casefold(), surface) in GERMAN_CIRCUMPOSITIONS:
+            return False
+    return True
+
+
 class Producer:
     """Run Stanza once per complete document and emit the protobuf contract."""
 
@@ -1076,8 +1114,7 @@ class Producer:
                 for token_ordinal, token in enumerate(tokens)
                 if token.head == verb_ordinal
                 and token.dependency == "compound:prt"
-                and token.surface.casefold() in GERMAN_SEPARABLE_PREFIXES
-                and not _particle_split_from_verb(tokens, token_ordinal, verb_ordinal)
+                and is_reattachable_particle(tokens, verb_ordinal, token_ordinal)
             ]
             recovered = recovered_advmod_particles(tokens, verb_ordinal, verb.canonical_lemma)
             if particles:
