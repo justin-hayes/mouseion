@@ -26,8 +26,22 @@
 /nlp/pyproject.toml              @justin-hayes
 /nlp/uv.lock                     @justin-hayes
 
+# Quality gates and the process agents follow.
+/.golangci.yml                   @justin-hayes
+/sonar-project.properties        @justin-hayes
+/sqlc.yaml                       @justin-hayes
+/Makefile                        @justin-hayes
+/tools/                          @justin-hayes
+/e2e/playwright.config.ts        @justin-hayes
+/e2e/package.json                @justin-hayes
+/e2e/package-lock.json           @justin-hayes
+/koreader/.luacheckrc            @justin-hayes
+/calibre-plugin/pyproject.toml   @justin-hayes
+/doc/development.md              @justin-hayes
+/doc/autonomous-change-policy.md @justin-hayes
+
 # Containers, deployment, and infrastructure.
-/Dockerfile*                     @justin-hayes
+**/Dockerfile*                   @justin-hayes
 /docker-compose*.yml             @justin-hayes
 /docker-compose*.yaml            @justin-hayes
 compose*.yml                     @justin-hayes
