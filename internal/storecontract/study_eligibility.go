@@ -8,11 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// studyWord is a word identity with no lexical discriminator.
-func studyWord(language, lemma, upos string) domain.StudyItem {
-	return domain.WordItem(language, lemma, upos, "")
-}
-
 // studyCandidateCounts indexes the Study candidates by identity.
 func studyCandidateCounts(t *testing.T, h Harness, owner, language string) map[domain.StudyItem]int64 {
 	t.Helper()
@@ -103,6 +98,22 @@ func studyEligibilityScenarios() []Scenario {
 				{Surface: "gutes", Lemma: "gut", UPOS: "ADV", Dependency: "compound:prt"},
 			}})
 			requireStudyEligible(t, h, owner, Language, studyWord(Language, "gut", "ADV"), 1, "gut")
+		}},
+		{Name: "study occurrences list an ineligible occurrence while Study counts only the eligible one", Run: func(t *testing.T, h Harness) {
+			// ListStudyOccurrences follows the learner's corrections and
+			// exclusions, not the selection eligibility rule: PostgreSQL's
+			// concordance read lists an occurrence Study never counts. The
+			// fixtures store must not drop it from this read.
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "gut", Lemma: "gut", UPOS: "ADV", Dependency: "advmod"},
+				{Surface: "gutes", Lemma: "gut", UPOS: "ADV", Dependency: "compound:prt"},
+			}})
+			identity := studyWord(Language, "gut", "ADV")
+			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
+			require.NoError(t, err)
+			assert.Len(t, occurrences, 2, "an ineligible occurrence still resolves to the word")
+			requireStudyEligible(t, h, owner, Language, identity, 1, "gut")
 		}},
 		{Name: "study eligibility is judged on the corrected lemma, as PostgreSQL does", Run: func(t *testing.T, h Harness) {
 			// PostgreSQL reads a corrected occurrence under the decision's lemma

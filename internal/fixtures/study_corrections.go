@@ -15,7 +15,8 @@ import (
 // ListStudyOccurrences returns the occurrences that resolve to the word's
 // identity under current evidence: the analyzed Books' seeded occurrences with
 // the learner's corrections and exclusions applied, and the occurrence a
-// browser fixture seeds a candidate without a Book from.
+// browser fixture seeds a candidate without a Book from. Selection eligibility
+// does not restrict this read, as it does not restrict PostgreSQL's.
 func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -25,8 +26,8 @@ func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity d
 			continue
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
-			effective, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, identity.Language, occurrence)
-			if counts && effective == identity {
+			effective, resolves := s.resolvedStudyIdentityLocked(owner, book.BookID, identity.Language, occurrence)
+			if resolves && effective == identity {
 				refs = append(refs, domain.StudyOccurrenceRef{
 					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
