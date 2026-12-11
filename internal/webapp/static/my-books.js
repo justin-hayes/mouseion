@@ -1,4 +1,4 @@
-globalThis.showMyBooksNetworkRecovery = function (ctx) {
+globalThis.showMyBooksNetworkRecovery = (ctx) => {
   if (!ctx?.sourceElement?.closest('[data-reading-enhanced]') || ctx.response) return;
   var recovery = document.getElementById('library-recovery');
   if (!recovery) return;
@@ -12,7 +12,7 @@ globalThis.showMyBooksNetworkRecovery = function (ctx) {
   recovery.append(message, retry);
 };
 
-document.addEventListener('htmx:response:error', function (evt) {
+document.addEventListener('htmx:response:error', (evt) => {
   var ctx = evt.detail?.ctx;
   if (!ctx?.sourceElement || ctx.response?.status !== 401) return;
   var recoveryScope = ctx.sourceElement.closest('#primary-goal-section, [data-reading-enhanced], .library-search, form[action^="/library/"]');
@@ -22,13 +22,13 @@ document.addEventListener('htmx:response:error', function (evt) {
   var next = isSafeGet && request.action
     ? request.action
     : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash;
-  var loginURL = '/login?next=' + encodeURIComponent(next);
+  var loginURL = `/login?next=${encodeURIComponent(next)}`;
   if (!isSafeGet) {
-    loginURL += '&error=' + encodeURIComponent('Your session expired. The action was not completed. Sign in and retry it.');
+    loginURL += `&error=${encodeURIComponent('Your session expired. The action was not completed. Sign in and retry it.')}`;
   }
   globalThis.location.assign(loginURL);
 });
 
-document.addEventListener('htmx:error', function (evt) {
+document.addEventListener('htmx:error', (evt) => {
   globalThis.showMyBooksNetworkRecovery(evt.detail?.ctx);
 });

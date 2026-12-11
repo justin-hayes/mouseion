@@ -77,7 +77,7 @@ Split a function it flags rather than suppressing it.
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
-| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; and pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages) |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
@@ -176,6 +176,12 @@ build tag is not analysed.
   test job runs the same suite through `make coverage-js` whenever a frontend
   file changes, so the report reaches the pull-request analysis. List a new
   test file in `JS_TESTS` in the Makefile.
+
+  First-party JavaScript is also linted by a pinned Biome binary
+  (`tools/biome.sh`, checksum-verified on download; not an npm package).
+  `make lint` runs it over `internal/webapp/static/*.js` and
+  `internal/webapp/static/test/*.js` as configured in `biome.jsonc`, and CI
+  runs it on frontend changes.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is
@@ -750,7 +756,9 @@ server: `my-books.js` and `ready-notice.js` load on every page, and `book.js`,
 `devices.js` and `study.js` only on the Book detail, Devices and Study session
 pages. The scripts other than `my-books.js` have unit tests under
 `static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
-the browser suite checks it.
+the browser suite checks it. They are linted by the pinned Biome binary
+(`tools/biome.sh`); the rules and any justified disables live in `biome.jsonc`,
+so no npm packages are involved.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links

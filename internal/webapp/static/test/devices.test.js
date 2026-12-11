@@ -79,7 +79,7 @@ test('copySource reads an input by its value and other fields by their text', ()
 
 test('copy writes the field to the clipboard and says Copied for a moment', async () => {
   const written = [];
-  const nav = { clipboard: { writeText: (text) => (written.push(text), Promise.resolve()) } };
+  const nav = { clipboard: { writeText: (text) => { written.push(text); return Promise.resolve(); } } };
   const doc = fakeDoc({ '#pw': { tagName: 'CODE', textContent: 'abcd-efgh' } });
   const region = { textContent: '' };
   const button = fakeButton('#pw', 'Copy', region);
@@ -128,7 +128,7 @@ function fakeDialog({ modal = true } = {}) {
     removed: false,
     addEventListener: (type, fn) => { listeners[type] = fn; },
     querySelector: (selector) => (selector === 'h2' ? title : selector === 'button[data-credential-close]' ? closeButton : null),
-    removeAttribute(name) { this.calls.push('remove-' + name); },
+    removeAttribute(name) { this.calls.push(`remove-${name}`); },
     close() { this.calls.push('close'); if (listeners.close) listeners.close(); },
     showModal() { this.calls.push('showModal'); },
     remove() { this.removed = true; },
@@ -180,7 +180,7 @@ test('upgradeDialog works for a dialog without a title or Close button', () => {
 test('install wires taps, copy buttons and credential dialogs', async () => {
   const handlers = {};
   const written = [];
-  const nav = { clipboard: { writeText: (text) => (written.push(text), Promise.resolve()) } };
+  const nav = { clipboard: { writeText: (text) => { written.push(text); return Promise.resolve(); } } };
   const buttons = [fakeButton('#pw')];
   const { dialog } = fakeDialog();
   const doc = {

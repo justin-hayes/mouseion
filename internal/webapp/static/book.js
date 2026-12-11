@@ -2,7 +2,7 @@
 // each compact word row opens with its own disclosure. The word filter applies
 // only with Search, so moving through the Study state options never moves
 // focus or sends a request.
-(function (browserDocument, computedStyle) {
+((browserDocument, computedStyle) => {
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
   // the whole row is the target, not only the chevron.
@@ -22,7 +22,7 @@
   // engines that implement it, but some report support without honouring it,
   // so the disclosure is also opened while the screen is wide.
   function openSideWhenWide(doc, media) {
-    var side = doc.getElementById && doc.getElementById('book-side-more');
+    var side = doc.getElementById?.('book-side-more');
     if (!side || !media) return;
     var rendered = side.open;
     var compact = media('(max-width: 767px)');
@@ -34,7 +34,7 @@
   }
 
   function install(doc, style) {
-    doc.addEventListener('click', function (evt) {
+    doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
     });
     openSideWhenWide(doc, typeof matchMedia === 'undefined' ? null : matchMedia);
