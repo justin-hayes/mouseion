@@ -220,26 +220,26 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	if language == "" || lemma == "" {
 		return enrichment.LexicalEntry{}, false, nil
 	}
-	exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, err := i.matchLookupEntries(ctx, language, lemma, request.TargetWord, upos)
+	match, err := i.matchLookupEntries(ctx, language, lemma, request.TargetWord, upos)
 	if err != nil {
 		return enrichment.LexicalEntry{}, false, err
 	}
-	if !foundExact && len(weakSenses) == 0 {
+	if !match.foundExact && len(match.weakSenses) == 0 {
 		return enrichment.LexicalEntry{}, false, nil
 	}
-	senses, err := finalizeLookupSenses(combineSenses(exactSenses, weakSenses), language, lemma, upos, i.version)
+	senses, err := finalizeLookupSenses(combineSenses(match.exactSenses, match.weakSenses), language, lemma, upos, i.version)
 	if err != nil {
 		return enrichment.LexicalEntry{}, false, err
 	}
 	orderedExact, orderedWeak := splitSensesByMatchStrength(senses)
 	ordered := combineSenses(enrichment.OrderSenses(request, orderedExact), enrichment.OrderSenses(request, orderedWeak))
-	result := enrichment.LexicalEntry{Senses: ordered, CandidateSenses: append([]enrichment.LexicalSense(nil), senses...), IPA: morphology.ipa, PrincipalParts: morphology.principalParts, HStatus: morphology.hStatus}
-	if isAdjectival {
+	result := enrichment.LexicalEntry{Senses: ordered, CandidateSenses: append([]enrichment.LexicalSense(nil), senses...), IPA: match.morphology.ipa, PrincipalParts: match.morphology.principalParts, HStatus: match.morphology.hStatus}
+	if match.isAdjectival {
 		result.AdjectivalNoun = true
-		result.HasFemaleEquivalent = adjectival.hasFemaleEquivalent
+		result.HasFemaleEquivalent = match.adjectival.hasFemaleEquivalent
 	}
 	if language == "el" {
-		result.Gender, result.Article, result.Plural = morphology.gender, morphology.article, morphology.plural
+		result.Gender, result.Article, result.Plural = match.morphology.gender, match.morphology.article, match.morphology.plural
 	} else if len(ordered) > 0 {
 		result.Gender, result.Article, result.Plural = ordered[0].Gender, ordered[0].Article, ordered[0].Plural
 	}
@@ -256,29 +256,53 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	return result, true, nil
 }
 
+// lookupMatch is everything matchLookupEntries resolves for one lookup: the
+// candidate rows, the morphology attached to them, and whether a linked German
+// Adjectival noun redirected the read.
+type lookupMatch struct {
+	exactSenses  []enrichment.LexicalSense
+	weakSenses   []enrichment.LexicalSense
+	morphology   lookupMorphology
+	foundExact   bool
+	adjectival   germanAdjectivalNoun
+	isAdjectival bool
+}
+
 // matchLookupEntries resolves the entries a lookup reads. A linked German
 // Adjectival noun reads its masculine entry instead of its weak -e lemma; every
 // other lookup reads its own language's entries. A link whose masculine entry
 // is absent from the index falls back to the weak lemma's own row, as an index
 // without the link would, and reports no Adjectival-noun fact.
-func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, adjectival germanAdjectivalNoun, isAdjectival bool, err error) { //nolint:gocritic // tooManyResultsChecker: the results are one lookup's evidence, destructured together; a struct would obscure the nil-on-error returns
-	adjectival, isAdjectival = i.germanAdjectivalNoun(language, lemma, upos)
+func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord, upos string) (lookupMatch, error) {
+	adjectival, isAdjectival := i.germanAdjectivalNoun(language, lemma, upos)
 	entryLemma := lemma
 	if isAdjectival {
 		entryLemma = adjectival.masculine
 	}
-	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, entryLemma, targetWord, upos)
+	exactSenses, weakSenses, morphology, foundExact, err := i.matchEntries(ctx, language, entryLemma, targetWord, upos)
 	if err != nil {
-		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+		return lookupMatch{}, err
 	}
 	if !isAdjectival || foundExact || len(weakSenses) > 0 {
-		return exactSenses, weakSenses, morphology, foundExact, adjectival, isAdjectival, nil
+		return lookupMatch{
+			exactSenses:  exactSenses,
+			weakSenses:   weakSenses,
+			morphology:   morphology,
+			foundExact:   foundExact,
+			adjectival:   adjectival,
+			isAdjectival: isAdjectival,
+		}, nil
 	}
 	exactSenses, weakSenses, morphology, foundExact, err = i.matchEntries(ctx, language, lemma, targetWord, upos)
 	if err != nil {
-		return nil, nil, lookupMorphology{}, false, germanAdjectivalNoun{}, false, err
+		return lookupMatch{}, err
 	}
-	return exactSenses, weakSenses, morphology, foundExact, germanAdjectivalNoun{}, false, nil
+	return lookupMatch{
+		exactSenses: exactSenses,
+		weakSenses:  weakSenses,
+		morphology:  morphology,
+		foundExact:  foundExact,
+	}, nil
 }
 
 // germanAdjectivalNoun returns the masculine entry a German NOUN lookup reads

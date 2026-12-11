@@ -97,7 +97,7 @@ func (l Layers) TextCredit(key string) (TextCredit, bool) {
 }
 
 // doiPattern matches a DOI in its bare 10.<registrant>/<suffix> form.
-var doiPattern = regexp.MustCompile(`^10\.\d{4,9}/\S+$`)
+var doiPattern = regexp.MustCompile(`^10\.\d{4,9}/[^\s\v]+$`)
 
 // isDOI reports whether value is a bare DOI such as 10.5281/zenodo.15199546.
 func isDOI(value string) bool { return doiPattern.MatchString(strings.TrimSpace(value)) }
