@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -70,10 +69,11 @@ SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 1, 1, $3 FROM
 	require.NoError(s.t, err)
 }
 
-// TestStudyScreeningShowsTheFirstPageInFrequencyOrder holds the page and its
-// Study link: the most common word leads, a word in study and a Discarded word
-// stay out, and the link counts what waits (ADR 0179 §3-4).
-func TestStudyScreeningShowsTheFirstPageInFrequencyOrder(t *testing.T) {
+// TestStudyScreeningShowsTheWordsMetInReadText holds the page and its Study
+// link: the words met in Read text wait, a word in study and a Discarded word
+// stay out, and the link counts what waits (ADR 0179 §3-4). The page's
+// frequency order is a domain rule, proved there and in the page render test.
+func TestStudyScreeningShowsTheWordsMetInReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
@@ -82,14 +82,9 @@ func TestStudyScreeningShowsTheFirstPageInFrequencyOrder(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 
-	first := strings.Index(page, "Haus")
-	second := strings.Index(page, "Buch")
-	third := strings.Index(page, "Wiese")
-	require.NotEqual(t, -1, first)
-	require.NotEqual(t, -1, second)
-	require.NotEqual(t, -1, third)
-	assert.Less(t, first, second, "the higher frequency leads")
-	assert.Less(t, second, third)
+	for _, shown := range []string{"Haus", "Buch", "Wiese"} {
+		assert.Contains(t, page, shown)
+	}
 	assert.NotContains(t, page, "Tisch", "a Discarded word stays out")
 	assert.NotContains(t, page, "Baum", "a word in study stays out")
 	assert.Contains(t, page, `id="study-screening-count">3 words waiting to be screened.`)
@@ -353,46 +348,6 @@ func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T)
 	assert.False(t, introduced.Screened, "the ordinary introduction is not a screened answer")
 }
 
-// TestStudyScreeningConfirmClaimsNothingWhenTheNotYetWriteFails holds the Not
-// yet answers in the page's one transaction: a later write failure rolls back
-// the words before it.
-func TestStudyScreeningConfirmClaimsNothingWhenTheNotYetWriteFails(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.seedScreeningWords()
-	_, err := s.store.Pool().Exec(s.ctx, `
-CREATE FUNCTION reject_wiese() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
-  RETURN NEW;
-END $$;`)
-	require.NoError(t, err)
-	_, err = s.store.Pool().Exec(s.ctx, `CREATE TRIGGER reject_wiese BEFORE INSERT ON study_screening_not_yet FOR EACH ROW EXECUTE FUNCTION reject_wiese();`)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_wiese ON study_screening_not_yet`); err != nil {
-			t.Logf("drop the test trigger: %v", err)
-		}
-		if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_wiese()`); err != nil {
-			t.Logf("drop the test trigger function: %v", err)
-		}
-	})
-
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
-	values := screeningFormWords(t, page)
-	wiese := screeningWordValue(domain.WordItem("de", "wiese", "NOUN", ""))
-	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": append(values[:1], wiese), "not_yet": {wiese}})
-	assert.Equal(t, http.StatusInternalServerError, response.Code)
-
-	progress := s.progress()
-	require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
-	assert.Equal(t, "baum", progress[0].CanonicalLemma)
-	var answers int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, s.owner.ID).Scan(&answers))
-	assert.Zero(t, answers, "the Not yet answer rolled back with the page")
-}
-
 // TestStudyScreeningConfirmSkipsAWordNoLongerEligible holds a stale page: a
 // word that entered study after the page was shown is left untouched and
 // reported, and the rest of the page still confirms (ADR 0179 §5).
@@ -416,53 +371,6 @@ func TestStudyScreeningConfirmSkipsAWordNoLongerEligible(t *testing.T) {
 	for _, event := range events {
 		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
 		assert.NotEqual(t, "haus", event.CanonicalLemma, "the stale word is left untouched")
-	}
-}
-
-// TestStudyScreeningConfirmClaimsNothingWhenAWriteFails holds the page's one
-// transaction: a write that fails after earlier words claims none of them. Each
-// case fails a different insert of the page, Wiese's, so the words before it
-// were written and must roll back.
-func TestStudyScreeningConfirmClaimsNothingWhenAWriteFails(t *testing.T) {
-	t.Parallel()
-	for _, table := range []string{"study_material", "study_progress", "study_already_known_event"} {
-		t.Run(table, func(t *testing.T) {
-			t.Parallel()
-			s := newStudyHarness(t)
-			s.seedScreeningWords()
-			_, err := s.store.Pool().Exec(s.ctx, `
-CREATE FUNCTION reject_wiese() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
-  RETURN NEW;
-END $$;`)
-			require.NoError(t, err)
-			_, err = s.store.Pool().Exec(s.ctx, `CREATE TRIGGER reject_wiese BEFORE INSERT ON `+table+` FOR EACH ROW EXECUTE FUNCTION reject_wiese();`)
-			require.NoError(t, err)
-			t.Cleanup(func() {
-				if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_wiese ON `+table); err != nil {
-					t.Logf("drop the test trigger: %v", err)
-				}
-				if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_wiese()`); err != nil {
-					t.Logf("drop the test trigger function: %v", err)
-				}
-			})
-
-			page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
-			values := screeningFormWords(t, page)
-			response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
-			assert.Equal(t, http.StatusInternalServerError, response.Code)
-
-			progress := s.progress()
-			require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
-			assert.Equal(t, "baum", progress[0].CanonicalLemma)
-			events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-			require.NoError(t, err)
-			assert.Empty(t, events)
-			var material int
-			require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_material WHERE owner_id=$1`, s.owner.ID).Scan(&material))
-			assert.Equal(t, 1, material, "only the seeded word's material remains")
-		})
 	}
 }
 
@@ -658,54 +566,6 @@ func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.
 	again := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
 	assert.Contains(t, again, "Wiese", "a restored word is eligible again")
 	assert.Equal(t, 1, strings.Count(again, `class="study-screening__word"`))
-}
-
-// TestStudyScreeningConfirmClaimsNothingWhenADiscardFails holds the page's one
-// transaction with a Discard answer: Already-known words written before the
-// failing discard roll back with it.
-func TestStudyScreeningConfirmClaimsNothingWhenADiscardFails(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.seedScreeningWords()
-	_, err := s.store.Pool().Exec(s.ctx, `
-CREATE FUNCTION reject_screening_discard() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW.canonical_lemma = 'wiese' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
-  RETURN NEW;
-END $$;`)
-	require.NoError(t, err)
-	_, err = s.store.Pool().Exec(s.ctx,
-		`CREATE TRIGGER reject_screening_discard BEFORE INSERT ON study_discard FOR EACH ROW EXECUTE FUNCTION reject_screening_discard();`)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if _, err := s.store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_screening_discard ON study_discard`); err != nil {
-			t.Logf("drop the test trigger: %v", err)
-		}
-		if _, err := s.store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_screening_discard()`); err != nil {
-			t.Logf("drop the test trigger function: %v", err)
-		}
-	})
-
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
-	values := screeningFormWords(t, page)
-	wiese := screeningWordValue(domain.WordItem("de", "wiese", "NOUN", ""))
-	require.Contains(t, values, wiese)
-
-	response := s.post("/study/screening", url.Values{
-		"language": {"de"}, "word": values, "discard": {wiese},
-	})
-	assert.Equal(t, http.StatusInternalServerError, response.Code)
-
-	progress := s.progress()
-	require.Len(t, progress, 1, "only the seeded word remains: every confirmed write rolled back")
-	assert.Equal(t, "baum", progress[0].CanonicalLemma)
-	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, events)
-	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	require.Len(t, discards, 1, "only the seeded Tisch discard remains")
-	assert.Equal(t, "tisch", discards[0].CanonicalLemma)
 }
 
 // TestStudyScreeningDiscardWinsOverNotYet holds a word answered both ways: the

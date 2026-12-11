@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,12 +18,11 @@ import (
 func TestDropStudyCutoverTablesKeepsReadingHistoryAndDecisions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAt(t, ctx, 121)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Seed at the migration immediately before the drop so the rows can name
+	// Start at the migration immediately before the drop so the rows can name
 	// the snapshot the drop removes.
-	moveApplicationMigrationsTo(t, databaseURL, 121)
 	owner, err := store.CreateUser(ctx, "drop-cutover-tables-owner")
 	require.NoError(t, err)
 	language := "it"

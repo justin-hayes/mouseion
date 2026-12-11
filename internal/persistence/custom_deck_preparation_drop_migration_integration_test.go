@@ -24,15 +24,16 @@ const (
 func TestCustomDeckPreparationTablesDropReversesCleanly(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAt(t, ctx, 28)
 
 	t.Run("fresh databases have no preparation tables", func(t *testing.T) {
-		assertPreparationTablesAbsent(t, ctx, pool)
+		_, latestPool := testutil.Postgres(t, ctx, Migrate)
+		assertPreparationTablesAbsent(t, ctx, latestPool)
 	})
 
-	// Rebuild the genuine post-000028 shape: below the outcomes migration, then
-	// forward to 55, so no down-migration code recreates the tables.
-	moveApplicationMigrationsTo(t, databaseURL, 28)
+	// Rebuild the genuine post-000028 shape: from the baseline through the
+	// outcomes migration, then forward to 55, so no down-migration code
+	// recreates the tables.
 	moveApplicationMigrationsTo(t, databaseURL, 55)
 	original := preparationSchemaShape(t, ctx, pool)
 
