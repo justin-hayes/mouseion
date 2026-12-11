@@ -27,9 +27,11 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 	for _, want := range []string{
 		`href="/static/app.css"`,
 		`src="/static/vendor/htmx-4.0.0.min.js"`,
+		`<script src="/static/layout.js" defer></script>`,
 	} {
 		assert.Contains(t, html, want, "layout missing bundled asset %q", want)
 	}
+	assert.NotContains(t, html, "<script>", "the layout must not carry an inline script")
 	assert.NotContains(t, html, "cdn.jsdelivr.net", "layout must not depend on the jsDelivr CDN")
 	// The page is drawn under the notch and home indicator; the CSS gutters
 	// and the tab bar pad for the safe-area insets.
