@@ -53,7 +53,7 @@ func startTestServer(t *testing.T, ctx context.Context) (url string, done <-chan
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	result := make(chan error, 1)
-	go func() { result <- serveUntilShutdown(ctx, srv, listener) }()
+	go func() { result <- serveUntilShutdown(ctx, srv, listener, defaultHTTPShutdownTimeout) }()
 	return "http://" + listener.Addr().String(), result
 }
 
@@ -83,6 +83,7 @@ func TestServeUntilShutdownDrainsTheServer(t *testing.T) {
 }
 
 func TestServeUntilShutdownClosesHandlersThatOutlastTheDrain(t *testing.T) {
+	const httpTimeout = 50 * time.Millisecond
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	entered := make(chan struct{})
@@ -94,7 +95,7 @@ func TestServeUntilShutdownClosesHandlersThatOutlastTheDrain(t *testing.T) {
 	}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveUntilShutdown(ctx, srv, listener) }()
+	go func() { done <- serveUntilShutdown(ctx, srv, listener, httpTimeout) }()
 	probeErr := make(chan error, 1)
 	go func() {
 		_, err := probe("http://" + listener.Addr().String())
@@ -104,7 +105,7 @@ func TestServeUntilShutdownClosesHandlersThatOutlastTheDrain(t *testing.T) {
 	cancel()
 	select {
 	case err = <-done:
-	case <-time.After(httpShutdownTimeout + 2*time.Second):
+	case <-time.After(httpTimeout + 500*time.Millisecond):
 		t.Fatal("shutdown did not close the lingering handler")
 	}
 	t.Run("closing a lingering handler is not a failed shutdown", func(t *testing.T) {
@@ -119,44 +120,50 @@ func TestServeUntilShutdownReportsAServeFailure(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, listener.Close())
-	err = serveUntilShutdown(context.Background(), newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener)
+	err = serveUntilShutdown(context.Background(), newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout)
 	require.ErrorIs(t, err, net.ErrClosed)
 }
 
 func TestStopRiverClientStopsInStages(t *testing.T) {
+	const softTimeout = 100 * time.Millisecond
+	const hardTimeout = 100 * time.Millisecond
 	t.Run("jobs that finish in time are only stopped", func(t *testing.T) {
 		workers := &fakeStopper{}
 		var err error
-		stopRiverClient(workers, &err)
+		stopRiverClient(workers, &err, softTimeout, hardTimeout)
 		require.NoError(t, err)
 		require.Equal(t, []string{"stop"}, workers.calls)
-		require.LessOrEqual(t, workers.softLeft, riverSoftStopTimeout)
+		require.LessOrEqual(t, workers.softLeft, softTimeout)
 	})
 	t.Run("jobs that outlast the soft stop are cancelled", func(t *testing.T) {
 		workers := &fakeStopper{softErr: context.DeadlineExceeded}
 		var err error
-		stopRiverClient(workers, &err)
+		stopRiverClient(workers, &err, softTimeout, hardTimeout)
 		require.NoError(t, err)
 		require.Equal(t, []string{"stop", "stopAndCancel"}, workers.calls)
 	})
 	t.Run("a hard stop failure is reported", func(t *testing.T) {
 		workers := &fakeStopper{softErr: context.DeadlineExceeded, hardErr: errors.New("stuck")}
 		var err error
-		stopRiverClient(workers, &err)
+		stopRiverClient(workers, &err, softTimeout, hardTimeout)
 		require.ErrorContains(t, err, "stuck")
 	})
 	t.Run("a stop failure does not mask a startup failure", func(t *testing.T) {
 		startupErr := errors.New("startup failed")
 		workers := &fakeStopper{softErr: context.DeadlineExceeded, hardErr: errors.New("stuck")}
 		err := startupErr
-		stopRiverClient(workers, &err)
+		stopRiverClient(workers, &err, softTimeout, hardTimeout)
 		require.ErrorIs(t, err, startupErr)
 		require.ErrorContains(t, err, "stuck")
 	})
 }
 
 func TestShutdownDeadlinesFitComposeGracePeriod(t *testing.T) {
-	total := httpShutdownTimeout + riverSoftStopTimeout + riverHardStopTimeout
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useLibraryFileDir(t)
+	cfg, err := loadServerConfig()
+	require.NoError(t, err)
+	total := cfg.httpShutdownTimeout + cfg.riverSoftStopTimeout + cfg.riverHardStopTimeout
 	require.LessOrEqual(t, total, 8*time.Second, "leave room for closes inside Compose's 10 s stop grace period")
 }
 
