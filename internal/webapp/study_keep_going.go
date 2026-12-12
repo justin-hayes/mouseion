@@ -65,19 +65,17 @@ type keepGoingCardStore interface {
 
 // keepGoingStore is the aggregate the Keep going handler group holds (ADR
 // 0164): the learner's progress, the words Keep going may introduce or review,
-// the Review-context data the selector reads, and the material a card shows.
-// Helpers take only the seam they call — the shared studyKeepGoingReviewData
-// reads through keepGoingReviewStore, for example, and keepGoingRevealCard
-// through keepGoingMaterialStore — and the Study store embeds the aggregate, so
-// wiring still passes one value (ADR 0088). No interface grows past ten entries.
+// the Review-context data the selector reads, and the material a card shows. It
+// is composed of the narrow seams the family's helpers take — the shared
+// studyKeepGoingReviewData reads through keepGoingReviewStore, for example, and
+// keepGoingRevealCard through keepGoingMaterialStore — and the Study store
+// embeds the aggregate, so wiring still passes one value (ADR 0088). No
+// interface grows past ten entries.
 type keepGoingStore interface {
-	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
-	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
-	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
+	keepGoingReviewStore
+	keepGoingReadingStore
+	keepGoingCardStore
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	StudyEvidenceStore
 	StudyReportEndingStore
 }
