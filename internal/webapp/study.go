@@ -848,7 +848,7 @@ const studyTakeRefused = "refused"
 // loadStudyStatus reads the language's Study status into the view, with whether
 // the page follows a refused take.
 func (h *Handler) loadStudyStatus(r *http.Request, owner string, view *studyPageView) error {
-	status, err := h.studyStatus(r.Context(), owner, view.Language)
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, view.Language)
 	view.Status = status
 	view.TakeRefused = r.URL.Query().Get("take") == studyTakeRefused
 	return err
@@ -856,9 +856,10 @@ func (h *Handler) loadStudyStatus(r *http.Request, owner string, view *studyPage
 
 // studyStatus is the language's Study status: Acquiring when none was chosen.
 // It is read once per request and passed to the batch rules, which never read
-// it themselves.
-func (h *Handler) studyStatus(ctx context.Context, owner, language string) (domain.StudyStatus, error) {
-	statuses, err := h.services.Store.Study.StudyLanguageStatuses(ctx, owner)
+// it themselves. Every family that needs it passes the read seam, so none of
+// them takes the status and priority family's writes.
+func (h *Handler) studyStatus(ctx context.Context, store studyStatusReadStore, owner, language string) (domain.StudyStatus, error) {
+	statuses, err := store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return domain.StudyStatusAcquiring, err
 	}
@@ -1364,7 +1365,7 @@ func (h *Handler) takeStudyBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	status, err := h.studyStatus(r.Context(), owner, language)
+	status, err := h.studyStatus(r.Context(), store, owner, language)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1421,7 +1422,7 @@ func (h *Handler) declineStudyBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	status, err := h.studyStatus(r.Context(), owner, language)
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
 		return

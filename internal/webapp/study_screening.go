@@ -43,7 +43,7 @@ type studyScreeningWordView struct {
 func (h *Handler) studyScreening(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
-	status, err := h.studyStatus(r.Context(), owner, language)
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
 		return

@@ -150,11 +150,12 @@ func newPrimerTestHandler(dictionary enrichment.LexicalProvider) *Handler {
 }
 
 // studyWorkStore is a transitional Study store for the shared Today work-left
-// read, which spans the New-word batch, its holds and Primer. studyWorkLeft and
-// studyKeepGoingReady still reach the store through the handler, so it embeds
-// the whole Study store and overrides only the reads those rules make. It is
-// not the pattern to copy: the dependent tickets (#3809/#3810) narrow that read
-// to its own seam and fake that seam directly.
+// read, which spans the New-word batch, its holds and Primer. studyWorkLeft
+// takes its progress read through studyProgressStore, but the batch and Primer
+// rules it reaches still read the handler's store, so this fake embeds the whole
+// Study store and overrides only the reads those rules make. It is not the
+// pattern to copy: #3810 narrows the remaining reads and fakes each seam
+// directly.
 type studyWorkStore struct {
 	StudyStore
 	progress      []domain.StudyProgress
@@ -738,7 +739,7 @@ func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
 		t.Parallel()
 		store := &studyWorkStore{}
 		h := newStudyWorkTestHandler(store)
-		left, err := h.studyWorkLeft(request, "owner", lang, 2, primerTestNow)
+		left, err := h.studyWorkLeft(request, store, "owner", lang, 2, primerTestNow)
 		require.NoError(t, err)
 		assert.True(t, left)
 		assert.Zero(t, store.progressReads)
@@ -756,7 +757,7 @@ func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
 			}},
 		}
 		h := newStudyWorkTestHandler(store)
-		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		left, err := h.studyWorkLeft(request, store, "owner", lang, 0, primerTestNow)
 		require.NoError(t, err)
 		assert.True(t, left)
 		assert.Zero(t, store.streamReads)
@@ -774,7 +775,7 @@ func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
 			},
 		}
 		h := newStudyWorkTestHandler(store)
-		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		left, err := h.studyWorkLeft(request, store, "owner", lang, 0, primerTestNow)
 		require.NoError(t, err)
 		assert.True(t, left)
 		assert.Equal(t, 1, store.streamReads)
@@ -793,7 +794,7 @@ func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
 			},
 		}
 		h := newStudyWorkTestHandler(store)
-		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		left, err := h.studyWorkLeft(request, store, "owner", lang, 0, primerTestNow)
 		require.NoError(t, err)
 		assert.True(t, left)
 		assert.Equal(t, 1, store.signalsReads)
@@ -803,7 +804,7 @@ func TestStudyWorkLeftSkipsUnneededUpcomingReads(t *testing.T) {
 		t.Parallel()
 		store := &studyWorkStore{}
 		h := newStudyWorkTestHandler(store)
-		left, err := h.studyWorkLeft(request, "owner", lang, 0, primerTestNow)
+		left, err := h.studyWorkLeft(request, store, "owner", lang, 0, primerTestNow)
 		require.NoError(t, err)
 		assert.False(t, left)
 		assert.Equal(t, 1, store.signalsReads)
