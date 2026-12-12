@@ -55,7 +55,7 @@ The web app stays a presentation leaf. Its non-test files may import:
 
 - the standard library;
 - `github.com/a-h/templ` (including its `/runtime` package),
-  `golang.org/x/text` and `github.com/riverqueue/river/rivertype`;
+  `golang.org/x/text`;
 - the module-root packages `github.com/justin-hayes/mouseion/calibre-plugin`
   and `github.com/justin-hayes/mouseion/koreader`, which embed the plugin
   bundles the Devices page serves and carry no database or transport code;
@@ -157,9 +157,9 @@ time. [#3796](https://github.com/justin-hayes/mouseion/issues/3796) adds the
 repository-architecture test that keeps it true; the test cites `ADR 0184 §4`
 and runs under `go test ./...`.
 
-The full `cmd/fixtureserver` closure is not asserted. It reaches persistence,
-`gen/sqlc` and pgx through the web app, `readingintent` and `study`, which
-import `analysis` and `study` by design.
+The full `cmd/fixtureserver` closure is not asserted. The web app and the
+fixture server reach persistence, `gen/sqlc` and pgx via `analysis`, `study`
+and `readingintent`, because `analysis` and `study` import them by design.
 [#3833](https://github.com/justin-hayes/mouseion/issues/3833) owns that
 narrowing.
 
