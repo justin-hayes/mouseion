@@ -485,15 +485,19 @@ linters:
           - forbidigo
         text: 'because "(services declare the narrow store interface|transactions go through store methods)'
       # The fixtures store, testutil, testwrite and the store contract own
-      # their time handling or stamp fixtures, so they stay exempt (#3723).
+      # their time handling or stamp fixtures, so they stay exempt from the
+      # time.Now rule (#3723).
       - path: ^internal/(fixtures|testutil|testwrite|storecontract)/
         linters:
           - forbidigo
+        text: 'because "read time through the owning service'
       # forbidigo matches the selector time.Now wherever it appears, but the
       # ban is on calling it (#3723). A clock seam stores the function as a
       # value (`now: time.Now`), so this keeps value-position uses allowed and
       # leaves every call (`time.Now(`) to the pattern above; a duration
       # measurement that calls it carries an explained //nolint:forbidigo.
+      # Known limitation: a line that both references and calls time.Now is
+      # excluded.
       - path: ^internal/
         linters:
           - forbidigo
