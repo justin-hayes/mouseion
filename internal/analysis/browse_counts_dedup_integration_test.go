@@ -109,7 +109,7 @@ func TestBrowseCountRebuildCompletedJobDoesNotBlockLaterRebuild(t *testing.T) {
 	t.Parallel()
 	q := newBrowseRebuildQueue(t, "browse-rebuild-dedup-completed")
 	require.NoError(t, q.service.EnqueueBrowseCountRebuild(q.ctx, q.owner, q.book))
-	require.NoError(t, (&BrowseCountsRebuildWorker{Pool: q.pool}).Work(q.ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: q.owner, BookID: q.book, RunID: q.run}}))
+	require.NoError(t, (&BrowseCountsRebuildWorker{store: q.store}).Work(q.ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: q.owner, BookID: q.book, RunID: q.run}}))
 	q.moveLiveJobs(t, rivertype.JobStateCompleted)
 	// Readiness goes again without a decision, as after a builder-version bump,
 	// so the next job has exactly the retained completed job's key.

@@ -45,7 +45,7 @@ func (s *Service) SourceStructureUpdateCandidates(ctx context.Context, owner str
 	if s == nil {
 		return candidates, nil
 	}
-	store := s.analysisPersistence()
+	store := s.store
 	if store == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 || !configuredTarget {
 		return candidates, nil
 	}
@@ -75,7 +75,7 @@ func (s *Service) SourceStructureUpdateCandidates(ctx context.Context, owner str
 // attachStructureDecisionCounts adds the confirmed decisions on each Book's
 // published analysis to the offered updates.
 func (s *Service) attachStructureDecisionCounts(ctx context.Context, owner string, candidates map[string]domain.SourceStructureUpdateCandidate, sourceIDs []string) (map[string]domain.SourceStructureUpdateCandidate, error) {
-	counts, err := s.analysisPersistence().SourceStructureDecisionCounts(ctx, owner, sourceIDs)
+	counts, err := s.store.SourceStructureDecisionCounts(ctx, owner, sourceIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func validSourceIDs(sourceIDs []string) []string {
 // loadAdoptionSource is the exact evidence a confirmation reads outside the
 // adopting transaction and revalidates under the source lock.
 func (s *Service) loadAdoptionSource(ctx context.Context, owner, sourceID string) (persistence.SourceStructureAdoptionSource, error) {
-	store := s.analysisPersistence()
+	store := s.store
 	if store == nil {
 		return persistence.SourceStructureAdoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
@@ -134,7 +134,7 @@ func (s *Service) SubmitSourceStructureUpdate(ctx context.Context, owner, bookID
 	if s == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
 		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
 	}
-	store := s.analysisPersistence()
+	store := s.store
 	if store == nil {
 		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
 	}
@@ -168,7 +168,7 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 	if err != nil {
 		return domain.ExtractedSnapshot{}, err
 	}
-	check, found, err := s.analysisPersistence().GetSourceStructureCheck(ctx, domain.SourceStructureCheckKey{
+	check, found, err := s.store.GetSourceStructureCheck(ctx, domain.SourceStructureCheckKey{
 		OwnerID: owner, SourceMaterialID: sourceID, ContentRevisionID: expected.ContentRevisionID,
 		SnapshotID: expected.SnapshotID, TargetContractVersion: expected.TargetContractVersion,
 		ConventionSet: expected.ConventionSet,

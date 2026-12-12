@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/constructions"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -42,7 +41,6 @@ func (ConstructionRebuildArgs) InsertOpts() river.InsertOpts {
 // are never read for writing.
 type ConstructionRebuildWorker struct {
 	river.WorkerDefaults[ConstructionRebuildArgs]
-	Pool  *pgxpool.Pool
 	store analysisStore
 }
 
@@ -63,18 +61,9 @@ type constructionRebuildStore interface {
 	ListConstructionRebuildTargetsTx(ctx context.Context, tx pgx.Tx, detectorVersion int) ([]persistence.ConstructionRebuildTarget, error)
 }
 
-// analysisStore returns the store the worker uses: the one the composition root
-// supplied, or a store over Pool when a test constructs the worker directly.
-func (w *ConstructionRebuildWorker) analysisStore() analysisStore {
-	if w.store != nil {
-		return w.store
-	}
-	return persistence.NewStore(w.Pool)
-}
-
 func (w *ConstructionRebuildWorker) Work(ctx context.Context, job *river.Job[ConstructionRebuildArgs]) (err error) {
 	a := job.Args
-	store := w.analysisStore()
+	store := w.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Construction rebuild: %w", err)

@@ -158,7 +158,7 @@ func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID 
 		return handle, nil
 	}
 
-	store := s.analysisPersistence()
+	store := s.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical preparation submission: %w", err)

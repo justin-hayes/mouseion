@@ -612,7 +612,7 @@ func (h *libraryHarness) revisionDocumentDigests(t *testing.T, revisionID string
 // structureOffer returns the Source structure update offer the Book's source has.
 func (h *libraryHarness) structureOffer(t *testing.T, sourceID string) domain.SourceStructureUpdateCandidate {
 	t.Helper()
-	service := &Service{pool: h.store.Pool()}
+	service := &Service{pool: h.store.Pool(), store: h.store}
 	candidates, err := service.SourceStructureUpdateCandidates(context.Background(), h.owner.ID, []string{sourceID})
 	require.NoError(t, err)
 	return candidates[sourceID]

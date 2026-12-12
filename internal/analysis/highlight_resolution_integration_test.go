@@ -212,7 +212,7 @@ func (f *idiomCountFixture) reanalyse(t *testing.T, text string) string {
 	f.analyseText(t, newRun, newCorpus, text)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE id=$1`, newRun).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
 	return newRun
 }
 

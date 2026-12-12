@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -45,7 +44,6 @@ func (IdiomCountsRebuildArgs) InsertOpts() river.InsertOpts {
 // dictionary index. IndexVersion is the version the counts are stamped with.
 type IdiomCountsRebuildWorker struct {
 	river.WorkerDefaults[IdiomCountsRebuildArgs]
-	Pool         *pgxpool.Pool
 	store        analysisStore
 	Index        idiom.Index
 	IndexVersion string
@@ -68,18 +66,9 @@ type idiomCountStore interface {
 	ListIdiomCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx, builderVersion int, indexVersion string) ([]persistence.IdiomCountRebuildTarget, error)
 }
 
-// analysisStore returns the store the worker uses: the one the composition root
-// supplied, or a store over Pool when a test constructs the worker directly.
-func (w *IdiomCountsRebuildWorker) analysisStore() analysisStore {
-	if w.store != nil {
-		return w.store
-	}
-	return persistence.NewStore(w.Pool)
-}
-
 func (w *IdiomCountsRebuildWorker) Work(ctx context.Context, job *river.Job[IdiomCountsRebuildArgs]) (err error) {
 	a := job.Args
-	store := w.analysisStore()
+	store := w.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Idiom count rebuild: %w", err)

@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -35,8 +34,15 @@ func (BrowseCountsRebuildArgs) InsertOpts() river.InsertOpts {
 
 type BrowseCountsRebuildWorker struct {
 	river.WorkerDefaults[BrowseCountsRebuildArgs]
-	Pool  *pgxpool.Pool
 	store analysisStore
+}
+
+// AddBrowseCountsWorker registers the Browse count rebuild worker over the
+// store the composition root opened.
+func AddBrowseCountsWorker(workers *river.Workers, store analysisStore) *BrowseCountsRebuildWorker {
+	worker := &BrowseCountsRebuildWorker{store: store}
+	river.AddWorker(workers, worker)
+	return worker
 }
 
 // browseCountStore is the persistence the Browse count rebuild needs: the
@@ -52,18 +58,9 @@ type browseCountStore interface {
 	BrowseCountIdiomCountsAreReadyTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
 }
 
-// analysisStore returns the store the worker uses: the one the composition root
-// supplied, or a store over Pool when a test constructs the worker directly.
-func (w *BrowseCountsRebuildWorker) analysisStore() analysisStore {
-	if w.store != nil {
-		return w.store
-	}
-	return persistence.NewStore(w.Pool)
-}
-
 func (w *BrowseCountsRebuildWorker) Work(ctx context.Context, job *river.Job[BrowseCountsRebuildArgs]) (err error) {
 	a := job.Args
-	store := w.analysisStore()
+	store := w.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Browse count rebuild: %w", err)

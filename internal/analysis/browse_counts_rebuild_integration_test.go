@@ -72,7 +72,7 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 		CREATE TRIGGER pause_browse_count_candidate BEFORE INSERT ON vocabulary_browse_counts FOR EACH ROW EXECUTE FUNCTION pause_browse_count_candidate()`, browseCountCandidateStallLockKey))
 	require.NoError(t, err)
 
-	worker := &BrowseCountsRebuildWorker{Pool: pool}
+	worker := &BrowseCountsRebuildWorker{store: store}
 	result := make(chan error, 1)
 	go func() {
 		result <- worker.Work(ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: owner.ID, BookID: book.ID, RunID: runID}})

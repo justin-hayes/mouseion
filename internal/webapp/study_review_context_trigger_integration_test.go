@@ -197,7 +197,7 @@ func TestStudyAnalysisPublicationPreparesReviewContexts(t *testing.T) {
 	// queued plan, and the plan prepares the word's Review context, without
 	// Today being opened.
 	queued := s.planJobs()
-	require.NoError(t, (&analysis.BrowseCountsRebuildWorker{Pool: s.store.Pool()}).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{
+	require.NoError(t, analysis.AddBrowseCountsWorker(river.NewWorkers(), s.store).Work(s.ctx, &river.Job[analysis.BrowseCountsRebuildArgs]{
 		Args: analysis.BrowseCountsRebuildArgs{OwnerID: s.owner.ID, BookID: book.ID, RunID: s.currentRun(book.ID)},
 	}))
 	require.Equal(t, queued+1, s.planJobs(), "publishing the analysis queues one plan")
