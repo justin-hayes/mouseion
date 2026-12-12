@@ -1506,6 +1506,13 @@ type Querier interface {
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
 	// The day's offered and unanswered batch, locked so one offer is recorded once.
 	LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	// The owner-scoped analysis lock (ADR 0010, ADR 0103). Submission, source
+	// structure adoption, analysis update and publication for one learner share
+	// one transaction-scoped advisory lock, so the state each decides from cannot
+	// change underneath it.
+	// Takes the owner's analysis lock on the caller's transaction. The lock
+	// releases when the transaction ends.
+	LockOwnerAnalysis(ctx context.Context, ownerID string) error
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
@@ -1644,6 +1651,22 @@ type Querier interface {
 	// again.
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
+	// The exact source evidence a confirmation reads before it re-extracts the
+	// retained bytes: the current revision and snapshot identity plus the retained
+	// content, falling back to the source's own bytes when the revision holds none.
+	SourceStructureAdoptionSource(ctx context.Context, arg SourceStructureAdoptionSourceParams) (SourceStructureAdoptionSourceRow, error)
+	// The confirmed decisions on each Book's published analysis: the corrections
+	// and the exclusions that do not carry over to a changed structure.
+	SourceStructureDecisionCounts(ctx context.Context, arg SourceStructureDecisionCountsParams) ([]SourceStructureDecisionCountsRow, error)
+	// Source structure updates (ADR 0103). A Book's retained bytes can be
+	// re-extracted under a newer contract, and the learner may adopt the checked
+	// result. These reads feed the advisory offer list and the confirmation that
+	// revalidates the exact checked evidence before it adopts anything.
+	// The Books whose current evidence has a successful update-available structure
+	// check for the target contract and convention set, by source ID. A check is
+	// an offer only while the source still holds the revision and snapshot it was
+	// checked against, so a stale check is never shown.
+	SourceStructureUpdateOffers(ctx context.Context, arg SourceStructureUpdateOffersParams) ([]SourceStructureUpdateOffersRow, error)
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, or another
 	// report or discard. Times are the database's own clock. The report or
