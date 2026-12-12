@@ -48,6 +48,10 @@ func (s *productionRevealStore) ListCorpusSentences(context.Context, string, str
 	return map[int64]analyzer.Sentence{}, nil
 }
 
+func (s *productionRevealStore) ListStudyReviewLog(context.Context, string, string) ([]domain.StudyReviewLog, error) {
+	return nil, nil
+}
+
 // revealWord is a Mature word with one translated Study material, so Keep going
 // may serve it a Production card.
 func revealWord(id, materialID, lemma, sentence, target, gloss, translation string) (domain.StudyProgress, domain.StudyMaterial) {

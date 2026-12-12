@@ -137,7 +137,7 @@ func (s *studyHarness) productionLog(progressID string) []domain.StudyProduction
 func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
-	s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
+	word := s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
 
 	page := s.keepGoingPage()
 	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
@@ -170,6 +170,12 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
 		require.Contains(t, revealed, "das Haus, die Häuser", "the answer gives the dictionary forms the question side did not")
 		require.NotContains(t, revealed, `id="study-production-pos"`, "the part-of-speech hint gives way to the headword row")
+	})
+	t.Run("the Production form's Show answer reveals the card it named", func(t *testing.T) {
+		t.Parallel()
+		revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+word.ID+"&context_kind=introducing", s.cookies).Body.String()
+		require.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>haus</mark>`, "the named Production card's answer is shown")
+		require.Contains(t, revealed, `id="study-production-headword"`)
 	})
 }
 

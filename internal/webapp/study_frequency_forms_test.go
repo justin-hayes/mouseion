@@ -116,11 +116,11 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 	})
 }
 
-// countingFormsPage is the whole Study store a page render reads, counting its
-// frequency forms through countingFormsStudy: a full page still needs every
+// countingFormsPage is the working fixture store a page render reads, counting
+// its frequency forms through countingFormsStudy: a full page still needs every
 // Study read, though the frequency forms helpers take only their seam.
 type countingFormsPage struct {
-	StudyStore
+	*fixtures.Store
 	forms *countingFormsStudy
 }
 
@@ -139,7 +139,7 @@ func TestStudyPageReadsEachWordsFrequencyFormsOnce(t *testing.T) {
 	require.NoError(t, inner.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 2))
 	store := &countingFormsStudy{studyFrequencyFormsStore: inner}
 	h, cookies, _, _ := fixtureSessionWithStore(t, inner, func(s *Services) {
-		s.Store.Study = countingFormsPage{StudyStore: inner, forms: store}
+		s.Store.Study = countingFormsPage{Store: inner, forms: store}
 	})
 
 	response := getAs(t, h, "/de/study", cookies)

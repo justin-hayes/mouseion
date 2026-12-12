@@ -34,13 +34,14 @@ type MaterialStore interface {
 
 // materialPreparationStore is what preparing a material record reads: the
 // record, the concordance and sentences the search scores, the reading it is
-// gated on, and the Primer source, refresh pin, retired occurrences, lemma
-// mismatches, held state and Idiom sentences that shape the choice.
+// gated on, the occurrences that resolve to the word, and the Primer source,
+// refresh pin, retired occurrences, lemma mismatches, held state and Idiom
+// sentences that shape the choice.
 type materialPreparationStore interface {
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
 	sentenceReader
-	readingEvidenceReader
+	materialEvidenceReader
 	// StudyPrimerSource is the Book a Primer word's sentence comes from and
 	// where its upcoming text starts, so Primer material is prepared from the
 	// soonest upcoming occurrence there (ADR 0178 §6).
@@ -99,8 +100,8 @@ type materialSettlementStore interface {
 	// sent for the word again while its run is current (issue #2723).
 	RecordStudyLemmaMismatch(ctx context.Context, owner string, identity domain.StudyItem, occurrence domain.StudyOccurrenceRef) error
 	DeleteStudyRefresh(ctx context.Context, owner, id string) error
-	seenEvidenceStore
-	readingEvidenceStore
+	seenEvidenceWriteStore
+	readingEvidenceWriteStore
 }
 
 // tierBookReader names the Book that earned an item's reading tier (spec
@@ -112,18 +113,30 @@ type tierBookReader interface {
 	StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
 }
 
-// seenEvidenceStore records what an attempt saw when a word is found
-// unpreparable, so it is not tried again on the same evidence.
-type seenEvidenceStore interface {
+// materialOccurrenceStore reads the occurrences that resolve to a word's
+// identity under current evidence, which an attempt records when it is found
+// unpreparable.
+type materialOccurrenceStore interface {
 	ListStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+}
+
+// materialEvidenceReader is the evidence a preparation attempt reads: the
+// reading state it is gated on, and the occurrences that resolve to the word.
+type materialEvidenceReader interface {
+	readingEvidenceReader
+	materialOccurrenceStore
+}
+
+// seenEvidenceWriteStore records what an attempt saw when a word is found
+// unpreparable, so it is not tried again on the same evidence.
+type seenEvidenceWriteStore interface {
 	SetStudyMaterialEvidence(ctx context.Context, owner, id, evidence string) error
 }
 
-// readingEvidenceStore records the reading evidence an attempt was made against
-// when an item waits for text outside Read text, so planning skips it
+// readingEvidenceWriteStore records the reading evidence an attempt was made
+// against when an item waits for text outside Read text, so planning skips it
 // while the evidence is unchanged (spec #3261, issue #3314).
-type readingEvidenceStore interface {
-	StudyCurrentAnalyses(ctx context.Context, owner, language string) ([]domain.StudyAnalysisRef, error)
+type readingEvidenceWriteStore interface {
 	SetStudyMaterialReadingEvidence(ctx context.Context, owner, id, evidence string) error
 }
 
@@ -565,7 +578,7 @@ func (w *MaterialWorker) recordSeenEvidence(ctx context.Context, owner, id strin
 			seen, err = idiomEvidence(ctx, w.Store, w.Idioms, owner, identity)
 		}
 	} else {
-		seen, err = w.Settle.ListStudyOccurrences(ctx, owner, identity)
+		seen, err = w.Store.ListStudyOccurrences(ctx, owner, identity)
 	}
 	if err != nil {
 		return err

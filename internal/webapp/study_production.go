@@ -106,13 +106,20 @@ type studyKeepGoingProductionStore interface {
 	StudyMaterialPlacementStore
 }
 
+// studyProductionCardStore is what one Production card reads: the Corpus
+// sentence its marking comes from and the word's latest graded review, which
+// chooses the sentence the rotation shows.
+type studyProductionCardStore interface {
+	studySentencesStore
+	studyReviewLogStore
+}
+
 // studyProductionRevealStore is what one Production card's Show answer reads:
-// the candidates, the reading weight, and the Corpus sentence its marking
-// needs.
+// the candidates, the reading weight, and the card's sentence marking.
 type studyProductionRevealStore interface {
 	studyKeepGoingProductionStore
 	keepGoingReadingStore
-	studySentencesStore
+	studyProductionCardStore
 }
 
 // studyProductionPositions is where each current Study material's introducing
@@ -208,8 +215,8 @@ func keepGoingHasMatureWord(progress []domain.StudyProgress) bool {
 // sentence the rotation chose and its answer side, the reason Keep going offered
 // it, and the forms line the answer shows. A sentence holding a Multiword token
 // or a separable verb blanks every span the recognition card marks.
-func (h *Handler) showStudyProductionCard(r *http.Request, store studySentencesStore, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
-	logs, err := h.services.Store.Study.ListStudyReviewLog(r.Context(), owner, candidate.Progress.ID)
+func (h *Handler) showStudyProductionCard(r *http.Request, store studyProductionCardStore, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
+	logs, err := store.ListStudyReviewLog(r.Context(), owner, candidate.Progress.ID)
 	if err != nil {
 		return false, err
 	}
