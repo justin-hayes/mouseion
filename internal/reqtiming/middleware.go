@@ -29,7 +29,7 @@ func Middleware(mode Mode, logf func(format string, args ...any), next http.Hand
 		}
 		ctx, rec := NewContext(r.Context())
 		sw := &statusWriter{ResponseWriter: w}
-		began := time.Now()
+		began := time.Now() //nolint:forbidigo // elapsed-time measurement; time.Since reads the monotonic clock.
 		defer func() {
 			logf("mouseion: request %s %s id=%s status=%d total=%s %s", r.Method, loggedPath(r.URL), rec.ID, sw.status(), FormatDuration(time.Since(began)), rec.Summary())
 			if mode != Queries {

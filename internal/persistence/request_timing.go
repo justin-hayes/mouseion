@@ -39,7 +39,7 @@ func (requestTimingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, dat
 	if rec == nil {
 		return ctx
 	}
-	return context.WithValue(ctx, startKey{}, &queryStart{rec: rec, seq: rec.Begin(), name: reqtiming.QueryName(data.SQL), began: time.Now()})
+	return context.WithValue(ctx, startKey{}, &queryStart{rec: rec, seq: rec.Begin(), name: reqtiming.QueryName(data.SQL), began: time.Now()}) //nolint:forbidigo // elapsed-time measurement; time.Since reads the monotonic clock.
 }
 
 // TraceQueryEnd records the finished query.

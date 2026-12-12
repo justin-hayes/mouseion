@@ -339,6 +339,15 @@ linters:
     # outside internal/persistence names the concrete Postgres store or opens
     # its pool. The exclusions below leave persistence, cmd/ and test files
     # alone; cmd/ composition roots wire the concrete store.
+    #
+    # Non-test code under internal/, outside the test infrastructure and the
+    # composition root, reads time through an injected clock (#3723): the web
+    # app's Services.Clock through h.now(), study's Service.WithClock, or the
+    # clock the owning service or worker carries. Only elapsed-time
+    # measurements keep a monotonic start time and carry an explained
+    # //nolint:forbidigo; the three such sites are the request-timing
+    # middleware, persistence's query-timing hook and enrichment's provider
+    # call timing.
     forbidigo:
       analyze-types: true
       forbid:
@@ -348,6 +357,9 @@ linters:
         - pattern: \.Pool$
           pkg: ^github\.com/justin-hayes/mouseion/internal/persistence$
           msg: "transactions go through store methods, not the store's Pool(); see #3658 (#3664)"
+        - pattern: ^time\.Now$
+          pkg: ^time$
+          msg: "read time through the owning service's injected clock: webapp Services.Clock via h.now(), study Service.WithClock, or the clock the service or worker carries; only an elapsed-time measurement may suppress this (#3723)"
     gocognit:
       # Matches SonarQube Cloud's go:S3776 default of 15, so the local gate
       # and Sonar agree; no further ratchet step follows.
@@ -461,9 +473,32 @@ linters:
       - path-except: ^internal/
         linters:
           - forbidigo
-      - path: (^internal/persistence/|_test\.go$)
+      - path: _test\.go$
         linters:
           - forbidigo
+      # Inside persistence the concrete store and its pool are the package's
+      # own implementation, so the two store-shape rules stay off there. The
+      # time.Now rule must still fire there (#3723), so this excludes the
+      # store rules by their messages rather than the whole package.
+      - path: ^internal/persistence/
+        linters:
+          - forbidigo
+        text: 'because "(services declare the narrow store interface|transactions go through store methods)'
+      # The fixtures store, testutil, testwrite and the store contract own
+      # their time handling or stamp fixtures, so they stay exempt (#3723).
+      - path: ^internal/(fixtures|testutil|testwrite|storecontract)/
+        linters:
+          - forbidigo
+      # forbidigo matches the selector time.Now wherever it appears, but the
+      # ban is on calling it (#3723). A clock seam stores the function as a
+      # value (`now: time.Now`), so this keeps value-position uses allowed and
+      # leaves every call (`time.Now(`) to the pattern above; a duration
+      # measurement that calls it carries an explained //nolint:forbidigo.
+      - path: ^internal/
+        linters:
+          - forbidigo
+        text: 'use of `time\.Now`'
+        source: 'time\.Now([^(]|$)'
       # Store contract Run bodies are scenarios, not helpers: the harness runner
       # calls them directly, so t.Helper() would report failures at the runner
       # line instead of the scenario assertion. Matched by the exact signature
