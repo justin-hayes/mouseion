@@ -178,20 +178,15 @@
     for (const id of ['primary-goal-section', 'library-results']) {
       const region = doc.getElementById(id);
       if (!region) continue;
-      const focusID = region.getAttribute('data-focus-id');
+      const focusID = region.dataset.focusId;
       if (!focusID) continue;
-      if (
-        source &&
-        !requestTargetsRegion(doc, region, id, source, swappedTarget) &&
-        !region.contains(source) &&
-        source.getAttribute('data-focus-results') !== 'true'
-      ) {
-        region.removeAttribute('data-focus-id');
+      if (source && !requestTargetsRegion(doc, region, id, source, swappedTarget) && !region.contains(source) && source.dataset.focusResults !== 'true') {
+        delete region.dataset.focusId;
         continue;
       }
       const focusTarget = doc.getElementById(focusID);
       if (focusTarget) focusTarget.focus();
-      region.removeAttribute('data-focus-id');
+      delete region.dataset.focusId;
       restored += 1;
     }
     return restored;
@@ -258,4 +253,4 @@
       restoreRegionFocus,
     };
   }
-})(typeof document === 'undefined' ? null : document, typeof window === 'undefined' ? null : window);
+})(typeof document === 'undefined' ? null : document, globalThis.window ?? null);
