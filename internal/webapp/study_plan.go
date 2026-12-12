@@ -45,11 +45,29 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 	return studyNextLanguage{}, false
 }
 
+// studyWorkLeftStore is what telling whether a language has work left reads: the
+// learner's progress and the frequency floor, the New-word batch offer, and the
+// Primer read that can hold Today open. It is the narrow seam the shared
+// studyWorkLeft helper takes, not the handler's composite.
+type studyWorkLeftStore interface {
+	studyProgressStore
+	studyFrequencyStore
+	studyBatchOfferStore
+	primerReadStore
+}
+
+// studyPlanStore is what the overview's plan reads: the Study status and
+// priority the ordering starts from and the work-left seams underneath.
+type studyPlanStore interface {
+	studyPriorityStore
+	studyWorkLeftStore
+}
+
 // studyPlanFor reads the plan. A language has work left unless Today is done
 // (domain.TodayDone), read here on the same grouped due count Today shows.
 // Without that count no language's work left can be told, so the plan is
 // degraded (DueErr) and has none.
-func (h *Handler) studyPlanFor(r *http.Request, store studyStatusStore, owner string, now time.Time) (studyPlan, error) {
+func (h *Handler) studyPlanFor(r *http.Request, store studyPlanStore, owner string, now time.Time) (studyPlan, error) {
 	shell := shellViewFromContext(r.Context())
 	if shell == nil {
 		return studyPlan{}, nil
@@ -77,7 +95,7 @@ func (h *Handler) studyPlanFor(r *http.Request, store studyStatusStore, owner st
 
 // studyWorkLeftOf fills in which languages have work left: those in the
 // Active group, whose Today is not done.
-func (h *Handler) studyWorkLeftOf(r *http.Request, store studyProgressStore, owner string, plan *studyPlan, now time.Time) error {
+func (h *Handler) studyWorkLeftOf(r *http.Request, store studyWorkLeftStore, owner string, plan *studyPlan, now time.Time) error {
 	for _, l := range plan.Ordered {
 		if l.Group() != domain.StudyPriorityActive {
 			continue
@@ -96,7 +114,7 @@ func (h *Handler) studyWorkLeftOf(r *http.Request, store studyProgressStore, own
 // The offers are read, never recorded; recording happens only when Today shows
 // them. It stops as soon as an earlier rule keeps Today open so /study avoids
 // unneeded upcoming-text reads (#3677).
-func (h *Handler) studyWorkLeft(r *http.Request, store studyProgressStore, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
+func (h *Handler) studyWorkLeft(r *http.Request, store studyWorkLeftStore, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
 	// Reviews still due keep Today open, and no offer can change that.
 	if due > 0 {
 		return true, nil
@@ -105,7 +123,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, store studyProgressStore, owner
 	if err != nil {
 		return false, err
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), h.services.Store.Study, owner, l.Language, progress)
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, l.Language, progress)
 	if err != nil {
 		return false, err
 	}
@@ -114,7 +132,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, store studyProgressStore, owner
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return true, nil
 	}
-	offer, err := h.studyBatchOffer(r, h.services.Store.Study, owner, l.Language, l.Status, progress, now)
+	offer, err := h.studyBatchOffer(r, store, owner, l.Language, l.Status, progress, now)
 	if err != nil {
 		return false, err
 	}
@@ -125,7 +143,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, store studyProgressStore, owner
 		// answered.
 		return true, nil
 	}
-	primer, err := h.primerToday(r.Context(), h.services.Store.Study, newPrimerDay(owner, l.Language, now), l.Status, progress)
+	primer, err := h.primerToday(r.Context(), store, newPrimerDay(owner, l.Language, now), l.Status, progress)
 	if err != nil {
 		return false, err
 	}

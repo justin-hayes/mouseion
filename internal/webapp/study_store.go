@@ -7,61 +7,32 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyStore is the Study page's view of the learner's stream, Study material
-// and Study progress, and the writes that take a New-word batch and grade a
-// card. Both the PostgreSQL store and the fixtures store satisfy it
-// (ADR 0088).
-type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections and reports
-	CountStudyMaterial(ctx context.Context, owner, language string) (domain.StudyMaterialCounts, error)
-	// CountOfferableStudyMaterial is, by kind, the language's ready new items a
-	// future batch could still offer, in one aggregate read: not in study, not
-	// held by an open Wrong-word report and not Discarded. Idioms count only
-	// when idioms is true.
-	CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
-	// GetStudyStream is what orders the stream preparation and batches are chosen
-	// from: the candidates and the Current reading's coverage; the domain orders
-	// them. ListCurrentStudyMaterial, with it, is in StudyCorrectionsStore.
-	GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error)
-	// ListStudyCandidatesAmong is the candidate read alone for the given
-	// identities, without the language-wide reading signals, so a caller that
-	// needs both reads each once (Keep going's score and reason).
-	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
-	// StudyReadingSignals is the reading facts that place new words in tiers: the
-	// language-wide resolved Lookup counts, the Current reading's upcoming counts
-	// and every Book's Read text.
-	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
-	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
-	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
-	// ListStudyReviewContexts is the language's Review contexts, oldest first;
-	// progressID restricts them to one word, and empty reads every word.
-	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	// IntroduceStudyWord introduces one word from its ready Study material, new
-	// and due now, without taking a batch slot: a Keep going introduction. A
-	// carried-over word is taken again rather than introduced. A word whose
-	// material is no longer ready, or that is already in study, held or
-	// discarded, is domain.ErrNotFound.
-	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
+// StudyStore is the wiring composite the dependency wiring passes as one store
+// value to every Study handler group (ADR 0088). It carries each family's
+// aggregate and the narrow stores no family absorbed, and declares no method of
+// its own; no handler takes it, each takes the seam it calls.
+type StudyStore interface {
+	studyWiringStore
+	studyOverviewStore
+	primerStore
+	studySessionBatchStore
+	studyStatusStore
+	keepGoingStore
+}
+
+// studyWiringStore groups the narrow stores the composite still carries so
+// wiring passes one value (ADR 0088). It exists only to keep the composite
+// within interfacebloat's ten entries; no handler takes it, and each store it
+// embeds has its own consumers.
+type studyWiringStore interface {
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
-	StudyEvidenceStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
 	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
-	// (study_frequency_forms.go); the Study store embeds it so wiring still
-	// passes one value.
+	// (study_frequency_forms.go).
 	studyFrequencyFormsStore
-	// primerStore is the Primer handlers' seam (study_primer.go); the Study
-	// store embeds it so wiring still passes one value to every family.
-	primerStore
-	// studySessionBatchStore is the Today card's and New-word batch's seam
-	// (study.go).
-	studySessionBatchStore
-	// studyStatusStore is the Study status and priority handlers' aggregate
-	// (study_status.go); embedded whole, as Primer's is, so wiring still passes
-	// one value.
-	studyStatusStore
-	keepGoingStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):
