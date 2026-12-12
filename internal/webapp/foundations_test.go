@@ -27,7 +27,7 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 	for _, want := range []string{
 		`href="/static/app.css"`,
 		`src="/static/vendor/htmx-4.0.0.min.js"`,
-		`<script src="/static/layout.js" defer></script>`,
+		`<script src="/static/layout.js"></script>`,
 	} {
 		assert.Contains(t, html, want, "layout missing bundled asset %q", want)
 	}
