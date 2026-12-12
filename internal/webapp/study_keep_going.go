@@ -66,7 +66,8 @@ type keepGoingCardStore interface {
 // keepGoingStore is the aggregate the Keep going handler group holds (ADR
 // 0164): the language's Study status and the learner's progress, the words Keep
 // going may introduce or review, the Review-context data the selector reads,
-// and the material a card shows. It is composed of the narrow seams the
+// the material a card shows, what deciding Keep going may open reads, and the
+// Production card's reads and writes. It is composed of the narrow seams the
 // family's helpers take — the shared studyKeepGoingReviewData reads through
 // keepGoingReviewStore, for example, and keepGoingRevealCard through
 // keepGoingMaterialStore — and the Study store embeds the aggregate, so wiring
@@ -79,6 +80,9 @@ type keepGoingStore interface {
 	studyStatusReadStore
 	StudyEvidenceStore
 	StudyReportEndingStore
+	studyKeepGoingReadyStore
+	studyProductionRevealStore
+	studyReasonStore
 }
 
 // studyKeepGoingOf reads a request's Keep going marker. Only its one value
@@ -159,11 +163,11 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err != nil {
 		return false, err
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(ctx, h.services.Store.Study, owner, view.Language, progress)
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(ctx, store, owner, view.Language, progress)
 	if err != nil {
 		return false, err
 	}
-	offer, open, err := h.studyKeepGoingReady(r, h.services.Store.Study, owner, view.Language, status, progress, now)
+	offer, open, err := h.studyKeepGoingReady(r, store, owner, view.Language, status, progress, now)
 	if err != nil || !open {
 		return open, err
 	}
@@ -227,7 +231,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 	} else if ok {
 		return true, nil
 	}
-	newWords, err := h.keepGoingNewWords(r, owner, view.Language, status, progress, offer, now)
+	newWords, err := h.keepGoingNewWords(r, store, owner, view.Language, status, progress, offer, now)
 	if err != nil {
 		return false, err
 	}
@@ -236,7 +240,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		return false, err
 	}
 	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
-	production, productionProgress, err := h.studyKeepGoingProduction(ctx, h.services.Store.Study, owner, view.Language, progress, selection.Contexts, selection.ReadText)
+	production, productionProgress, err := h.studyKeepGoingProduction(ctx, store, owner, view.Language, progress, selection.Contexts, selection.ReadText)
 	if err != nil {
 		return false, err
 	}
@@ -248,7 +252,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		return true, nil
 	}
 	if choice.Production != nil {
-		return h.showStudyProductionCard(r, h.services.Store.Study, owner, view, *choice.Production, reading, now)
+		return h.showStudyProductionCard(r, store, owner, view, *choice.Production, reading, now)
 	}
 	card, progress, shown, err := h.keepGoingCard(r, store, owner, view.Language, choice, progress, now)
 	if err != nil {
@@ -258,7 +262,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		// Another request introduced the word first, so Today now holds it.
 		return false, nil
 	}
-	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
 }
 
 // loadStudyKeepGoingReveal shows the answer of the card a Show answer without
@@ -271,7 +275,7 @@ func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore
 		return false, nil
 	}
 	if studyProductionReveals(r) {
-		return h.showStudyProductionReveal(r, h.services.Store.Study, owner, view, progress, readyContexts, selection, now)
+		return h.showStudyProductionReveal(r, store, owner, view, progress, readyContexts, selection, now)
 	}
 	card, ok, err := h.keepGoingRevealCard(r, store, owner, progress, readyContexts, now)
 	if err != nil || !ok {
@@ -281,7 +285,7 @@ func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore
 	if err != nil {
 		return false, err
 	}
-	return h.showStudyKeepGoingCard(r, owner, view, card, progress, readyContexts, reading, now)
+	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
 }
 
 // keepGoingRevealCard is the card a Show answer without the script names, when
@@ -317,11 +321,11 @@ func (h *Handler) keepGoingRevealCard(r *http.Request, store keepGoingMaterialSt
 // showStudyKeepGoingCard puts one chosen card on the view: its Review context,
 // the card face and answer side, and, for an Early review, why it was offered.
 // Keep going has no batch, so the card carries no batch progress.
-func (h *Handler) showStudyKeepGoingCard(r *http.Request, owner string, view *studyPageView, card domain.StudyCard, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (bool, error) {
+func (h *Handler) showStudyKeepGoingCard(r *http.Request, store studyCardStore, owner string, view *studyPageView, card domain.StudyCard, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	if reviewContext, ok := readyContexts[card.Progress.ID]; ok {
 		card.Context = &reviewContext
 	}
-	if err := h.loadStudyCard(r, h.services.Store.Study, owner, card, progress, now, view); err != nil {
+	if err := h.loadStudyCard(r, store, owner, card, progress, now, view); err != nil {
 		return false, err
 	}
 	// An Early review says why it was offered, from the same signals read that
@@ -343,14 +347,14 @@ func (h *Handler) showStudyKeepGoingCard(r *http.Request, owner string, view *st
 // otherwise they are read only while the day's allowance has room and no due
 // repeat is served first. An introduction being revealed is already in study,
 // so it reads none.
-func (h *Handler) keepGoingNewWords(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) ([]domain.StudyBatchItem, error) {
+func (h *Handler) keepGoingNewWords(r *http.Request, store studyBatchNextStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) ([]domain.StudyBatchItem, error) {
 	if len(domain.StudyUnintroduced(progress, now)) > 0 || domain.StudyKeepGoingDueRepeat(progress, now) || !domain.StudyKeepGoingNewWordsAllowed(progress, status, now) {
 		return nil, nil
 	}
 	if len(offer.Batch) > 0 {
 		return offer.Batch, nil
 	}
-	return h.nextStudyBatch(r, h.services.Store.Study, owner, language, progress, now)
+	return h.nextStudyBatch(r, store, owner, language, progress, now)
 }
 
 // keepGoingCard is the card Keep going serves: the chosen review, or the chosen

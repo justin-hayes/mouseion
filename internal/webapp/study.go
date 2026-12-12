@@ -54,12 +54,15 @@ type studyBatchStore interface {
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
-// card's seam and the New-word batch's. Today reads one store value through it
-// (ADR 0088), and the Study store embeds it so wiring still passes one value to
-// every family.
+// card's seam, the New-word batch's, the Primer step's, and the report
+// reconciliation the page runs before it loads. Today reads one store value
+// through it (ADR 0088), and the Study store embeds it so wiring still passes
+// one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
 	studyBatchStore
+	primerStore
+	StudyReportStore
 }
 
 // studySentencesStore is the Corpus sentence read behind a card's marking,
@@ -488,7 +491,7 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	language := view.Language
 	// Corrections are applied first, so a word whose sentence no longer
 	// belongs to it is prepared again in the same request.
-	if err := study.ReconcileReports(r.Context(), h.services.Store.Study, owner, language, h.now()); err != nil {
+	if err := study.ReconcileReports(r.Context(), store, owner, language, h.now()); err != nil {
 		return err
 	}
 	if err := h.reconcileStudyCorrections(r.Context(), owner, language, h.now()); err != nil {
@@ -686,7 +689,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	// Primer batches come after the reviews and before new words (ADR 0178
 	// §4). A card of a taken batch comes first, then a batch on offer; while
 	// either holds the page, Today is not Done.
-	if served, err := h.loadStudyPrimer(r, h.services.Store.Study, owner, view, progress, now); err != nil {
+	if served, err := h.loadStudyPrimer(r, store, owner, view, progress, now); err != nil {
 		return err
 	} else if served {
 		return nil

@@ -36,10 +36,10 @@ func (s failingStudy) StudyWordsInStudy(ctx context.Context, owner, language str
 	return s.studyFrequencyFormsStore.StudyWordsInStudy(ctx, owner, language, identities)
 }
 
-// failingPageStudy is the whole Study store a page render reads, taking the
+// failingPageStudy is the working fixture store a page render reads, taking the
 // frequency floor's reads from a failing seam.
 type failingPageStudy struct {
-	StudyStore
+	*fixtures.Store
 	floor studyFrequencyFormsStore
 }
 
@@ -78,7 +78,7 @@ func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
 			store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
 			h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) {
 				s.Store.Lookups = &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{lookup}}}
-				s.Store.Study = failingPageStudy{StudyStore: store, floor: tt.fail(store)}
+				s.Store.Study = failingPageStudy{Store: store, floor: tt.fail(store)}
 			})
 
 			response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
@@ -88,6 +88,26 @@ func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
 				"a failed floor read leaves the Lookups unmarked")
 		})
 	}
+}
+
+// Without a Study store, a Book's Lookups are listed but never marked as below
+// the frequency floor: the page still serves (ADR 0160).
+func TestBookLookupsServeWithoutAStudyStore(t *testing.T) {
+	t.Parallel()
+	lookup := bookLookupOf("Ablaßhändler", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er liest über ", Surface: "Ablaßhändler", After: "."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"},
+	})
+	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) {
+		s.Store.Lookups = &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{lookup}}}
+		s.Store.Study = nil
+	})
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.NotContains(t, response.Body.String(), "data-lookup-too-rare", "no Study store leaves the Lookups unmarked")
 }
 
 func TestBookLookupsViewDoesNotMarkANilIdentity(t *testing.T) {
