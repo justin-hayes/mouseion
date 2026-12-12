@@ -5,9 +5,10 @@ on the map [Wayfinder: Latin graded reader pilot](https://github.com/justin-haye
 This is a throwaway research branch that is never merged. It holds aggregates and scripts only, with no tool output and no
 treebank text.
 
-**Status.** The agent half of the measurement is done. The human gold and the review timings are still to come. Until
-they arrive, every accuracy number for routes (a), (b) and (c) below is *agreement between tools*, not accuracy.
-`score.py` produces the accuracy table once the gold exists.
+**Status.** Done. The human gold and timed review groups were dropped (the driving dev can't hand-annotate Latin at
+gold level), so accuracy is measured on a **proxy**: held-out classical prose from existing gold treebanks, chiefly
+Caesar and Cicero. See [Proxy evaluation](#proxy-evaluation-held-out-treebank-gold). Numbers in the reader sections
+below are still *agreement between tools*, not accuracy.
 
 ## Sample
 
@@ -164,26 +165,166 @@ Case, Tense, Aspect, Gender and Number. The converter writes the 9-position XPOS
 - **Alternative:** its `.conlluc` `extract_corrections` handles `head` but keys by sentence index, and nothing calls it.
   A CoNLL-U diff keyed by `sent_id` and token index, plus `Proposer`/`Review` MISC keys, is simpler.
 
-## Human half: how the gold and timings are produced
+## Proxy evaluation (held-out treebank gold)
 
-- **Groups:** the sample is split into six groups of 120–124 tokens each (5 sentences), balanced by length (`build_gold.py`).
-- **Gold:** the union of the reviewed groups is the gold. Each route's headline accuracy is taken on the groups that
-  did not start from it.
+Ritchie wrote *Fabulae Faciles* as preparation for Caesar, so each pipeline is scored on held-out classical prose from
+existing gold treebanks. This is measurement only: the gold's NC licences don't matter, and only aggregates are recorded
+here, with no treebank text and no per-token gold.
 
-| Group | Starts from | Measures |
+### Gold sets and what is held out
+
+| Set | Source | Scheme | Tokens |
+|---|---|---|---|
+| `proiel_att_test` | UD_Latin-PROIEL test, Cicero *Ad Atticum* | UD (PROIEL), no punctuation | 3,116 |
+| `proiel_bg_test` | UD_Latin-PROIEL test, Caesar *BG* | UD (PROIEL), no punctuation | 2,114 |
+| `agdt_prose_heldout` | LatinPipe's AGDT training corpus (`la_giuseppe`), non-UD-Perseus prose: Sallust, Cicero *Cat.*, *Res Gestae*, Suetonius, Tacitus, a little Caesar | AGDT | 4,752 |
+| `agdt_caesar` | AGDT 2.1, Caesar *BG* 2 | AGDT | 1,564 |
+| `lasla_bg_sample` | LASLA Caesar *BG*, every 10th sentence | lemma + morphology, no syntax | 4,294 |
+
+PROIEL *BG* dev and *De officiis* test were also scored; they agree with the sets above.
+
+What each model trained on, from primary sources:
+- **LatinPipe** (`bowphs/latinpipe-evalatin`): `la_giuseppe`, a random sentence split of 19 AGDT-scheme documents
+  (`bowphs/latin_experiments@ef7a0a9`). It never saw PROIEL or LASLA. Its AGDT test split is the same works, not the
+  same sentences, so the AGDT numbers flatter it a little.
+- **LatinCy trf 3.9.9**: the harmonised UD treebanks (train splits) plus LASLA dev and test. Which LASLA authors went
+  in is unpublished, so Caesar may have been seen. A probe (LASLA-flagged vs clean sentences) shows no exposure gap,
+  but it can't rule exposure out.
+- **Stanza `perseus`**: UD-Perseus train.
+- **Collatinus 11 tagger**: all of LASLA, Caesar included.
+- **Claude**: may have seen any public treebank in pretraining. It recognised the texts, not their annotations.
+
+No set is held out for every pipeline on Caesar. Each pipeline is compared with LatinPipe on the **intersection of both
+pipelines' held-out tokens**, with a paired sentence bootstrap (95% CI). The headline sets are `proiel_att_test`
+(held out for all four taggers; lemma and POS) and the LatinPipe-test part of `agdt_prose_heldout` (lemma, POS and LAS
+in AGDT space; 2,285 tokens also held out for LatinCy and Stanza). Lemmas are compared after a documented normaliser
+(case, v/u, j/i, homograph digits, a small alias table), which moves scores by 1–2 points. UPOS is read from the AGDT
+POS letter wherever a tool derives its UPOS from it. "No worse" means the CI's lower bound is at least −2 points; #3871
+set no margin, so this margin is the measurement's own choice.
+
+### Floor comparison against LatinPipe
+
+Accuracy %, difference to LatinPipe [95% CI].
+
+`agdt_prose_heldout`, LatinPipe-test part (2,285 tokens; Collatinus on its 679 clean tokens):
+
+| Pipeline | Lemma | POS letter | LAS |
+|---|---|---|---|
+| LatinPipe | 90.8 | 96.4 | 70.0 |
+| LatinCy trf (→ `ud2agdt`) | 93.6 (+2.8 [+1.4, +4.3]) better | 91.1 (−5.3) worse | 46.7 (−23.2) worse |
+| Stanza `perseus` (→ `ud2agdt`) | 89.0 (−1.8 [−3.1, −0.4]) worse | 91.6 (−4.8) worse | 34.5 (−36.0) worse |
+| Collatinus tagger | 89.4 (+1.0 [−2.0, +4.4]) no worse | 89.2 (−8.2) worse | none |
+| LatinPipe + LatinCy lemma | 93.6 (+2.8) better | 96.4 (same) | 70.0 (same) |
+| **Ensemble:** LatinPipe + LLM adjudication of flagged tokens | 94.5 (+3.7 [+2.6, +4.9]) better | 95.5 (−0.9 [−1.6, −0.2]) worse, within 2 | 69.8 (−0.1 [−0.4, +0.1]) no worse |
+| Oracle (any tool right; not implementable) | 98.2 | 98.7 | 76.8 |
+
+`proiel_att_test` (3,092 tokens, held out for all four):
+
+| Pipeline | Lemma | POS letter |
 |---|---|---|
-| A | forms only | (d) hand annotation |
-| B | forms plus the route (b) candidate sheet, with the tagger's pick starred | (b) |
-| C | Claude's AGDT proposal | (c) |
-| D | LatinCy trf → `ud2agdt.py` | (a), scheme A by conversion |
-| E | LatinCy trf native UD, corrected to UD gold, then converted and corrected to AGDT | (a), scheme B, plus the cost of conversion on its own |
-| F | LatinPipe AGDT | (a), scheme A with no conversion |
+| LatinPipe | 86.4 | 90.3 |
+| LatinCy trf | 93.8 (+7.3 [+6.2, +8.5]) better | 94.6 (+4.3 [+2.9, +5.7]) better |
+| Stanza `perseus` | 83.1 (−3.2) worse | 86.4 (−3.9) worse |
+| Collatinus tagger | 89.6 (+3.3 [+2.0, +4.6]) better | 85.6 (−4.7) worse |
+| LatinPipe + LatinCy lemma | 93.8 (+7.3) better | 90.3 (same) |
+| **Ensemble** | 93.9 (+7.5 [+6.5, +8.4]) better | 89.2 (−1.1 [−2.0, −0.2]) worse, within 2 |
 
-`score.py` scores every route in AGDT space: lemma, the exact postag and each of its positions, UAS and LAS. It also
-scores LatinCy against the group E UD gold (scheme B), reports route (b)'s gold-in-candidates per tool, and gives
-minutes per 100 tokens per group. It was tested end to end on dummy gold.
+**LLM alone** (Claude proposing AGDT with no tools, on about 900-token subsets of three sets, against LatinPipe on the
+same tokens):
+- **Lemma:** no worse on AGDT (+1.2 [−0.8, +3.3]); better on Cicero's letters (+5.5) and Caesar *BG* (+6.4).
+- **POS letter:** worse on AGDT (−3.7).
+- **LAS:** much worse (−16.0; 61.0 without punctuation).
+- **Speed:** about 21 s per 100 tokens.
+- **Its own "unsure" flags:** 81% precision, but only 6% recall of errors.
+
+On Caesar itself (PROIEL *BG* test, held out for LatinPipe and Stanza; LatinCy and Collatinus may have seen the text
+through LASLA), LatinPipe scores 86.8 lemma and 94.1 POS letter. LatinCy's numbers there (94.2, 95.8) are an upper
+bound. Detector-relevant morphology (VerbForm, Mood, Case, Tense, Aspect, Gender, Number) is strong for LatinPipe:
+97.9–99.2 per feature on AGDT.
+
+**Verdicts.**
+- **Only LatinPipe's tree meets the LAS floor.** No other parser, head vote or adjudication reaches it. The best of
+  them, a head-majority vote, is −3.8.
+- **LatinCy is the best lemmatiser** on every set, ahead of LatinPipe by 2.8–7.5 points. Swapping its lemma into
+  LatinPipe's analysis meets the floor on all three fields. After the swap, 1.6% of tokens carry a lemma whose own
+  part of speech differs from LatinPipe's POS letter.
+- **The LLM-adjudicated ensemble helps lemma only.** Its lemma decisions fixed 121 LatinPipe errors and broke 34 on
+  AGDT, and fixed 245 and broke 10 on Cicero's letters. Its POS decisions did net harm (21 fixed and 40 broken on
+  AGDT, mostly at medium confidence), and its 17 head changes were neutral. Its lemma gain over the free LatinCy
+  swap is inconclusive: +0.9 [−0.1, +1.8] on AGDT and +0.2 [−0.5, +0.9] on the letters. Keeping only its lemma
+  decisions on top of LatinPipe would meet the floor on all three fields, but that variant was defined after seeing
+  the results.
+- **Stanza `perseus` fails the floor** on every field. **Collatinus** helps lemma on the clean set, but it has no
+  syntax and its POS is worse.
+- **Cost of the ensemble:** about 17.5 s of adjudicator time per 100 flagged tokens, which is a lower bound. That is
+  about 9–18 minutes for the whole reader (about 3,960 flagged tokens), plus about 4 minutes of LatinPipe.
+
+### Why the converted UD parsers score so low on LAS
+
+The 85.4 LAS converter ceiling above was measured against AGDT XML. Against `la_giuseppe` it is lower, because that
+corpus (and LatinPipe) attaches AuxK to the clause root and the converter puts it on 0. Re-attaching AuxK to the root
+gives a realistic ceiling of about **80.5 LAS** on these documents. LatinCy never emits `obl:arg`, which costs about
+3.6 more points. Neither explains the gap: LatinCy's 46.7 and Stanza's 34.5 sit far below 80.5, and the shortfall is
+head error spread across all relation groups and sentence lengths. Running LatinCy and Stanza on UD-Perseus test would
+settle parser vs convention, and it was not run. For the pipeline choice this doesn't matter, because nothing beats
+LatinPipe's native AGDT tree.
+
+### Disagreement as an error signal
+
+Four voters: LatinPipe, LatinCy, Stanza and the Collatinus tagger, on normalised lemma and POS letter. The head flag
+fires where LatinCy's and Stanza's converted trees agree with each other and differ from LatinPipe's. Held-out tokens,
+punctuation excluded, precision / recall of LatinPipe's errors:
+
+| Flag | Flagged share (AGDT / letters) | Lemma errors (AGDT) | POS errors (AGDT) | LAS errors (AGDT) |
+|---|---|---|---|---|
+| Lemma disagreement | 23.9% / 23.6% | 40 / 89 | 8 / 49 | 29 / 23 |
+| POS-letter disagreement | 20.7% / 21.5% | 16 / 31 | 14 / 68 | 33 / 22 |
+| Head (LatinCy + Stanza vs LatinPipe) | 9.6% / n/a | 12 / 10 | 3 / 6 | 48 / 16 |
+| Union of the three | 40.3% / 33.9% | 25 / 95 | 8 / 76 | 33 / 44 |
+
+On Cicero's letters, lemma disagreement has 51% precision and 89% recall of LatinPipe's lemma errors.
+
+**Lemma disagreement is a usable signal.** It flags about a quarter of tokens and catches about 89% of LatinPipe's
+lemma errors, or 78% of those left after the LatinCy swap (precision 15–21%). POS disagreement catches 68–90% of POS
+errors. **No flag is useful for syntax.** LatinPipe's LAS error rate is already 30%, and tree errors are mostly
+invisible to disagreement. Holding flagged tokens back from Study would withhold about a quarter of tokens to avoid
+most wrong lemmas, at 15–50% precision.
+
+**Reader sample** (641 words, the same voters on the route (a)/(b) outputs): the union flags 35.7% [31.9, 39.5].
+Counting only lemma or POS disagreement, it flags 28.7% [25.5, 31.7], against 34.1% on AGDT and 34.2% on the letters.
+The flags cluster on these classes:
+
+| Class | Flagged |
+|---|---|
+| Capitalised non-initial words (proper names) | 79%, mostly lemma (Iaso/Iason) |
+| Participles | 68% |
+| Pronouns and determiners | 47% |
+| Adverbs | 43% |
+| Finite verbs, nouns and *sum* | 25–30% |
+
+The adjudicated ensemble changes 7.5% of the sample's lemmas, matching AGDT's 7.0%. It changes 5.1% of postags and
+1.2% of heads.
+
+### The reader against the proxy
+
+These are estimates, not a guarantee.
+- **Easier:** Ritchie's sentences are short, with simple vocabulary and syntax built for learners. The tools disagree
+  5–6 points less on the reader than on the proxy (CIs separated).
+- **Harder:** mythological and Greek proper names are dense, and they are the reader's hottest flag cluster. The tools
+  were trained on classical authors, not on school Latin. Macrons must be stripped before tagging (see above).
+- **Expected accuracy:** on balance, the proxy should be a mild underestimate for lemma and POS. That puts roughly 94%
+  lemma, 96% POS letter and 70% LAS for LatinPipe with LatinCy's lemmas.
+- **Caveat:** the reader sample is 30 sentences, so its interval is wide.
+
+### What this hands to the pipeline choice
+
+- **LatinPipe** provides the tree, POS and morphology. It is the only floor-meeting parser.
+- **LatinCy trf** (no lookup lemmatiser) provides the lemma. It is better than LatinPipe's own on every set.
+- **An LLM lemma adjudicator** on disagreement tokens is an optional step. It is not shown to beat the plain LatinCy
+  swap, so it doesn't earn its cost yet. Its POS and head decisions should not be taken.
+- **Lemma disagreement** among the four taggers is the per-token error signal to record in MISC.
 
 ## Scripts here
 
-`extract.py`, `skeleton.py`, `build_gold.py`, `score.py`, `ud2agdt.py`. The full per-agent results with pins, logs and
+`extract.py`, `skeleton.py`, `ud2agdt.py`, and for the proxy `proxy/build_gold.py` and `proxy/score.py`. The sample-gold scripts `build_gold.py` and `score.py` are kept for a later human gold. The full per-agent results with pins, logs and
 tool outputs are kept outside the repo, in the session's scratch directory.
