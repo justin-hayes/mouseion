@@ -574,11 +574,22 @@ func TestMapFeatures(t *testing.T) {
 	assert.Equal(t, []FeatureValueCount{{Feature: "Tense", Value: "x"}}, unmapped, "an unknown Tense is reported once, not again as Aspect")
 }
 
+func TestCountPrintedWordsExcludesOnlyPunctuation(t *testing.T) {
+	result := analyzer.Result{Sentences: []analyzer.Sentence{{Tokens: []analyzer.Token{
+		{UPOS: "PUNCT"},
+		{UPOS: "SYM"},
+		{UPOS: "SPACE"},
+		{UPOS: ""},
+		{UPOS: "VERB"},
+	}}}}
+	assert.Equal(t, 4, countPrintedWords(result), "an out-of-set tag is not punctuation and stays a word")
+}
+
 func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	cases := []struct {
 		pos      string
 		relation string
-		want     string
+		want     domain.UPOS
 	}{
 		{"n", "", "NOUN"},
 		{"v", "", "VERB"},
@@ -602,7 +613,7 @@ func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	}
 	upos, err := mapUPOS("n", "SBJ", true)
 	require.NoError(t, err)
-	assert.Equal(t, "PROPN", upos)
+	assert.Equal(t, domain.UPOSProperNoun, upos)
 	_, err = mapUPOS("z", "", false)
 	assertImportCode(t, err, CodeUnknownPOS)
 }
