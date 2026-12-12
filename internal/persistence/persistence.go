@@ -106,6 +106,11 @@ type PostgresStore struct {
 // participate in the same transaction (notably River job insertion).
 func (s *PostgresStore) Pool() *pgxpool.Pool { return s.pool }
 
+// NewStore wraps an existing pool as a store, for a composition root or a
+// package that receives only the pool its caller already opened. The caller
+// keeps ownership of the pool.
+func NewStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: pool} }
+
 // OpenOption adjusts the pool Open creates. Callers can only use the options
 // this package defines, such as WithRequestTiming.
 type OpenOption struct{ apply func(*pgxpool.Config) }

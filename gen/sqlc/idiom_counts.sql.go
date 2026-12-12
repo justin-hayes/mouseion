@@ -94,6 +94,31 @@ func (q *Queries) GetBookIdiomCountReadiness(ctx context.Context, arg GetBookIdi
 	return i, err
 }
 
+const idiomCountIdentityIsCurrent = `-- name: IdiomCountIdentityIsCurrent :one
+SELECT EXISTS (
+  SELECT 1
+  FROM idiom_candidate_count_readiness r
+  JOIN current_analysis_identity cai ON cai.owner_id=r.owner_id AND cai.book_id=r.book_id
+   AND cai.analysis_run_id=r.analysis_run_id AND cai.corpus_id=r.corpus_id
+  WHERE r.owner_id=$1::uuid AND r.book_id=$2::uuid
+)
+`
+
+type IdiomCountIdentityIsCurrentParams struct {
+	OwnerID string
+	BookID  string
+}
+
+// Whether a Book's stored readiness still names its current analysis. A rebuild
+// publishes in the transaction that built the counts and rolls back when this is
+// false, so a new analysis is never overwritten by a rebuild that raced it.
+func (q *Queries) IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, idiomCountIdentityIsCurrent, arg.OwnerID, arg.BookID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listBookIdiomCandidateHeadwords = `-- name: ListBookIdiomCandidateHeadwords :many
 SELECT c.headword
 FROM idiom_candidate_counts c
@@ -197,6 +222,53 @@ func (q *Queries) ListCorpusIdiomCandidateCounts(ctx context.Context, arg ListCo
 	for rows.Next() {
 		var i ListCorpusIdiomCandidateCountsRow
 		if err := rows.Scan(&i.Headword, &i.Candidates, &i.Books); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIdiomCountRebuildTargets = `-- name: ListIdiomCountRebuildTargets :many
+SELECT cai.owner_id, cai.book_id, cai.analysis_run_id
+FROM current_analysis_identity cai
+JOIN source_materials source ON source.owner_id=cai.owner_id AND source.id=cai.source_material_id
+LEFT JOIN idiom_candidate_count_readiness ready ON ready.owner_id=cai.owner_id AND ready.book_id=cai.book_id
+ AND ready.analysis_run_id=cai.analysis_run_id AND ready.corpus_id=cai.corpus_id
+ AND ready.language=source.language AND ready.builder_version=$1::int
+ AND ready.index_version=$2::text
+WHERE ready.owner_id IS NULL
+ORDER BY cai.owner_id,cai.book_id
+`
+
+type ListIdiomCountRebuildTargetsParams struct {
+	BuilderVersion int
+	IndexVersion   string
+}
+
+type ListIdiomCountRebuildTargetsRow struct {
+	OwnerID       string
+	BookID        string
+	AnalysisRunID string
+}
+
+// The Books whose Idiom counts are not ready for their current analysis, the
+// builder version and the idiom index version, so reconciliation queues one
+// rebuild for each. A Book whose readiness names another analysis or versions
+// is not ready.
+func (q *Queries) ListIdiomCountRebuildTargets(ctx context.Context, arg ListIdiomCountRebuildTargetsParams) ([]ListIdiomCountRebuildTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listIdiomCountRebuildTargets, arg.BuilderVersion, arg.IndexVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIdiomCountRebuildTargetsRow{}
+	for rows.Next() {
+		var i ListIdiomCountRebuildTargetsRow
+		if err := rows.Scan(&i.OwnerID, &i.BookID, &i.AnalysisRunID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

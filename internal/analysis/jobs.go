@@ -86,6 +86,7 @@ const (
 
 type Service struct {
 	pool                     *pgxpool.Pool
+	store                    analysisStore
 	client                   riverClient
 	acquisitionInserter      jobInserter
 	findLiveJob              func(context.Context, string, string) (int64, error)
@@ -193,6 +194,9 @@ func completePublicationAttempt(ctx context.Context, tx pgx.Tx, runID string, ri
 
 func NewService(pool *pgxpool.Pool, client riverClient) *Service {
 	service := &Service{pool: pool, client: client}
+	if pool != nil {
+		service.store = persistence.NewStore(pool)
+	}
 	if inserter, ok := client.(jobInserter); ok {
 		service.acquisitionInserter = inserter
 	}
