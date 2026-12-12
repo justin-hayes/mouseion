@@ -114,7 +114,7 @@ func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID 
 // insertClassicalGeneration re-checks eligibility under the per-Book lock and
 // inserts the job in the same transaction, keyed to the current analysis run.
 func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
-	store := s.storeFor()
+	store := s.analysisPersistence()
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical generation submission: %w", err)
@@ -242,7 +242,7 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		return result, fmt.Errorf("begin classical generation retry: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	jobID, err := enqueueClassicalGenerationTx(ctx, s.storeFor(), tx, owner, bookID, current.AnalysisRunID)
+	jobID, err := enqueueClassicalGenerationTx(ctx, s.analysisPersistence(), tx, owner, bookID, current.AnalysisRunID)
 	if err != nil {
 		return result, err
 	}

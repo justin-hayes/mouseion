@@ -28,6 +28,13 @@ type publicationStore interface {
 	CompleteAnalysisPublicationProgressTx(ctx context.Context, tx pgx.Tx, owner, run string) error
 }
 
+// publicationCarryOverStore is publication's persistence plus the decision
+// carry-over that runs in the publishing transaction before the promotion.
+type publicationCarryOverStore interface {
+	publicationStore
+	decisionCarryOverStore
+}
+
 // analysisAdmissionStore is the persistence that admits the Book a submission
 // or update names: the row lock it shares with current-reading transitions.
 type analysisAdmissionStore interface {
@@ -95,7 +102,7 @@ func lockPublicationBook(ctx context.Context, store publicationStore, tx pgx.Tx,
 
 // publishEligibleAnalysis promotes the completed run to the Book's current
 // analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, store publicationStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
+func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
 	eligible, err := store.AnalysisRunIsPublicationEligibleTx(ctx, tx, a.OwnerID, a.RunID, bookID)
 	if err != nil {
 		return err
@@ -107,7 +114,7 @@ func publishEligibleAnalysis(ctx context.Context, store publicationStore, genera
 	if err != nil {
 		return err
 	}
-	if err := carryDecisionsOntoIdenticalTokens(ctx, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
+	if err := carryDecisionsOntoIdenticalTokens(ctx, store, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
 		return err
 	}
 	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, bookID, a.SourceMaterialID, a.RunID, corpusID, a.Language); err != nil {
