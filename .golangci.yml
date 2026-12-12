@@ -257,6 +257,18 @@ linters:
           deny:
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
               desc: "ADR 0091 §4: cmd/fixtureserver may not import internal/persistence; use internal/domain"
+        # ADR 0184 §3: the generated NLP gRPC stubs expose one wire contract,
+        # so non-test code reaches NLP through internal/analyzer's interface
+        # instead of binding to the protobuf surface. Test files may import the
+        # stubs directly.
+        nlp-stubs:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "!**/internal/analyzer/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/gen/go/mouseion/v1
+              desc: "ADR 0184 §3: the generated NLP gRPC stubs may be imported in non-test code only by internal/analyzer. To add a package, amend ADR 0184."
     # Services declare the narrow store interface they read, and transactions
     # go through store methods (#3658), so no non-test code under internal/
     # outside internal/persistence names the concrete Postgres store or opens
