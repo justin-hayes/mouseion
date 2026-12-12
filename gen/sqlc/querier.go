@@ -68,6 +68,22 @@ type Querier interface {
 	// The Book's Reading time in seconds: the durations of the Page visits of its
 	// linked digests, and how many visits there are.
 	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
+	// The current analysis run for a Book. A Book without a current analysis has no
+	// row, so there is nothing to rebuild.
+	BrowseCountCurrentRun(ctx context.Context, arg BrowseCountCurrentRunParams) (string, error)
+	// Whether the analysis a rebuild scanned is still current. The rebuild builds
+	// and publishes in one transaction and rolls back when this is false, so a new
+	// analysis is never overwritten by a rebuild that raced it.
+	BrowseCountIdentityIsCurrent(ctx context.Context, arg BrowseCountIdentityIsCurrentParams) (bool, error)
+	// Whether a Book's Idiom candidate counts are ready for its current analysis at
+	// the Idiom count builder version. A decision can follow when the Browse counts
+	// themselves need no rebuild, so its Idiom rebuild is queued whenever this is
+	// false.
+	BrowseCountIdiomCountsAreReady(ctx context.Context, arg BrowseCountIdiomCountsAreReadyParams) (bool, error)
+	// Whether a Book's current analysis has a ready Browse count projection at the
+	// builder version. A Book whose readiness names another analysis, language or
+	// version needs a rebuild before a reader may see its counts.
+	BrowseCountsAreReady(ctx context.Context, arg BrowseCountsAreReadyParams) (bool, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
 	// link, as the Document's link is removed, and drops their covered sentences.
@@ -795,6 +811,10 @@ type Querier interface {
 	// file anchored only to its unit, so the catch-up retries a file whose bytes
 	// were missing (#3416).
 	ListBooksWithReportsToAnchor(ctx context.Context) ([]ListBooksWithReportsToAnchorRow, error)
+	// The Books whose Browse counts are not ready for their current analysis at the
+	// builder version, so reconciliation queues one rebuild for each. A Book whose
+	// readiness names another analysis, language or version is not ready.
+	ListBrowseCountRebuildTargets(ctx context.Context, builderVersion int) ([]ListBrowseCountRebuildTargetsRow, error)
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
@@ -1450,6 +1470,14 @@ type Querier interface {
 	// ConcordanceLemmaEvidenced. Change them together;
 	// TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
+	// Browse count rebuilds (ADR 0087). Analysis owns the rebuild job's
+	// transaction and River enqueue; these are the reads that decide which current
+	// analysis to build from, whether it is still current, and which Books are
+	// missing a ready projection.
+	// The identity a queued Browse count rebuild builds from: its Source material,
+	// run, Corpus and language. A run that is no longer current has no row, so the
+	// worker treats the queued projection as obsolete.
+	LoadBrowseCountAnalysis(ctx context.Context, arg LoadBrowseCountAnalysisParams) (LoadBrowseCountAnalysisRow, error)
 	// Publishes under the attempt's row lock. A missing attempt leaves the caller
 	// with no state to act on.
 	LockAnalysisAttemptForPublication(ctx context.Context, arg LockAnalysisAttemptForPublicationParams) (string, error)
