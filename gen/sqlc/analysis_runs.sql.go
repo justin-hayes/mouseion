@@ -243,6 +243,7 @@ func (q *Queries) AnalysisRunStateForUpdate(ctx context.Context, arg AnalysisRun
 }
 
 const analysisSubmissionInputs = `-- name: AnalysisSubmissionInputs :one
+
 SELECT s.owner_id::text AS owner_id,
        s.id::text AS source_material_id,
        s.language,
@@ -277,6 +278,9 @@ type AnalysisSubmissionInputsRow struct {
 	BookID            string
 }
 
+// Analysis run submission, status and control (#3781). The analysis service
+// owns the transaction and the River enqueue; persistence owns every statement
+// that writes or reads the run, its attempts and its processing history.
 // The immutable source fields a submission turns into River job arguments,
 // including the digest the run is identified by.
 func (q *Queries) AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error) {
@@ -657,31 +661,6 @@ func (q *Queries) LiveFinalizationAttempt(ctx context.Context, runID string) (in
 	var river_job_id int64
 	err := row.Scan(&river_job_id)
 	return river_job_id, err
-}
-
-const lockAnalysisBook = `-- name: LockAnalysisBook :one
-
-SELECT id::text FROM books
-WHERE owner_id = $1::uuid AND id = $2::uuid
-FOR UPDATE
-`
-
-type LockAnalysisBookParams struct {
-	OwnerID string
-	BookID  string
-}
-
-// Analysis run submission, status and control (#3781). The analysis service
-// owns the transaction and the River enqueue; persistence owns every statement
-// that writes or reads the run, its attempts and its processing history.
-// The submission's optional Book row lock, shared with current-reading
-// transitions, so admission and the run write linearize with a concurrent
-// start.
-func (q *Queries) LockAnalysisBook(ctx context.Context, arg LockAnalysisBookParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockAnalysisBook, arg.OwnerID, arg.BookID)
-	var id string
-	err := row.Scan(&id)
-	return id, err
 }
 
 const recordAnalysisRequeuedHistory = `-- name: RecordAnalysisRequeuedHistory :exec

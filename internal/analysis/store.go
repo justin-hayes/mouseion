@@ -13,6 +13,7 @@ import (
 type analysisStore interface {
 	idiomCountStore
 	analysisRunStore
+	decisionCarryOverStore
 	publicationStore
 	analysisAdmissionStore
 	browseCountStore

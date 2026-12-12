@@ -41,6 +41,9 @@ type Querier interface {
 	// The run state under the row lock cancellation, retry and reconciliation
 	// share.
 	AnalysisRunStateForUpdate(ctx context.Context, arg AnalysisRunStateForUpdateParams) (string, error)
+	// Analysis run submission, status and control (#3781). The analysis service
+	// owns the transaction and the River enqueue; persistence owns every statement
+	// that writes or reads the run, its attempts and its processing history.
 	// The immutable source fields a submission turns into River job arguments,
 	// including the digest the run is identified by.
 	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
@@ -231,6 +234,24 @@ type Querier interface {
 	// batches taken or declined. One query serves both decisions. No row means the
 	// offer is gone or the cap is reached.
 	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	// A token is identical when its source document, offset span, surface and source
+	// (raw) lemma all match; UPOS and morphology are deliberately not compared. A
+	// correction whose lemma the new token already has is not copied but counts as
+	// carried over ("absorbed"). A decision addresses its span's first word (ADR
+	// 0150: the words of a Multiword token share its span), so tokens with an
+	// earlier token in the same span are skipped.
+	DecisionCarryOverIdenticalTokens(ctx context.Context, arg DecisionCarryOverIdenticalTokensParams) (DecisionCarryOverIdenticalTokensRow, error)
+	// Decision carry-over across an Analysis update (ADR 0126): the Book's Lemma
+	// corrections and Occurrence exclusions move onto identical tokens of the run
+	// being published, and the outcome is recorded for /jobs.
+	// The Book's previous current analysis, when it differs from the new run and
+	// shares its content revision and extracted-unit snapshot. A Source structure
+	// update (ADR 0103) adopts a new snapshot under the same content revision, and
+	// a changed source has a new revision; both carry nothing.
+	DecisionCarryOverPreviousRun(ctx context.Context, arg DecisionCarryOverPreviousRunParams) (string, error)
+	// Records the outcome for a published run, including 0 of 0, with the River job
+	// that published it (zero means none did).
+	DecisionCarryOverRecord(ctx context.Context, arg DecisionCarryOverRecordParams) error
 	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
@@ -1509,13 +1530,6 @@ type Querier interface {
 	// Publishes under the attempt's row lock. A missing attempt leaves the caller
 	// with no state to act on.
 	LockAnalysisAttemptForPublication(ctx context.Context, arg LockAnalysisAttemptForPublicationParams) (string, error)
-	// Analysis run submission, status and control (#3781). The analysis service
-	// owns the transaction and the River enqueue; persistence owns every statement
-	// that writes or reads the run, its attempts and its processing history.
-	// The submission's optional Book row lock, shared with current-reading
-	// transitions, so admission and the run write linearize with a concurrent
-	// start.
-	LockAnalysisBook(ctx context.Context, arg LockAnalysisBookParams) (string, error)
 	// Publishes under the run's row lock, so the state it reports cannot change
 	// before the publication commits.
 	LockAnalysisRunForPublication(ctx context.Context, arg LockAnalysisRunForPublicationParams) (string, error)
