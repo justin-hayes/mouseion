@@ -369,18 +369,18 @@ func TestLocatePositionPlacesAnElementWithNoTextAtTheNextText(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			location := locateProbe(t, data, unit, tc.xpointer)
-			assert.Equal(t, domain.PositionPrecisionElement, location.Precision)
-			assert.Equal(t, tc.want, location.Offset)
+			require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+			require.Equal(t, tc.want, location.Offset)
 		})
 	}
 	t.Run("a path that names a missing element keeps the unit", func(t *testing.T) {
 		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/div/p[9]")
-		assert.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+		require.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
 	})
 	t.Run("the character step into the empty element's paragraph is exact", func(t *testing.T) {
 		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[3]/text().0")
-		assert.Equal(t, domain.PositionPrecisionExact, location.Precision)
-		assert.Equal(t, second, location.Offset)
+		require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+		require.Equal(t, second, location.Offset)
 	})
 }
 
@@ -399,8 +399,25 @@ func TestLocatePositionPlacesAnEmptyInlineElementAtTheTextAfterIt(t *testing.T) 
 	unit := book.ExtractedUnits.Units[0]
 
 	location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/span")
-	assert.Equal(t, domain.PositionPrecisionElement, location.Precision)
-	assert.Equal(t, runeIndex(unit.Text, "nach"), location.Offset)
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, runeIndex(unit.Text, "nach"), location.Offset)
+
+	t.Run("a trimmed no-break space before the next paragraph does not hide its text", func(t *testing.T) {
+		const chapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+			`<p>abc<img/>&#160;</p><p>def</p></body></html>`
+		data := epubFixture(t,
+			validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+			fixtureFile{"OPS/c.xhtml", chapter},
+		)
+		book, err := extractBook(data)
+		require.NoError(t, err)
+		require.Len(t, book.ExtractedUnits.Units, 1)
+		unit := book.ExtractedUnits.Units[0]
+
+		after := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/img")
+		require.Equal(t, domain.PositionPrecisionElement, after.Precision)
+		require.Equal(t, runeIndex(unit.Text, "def"), after.Offset, "the trimmed no-break space is no text of the unit")
+	})
 }
 
 // A reading position resolves through the same rule, so a Device report on an
@@ -414,7 +431,7 @@ func TestPlacePositionUsesTheEmptyElementRule(t *testing.T) {
 	}
 	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[1]/body/p[5]", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
 	require.NoError(t, err)
-	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: end, Ordinal: 1}, place)
+	require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: end, Ordinal: 1}, place)
 }
 
 // TestLocatePositionPlacesTheObservedTrailingPaddingSpan reproduces #3840's

@@ -355,6 +355,27 @@ func TestLocateClassicalPositionPlacesATrailingEmptyHeadingAtTheSliceEnd(t *test
 	require.Equal(t, 3, location.Offset)
 }
 
+func TestLocateClassicalPositionKeepsAWholeTrailingHeadingOutOfTheSliceEndRule(t *testing.T) {
+	t.Parallel()
+	data := classicalTestEPUB(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>abc</p><h2>Appendix</h2></body></html>`)
+
+	location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/h2", "abc")
+	require.NoError(t, err)
+	require.Equal(t, domain.PositionPrecisionUnit, location.Precision, "the heading has text, so it is no empty element")
+}
+
+func TestLocateClassicalPositionSkipsATrimmedNoBreakSpaceBeforeTheNextText(t *testing.T) {
+	t.Parallel()
+	data := classicalTestEPUB(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body>`+
+		`<p>abc<img/>&#160;</p><p>def</p></body></html>`)
+	const sliceText = "abc\n\ndef"
+
+	location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/p[1]/img", sliceText)
+	require.NoError(t, err)
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, len([]rune("abc\n\n")), location.Offset, "the trimmed no-break space is no text of the slice")
+}
+
 func TestPlaceClassicalPositionKeepsTheUnitWhenItCannotPlace(t *testing.T) {
 	t.Parallel()
 

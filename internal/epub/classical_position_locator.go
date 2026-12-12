@@ -280,7 +280,10 @@ func (w spineWalk) locateClassicalElement(steps []xpointerStep, trace classicalT
 	if location, ok := w.classicalElementText(deepest, trace); ok {
 		return location
 	}
-	if namesExistingElement(chain, steps) {
+	// Only an element with no text at all takes the empty-element rule: a
+	// heading's text is no slice text, but it is still text, so a position in a
+	// nonempty trailing heading keeps the old fallback.
+	if _, hasText := w.firstCharacter(deepest); !hasText && namesExistingElement(chain, steps) {
 		if traced, ok := w.firstClassicalCharacterAfter(deepest, trace); ok {
 			if location, ok := classicalElementLocation(trace, traced); ok {
 				return location
@@ -342,9 +345,11 @@ func (w spineWalk) firstClassicalCharacter(node *domNode, trace classicalTrace) 
 }
 
 // firstClassicalTextNode is where a text node's first sentence character falls
-// in the traced text, or false when the node holds none.
+// in the traced text, or false when the node holds none. A text node that is
+// space alone, including the non-breaking spaces the extractor trims, holds no
+// character of the slice.
 func (w spineWalk) firstClassicalTextNode(node *domNode, trace classicalTrace) (int, bool) {
-	if whitespaceOnly(node.text) {
+	if whitespaceOnly(node.text) || onlySpace(node.text) {
 		return 0, false
 	}
 	mark, ok := w.characterMark(node, 0)

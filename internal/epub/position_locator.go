@@ -382,9 +382,10 @@ func (w spineWalk) firstCharacter(node *domNode) (int, bool) {
 }
 
 // firstTextNodeCharacter is where a text node the extractor kept puts its first
-// character, or false when the node is whitespace alone or was skipped.
+// character, or false when the node is whitespace alone, including the
+// non-breaking spaces the extractor trims, or was skipped.
 func (w spineWalk) firstTextNodeCharacter(node *domNode) (int, bool) {
-	if whitespaceOnly(node.text) {
+	if whitespaceOnly(node.text) || onlySpace(node.text) {
 		return 0, false
 	}
 	if location := w.locateCharacter(node); location.Precision == domain.PositionPrecisionExact {

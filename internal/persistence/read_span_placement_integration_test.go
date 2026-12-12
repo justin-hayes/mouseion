@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,19 @@ const (
 	// current revision, so its span is another file.
 	readSpanOtherDigest = "ffffffffffffffffffffffffffffffff"
 )
+
+// oneUnitPackage is a package document with one spine item, the title page, so
+// a test measures the Book's whole share over one unit.
+const oneUnitPackage = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:mouseion:title-page</dc:identifier>
+    <dc:title>Title Page</dc:title>
+    <dc:language>de</dc:language>
+  </metadata>
+  <manifest><item id="titel" href="Text/titel.xhtml" media-type="application/xhtml+xml"/></manifest>
+  <spine><itemref idref="titel"/></spine>
+</package>`
 
 type readSpanFixture struct {
 	h      *postgresHarness
@@ -358,6 +372,7 @@ func TestAReadSpanEndingOnTrailingEmptyParagraphsIsPlacedToTheUnitEnd(t *testing
 	require.Equal(t, string(domain.PositionPrecisionExact), row.StartPrecision)
 	require.Equal(t, string(domain.PositionPrecisionElement), row.EndPrecision)
 	require.Empty(t, f.unplaced(t))
+	f.narrowSentence(t, f.unitID(t, 0), int64(wantStart), int64(len(unitRunes)))
 
 	t.Run("What you've read includes the chapter's last page", func(t *testing.T) {
 		share, err := f.h.store.BookReadingShare(f.h.ctx, f.owner, f.book)
@@ -373,6 +388,19 @@ func TestAReadSpanEndingOnTrailingEmptyParagraphsIsPlacedToTheUnitEnd(t *testing
 			require.False(t, measured.LastRead.IsZero())
 		}
 		require.True(t, found)
+
+		readText, err := f.h.store.StudyReadText(f.h.ctx, f.owner, storecontract.Language)
+		require.NoError(t, err)
+		var ranges []domain.StudyReadRange
+		for _, book := range readText {
+			if book.BookID == f.book {
+				ranges = book.Ranges
+			}
+		}
+		start := f.unitStartOffset(t, 0)
+		require.Contains(t, ranges, domain.StudyReadRange{
+			Start: start + int64(wantStart), End: start + int64(len(unitRunes)),
+		}, "the chapter's last page is Read text")
 	})
 }
 
@@ -386,6 +414,7 @@ func TestAReadSpanFromATextlessStartElementIsPlaced(t *testing.T) {
 		`<img src="cover.png"/><p>Titel</p><p>Widmung</p><p><img src="plate.png"/></p></body></html>`
 	data := testutil.MutateEPUB(t, testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"), func(files map[string][]byte) {
 		files["OPS/Text/titel.xhtml"] = []byte(titlePage)
+		files["OPS/package.opf"] = []byte(oneUnitPackage)
 	})
 	f := newReadSpanFixtureFromEPUB(t, data, nil)
 	start := "/body/DocFragment[1]/body/img.0"
@@ -404,6 +433,7 @@ func TestAReadSpanFromATextlessStartElementIsPlaced(t *testing.T) {
 	t.Run("What you've read reaches the whole unit", func(t *testing.T) {
 		share, err := f.h.store.BookReadingShare(f.h.ctx, f.owner, f.book)
 		require.NoError(t, err)
+		require.Equal(t, 100, share.Total, "the Book's share reaches 100% over its one unit")
 		unit := f.unitID(t, 0)
 		found := false
 		for _, measured := range share.Units {
@@ -424,8 +454,31 @@ func TestAReadSpanFromATextlessStartElementIsPlaced(t *testing.T) {
 			}
 		}
 		start := f.unitStartOffset(t, 0)
-		require.Contains(t, ranges, domain.StudyReadRange{Start: start, End: start + int64(len([]rune(unitText)))})
+		readRange := domain.StudyReadRange{Start: start, End: start + int64(len([]rune(unitText)))}
+		wholeBook := domain.StudyReadRange{Start: 0, End: domain.StudyReadToEnd}
+		require.True(t, containsReadRange(ranges, readRange) || containsReadRange(ranges, wholeBook),
+			"the unit's last page is Read text: %v", ranges)
 	})
+}
+
+// containsReadRange reports whether the Read text names exactly the range
+// asked for.
+func containsReadRange(ranges []domain.StudyReadRange, want domain.StudyReadRange) bool {
+	return slices.Contains(ranges, want)
+}
+
+// narrowSentence makes the unit's seeded sentence cover [start, end), as a real
+// analysis's sentences would, so Read text can be checked for a span that
+// begins mid-chapter.
+func (f *readSpanFixture) narrowSentence(t *testing.T, unit string, start, end int64) {
+	t.Helper()
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `
+UPDATE corpus_sentences
+   SET start_offset = $3, end_offset = $4
+ WHERE owner_id = $1 AND unit_id = $2
+   AND analysis_run_id = (SELECT analysis_run_id FROM current_analysis_identity WHERE owner_id = $1 AND book_id = $5)`,
+		f.owner, unit, start, end, f.book)
+	require.NoError(t, err)
 }
 
 // placeTooCoarse records a too_coarse refusal against the Book's current
