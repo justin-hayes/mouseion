@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-go-mod-tidy check-adr actionlint check-tools check-shellcheck check-codeowners check-migrations adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -297,14 +297,29 @@ templ-if-installed:
 
 # templ generate never reformats the source. Fail when any web-app template
 # differs from the pinned formatter's output, so template diffs show behaviour,
-# not whitespace. CI runs this on the templ (generated) change class.
+# not whitespace. `templ fmt -fail` rewrites the file before it reports
+# failure, so format each file to a temporary copy and compare: a check must
+# not modify the working tree. CI runs this on the templ (generated) class.
 check-templ-fmt:
 	mkdir -p $(GOTMPDIR)
 	@test "$$($(TEMPL) version 2>/dev/null)" = "$(TEMPL_VERSION)" || { \
 		printf 'templ $(TEMPL_VERSION) is required; check the templ tool directive in go.mod.\n' >&2; \
 		exit 1; \
 	}
-	$(TEMPL) fmt -fail internal/webapp
+	@set -e; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	status=0; \
+	for file in $$(git ls-files '*.templ'); do \
+		mkdir -p "$$tmp/$$(dirname "$$file")"; \
+		$(TEMPL) fmt -stdout "$$file" > "$$tmp/$$file" 2>/dev/null; \
+		if ! diff -u "$$file" "$$tmp/$$file"; then \
+			printf '%s is not formatted; run "%s fmt %s" and regenerate with "make templ".\n' \
+				"$$file" "$(TEMPL)" "$$file" >&2; \
+			status=1; \
+		fi; \
+	done; \
+	exit $$status
 
 # Build committed frontend stylesheets with checksummed standalone tools; Go
 # serves the generated assets and never invokes the compiler at runtime.
@@ -327,34 +342,35 @@ check-classical-epub:
 	tools/epubcheck.sh
 
 # The Dockerfile's golang image must satisfy go.mod's go directive; CI's Go
-# jobs read go.mod and would not notice an image left behind.
+# jobs read go.mod and would not notice an image left behind. The -only target
+# is the same check without the script's test, which `make check-tools` runs.
 check-dockerfile-go:
 	tools/check-dockerfile-go_test.sh
 	tools/check-dockerfile-go.sh
 
+check-dockerfile-go-only:
+	tools/check-dockerfile-go.sh
+
 # go.mod and go.sum change only on purpose: fail when `go mod tidy` would
-# rewrite either, printing the diff. The copies keep uncommitted edits that
-# tidy leaves alone from failing the target; `make preflight`'s final diff
-# still catches them.
+# rewrite either, printing the diff. tools/go-mod-tidy-check.sh keeps the
+# working tree as it was (`go mod tidy -diff` never writes). The -only target
+# is the same check without the script's test, which `make check-tools` runs.
 check-go-mod-tidy: go-tmp
-	@set -e; \
-	tmp=$$(mktemp -d); \
-	trap 'rm -rf "$$tmp"' EXIT; \
-	cp go.mod go.sum "$$tmp"/; \
-	go mod tidy; \
-	status=0; \
-	diff -u "$$tmp/go.mod" go.mod || status=1; \
-	diff -u "$$tmp/go.sum" go.sum || status=1; \
-	if test $$status -ne 0; then \
-		printf '%s\n' "go.mod or go.sum is not tidy; run 'go mod tidy' and commit the result." >&2; \
-	fi; \
-	exit $$status
+	tools/go-mod-tidy-check_test.sh
+	tools/go-mod-tidy-check.sh
+
+check-go-mod-tidy-only: go-tmp
+	tools/go-mod-tidy-check.sh
 
 # Every ADR needs a unique number, a matching '# ADR NNNN:' title and a bold
-# Status: line; CI runs this on every pull request, documentation-only ones
-# included.
+# Status: line; CI runs the file check on every pull request, documentation-only
+# ones included. The -only target is the check without tools/adr_test.sh, which
+# `make check-tools` runs.
 check-adr:
 	tools/adr_test.sh
+	tools/adr.sh check doc/adr
+
+check-adr-only:
 	tools/adr.sh check doc/adr
 
 # Lint every GitHub Actions workflow with actionlint, pinned by the tool
@@ -368,8 +384,9 @@ actionlint: go-tmp
 
 # Every tools/*_test.sh must pass, so a gate script with a broken test cannot
 # merge and a new test file runs without a workflow edit. CI's changes job runs
-# this on every pull request. Every test runs; the target fails after all have
-# reported so one failure cannot hide another.
+# this when tools/ changes (every other class also runs, since build tooling
+# marks them). Every test runs; the target fails after all have reported so one
+# failure cannot hide another.
 check-tools:
 	@status=0; \
 	for test in tools/*_test.sh; do \
@@ -381,22 +398,37 @@ check-tools:
 # Every tools/*.sh passes the pinned ShellCheck release, so a gate script with a
 # syntax or portability bug cannot merge. The release is downloaded and
 # checksum-verified under .tmp/shellcheck; CI runs this target when the build
-# class runs, which includes every tools change.
+# class runs, which includes every tools change. tools/shellcheck_test.sh proves
+# the cached and checksum paths without the network; the -only target is the
+# check without that test, which `make check-tools` runs.
 check-shellcheck:
+	tools/shellcheck_test.sh
+	tools/shellcheck.sh
+
+check-shellcheck-only:
 	tools/shellcheck.sh
 
 # Every tracked file that defines a quality gate needs a CODEOWNERS rule, so a
-# change to one cannot merge without human review; CI runs this on every pull
-# request, documentation-only ones included.
+# change to one cannot merge without human review; CI runs the file check on
+# every pull request, documentation-only ones included. The -only target is the
+# check without tools/codeowners-check_test.sh, which `make check-tools` runs.
 check-codeowners:
 	tools/codeowners-check_test.sh
 	tools/codeowners-check.sh
 
+check-codeowners-only:
+	tools/codeowners-check.sh
+
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
-# the pull request's base commit, because migrations change the Go class.
+# the pull request's base commit, because migrations change the Go class. The
+# -only target is the check without tools/migration-guard_test.sh, which
+# `make check-tools` runs.
 check-migrations:
 	tools/migration-guard_test.sh
+	tools/migration-guard.sh
+
+check-migrations-only:
 	tools/migration-guard.sh
 
 # Lists every ADR's number, title and status from the files themselves, current
@@ -408,9 +440,12 @@ adrs:
 # Fails on any function that no main package reaches (tests do not count) unless
 # tools/deadcode-allowlist.txt names it with a reason. -generated includes templ
 # output, whose source is hand-written; the checker ignores gen/. deadcode runs
-# through `go tool`, pinned by go.mod.
-deadcode: go-tmp
+# through `go tool`, pinned by go.mod. deadcode-only is the check without the
+# checker's test, which `make check-tools` runs.
+deadcode: deadcode-only
 	tools/deadcode-check_test.sh
+
+deadcode-only: go-tmp
 	mains=$$(go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' ./...) && test -n "$$mains" && \
 	report=$$(mktemp) && trap 'rm -f "$$report"' EXIT && \
 	go tool deadcode -generated -test=false -f '{{range .Funcs}}{{$$.Path}}.{{.Name}} {{.Position.File}}{{"\n"}}{{end}}' $$mains > "$$report" && \
@@ -418,17 +453,22 @@ deadcode: go-tmp
 
 # `make preflight` runs what CI runs for a full-change pull request, so an agent
 # can get CI's verdict locally before handoff. Add every new CI check to the
-# prerequisite list. The integration and browser suites are separate CI jobs
-# that need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1
-# adds `test-integration` and PREFLIGHT_BROWSER=1 adds `browser-smoke`. The
-# final `git diff --exit-code` reproduces CI's regeneration check, so run it on a
-# clean checkout (commit first); it fails on any diff, as CI does.
+# prerequisite list. A target whose script has a `*_test.sh` runs its test once
+# through `check-tools`, so preflight uses that check's `-only` variant and no
+# test runs twice. The integration and browser suites are separate CI jobs that
+# need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds
+# `test-integration` and PREFLIGHT_BROWSER=1 adds `browser-smoke`. The final
+# `git diff --exit-code` reproduces CI's regeneration check, so run it on a
+# clean checkout (commit first); it fails on any diff, as CI does. The Commit
+# authors job is CI-only: it needs the pull request title, so run
+# tools/pr-title.sh "<title>" by hand when the title is not a Conventional
+# Commit.
 PREFLIGHT_INTEGRATION ?= 0
 PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr actionlint check-codeowners check-migrations check-tools check-shellcheck check-frontend-css check-templ-fmt coverage-js build deadcode check-dockerfile-go check-go-mod-tidy test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: check-adr-only actionlint check-codeowners-only check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	uv lock --project nlp --check
 	git diff --exit-code
 
