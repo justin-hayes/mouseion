@@ -14,6 +14,7 @@ import (
 type analysisStore interface {
 	idiomCountStore
 	classicalSubmissionLockStore
+	classicalGenerationEligibilityStore
 	publicationStore
 	analysisAdmissionStore
 

@@ -12,10 +12,11 @@ import (
 )
 
 type fakeGreekImportStore struct {
-	publicationStore // the fake never publishes an imported run
-	putErr, writeErr error
-	stored           domain.SourceMaterial
-	result           persistence.ImportedAnalysisResult
+	publicationStore                    // the fake never publishes an imported run
+	classicalGenerationEligibilityStore // the fake never queues a device file
+	putErr, writeErr                    error
+	stored                              domain.SourceMaterial
+	result                              persistence.ImportedAnalysisResult
 
 	putBookID   string
 	putSource   domain.SourceMaterial

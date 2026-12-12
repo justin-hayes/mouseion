@@ -69,6 +69,9 @@ type Querier interface {
 	// linked digests, and how many visits there are.
 	BookReadingSeconds(ctx context.Context, arg BookReadingSecondsParams) (BookReadingSecondsRow, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
+	// Whether the Book has a Reading unit, and so a cut a device file can be
+	// generated from. A classical Book without one queues nothing.
+	ClassicalGenerationBookHasReadingUnit(ctx context.Context, arg ClassicalGenerationBookHasReadingUnitParams) (bool, error)
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
 	// link, as the Document's link is removed, and drops their covered sentences.
 	// The Highlights stay: the owner scopes them, and linking the digest again
@@ -1450,10 +1453,10 @@ type Querier interface {
 	// they stand until it commits. A Book that is gone locks nothing (no rows).
 	LockBookShared(ctx context.Context, arg LockBookSharedParams) error
 	LockClassicalGeneration(ctx context.Context, arg LockClassicalGenerationParams) error
-	// Classical submission locks (ADR 0010). Each serializes the ensure-once
-	// submission of one learner's Book through a transaction-scoped advisory lock,
-	// so a concurrent submission of either kind waits rather than enqueuing twice.
-	// The caller supplies the key text and salt; the salt constants live beside
+	// Classical submission statements (ADR 0010). Each runs in the caller's
+	// transaction: the ensure-once locks serialize a submission, and the Reading
+	// unit check decides whether publication queues a device file at all. The
+	// caller supplies the lock key text and salt; the salt constants live beside
 	// the persistence methods.
 	LockClassicalPreparation(ctx context.Context, arg LockClassicalPreparationParams) error
 	// Waits for a resolution job holding the digest's Highlights, so an unlink

@@ -44,3 +44,16 @@ func (s *PostgresStore) LockClassicalGenerationTx(ctx context.Context, tx pgx.Tx
 	}
 	return nil
 }
+
+// ClassicalGenerationBookHasReadingUnitTx reports whether the Book has a
+// Reading unit, and so a cut a device file can be generated from. Publication
+// queues generation only for one that does, in the same transaction.
+func (s *PostgresStore) ClassicalGenerationBookHasReadingUnitTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error) {
+	hasUnit, err := sqlcgen.New(tx).ClassicalGenerationBookHasReadingUnit(ctx, sqlcgen.ClassicalGenerationBookHasReadingUnitParams{
+		OwnerID: owner, BookID: book,
+	})
+	if err != nil {
+		return false, fmt.Errorf("check Book has a Reading unit for classical generation: %w", err)
+	}
+	return hasUnit, nil
+}

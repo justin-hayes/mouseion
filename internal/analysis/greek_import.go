@@ -18,6 +18,7 @@ import (
 // GreekImportStore is the persistence the Greek import writes through.
 type GreekImportStore interface {
 	publicationStore
+	classicalGenerationEligibilityStore
 	PutImportedSourceMaterial(ctx context.Context, v domain.SourceMaterial, units domain.ExtractedUnits, bookID string) (domain.SourceMaterial, error)
 	WriteImportedAnalysis(ctx context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error)
 }
@@ -69,7 +70,7 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 			return writeImportedCorpus(ctx, tx, in, args, analyzed)
 		},
 		Publish: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) error {
-			return publishImportedRun(ctx, w.store, tx, in, args, run.BookID)
+			return publishImportedRun(ctx, w.store, w.store, tx, in, args, run.BookID)
 		},
 	}
 	written, err := w.store.WriteImportedAnalysis(ctx, write, steps)
@@ -99,7 +100,7 @@ func writeImportedCorpus(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportW
 }
 
 // publishImportedRun builds the Construction occurrences and publishes the run.
-func publishImportedRun(ctx context.Context, store publicationStore, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, bookID string) error {
+func publishImportedRun(ctx context.Context, store publicationStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, bookID string) error {
 	// The Construction occurrences are built in the same transaction, before the
 	// run publishes, so a published native_agdt run always has its current
 	// marker and a failed build publishes nothing (ADR 0123).
@@ -110,7 +111,7 @@ func publishImportedRun(ctx context.Context, store publicationStore, tx pgx.Tx, 
 			return fmt.Errorf("build construction occurrences: %w", err)
 		}
 	}
-	return publishEligibleAnalysis(ctx, store, tx, args, bookID, in.RiverJobID)
+	return publishEligibleAnalysis(ctx, store, generationStore, tx, args, bookID, in.RiverJobID)
 }
 
 // importedSourceMaterial builds the source-material row for an import. Only
