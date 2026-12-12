@@ -6,6 +6,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -28,6 +29,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 	require.NoError(t, err)
 
 	const retries = 16
+	completedAt := time.Date(2026, time.February, 3, 4, 5, 6, 0, time.UTC)
 	results := make(chan domain.ReadingCompletion, retries)
 	errors := make(chan error, retries)
 	var wait sync.WaitGroup
@@ -35,7 +37,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 	for range retries {
 		go func() {
 			defer wait.Done()
-			completion, importErr := store.ImportPreviouslyRead(ctx, owner.ID, book.ID)
+			completion, importErr := store.ImportPreviouslyRead(ctx, owner.ID, book.ID, completedAt)
 			if importErr != nil {
 				errors <- importErr
 				return
@@ -55,6 +57,7 @@ func TestPreviouslyReadImportConvergesUnderConcurrentRetries(t *testing.T) {
 		assert.Equal(t, domain.ReadingCompletionPreviouslyRead, completion.Source)
 		assert.Zero(t, completion.SnapshotVocabularyCount)
 		assert.Zero(t, completion.EligibleVocabularyCount)
+		assert.True(t, completion.CompletedAt.Equal(completedAt), "completed at %v, want the time passed in, %v", completion.CompletedAt, completedAt)
 		if first {
 			canonical = completion
 			first = false

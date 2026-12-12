@@ -5,6 +5,7 @@ package persistence
 import (
 	"context"
 	"testing"
+	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -23,7 +24,7 @@ func TestConcordanceSearchesTheCorpus(t *testing.T) {
 	databaseURL, owner := scaleLibraryDatabase(t, ctx, "concordance corpus-scope library, two Books", scaleLibrary{books: 2, units: 1, sentencesPerUnit: 10})
 	store := openIntegrationStore(t, ctx, databaseURL)
 	books := scaleLibraryBooks(t, ctx, store, owner)
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner, books[0]))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner, books[0], time.Now()))
 
 	searched := func() map[string]bool {
 		found := map[string]bool{}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
@@ -34,7 +35,7 @@ func (f acquisitionHandlerFixture) pushedBookWithFailedFile(t *testing.T, previo
 	})
 	require.NoError(t, err)
 	if previouslyRead {
-		require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.owner.ID, pushed.BookID))
+		require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.owner.ID, pushed.BookID, time.Now()))
 	}
 	require.NoError(t, f.store.RecordEPUBAcquisitionFailure(ctx, domain.EPUBAcquisitionFailureRecord{
 		OwnerID: f.owner.ID, BookID: pushed.BookID,
@@ -95,7 +96,7 @@ func TestABookWithoutAPendingLibraryFileKeepsHidingAStaleFailureWhenNotToRead(t 
 		OwnerID: fixture.owner.ID, BookID: book.ID,
 		Stage: domain.BookPreparationStageImport, Code: domain.BookPreparationCodeEPUBImportFailed,
 	}))
-	require.NoError(t, fixture.store.MarkBookPreviouslyRead(ctx, fixture.owner.ID, book.ID))
+	require.NoError(t, fixture.store.MarkBookPreviouslyRead(ctx, fixture.owner.ID, book.ID, time.Now()))
 
 	page := perform(t, fixture.handler, http.MethodGet, bookDetailURL(book.ID), nil, fixture.cookies)
 

@@ -163,8 +163,8 @@ func (h *contractHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 	return h.store.GetBookDetailWithChapter(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error) {
-	return h.store.ImportPreviouslyRead(context.Background(), owner, bookID)
+func (h *contractHarness) ImportPreviouslyRead(owner, bookID string, at time.Time) (domain.ReadingCompletion, error) {
+	return h.store.ImportPreviouslyRead(context.Background(), owner, bookID, at)
 }
 
 func (h *contractHarness) CreateBook(book domain.Book) (domain.Book, error) {
@@ -175,8 +175,8 @@ func (h *contractHarness) UpdateBookMetadata(owner, bookID, title, author, langu
 	return h.store.UpdateBookMetadata(context.Background(), owner, bookID, title, author, languageTag)
 }
 
-func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string) error {
-	return h.store.MarkBookPreviouslyRead(context.Background(), owner, bookID)
+func (h *contractHarness) MarkBookPreviouslyRead(owner, bookID string, at time.Time) error {
+	return h.store.MarkBookPreviouslyRead(context.Background(), owner, bookID, at)
 }
 
 func (h *contractHarness) ResolvePositionAnchors(owner, bookID string) error {
@@ -259,7 +259,7 @@ func (h *contractHarness) AddClassicalReadingUnits(owner string, readingUnitKeys
 }
 
 func (h *contractHarness) MarkClassicalReadingUnitPreviouslyRead(owner, readingUnitKey string) (domain.CatalogueReadResult, error) {
-	return h.store.MarkClassicalReadingUnitPreviouslyRead(context.Background(), owner, readingUnitKey)
+	return h.store.MarkClassicalReadingUnitPreviouslyRead(context.Background(), owner, readingUnitKey, time.Now())
 }
 
 func (h *contractHarness) ListOwnedClassicalReadingUnits(owner string) ([]classical.OwnedReadingUnit, error) {

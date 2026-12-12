@@ -1516,7 +1516,7 @@ func TestSubmitReadingBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 	source, err := putAnalysisSource(ctx, store, owner.ID, "read-book", book.Title, "Guten Tag.", "sha256:read-book")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID, time.Now()))
 	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")

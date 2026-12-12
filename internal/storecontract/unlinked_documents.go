@@ -191,7 +191,7 @@ func unlinkedDocumentScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			bookID := seedBook(t, h, BookSeed{})
-			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			_, err := h.BookState().ImportPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t))
 			require.NoError(t, err)
 			before := requireDetail(t, h, owner, bookID)
 			pushDigest(t, h, owner, device, kosyncDigest, 0.9, domain.KosyncMetadata{}, positionEpoch)

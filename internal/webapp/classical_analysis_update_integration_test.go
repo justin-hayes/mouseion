@@ -390,12 +390,12 @@ func TestClassicalAnalysisUpdateIgnoresCuratorialAndTranslationRevisions(t *test
 
 	// A Read Book is not offered. The second Book is still To Read, so one offer
 	// remains.
-	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.learnerID, h.firstID))
+	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.learnerID, h.firstID, time.Now()))
 	body = readingGet(t, h.h, "/reading", h.cookies)
 	assert.Equal(t, 1, strings.Count(body, analysisUpdateNotice))
 
 	// With both Books outside To Read there is no offer.
-	_, err = h.store.ImportPreviouslyRead(context.Background(), h.learnerID, h.secondID)
+	_, err = h.store.ImportPreviouslyRead(context.Background(), h.learnerID, h.secondID, time.Now())
 	require.NoError(t, err)
 	body = readingGet(t, h.h, "/reading", h.cookies)
 	assert.NotContains(t, body, "A newer analysis is available.")

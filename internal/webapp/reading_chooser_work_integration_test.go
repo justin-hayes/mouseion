@@ -131,7 +131,7 @@ func TestReadingChooserListsEachRealBookAsAnOrdinaryEntry(t *testing.T) {
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-anabasis-1"), "xenophon-anabasis-1", 96)
 	seedClassicalReadingEvidence(t, ctx, store, learner.ID, book(t, "xenophon-hellenica"), "xenophon-hellenica", 99)
 
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byUnit["homer-iliad-6"]))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byUnit["homer-iliad-6"], time.Now()))
 
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	page := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)

@@ -194,12 +194,12 @@ type BookStateStore interface {
 	// UpdateBookMetadata replaces a Book's title, author and Book language,
 	// refusing a candidate the domain does not validate.
 	UpdateBookMetadata(owner, bookID, title, author, languageTag string) (domain.Book, error)
-	ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error)
+	ImportPreviouslyRead(owner, bookID string, at time.Time) (domain.ReadingCompletion, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read in one transition. It refuses any other bucket with
-	// domain.ErrPreviouslyReadIneligible, and a replay or an already read Book
-	// changes nothing.
-	MarkBookPreviouslyRead(owner, bookID string) error
+	// read at the caller's completion time in one transition. It refuses any
+	// other bucket with domain.ErrPreviouslyReadIneligible, and a replay or an
+	// already read Book changes nothing.
+	MarkBookPreviouslyRead(owner, bookID string, at time.Time) error
 	// ResolveOrCreateBookForAcquisition is EPUB ingest's Book resolution. It
 	// returns the Book the source identifier already names, or creates a Book
 	// for it. The Book is To Read either way.

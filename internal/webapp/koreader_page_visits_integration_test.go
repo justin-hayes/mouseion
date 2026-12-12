@@ -257,7 +257,7 @@ func TestAStatisticsOnlyDocumentIsListedAsUnlinked(t *testing.T) {
 func TestReadingTimeAppearsForAPreviouslyReadBook(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
+	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID, time.Now()))
 	require.NoError(t, s.store.FillContentRevisionDocumentDigest(t.Context(), s.alice.ID, s.aliceRevision, lookupsDigest, domain.DocumentDigestOriginCatalogFile))
 	status, body := s.visitsAsAlice(t, visitBatch(lookupsDigest, visit(lookupsDigest, 1, 1790000000, 7200)))
 	require.Equal(t, http.StatusOK, status, body)
@@ -290,7 +290,7 @@ func TestReadingDaysAreListedAndPagedOnBookDetail(t *testing.T) {
 func TestAStatisticsTitleFeedsTheBookSuggestionAndLinkingBringsItsReadingTime(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
-	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
+	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID, time.Now()))
 	batch := `{"documents":[{"digest":"` + lookupsDigest + `","title":"Alices Buch (German Edition)","authors":"A. Author","language":"de","pages":300}],"visits":[` +
 		visit(lookupsDigest, 1, 1790000000, 5400) + `]}`
 	status, body := s.visitsAsAlice(t, batch)
