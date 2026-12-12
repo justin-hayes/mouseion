@@ -12,6 +12,8 @@ import (
 )
 
 type Querier interface {
+	// One analysis handle as status reads it inside its snapshot.
+	AnalysisJobStatusRow(ctx context.Context, arg AnalysisJobStatusRowParams) (AnalysisJobStatusRowRow, error)
 	// Publishing a completed analysis run (ADR 0010). The statements analysis
 	// runs while it holds its publication transaction: locking the run, its
 	// attempt and the source Book, deciding whether and what to publish, and
@@ -22,9 +24,29 @@ type Querier interface {
 	AnalysisNeedsPublication(ctx context.Context, arg AnalysisNeedsPublicationParams) (bool, error)
 	// The corpus a completed run publishes, for its Browse projection.
 	AnalysisPublicationCorpusID(ctx context.Context, arg AnalysisPublicationCorpusIDParams) (string, error)
+	// The immutable identity and source fields a fresh attempt's River job needs.
+	AnalysisRunArguments(ctx context.Context, arg AnalysisRunArgumentsParams) (AnalysisRunArgumentsRow, error)
+	// When a settled run's reported attempt finalized.
+	AnalysisRunAttemptFinalizedAt(ctx context.Context, arg AnalysisRunAttemptFinalizedAtParams) (pgtype.Timestamptz, error)
+	// The newest run for the requested immutable identity, locked for the
+	// submission that may resume or requeue it.
+	AnalysisRunForSubmission(ctx context.Context, arg AnalysisRunForSubmissionParams) (AnalysisRunForSubmissionRow, error)
+	// The status handle a run was created with.
+	AnalysisRunHandle(ctx context.Context, arg AnalysisRunHandleParams) (AnalysisRunHandleRow, error)
 	// Whether the completed run may become the Book's current analysis: its source
 	// revision and snapshot are current and no newer run superseded it.
 	AnalysisRunIsPublicationEligible(ctx context.Context, arg AnalysisRunIsPublicationEligibleParams) (bool, error)
+	// The durable state status reports for a run.
+	AnalysisRunState(ctx context.Context, arg AnalysisRunStateParams) (AnalysisRunStateRow, error)
+	// The run state under the row lock cancellation, retry and reconciliation
+	// share.
+	AnalysisRunStateForUpdate(ctx context.Context, arg AnalysisRunStateForUpdateParams) (string, error)
+	// Analysis run submission, status and control (#3781). The analysis service
+	// owns the transaction and the River enqueue; persistence owns every statement
+	// that writes or reads the run, its attempts and its processing history.
+	// The immutable source fields a submission turns into River job arguments,
+	// including the digest the run is identified by.
+	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first. A card already
@@ -85,6 +107,12 @@ type Querier interface {
 	// version needs a rebuild before a reader may see its counts.
 	BrowseCountsAreReady(ctx context.Context, arg BrowseCountsAreReadyParams) (bool, error)
 	BrowseMyBooksEvidence(ctx context.Context, arg BrowseMyBooksEvidenceParams) ([]BrowseMyBooksEvidenceRow, error)
+	// Cancels a queued or running run; no row means it already settled.
+	CancelAnalysisRun(ctx context.Context, arg CancelAnalysisRunParams) (int64, error)
+	// Cancels one live attempt of a completed run.
+	CancelAnalysisRunAttempt(ctx context.Context, arg CancelAnalysisRunAttemptParams) error
+	// Cancels every attempt still open for a cancelled run.
+	CancelOpenAnalysisAttempts(ctx context.Context, runID string) error
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
 	// link, as the Document's link is removed, and drops their covered sentences.
 	// The Highlights stay: the owner scopes them, and linking the digest again
@@ -183,6 +211,11 @@ type Querier interface {
 	// How many words the learner has answered Already known on a Screening page,
 	// which the Study page's Screening link shows (ADR 0179 §1).
 	CountStudyScreenedWords(ctx context.Context, arg CountStudyScreenedWordsParams) (int64, error)
+	// Records the River job as the owner's next display handle for the run.
+	CreateAnalysisJob(ctx context.Context, arg CreateAnalysisJobParams) (int64, error)
+	// Creates the immutable run for a submission's snapshot identity with its first
+	// attempt already counted.
+	CreateAnalysisRun(ctx context.Context, arg CreateAnalysisRunParams) (string, error)
 	CreateFirstUserAndSession(ctx context.Context, arg CreateFirstUserAndSessionParams) (CreateFirstUserAndSessionRow, error)
 	// Study reports (ADR 0135, spec #2714): a learner's report that a word's Study
 	// material is wrong. See migration 000073.
@@ -296,6 +329,10 @@ type Querier interface {
 	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
+	// Marks a run failed with the stable Book preparation code.
+	FailAnalysisRun(ctx context.Context, arg FailAnalysisRunParams) error
+	// Fails every attempt still open for a failed run.
+	FailOpenAnalysisAttempts(ctx context.Context, arg FailOpenAnalysisAttemptsParams) error
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
 	// The analysed occurrence in the unit whose source span covers the start of
 	// the span, preferring one that covers the whole span.
@@ -362,6 +399,9 @@ type Querier interface {
 	// Any Calibre library with the username, revoked ones included; the auth service decides.
 	GetCalibreLibraryByUsername(ctx context.Context, username string) (GetCalibreLibraryByUsernameRow, error)
 	GetClassicalPreparationFailure(ctx context.Context, arg GetClassicalPreparationFailureParams) (GetClassicalPreparationFailureRow, error)
+	// The completed, book-bound analysis only while every identity in the source,
+	// scope, run, corpus, artifact and job chain agrees.
+	GetCompletedAnalysis(ctx context.Context, arg GetCompletedAnalysisParams) (GetCompletedAnalysisRow, error)
 	// An owned Book in the study language, with whether it has a current analysis
 	// that can contribute occurrences.
 	GetConcordancePriorityBook(ctx context.Context, arg GetConcordancePriorityBookParams) (GetConcordancePriorityBookRow, error)
@@ -553,6 +593,10 @@ type Querier interface {
 	// publishes in the transaction that built the counts and rolls back when this is
 	// false, so a new analysis is never overwritten by a rebuild that raced it.
 	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
+	// Starts a fresh attempt for a queued run, returning the new attempt number.
+	IncrementAnalysisRunAttempt(ctx context.Context, runID string) (int, error)
+	// Records one queued attempt tied to the River job that will run it.
+	InsertAnalysisRunAttempt(ctx context.Context, arg InsertAnalysisRunAttemptParams) error
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
@@ -678,6 +722,9 @@ type Querier interface {
 	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
+	// The newest attempt of a run, which status resolves against the live River
+	// job.
+	LatestAnalysisRunAttempt(ctx context.Context, runID string) (LatestAnalysisRunAttemptRow, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
@@ -1470,6 +1517,8 @@ type Querier interface {
 	// ConcordanceLemmaEvidenced. Change them together;
 	// TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
+	// The live finalization attempt of a completed run, locked for cancellation.
+	LiveFinalizationAttempt(ctx context.Context, runID string) (int64, error)
 	// Browse count rebuilds (ADR 0087). Analysis owns the rebuild job's
 	// transaction and River enqueue; these are the reads that decide which current
 	// analysis to build from, whether it is still current, and which Books are
@@ -1579,6 +1628,8 @@ type Querier interface {
 	PutSourceMaterial(ctx context.Context, arg PutSourceMaterialParams) (string, error)
 	PutSupportedLanguage(ctx context.Context, arg PutSupportedLanguageParams) (SupportedLanguage, error)
 	PutSupportedLanguageOrIgnore(ctx context.Context, language string) error
+	// Records a retry in operational history.
+	RecordAnalysisRequeuedHistory(ctx context.Context, arg RecordAnalysisRequeuedHistoryParams) error
 	// Records that Today has offered this many batches on the Study day. The count
 	// only grows, so showing the same offer again changes nothing.
 	// An offer is not a Study action, so it leaves updated_at, which Undo reads as
@@ -1617,6 +1668,8 @@ type Querier interface {
 	// is checked here, not only in planning's earlier read of Study progress, so a
 	// report made while planning runs starts no refresh (issue #3390).
 	ReserveStudyRefresh(ctx context.Context, arg ReserveStudyRefreshParams) (string, error)
+	// Resets a failed or cancelled run so a fresh attempt can run.
+	ResetAnalysisRunQueued(ctx context.Context, arg ResetAnalysisRunQueuedParams) error
 	ResolveLinkedSourceBook(ctx context.Context, arg ResolveLinkedSourceBookParams) (string, error)
 	// Undo of a discard that removed a never-graded word's progress: the word
 	// returns to its batch from the ready, current material it was introduced

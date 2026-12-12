@@ -235,7 +235,7 @@ func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, 
 		}
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := s.loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
