@@ -1,0 +1,62 @@
+package canonicalization
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestItalianProfileKeepsAccentsSignificant(t *testing.T) {
+	profile := Italian()
+	for _, pair := range [][2]string{
+		{"là", "la"}, {"lì", "li"}, {"dà", "da"}, {"sé", "se"}, {"né", "ne"}, {"è", "e"},
+	} {
+		assert.NotEqual(t, profile.Canonical(pair[0]), profile.Canonical(pair[1]), "%s and %s stay distinct", pair[0], pair[1])
+	}
+	assert.Equal(t, profile.Canonical("po\u2019"), profile.Canonical("po'"), "both apostrophes share one identity")
+	assert.Equal(t, profile.Canonical("po'"), profile.Canonical(profile.Canonical("po'")), "canonical result is idempotent")
+}
+
+func TestItalianProfileCleansLemmaEdges(t *testing.T) {
+	profile := Italian()
+	assert.Equal(t, "s", profile.Canonical("S."), "trailing period is decoration")
+	assert.Equal(t, "1", profile.Canonical("1°"), "degree sign is decoration")
+	assert.Equal(t, "dott", profile.Canonical("Dott."), "abbreviation period is decoration")
+	assert.Equal(t, "po'", profile.Canonical("po'."), "apostrophe survives edge cleaning")
+	assert.Equal(t, "d'accordo", profile.Canonical("d'accordo"), "internal apostrophe is lexical")
+	assert.Equal(t, "...", profile.Canonical("..."), "a standalone punctuation token keeps its identity")
+}
+
+func TestItalianProfileIdentity(t *testing.T) {
+	profile, err := For("it")
+	require.NoError(t, err)
+	assert.Equal(t, ItalianProfileName, profile.Name())
+	assert.Equal(t, ItalianProfileVersion, profile.Version())
+	assert.Equal(t, italianLanguage, profile.Language())
+
+	// An Italian locale resolves to the Italian profile through its base
+	// language, and the versioned lookup is addressable for reproducible
+	// normalization.
+	locale, err := For("it-IT")
+	require.NoError(t, err)
+	assert.Equal(t, ItalianProfileName, locale.Name())
+	versioned, err := Lookup("it", ItalianProfileVersion)
+	require.NoError(t, err)
+	assert.Equal(t, ItalianProfileName, versioned.Name())
+
+	// Version 1 stays addressable so an earlier analysis can be reproduced.
+	historical, err := Lookup("it", "1")
+	require.NoError(t, err)
+	assert.Equal(t, ItalianProfileName, historical.Name())
+	assert.Equal(t, "1", historical.Version())
+}
+
+func TestItalianProfileNormalizePreservesRawLemma(t *testing.T) {
+	normalized, err := Normalize("it", "S.")
+	require.NoError(t, err)
+	assert.Equal(t, "s", normalized.CanonicalLemma)
+	assert.Equal(t, "S.", normalized.RawLemma, "the raw lemma is untouched")
+	assert.Equal(t, ItalianProfileName, normalized.ProfileName)
+	assert.Equal(t, ItalianProfileVersion, normalized.ProfileVersion)
+}
