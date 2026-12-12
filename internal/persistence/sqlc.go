@@ -165,7 +165,11 @@ func curatedSentenceFromFields(id, ownerID, exampleSentenceID, language, canonic
 	}
 }
 
-func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) domain.MyBook {
+func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) (domain.MyBook, error) {
+	state, err := domain.ParseBookCoverState(e.BookCoverState)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
 	item := domain.MyBook{
 		Book: domain.Book{
 			ID:                 e.BookID,
@@ -178,7 +182,7 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) domain.My
 			UpdatedAt:          e.BookUpdatedAt,
 		},
 		Cover: domain.BookCover{
-			State:  e.BookCoverState,
+			State:  state,
 			Width:  e.BookCoverWidth,
 			Height: e.BookCoverHeight,
 		},
@@ -212,7 +216,7 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) domain.My
 			AnalysisJobID: e.AnalysisJobID,
 		}
 	}
-	return item
+	return item, nil
 }
 
 // analysisSignalsFromView maps source_material_evidence columns to the typed
@@ -281,8 +285,8 @@ func latestRunSignalFromView(status, state string) domain.LatestRunSignal {
 	}
 }
 
-func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
-	book := myBookFromEvidence(sqlcgen.MyBooksEvidence{
+func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) (domain.MyBook, error) {
+	book, err := myBookFromEvidence(sqlcgen.MyBooksEvidence{
 		BookID: row.BookID, BookOwnerID: row.BookOwnerID, BookTitle: row.BookTitle,
 		BookMetadataProvenance: row.BookMetadataProvenance,
 		BookLanguageTag:        row.BookLanguageTag, BookCreatedAt: row.BookCreatedAt, BookUpdatedAt: row.BookUpdatedAt,
@@ -295,6 +299,9 @@ func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 		CorpusID: row.CorpusID, AnalysisJobID: row.AnalysisJobID, BookAuthor: row.BookAuthor,
 		BookCoverState: row.BookCoverState, BookCoverWidth: row.BookCoverWidth, BookCoverHeight: row.BookCoverHeight,
 	}, row.AnalysisFailureCode)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
 	if row.ReadingUnitKey != "" || row.WorkKey != "" {
 		book.ReadingUnit = &domain.BookReadingUnit{
 			OwnerID:          row.BookOwnerID,
@@ -323,7 +330,7 @@ func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) domain.MyBook {
 			RecordedAt: row.PositionRecordedAt,
 		}
 	}
-	return book
+	return book, nil
 }
 
 func completionTime(value any) *time.Time {
