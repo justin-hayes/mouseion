@@ -12,6 +12,8 @@ import (
 // takes the transaction and carries the Tx suffix.
 type analysisStore interface {
 	idiomCountStore
+	publicationStore
+	analysisAdmissionStore
 
 	// Begin opens the transaction in which analysis writes run state and
 	// enqueues its River jobs (ADR 0010).
