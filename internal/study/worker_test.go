@@ -354,7 +354,7 @@ func occurrence(book, text string, ordinal int64) domain.ConcordanceResultOccurr
 
 func newWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
 	store.material = domain.StudyMaterial{ID: "m1", Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", State: domain.StudyMaterialPending}
-	return &MaterialWorker{Store: store, Enricher: enricher}
+	return &MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher}
 }
 
 func work(w *MaterialWorker) error {
@@ -696,9 +696,24 @@ func TestReadReadingEvidenceReportsStoreErrors(t *testing.T) {
 	})
 }
 
+// readTextFailureStore is the preparation seam with its Read text read failing.
+type readTextFailureStore struct{ materialPreparationStore }
+
+func (readTextFailureStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
+	return nil, errors.New("Read text unavailable")
+}
+
+// pinnedOccurrenceFailureStore is the preparation seam with its pinned
+// occurrence read failing.
+type pinnedOccurrenceFailureStore struct{ materialPreparationStore }
+
+func (pinnedOccurrenceFailureStore) GetStudyPinnedOccurrence(context.Context, string, string, domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error) {
+	return domain.ConcordanceResultOccurrence{}, errors.New("pinned unavailable")
+}
+
 func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 	t.Parallel()
-	worker := &MaterialWorker{Store: &fakeStore{readTextErr: errors.New("Read text unavailable")}}
+	worker := &MaterialWorker{Store: readTextFailureStore{}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
 	}, nil, laneNewWord)
@@ -707,16 +722,24 @@ func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 
 func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
 	t.Parallel()
-	worker := &MaterialWorker{Store: &fakeStore{pinnedErr: errors.New("pinned unavailable")}}
+	worker := &MaterialWorker{Store: pinnedOccurrenceFailureStore{}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		ID: "refresh", RefreshOfID: "material", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
 	}, nil, laneNewWord)
 	require.EqualError(t, err, "pinned unavailable")
 }
 
+// readingEvidenceFailureStore is the settlement seam with its reading-evidence
+// write failing.
+type readingEvidenceFailureStore struct{ materialSettlementStore }
+
+func (readingEvidenceFailureStore) SetStudyMaterialReadingEvidence(context.Context, string, string, string) error {
+	return errors.New("write unavailable")
+}
+
 func TestRecordReadingEvidenceReportsAStoreError(t *testing.T) {
 	t.Parallel()
-	worker := &MaterialWorker{Store: &fakeStore{readingEvidenceErr: errors.New("write unavailable")}}
+	worker := &MaterialWorker{Settle: readingEvidenceFailureStore{}}
 	err := worker.recordReadingEvidence(context.Background(), "owner", domain.StudyMaterial{ID: "m1"}, readingEvidence{})
 	require.EqualError(t, err, "write unavailable")
 }

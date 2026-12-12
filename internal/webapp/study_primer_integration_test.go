@@ -145,6 +145,59 @@ func TestPrimerBatchDrillsAgainThenGotItToDone(t *testing.T) {
 	assert.Zero(t, reviews, "priming writes no review-log row")
 }
 
+// TestPrimerBatchDeclineAndCardDiscardReachTheirRoutes drives the Primer
+// decline and discard form routes: declining the day's first offer uses one of
+// its places, and discarding a taken card records the learner's answer.
+func TestPrimerBatchDeclineAndCardDiscardReachTheirRoutes(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedBook("primer-routes",
+		testutil.CorpusWord{Lemma: "stern", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "mond", UPOS: "NOUN", Occurrences: 2})
+	s.clearBookReadText(t, book)
+	s.markStarted(t, book)
+	s.seedCurrentReadingPosition(t, book, 0)
+	s.prepare("de")
+
+	// Rendering Today records the day's first batch offer.
+	s.page()
+	first := s.offeredPrimerBatchID(t)
+	require.Equal(t, http.StatusSeeOther,
+		s.post("/study/primer/batches/decline", url.Values{"language": {"de"}, "batch": {first}}).Code)
+	var outcome string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT outcome FROM study_primer_batch WHERE owner_id=$1 AND id=$2`, s.owner.ID, first).Scan(&outcome))
+	assert.Equal(t, string(domain.StudyPrimerBatchDeclined), outcome, "the decline route records the offered batch's decline")
+
+	// The next render offers the day's second batch.
+	s.page()
+	second := s.offeredPrimerBatchID(t)
+	require.NotEqual(t, first, second, "the day offers another batch after a decline")
+	require.Equal(t, http.StatusSeeOther,
+		s.post("/study/primer/batches/take", url.Values{"language": {"de"}, "batch": {second}}).Code)
+	cards, err := s.store.ListStudyPrimerCards(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.NoError(t, err)
+	require.NotEmpty(t, cards)
+
+	require.Equal(t, http.StatusSeeOther,
+		s.post("/study/primer/discards", url.Values{"language": {"de"}, "card": {cards[0].ID}}).Code)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, cards[0].StudyItem, discards[0].StudyItem, "the discard route records the card's word")
+}
+
+// offeredPrimerBatchID is the day's open Primer batch offer.
+func (s *studyHarness) offeredPrimerBatchID(t *testing.T) string {
+	t.Helper()
+	var id string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT id::text FROM study_primer_batch WHERE owner_id=$1 AND language='de' AND outcome='offered' ORDER BY offered_at DESC, id DESC LIMIT 1`,
+		s.owner.ID).Scan(&id))
+	require.NotEmpty(t, id)
+	return id
+}
+
 // readRangesFor is the Book's Read text in the harness's language.
 func readRangesFor(s *studyHarness, bookID string) []domain.StudyReadRange {
 	s.t.Helper()

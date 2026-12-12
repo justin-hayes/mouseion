@@ -17,7 +17,7 @@ import (
 // failingStudy fails the Study frequency floor's reads, so a test can prove a
 // page keeps serving when the floor cannot be decided.
 type failingStudy struct {
-	StudyStore
+	studyFrequencyFormsStore
 	frequencyFormsErr error
 	inStudyErr        error
 }
@@ -26,14 +26,33 @@ func (s failingStudy) ListStudyFrequencyForms(ctx context.Context, owner, langua
 	if s.frequencyFormsErr != nil {
 		return nil, s.frequencyFormsErr
 	}
-	return s.StudyStore.ListStudyFrequencyForms(ctx, owner, language, identities)
+	return s.studyFrequencyFormsStore.ListStudyFrequencyForms(ctx, owner, language, identities)
 }
 
 func (s failingStudy) StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
 	if s.inStudyErr != nil {
 		return nil, s.inStudyErr
 	}
-	return s.StudyStore.StudyWordsInStudy(ctx, owner, language, identities)
+	return s.studyFrequencyFormsStore.StudyWordsInStudy(ctx, owner, language, identities)
+}
+
+// failingPageStudy is the working fixture store a page render reads, taking the
+// frequency floor's reads from a failing seam.
+type failingPageStudy struct {
+	*fixtures.Store
+	floor studyFrequencyFormsStore
+}
+
+func (s failingPageStudy) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return s.floor.ListStudyFrequencyForms(ctx, owner, language, identities)
+}
+
+func (s failingPageStudy) StudyFrequencyTable(language string) domain.StudyFrequencyTable {
+	return s.floor.StudyFrequencyTable(language)
+}
+
+func (s failingPageStudy) StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	return s.floor.StudyWordsInStudy(ctx, owner, language, identities)
 }
 
 func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
@@ -44,13 +63,13 @@ func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
 	})
 	tests := []struct {
 		name string
-		fail func(StudyStore) StudyStore
+		fail func(studyFrequencyFormsStore) studyFrequencyFormsStore
 	}{
-		{"forms", func(inner StudyStore) StudyStore {
-			return failingStudy{StudyStore: inner, frequencyFormsErr: errors.New("database down")}
+		{"forms", func(inner studyFrequencyFormsStore) studyFrequencyFormsStore {
+			return failingStudy{studyFrequencyFormsStore: inner, frequencyFormsErr: errors.New("database down")}
 		}},
-		{"progress", func(inner StudyStore) StudyStore {
-			return failingStudy{StudyStore: inner, inStudyErr: errors.New("database down")}
+		{"progress", func(inner studyFrequencyFormsStore) studyFrequencyFormsStore {
+			return failingStudy{studyFrequencyFormsStore: inner, inStudyErr: errors.New("database down")}
 		}},
 	}
 	for _, tt := range tests {
@@ -59,7 +78,7 @@ func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
 			store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
 			h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) {
 				s.Store.Lookups = &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{lookup}}}
-				s.Store.Study = tt.fail(store)
+				s.Store.Study = failingPageStudy{Store: store, floor: tt.fail(store)}
 			})
 
 			response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
@@ -69,6 +88,26 @@ func TestBookLookupsKeepServingWhenTheFloorCannotBeRead(t *testing.T) {
 				"a failed floor read leaves the Lookups unmarked")
 		})
 	}
+}
+
+// Without a Study store, a Book's Lookups are listed but never marked as below
+// the frequency floor: the page still serves (ADR 0160).
+func TestBookLookupsServeWithoutAStudyStore(t *testing.T) {
+	t.Parallel()
+	lookup := bookLookupOf("Ablaßhändler", "", "", "", domain.LookupResolution{
+		Tried: true, Resolved: true, Sentence: domain.LookupSentence{Before: "Er liest über ", Surface: "Ablaßhändler", After: "."},
+		Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "ablaßhändler", UPOS: "NOUN"},
+	})
+	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(s *Services) {
+		s.Store.Lookups = &lookupsStub{page: domain.BookLookupsPage{Lookups: []domain.BookLookup{lookup}}}
+		s.Store.Study = nil
+	})
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.NotContains(t, response.Body.String(), "data-lookup-too-rare", "no Study store leaves the Lookups unmarked")
 }
 
 func TestBookLookupsViewDoesNotMarkANilIdentity(t *testing.T) {
@@ -82,7 +121,7 @@ func TestStudyFrequencyTableIsNilWithoutAStudyStore(t *testing.T) {
 	t.Parallel()
 	h := &Handler{}
 
-	assert.Nil(t, h.studyFrequencyTable("de"))
+	assert.Nil(t, h.studyFrequencyTable(h.services.Store.Study, "de"))
 }
 
 func TestAboveStudyFrequencyFloorItemsDropsBelowFloorWords(t *testing.T) {
@@ -90,7 +129,7 @@ func TestAboveStudyFrequencyFloorItemsDropsBelowFloorWords(t *testing.T) {
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 
-	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), fixtures.OwnerID, "de", []domain.StudyItem{
+	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{
 		domain.WordItem("de", "ablaßhändler", "NOUN", ""), // below the floor
 		domain.WordItem("de", "theologie", "NOUN", ""),    // above it
 	})
@@ -118,7 +157,7 @@ func TestUnintroducedAboveStudyFrequencyFloorDropsOnlyUnintroducedWords(t *testi
 		Memory:    domain.StudyMemory{State: domain.StudyStateNew},
 	}
 
-	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), fixtures.OwnerID, "de",
+	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), store, fixtures.OwnerID, "de",
 		[]domain.StudyProgress{taken, inStudy, common})
 
 	require.NoError(t, err)
@@ -129,11 +168,11 @@ func TestUnintroducedAboveStudyFrequencyFloorDropsOnlyUnintroducedWords(t *testi
 func TestAboveStudyFrequencyFloorItemsReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
-	h := &Handler{services: Services{Store: StoreDependencies{Study: failingStudy{
-		StudyStore: store, frequencyFormsErr: errors.New("database down"),
-	}}}}
+	h := &Handler{}
 
-	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), fixtures.OwnerID, "de", []domain.StudyItem{
+	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), failingStudy{
+		studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down"),
+	}, fixtures.OwnerID, "de", []domain.StudyItem{
 		domain.WordItem("de", "haus", "NOUN", ""),
 	})
 
@@ -144,15 +183,15 @@ func TestAboveStudyFrequencyFloorItemsReturnsTheReadError(t *testing.T) {
 func TestUnintroducedAboveStudyFrequencyFloorReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
-	h := &Handler{services: Services{Store: StoreDependencies{Study: failingStudy{
-		StudyStore: store, frequencyFormsErr: errors.New("database down"),
-	}}}}
+	h := &Handler{}
 	progress := []domain.StudyProgress{{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
 		Memory:    domain.StudyMemory{State: domain.StudyStateNew},
 	}}
 
-	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), fixtures.OwnerID, "de", progress)
+	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), failingStudy{
+		studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down"),
+	}, fixtures.OwnerID, "de", progress)
 
 	require.Error(t, err)
 	assert.Nil(t, kept)
@@ -193,7 +232,7 @@ func TestStudyNewWordCountsLeaveWordsBelowTheFloorAndInStudyOut(t *testing.T) {
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 
-	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), fixtures.OwnerID, "de", progress)
+	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", progress)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts,
@@ -214,7 +253,7 @@ func TestNextStudyBatchNeverOffersAWordBelowTheFloor(t *testing.T) {
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: below})
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: above})
 
-	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), fixtures.OwnerID, "de", nil, time.Now())
+	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, time.Now())
 
 	require.NoError(t, err)
 	require.Len(t, batch, 1, "the below-floor word takes no place in the batch")

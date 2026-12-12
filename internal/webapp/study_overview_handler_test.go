@@ -19,7 +19,6 @@ import (
 // overviewBatchesStore answers the two reads the overview's New-word figure
 // makes, so a test can hold the day's ledger and progress fixed.
 type overviewBatchesStore struct {
-	StudyStore
 	ledger   domain.StudyBatchLedger
 	progress []domain.StudyProgress
 }
@@ -86,12 +85,11 @@ func TestStudyOverviewBatchesLeftAppliesTheDaysNewWordCount(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			progress := append(overviewIntroducedToday(tc.introduced, now), overviewForecastReviews(tc.forecast, now)...)
-			h := &Handler{services: Services{Store: StoreDependencies{Study: overviewBatchesStore{
-				ledger: tc.ledger, progress: progress,
-			}}}}
+			h := &Handler{}
+			store := overviewBatchesStore{ledger: tc.ledger, progress: progress}
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/study", nil)
 
-			left, err := h.studyOverviewBatchesLeft(request, "owner", "de", tc.status, now)
+			left, err := h.studyOverviewBatchesLeft(request, store, "owner", "de", tc.status, now)
 
 			require.NoError(t, err)
 			require.Equal(t, tc.want, left)
@@ -101,7 +99,6 @@ func TestStudyOverviewBatchesLeftAppliesTheDaysNewWordCount(t *testing.T) {
 
 // overviewDiscardStore answers the overview's Discarded list read.
 type overviewDiscardStore struct {
-	StudyStore
 	discards []domain.StudyDiscard
 }
 
@@ -124,10 +121,11 @@ func TestStudyOverviewCountsTheDiscardedItems(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			h := &Handler{services: Services{Store: StoreDependencies{Study: overviewDiscardStore{discards: tc.discards}}}}
+			h := &Handler{}
+			store := overviewDiscardStore{discards: tc.discards}
 			row := studyOverviewRow{Language: "de"}
 
-			h.studyOverviewDiscarded(t.Context(), "owner", &row)
+			h.studyOverviewDiscarded(t.Context(), store, "owner", &row)
 
 			require.Equal(t, tc.want, row.Discarded)
 			require.False(t, row.DiscardsUnavailable)

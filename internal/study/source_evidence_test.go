@@ -93,7 +93,7 @@ func newGreekFixture(t *testing.T) *greekFixture {
 		}},
 		citations: []string{"1.2"},
 	}
-	f.worker = &MaterialWorker{Store: f.store, Enricher: f.enricher, Evidence: &SourceEvidence{
+	f.worker = &MaterialWorker{Store: f.store, Prefer: f.store, Settle: f.store, Enricher: f.enricher, Evidence: &SourceEvidence{
 		Lexical: f.lexicon, Translations: f.trans,
 		MaySend: func(string) error { return f.gate },
 	}}
@@ -166,6 +166,22 @@ func TestSourceEvidenceWordWithNoDictionaryEntryAsksNoProvider(t *testing.T) {
 	assert.Equal(t, "lsj-pin-1", f.store.omissionPin, "the omission records the dictionary pin it was made against")
 	assert.Empty(t, f.enricher.passRequests, "no entry, no provider call")
 	assert.Empty(t, f.enricher.requests)
+	assert.Nil(t, f.store.ready)
+}
+
+// A refresh whose word still has no dictionary entry records the omission
+// against the new pin, remembering the pinned occurrence it saw (ADR 0154).
+func TestSourceEvidenceRefreshWithNoDictionaryEntryRecordsThePin(t *testing.T) {
+	f := newGreekFixture(t)
+	f.store.material.RefreshOfID = "m0"
+	f.store.material.BookID, f.store.material.AnalysisRunID = otherBook, "run-1"
+	f.store.material.CorpusID, f.store.material.SentenceOrdinal, f.store.material.TokenOrdinal = "corpus-1", 3, 0
+	f.lexicon.found, f.lexicon.pin = false, "lsj-pin-2"
+	require.NoError(t, work(f.worker))
+	assert.Equal(t, domain.StudyOmissionNoDictionaryEntry, f.store.unpreparable)
+	assert.Equal(t, "lsj-pin-2", f.store.omissionPin, "the omission records the dictionary the refresh was tried against")
+	assert.NotEmpty(t, f.store.evidence, "the failed refresh remembers the occurrence it was pinned to")
+	assert.Empty(t, f.enricher.passRequests)
 	assert.Nil(t, f.store.ready)
 }
 

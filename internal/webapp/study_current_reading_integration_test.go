@@ -60,10 +60,10 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 func (s *studyHarness) nextBatch(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
-	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(ctx, s.owner.ID, "de", s.progress())
+	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(ctx, s.h.services.Store.Study, s.owner.ID, "de", s.progress())
 	require.NoError(t, err)
 	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/de/study", nil)
-	batch, err := s.h.nextStudyBatch(request, s.owner.ID, "de", progress, s.clock.Now())
+	batch, err := s.h.nextStudyBatch(request, s.h.services.Store.Study, s.owner.ID, "de", progress, s.clock.Now())
 	require.NoError(t, err)
 	lemmas := make([]string, len(batch))
 	for i, item := range batch {

@@ -48,11 +48,72 @@ type riverClient interface {
 	InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
+// plannerStreamStore is the stream, status, progress and frequency reads
+// planning walks the stream with (ADR 0134 §8, ADR 0160).
+type plannerStreamStore interface {
+	GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error)
+	ListStudyIdiomCandidates(ctx context.Context, owner, language, indexVersion string) ([]domain.StudyCandidate, int64, error)
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
+	StudyFrequencyTable(language string) domain.StudyFrequencyTable
+	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+}
+
+// plannerMaterialReadStore is what planning reads of the learner's current
+// material: the reads that decide a refresh or a re-preparation, the reading
+// evidence a waiting item is judged against, and the two writes they need:
+// reopening a word omitted for having no dictionary entry and replacing the
+// material of an unmet word the learner met elsewhere (ADR 0154, ADR 0178 §6).
+type plannerMaterialReadStore interface {
+	readingEvidenceReader
+	unreadMaterialStore
+
+	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
+	ListStudyMaterialSentences(ctx context.Context, owner, language string) (map[string]persistence.StudyMaterialSentence, error)
+	ListStudyRefreshes(ctx context.Context, owner, language string) ([]domain.StudyRefresh, error)
+	ReopenStudyMaterialNoDictionaryEntry(ctx context.Context, owner, id, pin string) error
+}
+
+// plannerRefreshStore reserves, moves and discards a word's material refresh
+// (ADR 0154). The reservation and its River job commit on the planner's
+// transaction; RelocateStudyMaterial and SupersedeStudyMaterial are how a
+// changed sentence moves or replaces the material.
+type plannerRefreshStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error
+	DeleteStudyRefresh(ctx context.Context, owner, id string) error
+	DeleteStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner, id string) error
+	ReserveStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error)
+	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	RelocateStudyMaterial(ctx context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error
+	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
+}
+
+// plannerMaterialStore reserves Study material and queues its preparation in
+// the same transaction. It embeds plannerTriggerStore so the day rollover and
+// the withdrawn review queue their coalesced jobs through the same seam
+// (ADR 0010, ADR 0185 §1).
+type plannerMaterialStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	ReserveStudyMaterialTx(ctx context.Context, tx pgx.Tx, owner string, identity domain.StudyItem) (string, bool, error)
+	ClearStudyMaterialReadingEvidenceTx(ctx context.Context, tx pgx.Tx, owner, materialID string) error
+	plannerTriggerStore
+}
+
 // Service enqueues Study material preparation. The web app reaches it only
 // through the seam it defines, so no page request calls a provider.
 type Service struct {
-	store  serviceStore
-	client riverClient
+	planning          plannerStreamStore
+	materialRead      plannerMaterialReadStore
+	primerRead        plannerPrimerStore
+	reviewContextRead plannerReviewContextStore
+	refresh           plannerRefreshStore
+	material          plannerMaterialStore
+	targets           plannerTargetStore
+	reports           ReportStore
+	idiomReview       idiomReviewStore
+	client            riverClient
 	// dictionaryPin reports the loaded dictionary's pin for a language, or empty
 	// when none is loaded; see WithDictionaryPin.
 	dictionaryPin func(language string) string
@@ -129,8 +190,20 @@ func (s *Service) currentDictionaryPin(language string) string {
 }
 
 // NewService returns the preparation enqueuer over the store and River client.
+// The one store value is split into the narrow seam each responsibility reads.
 func NewService(store serviceStore, client riverClient) *Service {
-	return &Service{store: store, client: client, now: time.Now, reviewContexts: true, primer: true}
+	return &Service{
+		planning:          store,
+		materialRead:      store,
+		primerRead:        store,
+		reviewContextRead: store,
+		refresh:           store,
+		material:          store,
+		targets:           store,
+		reports:           store,
+		idiomReview:       store,
+		client:            client, now: time.Now, reviewContexts: true, primer: true,
+	}
 }
 
 // PlanPreparationArgs identifies the learner and Study language whose
@@ -276,7 +349,7 @@ func (s *Service) IdiomCandidates(ctx context.Context, owner, language string) (
 	if !s.idioms.active(language) {
 		return nil, nil
 	}
-	candidates, _, err := s.store.ListStudyIdiomCandidates(ctx, owner, language, s.idioms.IndexVersion)
+	candidates, _, err := s.planning.ListStudyIdiomCandidates(ctx, owner, language, s.idioms.IndexVersion)
 	return candidates, err
 }
 
@@ -291,7 +364,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	if err := s.reconcileBeforePlanning(ctx, owner, language); err != nil {
 		return err
 	}
-	stream, err := s.store.GetStudyStream(ctx, owner, language)
+	stream, err := s.planning.GetStudyStream(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -300,12 +373,12 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		// An Idiom's count comes from the per-Book counts, which a job keeps;
 		// a Book whose counts are not ready adds its Idioms when they are, at
 		// the next plan.
-		idiomCandidates, _, err = s.store.ListStudyIdiomCandidates(ctx, owner, language, s.idioms.IndexVersion)
+		idiomCandidates, _, err = s.planning.ListStudyIdiomCandidates(ctx, owner, language, s.idioms.IndexVersion)
 		if err != nil {
 			return err
 		}
 	}
-	progress, err := s.store.ListStudyProgress(ctx, owner, language)
+	progress, err := s.planning.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -316,7 +389,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// A waiting item is tried again only when the reading evidence it was tried
 	// against has changed (spec #3261, issue #3314). Planning reads it as the
 	// preparation attempts record it.
-	reading, err := readReadingEvidence(ctx, s.store, owner, language)
+	reading, err := readReadingEvidence(ctx, s.materialRead, owner, language)
 	if err != nil {
 		return err
 	}
@@ -378,7 +451,7 @@ const studyFrequencyReadBatch = 1000
 // Paused no new-word target is planned, so no provider is paid for a word that
 // will not be offered. Re-introductions still run.
 func (s *Service) planNewWords(ctx context.Context, owner, language string, stream domain.StudyStream, idiomCandidates []domain.StudyCandidate, progress []domain.StudyProgress, unoffered []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, places domain.StudyPreparationPlaces, current map[domain.StudyItem]domain.StudyMaterial, pin, readingEvidence string) error {
-	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
+	statuses, err := s.planning.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
 	}
@@ -399,7 +472,7 @@ func (s *Service) planNewWords(ctx context.Context, owner, language string, stre
 // to fill the preparation window; the words that take none still pass with it
 // (issue #3315). A language with no table keeps every word.
 func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, language string, ordered []domain.StudyCandidate, states map[domain.StudyItem]domain.StudyMaterialState, places domain.StudyPreparationPlaces) ([]domain.StudyCandidate, error) {
-	table := s.store.StudyFrequencyTable(language)
+	table := s.planning.StudyFrequencyTable(language)
 	if table == nil {
 		return ordered, nil
 	}
@@ -407,7 +480,7 @@ func (s *Service) newWordsAboveFrequencyFloor(ctx context.Context, owner, langua
 	targets := 0
 	for start := 0; start < len(ordered); start += studyFrequencyReadBatch {
 		end := min(start+studyFrequencyReadBatch, len(ordered))
-		forms, err := s.store.ListStudyFrequencyForms(ctx, owner, language, studyCandidateIdentities(ordered[start:end]))
+		forms, err := s.planning.ListStudyFrequencyForms(ctx, owner, language, studyCandidateIdentities(ordered[start:end]))
 		if err != nil {
 			return nil, err
 		}
@@ -440,10 +513,10 @@ func studyCandidateIdentities(candidates []domain.StudyCandidate) []domain.Study
 // refresh prepared after an Analysis update changed a word's sentence, before
 // planning reads the material (ADR 0154 §9).
 func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language string) error {
-	if err := ReconcileReports(ctx, s.store, owner, language, s.now()); err != nil {
+	if err := ReconcileReports(ctx, s.reports, owner, language, s.now()); err != nil {
 		return err
 	}
-	return s.store.CompleteStudyRefreshes(ctx, owner, language, s.now())
+	return s.refresh.CompleteStudyRefreshes(ctx, owner, language, s.now())
 }
 
 // studyHolds names the items a New-word batch passes over without a Study
@@ -451,11 +524,11 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 // the learner discarded. They are returned separately because Primer selection
 // keeps the two rules apart (ADR 0178 §3).
 func (s *Service) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
-	reports, err := s.store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	reports, err := s.reports.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, nil, err
 	}
-	discards, err := s.store.ListStudyDiscards(ctx, owner, language)
+	discards, err := s.planning.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -471,15 +544,15 @@ func (s *Service) studyHolds(ctx context.Context, owner, language string) (held,
 // set-based read rather than two per word. It also names the words whose kept
 // material lies outside Read text (ADR 0178 §6).
 func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, map[domain.StudyItem]bool, error) {
-	material, err := s.store.ListCurrentStudyMaterial(ctx, owner, language)
+	material, err := s.materialRead.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
-	sentences, err := s.store.ListStudyMaterialSentences(ctx, owner, language)
+	sentences, err := s.materialRead.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
-	read, err := s.store.StudyReadText(ctx, owner, language)
+	read, err := s.materialRead.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -512,7 +585,7 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 	}
 	// One read of what the learner has met decides every word whose material
 	// now lies outside Read text, so keeping them costs no per-word query.
-	keptOutside, err := keepUnreadMaterial(ctx, s.store, owner, s.unreadMaterials(material, inStudy, sentences, read))
+	keptOutside, err := keepUnreadMaterial(ctx, s.materialRead, owner, s.unreadMaterials(material, inStudy, sentences, read))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -654,13 +727,13 @@ func (s *Service) refreshNotIntroducedOne(ctx context.Context, owner string, ite
 		return true, nil
 	}
 	if action == domain.StudyRefreshRelocate {
-		err := s.store.RelocateStudyMaterial(ctx, owner, item.ID, ref)
+		err := s.refresh.RelocateStudyMaterial(ctx, owner, item.ID, ref)
 		if errors.Is(err, domain.ErrNotFound) {
 			return true, nil // another request replaced it meanwhile
 		}
 		return true, err
 	}
-	if err := s.store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
+	if err := s.refresh.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return false, nil // another request replaced it meanwhile
 		}
@@ -705,7 +778,7 @@ func (s *Service) refreshStudyMaterial(ctx context.Context, owner, language stri
 	for _, item := range material {
 		current[item.StudyItem] = item
 	}
-	refreshes, err := s.store.ListStudyRefreshes(ctx, owner, language)
+	refreshes, err := s.materialRead.ListStudyRefreshes(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -742,7 +815,7 @@ func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word do
 	}
 	ref, action, _ := studySentenceChange(existing, sentence, found)
 	if action == domain.StudyRefreshRelocate {
-		if err := s.store.RelocateStudyMaterial(ctx, owner, existing.ID, ref); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		if err := s.refresh.RelocateStudyMaterial(ctx, owner, existing.ID, ref); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
 		return nil
@@ -750,7 +823,7 @@ func (s *Service) refreshWordMaterial(ctx context.Context, owner string, word do
 	if action != domain.StudyRefreshRefresh {
 		return nil
 	}
-	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(ctx, owner, word.StudyItem)
+	retired, err := s.refresh.ListRetiredStudyOccurrencesOfWord(ctx, owner, word.StudyItem)
 	if err != nil {
 		return err
 	}
@@ -766,7 +839,7 @@ func (s *Service) discardRefresh(ctx context.Context, owner string, refresh doma
 	if !refreshing {
 		return nil
 	}
-	if err := s.store.DeleteStudyRefresh(ctx, owner, refresh.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := s.refresh.DeleteStudyRefresh(ctx, owner, refresh.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
 	return nil
@@ -810,17 +883,17 @@ func refreshRetryNeeded(refresh domain.StudyRefresh, current domain.StudyOccurre
 // enqueueRefresh reserves the word's refresh record, discarding an outdated one
 // first, and inserts its preparation job in the same transaction.
 func (s *Service) enqueueRefresh(ctx context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef, outdatedID string) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.refresh.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	if outdatedID != "" {
-		if err := s.store.DeleteStudyRefreshTx(ctx, tx, owner, outdatedID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		if err := s.refresh.DeleteStudyRefreshTx(ctx, tx, owner, outdatedID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
 	}
-	id, created, err := s.store.ReserveStudyRefreshTx(ctx, tx, owner, identity, refreshOf, ref)
+	id, created, err := s.refresh.ReserveStudyRefreshTx(ctx, tx, owner, identity, refreshOf, ref)
 	if err != nil {
 		return err
 	}
@@ -870,7 +943,7 @@ func (s *Service) reopenNoDictionaryEntry(ctx context.Context, owner string, exi
 		return nil
 	}
 	// A missing record means the omission was settled again meanwhile.
-	if err := s.store.ReopenStudyMaterialNoDictionaryEntry(ctx, owner, existing.ID, pin); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := s.materialRead.ReopenStudyMaterialNoDictionaryEntry(ctx, owner, existing.ID, pin); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
 	return nil
@@ -924,14 +997,14 @@ func (s *Service) reintroductionDue(item domain.StudyProgress, existing domain.S
 // enqueueWord reserves the word's pending record, unless existingID names one,
 // and inserts its preparation job in the same transaction.
 func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string, clearReadingEvidence bool) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	id := existingID
 	if id == "" {
-		reserved, created, err := s.store.ReserveStudyMaterialTx(ctx, tx, owner, identity)
+		reserved, created, err := s.material.ReserveStudyMaterialTx(ctx, tx, owner, identity)
 		if err != nil {
 			return err
 		}
@@ -943,7 +1016,7 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 		// The retry is in progress now: until its job records a new outcome it
 		// counts in the preparation window, even if the reading evidence returns
 		// to what it was when the item first waited (issue #3315).
-		if err := s.store.ClearStudyMaterialReadingEvidenceTx(ctx, tx, owner, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		if err := s.material.ClearStudyMaterialReadingEvidenceTx(ctx, tx, owner, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
 	}

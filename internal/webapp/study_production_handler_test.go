@@ -13,11 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// productionRevealStore answers the reads a Production card's Show answer makes
-// and leaves every other Study method to the embedded interface, so an
-// unexpected read fails loudly.
+// productionRevealStore answers exactly the reads a Production card's Show
+// answer makes: it is the reveal seam, so an unexpected read fails to compile.
 type productionRevealStore struct {
-	StudyStore
 	materials []domain.StudyMaterial
 	positions map[string]domain.StudyMaterialPosition
 }
@@ -48,6 +46,10 @@ func (s *productionRevealStore) ListStudyCandidatesAmong(context.Context, string
 
 func (s *productionRevealStore) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
 	return map[int64]analyzer.Sentence{}, nil
+}
+
+func (s *productionRevealStore) ListStudyReviewLog(context.Context, string, string) ([]domain.StudyReviewLog, error) {
+	return nil, nil
 }
 
 // revealWord is a Mature word with one translated Study material, so Keep going
@@ -82,7 +84,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 			"m-2": {BookID: "book"},
 		},
 	}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	h := &Handler{}
 	view := studyPageView{Language: "de", KeepGoing: true}
 	selection := studyReviewSelectionInput{ReadText: []domain.StudyBookReadText{
 		{BookID: "book", Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}},
@@ -99,7 +101,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 	t.Run("the answer is the card the form named", func(t *testing.T) {
 		t.Parallel()
 		view := view
-		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), "owner", &view,
+		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), store, "owner", &view,
 			[]domain.StudyProgress{first, second}, nil, selection, now)
 		require.NoError(t, err)
 		require.True(t, ok)
@@ -113,7 +115,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 	t.Run("a card no longer eligible is refused, so the selector picks the next card", func(t *testing.T) {
 		t.Parallel()
 		view := view
-		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), "owner", &view,
+		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), store, "owner", &view,
 			[]domain.StudyProgress{second}, nil, selection, now)
 		require.NoError(t, err)
 		assert.False(t, ok, "the caller treats a refusal as the selector's turn")
@@ -121,7 +123,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 
 		// The other card is still available to the selector.
 		next := view
-		ok, err = h.showStudyProductionReveal(request("p-2", "introducing", ""), "owner", &next,
+		ok, err = h.showStudyProductionReveal(request("p-2", "introducing", ""), store, "owner", &next,
 			[]domain.StudyProgress{second}, nil, selection, now)
 		require.NoError(t, err)
 		require.True(t, ok)
@@ -142,7 +144,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 		view := view
 		named := selection
 		named.Contexts = []domain.ReviewContext{context}
-		ok, err := h.showStudyProductionReveal(request("p-1", "review-context", context.ID), "owner", &view,
+		ok, err := h.showStudyProductionReveal(request("p-1", "review-context", context.ID), store, "owner", &view,
 			[]domain.StudyProgress{first}, nil, named, now)
 		require.NoError(t, err)
 		require.True(t, ok)

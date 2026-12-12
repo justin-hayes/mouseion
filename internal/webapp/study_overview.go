@@ -13,6 +13,37 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// studyOverviewStore is the aggregate the Study overview handler group reads
+// beyond its status plan (ADR 0131, ADR 0145): each language's Discarded items,
+// the day's batch ledger and the learner's progress, and the ready items a
+// future batch could still offer. Helpers take only the seam they call, and the
+// Study store embeds the aggregate, so wiring still passes one value (ADR
+// 0088).
+type studyOverviewStore interface {
+	studyOverviewDiscardsStore
+	studyOverviewBatchesStore
+	studyOverviewWaitingStore
+}
+
+// studyOverviewDiscardsStore is the overview's Discarded count read.
+type studyOverviewDiscardsStore interface {
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+}
+
+// studyOverviewBatchesStore is the overview's New-word figure reads: the day's
+// batch ledger and the learner's progress.
+type studyOverviewBatchesStore interface {
+	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+}
+
+// studyOverviewWaitingStore is the overview's waiting count: by kind, the
+// language's ready new items a future batch could still offer, in one aggregate
+// read.
+type studyOverviewWaitingStore interface {
+	CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
+}
+
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
 // overview (StudyMobile): the first language in Study priority order with work
 // left, and the line into that language's Today. The page renders it at every
@@ -78,7 +109,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plan, err := h.studyPlanFor(r, owner, now)
+	plan, err := h.studyPlanFor(r, h.services.Store.Study, owner, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -100,18 +131,18 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
 			var batchesErr error
-			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, owner, option.Language, row.Status, now); batchesErr != nil {
+			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, h.services.Store.Study, owner, option.Language, row.Status, now); batchesErr != nil {
 				fail(w, batchesErr)
 				return
 			}
 			if row.Status == domain.StudyStatusAcquiring {
-				row.Waiting = h.studyOverviewWaiting(r.Context(), owner, option.Language, row.BatchesLeft)
+				row.Waiting = h.studyOverviewWaiting(r.Context(), h.services.Store.Study, owner, option.Language, row.BatchesLeft)
 			}
 		}
 		// Every language card links to its Discarded items, including one Study
 		// does not serve: a discard can outlive the language's Study availability,
 		// and Restore lives on the Corpus page.
-		h.studyOverviewDiscarded(r.Context(), owner, &row)
+		h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		rows = append(rows, row)
 	}
 	studyOverviewPlaces(rows)
@@ -222,8 +253,8 @@ func studyOverviewHeroAction(hero *studyOverviewHeroView) string {
 // studyOverviewDiscarded fills in how many items the learner discarded in the
 // row's language. A failed read is a degraded capability, not a failed page: the
 // row keeps its link and says the count is unavailable.
-func (h *Handler) studyOverviewDiscarded(ctx context.Context, owner string, row *studyOverviewRow) {
-	discards, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, row.Language)
+func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewDiscardsStore, owner string, row *studyOverviewRow) {
+	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
 		log.Printf("mouseion: count Discarded items for the Study overview: %v", err)
 		row.DiscardsUnavailable = true
@@ -291,12 +322,12 @@ func studyOverviewPaused(count int) string {
 // studyOverviewBatchesLeft reads the day's ledger and the language's progress,
 // never recording an offer, and applies the rules Today's offer reads: the
 // batch ledger, and the day's new-word allowance.
-func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language string, status domain.StudyStatus, now time.Time) (int, error) {
-	ledger, err := h.services.Store.Study.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
+func (h *Handler) studyOverviewBatchesLeft(r *http.Request, store studyOverviewBatchesStore, owner, language string, status domain.StudyStatus, now time.Time) (int, error) {
+	ledger, err := store.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
 	if err != nil {
 		return 0, err
 	}
-	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	progress, err := store.ListStudyProgress(r.Context(), owner, language)
 	if err != nil {
 		return 0, err
 	}
@@ -312,9 +343,9 @@ func (h *Handler) studyOverviewBatchesLeft(r *http.Request, owner, language stri
 // the Corpus surface forms of every candidate: the figure can run above what
 // Today would offer. A failed read is a degraded capability, not a failed page:
 // the line is left out and the error logged.
-func (h *Handler) studyOverviewWaiting(ctx context.Context, owner, language string, batchesLeft int) domain.StudyWaitingCounts {
+func (h *Handler) studyOverviewWaiting(ctx context.Context, store studyOverviewWaitingStore, owner, language string, batchesLeft int) domain.StudyWaitingCounts {
 	idioms := h.services.Study != nil && h.services.Study.IdiomsActive(language)
-	offerable, err := h.services.Store.Study.CountOfferableStudyMaterial(ctx, owner, language, idioms)
+	offerable, err := store.CountOfferableStudyMaterial(ctx, owner, language, idioms)
 	if err != nil {
 		log.Printf("mouseion: count the new words waiting for the Study overview: %v", err)
 		return domain.StudyWaitingCounts{}

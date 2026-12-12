@@ -49,9 +49,10 @@ func TestStudyOverviewCardShowsTheWaitingLineOnlyWhenWordsWait(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(page, "study-overview__waiting"), "only the Acquiring card with waiting words shows the line")
 }
 
-// offerableCountFailure is a Study store whose waiting-word count fails.
+// offerableCountFailure is the fixture store with only the waiting-word count
+// failing, so the rest of the overview still serves.
 type offerableCountFailure struct {
-	StudyStore
+	*fixtures.Store
 }
 
 func (offerableCountFailure) CountOfferableStudyMaterial(context.Context, string, string, bool) (domain.StudyWaitingCounts, error) {
@@ -63,7 +64,7 @@ func TestStudyOverviewKeepsServingWhenTheWaitingCountFails(t *testing.T) {
 	store := fixtures.NewStore()
 	require.NoError(t, store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 100))
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Store.Study = offerableCountFailure{StudyStore: services.Store.Study}
+		services.Store.Study = offerableCountFailure{Store: store}
 	})
 
 	response := getAs(t, h, "/study", cookies)
