@@ -527,7 +527,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	// Primer batches come after the reviews and before new words (ADR 0178
 	// §4). A card of a taken batch comes first, then a batch on offer; while
 	// either holds the page, Today is not Done.
-	if served, err := h.loadStudyPrimer(h.services.Store.Study, r, owner, view, progress, now); err != nil {
+	if served, err := h.loadStudyPrimer(r, h.services.Store.Study, owner, view, progress, now); err != nil {
 		return err
 	} else if served {
 		return nil

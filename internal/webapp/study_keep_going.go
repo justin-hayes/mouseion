@@ -141,7 +141,7 @@ func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, s
 	}
 	// A Primer batch on hand, or a taken batch's cards, is Today's work before
 	// Keep going: Keep going never serves a Primer card (ADR 0178 §4).
-	primer, err := h.primerToday(h.services.Store.Study, r.Context(), newPrimerDay(owner, language, now), status, progress)
+	primer, err := h.primerToday(r.Context(), h.services.Store.Study, newPrimerDay(owner, language, now), status, progress)
 	if err != nil {
 		return offer, false, err
 	}
