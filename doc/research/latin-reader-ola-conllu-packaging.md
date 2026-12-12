@@ -320,7 +320,7 @@ The downstream code is already safe for a Book with no translation pin:
   `:656-668`, `:897`, `internal/persistence/classical_manifest.go:309`). The
   Catalog's `translationAvailable` returns false for that Work (`catalog.go:303-312`).
 - `BookReferenceTranslations` returns an empty map and pin for a Book with no
-  translation pin (`internal/persistence/reference_translations.go:~105-140`).
+  translation pin (`internal/persistence/reference_translations.go:111`).
 - `ResolvePassage` returns an empty `Passage` for an empty pin or map
   (`internal/sourceevidence/sourceevidence.go:434-440`). Study freezes the
   material with no passage and no placeholder, as ADR 0101 requires.
