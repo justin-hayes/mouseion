@@ -25,7 +25,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -145,36 +144,10 @@ func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, 
 	return inserted.Job.ID, nil
 }
 
-const noNewerAnalysisRun = `NOT EXISTS (
-	SELECT 1 FROM analysis_runs newer
-	LEFT JOIN analysis_jobs candidate_job ON candidate_job.owner_id=r.owner_id AND candidate_job.analysis_run_id=r.id
-	LEFT JOIN analysis_jobs newer_job ON newer_job.owner_id=newer.owner_id AND newer_job.analysis_run_id=newer.id
-	WHERE newer.owner_id=r.owner_id AND newer.source_material_id=r.source_material_id
-	  AND newer.content_revision_id=r.content_revision_id AND newer.snapshot_id=r.snapshot_id
-	  AND ((candidate_job.display_number IS NOT NULL AND newer_job.display_number > candidate_job.display_number)
-	    OR (candidate_job.display_number IS NULL AND newer.created_at > r.created_at))
-)`
-
-func analysisNeedsPublication(ctx context.Context, tx pgx.Tx, ownerID, runID string) (bool, error) {
-	var needsPublication bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1 FROM source_materials s
-		JOIN analysis_runs r ON r.owner_id=s.owner_id AND r.source_material_id=s.id
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.analysis_run_id=r.id AND c.status='complete'
-		JOIN books b ON b.owner_id=s.owner_id AND b.id=s.book_id
-		LEFT JOIN current_analysis_identity current ON current.owner_id=b.owner_id AND current.book_id=b.id AND current.analysis_run_id=r.id
-		WHERE r.owner_id=$1 AND r.id=$2
-		  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id
-		  AND current.analysis_run_id IS NULL
-		  AND `+noNewerAnalysisRun+`
-	)`, ownerID, runID).Scan(&needsPublication)
-	return needsPublication, err
-}
-
 func (s *Service) retryCompletedPublicationTx(ctx context.Context, tx pgx.Tx, args JobArgs, ownerID, runID string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
-	needsPublication, err := analysisNeedsPublication(ctx, tx, ownerID, runID)
+	needsPublication, err := analysisNeedsPublication(ctx, s.store, tx, ownerID, runID)
 	if err != nil {
-		return domain.AnalysisJobHandle{}, false, fmt.Errorf("check completed analysis publication: %w", err)
+		return domain.AnalysisJobHandle{}, false, err
 	}
 	if !needsPublication {
 		return domain.AnalysisJobHandle{}, false, nil
@@ -185,11 +158,6 @@ func (s *Service) retryCompletedPublicationTx(ctx context.Context, tx pgx.Tx, ar
 		return domain.AnalysisJobHandle{}, false, err
 	}
 	return domain.AnalysisJobHandle{ID: id, JobID: jobID, DisplayNumber: display, RunID: runID}, true, nil
-}
-
-func completePublicationAttempt(ctx context.Context, tx pgx.Tx, runID string, riverJobID int64) error {
-	_, err := tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='completed',failure_code=NULL,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running')`, runID, riverJobID)
-	return err
 }
 
 func NewService(pool *pgxpool.Pool, client riverClient) *Service {
@@ -233,7 +201,7 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis submission: %w", err)
 	}
-	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
+	if err := admitToReadBookAnalysis(ctx, s.store, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
 	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
@@ -254,25 +222,6 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 		return domain.AnalysisJobHandle{}, err
 	}
 	return result, nil
-}
-
-// admitToReadBookAnalysis locks the optional Book and rejects the submission
-// when the Book does not exist. The Book row lock is shared with current-reading
-// transitions, so the check and job insertion linearize with a concurrent
-// start.
-func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
-	if bookID == "" {
-		return nil
-	}
-	var lockedBook string
-	err := tx.QueryRow(ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner, bookID).Scan(&lockedBook)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrAnalysisJobNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
-	}
-	return nil
 }
 
 // loadSubmissionInputs loads the immutable EPUB source and its extracted-unit
@@ -1126,15 +1075,6 @@ type Worker struct {
 	MaxChunkChars int
 }
 
-// analysisStore returns the store the worker uses: the one the composition root
-// supplied, or a store over Pool when a test constructs the worker directly.
-func (w *Worker) analysisStore() analysisStore {
-	if w.store != nil {
-		return w.store
-	}
-	return persistence.NewStore(w.Pool)
-}
-
 type snapshotUnit struct {
 	SnapshotID, UnitID, ManifestID, Title, SourceHref, ResolvedHref, Text string
 	Order                                                                 int
@@ -1691,15 +1631,16 @@ func (w *Worker) workSnapshot(ctx context.Context, job *river.Job[JobArgs]) (wor
 // from corpus persistence means publication can fail and replay without
 // running NLP again, while an older current analysis remains untouched.
 func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID int64) (err error) {
-	tx, err := w.Pool.Begin(ctx)
+	store := w.analysisStore()
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin analysis publication: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, a.OwnerID); err != nil {
-		return fmt.Errorf("lock analysis publication: %w", err)
+	if err := store.LockAnalysisOwnerTx(ctx, tx, a.OwnerID); err != nil {
+		return err
 	}
-	runState, attemptState, err := lockPublicationRun(ctx, tx, a, riverJobID)
+	runState, attemptState, err := lockPublicationRun(ctx, store, tx, a, riverJobID)
 	if err != nil {
 		return err
 	}
@@ -1709,127 +1650,26 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 	if runState != "completed" {
 		return nil
 	}
-	bookID, found, err := lockPublicationBook(ctx, tx, a)
+	bookID, found, err := lockPublicationBook(ctx, store, tx, a)
 	if err != nil {
 		return err
 	}
 	if !found {
-		if err := completePublicationAttempt(ctx, tx, a.RunID, riverJobID); err != nil {
+		if err := completePublicationAttempt(ctx, store, tx, a.RunID, riverJobID); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, tx, w.analysisStore(), a, bookID, 0); err != nil {
+	if err := publishEligibleAnalysis(ctx, store, tx, a, bookID, 0); err != nil {
 		return err
 	}
-	if err = completePublicationAttempt(ctx, tx, a.RunID, riverJobID); err != nil {
-		return fmt.Errorf("complete analysis publication attempt: %w", err)
+	if err := completePublicationAttempt(ctx, store, tx, a.RunID, riverJobID); err != nil {
+		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID); err != nil {
-		return fmt.Errorf("complete analysis publication status: %w", err)
+	if err := store.CompleteAnalysisPublicationProgressTx(ctx, tx, a.OwnerID, a.RunID); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
-}
-
-// lockPublicationRun takes the run and attempt row locks publication needs and
-// reports their states. A missing attempt leaves its state empty.
-func lockPublicationRun(ctx context.Context, tx pgx.Tx, a JobArgs, riverJobID int64) (runState, attemptState string, err error) {
-	if err = tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
-		return "", "", fmt.Errorf("lock completed analysis for publication: %w", err)
-	}
-	if err = tx.QueryRow(ctx, `SELECT state FROM analysis_run_attempts WHERE run_id=$1 AND river_job_id=$2 FOR UPDATE`, a.RunID, riverJobID).Scan(&attemptState); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", "", fmt.Errorf("lock analysis publication attempt: %w", err)
-	}
-	return runState, attemptState, nil
-}
-
-// lockPublicationBook locks the Book that owns the publication's source and
-// reports found=false when the source is not linked to a Book.
-func lockPublicationBook(ctx context.Context, tx pgx.Tx, a JobArgs) (string, bool, error) {
-	var bookID string
-	err := tx.QueryRow(ctx, `SELECT b.id::text FROM books b JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=$1 AND s.id=$2 WHERE b.owner_id=$1 FOR UPDATE OF b`, a.OwnerID, a.SourceMaterialID).Scan(&bookID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("lock Book for analysis publication: %w", err)
-	}
-	return bookID, true, nil
-}
-
-// publishEligibleAnalysis promotes the completed run to the Book's current
-// analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, store decisionCarryOverStore, a JobArgs, bookID string, riverJobID int64) error {
-	var eligible bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1
-		FROM analysis_runs r
-		JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id AND s.book_id=$3
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.source_material_id=r.source_material_id AND c.analysis_run_id=r.id AND c.status='complete'
-		WHERE r.owner_id=$1 AND r.id=$2 AND r.state='completed'
-		  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id
-		  AND `+noNewerAnalysisRun+`
-	)`, a.OwnerID, a.RunID, bookID).Scan(&eligible); err != nil {
-		return fmt.Errorf("check completed analysis eligibility: %w", err)
-	}
-	if !eligible {
-		return nil
-	}
-	var corpusID string
-	if err := tx.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, a.OwnerID, a.RunID).Scan(&corpusID); err != nil {
-		return fmt.Errorf("load completed corpus for Browse projection: %w", err)
-	}
-	if err := carryDecisionsOntoIdenticalTokens(ctx, store, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
-		return err
-	}
-	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, bookID, a.SourceMaterialID, a.RunID, corpusID, a.Language); err != nil {
-		return fmt.Errorf("build Browse projection for analysis publication: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id,promoted_at)
-		VALUES($1,$2,$3,$4,now())
-		ON CONFLICT(owner_id,book_id) DO UPDATE SET source_material_id=excluded.source_material_id,analysis_run_id=excluded.analysis_run_id,promoted_at=excluded.promoted_at
-		WHERE book_current_analyses.analysis_run_id IS DISTINCT FROM excluded.analysis_run_id`, a.OwnerID, bookID, a.SourceMaterialID, a.RunID); err != nil {
-		return fmt.Errorf("publish completed analysis: %w", err)
-	}
-	// The Book's Idiom candidate counts are derived by their own durable job,
-	// queued with the publication so it is never lost.
-	if err := EnqueueIdiomCountsTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
-		return err
-	}
-	// Lookups that arrived before this analysis, or that a previous one resolved,
-	// are resolved against it by their own durable job.
-	if err := EnqueueLookupResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// Highlights that arrived before this analysis, or that a previous one
-	// resolved, are resolved against it by their own durable job.
-	if err := EnqueueHighlightResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// Position reports that arrived before this analysis, or that an earlier one
-	// anchored, are anchored to its sentences by their own durable job. The job
-	// re-plans Study after anchoring, since the new analysis moves positions.
-	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID, true); err != nil {
-		return err
-	}
-	// Read spans that arrived before this analysis, or that an earlier one
-	// placed, are placed in it by their own durable job.
-	if err := EnqueueReadSpanPlacementsTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// A classical Book in Reading gets its device file from the cut that
-	// published this analysis. The job is durable exactly when the analysis is.
-	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
-		return err
-	}
-	// The learner's withdrawn words are checked against the new analysis by
-	// their own durable job: one whose evidence reappeared returns.
-	if err := study.EnqueueWithdrawnReviewTx(ctx, tx, a.OwnerID, a.Language); err != nil {
-		return err
-	}
-	// Study material is prepared as soon as the analysis is published, so the
-	// first open of Study finds the first words ready.
-	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)
 }
 
 const (
