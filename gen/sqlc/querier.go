@@ -156,6 +156,9 @@ type Querier interface {
 	// Already known from Known vocabulary or on a Screening page: that is its
 	// first material, not a correction. The FSRS state is not touched.
 	CompleteStudyReintroductions(ctx context.Context, arg CompleteStudyReintroductionsParams) (int64, error)
+	// Whether a completed run's artifact records the target normalization identity.
+	// The Go-side parts are already in the run key.
+	CompletedAnalysisRunMatches(ctx context.Context, arg CompletedAnalysisRunMatchesParams) (bool, error)
 	// A lemma is recognized only from non-excluded effective identities in the
 	// eligible owner/language corpus, across every evidenced part of speech.
 	// concordance_occurrences' eligibility is stated over the base tables and
@@ -509,6 +512,10 @@ type Querier interface {
 	// The published analysis only (ADR 0040): the run the Book's current analysis
 	// points at while it still matches the source's content, never a newer run.
 	GetPublishedAnalysisExportHeader(ctx context.Context, arg GetPublishedAnalysisExportHeaderParams) (GetPublishedAnalysisExportHeaderRow, error)
+	// One Book's published EPUB analysis, revalidated under the analysis lock
+	// before an update is queued. No row means the published analysis is no longer
+	// current, so the offer changed.
+	GetPublishedAnalysisUpdate(ctx context.Context, arg GetPublishedAnalysisUpdateParams) (GetPublishedAnalysisUpdateRow, error)
 	GetRegisteredBookID(ctx context.Context, arg GetRegisteredBookIDParams) (string, error)
 	// The sentence one Position report of the Book is anchored to, when its anchor
 	// is for the Book's current analysis and names a sentence (any precision but
@@ -894,6 +901,11 @@ type Querier interface {
 	// The owner's Calibre libraries, revoked ones included, oldest first.
 	ListCalibreLibraries(ctx context.Context, owner string) ([]ListCalibreLibrariesRow, error)
 	ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error)
+	// The imported classical Books whose prepared definition differs from the
+	// current Reading unit. A left-joined prepared record of another revision still
+	// carries its source pin and interpretation version; the caller decides whether
+	// those match (ADR 0116). A missing record is an update.
+	ListClassicalAnalysisUpdates(ctx context.Context, arg ListClassicalAnalysisUpdatesParams) ([]ListClassicalAnalysisUpdatesRow, error)
 	// The owner's confirmed Document links with the Book's title and the Device of
 	// the digest's last push, oldest link first.
 	ListConfirmedDocumentLinks(ctx context.Context, owner string) ([]ListConfirmedDocumentLinksRow, error)
@@ -1047,6 +1059,14 @@ type Querier interface {
 	// produces no row. A ready projection with no counts produces one row with an
 	// empty identity so the two cases stay distinguishable.
 	ListProjectedCorpusVocabulary(ctx context.Context, arg ListProjectedCorpusVocabularyParams) ([]ListProjectedCorpusVocabularyRow, error)
+	// Analysis update: the offers compared against the published EPUB analysis or
+	// the classical prepared-definition record, and the confirmation revalidated
+	// under the owner's analysis lock (ADR 0107, ADR 0116). The lock itself is in
+	// analysis_owner_lock.sql, shared with the other analysis workflows.
+	// The published EPUB analyses of the sources an offer lookup asked about. The
+	// normalization identity comes from the artifact, so runs created before ADR
+	// 0107 are judged without a backfill.
+	ListPublishedAnalysisUpdates(ctx context.Context, arg ListPublishedAnalysisUpdatesParams) ([]ListPublishedAnalysisUpdatesRow, error)
 	// The occurrences of the Books' current analyses that start inside one of the
 	// placed pieces of their Read spans and whose analyzer or corrected lemma is one
 	// of the asked-for lemmas, or whose written form matches the asked-for form,

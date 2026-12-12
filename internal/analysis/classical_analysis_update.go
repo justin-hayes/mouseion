@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -39,55 +38,25 @@ func (s *Service) classicalUpdateCandidates(ctx context.Context, owner string, s
 	if s == nil || s.pool == nil || len(sourceIDs) == 0 {
 		return candidates, nil
 	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT cai.source_material_id::text, cai.analysis_run_id::text,
-		       ru.interpretation_version, ru.source_file_sha256, ru.revision,
-		       p.definition_revision, p.source_file_sha256, p.interpretation_version,
-		       (SELECT count(*) FROM occurrence_lemma_corrections o
-		         WHERE o.owner_id=cai.owner_id AND o.book_id=cai.book_id
-		           AND o.analysis_run_id=cai.analysis_run_id AND NOT o.excluded),
-		       (SELECT count(*) FROM occurrence_lemma_corrections o
-		         WHERE o.owner_id=cai.owner_id AND o.book_id=cai.book_id
-		           AND o.analysis_run_id=cai.analysis_run_id AND o.excluded)
-		FROM current_analysis_identity cai
-		JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
-		JOIN book_reading_units bru ON bru.owner_id=cai.owner_id AND bru.book_id=cai.book_id
-		JOIN reading_units ru ON ru.id=bru.reading_unit_id
-		LEFT JOIN classical_prepared_definitions p
-		  ON p.owner_id=cai.owner_id AND p.book_id=cai.book_id
-		WHERE cai.owner_id=$1 AND cai.source_material_id=ANY($2::uuid[])
-		  AND s.media_type=$3 AND ru.withdrawn=false`, owner, sourceIDs, domain.ImportedSourceMediaType)
+	rows, err := s.store.ListClassicalAnalysisUpdates(ctx, owner, sourceIDs, domain.ImportedSourceMediaType)
 	if err != nil {
-		return nil, fmt.Errorf("load classical analysis update identities: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var sourceID, runID, interpretation, sha string
-		var revision int
-		var preparedRevision *int
-		var preparedSHA, preparedInterpretation *string
-		var corrections, exclusions int
-		if err := rows.Scan(&sourceID, &runID, &interpretation, &sha, &revision,
-			&preparedRevision, &preparedSHA, &preparedInterpretation, &corrections, &exclusions); err != nil {
-			return nil, fmt.Errorf("read classical analysis update identity: %w", err)
-		}
+	for _, row := range rows {
 		// The prepared revision is deliberately not compared: a revision that
 		// changes only curatorial metadata or the translation pin must not offer
 		// an Analysis update. The source pin and interpretation version are the
 		// content-bearing identities (ADR 0116).
-		if preparedRevision != nil && preparedSHA != nil && *preparedSHA == sha &&
-			preparedInterpretation != nil && *preparedInterpretation == interpretation {
+		if row.PreparedRevision != nil && row.PreparedSourceFileSHA256 != nil && *row.PreparedSourceFileSHA256 == row.SourceFileSHA256 &&
+			row.PreparedInterpretationVersion != nil && *row.PreparedInterpretationVersion == row.InterpretationVersion {
 			continue
 		}
-		candidates[sourceID] = domain.AnalysisUpdateCandidate{
-			PublishedRunID:       runID,
-			Target:               classicalUpdateTarget(interpretation, sha, revision),
-			LemmaCorrections:     corrections,
-			OccurrenceExclusions: exclusions,
+		candidates[row.SourceID] = domain.AnalysisUpdateCandidate{
+			PublishedRunID:       row.RunID,
+			Target:               classicalUpdateTarget(row.InterpretationVersion, row.SourceFileSHA256, row.Revision),
+			LemmaCorrections:     row.Corrections,
+			OccurrenceExclusions: row.Exclusions,
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read classical analysis update identities: %w", err)
 	}
 	return candidates, nil
 }
