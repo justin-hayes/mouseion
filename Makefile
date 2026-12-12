@@ -451,7 +451,7 @@ browser-smoke-webkit:
 # Type-checks the Playwright specs, support code and configuration without
 # launching a browser.
 e2e-typecheck:
-	cd e2e && npm ci --ignore-scripts && npx tsc --noEmit
+	cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
 
 dev: go-tmp
 	go run ./cmd/server

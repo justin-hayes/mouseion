@@ -629,7 +629,7 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Type-check Playwright tests
         working-directory: e2e
-        run: npx tsc --noEmit
+        run: ./node_modules/.bin/tsc --noEmit
       - name: Verify Playwright image matches locked version
         run: |
           locked=$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")
