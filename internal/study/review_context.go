@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -49,14 +48,13 @@ func (PrepareReviewContextArgs) Kind() string { return "study_prepare_review_con
 
 // plannerReviewContextStore is what Review-context preparation reads: the
 // learner's progress, the contexts already prepared, the scans that found a
-// word's Corpus exhausted, and when the Corpus last changed. Begin opens the
-// transaction in which a word's preparation job is queued (ADR 0157 §7).
+// word's Corpus exhausted, and when the Corpus last changed (ADR 0157 §7). Its
+// jobs are queued through plannerMaterialStore's transaction.
 type plannerReviewContextStore interface {
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	ListStudyReviewContextScans(ctx context.Context, owner, language string) ([]domain.ReviewContextScan, error)
 	StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error)
-	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // EnqueueReviewContextPreparation asks for one Review context ahead for every
@@ -126,7 +124,7 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 }
 
 func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressID string) (err error) {
-	tx, err := s.reviewContextRead.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}

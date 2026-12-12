@@ -57,14 +57,14 @@ type plannerStreamStore interface {
 	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 	StudyFrequencyTable(language string) domain.StudyFrequencyTable
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
-	CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 }
 
 // plannerMaterialReadStore is what planning reads of the learner's current
 // material: the reads that decide a refresh or a re-preparation, the reading
-// evidence a waiting item is judged against, and the one write that replaces
-// an unmet word's material (ADR 0154, ADR 0178 §6).
+// evidence a waiting item is judged against, and the two writes they need:
+// reopening a word omitted for having no dictionary entry and replacing the
+// material of an unmet word the learner met elsewhere (ADR 0154, ADR 0178 §6).
 type plannerMaterialReadStore interface {
 	readingEvidenceReader
 	unreadMaterialStore
@@ -81,6 +81,7 @@ type plannerMaterialReadStore interface {
 // changed sentence moves or replaces the material.
 type plannerRefreshStore interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
+	CompleteStudyRefreshes(ctx context.Context, owner, language string, now time.Time) error
 	DeleteStudyRefresh(ctx context.Context, owner, id string) error
 	DeleteStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner, id string) error
 	ReserveStudyRefreshTx(ctx context.Context, tx pgx.Tx, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error)
@@ -515,7 +516,7 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 	if err := ReconcileReports(ctx, s.reports, owner, language, s.now()); err != nil {
 		return err
 	}
-	return s.planning.CompleteStudyRefreshes(ctx, owner, language, s.now())
+	return s.refresh.CompleteStudyRefreshes(ctx, owner, language, s.now())
 }
 
 // studyHolds names the items a New-word batch passes over without a Study
