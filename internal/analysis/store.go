@@ -13,6 +13,7 @@ import (
 // takes the transaction and carries the Tx suffix.
 type analysisStore interface { //nolint:interfacebloat // composes the narrow per-concern seams, each declared as its own small interface
 	idiomCountStore
+	snapshotRunStore
 	classicalSubmissionStore
 	analysisRunStore
 	constructionRebuildStore
