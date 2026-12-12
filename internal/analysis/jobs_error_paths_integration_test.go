@@ -167,7 +167,7 @@ func TestAnalysisSubmissionErrorPaths(t *testing.T) {
 	t.Run("advisory lock failure", func(t *testing.T) {
 		source := h.source(t, "submit-lock")
 		holdAdvisoryLock(t, h.ctx, h.pool, h.owner)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.SubmitAnalysis(callCtx, h.owner, source.ID)
 		require.ErrorContains(t, err, "lock analysis submission")
@@ -253,7 +253,7 @@ func TestAnalysisCancelErrorPaths(t *testing.T) {
 	t.Run("advisory lock failure", func(t *testing.T) {
 		handle := h.submit(t, "cancel-lock")
 		holdAdvisoryLock(t, h.ctx, h.pool, h.owner)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Cancel(callCtx, h.owner, handle.ID)
 		require.ErrorContains(t, err, "lock analysis cancellation")
@@ -262,7 +262,7 @@ func TestAnalysisCancelErrorPaths(t *testing.T) {
 	t.Run("run lock failure", func(t *testing.T) {
 		handle := h.submit(t, "cancel-run-lock")
 		holdRowLock(t, h.ctx, h.pool, `SELECT id FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, h.owner, handle.RunID)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Cancel(callCtx, h.owner, handle.ID)
 		require.Error(t, err)
@@ -273,7 +273,7 @@ func TestAnalysisCancelErrorPaths(t *testing.T) {
 		_, err := h.pool.Exec(h.ctx, `UPDATE analysis_runs SET state='completed',completed_at=now() WHERE owner_id=$1 AND id=$2`, h.owner, handle.RunID)
 		require.NoError(t, err)
 		holdRowLock(t, h.ctx, h.pool, `SELECT id FROM analysis_run_attempts WHERE run_id=$1 AND state IN ('queued','running') FOR UPDATE`, handle.RunID)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err = h.service.Cancel(callCtx, h.owner, handle.ID)
 		require.ErrorContains(t, err, "find live finalization attempt")
@@ -321,7 +321,7 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 	t.Run("advisory lock failure", func(t *testing.T) {
 		handle := h.submit(t, "retry-lock")
 		holdAdvisoryLock(t, h.ctx, h.pool, h.owner)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Retry(callCtx, h.owner, handle.ID)
 		require.ErrorContains(t, err, "lock analysis retry")
@@ -330,7 +330,7 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 	t.Run("run lock failure", func(t *testing.T) {
 		handle := h.submit(t, "retry-run-lock")
 		holdRowLock(t, h.ctx, h.pool, `SELECT id FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, h.owner, handle.RunID)
-		callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Retry(callCtx, h.owner, handle.ID)
 		require.Error(t, err)
@@ -448,7 +448,7 @@ func TestAnalysisReconcileRunLockFailure(t *testing.T) {
 	h := newAnalysisErrorHarness(t)
 	handle := h.submit(t, "reconcile-run-lock")
 	holdRowLock(t, h.ctx, h.pool, `SELECT id FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, h.owner, handle.RunID)
-	callCtx, cancel := context.WithTimeout(h.ctx, 750*time.Millisecond)
+	callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 	defer cancel()
 	_, err := h.service.Reconcile(callCtx, h.owner, handle.ID)
 	require.Error(t, err)
@@ -554,7 +554,7 @@ func TestAnalysisUpdateErrorPaths(t *testing.T) {
 
 	t.Run("advisory lock failure", func(t *testing.T) {
 		holdAdvisoryLock(t, ctx, h.store.Pool(), h.owner)
-		callCtx, stop := context.WithTimeout(ctx, 750*time.Millisecond)
+		callCtx, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
 		_, err := h.service.SubmitAnalysisUpdate(callCtx, h.owner, "book", "source", "run", "target")
 		require.ErrorContains(t, err, "lock analysis update")

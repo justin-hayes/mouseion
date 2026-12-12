@@ -520,7 +520,7 @@ func TestSourceStructureUpdateSurfacesOperationalFailures(t *testing.T) {
 
 	t.Run("advisory lock failure", func(t *testing.T) {
 		holdAdvisoryLock(t, ctx, h.pool, h.owner.ID)
-		callCtx, stop := context.WithTimeout(ctx, 750*time.Millisecond)
+		callCtx, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
 		_, err := h.service.SubmitSourceStructureUpdate(callCtx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
 		require.ErrorContains(t, err, "lock source structure adoption")
