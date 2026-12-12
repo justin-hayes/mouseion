@@ -1,6 +1,9 @@
 package analyzer_test
 
 import (
+	bytesbuffer "bytes"
+	"log"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +148,40 @@ func TestFromProtoDoesNotNormalizeAdvmodOutsideGerman(t *testing.T) {
 
 	tokens := corpus.Sentences[0].Tokens
 	assert.Equal(t, "advmod", tokens[2].Dependency, "only German recovery is normalized")
+}
+
+func TestFromProtoKeepsOutOfSetUPOSTagsRawAndReportsThemOnce(t *testing.T) {
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	corpus := analyzer.ToProto(analyzer.Result{
+		Sentences: []analyzer.Sentence{{
+			Tokens: []analyzer.Token{
+				{Surface: "a", UPOS: "SPACE"},
+				{Surface: "b", UPOS: "SPACE"},
+				{Surface: "c", UPOS: "noun"},
+				{Surface: "d", UPOS: ""},
+			},
+		}},
+	})
+
+	got, err := analyzer.FromProto(corpus)
+	require.NoError(t, err)
+	require.Len(t, got.Sentences, 1)
+	require.Len(t, got.Sentences[0].Tokens, 4)
+
+	assert.Equal(t, "SPACE", got.Sentences[0].Tokens[0].UPOS)
+	assert.Equal(t, "SPACE", got.Sentences[0].Tokens[1].UPOS)
+	assert.Equal(t, "noun", got.Sentences[0].Tokens[2].UPOS, "a wrong-case tag is kept raw, not normalised")
+	assert.Empty(t, got.Sentences[0].Tokens[3].UPOS)
+
+	reported := logged.String()
+	assert.Equal(t, 1, strings.Count(reported, `tag="SPACE"`), "an out-of-set tag is reported once per run")
+	assert.Equal(t, 1, strings.Count(reported, `tag="noun"`))
+	assert.Contains(t, reported, "source=normalized-corpus")
+	assert.NotContains(t, reported, `tag=""`, "the empty tag is part of the vocabulary")
 }
 
 func TestFromProtoRejectsInvalidAnalysisTime(t *testing.T) {
