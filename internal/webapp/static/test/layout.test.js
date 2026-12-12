@@ -341,7 +341,7 @@ test('focusConcordanceSummaryForMissingReturnTarget leaves a present target and 
 });
 
 function fakeFocusRegion(id, focusID, { contains = () => false } = {}) {
-  return {
+  const region = {
     id,
     focusID,
     focusTarget: fakeFocusable(),
@@ -349,13 +349,15 @@ function fakeFocusRegion(id, focusID, { contains = () => false } = {}) {
     contains(node) {
       return contains(node);
     },
-    getAttribute(name) {
-      return name === 'data-focus-id' ? this.focusID : null;
-    },
-    removeAttribute(name) {
-      if (name === 'data-focus-id') this.removedFocusID = true;
-    },
+    getAttribute: () => null,
   };
+  region.dataset = new Proxy(focusID == null ? {} : { focusId: focusID }, {
+    deleteProperty(target, key) {
+      if (key === 'focusId') region.removedFocusID = true;
+      return delete target[key];
+    },
+  });
+  return region;
 }
 
 function regionDoc(regions, targets = {}, queryResults = {}) {
@@ -374,9 +376,10 @@ function regionDoc(regions, targets = {}, queryResults = {}) {
 }
 
 function fakeSource({ id = 'elsewhere', hxTarget = null, focusResults = null } = {}) {
-  const attributes = { 'hx-target': hxTarget, 'data-focus-results': focusResults };
+  const attributes = { 'hx-target': hxTarget };
   return {
     id,
+    dataset: focusResults == null ? {} : { focusResults },
     getAttribute: (name) => attributes[name] ?? null,
   };
 }
