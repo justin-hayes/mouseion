@@ -12,6 +12,7 @@ import (
 )
 
 type fakeGreekImportStore struct {
+	publicationStore // the fake never publishes an imported run
 	putErr, writeErr error
 	stored           domain.SourceMaterial
 	result           persistence.ImportedAnalysisResult
