@@ -10,6 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,41 +26,41 @@ func (c finalizationRowClient) JobGet(context.Context, int64) (*rivertype.JobRow
 }
 
 func TestResolveFinalizationAttemptUsesRiverJobOutcome(t *testing.T) {
-	attempt := analysisRunAttempt{State: "running", JobID: 7}
+	attempt := analysisRunAttempt{State: domain.JobLifecycleRunning, JobID: 7}
 
 	t.Run("unreadable job leaves the attempt unchanged", func(t *testing.T) {
 		service := &Service{client: fakeRiverClient{}}
-		assert.Equal(t, attempt, service.resolveFinalizationAttempt(context.Background(), "completed", attempt))
+		assert.Equal(t, attempt, service.resolveFinalizationAttempt(context.Background(), domain.JobLifecycleCompleted, attempt))
 	})
 
 	t.Run("discarded job fails the attempt with River's last error", func(t *testing.T) {
 		service := &Service{client: finalizationRowClient{row: &rivertype.JobRow{State: rivertype.JobStateDiscarded, Errors: []rivertype.AttemptError{{Error: "worker terminated"}}}}}
-		got := service.resolveFinalizationAttempt(context.Background(), "completed", attempt)
-		assert.Equal(t, "failed", got.State)
+		got := service.resolveFinalizationAttempt(context.Background(), domain.JobLifecycleCompleted, attempt)
+		assert.Equal(t, domain.JobLifecycleFailed, got.State)
 		assert.Equal(t, "worker terminated", got.Error)
 	})
 
 	t.Run("cancelled job cancels the attempt", func(t *testing.T) {
 		service := &Service{client: finalizationRowClient{row: &rivertype.JobRow{State: rivertype.JobStateCancelled}}}
-		got := service.resolveFinalizationAttempt(context.Background(), "completed", attempt)
-		assert.Equal(t, "cancelled", got.State)
+		got := service.resolveFinalizationAttempt(context.Background(), domain.JobLifecycleCompleted, attempt)
+		assert.Equal(t, domain.JobLifecycleCancelled, got.State)
 	})
 }
 
 func TestLogicalJobStateMapsRunState(t *testing.T) {
 	tests := []struct {
-		runState string
+		runState domain.JobLifecycleState
 		want     domain.AnalysisJobState
 	}{
-		{runState: "queued", want: domain.AnalysisJobStateAvailable},
-		{runState: "running", want: domain.AnalysisJobStateRunning},
-		{runState: "completed", want: domain.AnalysisJobStateCompleted},
-		{runState: "cancelled", want: domain.AnalysisJobStateCancelled},
-		{runState: "failed", want: domain.AnalysisJobStateDiscarded},
-		{runState: "unexpected", want: domain.AnalysisJobStateAvailable},
+		{runState: domain.JobLifecycleQueued, want: domain.AnalysisJobStateAvailable},
+		{runState: domain.JobLifecycleRunning, want: domain.AnalysisJobStateRunning},
+		{runState: domain.JobLifecycleCompleted, want: domain.AnalysisJobStateCompleted},
+		{runState: domain.JobLifecycleCancelled, want: domain.AnalysisJobStateCancelled},
+		{runState: domain.JobLifecycleFailed, want: domain.AnalysisJobStateDiscarded},
+		{runState: domain.JobLifecycleState("unexpected"), want: domain.AnalysisJobStateAvailable},
 	}
 	for _, test := range tests {
-		t.Run(test.runState, func(t *testing.T) {
+		t.Run(string(test.runState), func(t *testing.T) {
 			assert.Equal(t, test.want, logicalJobState(test.runState))
 		})
 	}
@@ -271,4 +272,86 @@ func TestCleanupCancelledAnalysisReportsPostCommitFailures(t *testing.T) {
 		return nil, cancelErr
 	})
 	require.ErrorIs(t, err, cancelErr)
+}
+
+// runStateStoreStub answers only the two run-state reads loadRunState makes;
+// the embedded analysisStore satisfies the rest of the interface without use.
+type runStateStoreStub struct {
+	analysisStore
+	stored persistence.AnalysisRunState
+	locked string
+}
+
+func (s runStateStoreStub) AnalysisRunStateTx(context.Context, pgx.Tx, string, string) (persistence.AnalysisRunState, error) {
+	return s.stored, nil
+}
+
+func (s runStateStoreStub) LockAnalysisRunStateTx(context.Context, pgx.Tx, string, string) (string, error) {
+	return s.locked, nil
+}
+
+func TestLoadRunStateParsesLifecycle(t *testing.T) {
+	t.Run("unlocked read parses the run and attempt state", func(t *testing.T) {
+		service := &Service{store: runStateStoreStub{stored: persistence.AnalysisRunState{
+			State:   "completed",
+			Attempt: &persistence.AnalysisRunAttempt{State: "running"},
+		}}}
+		run, err := service.loadRunState(context.Background(), nil, "owner", "run", false)
+		require.NoError(t, err)
+		assert.Equal(t, domain.JobLifecycleCompleted, run.State)
+		require.NotNil(t, run.Attempt)
+		assert.Equal(t, domain.JobLifecycleRunning, run.Attempt.State)
+	})
+
+	t.Run("locked read parses the run state", func(t *testing.T) {
+		service := &Service{store: runStateStoreStub{locked: "cancelled"}}
+		run, err := service.loadRunState(context.Background(), nil, "owner", "run", true)
+		require.NoError(t, err)
+		assert.Equal(t, domain.JobLifecycleCancelled, run.State)
+	})
+
+	for name, store := range map[string]runStateStoreStub{
+		"unknown run state":     {stored: persistence.AnalysisRunState{State: "interrupted"}},
+		"unknown attempt state": {stored: persistence.AnalysisRunState{State: "running", Attempt: &persistence.AnalysisRunAttempt{State: "interrupted"}}},
+		"unknown locked state":  {locked: "interrupted"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := &Service{store: store}
+			_, err := service.loadRunState(context.Background(), nil, "owner", "run", store.locked != "")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `"interrupted"`)
+		})
+	}
+}
+
+// publicationRunLockStub answers only the two publication row locks with
+// states the caller chooses; the embedded publicationStore satisfies the rest.
+type publicationRunLockStub struct {
+	publicationStore
+	runState     string
+	attemptState string
+}
+
+func (s publicationRunLockStub) LockAnalysisRunForPublicationTx(context.Context, pgx.Tx, string, string) (string, error) {
+	return s.runState, nil
+}
+
+func (s publicationRunLockStub) LockAnalysisAttemptForPublicationTx(context.Context, pgx.Tx, string, int64) (string, bool, error) {
+	return s.attemptState, true, nil
+}
+
+func TestLockPublicationRunRejectsUnknownStoredState(t *testing.T) {
+	t.Parallel()
+	a := JobArgs{OwnerID: "owner", RunID: "run"}
+	for name, store := range map[string]publicationRunLockStub{
+		"run":     {runState: "paused", attemptState: "running"},
+		"attempt": {runState: "running", attemptState: "paused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, _, err := lockPublicationRun(context.Background(), store, nil, a, 1)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `"paused"`)
+		})
+	}
 }
