@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 )
@@ -70,12 +71,18 @@ func (studyDayRolloverSchedule) Next(current time.Time) time.Time {
 	return domain.NextStudyDayStart(current)
 }
 
+// plannerTargetStore lists the learners and languages with Study progress that
+// the day rollover plans.
+type plannerTargetStore interface {
+	ListStudyPlanningTargets(ctx context.Context) ([]persistence.StudyPlanningTarget, error)
+}
+
 // PlanDayRollover queues one coalesced plan and one coalesced check of the
 // withdrawn words for every learner and Study language with progress, in every
 // Study status. A job already waiting for a language absorbs the rollover, so a
 // burst still queues one of each.
 func (s *Service) PlanDayRollover(ctx context.Context) error {
-	targets, err := s.store.ListStudyPlanningTargets(ctx)
+	targets, err := s.targets.ListStudyPlanningTargets(ctx)
 	if err != nil {
 		return err
 	}
@@ -93,12 +100,12 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 // enqueueCoalescedPlan queues one plan for the learner and language in its own
 // transaction, so the advisory lock releases with the insert.
 func (s *Service) enqueueCoalescedPlan(ctx context.Context, owner, language string) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := insertCoalescedPlan(ctx, s.store, tx, owner, language); err != nil {
+	if err := insertCoalescedPlan(ctx, s.material, tx, owner, language); err != nil {
 		return fmt.Errorf("enqueue study day rollover planning: %w", err)
 	}
 	return tx.Commit(ctx)

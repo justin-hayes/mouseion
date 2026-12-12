@@ -46,6 +46,17 @@ type PrepareReviewContextArgs struct {
 // Kind names the job for River.
 func (PrepareReviewContextArgs) Kind() string { return "study_prepare_review_context" }
 
+// plannerReviewContextStore is what Review-context preparation reads: the
+// learner's progress, the contexts already prepared, the scans that found a
+// word's Corpus exhausted, and when the Corpus last changed (ADR 0157 §7). Its
+// jobs are queued through plannerMaterialStore's transaction.
+type plannerReviewContextStore interface {
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+	ListStudyReviewContextScans(ctx context.Context, owner, language string) ([]domain.ReviewContextScan, error)
+	StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error)
+}
+
 // EnqueueReviewContextPreparation asks for one Review context ahead for every
 // Mature, non-held word whose next review is due by the end of the next Study
 // day and that has no ready unused context (ADR 0157 §7). It is safe to call
@@ -54,19 +65,19 @@ func (s *Service) EnqueueReviewContextPreparation(ctx context.Context, owner, la
 	if !s.reviewContexts {
 		return nil
 	}
-	progress, err := s.store.ListStudyProgress(ctx, owner, language)
+	progress, err := s.reviewContextRead.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	contexts, err := s.store.ListStudyReviewContexts(ctx, owner, language, "")
+	contexts, err := s.reviewContextRead.ListStudyReviewContexts(ctx, owner, language, "")
 	if err != nil {
 		return err
 	}
-	scans, err := s.store.ListStudyReviewContextScans(ctx, owner, language)
+	scans, err := s.reviewContextRead.ListStudyReviewContextScans(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	corpusChangedAt, err := s.store.StudyCorpusChangedAt(ctx, owner, language)
+	corpusChangedAt, err := s.reviewContextRead.StudyCorpusChangedAt(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -88,15 +99,15 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 	if !s.reviewContexts || limit <= 0 || len(words) == 0 {
 		return nil
 	}
-	contexts, err := s.store.ListStudyReviewContexts(ctx, owner, language, "")
+	contexts, err := s.reviewContextRead.ListStudyReviewContexts(ctx, owner, language, "")
 	if err != nil {
 		return err
 	}
-	scans, err := s.store.ListStudyReviewContextScans(ctx, owner, language)
+	scans, err := s.reviewContextRead.ListStudyReviewContextScans(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	corpusChangedAt, err := s.store.StudyCorpusChangedAt(ctx, owner, language)
+	corpusChangedAt, err := s.reviewContextRead.StudyCorpusChangedAt(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -113,7 +124,7 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 }
 
 func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressID string) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
