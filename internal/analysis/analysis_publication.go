@@ -102,7 +102,7 @@ func lockPublicationBook(ctx context.Context, store publicationStore, tx pgx.Tx,
 
 // publishEligibleAnalysis promotes the completed run to the Book's current
 // analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
+func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
 	eligible, err := store.AnalysisRunIsPublicationEligibleTx(ctx, tx, a.OwnerID, a.RunID, bookID)
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStor
 	}
 	// A classical Book in Reading gets its device file from the cut that
 	// published this analysis. The job is durable exactly when the analysis is.
-	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
+	if err := EnqueueClassicalGenerationTx(ctx, generationStore, tx, a.OwnerID, bookID, a.RunID); err != nil {
 		return err
 	}
 	// The learner's withdrawn words are checked against the new analysis by

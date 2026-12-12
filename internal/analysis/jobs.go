@@ -1586,7 +1586,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, store, tx, a, bookID, 0); err != nil {
+	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0); err != nil {
 		return err
 	}
 	if err := completePublicationAttempt(ctx, store, tx, a.RunID, riverJobID); err != nil {
