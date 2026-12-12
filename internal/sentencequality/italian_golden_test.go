@@ -305,7 +305,14 @@ func TestItalianGoldenCompanion(t *testing.T) {
 				detail := "anchor missing"
 				if anchored {
 					if multiword, inside := multiwordOf(parsed, ordinal); inside {
-						anchored = anchorStart == multiword.Location.StartOffset && anchorEnd == multiword.Location.EndOffset
+						// AnchorSpan takes the first occurrence, so a surface repeated
+						// in the sentence (two *pel*) cannot locate this word. Accept
+						// that anchor as unverifiable, as the non-unique ordinary-target
+						// branch below does; a unique contraction still must anchor on
+						// its whole written span.
+						anchored = (anchorStart == multiword.Location.StartOffset &&
+							anchorEnd == multiword.Location.EndOffset) ||
+							!uniqueSurface(parsed, textmatch.CleanLexicalSurface(primary.Surface))
 						detail = "anchor is not the written span of " + multiword.WrittenForm
 					} else if uniqueSurface(parsed, textmatch.CleanLexicalSurface(primary.Surface)) {
 						sentenceStart := parsed.Location.StartOffset
