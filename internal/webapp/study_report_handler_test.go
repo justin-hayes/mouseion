@@ -513,7 +513,6 @@ func TestStudyReportedCardIsShownOnlyForItsOwnOpenUndoableReport(t *testing.T) {
 // noteCorrectionsStore answers the occurrence read noteCorrections makes for a
 // withdrawn word.
 type noteCorrectionsStore struct {
-	StudyStore
 	occurrences map[string][]domain.StudyOccurrenceRef
 }
 
@@ -528,7 +527,7 @@ func TestStudyNoteCorrectionsNamesWithdrawnWords(t *testing.T) {
 	study := noteCorrectionsStore{occurrences: map[string][]domain.StudyOccurrenceRef{
 		"wald": {{BookID: "book", AnalysisRunID: "run", CorpusID: "corpus"}},
 	}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
+	h := &Handler{}
 	progress := []domain.StudyProgress{
 		{StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Withdrawn: true, WithdrawnReason: domain.StudyWithdrawnNoSuitableContext},
 		{StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Withdrawn: true},
@@ -536,7 +535,7 @@ func TestStudyNoteCorrectionsNamesWithdrawnWords(t *testing.T) {
 	}
 	view := &studyPageView{Language: "de"}
 
-	require.NoError(t, h.noteCorrections(t.Context(), "owner", view, progress, time.Now()))
+	require.NoError(t, h.noteCorrections(t.Context(), study, "owner", view, progress, time.Now()))
 	formatted := func(lemma string) string { return lemmadisplay.Format("de", lemma, "NOUN") }
 	assert.Equal(t, []string{formatted("buch")}, view.NoSuitableContext)
 	assert.Equal(t, []string{formatted("haus")}, view.Withdrawn, "no occurrence is left")

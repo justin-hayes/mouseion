@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -23,9 +22,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// from: the candidates and the Current reading's coverage; the domain orders
 	// them. ListCurrentStudyMaterial, with it, is in StudyCorrectionsStore.
 	GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error)
-	// GetStudyStreamAmong is the same fact for the given identities only,
-	// without reading the library's other candidates.
-	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	// ListStudyCandidatesAmong is the candidate read alone for the given
 	// identities, without the language-wide reading signals, so a caller that
 	// needs both reads each once (Keep going's score and reason).
@@ -36,39 +32,15 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
 	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
 	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
-	// StudyPlacement is the tier the reading signals place one word in, and the
-	// counts that earned it: the same placement StudyReadingSignals gives, read
-	// by counting only that word in the upcoming text.
-	StudyPlacement(ctx context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error)
-	// StudyReadText is every Book's Read text, so material prepared before a
-	// Book was Started is not offered from outside it (spec #3261, #3349).
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 	// ListStudyReviewContexts is the language's Review contexts, oldest first;
 	// progressID restricts them to one word, and empty reads every word.
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	// CountStudyReviewsDue is how many reviews are still due on the Study day
-	// containing now: the count Today's finish line holds, read as one count.
-	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
-	// StudyBatchLedger reports the batches offered, taken and declined on a
-	// Study day. RecordStudyBatchOffer raises the offered count, never lowers it.
-	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
-	RecordStudyBatchOffer(ctx context.Context, owner, language, studyDay string, offered int) error
-	// TakeStudyBatch introduces the words of one batch, and DeclineStudyBatch
-	// introduces none. Either returns domain.ErrStudyBatchLimit when the day's
-	// batches are all answered.
-	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
-	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
 	// IntroduceStudyWord introduces one word from its ready Study material, new
 	// and due now, without taking a batch slot: a Keep going introduction. A
 	// carried-over word is taken again rather than introduced. A word whose
 	// material is no longer ready, or that is already in study, held or
 	// discarded, is domain.ErrNotFound.
 	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
-	// ListCorpusSentences reads sentences with their tokens, which an Idiom
-	// card's matched words are taken from.
-	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)
-	StudyGradeStore
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
@@ -82,6 +54,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// primerStore is the Primer handlers' seam (study_primer.go); the Study
 	// store embeds it so wiring still passes one value to every family.
 	primerStore
+	// studySessionBatchStore is the Today card's and New-word batch's seam
+	// (study.go).
+	studySessionBatchStore
 	// studyStatusStore is the Study status and priority handlers' aggregate
 	// (study_status.go); embedded whole, as Primer's is, so wiring still passes
 	// one value.

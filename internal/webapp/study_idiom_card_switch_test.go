@@ -32,7 +32,7 @@ func TestStudyIdiomCardOffersItsReportOnlyWhileTheSwitchIsOn(t *testing.T) {
 			t.Parallel()
 			h := &Handler{services: Services{Study: idiomSwitch{on: map[string]bool{"de": on}}}}
 			view := studyPageView{Language: "de", LanguageLabel: "German", Available: true}
-			require.NoError(t, h.loadStudyCard(request, "owner", card, nil, time.Time{}, &view))
+			require.NoError(t, h.loadStudyCard(request, h.services.Store.Study, "owner", card, nil, time.Time{}, &view))
 			require.Equal(t, !on, view.Card.NoReport, "the Report is offered exactly while the switch is on")
 
 			page := renderStudyPage(t, view)

@@ -11,10 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// idleMaterialStore answers the idle Study page's material read; the embedded
-// interface panics on any other read.
+// idleMaterialStore answers the idle Study page's material read, the only store
+// read the notices make.
 type idleMaterialStore struct {
-	StudyStore
 	material []domain.StudyMaterial
 }
 
@@ -29,12 +28,10 @@ func (s idleMaterialStore) ListCurrentStudyMaterial(context.Context, string, str
 func TestStudyIdlePageCreditsTheDictionaryAndTranslationWithTheirPins(t *testing.T) {
 	t.Parallel()
 	material := []domain.StudyMaterial{{Passage: domain.StudyPassage{TranslationPin: brownsonPin}}}
-	h := &Handler{services: Services{
-		Store:      StoreDependencies{Study: idleMaterialStore{material: material}},
-		Dictionary: lsjCardLexicon{pin: cardLSJPinOne},
-	}}
+	store := idleMaterialStore{material: material}
+	h := &Handler{services: Services{Dictionary: lsjCardLexicon{pin: cardLSJPinOne}}}
 
-	notices := strings.Join(h.pageSourceNotices(t.Context(), "owner", studyPageView{Language: "grc"}), "\n")
+	notices := strings.Join(h.pageSourceNotices(t.Context(), store, "owner", studyPageView{Language: "grc"}), "\n")
 	require.Contains(t, notices, cardpolicy.GreekSourceNotice)
 	require.Contains(t, notices, "PerseusDL/lexica@"+cardLSJPinOne, "the dictionary notice carries the loaded index's pin")
 	require.Contains(t, notices, dictionary.BrownsonSourceNotice, "the translation notice carries the passage's pin")

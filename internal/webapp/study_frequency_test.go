@@ -137,7 +137,7 @@ func TestUnintroducedAboveStudyFrequencyFloorDropsOnlyUnintroducedWords(t *testi
 		Memory:    domain.StudyMemory{State: domain.StudyStateNew},
 	}
 
-	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), fixtures.OwnerID, "de",
+	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), store, fixtures.OwnerID, "de",
 		[]domain.StudyProgress{taken, inStudy, common})
 
 	require.NoError(t, err)
@@ -163,15 +163,15 @@ func TestAboveStudyFrequencyFloorItemsReturnsTheReadError(t *testing.T) {
 func TestUnintroducedAboveStudyFrequencyFloorReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
-	h := &Handler{services: Services{Store: StoreDependencies{Study: failingPageStudy{
-		StudyStore: store, floor: failingStudy{studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down")},
-	}}}}
+	h := &Handler{}
 	progress := []domain.StudyProgress{{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
 		Memory:    domain.StudyMemory{State: domain.StudyStateNew},
 	}}
 
-	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), fixtures.OwnerID, "de", progress)
+	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), failingStudy{
+		studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down"),
+	}, fixtures.OwnerID, "de", progress)
 
 	require.Error(t, err)
 	assert.Nil(t, kept)
@@ -212,7 +212,7 @@ func TestStudyNewWordCountsLeaveWordsBelowTheFloorAndInStudyOut(t *testing.T) {
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 
-	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), fixtures.OwnerID, "de", progress)
+	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", progress)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts,
@@ -233,7 +233,7 @@ func TestNextStudyBatchNeverOffersAWordBelowTheFloor(t *testing.T) {
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: below})
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: above})
 
-	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), fixtures.OwnerID, "de", nil, time.Now())
+	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, time.Now())
 
 	require.NoError(t, err)
 	require.Len(t, batch, 1, "the below-floor word takes no place in the batch")

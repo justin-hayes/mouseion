@@ -114,7 +114,7 @@ func (s *studyHarness) keepGoingCard(t *testing.T) domain.StudyProgress {
 	t.Helper()
 	progress, err := s.h.services.Store.Study.ListStudyProgress(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	progress, err = s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.owner.ID, "de", progress)
+	progress, err = s.h.unintroducedAboveStudyFrequencyFloor(s.ctx, s.h.services.Store.Study, s.owner.ID, "de", progress)
 	require.NoError(t, err)
 	now := s.clock.Now()
 	contexts, err := s.store.ListStudyReviewContexts(s.ctx, s.owner.ID, "de", "")

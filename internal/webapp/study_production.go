@@ -199,10 +199,10 @@ func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *s
 // way the recognition card does and loads why it was offered.
 func (h *Handler) presentStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	view.Production = newStudyProductionCardView(view.Language, candidate, sentence, showAnswer)
-	if err := h.markMultiwordCard(r.Context(), owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
+	if err := h.markMultiwordCard(r.Context(), h.services.Store.Study, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
 		return false, err
 	}
-	if err := h.markSeparableCard(r.Context(), owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
+	if err := h.markSeparableCard(r.Context(), h.services.Store.Study, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
 		return false, err
 	}
 	h.loadCardForms(r.Context(), view.Language, candidate.Progress, &view.Production.cardFace)
