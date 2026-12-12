@@ -1120,9 +1120,19 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
 	Pool          *pgxpool.Pool
+	store         analysisStore
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
+}
+
+// analysisStore returns the store the worker uses: the one the composition root
+// supplied, or a store over Pool when a test constructs the worker directly.
+func (w *Worker) analysisStore() analysisStore {
+	if w.store != nil {
+		return w.store
+	}
+	return persistence.NewStore(w.Pool)
 }
 
 type snapshotUnit struct {
@@ -1709,7 +1719,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, tx, a, bookID, 0); err != nil {
+	if err := publishEligibleAnalysis(ctx, tx, w.analysisStore(), a, bookID, 0); err != nil {
 		return err
 	}
 	if err = completePublicationAttempt(ctx, tx, a.RunID, riverJobID); err != nil {
@@ -1749,7 +1759,7 @@ func lockPublicationBook(ctx context.Context, tx pgx.Tx, a JobArgs) (string, boo
 
 // publishEligibleAnalysis promotes the completed run to the Book's current
 // analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
+func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, store decisionCarryOverStore, a JobArgs, bookID string, riverJobID int64) error {
 	var eligible bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(
 		SELECT 1
@@ -1769,7 +1779,7 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := tx.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, a.OwnerID, a.RunID).Scan(&corpusID); err != nil {
 		return fmt.Errorf("load completed corpus for Browse projection: %w", err)
 	}
-	if err := carryDecisionsOntoIdenticalTokens(ctx, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
+	if err := carryDecisionsOntoIdenticalTokens(ctx, store, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
 		return err
 	}
 	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, bookID, a.SourceMaterialID, a.RunID, corpusID, a.Language); err != nil {
