@@ -46,16 +46,6 @@ type bookWordRow struct {
 	State bookWordState
 }
 
-// RestoreLabel names the word on its Restore control, with its part of speech
-// so homographs stay apart.
-func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
-	label := "Restore " + vocabularyBrowseRowLemma(v.Language, row)
-	if row.UPOS != "" {
-		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
-	}
-	return label
-}
-
 // bookWordsView is the read-only list of a Book's words on its detail page.
 type bookWordsView struct {
 	BookID   string
@@ -76,6 +66,16 @@ type bookWordsView struct {
 	// gives focus to the results heading, never to a different row.
 	FocusRow      string
 	FocusRowFound bool
+}
+
+// RestoreLabel names the word on its Restore control, with its part of speech
+// so homographs stay apart.
+func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
+	label := "Restore " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
 }
 
 // Filter is the list's applied filters.

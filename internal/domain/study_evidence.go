@@ -62,6 +62,23 @@ const (
 	StudyEvidenceRowMatureOtherNotShown
 )
 
+// StudyEvidenceAt is a word's classification at one moment.
+type StudyEvidenceAt struct {
+	State StudyEvidenceState
+	// FormShown is whether the event's written form is one Study had shown
+	// before the moment. The evidence page uses it to split the Mature row.
+	FormShown bool
+	// FormDistinct is whether the event's written form is Distinct from the
+	// forms Study had shown the word before the moment (ADR 0165 decision 2).
+	// It is worked out only for a Mature word met in a form Study had not
+	// shown; elsewhere it is false.
+	FormDistinct bool
+	// Primed is whether a Primer card of the word had its first answer before
+	// the moment. The evidence page uses it to split the Not-in-study row
+	// (ADR 0178 decision 8).
+	Primed bool
+}
+
 // Row is the table row the classification belongs to.
 func (a StudyEvidenceAt) Row() StudyEvidenceRow {
 	switch a.State {
@@ -201,21 +218,20 @@ type StudyEvidenceHistory struct {
 	AlreadyKnown []StudyEvidenceAlreadyKnown
 }
 
-// StudyEvidenceAt is a word's classification at one moment.
-type StudyEvidenceAt struct {
-	State StudyEvidenceState
-	// FormShown is whether the event's written form is one Study had shown
-	// before the moment. The evidence page uses it to split the Mature row.
-	FormShown bool
-	// FormDistinct is whether the event's written form is Distinct from the
-	// forms Study had shown the word before the moment (ADR 0165 decision 2).
-	// It is worked out only for a Mature word met in a form Study had not
-	// shown; elsewhere it is false.
-	FormDistinct bool
-	// Primed is whether a Primer card of the word had its first answer before
-	// the moment. The evidence page uses it to split the Not-in-study row
-	// (ADR 0178 decision 8).
-	Primed bool
+// StudyEvidenceFacts is the language-wide evidence the page reads: every
+// Encounter and Lookup, each word's Study history, every form Study showed the
+// learner in the language, and when each Primer card of a word was first
+// answered. It is computed on read and stored nowhere.
+type StudyEvidenceFacts struct {
+	Events    []StudyEvidenceEvent
+	Histories map[StudyItem]StudyEvidenceHistory
+	Forms     StudyEvidenceForms
+	Primed    StudyEvidencePrimed
+	// WaitingWords is how many new words wait on the current reading evidence:
+	// every passing sentence lies outside Read text, and the word is not in
+	// study, discarded or held, nor below the Study frequency floor (spec #3349,
+	// ADR 0160).
+	WaitingWords int
 }
 
 // At classifies the word at the moment of an event with the given written
@@ -284,22 +300,6 @@ type StudyEvidenceEvent struct {
 	Kind     StudyEvidenceEventKind
 	At       time.Time
 	Surface  string
-}
-
-// StudyEvidenceFacts is the language-wide evidence the page reads: every
-// Encounter and Lookup, each word's Study history, every form Study showed the
-// learner in the language, and when each Primer card of a word was first
-// answered. It is computed on read and stored nowhere.
-type StudyEvidenceFacts struct {
-	Events    []StudyEvidenceEvent
-	Histories map[StudyItem]StudyEvidenceHistory
-	Forms     StudyEvidenceForms
-	Primed    StudyEvidencePrimed
-	// WaitingWords is how many new words wait on the current reading evidence:
-	// every passing sentence lies outside Read text, and the word is not in
-	// study, discarded or held, nor below the Study frequency floor (spec #3349,
-	// ADR 0160).
-	WaitingWords int
 }
 
 // HasData reports whether any Device reading signal exists. A page with Study

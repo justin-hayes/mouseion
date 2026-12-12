@@ -204,13 +204,14 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	after, err := store.ListStudyProgress(ctx, alice.ID, "de")
 	require.NoError(t, err)
 	for _, p := range after {
-		if p.CanonicalLemma == "bank" && p.LexicalDiscriminator == "1" {
-			assert.Equal(t, "bench", p.LearnedMeaning, "the Gloss of the real material replaces the placeholder")
-			assert.False(t, p.Reintroducing)
-			assert.False(t, p.AwaitingFirstMaterial)
-			assert.True(t, p.CorrectedAt.IsZero(), "a first material is not a correction")
-			assert.False(t, p.Corrected())
+		if p.CanonicalLemma != "bank" || p.LexicalDiscriminator != "1" {
+			continue
 		}
+		assert.Equal(t, "bench", p.LearnedMeaning, "the Gloss of the real material replaces the placeholder")
+		assert.False(t, p.Reintroducing)
+		assert.False(t, p.AwaitingFirstMaterial)
+		assert.True(t, p.CorrectedAt.IsZero(), "a first material is not a correction")
+		assert.False(t, p.Corrected())
 	}
 
 }

@@ -10,20 +10,20 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-func (s *PostgresStore) CreateUser(ctx context.Context, username string) (u domain.User, err error) {
+func (s *PostgresStore) CreateUser(ctx context.Context, username string) (domain.User, error) {
 	row, err := s.queries().CreateUser(ctx, username)
-	if err == nil {
-		u = domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}
+	if err != nil {
+		return domain.User{}, err
 	}
-	return
+	return domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}, nil
 }
 
-func (s *PostgresStore) CreateUserWithPassword(ctx context.Context, username, passwordHash string) (u domain.User, err error) {
+func (s *PostgresStore) CreateUserWithPassword(ctx context.Context, username, passwordHash string) (domain.User, error) {
 	row, err := s.queries().CreateUserWithPassword(ctx, sqlcgen.CreateUserWithPasswordParams{Username: username, PasswordHash: textArg(passwordHash)})
-	if err == nil {
-		u = domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}
+	if err != nil {
+		return domain.User{}, err
 	}
-	return
+	return domain.User{ID: row.ID, Username: row.Username, CreatedAt: row.CreatedAt}, nil
 }
 
 func (s *PostgresStore) HasUsers(ctx context.Context) (exists bool, err error) {

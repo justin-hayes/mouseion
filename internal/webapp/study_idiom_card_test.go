@@ -10,8 +10,13 @@ func TestSegmentMarkedMarksEveryMatchedWordInOrder(t *testing.T) {
 	t.Parallel()
 	segments := segmentMarked("Anna ist nicht mit dem Haus, mit Hans.", []string{"mit", "dem", "Haus"})
 	assert.Equal(t, []sentenceSegment{
-		{Text: "Anna ist nicht "}, {Text: "mit", Marked: true}, {Text: " "}, {Text: "dem", Marked: true},
-		{Text: " "}, {Text: "Haus", Marked: true}, {Text: ", mit Hans."},
+		{Text: "Anna ist nicht "},
+		{Text: "mit", Marked: true},
+		{Text: " "},
+		{Text: "dem", Marked: true},
+		{Text: " "},
+		{Text: "Haus", Marked: true},
+		{Text: ", mit Hans."},
 	}, segments)
 }
 

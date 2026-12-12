@@ -292,11 +292,11 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	contexts, err := store.ListStudyReviewContexts(t.Context(), fixtures.OwnerID, "de", card.ID)
 	require.NoError(t, err)
 	require.Len(t, contexts, 1)
-	context := contexts[0]
+	reviewContext := contexts[0]
 
 	form := reportCardForm(card, csrf, "wrong_word", "another word")
 	form.Set("context_kind", "review-context")
-	form.Set("context_id", context.ID)
+	form.Set("context_id", reviewContext.ID)
 	response := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
@@ -305,8 +305,8 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, reports, 1)
 	report := reports[0]
-	assert.Equal(t, context.Source(), report.Source, "the report names the context's occurrence")
-	assert.Equal(t, context.Sentence, report.Sentence, "the report copies the context's sentence")
+	assert.Equal(t, reviewContext.Source(), report.Source, "the report names the context's occurrence")
+	assert.Equal(t, reviewContext.Sentence, report.Sentence, "the report copies the context's sentence")
 	assert.Equal(t, card.MaterialID, report.MaterialID, "the report still names the word's material")
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)

@@ -542,7 +542,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.setViewportSize({ width: 768, height: 800 });
     await page.goto('/de/corpus');
     await expect(account.locator('.site-header__avatar')).toBeVisible();
-    const standardLanguage = await page.getByLabel('Study language').evaluate(select => {
+    const standardLanguage = await page.getByLabel('Study language').evaluate((select: HTMLSelectElement) => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
       select.add(option);
       select.value = option.value;
@@ -559,7 +559,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.goto('/de/corpus');
     await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
-    const labelGeometry = await languageSelect.evaluate(select => {
+    const labelGeometry = await languageSelect.evaluate((select: HTMLSelectElement) => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
       select.add(option);
       select.value = option.value;

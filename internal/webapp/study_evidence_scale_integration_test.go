@@ -69,8 +69,10 @@ SELECT $1, 'de', $2, $3, s, k,
  CROSS JOIN generate_series(0, $5::int - 1) AS k`, s.owner.ID, runID, corpusID,
 			evidenceScaleSentencesPerBook, evidenceScaleTokensPerSentence, i)
 		require.NoError(s.t, err)
-		books[i] = evidenceScaleBook{id: seeded.ID, corpusID: corpusID, unitID: unitID, runID: runID,
-			digest: fmt.Sprintf("evidence_scale_%d", i)}
+		books[i] = evidenceScaleBook{
+			id: seeded.ID, corpusID: corpusID, unitID: unitID, runID: runID,
+			digest: fmt.Sprintf("evidence_scale_%d", i),
+		}
 	}
 	device := s.encounterDevice()
 	s.seedEvidenceScaleSpans(books, base, device)

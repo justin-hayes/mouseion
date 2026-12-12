@@ -132,6 +132,7 @@ func (h *postgresHarness) ListStudyProductionReviewLog(owner, productionID strin
 func (h *postgresHarness) ListStudyProductionSentenceUses(owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
 	return h.store.ListStudyProductionSentenceUses(h.ctx, owner, language)
 }
+
 func (h *postgresHarness) StudyLanguageSettings() storecontract.StudyLanguageSettingStore {
 	return h
 }

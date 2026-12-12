@@ -701,11 +701,11 @@ func (s *PostgresStore) resolveOrCreateBookForAcquisition(ctx context.Context, o
 		if err != nil {
 			return "", err
 		}
-		if bookID == "" {
-			bookID, err = createAcquisitionBook(ctx, q, owner, language, title)
-			if err != nil {
-				return "", err
-			}
+	}
+	if bookID == "" {
+		bookID, err = createAcquisitionBook(ctx, q, owner, language, title)
+		if err != nil {
+			return "", err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

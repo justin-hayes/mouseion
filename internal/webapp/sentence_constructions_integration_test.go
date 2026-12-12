@@ -185,7 +185,7 @@ func TestImportedAbsentRunGetsNoConstructions(t *testing.T) {
 // prepareConstructionBooks adds the synthetic Work, which prepares both Books,
 // and returns the first Book's id with the harness handles. The caller starts
 // the River client.
-func prepareConstructionBooks(t *testing.T) (ctx context.Context, pool *pgxpool.Pool, h *Handler, client *river.Client[pgx.Tx], learner domain.User, firstID string, cookies []*http.Cookie) {
+func prepareConstructionBooks(t *testing.T) (ctx context.Context, pool *pgxpool.Pool, h *Handler, client *river.Client[pgx.Tx], learner domain.User, firstID string, cookies []*http.Cookie) { //nolint:gocritic // tooManyResultsChecker: the harness hands back independent handles; grouping them would churn every caller
 	t.Helper()
 	ctx, store, pool, h, _, client, _, fixture := preparationHarnessForSource(t, preparationSource{
 		file: "oga-src-constructions.conllu", firstStart: "1.1.1", firstEnd: "1.1.3", firstWords: 8, secondStart: "2.1.1", secondEnd: "2.1.1", secondWords: 1,

@@ -13,6 +13,8 @@ How to build, test, and change Mouseion. For running an installation, see the
 - templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
+- actionlint for the GitHub Actions workflows (`make actionlint`; run from the
+  `go.mod` tool directive, with no install step)
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
@@ -43,14 +45,17 @@ make check-frontend-css
 index, and no build of the NLP project. Python commands need
 `PYTHONPATH=nlp/src:gen/python`.
 
-Formatting is enforced: `make lint` fails on unformatted Go or Python. Fix it
-with `golangci-lint fmt ./...` and
-`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts`.
+Formatting is enforced: `make lint` fails on unformatted Go, Python or
+first-party JavaScript. Fix it with `golangci-lint fmt ./...`,
+`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts tools/*.py`, and
+`tools/biome.sh format --write`.
 
-`make lint` also type-checks the NLP service source (`nlp/src`) with mypy, using
+`make lint` also type-checks the NLP service source and its developer scripts
+(`nlp/src`, `nlp/scripts`), and the Python scripts in `tools/`, with mypy, using
 the configuration in `nlp/pyproject.toml`. The generated protobuf package is on
 the type search path, so the gRPC request and response messages are typed;
 third-party libraries without stubs are listed in per-module overrides there.
+Unannotated or partly annotated functions are rejected.
 
 The Python lint also covers security (`S`, flake8-bandit) and complexity
 (`C90`, `PLR0911`, `PLR0912`, `PLR0913`, `PLR0915`). Their thresholds are set
@@ -77,7 +82,8 @@ Split a function it flags rather than suppressing it.
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
-| `make lint` | golangci-lint (including `gofmt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
+| `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
@@ -86,6 +92,11 @@ Split a function it flags rather than suppressing it.
 | `make browser-smoke-webkit` | Only the WebKit projects of that suite |
 | `make screenshot-my-books` | Regenerate the README screenshots in `doc/images/` (see "Regenerating screenshots"; not part of CI) |
 | `make check-dockerfile-go` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive; CI runs it on Go changes |
+| `make check-go-mod-tidy` | Fail when `go mod tidy` would change `go.mod` or `go.sum`, printing the diff; CI runs it on Go changes |
+| `make check-tools` | Run every `tools/*_test.sh`, failing if any fails. CI's `changes` job runs it when `tools/` changes, so a new tool test runs with no workflow edit |
+| `make check-migrations` | Fail when a shipped migration was edited, deleted or renamed, the baseline included, and name each offending file; add a new migration instead. Compares with `main` locally, or with the pull request's base commit in CI, which runs it on Go changes |
+| `make actionlint` | Lint every workflow in `.github/workflows/` with the pinned actionlint. CI's `changes` job runs it when a workflow changes, so a workflow change cannot break a gate on an expression or syntax error |
+| `make check-shellcheck` | Run the pinned ShellCheck 0.11.0 over every `tools/*.sh`; the release is downloaded and checksum-verified under `.tmp/shellcheck/`. CI's "Build and test" job runs it on build changes, which includes every tools change |
 | `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
@@ -97,6 +108,7 @@ Split a function it flags rather than suppressing it.
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
 | `make check-frontend-css` | Verify the Tailwind source boundary, rebuild the stylesheet, and fail if `static/app.css` differs from the committed file; CI runs it on frontend changes |
+| `make check-templ-fmt` | Fail when any `internal/webapp/*.templ` differs from the pinned templ formatter's output; `go tool templ fmt internal/webapp` formats them and `make templ` regenerates the Go. CI runs it on template changes |
 
 ## Dead code check
 
@@ -176,6 +188,12 @@ build tag is not analysed.
   test job runs the same suite through `make coverage-js` whenever a frontend
   file changes, so the report reaches the pull-request analysis. List a new
   test file in `JS_TESTS` in the Makefile.
+
+  First-party JavaScript is also linted and format-checked by a pinned Biome
+  binary (`tools/biome.sh`, checksum-verified on download; not an npm
+  package). `make lint` runs both over `internal/webapp/static/*.js` and
+  `internal/webapp/static/test/*.js` as configured in `biome.jsonc`, and CI
+  runs them on frontend changes.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is
@@ -604,7 +622,7 @@ successful CI run for that commit; it exits 3 while CI is still running. A
 report CI did not upload belongs to a check the change did not need and is
 skipped. The artifacts are kept for one day; after that, re-run CI.
 `tools/coverage-new_test.sh` and `tools/coverage-new-ci_test.sh` test both, and
-each target runs its test first.
+each target runs its test first; `make check-tools` runs both tests in CI.
 
 Test coverage here means line and branch coverage: the share of statements the
 tests execute and the share of conditional branches they take. The Cobertura
@@ -772,11 +790,13 @@ nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
 [`internal/webapp/static/vendor/README.md`](../internal/webapp/static/vendor/README.md).
 
 First-party scripts live in `internal/webapp/static/` and are embedded with the
-server: `my-books.js` and `ready-notice.js` load on every page, and `book.js`,
-`devices.js` and `study.js` only on the Book detail, Devices and Study session
-pages. The scripts other than `my-books.js` have unit tests under
-`static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
-the browser suite checks it.
+server: `my-books.js`, `ready-notice.js` and `layout.js` load on every page, and
+`book.js`, `devices.js` and `study.js` only on the Book detail, Devices and
+Study session pages. Every script has unit tests under `static/test/` (see
+"Tests"); a page must stay usable with scripts disabled, and the browser suite
+checks it. They are linted by the pinned Biome binary (`tools/biome.sh`); the
+rules and any justified disables live in `biome.jsonc`, so no npm packages are
+involved.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links
@@ -794,7 +814,12 @@ baseline; new migrations resume at `000002` and are immutable once shipped
 ([ADR 0070](adr/0070-migration-and-documentation-reboot.md)). Settle
 consequential schema shape in an accepted feature document or ADR before
 writing SQL, and keep data-only backfills separate from structural DDL
-([ADR 0038](adr/0038-schema-change-governance.md)).
+([ADR 0038](adr/0038-schema-change-governance.md)). `make check-migrations`
+compares migrations with the merge base and fails when an existing migration was
+edited, deleted or renamed, so change the schema by adding a new migration. It
+also requires every migration to be named `<six-digit version>_<snake_case
+name>.up.sql` or `.down.sql`, with each version appearing once and having both
+directions.
 
 ## Continuous integration
 
@@ -819,7 +844,10 @@ dependencies from GitHub Actions caches keyed on the corresponding lock files.
 A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
 container, or browser is provisioned. Integration tests start PostgreSQL
-through Testcontainers on the runner's Docker daemon.
+through Testcontainers on the runner's Docker daemon. The `Commit authors` job
+runs `tools/pr-title.sh` on the pull request title, which becomes the squash
+commit message on `main`, and checks that every commit resolves to an allowed
+GitHub account.
 
 ### Required checks
 
@@ -830,9 +858,12 @@ Two repository rulesets protect `main`:
   force-pushing to it. Repository admins can bypass it, but only when merging a
   pull request, never by pushing to `main` directly.
 - **Required checks** requires `Build and test`, `Browser smoke`,
-  `Integration tests`, `Go lint`, and the SonarQube Cloud quality gate
-  (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
-  the ruleset has to be disabled for the merge that fixes it.
+  `Integration tests`, `Go lint`, `Go vulnerability check`, `Commit authors`,
+  `KOReader plugin lint and test`, `Dependency review`, and the SonarQube Cloud
+  quality gate (`SonarCloud Code Analysis`). Nobody can bypass it. If CI
+  itself is broken, the ruleset has to be disabled for the merge that fixes
+  it. CodeQL is not required: it stays advisory, and its findings go to the
+  **Security** tab (see "Code scanning").
 
 A job that the change classifier skips counts as passing, which is why the
 gated jobs fail rather than skip when classification fails, and why
@@ -858,9 +889,16 @@ matters. A path no rule matches runs every check, and manual dispatch does too.
 Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
 check. "Build and test" runs the Go steps for `go`, the Python steps for
 `python`, and the regeneration checks for `generated`; `frontend` adds the
-stylesheet check. Before classifying a pull request, the `changes` job runs
-`tools/ci-changes_test.sh`, `tools/budget-report_test.sh` and
-`tools/adr_test.sh`, so a change to any of them is tested on that same run.
+stylesheet check. The `changes` job classifies first, then runs its own checks
+on that result: every pull request runs the classifier's test
+(`tools/ci-changes_test.sh`), checks the ADR files themselves with
+`make check-adr-only`, and checks CODEOWNERS coverage. A `tools/` change runs
+`make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
+picked up with no workflow edit; the classifier test then runs there instead of
+on its own step, so it never runs twice. A workflow change sets up Go and lints
+the workflows with `make actionlint`. After classifying, it runs
+`tools/migration-guard.sh` on Go changes against the pull request's base
+commit, failing when a shipped migration was edited, deleted or renamed.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |
@@ -979,8 +1017,9 @@ Known vulnerabilities in dependencies appear under the repository's
 **Security** tab, in Dependabot alerts. When Dependabot security updates are
 enabled in the repository settings, Dependabot opens a pull request for each
 alert it can fix. Pull requests also run dependency review
-(`.github/workflows/dependency-review.yml`), which flags newly introduced
-vulnerable dependencies and dependencies whose license is not allowed. The
+(`.github/workflows/dependency-review.yml`), a required check that fails on
+newly introduced vulnerable dependencies and dependencies whose license is not
+allowed. The
 action posts its findings as a comment on the pull request, so the job log is
 only needed for detail.
 
@@ -1122,7 +1161,8 @@ one by hand, then regenerate and verify as listed.
 ## Conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/):
-  `type(scope): imperative summary`.
+  `type(scope): imperative summary`. A pull request's title is checked, because
+  the squash merge uses it as the commit message on `main`.
 - Work on a feature branch and open a pull request that references its issue.
 - Use the domain vocabulary in [`CONTEXT.md`](../CONTEXT.md).
 - Record consequential decisions as ADRs in [`doc/adr/`](adr/), taking the next

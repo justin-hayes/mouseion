@@ -27,7 +27,7 @@ linters:
     - reassign # reassigning package variables of other packages
     - predeclared # shadowing predeclared identifiers
     - recvcheck # mixed value and pointer receivers
-    - gocritic # likely-bug diagnostics only; settings below
+    - gocritic # likely-bug diagnostics and style checks; settings below
     # Resources, I/O, and data access.
     - bodyclose # HTTP response bodies are closed
     - sqlclosecheck # sql rows and statements are closed
@@ -41,12 +41,17 @@ linters:
     - gosec # security issues
     # Complexity and maintainability.
     - gocognit # cognitive complexity cap; threshold below
+    - nestif # deeply nested if blocks; at the default threshold
+    - funlen # functions over 120 lines or 70 statements; thresholds below
+    - cyclop # cyclomatic complexity cap; wide if/switch chains; threshold below
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
     - interfacebloat # interfaces with too many methods
+    - iface # identical interfaces in one package are merged, not duplicated
     - modernize # replace outdated idioms with current stdlib equivalents
     - intrange # integer range loops where they fit
     - perfsprint # cheaper alternatives to fmt.Sprintf
+    - containedctx # context.Context values flow as parameters, never stored in a struct
     # Tests.
     - paralleltest # top-level tests in scope call t.Parallel, or explain why not
     - testifylint # testify assertion correctness and consistent style
@@ -57,6 +62,9 @@ linters:
     - misspell # common English misspellings
     - nolintlint # nolint comments are specific, explained, and still needed
     - gocheckcompilerdirectives # malformed //go: directives
+    # A curated rule set replaces revive's noisy defaults (#3749); the rules
+    # and the ones left off are named in settings below.
+    - revive
     # Zero-finding guards (#1815): these report nothing today, so they stay on
     # to block the defects they catch from being reintroduced.
     - bidichk # bidirectional Unicode control characters in source
@@ -70,6 +78,9 @@ linters:
     - unqueryvet # SELECT * in SQL strings
     - iotamixing # iota mixed with explicit values in one const block
     - tparallel # inconsistent t.Parallel use in tests and subtests
+    - gocyclo # cyclomatic complexity cap; threshold below
+    - maintidx # per-function maintainability index; at the default threshold
+    - mirror # bytes/strings conversions use the matching package's helpers
     # Layering (#1974, #1975). ADR 0091's package groups are gated below in
     # settings, with deny messages that cite the ADR section at stake.
     - depguard
@@ -77,10 +88,46 @@ linters:
     # and exclusions below.
     - forbidigo
 
-  # Evaluated and rejected; do not re-add without revisiting the reason here:
-  # - contextcheck: false positives on templ-generated code.
-  # - wrapcheck, err113, goconst, inamedparam, revive: high volume, mostly noise.
-  # - dupword: false positives on German test data.
+  # Evaluated and rejected; do not re-add without revisiting the reason here.
+  # Each count is total/production (non-test) findings, measured 2026-12-11 at
+  # d13a399fe with golangci-lint 2.14.0, each linter alone over the repo with
+  # generated files excluded. The revive defaults count was re-measured
+  # 2026-12-12 at d563b5a05.
+  # - contextcheck: 114/44; false positives on templ-generated code.
+  # - wrapcheck: 1179/978; high volume, mostly noise.
+  # - err113: 921/629; high volume, mostly noise.
+  # - goconst: 4653/364; high volume, mostly noise.
+  # - inamedparam: 408/400; high volume, mostly noise.
+  # - revive defaults: 590/398; high volume, mostly noise; the curated rules
+  #   above are enabled instead, and the ones left off are named in settings
+  #   (#3749).
+  # - dupword: 66/4; false positives on German test data.
+  # - lll at 120: 10509/3386; at 160: 3146/977; at 200: 1098/349. Most hits
+  #   are table literals and test data, so any limit only adds churn.
+  # - varnamelen: 2548/1247; short names are idiomatic for locals and receivers.
+  # - exhaustruct: 11266/2258; partial literals are normal for optional fields
+  #   and fixtures.
+  # - mnd: 1557/1557; self-describing literals in fixtures and tables lose
+  #   meaning when named.
+  # - gochecknoglobals: 237/166; package-level lookup tables and fixtures are
+  #   intentional.
+  # - nonamedreturns: 522/378; named returns document long signatures and match
+  #   interfaces.
+  # - noinlineerr: 1255/1142; `if err := ...; err != nil` is idiomatic Go.
+  # - embeddedstructfieldcheck: 113/51; field order and blank lines are
+  #   cosmetic.
+  # - funcorder: 75/57; files group by concern, not by constructor/method order.
+  # - govet shadow: 267/153; short-scope shadows are common and usually
+  #   harmless.
+  # - govet fieldalignment: 796/457; reordering fields trades readable layout
+  #   for negligible space.
+  # - ireturn: 62/10; returning interfaces marks deliberate seams for callers.
+  # - prealloc: 84/13; the remaining slices are small or conditionally grown.
+  # - paralleltest, repo-wide: 1630 test findings (0 production); only
+  #   integration and webapp tests run in parallel, so requiring it elsewhere
+  #   would churn sequential tests.
+  # - gocognit in tests: 25 test findings (0 production); linear test scenarios
+  #   exceed the threshold, so the `_test.go` exclusion stays.
 
   settings:
     # ADR 0091. Rules are keyed by file glob; each deny cites the ADR section
@@ -228,18 +275,46 @@ linters:
       # Matches SonarQube Cloud's go:S3776 default of 15, so the local gate
       # and Sonar agree; no further ratchet step follows.
       min-complexity: 15
+    gocyclo:
+      # A function with 30 independent paths is too tangled to keep in mind,
+      # so it gets split before it grows further.
+      min-complexity: 30
+    funlen:
+      # A constructor or handler that outgrows these limits is doing too much,
+      # so it gets split into named steps instead of growing further.
+      lines: 120
+      statements: 70
+      ignore-comments: true
+    cyclop:
+      # gocognit under-weights wide if/switch chains, so cyclop caps raw
+      # cyclomatic complexity too. Package average off: one complex function
+      # is not excused by simple neighbours.
+      max-complexity: 20
+      package-average: 0
     gocritic:
-      # Only likely-bug checks; style and performance checks stay off. A
-      # disabled tag overrides an enabled one, so experimental and opinionated
+      # Likely-bug (diagnostic) and style checks; performance checks stay off.
+      # A disabled tag overrides an enabled one, so experimental and opinionated
       # are not disabled here: that would also drop the diagnostic checks that
       # carry those tags (deferInLoop, badLock, uncheckedInlineErr, sqlQuery, ...).
       enabled-tags:
         - diagnostic
-      disabled-tags:
         - style
+      disabled-tags:
         - performance
+      disabled-checks:
+        # Naming results costs a line and adds little in short functions.
+        - unnamedResult
+        # revive's import-shadowing covers the same mistake.
+        - importShadow
     interfacebloat:
       max: 10
+    iface:
+      # Both analysers stay on: identical merges duplicate interfaces in one
+      # package, and opaque finds a returned interface with only one concrete
+      # implementation, so the return type can name that concrete type.
+      enable:
+        - identical
+        - opaque
     exhaustive:
       # An explicit default: is how unknown upstream states (River JobState,
       # OpenAI Batch status) are handled, so it counts as exhaustive.
@@ -250,6 +325,25 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    revive:
+      # The curated rules replace revive's high-volume defaults (#3749):
+      # import-shadowing and unused-parameter catch real mistakes, and the rest
+      # simplify control flow. unused-receiver stays off because a receiver is
+      # named for its role, not as a mistake. context-as-argument would report
+      # 203/11: 192 test helpers take *testing.T first, and the 11 production
+      # hits are test-infrastructure helpers (also *testing.T first) and
+      # error-to-status helpers whose err operand reads first, so the context
+      # stays second on purpose. The exported-comment rules (exported,
+      # package-comments, comments) stay off because internal packages are
+      # documented at package and file level.
+      rules:
+        - name: import-shadowing
+        - name: unused-parameter
+        - name: bare-return
+        - name: if-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: early-return
     paralleltest:
       # Subtests often walk one shared harness in order, so only top-level
       # tests must call t.Parallel. This keeps those subtests unflagged while
@@ -269,9 +363,18 @@ linters:
     generated: strict
     warn-unused: true
     rules:
+      # Test functions are linear scenario walks: a long one reports its
+      # arrangement, action, and assertions in order, so length is not the
+      # maintainability risk it is in production code.
       - path: _test\.go
         linters:
           - gocognit
+          - nestif
+          - funlen
+          - cyclop
+          - gocyclo
+          - maintidx
+          - containedctx
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed.
       - path-except: ^internal/
@@ -288,6 +391,13 @@ linters:
         linters:
           - thelper
         source: 'Run: func\(t \*testing\.T, h Harness\) \{'
+      # Store contract scenario builders are data tables: each Run body walks
+      # one fixture scenario, so its length and maintainability track coverage,
+      # not complexity.
+      - path: internal/storecontract/
+        linters:
+          - funlen
+          - maintidx
       # An integration test (and an internal/webapp test) runs in parallel with
       # the others, each with its own database or fixture store, while its
       # subtests often walk one shared harness in order, so they must stay
@@ -307,7 +417,10 @@ linters:
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-  uniq-by-line: true
+  # Report every finding on a line, not just the first linter's: a line can
+  # carry defects from two linters, and hiding the second one leaves it for a
+  # later change to discover (#3741).
+  uniq-by-line: false
 
 run:
   timeout: 5m
@@ -320,7 +433,7 @@ run:
 
 formatters:
   enable:
-    - gofmt
+    - gofumpt
     - goimports
   exclusions:
     generated: strict

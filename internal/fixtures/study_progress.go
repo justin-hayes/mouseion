@@ -26,13 +26,14 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 	defer s.mu.Unlock()
 	progress := make([]domain.StudyProgress, 0, len(s.studyProgress))
 	for _, item := range s.studyProgress {
-		if item.OwnerID == owner && item.Language == language {
-			item.Reintroducing = s.studySuperseded[item.MaterialID]
-			item.Screened = s.screenedLocked(owner, item.ID)
-			item.Held = s.studyHeldLocked(owner, item.StudyItem)
-			item.ContextReportedAt = s.contextReportedAtLocked(owner, item.ID)
-			progress = append(progress, item)
+		if item.OwnerID != owner || item.Language != language {
+			continue
 		}
+		item.Reintroducing = s.studySuperseded[item.MaterialID]
+		item.Screened = s.screenedLocked(owner, item.ID)
+		item.Held = s.studyHeldLocked(owner, item.StudyItem)
+		item.ContextReportedAt = s.contextReportedAtLocked(owner, item.ID)
+		progress = append(progress, item)
 	}
 	sort.SliceStable(progress, func(i, j int) bool {
 		a, b := progress[i], progress[j]
@@ -340,21 +341,21 @@ func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, 
 	if !ok {
 		return domain.StudyCard{}, errNotFound
 	}
-	var context *domain.ReviewContext
+	var reviewContext *domain.ReviewContext
 	if domain.StudyReviewRotates(progress) {
 		ready, has, err := s.NextStudyReviewContext(ctx, owner, progress, language)
 		if err != nil {
 			return domain.StudyCard{}, err
 		}
 		if has {
-			context = &ready
+			reviewContext = &ready
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, material := range s.studyMaterial {
 		if material.OwnerID == owner && material.ID == progress.MaterialID {
-			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material), Context: context}, nil
+			return domain.StudyCard{Progress: progress, Material: cloneStudyMaterial(material), Context: reviewContext}, nil
 		}
 	}
 	return domain.StudyCard{}, errNotFound

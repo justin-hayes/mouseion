@@ -114,8 +114,10 @@ func idiomTestSentence(ordinal int64, name, surface string, morphology map[strin
 func TestIdiomFormTellsInflectionAndArrangementApart(t *testing.T) {
 	tokens := func(gap bool, number string) []analyzer.Token {
 		result := []analyzer.Token{
-			{Surface: "mit", Morphology: map[string]string{}}, {Surface: "dem", Morphology: map[string]string{"Case": "Dat"}},
-			{Surface: "x"}, {Surface: "haus", Morphology: map[string]string{"Number": number}},
+			{Surface: "mit", Morphology: map[string]string{}},
+			{Surface: "dem", Morphology: map[string]string{"Case": "Dat"}},
+			{Surface: "x"},
+			{Surface: "haus", Morphology: map[string]string{"Number": number}},
 		}
 		if !gap {
 			result = append(result[:2], result[3])

@@ -409,10 +409,10 @@ func TestOpenIdiomReviewEnvironmentRecordsTheIdiomCardReasoningEffort(t *testing
 	t.Setenv("MOUSEION_LLM_REASONING_EFFORT", "low")
 	t.Setenv("MOUSEION_LLM_IDIOM_REASONING_EFFORT", "medium")
 
-	idiom, err := openIdiomReviewEnvironment()
+	idiomEnvironment, err := openIdiomReviewEnvironment()
 	require.NoError(t, err)
-	require.Equal(t, "medium", idiom.Provider.ReasoningEffort)
-	require.Equal(t, "gpt-review/idiom-card-v3-reasoning-medium", idiom.Provider.ProviderVersion)
+	require.Equal(t, "medium", idiomEnvironment.Provider.ReasoningEffort)
+	require.Equal(t, "gpt-review/idiom-card-v3-reasoning-medium", idiomEnvironment.Provider.ProviderVersion)
 
 	gloss, err := openReviewEnvironment()
 	require.NoError(t, err)

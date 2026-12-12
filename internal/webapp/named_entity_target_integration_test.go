@@ -56,19 +56,21 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	require.NoError(t, s.store.LinkSourceToBook(ctx, s.owner.ID, book.ID, source.ID))
 
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{
-			{
-				Text: inside.Text, Location: at(0, uint64(len([]rune(inside.Text)))),
-				Tokens:   inside.Tokens,
-				Entities: []analyzer.NamedEntity{{FirstWord: 4, LastWord: 5, Type: analyzer.NamedEntityPlace}},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{
+				{
+					Text: inside.Text, Location: at(0, uint64(len([]rune(inside.Text)))),
+					Tokens:   inside.Tokens,
+					Entities: []analyzer.NamedEntity{{FirstWord: 4, LastWord: 5, Type: analyzer.NamedEntityPlace}},
+				},
+				{
+					Text: outside.Text, Location: at(offset, offset+uint64(len([]rune(outside.Text)))),
+					Tokens: outside.Tokens,
+				},
 			},
-			{
-				Text: outside.Text, Location: at(offset, offset+uint64(len([]rune(outside.Text)))),
-				Tokens: outside.Tokens,
-			},
-		},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1", NamedEntityLabels: []string{"LOC"}},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"}}, nil
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"},
+		}, nil
 	}}
 	pool := s.store.Pool()
 	client, err := analysis.NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())

@@ -23,12 +23,15 @@ var (
 // lemma, its part of speech, and a scheme-qualified lexical discriminator.
 // The discriminator is empty for modern-language vocabulary and distinguishes
 // source homographs such as morpheus:2. Comparison is exact on all four fields.
-type Identity struct{ Language, CanonicalLemma, UPOS, LexicalDiscriminator string }
-type SentenceReference struct {
-	SentenceIndex int                     `json:"sentence_index"`
-	Text          string                  `json:"text"`
-	Location      analyzer.SourceLocation `json:"location"`
-}
+type (
+	Identity          struct{ Language, CanonicalLemma, UPOS, LexicalDiscriminator string }
+	SentenceReference struct {
+		SentenceIndex int                     `json:"sentence_index"`
+		Text          string                  `json:"text"`
+		Location      analyzer.SourceLocation `json:"location"`
+	}
+)
+
 type Provenance struct {
 	MinOccurrences  int `json:"min_occurrences"`
 	OccurrenceCount int `json:"occurrence_count"`

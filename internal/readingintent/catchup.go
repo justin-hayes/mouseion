@@ -183,14 +183,15 @@ var catchUpJobStates = []rivertype.JobState{
 	rivertype.JobStateCancelled,
 }
 
-// CatchUpInserter is the River enqueue seam that schedules the one catch-up.
-type CatchUpInserter interface {
+// JobInserter is the River enqueue seam the catch-up submissions share to
+// schedule their jobs.
+type JobInserter interface {
 	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 // EnqueueCatchUp schedules the one durable preparation catch-up. A second
 // enqueue, including after the first job settled, inserts nothing.
-func EnqueueCatchUp(ctx context.Context, client CatchUpInserter) error {
+func EnqueueCatchUp(ctx context.Context, client JobInserter) error {
 	if client == nil {
 		return errors.New("reading intent: preparation catch-up enqueue is not configured")
 	}
@@ -255,16 +256,10 @@ var liveCatchUpJobStates = []rivertype.JobState{
 	rivertype.JobStateScheduled,
 }
 
-// GenerationCatchUpInserter is the River enqueue seam that schedules the
-// startup Device-file sweep.
-type GenerationCatchUpInserter interface {
-	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
-}
-
 // EnqueueGenerationCatchUp schedules the Device-file sweep. It is called on
 // every startup; a live sweep is reused, while a settled one is replaced by a
 // new sweep.
-func EnqueueGenerationCatchUp(ctx context.Context, client GenerationCatchUpInserter) error {
+func EnqueueGenerationCatchUp(ctx context.Context, client JobInserter) error {
 	if client == nil {
 		return errors.New("reading intent: generation catch-up enqueue is not configured")
 	}

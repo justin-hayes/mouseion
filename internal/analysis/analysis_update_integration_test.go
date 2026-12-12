@@ -80,8 +80,10 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		if start == 0 {
 			dependency = "root"
 		}
-		return analyzer.Token{Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: "NOUN", Dependency: dependency,
-			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end}}
+		return analyzer.Token{
+			Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: "NOUN", Dependency: dependency,
+			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
+		}
 	}
 	p.mu.Lock()
 	multiword, entities := p.multiword, p.entities
@@ -101,10 +103,12 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 	if multiword {
 		schema = "1.2.0"
 	}
-	return analyzer.Result{SchemaVersion: schema, Language: req.Language,
+	return analyzer.Result{
+		SchemaVersion: schema, Language: req.Language,
 		Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
 		NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
-		Sentences:            []analyzer.Sentence{sentence}}, nil
+		Sentences:            []analyzer.Sentence{sentence},
+	}, nil
 }
 
 type analysisUpdateHarness struct {

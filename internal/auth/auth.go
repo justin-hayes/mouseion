@@ -105,6 +105,7 @@ func GenerateSessionToken() (raw, hash string, err error) {
 	raw = base64.RawURLEncoding.EncodeToString(b)
 	return raw, HashSessionToken(raw), nil
 }
+
 func HashSessionToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
@@ -160,6 +161,7 @@ func (s *Service) CreateFirstAccount(ctx context.Context, username, password str
 	}
 	return u, raw, nil
 }
+
 func (s *Service) Authenticate(ctx context.Context, raw string) (domain.User, error) {
 	if raw == "" {
 		return domain.User{}, ErrUnauthenticated
@@ -170,12 +172,14 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (domain.User, er
 	}
 	return u, nil
 }
+
 func (s *Service) Logout(ctx context.Context, raw string) error {
 	if raw == "" {
 		return nil
 	}
 	return s.store.DeleteSession(ctx, HashSessionToken(raw))
 }
+
 func (s *Service) LogoutEverywhere(ctx context.Context, userID string) error {
 	return s.store.DeleteUserSessions(ctx, userID)
 }

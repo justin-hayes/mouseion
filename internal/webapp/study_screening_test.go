@@ -506,13 +506,19 @@ func TestStudyScreeningConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {
 		"missing fields":   {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {missingFields}}, want: http.StatusBadRequest},
 		"repeated word":    {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, haus}}, want: http.StatusBadRequest},
 		"more than a page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": tooMany}, want: http.StatusBadRequest},
-		"Not yet for a word not on the page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
-			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
-		"repeated Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus, screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
-			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", "")), screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
+		"Not yet for a word not on the page": {values: url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
+			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
+		}, want: http.StatusBadRequest},
+		"repeated Not yet": {values: url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "word": {haus, screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
+			"not_yet": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", "")), screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
+		}, want: http.StatusBadRequest},
 		"malformed Not yet": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "not_yet": {"!"}}, want: http.StatusBadRequest},
-		"Discard for a word not on the page": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
-			"discard": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))}}, want: http.StatusBadRequest},
+		"Discard for a word not on the page": {values: url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
+			"discard": {screeningWordValue(domain.WordItem("de", "hund", "NOUN", ""))},
+		}, want: http.StatusBadRequest},
 		"malformed Discard": {values: url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {haus}, "discard": {"!"}}, want: http.StatusBadRequest},
 		"missing CSRF":      {values: url.Values{"language": {"de"}, "word": {haus}}, want: http.StatusForbidden},
 	} {

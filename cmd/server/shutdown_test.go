@@ -33,7 +33,7 @@ func (f *fakeStopper) StopAndCancel(context.Context) error {
 }
 
 func probe(url string) (int, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return 0, err
 	}

@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 WEBAPP = ROOT / "internal" / "webapp"
 TOOL_CACHE = ROOT / ".tmp" / "frontend-css"
@@ -27,7 +26,7 @@ def selector(candidate: str) -> str:
 def main() -> None:
     # Use the same checksum-verified standalone compiler as the production build.
     compiler = Path(
-        subprocess.check_output(
+        subprocess.check_output(  # noqa: S603 - fixed repository script, not a shell
             [str(ROOT / "tools" / "build-frontend-css.sh"), "--print-tailwind-path"],
             text=True,
         ).strip()
@@ -56,7 +55,7 @@ def main() -> None:
         entry.write_text(css, encoding="utf-8")
 
         def compile_to(output: Path) -> None:
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - checksum-verified compiler, fixed arguments
                 [str(compiler), "--input", str(entry), "--output", str(output)],
                 cwd=fixture_styles,
                 check=True,
@@ -110,10 +109,19 @@ def main() -> None:
         first = output_a.read_text(encoding="utf-8")
 
         for relative, candidate in included.items():
-            require(selector(candidate) in first, f"declared source not emitted ({relative}): {candidate}")
+            require(
+                selector(candidate) in first,
+                f"declared source not emitted ({relative}): {candidate}",
+            )
         for relative, candidate in excluded.items():
-            require(selector(candidate) not in first, f"undeclared source leaked into CSS ({relative}): {candidate}")
-        require(first != committed_css.decode("utf-8"), "authored source change did not make the committed stylesheet stale")
+            require(
+                selector(candidate) not in first,
+                f"undeclared source leaked into CSS ({relative}): {candidate}",
+            )
+        require(
+            first != committed_css.decode("utf-8"),
+            "authored source change did not make the committed stylesheet stale",
+        )
         require(
             hashlib.sha256(output_a.read_bytes()).digest()
             == hashlib.sha256(output_b.read_bytes()).digest(),

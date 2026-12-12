@@ -185,8 +185,8 @@ func TestClassicalAnalysisUpdateIncludesTheCurrentBook(t *testing.T) {
 
 	assert.Equal(t, secondRun, preparedRunID(t, h.pool, h.learnerID, h.secondID))
 	assert.Equal(t, 3, countRows(t, h.pool, `SELECT count(*) FROM occurrence_lemma_corrections WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, h.learnerID, h.secondID, secondRun))
-
 }
+
 func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 	t.Parallel()
 	h := newWorkUpdateHarness(t)

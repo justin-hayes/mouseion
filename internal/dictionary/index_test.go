@@ -731,7 +731,6 @@ func TestIndexAncientGreekMatchingReturnsEveryHomograph(t *testing.T) {
 	_, found, err = index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "grc", CanonicalLemma: "ἄνθρωπος", UPOS: "VERB"})
 	require.NoError(t, err)
 	assert.False(t, found, "a non-matching POS with no lemma-only entry has no evidence")
-
 }
 
 func TestIndexAncientGreekKeyNormalization(t *testing.T) {

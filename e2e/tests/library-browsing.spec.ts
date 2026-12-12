@@ -239,7 +239,7 @@ test.describe('Reading collection browsing', () => {
   test('browses and searches every language, and the language filter narrows the sections', async ({ page }) => {
     await signIn(page);
     await page.goto('/reading');
-    await expect(page.getByLabel('Study language')).toHaveCount(0, 'Reading has no study-language picker');
+    await expect(page.getByLabel('Study language'), 'Reading has no study-language picker').toHaveCount(0);
 
     await expect(page.getByLabel('Search Reading')).toBeVisible();
     await expect(page.locator('#library-page-title')).toHaveText('Reading');

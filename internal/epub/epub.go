@@ -635,7 +635,7 @@ func decodeXMLFile(files map[string]*zip.File, name string, dst any) (err error)
 	return nil
 }
 
-func extractXHTML(f *zip.File) (text string, heading string, err error) {
+func extractXHTML(f *zip.File) (text, heading string, err error) {
 	if f == nil {
 		return "", "", errors.New("manifest resource is missing")
 	}
@@ -739,7 +739,9 @@ func isBlock(s string) bool {
 	}
 	return false
 }
+
 func cleanSpace(s string) string { return strings.Join(strings.FieldsFunc(s, unicode.IsSpace), " ") }
+
 func firstNonBlank(v []string) string {
 	for _, s := range v {
 		if s = strings.TrimSpace(s); s != "" {
@@ -748,9 +750,11 @@ func firstNonBlank(v []string) string {
 	}
 	return ""
 }
+
 func hasNavProperty(value string) bool {
 	return slices.Contains(strings.Fields(strings.ToLower(value)), "nav")
 }
+
 func invalid(message string, err error) error {
 	if err == nil {
 		return fmt.Errorf("%w: %s", ErrInvalidEPUB, message)

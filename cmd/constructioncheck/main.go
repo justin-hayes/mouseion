@@ -189,7 +189,7 @@ func (f *cachedFetcher) Fetch(ctx context.Context, pin classical.SourcePin) (dat
 		return nil, err
 	}
 	f.downloaded = append(f.downloaded, pin.FileName)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source, http.NoBody)
 	if err != nil {
 		return nil, err
 	}

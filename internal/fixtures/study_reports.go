@@ -75,12 +75,12 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	source := material.Source()
 	sentence, targetWord, gloss, translation := material.Sentence, material.TargetWord, material.Gloss, material.SentenceTranslation
 	if record.ReviewContextID != "" {
-		context, ok := s.reviewContextLocked(owner, progress.ID, record.ReviewContextID)
+		reviewContext, ok := s.reviewContextLocked(owner, progress.ID, record.ReviewContextID)
 		if !ok {
 			return domain.StudyReport{}, domain.ErrStudyStale
 		}
-		source = context.Source()
-		sentence, targetWord, gloss, translation = context.Sentence, context.TargetWord, context.Gloss, context.SentenceTranslation
+		source = reviewContext.Source()
+		sentence, targetWord, gloss, translation = reviewContext.Sentence, reviewContext.TargetWord, reviewContext.Gloss, reviewContext.SentenceTranslation
 	}
 	report := domain.StudyReport{
 		ID: fmt.Sprintf("fixture-study-report-%d", len(s.studyReports)+1), OwnerID: owner, StudyItem: progress.StudyItem,

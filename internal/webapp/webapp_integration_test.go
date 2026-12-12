@@ -52,7 +52,7 @@ func createAccount(t *testing.T, ctx context.Context, store *persistence.Postgre
 	return u
 }
 
-func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, bookID, source string) (analysis.Handle, error) {
+func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (analysis.Handle, error) {
 	r.owner, r.source, r.scope = owner, source, ""
 	r.calls++
 	return analysis.Handle{ID: 42, DisplayNumber: 1}, nil
@@ -151,10 +151,12 @@ func loginCookies(t *testing.T, h http.Handler, username, password string) ([]*h
 	csrfCookieValue = cookieNamed(t, response.Result().Cookies(), csrfCookie)
 	return []*http.Cookie{csrfCookieValue, cookieNamed(t, response.Result().Cookies(), webauth.CookieName)}, csrfCookieValue.Value
 }
+
 func perform(t *testing.T, h http.Handler, method, path string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
 	return performWithHeader(t, h, method, path, form, cookies, "", "")
 }
+
 func performWithHeader(t *testing.T, h http.Handler, method, path string, form url.Values, cookies []*http.Cookie, header, value string) *httptest.ResponseRecorder {
 	t.Helper()
 	var body io.Reader
@@ -178,12 +180,14 @@ func performWithHeader(t *testing.T, h http.Handler, method, path string, form u
 	}
 	return w
 }
+
 func hiddenToken(t *testing.T, body string) string {
 	t.Helper()
 	match := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(body)
 	require.Len(t, match, 2, "csrf token absent: %s", body)
 	return match[1]
 }
+
 func cookieNamed(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
 	t.Helper()
 	for _, c := range cookies {

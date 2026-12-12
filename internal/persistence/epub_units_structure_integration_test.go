@@ -47,7 +47,7 @@ func currentSnapshotID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ow
 // insertStructureSnapshot writes one v2 snapshot directly, because no
 // application writer emits v2 yet. The units must be self-consistent with their
 // own reconstructed text.
-func insertStructureSnapshot(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, sourceID, revisionID string, convention string, units []domain.ExtractedUnit) string {
+func insertStructureSnapshot(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, sourceID, revisionID, convention string, units []domain.ExtractedUnit) string {
 	t.Helper()
 	var snapshotID string
 	require.NoError(t, pool.QueryRow(ctx, `

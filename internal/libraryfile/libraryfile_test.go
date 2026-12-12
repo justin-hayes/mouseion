@@ -196,7 +196,6 @@ func TestKeepReportsFilesystemFailures(t *testing.T) {
 
 		require.ErrorContains(t, NewDir(root).Keep(source, digest), "create temporary file")
 	})
-
 }
 
 func TestRemoveUnreferencedReportsAFileItCannotRemove(t *testing.T) {

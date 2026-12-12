@@ -38,7 +38,7 @@ type reasonBooks struct {
 	err   error
 }
 
-func (b reasonBooks) GetBookDetail(_ context.Context, _ string, bookID string) (domain.MyBook, error) {
+func (b reasonBooks) GetBookDetail(_ context.Context, _, bookID string) (domain.MyBook, error) {
 	if b.err != nil {
 		return domain.MyBook{}, b.err
 	}
