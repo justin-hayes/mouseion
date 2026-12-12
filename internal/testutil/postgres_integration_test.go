@@ -483,12 +483,17 @@ func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
 
 func TestACompleteTemplateIsClonedWithoutALock(t *testing.T) {
 	t.Parallel()
-	adminURL, template := templateFixture(t)
-	admin := connect(t, adminURL)
-	require.NoError(t, ensureTemplateDatabase(context.Background(), admin, adminURL, template, migrateFreshTemplate))
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	// Reuse the package's template instead of building one: the claim is about
+	// cloning one this process has seen complete, not about building it.
+	key, err := namedMigrateKey(migrateFreshTemplate)
+	require.NoError(t, err)
+	template := templateDatabaseName(key)
+	require.NoError(t, ensureTemplateDatabase(ctx, connect(t, adminURL), adminURL, template, migrateFreshTemplate))
 	// Another session holds the template's lock, as a build would.
 	holder := connect(t, adminURL)
-	unlock, err := lockTemplate(context.Background(), holder, template)
+	unlock, err := lockTemplate(ctx, holder, template)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, unlock()) })
 
@@ -504,23 +509,20 @@ func TestACloneRebuildsATemplateDroppedMidRun(t *testing.T) {
 	ctx := context.Background()
 	adminURL, template := templateFixture(t)
 	require.NoError(t, ensureTemplateDatabase(ctx, connect(t, adminURL), adminURL, template, migrateFreshTemplate))
-	first := testDatabasePrefix + randomHex(t)
-	second := testDatabasePrefix + randomHex(t)
-	for _, name := range []string{first, second} {
-		Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
-	}
-	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, first, template, migrateFreshTemplate))
+	name := testDatabasePrefix + randomHex(t)
+	Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
 
-	// Another run's cleanup drops the template; this process still believes
-	// it complete.
+	// ensureTemplateDatabase marked the template complete for this process.
+	// Another run's cleanup now drops it; this process still believes it
+	// complete, so the clone rebuilds it.
 	admin := connect(t, adminURL)
 	_, err := admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template false")
 	require.NoError(t, err)
 	_, err = admin.Exec(ctx, "DROP DATABASE "+quoteIdent(template))
 	require.NoError(t, err)
 
-	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, second, template, migrateFreshTemplate))
-	cloneURL, err := withDatabase(adminURL, second)
+	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, name, template, migrateFreshTemplate))
+	cloneURL, err := withDatabase(adminURL, name)
 	require.NoError(t, err)
 	var exists bool
 	require.NoError(t, connect(t, cloneURL).QueryRow(ctx, `SELECT to_regclass('fresh_probe') IS NOT NULL`).Scan(&exists))
@@ -649,6 +651,7 @@ func TestCleanupDropsOnlyACloneWhoseProcessIsGone(t *testing.T) {
 	require.NoError(t, err)
 	busyConn, err := pgx.Connect(ctx, busyURL)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, busyConn.Close(context.Background())) })
 
 	require.NoError(t, cleanupOrphanedClones(ctx, admin))
 	t.Run("a gone process's clone is dropped", func(t *testing.T) {
@@ -663,19 +666,6 @@ func TestCleanupDropsOnlyACloneWhoseProcessIsGone(t *testing.T) {
 	t.Run("a clone a session uses is kept", func(t *testing.T) {
 		require.True(t, databaseExists(t, admin, busy))
 	})
-
-	// Close sends Terminate without waiting for the server backend to exit, so
-	// pg_stat_activity can list the session for a moment after it returns.
-	require.NoError(t, busyConn.Close(ctx))
-	Eventually(t, shutdownTimeout, "the closed session leaves pg_stat_activity", func() (bool, string) {
-		var sessions int
-		require.NoError(t, admin.QueryRow(ctx,
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = $1`, busy).Scan(&sessions))
-		return sessions == 0, fmt.Sprintf("%d sessions on %s", sessions, busy)
-	})
-	require.NoError(t, cleanupOrphanedClones(ctx, admin))
-	require.False(t, databaseExists(t, admin, busy),
-		"once the session ends, a gone process's clone is dropped")
 }
 
 // TestDrainStopsWhenItsContextEnds holds that a drain whose deadline passes

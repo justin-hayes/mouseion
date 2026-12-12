@@ -4,11 +4,35 @@ package testutil
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// migrateDatabaseWorkProbe installs the table the work tests probe (an indexed
+// column and an unindexed one that forces a sequential scan), plus the River
+// tables a representative poll and maintenance statement touch. It stands in
+// for an application migration because testutil must not import the
+// persistence fixtures.
+func migrateDatabaseWorkProbe(databaseURL string) (err error) {
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close(context.Background())) }()
+	_, err = conn.Exec(ctx, `
+		CREATE TABLE work_probe(id bigint PRIMARY KEY, body text NOT NULL);
+		INSERT INTO work_probe SELECT n, 'body ' || n FROM generate_series(1, 100000) AS n;
+		CREATE TABLE river_job(id bigint PRIMARY KEY, state text NOT NULL);
+		CREATE TABLE river_leader(id text PRIMARY KEY, leader_id text NOT NULL, elected_at timestamptz, expires_at timestamptz, name text);
+		INSERT INTO river_job VALUES (1, 'available');
+		INSERT INTO river_leader VALUES ('default', 'test')`)
+	return err
+}
 
 func TestDatabaseWorkMeasuresStatements(t *testing.T) {
 	ctx := context.Background()
