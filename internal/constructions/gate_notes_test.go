@@ -109,14 +109,30 @@ func TestCitations(t *testing.T) {
 		text string
 		url  string
 	}{
-		{"single section", Citation{First: 2257}, "Smyth 1920 §2257",
-			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2257"},
-		{"range", Citation{First: 2280, Last: 2368}, "Smyth 1920 §§2280–2368",
-			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2280"},
-		{"suffixed section", Citation{First: 2590, Suffix: "a"}, "Smyth 1920 §2590 a",
-			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2590"},
-		{"last equal to first", Citation{First: 2016, Last: 2016}, "Smyth 1920 §2016",
-			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2016"},
+		{
+			"single section",
+			Citation{First: 2257},
+			"Smyth 1920 §2257",
+			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2257",
+		},
+		{
+			"range",
+			Citation{First: 2280, Last: 2368},
+			"Smyth 1920 §§2280–2368",
+			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2280",
+		},
+		{
+			"suffixed section",
+			Citation{First: 2590, Suffix: "a"},
+			"Smyth 1920 §2590 a",
+			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2590",
+		},
+		{
+			"last equal to first",
+			Citation{First: 2016, Last: 2016},
+			"Smyth 1920 §2016",
+			"https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0007:smythp=2016",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

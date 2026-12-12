@@ -16,10 +16,14 @@
 #   frontend   stylesheet generation and template/static asset checks
 #   browser    the Playwright browser smoke suite and the fixture server it runs
 #   build      derived: any of go, python, generated, or frontend
+#   tools      derived: a tools/ change; the Changes job runs every tools/*_test.sh
+#   workflows  derived: a .github/workflows/ change; the Changes job runs actionlint
 set -euo pipefail
 
 CLASSES=(go python lua generated frontend browser)
 declare -A on=()
+tools_changed=0
+workflows_changed=0
 
 mark() {
   local class
@@ -35,12 +39,20 @@ classify() {
   local path=$1
   case "$path" in
     # Documentation and the screenshot-only project are not inputs to any check.
-    doc/* | *.md | CITATION.cff | LICENSE | SECURITY.md | e2e/screenshot/*)
+    # SECURITY.md precedes *.md deliberately: ShellCheck reports the later arm
+    # as unreachable otherwise (SC2221/SC2222), and both match the same paths.
+    doc/* | SECURITY.md | *.md | CITATION.cff | LICENSE | e2e/screenshot/*)
       echo "docs/screenshot: $path" >&2 ;;
 
-    # Build tooling and the workflow can change how every check behaves.
+    # Build tooling and the workflow can change how every check behaves. Only a
+    # tools/ change marks the tools class and only a workflow change marks the
+    # workflows class, so unrelated changes do not run their checks.
     Makefile | tools/* | .github/workflows/*)
       mark_all
+      case "$path" in
+        tools/*) tools_changed=1 ;;
+        .github/workflows/*) workflows_changed=1 ;;
+      esac
       echo "build tooling: $path" >&2 ;;
 
     # Go tests read these NLP expectations at runtime.
@@ -176,6 +188,8 @@ classify() {
 
 if [[ "${1:-}" == "--all" ]]; then
   mark_all
+  tools_changed=1
+  workflows_changed=1
   echo "manual dispatch: running every check" >&2
 else
   while IFS= read -r path; do
@@ -192,3 +206,5 @@ if [[ -n "${on[go]:-}${on[python]:-}${on[generated]:-}${on[frontend]:-}" ]]; the
 else
   echo "build=false"
 fi
+if [[ "$tools_changed" == 1 ]]; then echo "tools=true"; else echo "tools=false"; fi
+if [[ "$workflows_changed" == 1 ]]; then echo "workflows=true"; else echo "workflows=false"; fi

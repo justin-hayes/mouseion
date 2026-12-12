@@ -47,7 +47,7 @@ func newStudyPlanningFixture(t *testing.T) *studyPlanningFixture {
 // enqueue records each language planning is queued for, and lets a test check
 // what its transaction can see.
 func (f *studyPlanningFixture) enqueue(check func(ctx context.Context, tx pgx.Tx) error) persistence.StudyPlanningEnqueuer {
-	return func(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	return func(ctx context.Context, tx pgx.Tx, _, language string) error {
 		if check != nil {
 			if err := check(ctx, tx); err != nil {
 				return err
@@ -148,7 +148,7 @@ func TestAPushThatMovesAStartedBooksPositionAsksTheAnchorToPlan(t *testing.T) {
 	f := newStudyPlanningFixture(t)
 	f.seedBook(t, "de", planningDigest)
 	var planStudy []bool
-	f.h.store.SetPositionAnchorEnqueuer(func(_ context.Context, _ pgx.Tx, owner, book string, plan bool) error {
+	f.h.store.SetPositionAnchorEnqueuer(func(_ context.Context, _ pgx.Tx, owner, _ string, plan bool) error {
 		require.Equal(t, f.owner, owner)
 		planStudy = append(planStudy, plan)
 		return nil

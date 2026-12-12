@@ -39,10 +39,7 @@ func ValidateManifest(definitions []Definition) error {
 	if err := validateManifestKeys(definitions); err != nil {
 		return err
 	}
-	if err := validateCurrentDefinitions(definitions); err != nil {
-		return err
-	}
-	return nil
+	return validateCurrentDefinitions(definitions)
 }
 
 // validateManifestKeys refuses an incomplete definition or a repeated

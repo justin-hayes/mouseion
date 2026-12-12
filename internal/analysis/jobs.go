@@ -44,9 +44,11 @@ const (
 	defaultJobTimeout              = 30 * time.Minute
 )
 
-var ErrNotFound = errors.New("analysis job: not found")
-var ErrEPUBRequired = errors.New("analysis requires an EPUB source")
-var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
+var (
+	ErrNotFound                     = errors.New("analysis job: not found")
+	ErrEPUBRequired                 = errors.New("analysis requires an EPUB source")
+	ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
+)
 
 type JobArgs struct {
 	RunID             string `json:"run_id,omitempty" river:"unique"`
@@ -140,6 +142,12 @@ type riverClient interface {
 	InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 	JobGet(context.Context, int64) (*rivertype.JobRow, error)
 	JobCancel(context.Context, int64) (*rivertype.JobRow, error)
+}
+
+// jobInserter is the River enqueue seam the service and the classical
+// preparation worker share to start a separate job.
+type jobInserter interface {
+	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 }
 
 func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, runID string, failOrphaned bool) (int64, error) {
@@ -2274,10 +2282,12 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a
 		// shutdown instead of spending an attempt.
-		Middleware: []rivertype.Middleware{jobstop.Middleware()}})
+		Middleware: []rivertype.Middleware{jobstop.Middleware()},
+	})
 }
 
 func configuredJobTimeout() (time.Duration, error) {

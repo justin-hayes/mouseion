@@ -291,9 +291,9 @@ func dropTemplate(adminURL, template string) (err error) {
 	return err
 }
 
-func connect(t *testing.T, url string) *pgx.Conn {
+func connect(t *testing.T, databaseURL string) *pgx.Conn {
 	t.Helper()
-	conn, err := pgx.Connect(context.Background(), url)
+	conn, err := pgx.Connect(context.Background(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
 	return conn
@@ -337,10 +337,10 @@ func TestConcurrentRequestsBuildAMissingTemplateOnce(t *testing.T) {
 	ctx := context.Background()
 	adminURL, template := templateFixture(t)
 	var builds atomic.Int32
-	migrate := func(url string) error {
+	migrate := func(databaseURL string) error {
 		builds.Add(1)
 		time.Sleep(200 * time.Millisecond) // let the other requests queue behind the lock
-		return migrateFreshTemplate(url)
+		return migrateFreshTemplate(databaseURL)
 	}
 	var group errgroup.Group
 	for range 6 {
@@ -415,9 +415,9 @@ func TestATemplateIsNotVisibleWhileItIsBeingBuilt(t *testing.T) {
 		return found
 	}
 	var duringBuild bool
-	migrate := func(url string) error {
+	migrate := func(databaseURL string) error {
 		duringBuild = exists()
-		return migrateFreshTemplate(url)
+		return migrateFreshTemplate(databaseURL)
 	}
 	builder := connect(t, adminURL)
 	require.NoError(t, ensureTemplateDatabase(ctx, builder, adminURL, template, migrate))

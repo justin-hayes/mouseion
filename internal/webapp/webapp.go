@@ -199,18 +199,20 @@ type BookAnalysisExportStore interface {
 	ExportBookAnalysis(ctx context.Context, owner, bookID string, sink domain.AnalysisExportSink) error
 }
 
-type csrfFailureContextKey struct{}
-type Analysis interface {
-	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
-	Get(context.Context, string, int64) (analysis.Status, error)
-	Reconcile(context.Context, string, int64) (analysis.Status, error)
-	Retry(context.Context, string, int64) (analysis.Handle, error)
-	// RetryClassicalGeneration re-enqueues a failed device-file generation.
-	RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
-	Cancel(context.Context, string, int64) (analysis.Status, error)
-	EnqueueBrowseCountRebuild(context.Context, string, string) error
-	GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
-}
+type (
+	csrfFailureContextKey struct{}
+	Analysis              interface {
+		SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+		Get(context.Context, string, int64) (analysis.Status, error)
+		Reconcile(context.Context, string, int64) (analysis.Status, error)
+		Retry(context.Context, string, int64) (analysis.Handle, error)
+		// RetryClassicalGeneration re-enqueues a failed device-file generation.
+		RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
+		Cancel(context.Context, string, int64) (analysis.Status, error)
+		EnqueueBrowseCountRebuild(context.Context, string, string) error
+		GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
+	}
+)
 
 // ClassicalPreparation is the To Read preparation seam for a classical Book.
 // A nil seam leaves Reading changes working without a preparation job.
@@ -311,6 +313,13 @@ type Services struct {
 // server's recoverable timeout page wins over the browser-side one.
 const defaultInteractiveReadTimeout = 8 * time.Second
 
+type Handler struct {
+	services Services
+	mux      *http.ServeMux
+	// languagePages are the per-language routes served under /{language}/.
+	languagePages map[string]languagePrefixed
+}
+
 // now returns the current time from the injected clock.
 func (h *Handler) now() time.Time { return h.services.Clock() }
 
@@ -324,14 +333,27 @@ func (h *Handler) interactiveReadTimeout() time.Duration {
 	return defaultInteractiveReadTimeout
 }
 
-type Handler struct {
-	services Services
-	mux      *http.ServeMux
-	// languagePages are the per-language routes served under /{language}/.
-	languagePages map[string]languagePrefixed
+// NewWithError builds the handler, filling in services the caller may leave
+// unset and registering every route.
+func NewWithError(s Services) (*Handler, error) {
+	s, err := withDefaults(s)
+	if err != nil {
+		return nil, err
+	}
+	h := &Handler{services: s, mux: http.NewServeMux()}
+	h.registerRoutes()
+	return h, nil
 }
 
-func NewWithError(s Services) (*Handler, error) {
+// loadClassicalCatalog loads the release's embedded Classical catalog. A test
+// replaces it to reach the constructor's failed-load path, which the embedded
+// manifest never takes.
+var loadClassicalCatalog = classical.LoadCatalog
+
+// withDefaults fills the services a handler cannot run without: the clocks,
+// Study availability, the Early review service, and the Classical catalog
+// loaded from the embedded manifest.
+func withDefaults(s Services) (Services, error) {
 	if s.Clock == nil {
 		s.Clock = time.Now
 	}
@@ -345,108 +367,15 @@ func NewWithError(s Services) (*Handler, error) {
 		s.LemmaReview = lemmareview.New(lemmareview.Config{Store: s.Store.Reading, BrowseCounts: s.Analysis})
 	}
 	if s.Classical == nil {
-		catalog, err := classical.LoadCatalog(classical.ManifestJSONL)
+		catalog, err := loadClassicalCatalog(classical.ManifestJSONL)
 		if err != nil {
-			return nil, fmt.Errorf("webapp: load Classical catalog manifest: %w", err)
+			return Services{}, fmt.Errorf("webapp: load Classical catalog manifest: %w", err)
 		}
 		s.Classical = catalog
 	}
-	h := &Handler{services: s, mux: http.NewServeMux()}
-	h.mux.HandleFunc("GET /login", h.loginPage)
-	h.mux.HandleFunc("POST /login", h.login)
-	h.mux.HandleFunc("POST /onboarding", h.onboard)
-	h.mux.Handle("POST /logout-all", h.user(http.HandlerFunc(h.logoutAll)))
-	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.redirectRootToReading)))
-	// Reading is one page at /reading (ADR 0155 §1). Its retired prefixed
-	// addresses redirect there permanently, handled in matchLanguagePage.
-	h.mux.Handle("GET /reading", h.user(http.HandlerFunc(h.library)))
-	h.mux.Handle("GET /library", h.user(http.HandlerFunc(retiredLibraryRedirect)))
-	h.mux.Handle("GET /reading/switch", h.user(http.HandlerFunc(h.switchReadingPage)))
-	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
-	h.perLanguagePrefixedOnly(pageKindStudyKeepGoing, h.studyKeepGoing)
-	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
-	h.perLanguage(pageKindStudyReports, h.studyReports)
-	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
-	h.perLanguage(pageKindStudyScreening, h.studyScreening)
-	h.mux.Handle("POST /onboarding/ereader/skip", h.user(http.HandlerFunc(h.skipOnboardingEreader)))
-	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(h.setStudyStatus)))
-	h.mux.Handle("POST /study/run", h.user(http.HandlerFunc(h.retiredStudyRunRedirect)))
-	h.mux.Handle("GET /study/run/continue", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
-	h.mux.Handle("GET /study/run/done", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
-	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(h.setStudyPriority)))
-	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
-	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
-	h.mux.Handle("POST /study/primer/batches/take", h.user(http.HandlerFunc(h.takePrimerBatch)))
-	h.mux.Handle("POST /study/primer/batches/decline", h.user(http.HandlerFunc(h.declinePrimerBatch)))
-	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(h.answerPrimerCard)))
-	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(h.discardStudyPrimerCard)))
-	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(h.gradeStudyCard)))
-	h.mux.Handle("POST /study/production/grades", h.user(http.HandlerFunc(h.gradeStudyProductionCard)))
-	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(h.alreadyKnownStudyCard)))
-	h.mux.Handle("POST /study/screening", h.user(http.HandlerFunc(h.confirmStudyScreening)))
-	h.mux.Handle("POST /study/reports", h.user(http.HandlerFunc(h.reportStudyCard)))
-	h.mux.Handle("POST /study/reports/{id}/dismiss", h.user(http.HandlerFunc(h.dismissStudyReport)))
-	h.mux.Handle("GET /study/reports/{id}/remediation", h.user(http.HandlerFunc(h.studyRemediation)))
-	h.mux.Handle("POST /study/reports/{id}/remediation", h.user(http.HandlerFunc(h.decideStudyRemediation)))
-	h.mux.Handle("POST /study/reports/{id}/undo", h.user(http.HandlerFunc(h.undoStudyReport)))
-	h.mux.Handle("POST /study/reports/{id}/next", h.user(http.HandlerFunc(h.nextAfterStudyReport)))
-	h.mux.Handle("POST /study/discards", h.user(http.HandlerFunc(h.discardStudyCard)))
-	h.mux.Handle("POST /study/discards/{id}/restore", h.user(http.HandlerFunc(h.restoreStudyDiscard)))
-	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
-	h.mux.Handle("POST /reading/books/{id}/reanalyze", h.user(http.HandlerFunc(h.reanalyzeToReadBook)))
-	h.mux.Handle("POST /reading/books/{id}/retry-device-file", h.user(http.HandlerFunc(h.retryDeviceFile)))
-	h.mux.Handle("POST /reading/books/{id}/analysis-update", h.user(http.HandlerFunc(h.updateToReadBookAnalysis)))
-	h.mux.Handle("POST /reading/books/{id}/source-structure-update", h.user(http.HandlerFunc(h.updateBookSourceStructure)))
-	h.mux.Handle("GET /books/{id}", h.user(http.HandlerFunc(h.bookDetailPage)))
-	h.mux.Handle("GET /books/{id}/cover", h.user(http.HandlerFunc(h.bookCover)))
-	h.mux.Handle("GET /books/{id}/analysis.conllu", h.user(http.HandlerFunc(h.bookAnalysisExport)))
-	h.mux.Handle("POST /library/books/{id}/previously-read", h.user(http.HandlerFunc(h.markBookPreviouslyRead)))
-	h.mux.Handle("GET /books/{id}/analyses/{runID}", h.user(http.HandlerFunc(h.analysisResult)))
-	h.mux.Handle("POST /appearance", h.user(http.HandlerFunc(h.setAppearance)))
-	h.mux.Handle("POST /logout", h.user(http.HandlerFunc(h.logout)))
-	h.mux.Handle("GET /settings", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		redirect(w, r, "/reading")
-	})))
-	h.mux.Handle("GET /devices", h.user(http.HandlerFunc(h.devices)))
-	h.mux.Handle("POST /devices", h.user(http.HandlerFunc(h.addDevice)))
-	h.mux.Handle("POST /devices/{id}/revoke", h.user(http.HandlerFunc(h.revokeDevice)))
-	h.mux.Handle("GET /devices/calibre-plugin.zip", h.user(http.HandlerFunc(h.calibrePluginZip)))
-	h.mux.Handle("GET /devices/koreader-plugin.zip", h.user(http.HandlerFunc(h.koreaderPluginZip)))
-	h.mux.Handle("POST /devices/calibre-libraries", h.user(http.HandlerFunc(h.addCalibreLibrary)))
-	h.mux.Handle("POST /devices/calibre-libraries/{id}/revoke", h.user(http.HandlerFunc(h.revokeCalibreLibrary)))
-	h.mux.Handle("POST /devices/documents/{digest}/link", h.user(http.HandlerFunc(h.linkUnlinkedDocument)))
-	h.mux.Handle("POST /devices/documents/{digest}/resolve", h.user(http.HandlerFunc(h.resolveAmbiguousDocument)))
-	h.mux.Handle("POST /library/books/{id}/links/{digest}/unlink", h.user(http.HandlerFunc(h.unlinkDocument)))
-	h.mux.Handle("POST /devices/documents/{digest}/dismiss", h.user(http.HandlerFunc(h.dismissUnlinkedDocument)))
-	h.mux.Handle("GET /catalogs", h.user(http.HandlerFunc(h.connections)))
-	h.mux.Handle("GET /catalogs/sources", h.user(http.HandlerFunc(redirectToCalibreSettings)))
-	h.mux.Handle("GET /catalogs/classical", h.user(http.HandlerFunc(h.classicalAuthorIndex)))
-	h.mux.Handle("GET /catalogs/classical/authors/{author}", h.user(http.HandlerFunc(h.classicalAuthor)))
-	h.mux.Handle("GET /catalogs/classical/works/{workKey}", h.user(http.HandlerFunc(h.classicalWork)))
-	h.mux.Handle("POST /catalogs/classical/units/{unitKey}/add", h.user(http.HandlerFunc(h.addClassicalUnit)))
-	h.mux.Handle("POST /catalogs/classical/units/{unitKey}/previously-read", h.user(http.HandlerFunc(h.markClassicalUnitPreviouslyRead)))
-	h.mux.Handle("GET /catalogs/classical/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.classicalBookInMyBooks)))
-	h.mux.Handle("GET /catalogs/books/{bookID}/in-my-books", h.user(http.HandlerFunc(h.catalogBookInMyBooks)))
-	h.mux.Handle("GET /connections", h.user(http.HandlerFunc(redirectToCalibreSettings)))
-	h.mux.Handle("GET "+activityPath, h.user(http.HandlerFunc(h.activity)))
-	// /jobs and /jobs/{id} are Activity's former addresses; the status
-	// fragment is the poll of a job page opened before Activity replaced it.
-	h.mux.Handle("GET /jobs", h.user(http.HandlerFunc(redirectJobsToActivity)))
-	h.mux.Handle("GET /jobs/{id}", h.user(http.HandlerFunc(h.redirectJobToActivity)))
-	h.mux.Handle("GET /jobs/{id}/status", h.services.WebAuth.RequireUser(http.HandlerFunc(h.redirectJobToActivity)))
-	// The activity pill's poll reads only its count, not the shell view.
-	h.mux.Handle("GET "+activityIndicatorPath, h.services.WebAuth.RequireUser(http.HandlerFunc(h.activityIndicator)))
-	h.mux.Handle("POST /jobs/{id}/retry", h.user(http.HandlerFunc(h.retryJob)))
-	h.mux.Handle("POST /jobs/{id}/cancel", h.user(http.HandlerFunc(h.cancelJob)))
-	h.perLanguage(pageKindCorpus, h.corpusConcordancePage)
-	h.perLanguage(pageKindConcordance, h.corpusConcordancePage)
-	h.perLanguage(pageKindSentenceStudy, h.corpusSentenceStudyPage)
-	for path, successor := range legacyLanguagePages {
-		h.legacyLanguage(path, successor)
-	}
-	h.mux.Handle("GET /study-language", h.user(http.HandlerFunc(h.studyLanguageSwitch)))
-	return h, nil
+	return s, nil
 }
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
 	r = withTheme(r)
@@ -456,6 +385,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.mux.ServeHTTP(w, r)
 }
+
 func (h *Handler) user(next http.Handler) http.Handler {
 	return h.services.WebAuth.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := user(r)
@@ -474,9 +404,11 @@ func (h *Handler) user(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	}))
 }
+
 func render(w http.ResponseWriter, r *http.Request, component interface {
 	Render(context.Context, io.Writer) error
-}) {
+},
+) {
 	if _, failed := r.Context().Value(csrfFailureContextKey{}).(error); failed {
 		return
 	}
@@ -490,6 +422,7 @@ func render(w http.ResponseWriter, r *http.Request, component interface {
 		return
 	}
 }
+
 func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) string {
 	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) >= 32 {
 		return c.Value
@@ -500,6 +433,7 @@ func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) string {
 	}
 	return token
 }
+
 func (h *Handler) rotateCSRF(w http.ResponseWriter, r *http.Request) string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -524,12 +458,15 @@ func (h *Handler) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+
 func (h *Handler) setSession(w http.ResponseWriter, token string) {
 	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
 }
+
 func (h *Handler) clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, "", h.services.SecureCookies, -1))
 }
+
 func redirect(w http.ResponseWriter, r *http.Request, path string) {
 	// SafeReturnPath preserves local navigation while rejecting absolute and
 	// scheme-relative destinations supplied through request parameters.
@@ -547,7 +484,8 @@ func fail(w http.ResponseWriter, err error) {
 
 func renderStatus(w http.ResponseWriter, r *http.Request, status int, component interface {
 	Render(context.Context, io.Writer) error
-}) {
+},
+) {
 	if _, failed := r.Context().Value(csrfFailureContextKey{}).(error); failed {
 		return
 	}

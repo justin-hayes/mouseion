@@ -193,7 +193,6 @@ func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, int64(9), coverage.AnalyzableTokenCount, "coverage agrees on the same denominator")
 	assert.Equal(t, int64(6), coverage.DistinctLemmaCount)
-
 }
 
 // TestV1CountsStayPinnedAcrossSpeakerAwareRebuild proves that a

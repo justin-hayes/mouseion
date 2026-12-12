@@ -190,7 +190,7 @@ func reviewContextShownSurfaces(introduced StudyContextForm, shown ReviewContext
 	return surfaces
 }
 
-func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces map[string]bool, distinct map[string]bool) bool {
+func reviewContextCandidateBefore(a, b ReviewContextCandidate, introduced StudyContextForm, met, shown ReviewContextFormTimes, upcoming ReviewContextUpcomingForms, seenKeys, seenSurfaces, distinct map[string]bool) bool {
 	stepA, stepB := ReviewContextRankingStep(introduced, a.Form, met, shown, upcoming), ReviewContextRankingStep(introduced, b.Form, met, shown, upcoming)
 	if stepA != stepB {
 		return stepA < stepB

@@ -59,7 +59,7 @@ func DictionaryPin(lexical enrichment.LexicalProvider, policy cardpolicy.Policy)
 // returned for River to retry.
 func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, material domain.StudyMaterial, policy cardpolicy.Policy) error {
 	evidence := w.Evidence
-	if evidence == nil || evidence.Lexical == nil || evidence.MaySend == nil || (evidence.Available != nil && !evidence.Available(policy)) {
+	if sourceEvidenceUnconfigured(evidence, policy) {
 		return river.JobSnooze(notConfiguredDelay)
 	}
 	if err := evidence.MaySend(material.Language); err != nil {
@@ -106,7 +106,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 	}
 	refs, validCitations := citedSenses(resolution, meaning.CitedSenseIDs)
 	cited := citationsOf(resolution, refs)
-	if !validCitations || meaning.InvalidCitation || !meaning.Resolved() || strings.TrimSpace(meaning.SentenceTranslation) == "" || len(cited.SenseIDs) == 0 {
+	if !passAnswerUsable(meaning, cited, validCitations) {
 		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
 	}
 	return w.Store.RecordStudyMaterialReady(ctx, owner, material.ID, domain.StudyMaterialReadyContent{
@@ -119,6 +119,20 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		MatchedTokenOrdinals:       choice.marks,
 		Passage:                    domain.StudyPassage{Text: passage.Text, Citation: passage.Citation, TranslationPin: passage.Pin},
 	})
+}
+
+// sourceEvidenceUnconfigured reports whether the source-evidence dependencies a
+// word needs are absent, or a loaded dictionary lacks the source the policy
+// names, so the word waits instead of being answered.
+func sourceEvidenceUnconfigured(evidence *SourceEvidence, policy cardpolicy.Policy) bool {
+	return evidence == nil || evidence.Lexical == nil || evidence.MaySend == nil || (evidence.Available != nil && !evidence.Available(policy))
+}
+
+// passAnswerUsable reports whether the evidence-assisted answer can defend a
+// ready material: its citations resolve, it is not invalid, it resolved a Gloss
+// with a sentence translation, and it cites at least one sense.
+func passAnswerUsable(meaning enrichment.EvidenceAssistedMeaning, cited domain.StudyCitations, validCitations bool) bool {
+	return validCitations && !meaning.InvalidCitation && meaning.Resolved() && strings.TrimSpace(meaning.SentenceTranslation) != "" && len(cited.SenseIDs) != 0
 }
 
 // citedSenses resolves the evidence IDs a pass answer cited to the (entry,

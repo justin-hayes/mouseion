@@ -23,7 +23,7 @@ var unicodeCasefold = cases.Fold()
 // one identity.
 type LanguageNeutralProfile struct{}
 
-func LanguageNeutral() Profile                  { return LanguageNeutralProfile{} }
+func LanguageNeutral() LanguageNeutralProfile   { return LanguageNeutralProfile{} }
 func (LanguageNeutralProfile) Name() string     { return UnicodeCasefoldProfile }
 func (LanguageNeutralProfile) Version() string  { return UnicodeCasefoldVersion }
 func (LanguageNeutralProfile) Language() string { return "" }
@@ -36,7 +36,7 @@ func (LanguageNeutralProfile) Canonical(value string) string {
 // Greek. Its normalization is deliberately accent-sensitive.
 type ModernGreekProfile struct{}
 
-func ModernGreek() Profile                  { return ModernGreekProfile{} }
+func ModernGreek() ModernGreekProfile       { return ModernGreekProfile{} }
 func (ModernGreekProfile) Name() string     { return ModernGreekProfileName }
 func (ModernGreekProfile) Version() string  { return ModernGreekProfileVersion }
 func (ModernGreekProfile) Language() string { return "el" }

@@ -90,13 +90,18 @@ check() {
   fi
 }
 
+# shellcheck disable=SC2034 # read by the eval'd check snippets below
 xml=$(printf '%s\n' 'TN:' 'SF:static/a.js' 'DA:1,3' 'DA:2,0' 'end_of_record' \
   'SF:static/b&c.js' 'DA:7,1' 'end_of_record' | tools/lcov-to-cobertura.sh)
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $xml expands then
 check "each SF record becomes a class named by its path" \
   '[[ "$xml" == *"<class name=\"static/a.js\" filename=\"static/a.js\"><lines>"* ]]'
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $xml expands then
 check "each DA record becomes a line with its hits" \
   '[[ "$xml" == *"<line number=\"1\" hits=\"3\"/>"*"<line number=\"2\" hits=\"0\"/>"* ]]'
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $xml expands then
 check "paths are escaped" '[[ "$xml" == *"filename=\"static/b&amp;c.js\""* ]]'
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $xml expands then
 check "the result is well-formed XML" \
   'python3 -I -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" <<<"$xml"'
 
@@ -121,13 +126,17 @@ chmod +x "$dir/venv/bin/diff-cover"
 printf 'SF:a.js\nDA:1,1\nend_of_record\n' >"$dir/reports/js.lcov"
 
 out=$(preview "$dir")
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $out expands then
 check "a missing report fails by default" \
   '[[ "$out" == *"go-unit.out is missing"* && "$out" == *"exit=2" ]]'
 out=$(preview "$dir" COVERAGE_ALLOW_MISSING=1)
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $out expands then
 check "COVERAGE_ALLOW_MISSING checks the reports that exist, LCOV converted" \
   '[[ "$out" == *"Coverage reports: js.lcov"* && "$out" == *"diff-cover reports/js.xml --compare-branch="* && "$out" == *"exit=0" ]]'
 rm "$dir/reports/js.lcov"
+# shellcheck disable=SC2034 # read by the eval'd check snippet below
 out=$(preview "$dir" COVERAGE_ALLOW_MISSING=1)
+# shellcheck disable=SC2016 # the snippet is eval'd by check; $out expands then
 check "no reports at all fails" '[[ "$out" == *"no coverage reports"* && "$out" == *"exit=2" ]]'
 
 if ((failures > 0)); then

@@ -39,8 +39,8 @@ var germanPost1996PolicyData = func() germanPost1996Policy {
 // versions remain registered for reproducible historical normalization.
 type GermanPost1996Profile struct{ version string }
 
-func GermanPost1996() Profile              { return GermanPost1996Profile{} }
-func (GermanPost1996Profile) Name() string { return "german-standard-post-1996" }
+func GermanPost1996() GermanPost1996Profile { return GermanPost1996Profile{} }
+func (GermanPost1996Profile) Name() string  { return "german-standard-post-1996" }
 func (p GermanPost1996Profile) Version() string {
 	if p.version == "" {
 		return "6"

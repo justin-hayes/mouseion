@@ -253,8 +253,8 @@ func (h *Handler) keepGoingRevealCard(r *http.Request, owner string, progress []
 		return domain.StudyCard{}, false, err
 	}
 	card := domain.StudyCard{Progress: *item, Material: material}
-	if context, ok := readyContexts[item.ID]; ok {
-		card.Context = &context
+	if reviewContext, ok := readyContexts[item.ID]; ok {
+		card.Context = &reviewContext
 	}
 	return card, true, nil
 }
@@ -263,8 +263,8 @@ func (h *Handler) keepGoingRevealCard(r *http.Request, owner string, progress []
 // the card face and answer side, and, for an Early review, why it was offered.
 // Keep going has no batch, so the card carries no batch progress.
 func (h *Handler) showStudyKeepGoingCard(r *http.Request, owner string, view *studyPageView, card domain.StudyCard, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (bool, error) {
-	if context, ok := readyContexts[card.Progress.ID]; ok {
-		card.Context = &context
+	if reviewContext, ok := readyContexts[card.Progress.ID]; ok {
+		card.Context = &reviewContext
 	}
 	if err := h.loadStudyCard(r, owner, card, progress, now, view); err != nil {
 		return false, err
@@ -425,8 +425,8 @@ func (h *Handler) loadStudyKeepGoingReading(ctx context.Context, owner, language
 // Started Book is about to need the word, else "You looked this up M×", else
 // "Due in N days". A Book's title is read only when the reason names it, and
 // nothing is stored.
-func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time, card *studyCardView) error {
-	reason, err := h.keepGoingReason(ctx, owner, language, item, context, reading, now)
+func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, reviewContext *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time, card *studyCardView) error {
+	reason, err := h.keepGoingReason(ctx, owner, language, item, reviewContext, reading, now)
 	if err != nil {
 		return err
 	}
@@ -438,9 +438,9 @@ func (h *Handler) loadKeepGoingReason(ctx context.Context, owner, language strin
 // Distinct form its ready context would show, else the reading evidence, else
 // the days until the word is due. A Book that has left the library cannot be
 // named, so the reason falls through to the next one it can honestly give.
-func (h *Handler) keepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (*studyCardReason, error) {
-	if context != nil {
-		if form, ok := domain.StudyKeepGoingFormReason(item, *context, reading); ok {
+func (h *Handler) keepGoingReason(ctx context.Context, owner, language string, item domain.StudyProgress, reviewContext *domain.ReviewContext, reading domain.KeepGoingReading, now time.Time) (*studyCardReason, error) {
+	if reviewContext != nil {
+		if form, ok := domain.StudyKeepGoingFormReason(item, *reviewContext, reading); ok {
 			return h.keepGoingFormReason(ctx, owner, language, form)
 		}
 	}

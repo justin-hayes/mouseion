@@ -289,11 +289,11 @@ func (s ProviderAssessmentSet) MaySend(kind ProviderPayloadKind, language string
 			continue
 		}
 		covered = true
-		if err := assessment.allows(contract); err == nil {
+		err := assessment.allows(contract)
+		if err == nil {
 			return nil
-		} else {
-			lastErr = err
 		}
+		lastErr = err
 	}
 	if covered {
 		return lastErr

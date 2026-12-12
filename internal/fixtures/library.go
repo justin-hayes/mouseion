@@ -620,7 +620,7 @@ func (s *Store) DeleteBooks(bookIDs ...string) {
 	})
 }
 
-func (s *Store) ResolveBookByAlias(ctx context.Context, owner, namespace, value string) (domain.Book, bool, error) {
+func (s *Store) ResolveBookByAlias(_ context.Context, owner, namespace, value string) (domain.Book, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, alias := range s.aliases {

@@ -53,7 +53,7 @@ func (s *fakeStore) RecordSourceStructureCheck(_ context.Context, check domain.S
 	return nil
 }
 
-func (s *fakeStore) ListSourceStructureCheckCandidates(_ context.Context, _ int, _ string, after string, limit int) ([]domain.SourceStructureCheckKey, error) {
+func (s *fakeStore) ListSourceStructureCheckCandidates(_ context.Context, _ int, _, after string, limit int) ([]domain.SourceStructureCheckKey, error) {
 	s.candidateArgs = append(s.candidateArgs, after)
 	if s.candidateFunc != nil {
 		return s.candidateFunc(after, limit)

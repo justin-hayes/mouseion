@@ -16,7 +16,7 @@ failures=0
 # normalize prints the words of its argument sorted and space-separated, so
 # expectations can be written in any order.
 normalize() {
-  printf '%s\n' $1 | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
+  printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
 # expect <name> <expected true outputs> <changed paths...>
@@ -132,13 +132,13 @@ expect "Python dependency lock runs generated and python checks" "build generate
   nlp/uv.lock
 expect "Python dependency declaration runs generated and python checks" "build generated python" \
   nlp/pyproject.toml
-expect "build tooling runs every check" "$ALL" \
+expect "build tooling runs every check, but neither gated job check" "$ALL" \
   Makefile
-expect "tools change runs every check" "$ALL" \
+expect "tools change runs every check and the tools tests" "$ALL tools" \
   tools/ci-changes.sh
-expect "budget report test change runs every check" "$ALL" \
+expect "a tools test change runs every check and the tools tests" "$ALL tools" \
   tools/budget-report_test.sh
-expect "workflow change runs every check" "$ALL" \
+expect "workflow change runs every check and the workflow lint" "$ALL workflows" \
   .github/workflows/ci.yml
 expect "unclassified path runs every check" "$ALL" \
   Dockerfile
@@ -149,7 +149,7 @@ expect "empty change set runs no check" "" \
 
 echo "== manual dispatch"
 dispatch=$("$CLASSIFIER" --all 2>/dev/null | grep '=true$' | sed 's/=true$//' || true)
-if [[ "$(normalize "$dispatch")" == "$(normalize "$ALL")" ]]; then
+if [[ "$(normalize "$dispatch")" == "$(normalize "$ALL tools workflows")" ]]; then
   echo "ok   manual dispatch runs every check"
 else
   echo "FAIL manual dispatch runs every check: got [$dispatch]"
@@ -169,7 +169,7 @@ for class in $classes; do
   fi
 done
 
-for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u); do
+while IFS= read -r referenced; do
   case " $classes " in
     *" $referenced "*) ;;
     *)
@@ -177,7 +177,120 @@ for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 
       failures=$((failures + 1))
       ;;
   esac
-done
+done < <(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u)
+
+# The changes job gates its own checks on the classification it just computed.
+changes_job=$(awk '
+  $0 == "  changes:" { inside = 1; next }
+  inside && /^  [a-z-]+:/ { exit }
+  inside { print }
+' "$workflow")
+
+# step_in <job text> <step name>: prints one step of the job.
+step_in() {
+  printf '%s\n' "$1" | awk -v name="- name: $2" '
+    index($0, name) { inside = 1 }
+    inside && /^      - name:/ && !index($0, name) { exit }
+    inside { print }
+  '
+}
+
+# The classifier is the gate every other job reads, so its own test runs on
+# every pull request. On a tools change make check-tools runs it once instead,
+# so the two steps never run it twice in one job.
+classifier_step=$(step_in "$changes_job" "Test change classification")
+if [[ $classifier_step == *"run: tools/ci-changes_test.sh"* && \
+  $classifier_step == *"steps.classify.outputs.tools != 'true'"* && \
+  $classifier_step == *"CI_WORKFLOW_CHANGED"* ]]; then
+  echo "ok   changes job tests the classifier on every pull request"
+else
+  echo "FAIL changes job does not test the classifier on every pull request"
+  failures=$((failures + 1))
+fi
+
+# One target globs every tools/*_test.sh, so a new test file runs with no
+# workflow edit. Only a tools change runs it: an unrelated pull request does
+# not pay for the tool suite.
+tools_step=$(step_in "$changes_job" "Test tools")
+if [[ $tools_step == *"run: make check-tools"* && \
+  $tools_step == *"steps.classify.outputs.tools == 'true'"* ]]; then
+  echo "ok   changes job runs make check-tools on tools changes"
+else
+  echo "FAIL changes job does not run make check-tools on tools changes"
+  failures=$((failures + 1))
+fi
+
+# actionlint needs the go.mod-pinned tool, so Go is set up only for a workflow
+# change, together with the lint step.
+lint_step=$(step_in "$changes_job" "Lint workflows")
+go_setup_step=$(step_in "$changes_job" "Set up Go")
+if [[ $lint_step == *"run: make actionlint"* && \
+  $lint_step == *"steps.classify.outputs.workflows == 'true'"* && \
+  $go_setup_step == *"actions/setup-go@"* && \
+  $go_setup_step == *"steps.classify.outputs.workflows == 'true'"* ]]; then
+  echo "ok   changes job lints workflows, with Go, on workflow changes"
+else
+  echo "FAIL changes job does not lint workflows, with Go, on workflow changes"
+  failures=$((failures + 1))
+fi
+
+# A test make check-tools runs must not also run as its own step.
+if grep -q "run: tools/budget-report_test.sh" "$workflow"; then
+  echo "FAIL changes job still runs tools/budget-report_test.sh directly, so it runs twice"
+  failures=$((failures + 1))
+fi
+
+if grep -A5 '^check-tools:' Makefile | grep -q 'tools/\*_test.sh'; then
+  echo "ok   make check-tools discovers tools/*_test.sh"
+else
+  echo "FAIL make check-tools does not glob tools/*_test.sh"
+  failures=$((failures + 1))
+fi
+
+# The migration guard compares committed history with the merge base, so it
+# runs in the changes job, which alone has the full history. Migrations change
+# the Go class, so it is gated on that classification.
+guard_step=$(awk '
+  /name: Check shipped migrations are immutable/ { inside = 1 }
+  inside { print }
+  inside && /run: / { exit }
+' "$workflow")
+if [[ $guard_step == *"steps.classify.outputs.go == 'true'"* ]] &&
+  [[ $guard_step == *"run: tools/migration-guard.sh \"\$BASE_SHA\""* ]]; then
+  echo "ok   changes job runs the migration guard against the base commit for Go changes"
+else
+  echo "FAIL changes job does not run the migration guard against the base commit for Go changes"
+  failures=$((failures + 1))
+fi
+
+# The ci job shellchecks every tools script; build tooling classifies as build,
+# so a change to a gate script cannot merge unchecked.
+shellcheck_step=$(awk '
+  /^      - name: Shellcheck tools$/ { inside = 1 }
+  inside && /^      - name:/ && !/Shellcheck tools/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $shellcheck_step == *"run: make check-shellcheck"* ]] && \
+  [[ $shellcheck_step == *"if: needs.changes.outputs.build == 'true'"* ]]; then
+  echo "ok   ci job runs make check-shellcheck on build changes"
+else
+  echo "FAIL ci job does not run make check-shellcheck on build changes"
+  failures=$((failures + 1))
+fi
+
+# templ generate never reformats the source, so the ci job must run the
+# formatter check on the generated change class, beside the generation step.
+templ_fmt_step=$(awk '
+  /^      - name: Check templ formatting$/ { inside = 1 }
+  inside && /^      - name:/ && !/Check templ formatting/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $templ_fmt_step == *"needs.changes.outputs.generated == 'true'"* && $templ_fmt_step == *'run: make check-templ-fmt'* ]]; then
+  echo "ok   ci checks templ formatting on generated changes"
+else
+  echo "FAIL ci does not check templ formatting on generated changes"
+  failures=$((failures + 1))
+fi
 
 # job_if prints the job-level if: line of one job.
 job_if() {
@@ -220,30 +333,77 @@ else
   failures=$((failures + 1))
 fi
 
-# The CODEOWNERS coverage guard runs before classification, like the ADR
-# check, so every pull request, documentation-only ones included, gets the
-# verdict. It must be a step of the changes job itself.
-if awk '
-  $0 == "  changes:" { inside = 1; next }
-  inside && /^  [a-z-]+:/ { exit }
-  inside && /^        run: make check-codeowners$/ { found = 1 }
-  END { exit(found ? 0 : 1) }
-' "$workflow"; then
-  echo "ok   changes job runs the CODEOWNERS coverage guard"
+# step_if prints the condition of the workflow step that runs a command.
+step_if() {
+  awk -v run="$1" '
+    /^      - name:/ { if (found) exit; found = 0; line = "" }
+    /^        if: / { line = substr($0, 13) }
+    $0 == "        run: " run { found = 1 }
+    found { print line; exit }
+  ' "$workflow"
+}
+
+# go.mod and go.sum change only on purpose: the Go job runs the tidy gate.
+if [[ "$(step_if 'make check-go-mod-tidy')" == "needs.changes.outputs.go == 'true'" ]]; then
+  echo "ok   Go job checks go.mod and go.sum are tidy on Go changes"
 else
-  echo "FAIL changes job does not run the CODEOWNERS coverage guard"
+  echo "FAIL Go job does not run make check-go-mod-tidy on Go changes"
   failures=$((failures + 1))
 fi
 
+# The Commit authors job validates the pull request title, which becomes the
+# squash commit message on main. It needs a checkout to reach tools/.
+authors_job=$(awk '
+  $0 == "  commit-authors:" { inside = 1; next }
+  inside && /^  [a-z-]+:/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $authors_job == *'actions/checkout@'* && $authors_job == *'tools/pr-title.sh'* && $authors_job == *'github.event.pull_request.title'* ]]; then
+  echo "ok   Commit authors checks the pull request title"
+else
+  echo "FAIL Commit authors does not check the pull request title"
+  failures=$((failures + 1))
+fi
+
+# The CODEOWNERS coverage guard runs on every pull request, like the ADR
+# check, so documentation-only ones included get the verdict. It must be a step
+# of the changes job itself, and it uses the script-only target because
+# make check-tools already ran the script's test on a tools change.
+if [[ $changes_job == *"run: make check-codeowners-only"* && \
+  $changes_job != *"run: make check-codeowners"$'\n'* ]]; then
+  echo "ok   changes job runs the CODEOWNERS coverage guard once"
+else
+  echo "FAIL changes job does not run the CODEOWNERS coverage guard once"
+  failures=$((failures + 1))
+fi
+
+if [[ $changes_job == *"run: make check-adr-only"* ]]; then
+  echo "ok   changes job checks the ADR files without rerunning their test"
+else
+  echo "FAIL changes job does not check the ADR files"
+  failures=$((failures + 1))
+fi
+
+# Assert that actionlint accepts ci.yml. A local run uses an installed actionlint
+# or resolves it through go.mod. CI sets up Go only for a workflow change; on
+# other pull requests CI_WORKFLOW_CHANGED is false, so this does not download
+# actionlint's module and toolchain, and `make check-tools` runs the test too.
+actionlint_cmd=()
 if command -v actionlint >/dev/null 2>&1; then
-  if actionlint "$workflow"; then
+  actionlint_cmd=(actionlint)
+elif [[ ${CI_WORKFLOW_CHANGED:-true} != false ]] &&
+  command -v go >/dev/null 2>&1 && go tool actionlint -version >/dev/null 2>&1; then
+  actionlint_cmd=(go tool actionlint)
+fi
+if ((${#actionlint_cmd[@]} > 0)); then
+  if "${actionlint_cmd[@]}" -shellcheck= "$workflow"; then
     echo "ok   actionlint accepts $workflow"
   else
     echo "FAIL actionlint rejects $workflow"
     failures=$((failures + 1))
   fi
 else
-  echo "skip actionlint not on PATH"
+  echo "skip actionlint not installed (run make actionlint)"
 fi
 
 echo "== browser smoke gate"

@@ -37,11 +37,11 @@ func keepGoingEarlyWord(lemma string, now time.Time) domain.StudyProgress {
 
 // loadedKeepGoingReason is the reason loadKeepGoingReason gives the card, over
 // the library the reason may name Books from.
-func loadedKeepGoingReason(t *testing.T, item domain.StudyProgress, context *domain.ReviewContext, reading domain.KeepGoingReading, books reasonBooks) *studyCardReason {
+func loadedKeepGoingReason(t *testing.T, item domain.StudyProgress, reviewContext *domain.ReviewContext, reading domain.KeepGoingReading, books reasonBooks) *studyCardReason {
 	t.Helper()
 	h := &Handler{services: Services{Store: StoreDependencies{MyBooks: books}}}
 	card := &studyCardView{}
-	require.NoError(t, h.loadKeepGoingReason(t.Context(), "owner", "de", item, context, reading, keepGoingHandlerNow, card))
+	require.NoError(t, h.loadKeepGoingReason(t.Context(), "owner", "de", item, reviewContext, reading, keepGoingHandlerNow, card))
 	return card.Reason
 }
 
@@ -146,7 +146,7 @@ func TestStudyKeepGoingReasonNamesTheDistinctFormTheContextShows(t *testing.T) {
 	word := keepGoingEarlyWord("haus", keepGoingHandlerNow)
 	word.Memory.ScheduledDays = domain.MatureDays
 	shown := domain.StudyEvidenceForms{word.StudyItem: {"haus": keepGoingHandlerNow}}
-	context := &domain.ReviewContext{ProgressID: word.ID, Form: domain.StudyContextForm{Surface: "haeuser"}}
+	reviewContext := &domain.ReviewContext{ProgressID: word.ID, Form: domain.StudyContextForm{Surface: "haeuser"}}
 
 	t.Run("the Book about to need the form is named with its count", func(t *testing.T) {
 		t.Parallel()
@@ -154,11 +154,11 @@ func TestStudyKeepGoingReasonNamesTheDistinctFormTheContextShows(t *testing.T) {
 			Shown: shown,
 			Signals: domain.StudyReadingSignals{
 				UpcomingForms: map[domain.StudyItem]domain.StudyUpcomingFormSet{
-					word.StudyItem: {context.Form: {"book-reading": 1}},
+					word.StudyItem: {reviewContext.Form: {"book-reading": 1}},
 				},
 			},
 		}
-		reason := loadedKeepGoingReason(t, word, context, reading, newWordReasonLibrary)
+		reason := loadedKeepGoingReason(t, word, reviewContext, reading, newWordReasonLibrary)
 		require.NotNil(t, reason)
 		page := renderedKeepGoingReason(t, reason)
 		require.Contains(t, page, `Coming up: "haeuser" 1× in <em lang="de">Study reading</em>`)
@@ -167,7 +167,7 @@ func TestStudyKeepGoingReasonNamesTheDistinctFormTheContextShows(t *testing.T) {
 
 	t.Run("no Started Book about to need the form says New form", func(t *testing.T) {
 		t.Parallel()
-		reason := loadedKeepGoingReason(t, word, context, domain.KeepGoingReading{Shown: shown}, newWordReasonLibrary)
+		reason := loadedKeepGoingReason(t, word, reviewContext, domain.KeepGoingReading{Shown: shown}, newWordReasonLibrary)
 		require.NotNil(t, reason)
 		page := renderedKeepGoingReason(t, reason)
 		require.Contains(t, page, `New form: "haeuser"`)
@@ -343,6 +343,37 @@ func TestStudyKeepGoingRevealsTheCardItNames(t *testing.T) {
 	fallback := getAs(t, h, "/de/study/keep-going?answer=1&keep-going=1&card=gone", cookies)
 	require.Equal(t, http.StatusOK, fallback.Code)
 	assert.Contains(t, fallback.Body.String(), `name="progress" value="`+served+`"`, "the selector's card is revealed instead")
+}
+
+// keepGoingRevealStore answers the one Study material read a named reveal
+// makes.
+type keepGoingRevealStore struct {
+	StudyStore
+	material domain.StudyMaterial
+}
+
+func (s keepGoingRevealStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	return s.material, nil
+}
+
+// A named reveal carries the word's ready Review context, so the answer shows
+// the sentence the Early review was offered for.
+func TestStudyKeepGoingRevealCardCarriesItsReadyReviewContext(t *testing.T) {
+	t.Parallel()
+	now := keepGoingHandlerNow
+	item := keepGoingEarlyWord("anfang", now)
+	reviewContext := domain.ReviewContext{ID: "context-1", OwnerID: "owner", ProgressID: item.ID, Sentence: "Am Anfang war das Wort."}
+	readyContexts := map[string]domain.ReviewContext{item.ID: reviewContext}
+	h := &Handler{services: Services{Store: StoreDependencies{Study: keepGoingRevealStore{}}}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		"/de/study/keep-going?answer=1&keep-going=1&card="+url.QueryEscape(item.ID), nil)
+
+	card, ok, err := h.keepGoingRevealCard(request, "owner", []domain.StudyProgress{item}, readyContexts, now)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, card.Context)
+	assert.Equal(t, reviewContext, *card.Context)
+	assert.Equal(t, item.ID, card.Progress.ID)
 }
 
 // A pending repeat is served instead of stopping, and its grade is accepted. A

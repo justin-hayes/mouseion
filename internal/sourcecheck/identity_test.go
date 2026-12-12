@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func snapshotFixture(schema int, text string, convention string, spans []domain.UnitRoleSpan, resets []domain.UnitHeadingReset) domain.ExtractedSnapshot {
+func snapshotFixture(schema int, text, convention string, spans []domain.UnitRoleSpan, resets []domain.UnitHeadingReset) domain.ExtractedSnapshot {
 	unit := domain.ExtractedUnit{
 		ID: "unit-1", Order: 0, SpineIndex: 0, Title: "Chapter", TitleSource: domain.UnitTitleHeading,
 		Text: text, StartOffset: 0, EndOffset: uint64(len([]rune(text))), PackagePath: "OPS/content.opf",

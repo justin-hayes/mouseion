@@ -243,7 +243,8 @@ func idiomSentenceInLibrary(ctx context.Context, store idiomReviewStore, owner, 
 // evidence an unpreparable attempt saw and a later check compares with.
 func idiomEvidence(ctx context.Context, store interface {
 	ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]persistence.StudyIdiomSentenceRef, error)
-}, avoidance *IdiomAvoidance, owner string, item domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
+}, avoidance *IdiomAvoidance, owner string, item domain.StudyItem,
+) ([]domain.StudyOccurrenceRef, error) {
 	headword, _ := item.Headword()
 	reader := &idiomReader{avoidance: avoidance, index: idiom.NewCachedIndex(avoidance.Index), language: canonicalization.NormalizeLanguage(item.Language)}
 	entry, found, err := reader.entry(ctx, headword)

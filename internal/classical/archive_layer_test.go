@@ -27,8 +27,10 @@ func TestArchiveRangeLayerNeedsItsArchiveFacts(t *testing.T) {
 }
 
 func TestAnOLASourceNeedsItsCitationMemberAndNoOtherSourceHasOne(t *testing.T) {
-	work := Override{WorkKey: "w", WorkTitle: "t", WorkAuthor: "a", EditionKey: "e", EditionLabel: "l", Split: SplitWholeWork,
-		Source: &SourceSpec{Layer: "ola", FileName: "x.conllu", Format: SourceFormatOLACoNLLU}}
+	work := Override{
+		WorkKey: "w", WorkTitle: "t", WorkAuthor: "a", EditionKey: "e", EditionLabel: "l", Split: SplitWholeWork,
+		Source: &SourceSpec{Layer: "ola", FileName: "x.conllu", Format: SourceFormatOLACoNLLU},
+	}
 	require.Error(t, work.Validate())
 	work.Source.CitationFileName = "x.paula.xml"
 	require.NoError(t, work.Validate())

@@ -13,7 +13,8 @@ templ CurrentReadingHero(item readingBookView, csrf string, showLanguageLabels b
 			<a href={ templ.SafeURL(bookDetailURL(readingBookID(item))) } tabindex="-1" aria-hidden="true">@BookCoverMedia(readingBookID(item), plate, item.Cover)</a>
 		</div>
 		<div class="current-hero__body">
-			<p class="current-hero__label">Currently reading
+			<p class="current-hero__label">
+				Currently reading
 				if showLanguageLabels && language != "" {
 					@BookLanguageLabel(language)
 				}

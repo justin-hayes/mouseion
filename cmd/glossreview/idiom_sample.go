@@ -221,7 +221,7 @@ func idiomSampleOwner(ctx context.Context, store *persistence.PostgresStore, boo
 // openIdiomSampleSource opens the installation database for a Book sample. The
 // caller's open dictionary index is used for matching and its version, so the
 // sample reads the same idiom evidence the report pins.
-func openIdiomSampleSource(ctx context.Context, databaseURL string, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error) {
+func openIdiomSampleSource(ctx context.Context, databaseURL string, environment reviewEnvironment, index *dictionary.Index) (idiomSampleSource, error) { //nolint:iface // idiomSampleSource is a test seam: the command's tests swap in a no-source opener, so the opener and this function must return the interface.
 	databaseURL = strings.TrimSpace(databaseURL)
 	if databaseURL == "" {
 		return nil, errors.New("glossreview: MOUSEION_DATABASE_URL is required when -book is set")

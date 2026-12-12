@@ -41,7 +41,7 @@ func (s *AuthStore) GetUserByUsername(_ context.Context, u string) (domain.User,
 	return domain.User{}, "", errNotFound
 }
 
-func (s *AuthStore) CreateSession(_ context.Context, id, token string, _ time.Time) error {
+func (s *AuthStore) CreateSession(_ context.Context, _, token string, _ time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sessions[token] = s.user

@@ -157,11 +157,11 @@ func (b *builder) translationGates(override classical.Override, evidence ancient
 	if !hasLayer {
 		return []GateResult{{Name: GateTranslationJoin, Detail: "the translation layer is not admissible"}}
 	}
-	path, pathErr := resolveUpstream(b.options.UpstreamDir, override.Translation.FileName)
+	filePath, pathErr := resolveUpstream(b.options.UpstreamDir, override.Translation.FileName)
 	if pathErr != nil {
 		return notEvaluated("the translation file was absent")
 	}
-	data, size, digest, err := readUpstream(path)
+	data, size, digest, err := readUpstream(filePath)
 	if errors.Is(err, os.ErrNotExist) {
 		return notEvaluated("the translation file was absent")
 	}

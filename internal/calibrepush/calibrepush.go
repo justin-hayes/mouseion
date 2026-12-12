@@ -207,8 +207,8 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 // unless a Library file row (another Book, or another learner's, since files
 // are shared by SHA-256) references it. The check and the removal wait for any
 // push in flight, so they cannot race an identical concurrent push.
-func (s *Service) discardUnreferenced(ctx context.Context, sha256 string) {
-	if err := s.Files.RemoveUnreferenced(ctx, sha256, s.Store.LibraryFileReferenced); err != nil {
+func (s *Service) discardUnreferenced(ctx context.Context, digest string) {
+	if err := s.Files.RemoveUnreferenced(ctx, digest, s.Store.LibraryFileReferenced); err != nil {
 		log.Printf("calibre push: discard Library file: %v", err)
 	}
 }

@@ -189,6 +189,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	require.Len(t, germanRead.Items, 1)
 	assert.Equal(t, book.ID, germanRead.Items[0].Book.ID, "Read history is scoped to the selected language")
 }
+
 func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

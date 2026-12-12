@@ -31,7 +31,7 @@ func (failingBody) Close() error             { return nil }
 
 func requestFor(t *testing.T, target string) *http.Request {
 	t.Helper()
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, http.NoBody)
 	require.NoError(t, err)
 	return request
 }

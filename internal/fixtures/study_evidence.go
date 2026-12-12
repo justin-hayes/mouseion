@@ -91,8 +91,8 @@ func (s *Store) addReviewedStudyEvidenceForms(forms domain.StudyEvidenceForms, m
 		if entry.ReviewContextID == "" {
 			continue
 		}
-		if context, ok := s.reviewContextLocked(owner, progress.ID, entry.ReviewContextID); ok {
-			forms.Add(progress.StudyItem, context.Form.Surface, entry.ReviewedAt)
+		if reviewContext, ok := s.reviewContextLocked(owner, progress.ID, entry.ReviewContextID); ok {
+			forms.Add(progress.StudyItem, reviewContext.Form.Surface, entry.ReviewedAt)
 		}
 	}
 }

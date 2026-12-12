@@ -13,15 +13,17 @@ import (
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
-type Identity struct{ Language, CanonicalLemma, UPOS string }
-type Candidate struct {
-	Identity
-	Morphology                map[string]string
-	TargetWord                string
-	ExampleSentence           string
-	DictionaryProviderVersion string
-	CandidateSenses           []LexicalSense
-}
+type (
+	Identity  struct{ Language, CanonicalLemma, UPOS string }
+	Candidate struct {
+		Identity
+		Morphology                map[string]string
+		TargetWord                string
+		ExampleSentence           string
+		DictionaryProviderVersion string
+		CandidateSenses           []LexicalSense
+	}
+)
 
 // TranslationRequest is deliberately the complete external-provider input.
 // Adding user, document, corpus, or reading metadata to it is prohibited:
@@ -141,11 +143,13 @@ type EnrichmentConfig struct {
 }
 
 // Config is retained as the concise constructor-facing name.
-type Config = EnrichmentConfig
-type Service struct {
-	config      Config
-	translation TranslationProvider
-}
+type (
+	Config  = EnrichmentConfig
+	Service struct {
+		config      Config
+		translation TranslationProvider
+	}
+)
 
 // NewService builds the live external-provider policy boundary.
 func NewService(config Config, translation TranslationProvider) *Service {

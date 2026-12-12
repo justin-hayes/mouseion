@@ -25,7 +25,8 @@ type currentReadingVocabularyIdentity struct {
 // homographs are totalled separately.
 func currentAcrossBookCounts(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, owner, language, excludeBook string, identities []currentReadingVocabularyIdentity) (map[currentReadingVocabularyIdentity]int64, error) {
+}, owner, language, excludeBook string, identities []currentReadingVocabularyIdentity,
+) (map[currentReadingVocabularyIdentity]int64, error) {
 	acrossBooks := make(map[currentReadingVocabularyIdentity]int64, len(identities))
 	if len(identities) == 0 {
 		return acrossBooks, nil

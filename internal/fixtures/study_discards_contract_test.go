@@ -1,9 +1,8 @@
 package fixtures
 
 import (
-	"time"
-
 	"context"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
