@@ -58,6 +58,10 @@ type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
 	Store positionAnchorStore
 	Files libraryfile.Dir
+	// Clock reports the time an anchor's resolved_at is stamped with and the
+	// Study planner trigger the anchoring queues. The server sets it to the wall
+	// clock; a test may fix it.
+	Clock func() time.Time
 }
 
 // positionAnchorStore is the persistence Position anchoring needs: the
@@ -76,10 +80,10 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 		// The plan is inserted after the anchors, in the same transaction, so it
 		// never runs before the position it must read (spec #3261).
 		enqueue = func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-			return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language)
+			return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.Clock)
 		}
 	}
-	return w.Store.ResolveBookPositionAnchorsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, time.Now(), w.locators(), enqueue)
+	return w.Store.ResolveBookPositionAnchorsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.Clock(), w.locators(), enqueue)
 }
 
 // locators are how the job reads a report's file: the EPUB locator, the
@@ -95,10 +99,10 @@ func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators 
 }
 
 // AddPositionAnchorWorker registers the Position anchoring worker with the
-// Library file volume a generated classical file's bytes are read from, and
-// returns it.
-func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir) *PositionAnchorWorker {
-	worker := &PositionAnchorWorker{Store: store, Files: files}
+// Library file volume a generated classical file's bytes are read from and the
+// clock its planner trigger reads, and returns it.
+func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
+	worker := &PositionAnchorWorker{Store: store, Files: files, Clock: clock}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register position anchor worker: %v", err)
 	}

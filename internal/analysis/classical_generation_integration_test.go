@@ -164,7 +164,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
 	config := generationConfig()
-	preparation := AddClassicalPreparationWorker(workers, store, config)
+	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
 	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},

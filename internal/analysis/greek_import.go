@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
@@ -29,6 +30,9 @@ type GreekImportStore interface {
 // enqueues a River job.
 type GreekImportWriter struct {
 	store GreekImportStore
+	// Clock stamps the Study planner trigger the publication queues. The server
+	// sets it to the wall clock; a test may fix it.
+	Clock func() time.Time
 }
 
 func NewGreekImportWriter(store GreekImportStore) *GreekImportWriter {
@@ -71,7 +75,7 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 			return writeImportedCorpus(ctx, w, tx, in, args, analyzed)
 		},
 		Publish: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) error {
-			return publishImportedRun(ctx, w.store, w.store, tx, in, args, run.BookID)
+			return publishImportedRun(ctx, w.store, w.store, tx, in, args, run.BookID, w.Clock)
 		},
 	}
 	written, err := w.store.WriteImportedAnalysis(ctx, write, steps)
@@ -113,7 +117,7 @@ func writeImportedCorpus(ctx context.Context, writer *GreekImportWriter, tx pgx.
 }
 
 // publishImportedRun builds the Construction occurrences and publishes the run.
-func publishImportedRun(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, bookID string) error {
+func publishImportedRun(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, bookID string, now func() time.Time) error {
 	// The Construction occurrences are built in the same transaction, before the
 	// run publishes, so a published native_agdt run always has its current
 	// marker and a failed build publishes nothing (ADR 0123).
@@ -124,7 +128,7 @@ func publishImportedRun(ctx context.Context, store publicationCarryOverStore, ge
 			return fmt.Errorf("build construction occurrences: %w", err)
 		}
 	}
-	return publishEligibleAnalysis(ctx, store, generationStore, tx, args, bookID, in.RiverJobID)
+	return publishEligibleAnalysis(ctx, store, generationStore, tx, args, bookID, in.RiverJobID, now)
 }
 
 // importedSourceMaterial builds the source-material row for an import. Only

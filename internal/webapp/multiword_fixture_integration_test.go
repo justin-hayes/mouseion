@@ -5,6 +5,7 @@ package webapp
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -64,7 +65,7 @@ func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language
 		return analyze(unitID, req), nil
 	}}
 	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, s.store, fake, capabilities)
+	client, err := analysis.NewClient(pool, s.store, fake, capabilities, time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

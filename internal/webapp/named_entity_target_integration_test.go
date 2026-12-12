@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -72,7 +73,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 		}, nil
 	}}
 	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, s.store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := analysis.NewClient(pool, s.store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)

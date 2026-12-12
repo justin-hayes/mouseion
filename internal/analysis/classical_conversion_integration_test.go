@@ -662,7 +662,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		Size: updated.Source.Size, Content: sourceBytes,
 	}))
 	workers := river.NewWorkers()
-	preparationWorker := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{})
+	preparationWorker := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{}, time.Now)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
