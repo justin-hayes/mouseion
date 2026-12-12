@@ -2244,7 +2244,7 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 		workers = workerSets[0]
 	}
 	river.AddWorker(workers, &Worker{Pool: pool, Analyzer: a, Capabilities: capabilities})
-	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool})
+	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool, store: persistence.NewStore(pool)})
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
