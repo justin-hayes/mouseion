@@ -178,7 +178,7 @@ func (h *Handler) updateToReadBookAnalysis(w http.ResponseWriter, r *http.Reques
 	expectedTarget := strings.TrimSpace(r.FormValue("expected_target"))
 	handle, err := h.services.AnalysisUpdates.SubmitAnalysisUpdate(r.Context(), owner, detail.Book.ID, detail.Acquired.Source.ID, expectedRunID, expectedTarget)
 	switch {
-	case errors.Is(err, analysis.ErrNotFound):
+	case errors.Is(err, domain.ErrAnalysisJobNotFound):
 		http.NotFound(w, r)
 	case analysisUpdateOfferChanged(err):
 		bookActionRedirect(w, r, bookID, "error", analysisUpdateChangedMessage)

@@ -135,7 +135,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 
 // analyzedToReadBook analyses a To Read Book through the worker under the
 // pipeline's current identity and returns its published run.
-func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Context, slug string) (domain.Book, domain.SourceMaterial, Handle) {
+func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Context, slug string) (domain.Book, domain.SourceMaterial, domain.Handle) {
 	t.Helper()
 	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Update " + slug, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
@@ -235,7 +235,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	h.pipeline.gate = gate
 	h.pipeline.mu.Unlock()
 	var wg sync.WaitGroup
-	handles := make([]Handle, 2)
+	handles := make([]domain.Handle, 2)
 	errs := make([]error, 2)
 	for i := range handles {
 		wg.Go(func() {

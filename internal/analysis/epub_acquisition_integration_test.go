@@ -29,11 +29,11 @@ type acquisitionAnalysis struct {
 	err       error
 }
 
-func (a *acquisitionAnalysis) SubmitAnalysis(_ context.Context, owner, sourceID string) (Handle, error) {
+func (a *acquisitionAnalysis) SubmitAnalysis(_ context.Context, owner, sourceID string) (domain.Handle, error) {
 	a.calls++
 	a.unguarded++
 	a.owner, a.sourceID = owner, sourceID
-	return Handle{ID: 42, DisplayNumber: 1}, a.err
+	return domain.Handle{ID: 42, DisplayNumber: 1}, a.err
 }
 
 // untouchedLibraryFiles fails the test when the worker reads Library files: a

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -51,17 +50,17 @@ func createAccount(t *testing.T, ctx context.Context, store *persistence.Postgre
 	return u
 }
 
-func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (analysis.Handle, error) {
+func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (domain.Handle, error) {
 	r.owner, r.source, r.scope = owner, source, ""
 	r.calls++
-	return analysis.Handle{ID: 42, DisplayNumber: 1}, nil
+	return domain.Handle{ID: 42, DisplayNumber: 1}, nil
 }
 
-func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (analysis.Status, error) {
+func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (domain.Status, error) {
 	if owner != r.owner || id != 42 {
-		return analysis.Status{}, analysis.ErrNotFound
+		return domain.Status{}, domain.ErrAnalysisJobNotFound
 	}
-	return analysis.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
+	return domain.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
 }
 
 func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {

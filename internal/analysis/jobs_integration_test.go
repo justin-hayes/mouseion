@@ -138,7 +138,7 @@ func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	})
 	var lockedBook string
 	require.NoError(t, transition.QueryRow(ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner.ID, book.ID).Scan(&lockedBook))
-	racedSubmission := make(chan Handle, 1)
+	racedSubmission := make(chan domain.Handle, 1)
 	racedErr := make(chan error, 1)
 	go func() {
 		racedHandle, submitErr := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
@@ -1064,11 +1064,11 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.Equal(t, handle.DisplayNumber, duplicate.DisplayNumber, "dedup display numbers differ")
 	_, err = service.Get(ctx, bob.ID, handle.ID)
 	t.Run("cross-owner get is not found", func(t *testing.T) {
-		require.ErrorIs(t, err, ErrNotFound)
+		require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 	})
 	_, err = service.Cancel(ctx, bob.ID, handle.ID)
 	t.Run("cross-owner cancel is not found", func(t *testing.T) {
-		require.ErrorIs(t, err, ErrNotFound)
+		require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 	})
 	status, err := service.Wait(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
@@ -1098,7 +1098,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.Equal(t, domain.JobLifecycleCompleted, completedStatus.Lifecycle)
 	_, err = service.Result(ctx, bob.ID, handle.ID)
 	t.Run("cross-owner result is not found", func(t *testing.T) {
-		require.ErrorIs(t, err, ErrNotFound)
+		require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 	})
 
 	legacyEPUB, err := putAnalysisSource(ctx, store, alice.ID, "legacy-epub-job", "Legacy EPUB", "Legacy complete text.", "sha256:legacy-epub-job")
@@ -1441,32 +1441,34 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		submit   func() (Handle, error)
+		submit   func() (domain.Handle, error)
 		wantErr  error
 		wantText string
 	}{
-		{name: "missing owner", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, " ", linkedSource.ID) }, wantText: "analysis owner and source are required"},
-		{name: "missing source identifier", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, " ") }, wantText: "analysis owner and source are required"},
-		{name: "missing book identifier", submit: func() (Handle, error) { return service.SubmitReadingBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID) }, wantText: "analysis Book is required"},
-		{name: "malformed book identifier", submit: func() (Handle, error) {
+		{name: "missing owner", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, " ", linkedSource.ID) }, wantText: "analysis owner and source are required"},
+		{name: "missing source identifier", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, " ") }, wantText: "analysis owner and source are required"},
+		{name: "missing book identifier", submit: func() (domain.Handle, error) {
+			return service.SubmitReadingBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID)
+		}, wantText: "analysis Book is required"},
+		{name: "malformed book identifier", submit: func() (domain.Handle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, "not-a-uuid", linkedSource.ID)
 		}, wantText: "lock Book in Reading for analysis"},
-		{name: "missing book", submit: func() (Handle, error) {
+		{name: "missing book", submit: func() (domain.Handle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, absentUUID, linkedSource.ID)
-		}, wantErr: ErrNotFound},
-		{name: "unknown source", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: ErrNotFound},
-		{name: "source belongs to another book", submit: func() (Handle, error) {
+		}, wantErr: domain.ErrAnalysisJobNotFound},
+		{name: "unknown source", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: domain.ErrAnalysisJobNotFound},
+		{name: "source belongs to another book", submit: func() (domain.Handle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, otherBook.ID, linkedSource.ID)
-		}, wantErr: ErrNotFound},
-		{name: "non-EPUB source", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
-		{name: "EPUB without current revision", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
-		{name: "EPUB without extracted units", submit: func() (Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, missingUnits.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable, wantText: "load extracted EPUB units"},
+		}, wantErr: domain.ErrAnalysisJobNotFound},
+		{name: "non-EPUB source", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
+		{name: "EPUB without current revision", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
+		{name: "EPUB without extracted units", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, missingUnits.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable, wantText: "load extracted EPUB units"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			handle, submitErr := test.submit()
 			require.Error(t, submitErr)
-			assert.Equal(t, Handle{}, handle)
+			assert.Equal(t, domain.Handle{}, handle)
 			if test.wantErr != nil {
 				require.ErrorIs(t, submitErr, test.wantErr)
 			}
@@ -1707,7 +1709,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, sourceErr)
 		return source
 	}
-	submit := func(t *testing.T, identifier string) Handle {
+	submit := func(t *testing.T, identifier string) domain.Handle {
 		t.Helper()
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, newSource(t, identifier).ID)
 		require.NoError(t, submitErr)
@@ -1727,7 +1729,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, json.Unmarshal(details, &recorded))
 		assert.Equal(t, from, recorded["from"])
 	}
-	detachLiveWork := func(t *testing.T, handle Handle) {
+	detachLiveWork := func(t *testing.T, handle domain.Handle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `DELETE FROM analysis_run_attempts WHERE run_id=$1`, handle.RunID)
 		require.NoError(t, execErr)
@@ -1894,7 +1896,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) Handle {
+	submit := func(t *testing.T, identifier string) domain.Handle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)
@@ -1920,7 +1922,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled')`, (JobArgs{}).Kind(), owner.ID, runID).Scan(&count))
 		return count
 	}
-	detachLiveWork := func(t *testing.T, handle Handle) {
+	detachLiveWork := func(t *testing.T, handle domain.Handle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `DELETE FROM river_job WHERE id=$1`, handle.JobID)
 		require.NoError(t, execErr)
@@ -2002,7 +2004,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 
 	t.Run("unknown handle is not found", func(t *testing.T) {
 		_, reconcileErr := service.Reconcile(ctx, owner.ID, 9_000_000)
-		require.ErrorIs(t, reconcileErr, ErrNotFound)
+		require.ErrorIs(t, reconcileErr, domain.ErrAnalysisJobNotFound)
 	})
 }
 
@@ -2184,7 +2186,7 @@ func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) Handle {
+	submit := func(t *testing.T, identifier string) domain.Handle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)
@@ -2192,7 +2194,7 @@ func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
 		require.NoError(t, submitErr)
 		return handle
 	}
-	runningOrphan := func(t *testing.T, handle Handle) {
+	runningOrphan := func(t *testing.T, handle domain.Handle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
 		require.NoError(t, execErr)
@@ -2355,13 +2357,13 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		require.NoError(t, sourceErr)
 		return source
 	}
-	submit := func(t *testing.T, identifier string) Handle {
+	submit := func(t *testing.T, identifier string) domain.Handle {
 		t.Helper()
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, putSource(t, identifier).ID)
 		require.NoError(t, submitErr)
 		return handle
 	}
-	completeRun := func(t *testing.T, handle Handle) {
+	completeRun := func(t *testing.T, handle domain.Handle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='completed',completed_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
 		require.NoError(t, execErr)
@@ -2492,7 +2494,7 @@ func TestAnalysisRetrySurfacesSnapshotArgsFailure(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) Handle {
+	submit := func(t *testing.T, identifier string) domain.Handle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)

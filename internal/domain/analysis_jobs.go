@@ -22,7 +22,7 @@ const (
 )
 
 // ErrAnalysisJobNotFound refuses a status read for an analysis job the owner
-// does not have. The analysis package aliases it as ErrNotFound.
+// does not have.
 var ErrAnalysisJobNotFound = errors.New("analysis job: not found")
 
 // Handle identifies one analysis job submission.

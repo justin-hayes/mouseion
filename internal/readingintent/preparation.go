@@ -21,25 +21,25 @@ type Preparation interface {
 // ClassicalPreparation submits the ensure-once preparation job a classical
 // Book needs before its analysis can publish.
 type ClassicalPreparation interface {
-	SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error)
+	SubmitClassicalPreparation(context.Context, string, string) (domain.ClassicalPreparationHandle, error)
 }
 
 // ClassicalGeneration submits the ensure-once Device-file generation job a
 // prepared classical Book needs. It is a second seam rather than part of
 // Preparation, so Retry keeps preparing and the catch-up alone backfills files.
 type ClassicalGeneration interface {
-	SubmitClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
+	SubmitClassicalGeneration(context.Context, string, string) (domain.ClassicalGenerationHandle, error)
 }
 
 // Analysis submits the analysis job an EPUB Book needs.
 type Analysis interface {
-	SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
+	SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error)
 }
 
 // EPUBAcquisition enqueues the durable acquisition job a Book without a current
 // EPUB needs.
 type EPUBAcquisition interface {
-	SubmitEPUBAcquisition(context.Context, string, string) (analysis.EPUBAcquisitionHandle, error)
+	SubmitEPUBAcquisition(context.Context, string, string) (domain.EPUBAcquisitionHandle, error)
 }
 
 // PreparationConfig supplies the collaborators the two preparation
