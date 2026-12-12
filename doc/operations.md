@@ -332,8 +332,8 @@ default CI. It replays the committed 90-string review corpus
 (`nlp/tests/testdata/italian_golden_corpus.json`) through the exact pinned
 Stanza 1.15.1 combined package and asserts the reviewed sentence boundaries,
 tokens, canonical lemmas, parts of speech and target spans. The corpus fixes
-the probe's reviewed errors (*nominalised infinitives and Fui take the UD UPOS,
-poveri* is ADJ, *po'* and *Monte* are eligible under ADR 0148, *usati* maps to
+the probe's reviewed errors (nominalised infinitives and *Fui* take the UD UPOS,
+*poveri* is ADJ, *po'* and *Monte* are eligible under ADR 0148, *usati* maps to
 *usare*); targets that wait on the #3873 identity policy are marked
 `pending_policy`. The check carries an allowlist of today's failing targets and
 unrepaired sentence boundaries, each with its defect class, and fails when an
