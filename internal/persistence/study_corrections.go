@@ -388,30 +388,40 @@ func isCurrentStudyMaterialConflict(err error) bool {
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it
 // when withdrawn is false. Its progress is kept either way. A word already in
-// that state is left as it is; a missing or foreign word is ErrNotFound.
+// that state is left as it is; a missing or foreign word is ErrNotFound. A
+// withdrawal queues the check of the learner's withdrawn words in the same
+// transaction; see SetStudyWithdrawalReviewEnqueuer.
 func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error {
 	if !validUUID(progressID) {
 		return ErrNotFound
 	}
-	q := sqlcgen.New(s.pool)
-	if _, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: progressID}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		progress, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: progressID})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("get study progress: %w", err)
 		}
-		return fmt.Errorf("get study progress: %w", err)
-	}
-	stamp := pgtype.Timestamptz{Time: now.UTC(), Valid: withdrawn}
-	if _, err := q.SetStudyProgressWithdrawn(ctx, sqlcgen.SetStudyProgressWithdrawnParams{Owner: owner, ID: progressID, WithdrawnAt: stamp}); err != nil {
-		return fmt.Errorf("set study word withdrawn: %w", err)
-	}
-	return nil
+		stamp := pgtype.Timestamptz{Time: now.UTC(), Valid: withdrawn}
+		changed, err := q.SetStudyProgressWithdrawn(ctx, sqlcgen.SetStudyProgressWithdrawnParams{Owner: owner, ID: progressID, WithdrawnAt: stamp})
+		if err != nil {
+			return fmt.Errorf("set study word withdrawn: %w", err)
+		}
+		if !withdrawn || changed == 0 {
+			return nil
+		}
+		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, progress.Language)
+	})
 }
 
 // CompleteStudyReintroductions moves each word whose replacement Study
 // material is ready onto it: the new Gloss becomes the learned meaning and the
 // word is marked corrected at now, with its FSRS state untouched. A word whose
 // replacement material cannot be prepared has no usable occurrence left and is
-// withdrawn.
+// withdrawn, and the check of the learner's withdrawn words is queued in the
+// same transaction.
 func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner, language string, now time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
@@ -419,10 +429,14 @@ func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner,
 		if _, err := q.CompleteStudyReintroductions(ctx, sqlcgen.CompleteStudyReintroductionsParams{Owner: owner, Language: language, Now: now.UTC()}); err != nil {
 			return fmt.Errorf("complete study reintroductions: %w", err)
 		}
-		if _, err := q.WithdrawUnpreparableStudyReintroductions(ctx, sqlcgen.WithdrawUnpreparableStudyReintroductionsParams{Owner: owner, Language: language, Now: now.UTC()}); err != nil {
+		withdrawn, err := q.WithdrawUnpreparableStudyReintroductions(ctx, sqlcgen.WithdrawUnpreparableStudyReintroductionsParams{Owner: owner, Language: language, Now: now.UTC()})
+		if err != nil {
 			return fmt.Errorf("withdraw unpreparable study reintroductions: %w", err)
 		}
-		return nil
+		if withdrawn == 0 {
+			return nil
+		}
+		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, language)
 	})
 }
 

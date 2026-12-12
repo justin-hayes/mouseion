@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -2547,6 +2548,33 @@ func TestAnalysisPublicationQueuesStudyPlanningInAMaintainingLanguage(t *testing
 	worker := &Worker{Pool: pool}
 	require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: runID, Language: "de"}, 0))
 	assert.Equal(t, 1, studyPlanJobs(t, ctx, pool, owner.ID, "de"))
+}
+
+// An analysis publication queues the check of the learner's withdrawn words in
+// its language, and a publication before that check runs is absorbed by it.
+func TestAnalysisPublicationQueuesOneWithdrawnWordCheck(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "analysis store", store.Close)
+	owner, err := store.CreateUser(ctx, "withdrawn-publication")
+	require.NoError(t, err)
+	book, source := makeCurrentAnalyzedBook(t, ctx, store, owner.ID)
+	var runID string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID))
+	worker := &Worker{Pool: pool}
+	for range 2 {
+		_, err = pool.Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
+		require.NoError(t, err)
+		require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: runID, Language: "de"}, 0))
+	}
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND state='available' AND args->>'owner_id'=$2 AND args->>'language'='de'`,
+		(study.WithdrawnReviewArgs{}).Kind(), owner.ID).Scan(&n))
+	assert.Equal(t, 1, n)
 }
 
 // studyPlanJobs counts the waiting Study planning jobs for a learner's language.

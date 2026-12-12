@@ -105,7 +105,7 @@ func (s *PostgresStore) PutLemmaDecisions(ctx context.Context, decisions []domai
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 193))`, owner+":"+book); err != nil {
 			return err
 		}
-		return applyLemmaDecisionsTx(ctx, tx, owner, book, decisions)
+		return s.applyLemmaDecisionsTx(ctx, tx, owner, book, decisions)
 	})
 }
 
@@ -137,44 +137,58 @@ func (s *PostgresStore) PutLemmaDecisionProposal(ctx context.Context, proposal d
 		if preview.Fingerprint != expectedFingerprint {
 			return domain.ErrLemmaReviewPreviewStale
 		}
-		return applyLemmaDecisionsTx(ctx, tx, owner, book, proposal.Decisions())
+		return s.applyLemmaDecisionsTx(ctx, tx, owner, book, proposal.Decisions())
 	})
 }
 
-func applyLemmaDecisionsTx(ctx context.Context, tx pgx.Tx, owner, book string, decisions []domain.LemmaReviewDecision) error {
+// applyLemmaDecisionsTx stores the decisions that change stored correction
+// state. A change can bring a withdrawn word's evidence back, so it queues the
+// check of the learner's withdrawn words in the Book's language in the same
+// transaction (see SetStudyWithdrawalReviewEnqueuer).
+func (s *PostgresStore) applyLemmaDecisionsTx(ctx context.Context, tx pgx.Tx, owner, book string, decisions []domain.LemmaReviewDecision) error {
+	changed, err := storeLemmaDecisionsTx(ctx, tx, owner, book, decisions)
+	if err != nil || !changed {
+		return err
+	}
+	return queueBookStudyPlanningTx(ctx, tx, owner, book, s.enqueueStudyWithdrawalReview)
+}
+
+// storeLemmaDecisionsTx stores the decisions and reports whether any changed
+// stored correction state.
+func storeLemmaDecisionsTx(ctx context.Context, tx pgx.Tx, owner, book string, decisions []domain.LemmaReviewDecision) (bool, error) {
 	countReadiness, err := browseCountReadinessForDecision(ctx, tx, owner, book)
 	if err != nil {
-		return err
+		return false, err
 	}
 	q := sqlcgen.New(tx)
 	var changed []domain.LemmaReviewDecision
 	for _, decision := range decisions {
 		if decision.Occurrence.OwnerID != owner || decision.Occurrence.BookID != book {
-			return ErrNotFound
+			return false, ErrNotFound
 		}
 		updated, err := putLemmaDecisionTx(ctx, q, decision)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if updated {
 			changed = append(changed, decision)
 		}
 	}
 	if len(changed) == 0 {
-		return nil
+		return false, nil
 	}
 	// A changed decision can change an Idiom match, so the Book's Idiom counts
 	// stop counting until the rebuild the caller queues after commit.
 	if _, err := tx.Exec(ctx, `DELETE FROM idiom_candidate_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner, book); err != nil {
-		return err
+		return false, err
 	}
 	if countReadiness.ready {
-		return applyVocabularyBrowseDecisionDeltasTx(ctx, tx, countReadiness, changed)
+		return true, applyVocabularyBrowseDecisionDeltasTx(ctx, tx, countReadiness, changed)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner, book); err != nil {
-		return err
+		return false, err
 	}
-	return nil
+	return true, nil
 }
 
 func lockLemmaReviewLearnerState(ctx context.Context, tx pgx.Tx, owner string) error {
