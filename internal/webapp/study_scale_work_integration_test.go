@@ -11,7 +11,7 @@ import (
 
 // TestStudyBatchWorkOnTheScaleLibrary is the database-work counterpart of
 // TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary. It
-// seeds the same fixture and holds the new-batch screen, decline, and take to a
+// clones the same fixture and holds the new-batch screen, decline, and take to a
 // block budget each. It runs in the ordinary parallel integration suite, so a
 // return to the full Study candidate scan (#2707) fails a blocking check.
 //
@@ -19,9 +19,7 @@ import (
 // full candidate scan measured twenty times or more each bounded call.
 func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newScaleWorkStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(studyScaleIdentities)
+	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.prepare("de")

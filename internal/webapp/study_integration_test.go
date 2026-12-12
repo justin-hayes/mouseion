@@ -189,6 +189,28 @@ func newScaleWorkStudyHarness(t *testing.T) *studyHarness {
 	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), deadline: scaleWorkDeadline})
 }
 
+// newScaleLibraryStudyHarness is a German database-work harness whose library
+// is the scale-library template of identities vocabulary identities, seeded
+// once per run. Tests that use it measure their own work; the seeding is not
+// part of the test.
+func newScaleLibraryStudyHarness(t *testing.T, identities int) *studyHarness {
+	t.Helper()
+	return newStudyHarnessWith(t, studyHarnessOptions{
+		capabilities: readyGerman(), deadline: scaleWorkDeadline,
+		scaleLibrary: func(ctx context.Context) string { return studyScaleLibrary(t, ctx, identities) },
+	})
+}
+
+// newScaleReportsStudyHarness is newScaleLibraryStudyHarness for the Study
+// reports tests, whose template holds the two-word prepared library.
+func newScaleReportsStudyHarness(t *testing.T, identities int) *studyHarness {
+	t.Helper()
+	return newStudyHarnessWith(t, studyHarnessOptions{
+		capabilities: readyGerman(), deadline: scaleWorkDeadline,
+		scaleLibrary: func(ctx context.Context) string { return studyReportsScaleLibrary(t, ctx, identities) },
+	})
+}
+
 const (
 	// studyHarnessDeadline bounds an ordinary Study harness test.
 	studyHarnessDeadline = 90 * time.Second
@@ -247,6 +269,10 @@ type studyHarnessOptions struct {
 	// primer registers Primer preparation. It is off by default so unrelated
 	// harness tests' jobs and material stay as the feature under test expects.
 	primer bool
+	// scaleLibrary, when non-nil, replaces the migrated template with the
+	// scale-library template it returns. That template already holds the
+	// harness's account, so the harness signs in as it instead of creating one.
+	scaleLibrary func(context.Context) string
 }
 
 // quickRetryPolicy retries a failed Study job after a short, constant delay.
@@ -269,7 +295,20 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	t.Cleanup(cancel)
-	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	var databaseURL string
+	if options.scaleLibrary != nil {
+		databaseURL = options.scaleLibrary(ctx)
+	} else {
+		databaseURL, _ = testutil.Postgres(t, ctx, persistence.Migrate)
+	}
+	return newStudyHarnessAt(t, ctx, databaseURL, options)
+}
+
+// newStudyHarnessAt builds the harness around an already created database. It
+// is also how the scale-library template seeds its prepared words in the same
+// Study pipeline a test uses.
+func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, options studyHarnessOptions) *studyHarness {
+	t.Helper()
 	// The tracer records only a request served under a reqtiming context, so a
 	// test can name the queries one page render runs (tracedPage).
 	store, err := persistence.Open(ctx, databaseURL, persistence.WithRequestTiming())
@@ -316,7 +355,14 @@ func newStudyHarnessWith(t *testing.T, options studyHarnessOptions) *studyHarnes
 		Study: studyService, StudyScheduler: study.NewScheduler(), StudyRecaller: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
 		StudyAvailable: options.studyAvailable,
 	})
-	owner := createAccount(t, ctx, store, "study-learner", "study-password")
+	var owner domain.User
+	if options.scaleLibrary != nil {
+		var err error
+		owner, _, err = store.GetUserByUsername(ctx, "study-learner")
+		require.NoError(t, err, "the scale-library template holds the harness account")
+	} else {
+		owner = createAccount(t, ctx, store, "study-learner", "study-password")
+	}
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
 	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService}
 }

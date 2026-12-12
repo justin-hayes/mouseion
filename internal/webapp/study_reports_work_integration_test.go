@@ -15,7 +15,7 @@ import (
 
 // TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary is the database-work
 // counterpart of TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary. It
-// seeds the same fixture and holds Today with an open report, the Reported
+// clones the same fixture and holds Today with an open report, the Reported
 // words page, and reporting a word to a block budget each. It runs in the
 // ordinary parallel integration suite, so a return to the full Study candidate
 // scan (#2707) fails a blocking check.
@@ -26,12 +26,10 @@ import (
 // injected values are recorded beside each budget.
 func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newScaleWorkStudyHarness(t)
-	s.prepared()
+	s := newScaleReportsStudyHarness(t, studyScaleIdentities)
 	s.twoReviewsDue()
 	reported := s.currentCard()
 	require.Equal(t, http.StatusSeeOther, s.report(reported, "wrong_word", "").Code)
-	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
 	s.prepare("de")
@@ -95,13 +93,11 @@ func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testi
 
 // reportedTodayOnALibrary seeds a library of identities whose twelve prepared
 // words are all reported, then measures Today with every report open. Each size
-// needs its own harness: inflateLibrary is additive, so a second inflation on
-// one database would measure a third size.
+// comes from its own template: the fixture is the template's, so a harness
+// cannot measure a second size on the same database.
 func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWork, int) {
 	t.Helper()
-	s := newScaleWorkStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(identities)
+	s := newScaleLibraryStudyHarness(t, identities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.introduceAllGotIt()
