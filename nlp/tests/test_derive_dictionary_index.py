@@ -3165,6 +3165,13 @@ def test_ls_participle_label_itype_redirect_and_qv_name_their_entries(tmp_path: 
     assert glosses_of(rows["n11"]) == ["to be called"]
 
 
+def test_ls_participle_source_reads_the_verb_after_a_conjunction():
+    module = load_script()
+
+    assert module.ls_participle_source(" and P. a., from 2. insero") == "2. insero"
+    assert module.ls_participle_source(", from percello") == "percello"
+
+
 def test_ls_the_foll_names_the_next_entry(tmp_path: Path):
     rows = lost_text_rows(tmp_path)
 
