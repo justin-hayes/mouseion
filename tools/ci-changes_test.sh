@@ -198,6 +198,22 @@ else
   failures=$((failures + 1))
 fi
 
+# The migration guard compares committed history with the merge base, so it
+# runs in the changes job, which alone has the full history. Migrations change
+# the Go class, so it is gated on that classification.
+guard_step=$(awk '
+  /name: Check shipped migrations are immutable/ { inside = 1 }
+  inside { print }
+  inside && /run: / { exit }
+' "$workflow")
+if [[ $guard_step == *"steps.classify.outputs.go == 'true'"* ]] &&
+  [[ $guard_step == *'run: tools/migration-guard.sh "$BASE_SHA"'* ]]; then
+  echo "ok   changes job runs the migration guard against the base commit for Go changes"
+else
+  echo "FAIL changes job does not run the migration guard against the base commit for Go changes"
+  failures=$((failures + 1))
+fi
+
 # job_if prints the job-level if: line of one job.
 job_if() {
   awk -v job="$1" '

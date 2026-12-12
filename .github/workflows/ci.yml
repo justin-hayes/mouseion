@@ -68,6 +68,15 @@ jobs:
             tools/ci-changes.sh --all >> "$GITHUB_OUTPUT"
           fi
 
+      # Shipped migrations are immutable, the baseline included. The guard
+      # needs the full history and the pull request's base commit, which only
+      # this job has. Migrations change the Go class, so other changes skip it.
+      - name: Check shipped migrations are immutable
+        if: github.event_name == 'pull_request' && steps.classify.outputs.go == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: tools/migration-guard.sh "$BASE_SHA"
+
   ci:
     name: Build and test
     needs: changes
