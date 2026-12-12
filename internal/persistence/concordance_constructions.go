@@ -184,7 +184,7 @@ func constructionOccurrence(ctx context.Context, queries *sqlcgen.Queries, owner
 	}
 	return domain.ConcordanceResultOccurrence{
 		ConcordanceOccurrence: concordanceOccurrenceFromFields(
-			row.Surface, row.CanonicalLemma, row.Upos, row.Headword, row.Dependency,
+			row.Surface, row.CanonicalLemma, domain.UPOS(row.Upos), row.Headword, row.Dependency,
 			row.HeadOrdinal, "", row.SentenceText,
 			row.SentenceStartOffset, row.SentenceEndOffset, row.UnitStartOffset,
 			row.UnitEndOffset, row.BookStartOffset, row.BookEndOffset,

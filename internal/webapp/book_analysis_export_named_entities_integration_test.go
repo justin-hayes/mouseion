@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ func analyzeNamedEntityBook(t *testing.T, s *lookupsSetup, suffix, language stri
 		at := func(start, end uint64) analyzer.SourceLocation {
 			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 		}
-		word := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
+		word := func(surface, lemma string, upos domain.UPOS, dependency string, head uint32, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, Location: at(start, end)}
 		}
 		sentences := []analyzer.Sentence{

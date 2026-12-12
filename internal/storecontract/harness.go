@@ -136,7 +136,9 @@ func (s BookTextSeed) Extracted() (string, domain.ExtractedUnits) {
 // such as morpheus:2. Dependency is the analyzer's syntactic relation; empty
 // means root, and compound:prt marks a separable verb particle.
 type OccurrenceSeed struct {
-	Surface, Lemma, UPOS, LexicalDiscriminator, Dependency string
+	Surface, Lemma                   string
+	UPOS                             domain.UPOS
+	LexicalDiscriminator, Dependency string
 }
 
 // DependencyOrRoot is the seed's syntactic relation, root when it leaves it

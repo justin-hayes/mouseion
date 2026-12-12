@@ -206,7 +206,7 @@ const separableProductionSentence = "Mario steht jeden Morgen\nsehr gern um sech
 
 // separableProductionTokens marks the finite verb (1) and its particle (9).
 func separableProductionTokens() []analyzer.Token {
-	token := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
+	token := func(surface, lemma string, upos domain.UPOS, dependency string, head uint32, start, end uint64) analyzer.Token {
 		return analyzer.Token{
 			Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos,
 			Dependency: dependency, Head: head, Morphology: map[string]string{},

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -66,12 +67,12 @@ type idiomReviewCase struct {
 	ExpectedGloss string                    `json:"expected_gloss,omitempty"`
 	// GlossExcludes lists sentence words a positive case's confirmed Gloss
 	// must not contain, such as the verb that governs the idiom (#2389).
-	GlossExcludes     []string `json:"gloss_excludes,omitempty"`
-	AnchorLemma       string   `json:"anchor_lemma,omitempty"`
-	AnchorUPOS        string   `json:"anchor_upos,omitempty"`
-	AnchorForm        string   `json:"anchor_form,omitempty"`
-	IdiomSentence     string   `json:"idiom_sentence,omitempty"`
-	LemmaCardSentence string   `json:"lemma_card_sentence,omitempty"`
+	GlossExcludes     []string    `json:"gloss_excludes,omitempty"`
+	AnchorLemma       string      `json:"anchor_lemma,omitempty"`
+	AnchorUPOS        domain.UPOS `json:"anchor_upos,omitempty"`
+	AnchorForm        string      `json:"anchor_form,omitempty"`
+	IdiomSentence     string      `json:"idiom_sentence,omitempty"`
+	LemmaCardSentence string      `json:"lemma_card_sentence,omitempty"`
 	// Analysis records the analyzed tokens a matcher-only negative reads. The
 	// rest of the frozen set records raw sentences, from which the dependency
 	// chains a cross-clause negative needs cannot be reconstructed.
@@ -83,11 +84,11 @@ type idiomReviewCase struct {
 // the ordinal of the token's head within the sentence; a token's ordinal is its
 // position in Analysis.
 type idiomCaseToken struct {
-	Surface    string `json:"surface"`
-	Lemma      string `json:"lemma"`
-	UPOS       string `json:"upos,omitempty"`
-	Dependency string `json:"dependency,omitempty"`
-	Head       uint32 `json:"head"`
+	Surface    string      `json:"surface"`
+	Lemma      string      `json:"lemma"`
+	UPOS       domain.UPOS `json:"upos,omitempty"`
+	Dependency string      `json:"dependency,omitempty"`
+	Head       uint32      `json:"head"`
 }
 
 // loadIdiomCaseSet decodes and validates one frozen idiom review case set.
@@ -263,7 +264,7 @@ func (c idiomReviewCase) validateLemmaCardControl() error {
 	if strings.TrimSpace(c.AnchorLemma) == "" {
 		return fmt.Errorf("case %q: anchor lemma is required", c.ID)
 	}
-	if strings.TrimSpace(c.AnchorUPOS) == "" {
+	if strings.TrimSpace(string(c.AnchorUPOS)) == "" {
 		return fmt.Errorf("case %q: anchor upos is required", c.ID)
 	}
 	if strings.TrimSpace(c.AnchorForm) == "" {

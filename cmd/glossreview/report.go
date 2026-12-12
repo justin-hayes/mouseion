@@ -46,7 +46,7 @@ func writeReportSummary(builder *strings.Builder, report reviewReport) {
 
 func writeCaseReport(builder *strings.Builder, result caseResult) {
 	testCase := result.Case
-	writef(builder, "## %s — %s %s (%s)\n\n", codeSpan(testCase.ID), testCase.Language, codeSpan(testCase.Lemma), codeSpan(testCase.UPOS))
+	writef(builder, "## %s — %s %s (%s)\n\n", codeSpan(testCase.ID), testCase.Language, codeSpan(testCase.Lemma), codeSpan(string(testCase.UPOS)))
 	writef(builder, "- Expected verdict class: %s\n", testCase.ExpectedVerdictClass.label())
 	if strings.TrimSpace(testCase.ExpectedGloss) != "" {
 		writef(builder, "- Expected Gloss: %s\n", codeSpan(testCase.ExpectedGloss))
@@ -61,7 +61,7 @@ func writeCaseReport(builder *strings.Builder, result caseResult) {
 	writef(builder, "| language | %s |\n", codeSpan(result.Request.Language))
 	writef(builder, "| target_language | %s |\n", codeSpan(result.Request.TargetLanguage))
 	writef(builder, "| canonical_lemma | %s |\n", codeSpan(result.Request.CanonicalLemma))
-	writef(builder, "| upos | %s |\n", codeSpan(result.Request.UPOS))
+	writef(builder, "| upos | %s |\n", codeSpan(string(result.Request.UPOS)))
 	writef(builder, "| target_word | %s |\n", codeSpan(result.Request.TargetWord))
 	writef(builder, "| example_sentence | %s |\n", codeSpan(result.Request.ExampleSentence))
 	writef(builder, "| candidate_senses | %s |\n", codeSpan(evidenceSummary(testCase.Evidence)))

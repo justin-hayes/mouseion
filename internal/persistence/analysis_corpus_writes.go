@@ -110,7 +110,7 @@ func (s *PostgresStore) UpsertSharedLemmasTx(ctx context.Context, tx pgx.Tx, lem
 		params.ContentHashes[i] = lemma.ContentHash
 		params.Languages[i] = lemma.Language
 		params.CanonicalLemmas[i] = lemma.CanonicalLemma
-		params.Uposes[i] = lemma.UPOS
+		params.Uposes[i] = string(lemma.UPOS)
 		params.Morphologies[i] = morphology
 		params.Frequencies[i] = lemma.Frequency
 	}
@@ -272,7 +272,7 @@ func corpusTokenRow(target CorpusWriteTarget, sentenceOrdinal, tokenOrdinal int,
 	return sqlcgen.InsertAnalysisCorpusTokensParams{
 		OwnerID: target.OwnerID, Language: target.Language, AnalysisRunID: target.AnalysisRunID, CorpusID: target.CorpusID,
 		SentenceOrdinal: int64(sentenceOrdinal), TokenOrdinal: int64(tokenOrdinal), Surface: token.Surface,
-		RawLemma: token.RawLemma, CanonicalLemma: token.CanonicalLemma, Upos: token.UPOS, Dependency: token.Dependency,
+		RawLemma: token.RawLemma, CanonicalLemma: token.CanonicalLemma, Upos: string(token.UPOS), Dependency: token.Dependency,
 		Head: int64(token.Head), Morphology: morphologyJSON, StartOffset: startOffset, EndOffset: endOffset,
 		LexicalDiscriminator: token.LexicalDiscriminator, Headword: token.Headword, SearchKey: token.SearchKey,
 		NativeTag: nativeTag, HeadUnprintedNode: headUnprintedNode,

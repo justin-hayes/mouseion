@@ -343,7 +343,7 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,
-		Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: occurrence.Upos,
+		Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: domain.UPOS(occurrence.Upos),
 		Dependency: occurrence.Dependency, LexicalDiscriminator: occurrence.LexicalDiscriminator,
 		CorrectedLemma: occurrence.CorrectedLemma, Excluded: occurrence.Excluded, InPersonEntity: occurrence.InPersonEntity,
 	})

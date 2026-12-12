@@ -114,7 +114,7 @@ func TestMalformedSpaceFreeColumnsExportAsUnderscore(t *testing.T) {
 	sentence := testutil.ParseCoNLLU(t, text).Sentences[0]
 	word := sentence.Words()[0]
 	t.Run("a malformed UPOS is left out", func(t *testing.T) {
-		require.Equal(t, "_", word.UPOS)
+		require.Equal(t, "_", string(word.UPOS))
 	})
 	t.Run("a malformed Native tag is left out", func(t *testing.T) {
 		require.Equal(t, "_", word.XPOS)

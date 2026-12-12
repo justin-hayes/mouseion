@@ -16,6 +16,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	_ "modernc.org/sqlite"
 )
@@ -216,7 +217,7 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	}
 	language := canonicalization.NormalizeLanguage(request.Language)
 	lemma := normalizeLemma(language, request.CanonicalLemma)
-	upos := strings.ToUpper(strings.TrimSpace(request.UPOS))
+	upos := domain.UPOS(strings.ToUpper(strings.TrimSpace(string(request.UPOS))))
 	if language == "" || lemma == "" {
 		return enrichment.LexicalEntry{}, false, nil
 	}
@@ -251,6 +252,7 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 			i.attachGreekAdjectiveForms(&result, lemma)
 		case "VERB":
 			i.attachGreekVerbForms(&result, lemma)
+		default:
 		}
 	}
 	return result, true, nil
@@ -273,7 +275,7 @@ type lookupMatch struct {
 // other lookup reads its own language's entries. A link whose masculine entry
 // is absent from the index falls back to the weak lemma's own row, as an index
 // without the link would, and reports no Adjectival-noun fact.
-func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord, upos string) (lookupMatch, error) {
+func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetWord string, upos domain.UPOS) (lookupMatch, error) {
 	adjectival, isAdjectival := i.germanAdjectivalNoun(language, lemma, upos)
 	entryLemma := lemma
 	if isAdjectival {
@@ -307,7 +309,7 @@ func (i *Index) matchLookupEntries(ctx context.Context, language, lemma, targetW
 
 // germanAdjectivalNoun returns the masculine entry a German NOUN lookup reads
 // in place of a linked weak -e lemma (ADR 0172).
-func (i *Index) germanAdjectivalNoun(language, lemma, upos string) (germanAdjectivalNoun, bool) {
+func (i *Index) germanAdjectivalNoun(language, lemma string, upos domain.UPOS) (germanAdjectivalNoun, bool) {
 	if language != "de" || upos != "NOUN" {
 		return germanAdjectivalNoun{}, false
 	}
@@ -318,7 +320,7 @@ func (i *Index) germanAdjectivalNoun(language, lemma, upos string) (germanAdject
 // matchEntries resolves the candidate rows for one lookup. Ancient Greek uses
 // the in-memory key index; every other language uses the stored-normalized
 // entries query, unchanged.
-func (i *Index) matchEntries(ctx context.Context, language, lemma, targetWord, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
+func (i *Index) matchEntries(ctx context.Context, language, lemma, targetWord string, upos domain.UPOS) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
 	switch cardpolicy.For(language).DictionaryLookup {
 	case cardpolicy.LookupExactlyOne:
 		if !i.greekAvailable {
@@ -345,7 +347,7 @@ type lookupMorphology struct {
 // morphology. withHStatus selects the French aspirated-h evidence column only
 // when the index format carries it. French has two cross-POS fallbacks, ADV to
 // ADP and participial ADJ to its participle or verb.
-func lookupEntryRows(ctx context.Context, db *sql.DB, language, lemma, targetWord, upos string, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
+func lookupEntryRows(ctx context.Context, db *sql.DB, language, lemma, targetWord string, upos domain.UPOS, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
 	exactSenses, weakSenses, morphology, foundExact, err = readEntryRows(ctx, db, language, lemma, upos, upos, withHStatus)
 	if err != nil {
 		return nil, nil, lookupMorphology{}, false, err
@@ -364,7 +366,7 @@ func lookupEntryRows(ctx context.Context, db *sql.DB, language, lemma, targetWor
 
 // readExactEntryRows returns the senses of the rows whose part of speech
 // exactly matches upos, ignoring untagged rows.
-func readExactEntryRows(ctx context.Context, db *sql.DB, language, lemma, upos string, withHStatus bool) ([]enrichment.LexicalSense, error) {
+func readExactEntryRows(ctx context.Context, db *sql.DB, language, lemma string, upos domain.UPOS, withHStatus bool) ([]enrichment.LexicalSense, error) {
 	exactSenses, _, _, _, err := readEntryRows(ctx, db, language, lemma, upos, upos, withHStatus)
 	return exactSenses, err
 }
@@ -380,16 +382,16 @@ func markWeakEvidence(senses []enrichment.LexicalSense) {
 // readEntryRows queries the candidate rows for one index part of speech and
 // scans them against requestedUPOS. Only an exact requestedUPOS row is strong
 // evidence; untagged and cross-POS rows stay weak.
-func readEntryRows(ctx context.Context, db *sql.DB, language, lemma, requestedUPOS, entryUPOS string, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
+func readEntryRows(ctx context.Context, db *sql.DB, language, lemma string, requestedUPOS, entryUPOS domain.UPOS, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
 	// Two constant queries rather than one assembled column list: the h_status
 	// column exists only in the newer index format, and a literal statement
 	// keeps the lookup free of any dynamically built SQL. The ORDER BY keeps
 	// exact rows ahead of untagged rows.
 	var rows *sql.Rows
 	if withHStatus {
-		rows, err = db.QueryContext(ctx, `SELECT upos, senses_json, gender, article, plural, ipa, principal_parts, h_status FROM entries WHERE language = ? AND lemma = ? AND (upos = ? OR upos = '') ORDER BY CASE WHEN upos = ? THEN 0 ELSE 1 END`, language, lemma, entryUPOS, entryUPOS)
+		rows, err = db.QueryContext(ctx, `SELECT upos, senses_json, gender, article, plural, ipa, principal_parts, h_status FROM entries WHERE language = ? AND lemma = ? AND (upos = ? OR upos = '') ORDER BY CASE WHEN upos = ? THEN 0 ELSE 1 END`, language, lemma, string(entryUPOS), string(entryUPOS))
 	} else {
-		rows, err = db.QueryContext(ctx, `SELECT upos, senses_json, gender, article, plural, ipa, principal_parts FROM entries WHERE language = ? AND lemma = ? AND (upos = ? OR upos = '') ORDER BY CASE WHEN upos = ? THEN 0 ELSE 1 END`, language, lemma, entryUPOS, entryUPOS)
+		rows, err = db.QueryContext(ctx, `SELECT upos, senses_json, gender, article, plural, ipa, principal_parts FROM entries WHERE language = ? AND lemma = ? AND (upos = ? OR upos = '') ORDER BY CASE WHEN upos = ? THEN 0 ELSE 1 END`, language, lemma, string(entryUPOS), string(entryUPOS))
 	}
 	if err != nil {
 		return nil, nil, lookupMorphology{}, false, fmt.Errorf("dictionary lookup: %w", err)
@@ -404,7 +406,7 @@ func readEntryRows(ctx context.Context, db *sql.DB, language, lemma, requestedUP
 
 // scanEntryRows reads the candidate rows and separates exact part-of-speech
 // matches from lemma-only fallbacks, keeping the exact row's morphology.
-func scanEntryRows(rows *sql.Rows, upos string, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
+func scanEntryRows(rows *sql.Rows, upos domain.UPOS, withHStatus bool) (exactSenses, weakSenses []enrichment.LexicalSense, morphology lookupMorphology, foundExact bool, err error) {
 	for rows.Next() {
 		var entryUPOS, sensesJSON, rowGender, rowArticle, rowPlural, rowIPA, rowPrincipalParts, rowHStatus string
 		destinations := []any{&entryUPOS, &sensesJSON, &rowGender, &rowArticle, &rowPlural, &rowIPA, &rowPrincipalParts}
@@ -418,7 +420,7 @@ func scanEntryRows(rows *sql.Rows, upos string, withHStatus bool) (exactSenses, 
 		if err = json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
 			return nil, nil, lookupMorphology{}, false, fmt.Errorf("dictionary senses: %w", err)
 		}
-		if entryUPOS == upos && upos != "" {
+		if entryUPOS == string(upos) && upos != "" {
 			foundExact = true
 			morphology = lookupMorphology{gender: rowGender, article: rowArticle, plural: rowPlural, ipa: rowIPA, principalParts: rowPrincipalParts, hStatus: rowHStatus}
 			exactSenses = append(exactSenses, senses...)
@@ -435,7 +437,7 @@ func scanEntryRows(rows *sql.Rows, upos string, withHStatus bool) (exactSenses, 
 
 // finalizeLookupSenses fills each sense's evidence identity and provider
 // defaults, then drops senses that collapse onto one evidence identity.
-func finalizeLookupSenses(senses []enrichment.LexicalSense, language, lemma, upos, version string) ([]enrichment.LexicalSense, error) {
+func finalizeLookupSenses(senses []enrichment.LexicalSense, language, lemma string, upos domain.UPOS, version string) ([]enrichment.LexicalSense, error) {
 	seenEvidenceIDs := make(map[string]struct{}, len(senses))
 	for index := 0; index < len(senses); {
 		sense := &senses[index]
@@ -454,7 +456,7 @@ func finalizeLookupSenses(senses []enrichment.LexicalSense, language, lemma, upo
 
 // finalizeSense computes a sense's stable evidence identity when it has none
 // and fills the provider defaults, leaving explicit values untouched.
-func finalizeSense(sense *enrichment.LexicalSense, language, lemma, upos, version string) error {
+func finalizeSense(sense *enrichment.LexicalSense, language, lemma string, upos domain.UPOS, version string) error {
 	if sense.EvidenceID == "" {
 		evidenceID, err := lookupEvidenceID(sense, language, lemma, upos)
 		if err != nil {
@@ -482,8 +484,8 @@ func finalizeSense(sense *enrichment.LexicalSense, language, lemma, upos, versio
 
 // lookupEvidenceID derives the evidence identity for a sense without one. A
 // lemma-only sense names no part of speech in its evidence.
-func lookupEvidenceID(sense *enrichment.LexicalSense, language, lemma, upos string) (string, error) {
-	evidenceUPOS := upos
+func lookupEvidenceID(sense *enrichment.LexicalSense, language, lemma string, upos domain.UPOS) (string, error) {
+	evidenceUPOS := string(upos)
 	if sense.MatchStrength == "lemma_only_missing_pos" {
 		evidenceUPOS = ""
 	}

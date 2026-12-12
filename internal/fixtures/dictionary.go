@@ -59,7 +59,7 @@ func (Dictionary) Version() string { return "fixture-v1" }
 // Lookup returns the entry for the request's identity; any other word is not
 // in the index.
 func (Dictionary) Lookup(_ context.Context, request enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
-	key := [3]string{canonicalization.NormalizeLanguage(request.Language), strings.ToLower(strings.TrimSpace(request.CanonicalLemma)), strings.ToUpper(strings.TrimSpace(request.UPOS))}
+	key := [3]string{canonicalization.NormalizeLanguage(request.Language), strings.ToLower(strings.TrimSpace(request.CanonicalLemma)), strings.ToUpper(strings.TrimSpace(string(request.UPOS)))}
 	entry, ok := dictionaryEntries[key]
 	if !ok {
 		return enrichment.LexicalEntry{}, false, nil

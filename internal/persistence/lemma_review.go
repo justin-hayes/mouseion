@@ -22,7 +22,7 @@ func listEligibleLemmaReviewRows(ctx context.Context, q *sqlcgen.Queries, owner,
 	}
 	eligible := rows[:0]
 	for _, row := range rows {
-		if domain.OccurrenceEligible(row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if domain.OccurrenceEligible(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.Dependency) {
 			eligible = append(eligible, row)
 		}
 	}
@@ -47,7 +47,7 @@ func listLemmaReviewOccurrences(ctx context.Context, q *sqlcgen.Queries, owner, 
 			SourceDocumentID: row.UnitID, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
 			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 			Surface: row.Surface, RawLemma: row.RawLemma, CanonicalLemma: row.CanonicalLemma,
-			UPOS: row.Upos, Dependency: row.Dependency, SentenceText: row.SentenceText, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+			UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency, SentenceText: row.SentenceText, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
 			LexicalDiscriminator: row.LexicalDiscriminator,
 			NormalizationProfile: row.NormalizationProfile, NormalizationVersion: row.NormalizationVersion,
 		}
@@ -69,7 +69,7 @@ func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, ow
 	}
 	result := make([]domain.LemmaReviewOccurrence, 0, len(rows))
 	for _, row := range rows {
-		if !domain.OccurrenceEligible(row.Language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.Dependency) {
 			continue
 		}
 		occurrence := domain.LemmaReviewOccurrence{
@@ -77,7 +77,7 @@ func (s *PostgresStore) ListCorpusLemmaReviewOccurrences(ctx context.Context, ow
 			SourceDocumentID: row.UnitID, StartOffset: row.StartOffset, EndOffset: row.EndOffset,
 			SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 			Surface: row.Surface, RawLemma: row.RawLemma, CanonicalLemma: row.CanonicalLemma,
-			UPOS: row.Upos, Dependency: row.Dependency, SentenceText: row.SentenceText, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
+			UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency, SentenceText: row.SentenceText, CorrectedLemma: row.CorrectedLemma, Excluded: row.Excluded,
 			LexicalDiscriminator: row.LexicalDiscriminator,
 			NormalizationProfile: row.NormalizationProfile, NormalizationVersion: row.NormalizationVersion,
 		}
@@ -225,7 +225,7 @@ func validateLemmaDecision(ctx context.Context, q *sqlcgen.Queries, decision dom
 	if err != nil {
 		return false, pgtype.Text{}, err
 	}
-	if !domain.OccurrenceEligible(evidence.Language, evidence.CanonicalLemma, evidence.Upos, evidence.Dependency) {
+	if !domain.OccurrenceEligible(evidence.Language, evidence.CanonicalLemma, domain.UPOS(evidence.Upos), evidence.Dependency) {
 		return false, pgtype.Text{}, ErrNotFound
 	}
 	current, err := q.ListOccurrenceLemmaCorrections(ctx, sqlcgen.ListOccurrenceLemmaCorrectionsParams{
@@ -261,7 +261,7 @@ func deleteLemmaCorrection(ctx context.Context, q *sqlcgen.Queries, decision dom
 		Owner: occurrence.OwnerID, Book: occurrence.BookID, AnalysisRun: occurrence.AnalysisRunID,
 		SourceDocumentID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
 		ExpectedSurface: occurrence.Surface, ExpectedRawLemma: occurrence.RawLemma,
-		ExpectedCanonicalLemma: occurrence.CanonicalLemma, ExpectedUpos: occurrence.UPOS,
+		ExpectedCanonicalLemma: occurrence.CanonicalLemma, ExpectedUpos: string(occurrence.UPOS),
 		ExpectedCorrectedLemma: expectedLemma,
 		ExpectedExcluded:       occurrence.Excluded,
 	})
@@ -276,7 +276,7 @@ func deleteLemmaCorrection(ctx context.Context, q *sqlcgen.Queries, decision dom
 		return false, lookupErr
 	}
 	for _, row := range rows {
-		if row.AnalysisRunID == occurrence.AnalysisRunID && row.UnitID == occurrence.SourceDocumentID && row.StartOffset == occurrence.StartOffset && row.EndOffset == occurrence.EndOffset && row.RawLemma == occurrence.RawLemma && row.CanonicalLemma == occurrence.CanonicalLemma && row.Upos == occurrence.UPOS && row.CorrectedLemma == occurrence.CorrectedLemma && row.Excluded == occurrence.Excluded {
+		if row.AnalysisRunID == occurrence.AnalysisRunID && row.UnitID == occurrence.SourceDocumentID && row.StartOffset == occurrence.StartOffset && row.EndOffset == occurrence.EndOffset && row.RawLemma == occurrence.RawLemma && row.CanonicalLemma == occurrence.CanonicalLemma && row.Upos == string(occurrence.UPOS) && row.CorrectedLemma == occurrence.CorrectedLemma && row.Excluded == occurrence.Excluded {
 			return false, nil
 		}
 	}
@@ -298,7 +298,7 @@ func putLemmaCorrection(ctx context.Context, q *sqlcgen.Queries, decision domain
 		SourceDocumentID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
 		CanonicalLemma: correctedLemma, NormalizationProfile: normalizationProfile, NormalizationVersion: normalizationVersion, Excluded: excluded,
 		ExpectedSurface: occurrence.Surface, ExpectedRawLemma: occurrence.RawLemma,
-		ExpectedCanonicalLemma: occurrence.CanonicalLemma, ExpectedUpos: occurrence.UPOS,
+		ExpectedCanonicalLemma: occurrence.CanonicalLemma, ExpectedUpos: string(occurrence.UPOS),
 		ExpectedCorrectedLemma: expectedLemma,
 		ExpectedExcluded:       occurrence.Excluded,
 	})

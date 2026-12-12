@@ -699,8 +699,7 @@ func sentenceStudyLemmaEvidence(language string, token domain.SentenceStudyToken
 // sentenceStudyTokenIsWord reports whether an analyzed token should appear as a
 // labelled interlinear unit. Punctuation and symbols stay as source text.
 func sentenceStudyTokenIsWord(token domain.SentenceStudyToken) bool {
-	upos, _ := domain.ParseUPOS(token.UPOS)
-	switch upos {
+	switch token.UPOS {
 	case domain.UPOSPunctuation, domain.UPOSSymbol:
 		return false
 	case domain.UPOSAdjective, domain.UPOSAdposition, domain.UPOSAdverb, domain.UPOSAuxiliaryVerb,

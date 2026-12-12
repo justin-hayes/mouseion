@@ -47,8 +47,8 @@ func TestAncientGreekBrowseListsBook1Vocabulary(t *testing.T) {
 
 	rows := make(map[string]domain.VocabularyBrowseRow, len(page.Rows))
 	for _, row := range page.Rows {
-		rows[row.CanonicalLemma+"|"+row.UPOS+"|"+row.LexicalDiscriminator] = row
-		assert.NotEqual(t, "PROPN", row.UPOS, "no proper name is offered as vocabulary")
+		rows[row.CanonicalLemma+"|"+string(row.UPOS)+"|"+row.LexicalDiscriminator] = row
+		assert.NotEqual(t, "PROPN", string(row.UPOS), "no proper name is offered as vocabulary")
 	}
 	assertIdentity := func(key, headword string, bare bool) {
 		t.Helper()

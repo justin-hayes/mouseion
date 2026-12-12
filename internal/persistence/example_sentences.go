@@ -23,7 +23,7 @@ func (s *PostgresStore) PutExampleSentence(ctx context.Context, owner, corpus, k
 // ReplaceSelectedSentences atomically replaces one owner's ranked examples for
 // a vocabulary identity. The owner/corpus foreign key rejects references to a
 // different owner's corpus.
-func (s *PostgresStore) ReplaceSelectedSentences(ctx context.Context, owner, corpus, language, lemma, upos string, examples []domain.ExampleSentence) error {
+func (s *PostgresStore) ReplaceSelectedSentences(ctx context.Context, owner, corpus, language, lemma string, upos domain.UPOS, examples []domain.ExampleSentence) error {
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		return replaceSelectedSentencesTx(ctx, sqlcgen.New(tx), owner, corpus, language, lemma, upos, examples)
 	})
@@ -31,7 +31,7 @@ func (s *PostgresStore) ReplaceSelectedSentences(ctx context.Context, owner, cor
 
 // replaceSelectedSentencesTx verifies the corpus belongs to owner, clears the
 // identity's stored examples and inserts the replacement set.
-func replaceSelectedSentencesTx(ctx context.Context, q *sqlcgen.Queries, owner, corpus, language, lemma, upos string, examples []domain.ExampleSentence) error {
+func replaceSelectedSentencesTx(ctx context.Context, q *sqlcgen.Queries, owner, corpus, language, lemma string, upos domain.UPOS, examples []domain.ExampleSentence) error {
 	ownsCorpus, err := q.CorpusOwned(ctx, sqlcgen.CorpusOwnedParams{OwnerID: owner, ID: corpus})
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func replaceSelectedSentencesTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 	if !ownsCorpus {
 		return ErrNotFound
 	}
-	if err := q.DeleteSelectedSentences(ctx, sqlcgen.DeleteSelectedSentencesParams{OwnerID: owner, CorpusID: corpus, Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(upos)}); err != nil {
+	if err := q.DeleteSelectedSentences(ctx, sqlcgen.DeleteSelectedSentencesParams{OwnerID: owner, CorpusID: corpus, Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos))}); err != nil {
 		return err
 	}
 	for _, example := range examples {
@@ -52,7 +52,7 @@ func replaceSelectedSentencesTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 
 // insertSelectedSentence converts one example's rank and score to their
 // validated column forms and inserts it.
-func insertSelectedSentence(ctx context.Context, q *sqlcgen.Queries, owner, corpus, language, lemma, upos string, example domain.ExampleSentence) error {
+func insertSelectedSentence(ctx context.Context, q *sqlcgen.Queries, owner, corpus, language, lemma string, upos domain.UPOS, example domain.ExampleSentence) error {
 	selectionRank, err := intArg(example.SelectionRank)
 	if err != nil {
 		return fmt.Errorf("invalid selected sentence rank: %w", err)
@@ -64,16 +64,16 @@ func insertSelectedSentence(ctx context.Context, q *sqlcgen.Queries, owner, corp
 	return q.InsertSelectedSentence(ctx, sqlcgen.InsertSelectedSentenceParams{
 		OwnerID: owner, CorpusID: corpus, SentenceKey: example.SentenceKey,
 		SentenceText: example.Text, SourceLocation: example.SourceLocation,
-		Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(upos),
+		Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos)),
 		SelectionRank: selectionRank, SelectionScore: selectionScore,
 		SelectionReasons: example.SelectionReasons, IsChosen: example.Chosen,
 	})
 }
 
-func (s *PostgresStore) ListSelectedSentences(ctx context.Context, owner, corpus, language, lemma, upos string) ([]domain.ExampleSentence, error) {
+func (s *PostgresStore) ListSelectedSentences(ctx context.Context, owner, corpus, language, lemma string, upos domain.UPOS) ([]domain.ExampleSentence, error) {
 	rows, err := s.queries().ListSelectedSentences(ctx, sqlcgen.ListSelectedSentencesParams{
 		Owner: owner, Corpus: corpus,
-		Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(upos),
+		Language: textArg(language), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos)),
 	})
 	if err != nil {
 		return nil, err

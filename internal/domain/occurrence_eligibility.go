@@ -25,9 +25,9 @@ func VocabularyPartsOfSpeech() []string {
 // otherwise eligible (French ADV ne/n' and pas, ADR 0102; the Ancient Greek and
 // Latin ADV function words, ADR 0140). Selection's projection and both store
 // adapters call it so none duplicates the rule in SQL (ADR 0180).
-func OccurrenceEligible(language, lemma, upos, dependency string) bool {
+func OccurrenceEligible(language, lemma string, upos UPOS, dependency string) bool {
 	return dependency != SeparablePrefixDependency &&
 		IsAdmissibleLemma(language, lemma) &&
-		slices.Contains(vocabularyPartsOfSpeech, strings.ToUpper(strings.TrimSpace(upos))) &&
+		slices.Contains(vocabularyPartsOfSpeech, strings.ToUpper(strings.TrimSpace(string(upos)))) &&
 		!IsVocabularyStopword(language, lemma, upos)
 }

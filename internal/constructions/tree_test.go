@@ -3,6 +3,7 @@ package constructions
 import (
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/syntax"
 	"github.com/justin-hayes/mouseion/internal/syntax/agdt"
 )
@@ -49,7 +50,7 @@ func build(nodes ...w) syntax.Tree {
 				}
 			}
 			if upos != "" {
-				node.UPOS = upos
+				node.UPOS = domain.UPOS(upos)
 			} else if node.Morphology["VerbForm"] != "" {
 				node.UPOS = "VERB"
 			}

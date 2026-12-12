@@ -9,5 +9,7 @@ package domain
 // The Current reading no longer freezes a snapshot of these (ADR 0136 §4); the
 // type remains as the identity store-contract seeds declare for a Book.
 type SnapshotIdentity struct {
-	Language, CanonicalLemma, UPOS, LexicalDiscriminator, Headword string
+	Language, CanonicalLemma       string
+	UPOS                           UPOS
+	LexicalDiscriminator, Headword string
 }

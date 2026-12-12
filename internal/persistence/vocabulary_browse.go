@@ -265,7 +265,7 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 		}
 		result.CorpusRevision = corpusRevision
 		if lemma != nil {
-			row.CanonicalLemma, row.UPOS = *lemma, *pos
+			row.CanonicalLemma, row.UPOS = *lemma, domain.UPOS(*pos)
 			row.LexicalDiscriminator, row.Headword, row.BareLemmaWithNumberedSibling = *discriminator, *headword, *bareWithNumberedSibling
 			row.OccurrenceCount, row.AcrossBooksOccurrenceCount, row.BookCount = *occurrences, *acrossBooksOccurrences, *books
 			row.Corrected = *corrected

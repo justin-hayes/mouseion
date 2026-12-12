@@ -35,7 +35,9 @@ func (o LemmaReviewOccurrence) ID() string {
 }
 
 type LemmaReviewIdentity struct {
-	Language, CanonicalLemma, UPOS, LexicalDiscriminator string
+	Language, CanonicalLemma string
+	UPOS                     UPOS
+	LexicalDiscriminator     string
 }
 
 // LemmaReviewIdentityState is everything a lemma review preview reads about one
@@ -112,7 +114,7 @@ func LemmaReviewFingerprint(proposal LemmaReviewProposal, occurrences []LemmaRev
 	lines := make([]string, 0, len(states))
 	for _, state := range states {
 		lines = append(lines, strings.Join([]string{
-			state.Identity.Language, state.Identity.CanonicalLemma, state.Identity.UPOS, state.Identity.LexicalDiscriminator,
+			state.Identity.Language, state.Identity.CanonicalLemma, string(state.Identity.UPOS), state.Identity.LexicalDiscriminator,
 			strconv.FormatInt(state.InBook, 10), strconv.FormatInt(state.AfterInBook, 10), strconv.FormatInt(state.OtherBooks, 10),
 		}, "\x00"))
 	}
@@ -136,7 +138,7 @@ func occurrenceFingerprintLine(occurrence LemmaReviewOccurrence) string {
 	return strings.Join([]string{
 		occurrence.AnalysisRunID, occurrence.SourceDocumentID,
 		strconv.FormatInt(occurrence.StartOffset, 10), strconv.FormatInt(occurrence.EndOffset, 10),
-		occurrence.Surface, occurrence.RawLemma, occurrence.CanonicalLemma, occurrence.UPOS, occurrence.LexicalDiscriminator,
+		occurrence.Surface, occurrence.RawLemma, occurrence.CanonicalLemma, string(occurrence.UPOS), occurrence.LexicalDiscriminator,
 		occurrence.CorrectedLemma, strconv.FormatBool(occurrence.Excluded),
 	}, "\x00")
 }

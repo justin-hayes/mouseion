@@ -156,7 +156,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		assert.Equal(t, domain.StudyStateReview, p.Memory.State, key)
 		assert.EqualValues(t, domain.StudyAlreadyKnownDays, p.Memory.ScheduledDays, key)
 		assert.EqualValues(t, 1, p.Memory.Reps, key)
-		assert.Equal(t, wantUPOS[key], p.UPOS, key)
+		assert.Equal(t, wantUPOS[key], string(p.UPOS), key)
 		assert.Equal(t, p.CanonicalLemma, p.LearnedMeaning, key)
 		wantOffset := time.Duration(float64(42*24*time.Hour) * float64(index) / 4)
 		assert.InDelta(t, wantOffset.Seconds(), p.Memory.Due.Sub(at).Seconds(), 1, "%s is due %v after the backfill", key, wantOffset)

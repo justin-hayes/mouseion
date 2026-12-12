@@ -240,7 +240,7 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 			}
 			current = ordinal
 		}
-		token := analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: headOrdinal}
+		token := analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: domain.UPOS(upos), Dependency: dependency, Head: headOrdinal}
 		counter.sentence = append(counter.sentence, effectiveIdiomToken(token, correction, excluded))
 	}
 	if err := rows.Err(); err != nil {

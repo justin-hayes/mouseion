@@ -52,7 +52,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 	at := func(start, end uint64) analyzer.SourceLocation {
 		return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 	}
-	word := func(surface, lemma, upos, nativeTag, dependency string, head uint32, start, end uint64) analyzer.Token {
+	word := func(surface, lemma string, upos domain.UPOS, nativeTag, dependency string, head uint32, start, end uint64) analyzer.Token {
 		return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, NativeTag: nativeTag, Location: at(start, end)}
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {

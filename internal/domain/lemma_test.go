@@ -62,7 +62,7 @@ func TestIsVocabularyStopword(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsVocabularyStopword(tc.language, tc.lemma, tc.upos))
+			assert.Equal(t, tc.want, IsVocabularyStopword(tc.language, tc.lemma, UPOS(tc.upos)))
 		})
 	}
 }

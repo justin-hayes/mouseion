@@ -292,7 +292,7 @@ func (s *PostgresStore) ListRetiredStudyOccurrences(ctx context.Context, owner, 
 func (s *PostgresStore) ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	identity = normalizedStudyIdentity(identity)
 	rows, err := s.queries().ListRetiredStudyReportsOfIdentity(ctx, sqlcgen.ListRetiredStudyReportsOfIdentityParams{
-		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: identity.UPOS,
+		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS),
 		LexicalDiscriminator: identity.LexicalDiscriminator,
 	})
 	if err != nil {
@@ -538,7 +538,7 @@ func studyReportsFromRows(rows []sqlcgen.StudyReport) []domain.StudyReport {
 func studyReportFromRow(row sqlcgen.StudyReport) domain.StudyReport {
 	report := domain.StudyReport{
 		ID: row.ID, OwnerID: row.OwnerID,
-		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), LexicalDiscriminator: row.LexicalDiscriminator,
 		ProgressID: uuidString(row.ProgressID), MaterialID: row.MaterialID, Kind: domain.StudyReportKind(row.Kind), Note: row.Note,
 		Source: domain.StudyOccurrenceRef{
 			BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,

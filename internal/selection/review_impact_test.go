@@ -45,8 +45,8 @@ func TestReviewImpactUsesReadingEligibility(t *testing.T) {
 			{Identity: haus},
 		})
 		require.Len(t, impacts, 3)
-		assert.Equal(t, "NOUN", impacts[0].Identity.UPOS)
-		assert.Equal(t, "VERB", impacts[1].Identity.UPOS)
+		assert.Equal(t, "NOUN", string(impacts[0].Identity.UPOS))
+		assert.Equal(t, "VERB", string(impacts[1].Identity.UPOS))
 		assert.Equal(t, "zug", impacts[2].Identity.CanonicalLemma)
 	})
 }

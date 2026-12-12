@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -22,7 +23,7 @@ const indexFormatWithAncientGreek = 2
 // greekEntry is one source Ancient Greek dictionary entry, keyed in memory by
 // its computed canonical lemma.
 type greekEntry struct {
-	upos   string
+	upos   domain.UPOS
 	senses []enrichment.LexicalSense
 }
 
@@ -59,7 +60,7 @@ func (i *Index) loadGreekEntries(ctx context.Context) error {
 		if err = json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
 			return fmt.Errorf("%w: ancient greek senses: %w", ErrInvalidIndex, err)
 		}
-		entries[key] = append(entries[key], greekEntry{upos: strings.ToUpper(strings.TrimSpace(upos)), senses: senses})
+		entries[key] = append(entries[key], greekEntry{upos: domain.UPOS(strings.ToUpper(strings.TrimSpace(upos))), senses: senses})
 	}
 	if err = rows.Err(); err != nil {
 		return fmt.Errorf("%w: ancient greek rows: %w", ErrInvalidIndex, err)
@@ -105,7 +106,7 @@ func (i *Index) SkippedGreekHeadwords() int {
 // match. The lexical discriminator is never used: a request without one still
 // gets every matching entry. A source entry with no mapped part of speech is
 // weaker lemma-only evidence, as for the modern languages.
-func (i *Index) ancientGreekRows(lemma, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, foundExact bool) {
+func (i *Index) ancientGreekRows(lemma string, upos domain.UPOS) (exactSenses, weakSenses []enrichment.LexicalSense, foundExact bool) {
 	for _, candidate := range i.greekEntries[lemma] {
 		switch {
 		case upos != "" && candidate.upos == upos:

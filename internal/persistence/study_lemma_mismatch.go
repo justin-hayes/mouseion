@@ -15,7 +15,7 @@ import (
 func (s *PostgresStore) RecordStudyLemmaMismatch(ctx context.Context, owner string, identity domain.StudyItem, occurrence domain.StudyOccurrenceRef) error {
 	identity = normalizedStudyIdentity(identity)
 	if err := s.queries().RecordStudyLemmaMismatch(ctx, sqlcgen.RecordStudyLemmaMismatchParams{
-		Owner: owner, Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: identity.UPOS,
+		Owner: owner, Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS),
 		LexicalDiscriminator: identity.LexicalDiscriminator,
 		BookID:               occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
@@ -32,7 +32,7 @@ func (s *PostgresStore) RecordStudyLemmaMismatch(ctx context.Context, owner stri
 func (s *PostgresStore) ListStudyLemmaMismatches(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	identity = normalizedStudyIdentity(identity)
 	rows, err := s.queries().ListStudyLemmaMismatches(ctx, sqlcgen.ListStudyLemmaMismatchesParams{
-		Owner: owner, Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: identity.UPOS,
+		Owner: owner, Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS),
 		LexicalDiscriminator: identity.LexicalDiscriminator,
 	})
 	if err != nil {

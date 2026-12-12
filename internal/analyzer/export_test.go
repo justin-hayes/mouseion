@@ -48,7 +48,7 @@ func ToProto(result Result) *mouseionv1.NormalizedCorpus {
 				Surface:        token.Surface,
 				RawLemma:       token.RawLemma,
 				CanonicalLemma: token.CanonicalLemma,
-				Pos:            token.UPOS,
+				Pos:            string(token.UPOS),
 				Dependency:     token.Dependency,
 				Head:           token.Head,
 				Morphology:     cloneMap(token.Morphology),

@@ -10,7 +10,10 @@ import (
 )
 
 // lookedUpIdentity keys a count the way a word-list row is keyed.
-type lookedUpIdentity struct{ upos, lemma, discriminator string }
+type lookedUpIdentity struct {
+	upos                 domain.UPOS
+	lemma, discriminator string
+}
 
 // identityLookupCounts totals the owner's Lookups in one study language that
 // resolved, against their Books' current analyses, to each asked-for effective

@@ -317,7 +317,7 @@ func fixtureConcordanceMatch(supplied, lemma string) string {
 
 // fixtureConcordanceMatches returns the synthetic occurrences the applied
 // interpretation selects, skipping the deliberately excluded row.
-func fixtureConcordanceMatches(match, lemma, upos string) []domain.ConcordanceResultOccurrence {
+func fixtureConcordanceMatches(match, lemma string, upos domain.UPOS) []domain.ConcordanceResultOccurrence {
 	if lemma == "gewissen" {
 		return fixtureReadByYouMatches()
 	}
@@ -390,7 +390,7 @@ func ReadByYouFixtureEncounter(last time.Time) SeededEncounter {
 
 // fixtureConcordanceRowMatched reports whether one occurrence fits the applied
 // interpretation and requested part of speech.
-func fixtureConcordanceRowMatched(occurrence domain.ConcordanceResultOccurrence, match, lemma, upos string) bool {
+func fixtureConcordanceRowMatched(occurrence domain.ConcordanceResultOccurrence, match, lemma string, upos domain.UPOS) bool {
 	if occurrence.Excluded {
 		return false
 	}
@@ -729,7 +729,7 @@ var fixtureSyntaxCitations = []string{"1.1.1", "1.1.2"}
 // under ὅτι), a punctuation head (καλούς depends on the comma) and an identified
 // target (ὅτι).
 func fixtureSyntaxStudy(book string, sentence, target int64, targetSurface string) domain.SentenceStudy {
-	greek := func(ordinal, start, end int64, surface, upos, relation string, head int64) domain.SentenceStudyToken {
+	greek := func(ordinal, start, end int64, surface string, upos domain.UPOS, relation string, head int64) domain.SentenceStudyToken {
 		return domain.SentenceStudyToken{
 			Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
 			UPOS: upos, Dependency: relation, HeadOrdinal: head, Ordinal: ordinal, StartOffset: start, EndOffset: end,

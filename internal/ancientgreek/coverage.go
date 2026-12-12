@@ -345,7 +345,7 @@ func countPrintedWords(result analyzer.Result) int {
 	words := 0
 	for _, sentence := range result.Sentences {
 		for _, token := range sentence.Tokens {
-			if domain.UPOS(token.UPOS) != domain.UPOSPunctuation {
+			if token.UPOS != domain.UPOSPunctuation {
 				words++
 			}
 		}

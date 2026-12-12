@@ -8,6 +8,7 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/checked"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // ListCorpusSentences loads the requested persisted sentences in one query.
@@ -169,7 +170,7 @@ func corpusTokenFromRow(row sqlcgen.ListCorpusSentencesRow) (analyzer.Token, err
 	}
 	return analyzer.Token{
 		Surface: row.Surface, RawLemma: row.RawLemma, CanonicalLemma: row.CanonicalLemma,
-		UPOS: row.Upos, Dependency: row.Dependency, Head: head, Morphology: morphology,
+		UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency, Head: head, Morphology: morphology,
 		Location: analyzer.SourceLocation{StartOffset: startOffset, EndOffset: endOffset},
 	}, nil
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // studyWord is a word identity with no lexical discriminator.
-func studyWord(language, lemma, upos string) domain.StudyItem {
+func studyWord(language, lemma string, upos domain.UPOS) domain.StudyItem {
 	return domain.WordItem(language, lemma, upos, "")
 }
 

@@ -208,7 +208,7 @@ func fixtureHighlightStudy(resolution domain.HighlightResolution) *domain.Highli
 	var words []domain.HighlightWord
 	for _, token := range fixtureSentenceStudy("", 0, 0, "").Tokens {
 		if int(token.StartOffset) < resolution.Span.End && int(token.EndOffset) > resolution.Span.Start {
-			words = append(words, domain.HighlightWord{Ordinal: token.Ordinal, Surface: token.Surface, Punctuation: token.UPOS == "PUNCT"})
+			words = append(words, domain.HighlightWord{Ordinal: token.Ordinal, Surface: token.Surface, Punctuation: token.UPOS == domain.UPOSPunctuation})
 		}
 	}
 	first, last, ok := domain.HighlightStudyWords(words)
