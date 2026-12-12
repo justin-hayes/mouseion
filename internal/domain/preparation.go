@@ -51,7 +51,37 @@ const (
 	BookPreparationCodeSourceOversize       BookPreparationCode = "source_oversize"
 	BookPreparationCodeSourceLayerUnknown   BookPreparationCode = "source_layer_unknown"
 	BookPreparationCodeSourceFormatUnknown  BookPreparationCode = "source_format_unknown"
+	// BookPreparationCodeSourceAdapterRefused is the stable aggregate code
+	// recorded when an import adapter refuses a pinned source during
+	// interpretation or validation, including a malformed file, an unknown POS,
+	// or a citation cut that does not cover the source. The specific refusal
+	// code remains in the job's error.
 	BookPreparationCodeSourceAdapterRefused BookPreparationCode = "source_adapter_refused"
+	// BookPreparationCodeSourceReadFailed is a pinned work file that could not
+	// be read.
+	BookPreparationCodeSourceReadFailed BookPreparationCode = "source_read_failed"
+	// BookPreparationCodeSourceMalformed is a source file that is not the
+	// format its adapter expects.
+	BookPreparationCodeSourceMalformed BookPreparationCode = "source_malformed"
+	// BookPreparationCodeSourceUnknownPOS is a source token whose native POS
+	// letter has no reviewed Universal Dependencies mapping.
+	BookPreparationCodeSourceUnknownPOS BookPreparationCode = "source_unknown_pos"
+	// BookPreparationCodeInterpretationUnknown is a source the interpretation
+	// cannot place: no canonicalization profile, or a citation no Reading unit
+	// covers.
+	BookPreparationCodeInterpretationUnknown BookPreparationCode = "interpretation_unknown"
+	// BookPreparationCodeSentenceUnassigned reports a sentence whose first
+	// token belongs to no Reading unit in a whole-work cut.
+	BookPreparationCodeSentenceUnassigned BookPreparationCode = "sentence_unassigned"
+	// BookPreparationCodeSentenceAmbiguous reports a sentence whose first
+	// token belongs to more than one Reading unit in a whole-work cut.
+	BookPreparationCodeSentenceAmbiguous BookPreparationCode = "sentence_ambiguous"
+	// BookPreparationCodeCitationRangeEmpty reports a Reading-unit range that
+	// does not resolve to real source tokens.
+	BookPreparationCodeCitationRangeEmpty BookPreparationCode = "citation_range_empty"
+	// BookPreparationCodeOpeningMissing reports a Reading unit whose only
+	// sentences are speaker labels, so it has no Opening to derive.
+	BookPreparationCodeOpeningMissing BookPreparationCode = "opening_missing"
 	// BookPreparationCodeLibraryFileMissing is a Library file the server no
 	// longer holds on its volume, failed at the fetch stage.
 	BookPreparationCodeLibraryFileMissing         BookPreparationCode = "library_file_missing"
@@ -92,28 +122,44 @@ func (s BookPreparationStage) IsEPUBAcquisitionStage() bool {
 }
 
 // ClassicalPreparationStageForCode returns the stage that owns a stable
-// Classical preparation failure code. An unrecognised code is an import-stage
-// failure: the source was acquired, but its analysis was not published.
+// Classical preparation failure code. Every code is listed, so adding one
+// without a stage fails the exhaustive check. An unrecognised code — durable
+// data from a release this one does not know — is an import-stage failure: the
+// source was acquired, but its analysis was not published.
 func ClassicalPreparationStageForCode(code BookPreparationCode) BookPreparationStage {
 	switch code {
 	case BookPreparationCodeNone:
 		return BookPreparationStageNone
 	case BookPreparationCodeSourceDownloadFailed, BookPreparationCodeLibraryFileMissing:
 		return BookPreparationStageFetch
-	case BookPreparationCodeSourceOversize, BookPreparationCodeSourceFormatUnknown:
+	case BookPreparationCodeSourceOversize, BookPreparationCodeSourceFormatUnknown,
+		BookPreparationCodeSourcePinMismatch, BookPreparationCodeSourceLayerUnknown,
+		BookPreparationCodeSourceAdapterRefused:
 		return BookPreparationStageSource
 	case BookPreparationCodeClassicalWithdrawn:
 		return BookPreparationStageWithdrawn
 	case BookPreparationCodeClassicalCatalogLegacyRows:
 		return BookPreparationStageCatalog
-	case BookPreparationCodeSourcePinMismatch, BookPreparationCodeSourceLayerUnknown,
-		BookPreparationCodeSourceAdapterRefused:
-		return BookPreparationStageSource
-	case BookPreparationCodeClassicalFailed:
-		return BookPreparationStageImport
-	default:
+	case BookPreparationCodeCatalogEntryMissing,
+		BookPreparationCodeEPUBImportFailed,
+		BookPreparationCodeClassicalFailed,
+		BookPreparationCodeClassicalGenerationMismatch,
+		BookPreparationCodeClassicalGenerationFailed,
+		BookPreparationCodeDefinitionWithdrawn,
+		BookPreparationCodeSourceReadFailed,
+		BookPreparationCodeSourceMalformed,
+		BookPreparationCodeSourceUnknownPOS,
+		BookPreparationCodeInterpretationUnknown,
+		BookPreparationCodeSentenceUnassigned,
+		BookPreparationCodeSentenceAmbiguous,
+		BookPreparationCodeCitationRangeEmpty,
+		BookPreparationCodeOpeningMissing,
+		BookPreparationCodeAnalysisFailed,
+		BookPreparationCodeDependencyParsingUnavailable,
+		BookPreparationCodeAnalysisInterrupted:
 		return BookPreparationStageImport
 	}
+	return BookPreparationStageImport
 }
 
 // BookPreparationJob is one row of the /jobs Book preparations table: the one

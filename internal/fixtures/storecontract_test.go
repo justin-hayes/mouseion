@@ -281,7 +281,7 @@ func (h *contractHarness) SeedClassicalPreparationFailure(t *testing.T, owner, b
 	require.NotNil(t, detail.ReadingUnit, "a classical failure needs a Reading unit")
 	status := &domain.ClassicalPreparationStatus{
 		Stage:           stage,
-		Code:            domain.BookPreparationCode("contract_" + string(stage)),
+		Code:            classicalPreparationCodeForStage(t, stage),
 		FailureRevision: detail.ReadingUnit.Revision,
 		CurrentRevision: detail.ReadingUnit.Revision,
 		Withdrawn:       stage == domain.BookPreparationStageWithdrawn,
@@ -296,6 +296,23 @@ func (h *contractHarness) SeedClassicalPreparationFailure(t *testing.T, owner, b
 		}
 	}
 	require.Failf(t, "Book not found", "Book %s does not exist for owner %s", bookID, owner)
+}
+
+// classicalPreparationCodeForStage names a real domain code for the stage a
+// store-contract scenario seeds, so a failure record never carries a code the
+// domain does not know.
+func classicalPreparationCodeForStage(t *testing.T, stage domain.BookPreparationStage) domain.BookPreparationCode {
+	t.Helper()
+	codes := map[domain.BookPreparationStage]domain.BookPreparationCode{
+		domain.BookPreparationStageFetch:     domain.BookPreparationCodeSourceDownloadFailed,
+		domain.BookPreparationStageImport:    domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationStageSource:    domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationStageWithdrawn: domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationStageCatalog:   domain.BookPreparationCodeClassicalCatalogLegacyRows,
+	}
+	code, ok := codes[stage]
+	require.True(t, ok, "stage %q has no seeded preparation code", stage)
+	return code
 }
 
 func (h *contractHarness) Seeds() storecontract.Seeder { return h }

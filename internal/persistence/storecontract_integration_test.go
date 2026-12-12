@@ -194,8 +194,25 @@ func (h *postgresHarness) SeedClassicalPreparationFailure(t *testing.T, owner, b
 		ReadingUnitKey:     detail.ReadingUnit.ReadingUnitKey,
 		DefinitionRevision: detail.ReadingUnit.Revision,
 		Stage:              stage,
-		Code:               domain.BookPreparationCode("contract_" + string(stage)),
+		Code:               classicalPreparationCodeForStage(t, stage),
 	}))
+}
+
+// classicalPreparationCodeForStage names a real domain code for the stage a
+// store-contract scenario seeds, so a failure record never carries a code the
+// domain does not know.
+func classicalPreparationCodeForStage(t *testing.T, stage domain.BookPreparationStage) domain.BookPreparationCode {
+	t.Helper()
+	codes := map[domain.BookPreparationStage]domain.BookPreparationCode{
+		domain.BookPreparationStageFetch:     domain.BookPreparationCodeSourceDownloadFailed,
+		domain.BookPreparationStageImport:    domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationStageSource:    domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationStageWithdrawn: domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationStageCatalog:   domain.BookPreparationCodeClassicalCatalogLegacyRows,
+	}
+	code, ok := codes[stage]
+	require.True(t, ok, "stage %q has no seeded preparation code", stage)
+	return code
 }
 
 func (h *postgresHarness) Owner() string      { return h.owner }

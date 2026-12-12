@@ -122,7 +122,7 @@ func TestAddClassicalReadingUnitsRefusesLegacyGreekRows(t *testing.T) {
 
 	_, err = store.AddClassicalReadingUnits(ctx, owner.ID, []string{"work-1"})
 	require.ErrorIs(t, err, classical.ErrLegacyRows)
-	assert.Contains(t, err.Error(), classical.LegacyRowsCode)
+	assert.Contains(t, err.Error(), string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 
 	var books int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM books WHERE owner_id = $1 AND metadata_provenance = $2`, owner.ID, domain.MetadataProvenanceOperatorRegistration).Scan(&books))
