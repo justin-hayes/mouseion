@@ -48,7 +48,6 @@ func TestMyBooksLanguageFilterIsKeptInTheAddress(t *testing.T) {
 	t.Run("All keeps the language filter", func(t *testing.T) {
 		require.Equal(t, "/reading?language=it&q=faust&sort=readable", myBooksFilterURL(browse, myBooksFilterAll))
 	})
-
 }
 
 func TestMyBooksLanguageOptionsCountEveryBookOfTheLanguage(t *testing.T) {

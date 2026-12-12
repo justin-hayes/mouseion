@@ -12,8 +12,12 @@ function fakeButton(key, extra) {
     disabled: false,
     clicked: 0,
     form: null,
-    setAttribute(name, value) { this.attrs[name] = value; },
-    click() { this.clicked += 1; },
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    click() {
+      this.clicked += 1;
+    },
     closest: () => null,
   };
   return Object.assign(button, extra);
@@ -38,7 +42,9 @@ function fakeRevealForm({ action = '/de/study', fields = [], actions = null } = 
     querySelectorAll: (selector) => (selector === '[name]' ? fields : []),
     closest: (selector) => (selector === '.study-session__actions--reveal' ? actions : null),
     removed: 0,
-    remove() { this.removed += 1; },
+    remove() {
+      this.removed += 1;
+    },
   };
 }
 
@@ -46,19 +52,22 @@ function fakeBack() {
   return {
     attrs: {},
     focused: 0,
-    setAttribute(name, value) { this.attrs[name] = value; },
-    focus() { this.focused += 1; },
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    },
+    focus() {
+      this.focused += 1;
+    },
   };
 }
 
 function fakeHistory() {
   const replaced = [];
-  const pushed = [];
   return {
     replaced,
-    pushed,
-    replaceState(...args) { replaced.push(args); },
-    pushState(...args) { pushed.push(args); },
+    replaceState(...args) {
+      replaced.push(args);
+    },
   };
 }
 
@@ -66,11 +75,22 @@ function submit(target) {
   return {
     target,
     prevented: false,
-    preventDefault() { this.prevented = true; },
+    preventDefault() {
+      this.prevented = true;
+    },
   };
 }
 
-function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [], blanks = [], back = null, answerRegion = null, readyState = 'complete' } = {}) {
+function fakeDocument({
+  allButtons = [],
+  buttons = [],
+  cancels = [],
+  answers = [],
+  blanks = [],
+  back = null,
+  answerRegion = null,
+  readyState = 'complete',
+} = {}) {
   const listeners = {};
   const classes = new Set();
   return {
@@ -91,16 +111,31 @@ function fakeDocument({ allButtons = [], buttons = [], cancels = [], answers = [
       if (selector === '.study-card__answer-region') return answerRegion;
       return null;
     },
-    addEventListener(name, fn) { listeners[name] = fn; },
+    addEventListener(name, fn) {
+      listeners[name] = fn;
+    },
   };
 }
 
 function keydown(overrides) {
-  return Object.assign({
-    key: '1', defaultPrevented: false, repeat: false, altKey: false, ctrlKey: false,
-    metaKey: false, shiftKey: false, isComposing: false, target: null,
-    prevented: false, preventDefault() { this.prevented = true; },
-  }, overrides);
+  return Object.assign(
+    {
+      key: '1',
+      defaultPrevented: false,
+      repeat: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+      target: null,
+      prevented: false,
+      preventDefault() {
+        this.prevented = true;
+      },
+    },
+    overrides,
+  );
 }
 
 test('keyName maps the space bar to Space', () => {
@@ -180,12 +215,20 @@ test('keys are ignored with modifiers, repeats, typing, or no matching enabled b
   const doc = fakeDocument({ buttons: [button, disabled] });
   install(doc);
   const ignored = [
-    keydown({ defaultPrevented: true }), keydown({ repeat: true }), keydown({ altKey: true }),
-    keydown({ ctrlKey: true }), keydown({ metaKey: true }), keydown({ shiftKey: true }),
-    keydown({ isComposing: true }), keydown({ target: { closest: () => ({}) } }),
-    keydown({ key: '2' }), keydown({ key: '9' }),
+    keydown({ defaultPrevented: true }),
+    keydown({ repeat: true }),
+    keydown({ altKey: true }),
+    keydown({ ctrlKey: true }),
+    keydown({ metaKey: true }),
+    keydown({ shiftKey: true }),
+    keydown({ isComposing: true }),
+    keydown({ target: { closest: () => ({}) } }),
+    keydown({ key: '2' }),
+    keydown({ key: '9' }),
   ];
-  ignored.forEach((evt) => doc.listeners.keydown(evt));
+  ignored.forEach((evt) => {
+    doc.listeners.keydown(evt);
+  });
   assert.ok(ignored.every((evt) => !evt.prevented));
   assert.equal(button.clicked, 0);
 });
@@ -223,14 +266,22 @@ test('a visible button wins over a hidden one carrying the same key', () => {
 test('the reveal form reveals the answer in place and focuses the answer', () => {
   const answers = [{ hidden: true }, { hidden: true }];
   const back = fakeBack();
-  const actions = { removed: 0, remove() { this.removed += 1; } };
+  const actions = {
+    removed: 0,
+    remove() {
+      this.removed += 1;
+    },
+  };
   const form = fakeRevealForm({ actions });
   const doc = fakeDocument({ answers, back });
   install(doc);
   const evt = submit(form);
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, true);
-  assert.deepEqual(answers.map((answer) => answer.hidden), [false, false]);
+  assert.deepEqual(
+    answers.map((answer) => answer.hidden),
+    [false, false],
+  );
   assert.equal(actions.removed, 1);
   assert.equal(back.attrs.tabindex, '-1');
   assert.equal(back.focused, 1);
@@ -243,7 +294,10 @@ test('the reveal form hides the blanks its answer fills in place', () => {
   const evt = submit(fakeRevealForm());
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, true);
-  assert.deepEqual(blanks.map((blank) => blank.hidden), [true, true]);
+  assert.deepEqual(
+    blanks.map((blank) => blank.hidden),
+    [true, true],
+  );
 });
 
 test("a Production card's reveal focuses its answer region", () => {
@@ -271,10 +325,9 @@ test("the reveal form's history entry is the address it would have loaded", () =
   install(doc, history);
   doc.listeners.submit(submit(form));
   assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&size=2&tag=a&tag=b']]);
-  assert.deepEqual(history.pushed, []);
 });
 
-test("a Fluency reveal keeps the context that pins its card", () => {
+test('a Fluency reveal keeps the context that pins its card', () => {
   const history = fakeHistory();
   const form = fakeRevealForm({
     fields: [
@@ -286,19 +339,16 @@ test("a Fluency reveal keeps the context that pins its card", () => {
   install(doc, history);
   doc.listeners.submit(submit(form));
   assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&context=ctx-1']]);
-  assert.deepEqual(history.pushed, []);
 });
 
 test('a reveal form with no hidden answer side submits normally', () => {
-  const actions = { removed: 0, remove() { this.removed += 1; } };
   const history = fakeHistory();
-  const form = fakeRevealForm({ actions });
+  const form = fakeRevealForm();
   const doc = fakeDocument({ answers: [{ hidden: false }] });
   install(doc, history);
   const evt = submit(form);
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, false);
-  assert.equal(actions.removed, 0);
   assert.deepEqual(history.replaced, []);
 });
 
@@ -329,7 +379,13 @@ test('formAddress keeps every repeated field in order', () => {
 test('a shortcut Space does nothing once the reveal removes the Show answer actions', () => {
   const reveal = fakeButton('Space');
   const buttons = [reveal];
-  const actions = { removed: 0, remove() { this.removed += 1; buttons.length = 0; } };
+  const actions = {
+    removed: 0,
+    remove() {
+      this.removed += 1;
+      buttons.length = 0;
+    },
+  };
   const form = fakeRevealForm({ actions });
   const doc = fakeDocument({ buttons, answers: [{ hidden: true }] });
   install(doc);
@@ -343,7 +399,11 @@ test('a shortcut Space does nothing once the reveal removes the Show answer acti
 
 test('Cancel closes the report disclosure and refocuses its summary', () => {
   let focused = 0;
-  const summary = { focus: () => { focused += 1; } };
+  const summary = {
+    focus: () => {
+      focused += 1;
+    },
+  };
   const disclosure = { open: true, querySelector: () => summary };
   const cancel = { closest: () => disclosure };
   const doc = fakeDocument();
@@ -369,22 +429,32 @@ function fakeForm(submitter) {
   return {
     matches: () => false,
     scope: null,
-    closest(selector) { return selector.includes('.study-session') ? this.scope : null; },
+    closest(selector) {
+      return selector.includes('.study-session') ? this.scope : null;
+    },
     querySelectorAll: (selector) => (selector === 'button' ? [submitter] : []),
   };
 }
 
 function pendingButton(name) {
   const button = {
-    name, disabled: false, attrs: {}, type: 'submit', form: null,
-    setAttribute(n, v) { this.attrs[n] = v; },
-    removeAttribute(n) { delete this.attrs[n]; },
+    name,
+    disabled: false,
+    attrs: {},
+    type: 'submit',
+    form: null,
+    setAttribute(n, v) {
+      this.attrs[n] = v;
+    },
+    removeAttribute(n) {
+      delete this.attrs[n];
+    },
   };
   return button;
 }
 
 function pendingPage(count) {
-  const buttons = Array.from({ length: count }, (_, i) => pendingButton('b' + i));
+  const buttons = Array.from({ length: count }, (_, i) => pendingButton(`b${i}`));
   const scope = { querySelectorAll: (selector) => (selector === 'button' ? buttons : []) };
   const forms = buttons.map((button) => {
     const form = fakeForm(button);
@@ -394,7 +464,11 @@ function pendingPage(count) {
   });
   const doc = fakeDocument({ allButtons: buttons });
   const winListeners = {};
-  install(doc, fakeHistory(), { addEventListener: (n, fn) => { winListeners[n] = fn; } });
+  install(doc, fakeHistory(), {
+    addEventListener: (n, fn) => {
+      winListeners[n] = fn;
+    },
+  });
   return { buttons, forms, doc, winListeners };
 }
 
@@ -415,14 +489,23 @@ test('a grade marks its button busy and disables the other answers after the sub
 
 test('the submitted request is left as it was: same fields, never cancelled', async () => {
   const { buttons, forms, doc } = pendingPage(2);
-  const fields = [{ name: 'grade', value: '3', disabled: false }, { name: 'progress', value: 'p1', disabled: false }];
+  const fields = [
+    { name: 'grade', value: '3', disabled: false },
+    { name: 'progress', value: 'p1', disabled: false },
+  ];
   forms[0].querySelectorAll = (selector) => (selector === '[name]' ? fields : selector === 'button' ? [buttons[0]] : []);
   forms[0].getAttribute = (name) => ({ action: '/study/already-known', method: 'post' })[name] ?? null;
   const evt = { ...submit(forms[0]), submitter: buttons[0] };
   doc.listeners.submit(evt);
   await tick();
   assert.equal(evt.prevented, false);
-  assert.deepEqual(fields.map((f) => [f.name, f.value, f.disabled]), [['grade', '3', false], ['progress', 'p1', false]]);
+  assert.deepEqual(
+    fields.map((f) => [f.name, f.value, f.disabled]),
+    [
+      ['grade', '3', false],
+      ['progress', 'p1', false],
+    ],
+  );
   assert.equal(forms[0].getAttribute('action'), '/study/already-known');
   assert.equal(forms[0].getAttribute('method'), 'post');
   assert.equal(buttons[0].disabled, false);
@@ -449,7 +532,13 @@ test('a submit cancelled by a later listener is released', async () => {
 
 test('the Report disclosure stays shut while an answer is pending', () => {
   const { buttons, forms, doc } = pendingPage(2);
-  const open = { target: { closest: (s) => (s === 'summary' ? {} : null) }, prevented: false, preventDefault() { this.prevented = true; } };
+  const open = {
+    target: { closest: (s) => (s === 'summary' ? {} : null) },
+    prevented: false,
+    preventDefault() {
+      this.prevented = true;
+    },
+  };
   doc.listeners.click(open);
   assert.equal(open.prevented, false);
   doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });

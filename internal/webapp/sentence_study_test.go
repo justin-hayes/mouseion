@@ -14,8 +14,10 @@ import (
 
 // studyWord builds one analyzed word at a code-point span, offset by start.
 func studyWord(ordinal, start, end int64, surface, upos string, morphology map[string]string) domain.SentenceStudyToken {
-	return domain.SentenceStudyToken{Surface: surface, RawLemma: surface, EffectiveLemma: surface, UPOS: upos,
-		Dependency: "dep", Ordinal: ordinal, StartOffset: start, EndOffset: end, Morphology: morphology}
+	return domain.SentenceStudyToken{
+		Surface: surface, RawLemma: surface, EffectiveLemma: surface, UPOS: upos,
+		Dependency: "dep", Ordinal: ordinal, StartOffset: start, EndOffset: end, Morphology: morphology,
+	}
 }
 
 // studySentence assembles a sentence whose authoritative source slice is the
@@ -181,18 +183,24 @@ func TestSentenceStudyLineWholeLineFallback(t *testing.T) {
 	}{
 		{
 			name: "stored text disagrees with the source slice",
-			study: domain.SentenceStudy{SentenceText: "Der Hund.", UnitText: "Das Haus.", SentenceStartOffset: 0, SentenceEndOffset: 9,
-				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Der", "DET", nil)}},
+			study: domain.SentenceStudy{
+				SentenceText: "Der Hund.", UnitText: "Das Haus.", SentenceStartOffset: 0, SentenceEndOffset: 9,
+				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Der", "DET", nil)},
+			},
 		},
 		{
 			name: "sentence bounds exceed the immutable unit",
-			study: domain.SentenceStudy{SentenceText: "Das Haus.", UnitText: "Das Haus.", SentenceStartOffset: 0, SentenceEndOffset: 40,
-				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)}},
+			study: domain.SentenceStudy{
+				SentenceText: "Das Haus.", UnitText: "Das Haus.", SentenceStartOffset: 0, SentenceEndOffset: 40,
+				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)},
+			},
 		},
 		{
 			name: "sentence start precedes the unit",
-			study: domain.SentenceStudy{SentenceText: "Das", UnitText: "Das", SentenceStartOffset: -1, SentenceEndOffset: 3,
-				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)}},
+			study: domain.SentenceStudy{
+				SentenceText: "Das", UnitText: "Das", SentenceStartOffset: -1, SentenceEndOffset: 3,
+				Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)},
+			},
 		},
 	}
 	for _, test := range tests {
@@ -296,6 +304,16 @@ func TestSentenceStudyCoreLabelsOrderAndFusion(t *testing.T) {
 		rendered = append(rendered, studyLabelText(label))
 	}
 	assert.Equal(t, []string{"3SG", "F", "NOM", "PRS", "IPFV", "IND", "active", "finite"}, rendered)
+}
+
+// Alternative numbers keep person and number apart, so a person label and a
+// slash-joined number label follow each other.
+func TestSentenceStudyPersonAndNumberStaySeparateWhenTheyCannotFuse(t *testing.T) {
+	t.Parallel()
+	labels := sentenceStudyCoreLabels(map[string]string{"Person": "3", "Number": "Sing,Plur"})
+	require.Len(t, labels, 2)
+	assert.Equal(t, "3", studyLabelText(labels[0]))
+	assert.Equal(t, "SG/PL", studyLabelText(labels[1]))
 }
 
 // studyLabelText renders a single label the same way the view does, so the
@@ -470,14 +488,18 @@ func TestSentenceStudyNotationKeyMakesNoSentenceSpecificClaims(t *testing.T) {
 func TestSentenceStudyNotationKeyIsAbsentWithoutAMorphologyLine(t *testing.T) {
 	t.Parallel()
 	t.Run("no analyzer evidence", func(t *testing.T) {
-		study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Das Haus.",
-			SentenceStartOffset: 0, SentenceEndOffset: 9, TargetSurface: "Haus"}
+		study := domain.SentenceStudy{
+			BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Das Haus.",
+			SentenceStartOffset: 0, SentenceEndOffset: 9, TargetSurface: "Haus",
+		}
 		require.Empty(t, studyNotationKey(renderSentenceStudy(t, study)))
 	})
 	t.Run("whole-line fallback", func(t *testing.T) {
-		study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Anderer Text.",
+		study := domain.SentenceStudy{
+			BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Anderer Text.",
 			SentenceStartOffset: 0, SentenceEndOffset: 11, TargetSurface: "Haus",
-			Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)}}
+			Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)},
+		}
 		require.Empty(t, studyNotationKey(renderSentenceStudy(t, study)))
 	})
 }
@@ -873,9 +895,11 @@ func TestSentenceStudyPageShowsQuietAttributionOrStageDirection(t *testing.T) {
 
 func TestSentenceStudyPageWholeLineFallbackKeepsSourceLinesWithoutMorphology(t *testing.T) {
 	t.Parallel()
-	study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Der Geist\nist leicht.", UnitText: "Anderer Text.",
+	study := domain.SentenceStudy{
+		BookTitle: "Buch", SentenceText: "Der Geist\nist leicht.", UnitText: "Anderer Text.",
 		SentenceStartOffset: 0, SentenceEndOffset: 21,
-		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Der", "DET", nil)}}
+		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Der", "DET", nil)},
+	}
 	body := renderSentenceStudy(t, study)
 	require.NotContains(t, body, `class="sentence-study-line-row"`, "fallback withholds per-line morphology")
 	require.Equal(t, 2, strings.Count(body, `class="sentence-study-source-line"`),
@@ -887,8 +911,10 @@ func TestSentenceStudyPageWholeLineFallbackKeepsSourceLinesWithoutMorphology(t *
 
 func TestSentenceStudyPageWholeLineFallbackOpensTheTextAlternative(t *testing.T) {
 	t.Parallel()
-	study := domain.SentenceStudy{BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Anderer Text.", SentenceStartOffset: 0, SentenceEndOffset: 13,
-		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)}}
+	study := domain.SentenceStudy{
+		BookTitle: "Buch", SentenceText: "Das Haus.", UnitText: "Anderer Text.", SentenceStartOffset: 0, SentenceEndOffset: 13,
+		Tokens: []domain.SentenceStudyToken{studyWord(0, 0, 3, "Das", "DET", nil)},
+	}
 	body := renderSentenceStudy(t, study)
 	t.Run("withholds the line and key", func(t *testing.T) {
 		require.NotContains(t, body, `class="sentence-study-line"`)
@@ -1173,18 +1199,30 @@ func TestSentenceStudyDisplayLemmaPrefersTheCitationHeadword(t *testing.T) {
 		lemma          string
 		headword       bool
 	}{
-		{name: "an imported token shows its citation headword", language: "grc",
-			token: domain.SentenceStudyToken{EffectiveLemma: "δεω", Headword: "δέω"}, lemma: "δέω", headword: true},
-		{name: "a correction shows the citation form stored for its key, not the original headword", language: "grc",
-			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Headword: "δέω", Corrected: true, CorrectedHeadword: "λόγος"}, lemma: "λόγος", headword: true},
-		{name: "a Greek correction with no stored citation form unfolds its final sigma", language: "grc",
-			token: domain.SentenceStudyToken{EffectiveLemma: "φίλοσ", Headword: "δέω", Corrected: true}, lemma: "φίλος"},
-		{name: "a modern-language lemma is shown unchanged", language: "de",
-			token: domain.SentenceStudyToken{EffectiveLemma: "haus"}, lemma: "haus"},
-		{name: "a modern-language correction is shown unchanged", language: "de",
-			token: domain.SentenceStudyToken{EffectiveLemma: "heim", Corrected: true}, lemma: "heim"},
-		{name: "a language without a dedicated profile keeps its key as stored", language: "el",
-			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Corrected: true}, lemma: "λόγοσ"},
+		{
+			name: "an imported token shows its citation headword", language: "grc",
+			token: domain.SentenceStudyToken{EffectiveLemma: "δεω", Headword: "δέω"}, lemma: "δέω", headword: true,
+		},
+		{
+			name: "a correction shows the citation form stored for its key, not the original headword", language: "grc",
+			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Headword: "δέω", Corrected: true, CorrectedHeadword: "λόγος"}, lemma: "λόγος", headword: true,
+		},
+		{
+			name: "a Greek correction with no stored citation form unfolds its final sigma", language: "grc",
+			token: domain.SentenceStudyToken{EffectiveLemma: "φίλοσ", Headword: "δέω", Corrected: true}, lemma: "φίλος",
+		},
+		{
+			name: "a modern-language lemma is shown unchanged", language: "de",
+			token: domain.SentenceStudyToken{EffectiveLemma: "haus"}, lemma: "haus",
+		},
+		{
+			name: "a modern-language correction is shown unchanged", language: "de",
+			token: domain.SentenceStudyToken{EffectiveLemma: "heim", Corrected: true}, lemma: "heim",
+		},
+		{
+			name: "a language without a dedicated profile keeps its key as stored", language: "el",
+			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Corrected: true}, lemma: "λόγοσ",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lemma, headword := sentenceStudyDisplayLemma(tc.language, tc.token)

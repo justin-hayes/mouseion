@@ -228,8 +228,8 @@ func activeStudyLanguageForContext(ctx context.Context) (language, label string)
 // showStudyLanguagePicker reports whether the shell shows the picker: only on a
 // per-language page, whose URL names a language. Job status, the Catalog, and
 // Book-addressed pages (whose language is the Book's) have no picker.
-func showStudyLanguagePicker(view *shellView, context NavigationContext) bool {
-	return view != nil && len(view.Options) > 0 && context != NavigationCatalogs && view.PageKind != ""
+func showStudyLanguagePicker(view *shellView, current NavigationContext) bool {
+	return view != nil && len(view.Options) > 0 && current != NavigationCatalogs && view.PageKind != ""
 }
 
 // shellNavigationPath is a primary navigation link: the page kind under the

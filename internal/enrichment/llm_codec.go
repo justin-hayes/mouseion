@@ -304,44 +304,20 @@ func (c *TranslationCodec) EncodeRequest(input TranslationRequest) ([]byte, erro
 	return c.encodeRequest(input, TranslationItemID(input))
 }
 
-func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string) ([]byte, error) { //nolint:gocognit // each branch is one independent wire contract
+func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string) ([]byte, error) {
 	if c == nil {
 		return nil, errors.New("encode LLM request: nil translation codec")
 	}
-	if !input.RequireIdiomCard && !input.RequireSourceEvidenceLearnedMeaningAgreement && !input.RequireLearnedMeaningAgreement && !input.RequireContextualGloss && !input.RequireEvidenceAssistedPass {
+	if !hasTranslationContractFlag(input) {
 		return nil, errors.New("encode LLM request: a translation contract flag is required")
 	}
-	if input.RequireIdiomCard {
-		return c.encodeIdiomCardRequest(input)
+	if body, handled, err := c.encodeSpecializedContract(input); handled {
+		return body, err
 	}
-	if input.RequireSourceEvidenceLearnedMeaningAgreement {
-		return c.encodeSourceEvidenceLearnedMeaningAgreementRequest(input)
+	if err := validateEncodeIdentity(input, itemID); err != nil {
+		return nil, err
 	}
-	if input.RequireLearnedMeaningAgreement {
-		return c.encodeLearnedMeaningAgreementRequest(input)
-	}
-	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" || strings.TrimSpace(itemID) == "" {
-		return nil, errors.New("encode LLM translation input: required identity or language field is empty")
-	}
-	candidateSenses := CloneLexicalSenses(input.CandidateSenses)
-	if input.RequireContextualGloss || input.RequireEvidenceAssistedPass {
-		handles := newContextualGlossHandles(input)
-		itemID = ContextualGlossItemHandle
-		entryHandles := map[string]string{}
-		for i := range candidateSenses {
-			if input.RequireEvidenceAssistedPass {
-				if entryID, _, ok := SplitEntryEvidenceID(candidateSenses[i].EvidenceID); ok {
-					if _, seen := entryHandles[entryID]; !seen {
-						entryHandles[entryID] = "h" + strconv.Itoa(len(entryHandles)+1)
-					}
-					candidateSenses[i].Entry = entryHandles[entryID]
-				}
-			}
-			if handle, ok := handles.toHandle[candidateSenses[i].EvidenceID]; ok {
-				candidateSenses[i].EvidenceID = handle
-			}
-		}
-	}
+	candidateSenses, itemID := contextualCandidateSenses(input, itemID)
 	privateInput, err := json.Marshal(struct {
 		ItemID          string         `json:"item_id"`
 		Language        string         `json:"language"`
@@ -375,6 +351,75 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 		return nil, fmt.Errorf("encode LLM request: %w", err)
 	}
 	return body, nil
+}
+
+// hasTranslationContractFlag reports whether the input names a translation
+// contract, which every request must.
+func hasTranslationContractFlag(input TranslationRequest) bool {
+	return input.RequireIdiomCard || input.RequireSourceEvidenceLearnedMeaningAgreement || input.RequireLearnedMeaningAgreement || input.RequireContextualGloss || input.RequireEvidenceAssistedPass
+}
+
+// encodeSpecializedContract encodes the input under its own contract, reporting
+// handled false when no contract-specific encoder applies (the contextual
+// Gloss path).
+func (c *TranslationCodec) encodeSpecializedContract(input TranslationRequest) ([]byte, bool, error) {
+	switch {
+	case input.RequireIdiomCard:
+		body, err := c.encodeIdiomCardRequest(input)
+		return body, true, err
+	case input.RequireSourceEvidenceLearnedMeaningAgreement:
+		body, err := c.encodeSourceEvidenceLearnedMeaningAgreementRequest(input)
+		return body, true, err
+	case input.RequireLearnedMeaningAgreement:
+		body, err := c.encodeLearnedMeaningAgreementRequest(input)
+		return body, true, err
+	}
+	return nil, false, nil
+}
+
+// validateEncodeIdentity checks the fields the generic payload names.
+func validateEncodeIdentity(input TranslationRequest, itemID string) error {
+	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" || strings.TrimSpace(itemID) == "" {
+		return errors.New("encode LLM translation input: required identity or language field is empty")
+	}
+	return nil
+}
+
+// contextualCandidateSenses clones the candidate senses and, for the contextual
+// contracts, replaces their evidence identities with the short handles the
+// payload transmits. It returns the request's item ID unchanged outside those
+// contracts.
+func contextualCandidateSenses(input TranslationRequest, itemID string) ([]LexicalSense, string) {
+	senses := CloneLexicalSenses(input.CandidateSenses)
+	if !input.RequireContextualGloss && !input.RequireEvidenceAssistedPass {
+		return senses, itemID
+	}
+	handles := newContextualGlossHandles(input)
+	itemID = ContextualGlossItemHandle
+	entryHandles := map[string]string{}
+	for i := range senses {
+		if input.RequireEvidenceAssistedPass {
+			senses[i].Entry = evidenceEntryHandle(entryHandles, senses[i])
+		}
+		if handle, ok := handles.toHandle[senses[i].EvidenceID]; ok {
+			senses[i].EvidenceID = handle
+		}
+	}
+	return senses, itemID
+}
+
+// evidenceEntryHandle returns the short entry handle for one candidate sense
+// under the evidence-assisted contract, allocating it on first use. It leaves
+// the sense's existing Entry when the evidence ID names no entry.
+func evidenceEntryHandle(entryHandles map[string]string, sense LexicalSense) string {
+	entryID, _, ok := SplitEntryEvidenceID(sense.EvidenceID)
+	if !ok {
+		return sense.Entry
+	}
+	if _, seen := entryHandles[entryID]; !seen {
+		entryHandles[entryID] = "h" + strconv.Itoa(len(entryHandles)+1)
+	}
+	return entryHandles[entryID]
 }
 
 func promptForRequest(input TranslationRequest) string {

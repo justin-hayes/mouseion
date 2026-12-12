@@ -122,7 +122,7 @@ func TestSourceCardMarksCitedSensesWhenThePinMatches(t *testing.T) {
 	assert.Contains(t, body, `class="study-dictionary"`)
 	assert.Contains(t, body, "word")
 	assert.Contains(t, body, "account", "the whole compact outline is shown")
-	assert.Equal(t, 1, bytes.Count([]byte(body), []byte(`study-sense--cited`)), "only the cited sense is marked")
+	assert.Equal(t, 1, strings.Count(body, `study-sense--cited`), "only the cited sense is marked")
 	assert.Contains(t, body, `class="study-passage"`)
 	assert.Contains(t, body, "He halted his chariot.")
 	assert.Contains(t, body, "Passage context: Brownson (1922), Xen. Anab. 1.2.17. Not a translation of this sentence")

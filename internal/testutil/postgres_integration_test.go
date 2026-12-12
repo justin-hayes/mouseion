@@ -299,9 +299,9 @@ func dropTemplate(adminURL, template string) (err error) {
 	return err
 }
 
-func connect(t *testing.T, url string) *pgx.Conn {
+func connect(t *testing.T, databaseURL string) *pgx.Conn {
 	t.Helper()
-	conn, err := pgx.Connect(context.Background(), url)
+	conn, err := pgx.Connect(context.Background(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
 	return conn

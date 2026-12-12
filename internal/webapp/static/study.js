@@ -8,7 +8,7 @@
 //
 // The script is a plain browser script. When loaded by Node (the unit tests in
 // internal/webapp/static/test), it exports install so a fake document can drive it.
-(function (browserDocument, browserHistory) {
+((browserDocument, browserHistory) => {
   'use strict';
 
   var TYPING_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -34,14 +34,14 @@
   // Study form's own parameters survive a reload of the revealed card.
   function formAddress(form) {
     var params = new URLSearchParams();
-    form.querySelectorAll('[name]').forEach(function (field) {
+    form.querySelectorAll('[name]').forEach((field) => {
       if (!field.name || field.disabled) return;
       params.append(field.name, field.value);
     });
     var action = form.getAttribute?.('action') || '';
     var base = action.split('?')[0].split('#')[0];
     var query = params.toString();
-    return query ? base + '?' + query : base;
+    return query ? `${base}?${query}` : base;
   }
 
   // revealAnswer shows the answer side in place. A Production card's blank gives
@@ -52,12 +52,12 @@
   function revealAnswer(doc, history, form) {
     var answers = doc.querySelectorAll(ANSWER_SELECTOR);
     var hidden = 0;
-    answers.forEach(function (answer) {
+    answers.forEach((answer) => {
       if (answer.hidden) hidden += 1;
       answer.hidden = false;
     });
     if (hidden === 0) return false;
-    doc.querySelectorAll(REPLACED_SELECTOR).forEach(function (replaced) {
+    doc.querySelectorAll(REPLACED_SELECTOR).forEach((replaced) => {
       replaced.hidden = true;
     });
     var actions = form.closest?.('.study-session__actions--reveal');
@@ -85,7 +85,7 @@
   function submitterOf(evt, form) {
     if (evt.submitter) return evt.submitter;
     var found = null;
-    form.querySelectorAll?.('button')?.forEach(function (button) {
+    form.querySelectorAll?.('button')?.forEach((button) => {
       if (!found && button.type !== 'button') found = button;
     });
     return found;
@@ -102,14 +102,14 @@
       var current = { submitter: submitter, disabled: [] };
       pending = current;
       submitter?.setAttribute('aria-busy', 'true');
-      setTimeout(function () {
+      setTimeout(() => {
         if (pending !== current) return;
         // A later listener cancelled the submit: nothing navigates, so nothing stays pending.
         if (evt.defaultPrevented) {
           clearPending();
           return;
         }
-        scope.querySelectorAll('button').forEach(function (button) {
+        scope.querySelectorAll('button').forEach((button) => {
           if (button === submitter || button.disabled) return;
           button.disabled = true;
           pending.disabled.push(button);
@@ -119,12 +119,14 @@
 
     function clearPending() {
       if (!pending) return;
-      pending.disabled.forEach(function (button) { button.disabled = false; });
+      pending.disabled.forEach((button) => {
+        button.disabled = false;
+      });
       pending.submitter?.removeAttribute?.('aria-busy');
       pending = null;
     }
 
-    win?.addEventListener?.('pageshow', function (evt) {
+    win?.addEventListener?.('pageshow', (evt) => {
       if (evt.persisted) clearPending();
     });
 
@@ -136,22 +138,22 @@
       var buttons = shortcutButtons();
       if (buttons.length === 0) return;
       doc.documentElement.classList.add('study-shortcuts');
-      buttons.forEach(function (button) {
+      buttons.forEach((button) => {
         button.setAttribute('aria-keyshortcuts', button.dataset.studyKey);
       });
-      doc.querySelectorAll('[data-study-report-cancel]').forEach(function (cancel) {
+      doc.querySelectorAll('[data-study-report-cancel]').forEach((cancel) => {
         cancel.hidden = false;
       });
     }
 
-    doc.addEventListener('keydown', function (evt) {
+    doc.addEventListener('keydown', (evt) => {
       if (evt.defaultPrevented || evt.repeat || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.isComposing) return;
       if (typing(evt.target)) return;
       var key = keyName(evt);
       // Space already activates a focused button, link or summary.
       if (key === 'Space' && evt.target?.closest?.('a, button, summary')) return;
       var button = null;
-      shortcutButtons().forEach(function (candidate) {
+      shortcutButtons().forEach((candidate) => {
         if (button || candidate.dataset.studyKey !== key || candidate.disabled) return;
         // Skip a control in a hidden region: the learner cannot see it, so its
         // key must do nothing rather than submit an answer they have not read.
@@ -168,7 +170,7 @@
       }
     });
 
-    doc.addEventListener('submit', function (evt) {
+    doc.addEventListener('submit', (evt) => {
       var form = evt.target;
       if (!form) return;
       if (form.matches?.(REVEAL_FORM_SELECTOR)) {
@@ -186,7 +188,7 @@
       setPending(evt, scope, submitterOf(evt, form));
     });
 
-    doc.addEventListener('click', function (evt) {
+    doc.addEventListener('click', (evt) => {
       // The Report disclosure is an action too: it stays shut while an answer is pending.
       if (pending && evt.target?.closest?.('summary')) {
         evt.preventDefault();

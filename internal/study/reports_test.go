@@ -89,8 +89,10 @@ func (s *reportStore) RelocateStudyMaterial(_ context.Context, _, _ string, ref 
 
 func reportSeed() (domain.StudyOccurrenceRef, domain.StudyMaterial, domain.StudyReport) {
 	source := domain.StudyOccurrenceRef{BookID: "book", AnalysisRunID: "run", CorpusID: "corpus", SentenceOrdinal: 1, TokenOrdinal: 2}
-	material := domain.StudyMaterial{ID: "material", BookID: source.BookID, AnalysisRunID: source.AnalysisRunID, CorpusID: source.CorpusID,
-		SentenceOrdinal: source.SentenceOrdinal, TokenOrdinal: source.TokenOrdinal}
+	material := domain.StudyMaterial{
+		ID: "material", BookID: source.BookID, AnalysisRunID: source.AnalysisRunID, CorpusID: source.CorpusID,
+		SentenceOrdinal: source.SentenceOrdinal, TokenOrdinal: source.TokenOrdinal,
+	}
 	report := domain.StudyReport{
 		ID: "report", OwnerID: "owner", Kind: domain.StudyReportWrongWord,
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), MaterialID: material.ID, Source: source,

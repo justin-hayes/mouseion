@@ -54,6 +54,22 @@ func ParametersForLanguage(language string) Parameters {
 	return DefaultParameters()
 }
 
+// Entry is one multi-word dictionary or reviewed-list entry that could be an
+// idiom. Words are the language-normalized component words; a German entry's
+// Idiom placeholders stay in the list (they are part of the headword) but
+// Placeholders names their positions so MatchingWords leaves them out of
+// matching. Headword keeps the source's display form.
+type Entry struct {
+	Language     string
+	Headword     string
+	UPOS         string
+	Words        []string
+	Placeholders []int
+	Senses       []enrichment.LexicalSense
+	Source       string
+	Version      string
+}
+
 // MatchingWords returns the headword words matching reads. A German entry's
 // Idiom placeholders, named by their positions in Placeholders, are left out;
 // every other entry returns all its words. The headword keeps its placeholders
@@ -85,22 +101,6 @@ type Token struct {
 	UPOS           string
 	Dependency     string
 	Head           uint32
-}
-
-// Entry is one multi-word dictionary or reviewed-list entry that could be an
-// idiom. Words are the language-normalized component words; a German entry's
-// Idiom placeholders stay in the list (they are part of the headword) but
-// Placeholders names their positions so MatchingWords leaves them out of
-// matching. Headword keeps the source's display form.
-type Entry struct {
-	Language     string
-	Headword     string
-	UPOS         string
-	Words        []string
-	Placeholders []int
-	Senses       []enrichment.LexicalSense
-	Source       string
-	Version      string
 }
 
 // Provenance records why a candidate exists: the matching rules and the entry's

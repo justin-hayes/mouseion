@@ -242,6 +242,11 @@ func (s *Store) effectiveStudyIdentityLocked(owner, bookID, language string, occ
 	return identity, true
 }
 
+// Study is the fixture server's Study preparation seam. It stands in for the
+// study job package: the fixture server binds no provider or River, so it
+// prepares each word's material at once from the word itself.
+type Study struct{ Store *Store }
+
 // prepareReintroductions prepares again the material of a word in study whose
 // material a correction replaced, in place of the occurrence that no longer
 // resolves.
@@ -582,11 +587,6 @@ func cloneStudyMaterial(item domain.StudyMaterial) domain.StudyMaterial {
 	item.MatchedTokenOrdinals = append([]int{}, item.MatchedTokenOrdinals...)
 	return item
 }
-
-// Study is the fixture server's Study preparation seam. It stands in for the
-// study job package: the fixture server binds no provider or River, so it
-// prepares each word's material at once from the word itself.
-type Study struct{ Store *Store }
 
 // EnqueueStudyPreparation prepares material for the next words in stream order
 // that are not yet in study.

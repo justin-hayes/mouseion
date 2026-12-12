@@ -286,27 +286,39 @@ func (b HighlightBatch) Validate() error {
 		return ErrInvalidHighlightBatch
 	}
 	for _, d := range b.Documents {
-		if !KosyncDocumentReadable(d.Digest) || !lookupText(d.Title, MaxHighlightDocTitle) || !lookupText(d.Authors, MaxHighlightDocAuthors) {
+		if !highlightDocumentValid(d) {
 			return ErrInvalidHighlightBatch
 		}
 	}
 	for _, d := range b.Deletes {
-		if !KosyncDocumentReadable(d.Digest) || !highlightKeyValid(d.Key) {
+		if !highlightDeleteValid(d) {
 			return ErrInvalidHighlightBatch
 		}
 	}
 	for _, h := range b.Upserts {
-		if !KosyncDocumentReadable(h.Digest) || !highlightKeyValid(h.Key) ||
-			!highlightTimeValid(h.CreatedAt) || !highlightTimeValid(h.UpdatedAt) ||
-			strings.TrimSpace(h.Pos0) == "" || !lookupText(h.Pos0, MaxHighlightXPointer) ||
-			strings.TrimSpace(h.Pos1) == "" || !lookupText(h.Pos1, MaxHighlightXPointer) ||
-			!lookupText(h.Text, MaxHighlightText) || !lookupText(h.Note, MaxHighlightNote) ||
-			!lookupText(h.Chapter, MaxHighlightChapter) ||
-			!lookupText(h.Drawer, MaxHighlightStyle) || !lookupText(h.Color, MaxHighlightStyle) {
+		if !highlightUpsertValid(h) {
 			return ErrInvalidHighlightBatch
 		}
 	}
 	return nil
+}
+
+func highlightDocumentValid(d PluginDocument) bool {
+	return KosyncDocumentReadable(d.Digest) && lookupText(d.Title, MaxHighlightDocTitle) && lookupText(d.Authors, MaxHighlightDocAuthors)
+}
+
+func highlightDeleteValid(d HighlightDelete) bool {
+	return KosyncDocumentReadable(d.Digest) && highlightKeyValid(d.Key)
+}
+
+func highlightUpsertValid(h Highlight) bool {
+	return KosyncDocumentReadable(h.Digest) && highlightKeyValid(h.Key) &&
+		highlightTimeValid(h.CreatedAt) && highlightTimeValid(h.UpdatedAt) &&
+		strings.TrimSpace(h.Pos0) != "" && lookupText(h.Pos0, MaxHighlightXPointer) &&
+		strings.TrimSpace(h.Pos1) != "" && lookupText(h.Pos1, MaxHighlightXPointer) &&
+		lookupText(h.Text, MaxHighlightText) && lookupText(h.Note, MaxHighlightNote) &&
+		lookupText(h.Chapter, MaxHighlightChapter) &&
+		lookupText(h.Drawer, MaxHighlightStyle) && lookupText(h.Color, MaxHighlightStyle)
 }
 
 func highlightKeyValid(key string) bool {

@@ -52,7 +52,9 @@ func TestHighlightResolutionKeepsAClassicalHighlightUnresolvedWhenItCannotSlice(
 			domain.HighlightOutsideAnalysedText,
 		},
 		{
-			"a unit that is not selected", []sqlcgen.ListSnapshotUnitsForHighlightsRow{{UnitID: "unit", Selected: false}}, validRange,
+			"a unit that is not selected",
+			[]sqlcgen.ListSnapshotUnitsForHighlightsRow{{UnitID: "unit", Selected: false}},
+			validRange,
 			"/body/DocFragment[1]/body/p[1]", "/body/DocFragment[1]/body/p[1]",
 			domain.HighlightOutsideAnalysedText,
 		},
@@ -62,7 +64,8 @@ func TestHighlightResolutionKeepsAClassicalHighlightUnresolvedWhenItCannotSlice(
 			domain.HighlightNotFound,
 		},
 		{
-			"a stored range outside the unit text", selected, domain.LibraryFileTextRange{SpineIndex: 0, StartOffset: 0, EndOffset: 100},
+			"a stored range outside the unit text", selected,
+			domain.LibraryFileTextRange{SpineIndex: 0, StartOffset: 0, EndOffset: 100},
 			"/body/DocFragment[1]/body/p[1]", "/body/DocFragment[1]/body/p[1]",
 			domain.HighlightNotFound,
 		},

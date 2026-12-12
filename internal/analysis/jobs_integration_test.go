@@ -44,12 +44,14 @@ func putAnalysisSourceWithUnits(ctx context.Context, store *persistence.Postgres
 
 func countingTagAnalyzer(calls *int) *analyzertest.Fake {
 	return &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {
-		*calls = *calls + 1
+		*calls++
 		length := uint64(len([]rune(req.Document.Text)))
-		return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language,
+		return analyzer.Result{
+			SchemaVersion: "1.0.0", Language: req.Language,
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"},
-			Sentences:            []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}, Tokens: []analyzer.Token{{Surface: "Tag", RawLemma: "Tag", CanonicalLemma: "tag", UPOS: "NOUN", Dependency: "root", Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 3}}}}}}, nil
+			Sentences:            []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}, Tokens: []analyzer.Token{{Surface: "Tag", RawLemma: "Tag", CanonicalLemma: "tag", UPOS: "NOUN", Dependency: "root", Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 3}}}}},
+		}, nil
 	}}
 }
 

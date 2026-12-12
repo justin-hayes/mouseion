@@ -81,8 +81,8 @@ func (s CoNLLUSentence) LineIDs() []string {
 }
 
 var (
-	conlluRangeID = regexp.MustCompile(`^([1-9][0-9]*)-([1-9][0-9]*)$`)
-	conlluEmptyID = regexp.MustCompile(`^([0-9]+)\.([1-9][0-9]*)$`)
+	conlluRangeID = regexp.MustCompile(`^([1-9]\d*)-([1-9]\d*)$`)
+	conlluEmptyID = regexp.MustCompile(`^(\d+)\.([1-9]\d*)$`)
 )
 
 // ParseCoNLLU parses a CoNLL-U file and fails the test on any breach of the
@@ -172,7 +172,7 @@ func parseCoNLLULine(t *testing.T, number int, row string) CoNLLULine {
 
 var (
 	conlluUDRelation = regexp.MustCompile(`^[a-z]+(:[a-z]+)?$`)
-	conlluDepsEntry  = regexp.MustCompile(`^([0-9]+(?:\.[1-9][0-9]*)?):(.+)$`)
+	conlluDepsEntry  = regexp.MustCompile(`^(\d+(?:\.[1-9]\d*)?):(.+)$`)
 )
 
 func checkCoNLLUSentence(t *testing.T, sentence CoNLLUSentence, syntax string) {

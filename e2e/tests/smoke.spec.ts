@@ -61,9 +61,9 @@ test.describe('authenticated learner smoke', () => {
       form.setAttribute('hx-post', url);
       form.setAttribute('hx-target', '#library-results');
       form.innerHTML = '<input type="hidden" name="csrf_token"><button type="submit">Mark as previously read</button>';
-      form.querySelector('input[name="csrf_token"]')!.value = token;
+      form.querySelector<HTMLInputElement>('input[name="csrf_token"]')!.value = token;
       document.getElementById('main-content')!.prepend(form);
-      window.htmx.process(form);
+      (window as unknown as { htmx: { process: (element: Element) => void } }).htmx.process(form);
     }, { url: action, token: csrf });
 
     await page.context().clearCookies();
@@ -92,7 +92,7 @@ test.describe('authenticated learner smoke', () => {
     await expect(page.getByRole('heading', { name: /reading|welcome/i }).first()).toBeVisible();
     await page.getByRole('link', { name: /reading/i }).first().click();
     await expect(page).toHaveURL(/\/reading/);
-    await expect(page.getByLabel('Study language')).toHaveCount(0, 'Reading has no study-language picker');
+    await expect(page.getByLabel('Study language'), 'Reading has no study-language picker').toHaveCount(0);
     await expect(page.locator('#library-page-title')).toHaveText('Reading');
     await expect(page.locator('section#library-results')).toBeVisible();
     await expect(page.locator('.library-books .library-book', { hasText: 'Der lange Weg nach Hause' })).toBeVisible();

@@ -77,9 +77,9 @@ type xpointerPath struct {
 }
 
 var (
-	elementStepPattern = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_:-]*)(?:\[([0-9]{1,9})\])?$`)
-	textStepPattern    = regexp.MustCompile(`^text\(\)(?:\[([0-9]{1,9})\])?$`)
-	offsetPattern      = regexp.MustCompile(`\.([0-9]{1,9})$`)
+	elementStepPattern = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_:-]*)(?:\[(\d{1,9})\])?$`)
+	textStepPattern    = regexp.MustCompile(`^text\(\)(?:\[(\d{1,9})\])?$`)
+	offsetPattern      = regexp.MustCompile(`\.(\d{1,9})$`)
 )
 
 // parseXPointer reads the path below DocFragment[spineIndex+1]. It is false for

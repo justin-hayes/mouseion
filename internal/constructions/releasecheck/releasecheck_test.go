@@ -52,8 +52,10 @@ func TestClearsNeedsPrecisionLowerBoundAndSample(t *testing.T) {
 	assert.True(t, Clears(0.95, 0.90, 60, MinJudgedSubtype))
 }
 
-const researchHeader2607 = "item\twork\tsent_id\tanchor\tconstruction\tsample\tdetector_subtype\tagent_true\tagent_subtype\tjustin_true\tjustin_subtype\n"
-const researchHeader2615 = "item\twork\tsent_id\tanchor\tconstruction\tsample\tdetector_subtype\tprior_item_2607\tagent_true\tagent_subtype\tjustin_true\tjustin_subtype\n"
+const (
+	researchHeader2607 = "item\twork\tsent_id\tanchor\tconstruction\tsample\tdetector_subtype\tagent_true\tagent_subtype\tjustin_true\tjustin_subtype\n"
+	researchHeader2615 = "item\twork\tsent_id\tanchor\tconstruction\tsample\tdetector_subtype\tprior_item_2607\tagent_true\tagent_subtype\tjustin_true\tjustin_subtype\n"
+)
 
 func TestConvertMergesDedupesAndMapsJudgments(t *testing.T) {
 	first := researchHeader2607 +
@@ -185,10 +187,17 @@ func TestCommittedJudgmentFile(t *testing.T) {
 			construction, subtype string
 			k, n                  int
 		}{
-			{"conditional", "", 111, 120}, {"articular_infinitive", "", 110, 120}, {"result", "", 116, 120},
-			{"purpose", "", 120, 120}, {"genitive_absolute", "", 109, 120}, {"indirect_statement", "", 113, 120},
-			{"result", "natural", 76, 76}, {"result", "actual", 54, 60}, {"articular_infinitive", "accusative", 49, 60},
-			{"indirect_statement", "infinitive", 81, 85}, {"indirect_statement", "hoti_hos", 55, 60},
+			{"conditional", "", 111, 120},
+			{"articular_infinitive", "", 110, 120},
+			{"result", "", 116, 120},
+			{"purpose", "", 120, 120},
+			{"genitive_absolute", "", 109, 120},
+			{"indirect_statement", "", 113, 120},
+			{"result", "natural", 76, 76},
+			{"result", "actual", 54, 60},
+			{"articular_infinitive", "accusative", 49, 60},
+			{"indirect_statement", "infinitive", 81, 85},
+			{"indirect_statement", "hoti_hos", 55, 60},
 		} {
 			k, n := tally(want.construction, want.subtype)
 			assert.Equal(t, [2]int{want.k, want.n}, [2]int{k, n}, "%s %s", want.construction, want.subtype)

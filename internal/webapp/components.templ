@@ -12,8 +12,9 @@ templ PageHeader(title, description string, status templ.Component) {
 				<p>{ description }</p>
 			}
 			if status != nil {
-				<div class="page-header__status">@status
-</div>
+				<div class="page-header__status">
+					@status
+				</div>
 			}
 		</div>
 		<div class="page-header__actions">
@@ -146,15 +147,23 @@ templ ResponsiveTable(label string) {
 
 templ ActiveStudyLanguageSwitcher(view *shellView, context NavigationContext) {
 	if showStudyLanguagePicker(view, context) {
-		<form class="site-header__language" method="get" action="/study-language">if view.PageKind != "" {
-			<input type="hidden" name="to" value={ string(view.PageKind) }/>
-		}<label for="active-study-language"><span class="site-header__language-label">Study language</span><select id="active-study-language" name="lang" required onchange="this.form.submit()">if view.pageLanguage() == "" {
-			<option value="" disabled selected>Choose a study language</option>
-		}
-			for _, option := range view.Options {
-				<option value={ option.Language } selected?={ view.pageLanguage() == option.Language }>{ activeStudyLanguageLabel(option) }</option>
+		<form class="site-header__language" method="get" action="/study-language">
+			if view.PageKind != "" {
+				<input type="hidden" name="to" value={ string(view.PageKind) }/>
 			}
-		</select></label><noscript><button class="btn btn-primary" type="submit">Switch language</button></noscript></form>
+			<label for="active-study-language">
+				<span class="site-header__language-label">Study language</span>
+				<select id="active-study-language" name="lang" required onchange="this.form.submit()">
+					if view.pageLanguage() == "" {
+						<option value="" disabled selected>Choose a study language</option>
+					}
+					for _, option := range view.Options {
+						<option value={ option.Language } selected?={ view.pageLanguage() == option.Language }>{ activeStudyLanguageLabel(option) }</option>
+					}
+				</select>
+			</label>
+			<noscript><button class="btn btn-primary" type="submit">Switch language</button></noscript>
+		</form>
 	}
 }
 

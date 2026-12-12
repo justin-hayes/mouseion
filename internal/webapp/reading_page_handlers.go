@@ -192,31 +192,32 @@ func (h *Handler) buildReadingView(ctx context.Context, owner string, myBooks []
 	view.AlsoReading = features.AlsoReading
 	view.Remaining = features.Remaining
 	view.ShowLanguageLabels = features.ShowLanguageLabels
-	if currentReading.IsActive() {
-		book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, index.books)
-		if bookErr != nil {
-			return readingPageView{}, bookErr
-		}
-		book.CurrentReading = true
-		book.ReadingUnit = index.readingUnits[currentReading.BookID]
-		book.ClassicalPreparation = index.classicalPreparations[currentReading.BookID]
-		book.Cover = index.covers[currentReading.BookID]
-		book.ReadingSince = currentReading.CreatedAt
-		book.LastRead = features.HeroLastRead
-		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
-			book.Language = myBook.Book.LanguageTag
-			book.Coverage, book.CountsUpdating = readingCoverageFor(myBook)
-		} else {
-			book.CountsUpdating = book.Book.EvidenceState() == domain.BookAnalyzed
-		}
-		if err := h.addReadingPosition(ctx, owner, &book); err != nil {
-			return readingPageView{}, err
-		}
-		if myBook, ok := index.myBooks[currentReading.BookID]; ok {
-			book.State = domain.ClassifyBookState(myBook, book.Now, h.readyLanguages(ctx))
-		}
-		view.CurrentReading = &book
+	if !currentReading.IsActive() {
+		return view, nil
 	}
+	book, bookErr := h.readingBook(ctx, owner, currentReading.BookID, index.books)
+	if bookErr != nil {
+		return readingPageView{}, bookErr
+	}
+	book.CurrentReading = true
+	book.ReadingUnit = index.readingUnits[currentReading.BookID]
+	book.ClassicalPreparation = index.classicalPreparations[currentReading.BookID]
+	book.Cover = index.covers[currentReading.BookID]
+	book.ReadingSince = currentReading.CreatedAt
+	book.LastRead = features.HeroLastRead
+	if myBook, ok := index.myBooks[currentReading.BookID]; ok {
+		book.Language = myBook.Book.LanguageTag
+		book.Coverage, book.CountsUpdating = readingCoverageFor(myBook)
+	} else {
+		book.CountsUpdating = book.Book.EvidenceState() == domain.BookAnalyzed
+	}
+	if err := h.addReadingPosition(ctx, owner, &book); err != nil {
+		return readingPageView{}, err
+	}
+	if myBook, ok := index.myBooks[currentReading.BookID]; ok {
+		book.State = domain.ClassifyBookState(myBook, book.Now, h.readyLanguages(ctx))
+	}
+	view.CurrentReading = &book
 	return view, nil
 }
 

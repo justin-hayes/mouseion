@@ -48,6 +48,21 @@ func TestResolveOrCreateBookForAcquisitionPropagatesPersistenceFailures(t *testi
 		require.NotErrorIs(t, err, ErrSourceBookConflict)
 		require.NotErrorIs(t, err, ErrAliasConflict)
 	})
+
+	t.Run("the Book insert fails", func(t *testing.T) {
+		url, _ := testutil.Postgres(t, ctx, Migrate)
+		store := openIntegrationStore(t, ctx, url)
+		owner, err := store.CreateUser(ctx, "acquisition-insert-failure")
+		require.NoError(t, err)
+		// A NOT VALID check constraint keeps every read working and rejects
+		// only the create this path reaches.
+		_, err = store.Pool().Exec(ctx, `ALTER TABLE books ADD CONSTRAINT acquisition_insert_failure CHECK (false) NOT VALID`)
+		require.NoError(t, err)
+
+		_, err = store.ResolveOrCreateBookForAcquisition(ctx, owner.ID, "insert-failure-source", "de", "Created")
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrNotFound)
+	})
 }
 
 // addFailureConnection adds one named OPDS connection to an owner.

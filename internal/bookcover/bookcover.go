@@ -37,7 +37,7 @@ var pngSignature = [...]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 // aspect-preserving display raster. Every non-empty advertised media type must
 // agree with the decoded raster. The caller is responsible for bounding the
 // input before calling this function.
-func Normalize(raw []byte, advertisedTypes ...string) ([]byte, string, int, int, string, error) {
+func Normalize(raw []byte, advertisedTypes ...string) ([]byte, string, int, int, string, error) { //nolint:gocritic // tooManyResultsChecker: bytes, media type, dimensions and digest are one decode result; a struct would break the public API for no gain
 	if len(raw) == 0 {
 		return nil, "", 0, 0, "", ErrEmpty
 	}

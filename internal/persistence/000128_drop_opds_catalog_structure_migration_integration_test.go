@@ -135,7 +135,7 @@ func TestDropOPDSCatalogStructureRefusesSurvivingRows(t *testing.T) {
 	}
 
 	t.Run("an OPDS connection remains", func(t *testing.T) {
-		run(t, "OPDS connections remain", func(pool *pgxpool.Pool, _ string, _ testConnection) {}, func(pool *pgxpool.Pool, _ string, _ testConnection) {
+		run(t, "OPDS connections remain", func(_ *pgxpool.Pool, _ string, _ testConnection) {}, func(pool *pgxpool.Pool, _ string, _ testConnection) {
 			require.Equal(t, 1, count(t, pool, `SELECT count(*) FROM opds_connections`))
 			require.Zero(t, count(t, pool, `SELECT count(*) FROM catalogue_entries`))
 			require.Zero(t, count(t, pool, `SELECT count(*) FROM catalogue_sync_status`))

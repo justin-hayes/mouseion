@@ -30,7 +30,8 @@ func studyFrequencyFormsScenarios() []Scenario {
 		{Name: "study frequency forms are the distinct surface forms of each identity, across the language's Books", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 				{Surface: "Buch", Lemma: "buch", UPOS: "NOUN"},
 			}})
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{

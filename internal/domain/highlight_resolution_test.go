@@ -94,12 +94,16 @@ func TestLookupTextRemovesSoftHyphensAndKeepsOriginalOffsets(t *testing.T) {
 func TestSortBookHighlightsResolvedBeforeUnresolved(t *testing.T) {
 	at := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
 	resolved := func(key, pos string, start, day int) BookHighlight {
-		return BookHighlight{Key: key, Pos0: pos, CreatedAt: at(day),
-			Resolution: HighlightResolution{Tried: true, Resolved: true, Span: LookupSpan{Start: start, End: start + 1}}}
+		return BookHighlight{
+			Key: key, Pos0: pos, CreatedAt: at(day),
+			Resolution: HighlightResolution{Tried: true, Resolved: true, Span: LookupSpan{Start: start, End: start + 1}},
+		}
 	}
 	unresolved := func(key string, day int) BookHighlight {
-		return BookHighlight{Key: key, Pos0: "/body/DocFragment[1]/x", CreatedAt: at(day),
-			Resolution: HighlightResolution{Tried: true, Reason: HighlightNotFound}}
+		return BookHighlight{
+			Key: key, Pos0: "/body/DocFragment[1]/x", CreatedAt: at(day),
+			Resolution: HighlightResolution{Tried: true, Reason: HighlightNotFound},
+		}
 	}
 	all := []BookHighlight{
 		unresolved("late-unresolved", 9),

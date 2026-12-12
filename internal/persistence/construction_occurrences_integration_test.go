@@ -76,7 +76,7 @@ func storedConstructions(t *testing.T, ctx context.Context, store *PostgresStore
 	return out
 }
 
-func constructionMarkerCount(t *testing.T, ctx context.Context, store *PostgresStore, run string) (count int, version int) {
+func constructionMarkerCount(t *testing.T, ctx context.Context, store *PostgresStore, run string) (count, version int) {
 	t.Helper()
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*), COALESCE(max(detector_version), 0) FROM construction_run_markers WHERE analysis_run_id=$1`, run).Scan(&count, &version))
 	return count, version

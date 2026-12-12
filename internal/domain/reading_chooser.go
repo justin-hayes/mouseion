@@ -64,7 +64,7 @@ func CoverageGapToNextBand(matureTokens, analyzableTokens int64) (targetPercent 
 // coverageAtLeast compares mature/total with percent/100 by computing the
 // smallest integer token count that reaches the threshold. Splitting total by
 // 100 keeps the exact arithmetic safe for the full int64 range.
-func coverageAtLeast(mature, total int64, percent int64) bool {
+func coverageAtLeast(mature, total, percent int64) bool {
 	return mature >= minimumTokensForCoverage(total, int(percent))
 }
 
