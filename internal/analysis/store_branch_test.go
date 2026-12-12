@@ -293,6 +293,31 @@ func TestBrowseRebuildSchedulingReportsStoreErrors(t *testing.T) {
 	})
 }
 
+// TestBrowseRebuildWorkerReportsTheAnalysisRead covers the worker's first read
+// failing before it builds anything.
+func TestBrowseRebuildWorkerReportsTheAnalysisRead(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("database unavailable")
+	worker := &BrowseCountsRebuildWorker{store: &browseCountWorkerStub{err: boom}}
+	err := worker.Work(context.Background(), &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: "owner", BookID: "book", RunID: "run"}})
+	require.ErrorIs(t, err, boom)
+}
+
+// browseCountWorkerStub fails the analysis read and otherwise satisfies the
+// worker's seam.
+type browseCountWorkerStub struct {
+	browseCountStore
+	err error
+}
+
+func (s *browseCountWorkerStub) Begin(context.Context) (pgx.Tx, error) {
+	return unitTx{}, nil
+}
+
+func (s *browseCountWorkerStub) LoadBrowseCountAnalysisTx(context.Context, pgx.Tx, string, string, string) (persistence.BrowseCountAnalysis, error) {
+	return persistence.BrowseCountAnalysis{}, s.err
+}
+
 // TestConstructionRebuildReportsStoreErrors covers the worker's first read and
 // the startup target list.
 func TestConstructionRebuildReportsStoreErrors(t *testing.T) {
