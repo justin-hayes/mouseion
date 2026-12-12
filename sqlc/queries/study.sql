@@ -9,11 +9,9 @@
 -- Occurrence exclusions.
 -- A Book whose projection is not ready contributes nothing yet.
 -- Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
--- The builder version is the one Browse reads. With only_lemmas, the rows of
--- those lemmas alone are read (the identity index finds them), so a batch is
--- ordered from the few words whose material is ready without aggregating the
--- library; the caller keeps the identities it asked for, since a part of speech
--- or discriminator it did not ask for may come back with its lemma.
+-- The builder version is the one Browse reads. The rows come in identity order
+-- as the count index yields them, which the stream's stable sort of a library's
+-- candidates depends on to stay fast (#3829).
 WITH eligible AS MATERIALIZED (
   -- The few Books that contribute: resolved once, so the count rows are not
   -- checked against each of them one by one.
@@ -34,7 +32,36 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
   JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
    AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
  WHERE c.owner_id = sqlc.arg('owner') AND c.language = sqlc.arg('language')::text
-   AND (NOT sqlc.arg('only_lemmas')::boolean OR c.canonical_lemma = ANY(sqlc.arg('lemmas')::text[]))
+ GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
+
+-- name: ListStudyCandidatesAmong :many
+-- ListStudyCandidates for the given lemmas only: their rows alone are read (the
+-- identity index finds them), so a batch is ordered from the few words whose
+-- material is ready without aggregating the library. The caller keeps the
+-- identities it asked for, since a part of speech or discriminator it did not
+-- ask for may come back with its lemma. It is its own query, not a switch on
+-- ListStudyCandidates: as "NOT only_lemmas OR lemma = ANY(lemmas)" a generic
+-- plan tested each count row of the library against every lemma in turn, 1 s
+-- instead of 25 ms for Screening's 3,924 words (#3829).
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+     AND b.language_tag = sqlc.arg('language')::text
+    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+     AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
+   WHERE cai.owner_id = sqlc.arg('owner')
+)
+SELECT c.canonical_lemma::text AS canonical_lemma,
+       c.upos::text AS upos,
+       c.lexical_discriminator::text AS lexical_discriminator,
+       sum(c.occurrence_count)::bigint AS occurrences
+  FROM eligible e
+  JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
+   AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
+ WHERE c.owner_id = sqlc.arg('owner') AND c.language = sqlc.arg('language')::text
+   AND c.canonical_lemma = ANY(sqlc.arg('lemmas')::text[])
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
 
 -- name: ListStudyFrequencyForms :many
@@ -61,10 +88,12 @@ WITH RECURSIVE eligible AS MATERIALIZED (
    WHERE cai.owner_id = sqlc.arg('owner')
 ),
 wanted AS MATERIALIZED (
-  SELECT (sqlc.arg('lemmas')::text[])[i]::text AS canonical_lemma,
-         (sqlc.arg('uposes')::text[])[i]::text AS upos,
-         (sqlc.arg('discriminators')::text[])[i]::text AS lexical_discriminator
-    FROM generate_subscripts(sqlc.arg('lemmas')::text[], 1) AS i
+  -- unnest walks each array once; subscripting a text array finds each
+  -- element from the start, which cost 31 ms for 3,532 words (#3829).
+  SELECT w.canonical_lemma::text AS canonical_lemma, w.upos::text AS upos,
+         w.lexical_discriminator::text AS lexical_discriminator
+    FROM ROWS FROM (unnest(sqlc.arg('lemmas')::text[]), unnest(sqlc.arg('uposes')::text[]), unnest(sqlc.arg('discriminators')::text[]))
+         AS w(canonical_lemma, upos, lexical_discriminator)
 ),
 walk AS (
   -- Each Book's distinct (surface, dependency) pairs of a word, found by
@@ -101,69 +130,98 @@ walk AS (
        LIMIT 1
     ) n
 ),
-raw_forms AS (
-  SELECT f.canonical_lemma, f.upos, f.lexical_discriminator, f.surface, f.dependency
+walked_forms AS MATERIALIZED (
+  -- Each distinct form, with the Books the walk found it in.
+  SELECT f.canonical_lemma, f.upos, f.lexical_discriminator, f.surface, f.dependency,
+         array_agg(f.book_id) AS books
     FROM walk f
-    JOIN eligible e ON e.book_id = f.book_id AND e.analysis_run_id = f.analysis_run_id
-   WHERE EXISTS (
-     SELECT 1
-       FROM corpus_tokens tokens
-       JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = tokens.analysis_run_id
-        AND s.corpus_id = tokens.corpus_id AND s.sentence_ordinal = tokens.sentence_ordinal
-       LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
-        AND d.analysis_run_id = tokens.analysis_run_id AND d.corpus_id = tokens.corpus_id
-        AND d.source_document_id = s.unit_id AND d.start_offset = tokens.start_offset AND d.end_offset = tokens.end_offset
-        AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-          WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = tokens.analysis_run_id AND dw.corpus_id = tokens.corpus_id
-            AND dw.sentence_ordinal = tokens.sentence_ordinal
-            AND dw.start_offset = tokens.start_offset AND dw.end_offset = tokens.end_offset
-            AND dw.token_ordinal < tokens.token_ordinal)
-      WHERE tokens.owner_id = e.owner_id AND tokens.analysis_run_id = e.analysis_run_id
-        AND tokens.corpus_id = e.corpus_id AND tokens.language = sqlc.arg('language')::text
-        AND tokens.canonical_lemma = f.canonical_lemma AND tokens.upos = f.upos
-        AND tokens.lexical_discriminator = f.lexical_discriminator
-        AND tokens.surface = f.surface AND tokens.dependency = f.dependency
-        AND NOT COALESCE(d.excluded, false)
-        AND (d.canonical_lemma IS NULL OR d.canonical_lemma = f.canonical_lemma)
-        AND NOT EXISTS (SELECT 1 FROM corpus_named_entities pe
-          WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = tokens.analysis_run_id
-            AND pe.corpus_id = tokens.corpus_id AND pe.sentence_ordinal = tokens.sentence_ordinal
-            AND pe.type = 'person'
-            AND pe.first_word_ordinal <= tokens.token_ordinal AND pe.last_word_ordinal >= tokens.token_ordinal)
-        AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
-          WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
-            AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
-            AND rs.start_offset < tokens.end_offset AND rs.end_offset > tokens.start_offset)
-   )
+   GROUP BY f.canonical_lemma, f.upos, f.lexical_discriminator, f.surface, f.dependency
 ),
-corrected_forms AS (
-  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, t.surface, t.dependency::text AS dependency
-    FROM wanted w
-    JOIN occurrence_lemma_corrections d ON d.owner_id = sqlc.arg('owner')::uuid
-     AND d.canonical_lemma = w.canonical_lemma AND NOT d.excluded
+raw_forms AS (
+  -- A form counts once one token in any eligible Book is vocabulary evidence,
+  -- so each distinct form is checked once, not once per Book it occurs in, and
+  -- only in the Books the walk found it in (#3829). Each Book's check starts
+  -- from the form's tokens in that Book's run, as when the check was made per
+  -- Book; the lateral LIMITs keep both levels probes that stop at the first
+  -- token found. Flattened, the planner may instead read every token of every
+  -- Book, or every sentence of a Book for each form.
+  SELECT f.canonical_lemma, f.upos, f.lexical_discriminator, f.surface, f.dependency
+    FROM walked_forms f
+   CROSS JOIN LATERAL (
+     SELECT 1
+       FROM eligible e
+      CROSS JOIN LATERAL (
+        SELECT 1
+          FROM corpus_tokens tokens
+          JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = tokens.analysis_run_id
+           AND s.corpus_id = tokens.corpus_id AND s.sentence_ordinal = tokens.sentence_ordinal
+          LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+           AND d.analysis_run_id = tokens.analysis_run_id AND d.corpus_id = tokens.corpus_id
+           AND d.source_document_id = s.unit_id AND d.start_offset = tokens.start_offset AND d.end_offset = tokens.end_offset
+           AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+             WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = tokens.analysis_run_id AND dw.corpus_id = tokens.corpus_id
+               AND dw.sentence_ordinal = tokens.sentence_ordinal
+               AND dw.start_offset = tokens.start_offset AND dw.end_offset = tokens.end_offset
+               AND dw.token_ordinal < tokens.token_ordinal)
+         WHERE tokens.owner_id = e.owner_id AND tokens.analysis_run_id = e.analysis_run_id
+           AND tokens.corpus_id = e.corpus_id AND tokens.language = sqlc.arg('language')::text
+           AND tokens.canonical_lemma = f.canonical_lemma AND tokens.upos = f.upos
+           AND tokens.lexical_discriminator = f.lexical_discriminator
+           AND tokens.surface = f.surface AND tokens.dependency = f.dependency
+           AND NOT COALESCE(d.excluded, false)
+           AND (d.canonical_lemma IS NULL OR d.canonical_lemma = f.canonical_lemma)
+           AND NOT EXISTS (SELECT 1 FROM corpus_named_entities pe
+             WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = tokens.analysis_run_id
+               AND pe.corpus_id = tokens.corpus_id AND pe.sentence_ordinal = tokens.sentence_ordinal
+               AND pe.type = 'person'
+               AND pe.first_word_ordinal <= tokens.token_ordinal AND pe.last_word_ordinal >= tokens.token_ordinal)
+           AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+             WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
+               AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+               AND rs.start_offset < tokens.end_offset AND rs.end_offset > tokens.start_offset)
+         LIMIT 1
+      ) book_evidence
+      WHERE e.book_id = ANY(f.books)
+      LIMIT 1
+   ) evidence
+),
+corrections AS MATERIALIZED (
+  -- The learner's lemma corrections naming a wanted word in an eligible Book,
+  -- read first: they are few, and starting from them keeps the read of the
+  -- corrected tokens from visiting every sentence of a Book for every word
+  -- when the planner misjudges how many words were asked for (#3829).
+  SELECT w.canonical_lemma, w.upos, w.lexical_discriminator, d.analysis_run_id, d.corpus_id,
+         d.source_document_id, d.start_offset, d.end_offset, e.owner_id, e.source_material_id, e.snapshot_id
+    FROM occurrence_lemma_corrections d
     JOIN eligible e ON e.owner_id = d.owner_id AND e.book_id = d.book_id
      AND e.analysis_run_id = d.analysis_run_id AND e.corpus_id = d.corpus_id
-    JOIN corpus_sentences s ON s.owner_id = d.owner_id AND s.analysis_run_id = d.analysis_run_id
-     AND s.corpus_id = d.corpus_id AND s.unit_id = d.source_document_id
+    JOIN wanted w ON w.canonical_lemma = d.canonical_lemma
+   WHERE d.owner_id = sqlc.arg('owner')::uuid AND NOT d.excluded
+),
+corrected_forms AS (
+  SELECT c.canonical_lemma, c.upos, c.lexical_discriminator, t.surface, t.dependency::text AS dependency
+    FROM corrections c
+    JOIN corpus_sentences s ON s.owner_id = c.owner_id AND s.analysis_run_id = c.analysis_run_id
+     AND s.corpus_id = c.corpus_id AND s.unit_id = c.source_document_id
     JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
      AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
-     AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
-     AND t.upos = w.upos AND t.lexical_discriminator = w.lexical_discriminator
+     AND t.start_offset = c.start_offset AND t.end_offset = c.end_offset
+     AND t.upos = c.upos AND t.lexical_discriminator = c.lexical_discriminator
    WHERE NOT EXISTS (SELECT 1 FROM corpus_tokens dw
      WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
        AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
      AND NOT (
-       t.canonical_lemma = w.canonical_lemma
+       t.canonical_lemma = c.canonical_lemma
        AND EXISTS (SELECT 1 FROM corpus_named_entities pe
-         WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = t.analysis_run_id
+         WHERE pe.owner_id = c.owner_id AND pe.analysis_run_id = t.analysis_run_id
            AND pe.corpus_id = t.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
            AND pe.type = 'person'
            AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal))
      AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
-       WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
-         AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+       WHERE rs.owner_id = c.owner_id AND rs.source_material_id = c.source_material_id
+         AND rs.snapshot_id = c.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
          AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
 )
 SELECT DISTINCT canonical_lemma, upos, lexical_discriminator, surface, dependency

@@ -1030,12 +1030,19 @@ type Querier interface {
 	// Occurrence exclusions.
 	// A Book whose projection is not ready contributes nothing yet.
 	// Known and Reserved vocabulary are deliberately not consulted (ADR 0134 §3).
-	// The builder version is the one Browse reads. With only_lemmas, the rows of
-	// those lemmas alone are read (the identity index finds them), so a batch is
-	// ordered from the few words whose material is ready without aggregating the
-	// library; the caller keeps the identities it asked for, since a part of speech
-	// or discriminator it did not ask for may come back with its lemma.
+	// The builder version is the one Browse reads. The rows come in identity order
+	// as the count index yields them, which the stream's stable sort of a library's
+	// candidates depends on to stay fast (#3829).
 	ListStudyCandidates(ctx context.Context, arg ListStudyCandidatesParams) ([]ListStudyCandidatesRow, error)
+	// ListStudyCandidates for the given lemmas only: their rows alone are read (the
+	// identity index finds them), so a batch is ordered from the few words whose
+	// material is ready without aggregating the library. The caller keeps the
+	// identities it asked for, since a part of speech or discriminator it did not
+	// ask for may come back with its lemma. It is its own query, not a switch on
+	// ListStudyCandidates: as "NOT only_lemmas OR lemma = ANY(lemmas)" a generic
+	// plan tested each count row of the library against every lemma in turn, 1 s
+	// instead of 25 ms for Screening's 3,924 words (#3829).
+	ListStudyCandidatesAmong(ctx context.Context, arg ListStudyCandidatesAmongParams) ([]ListStudyCandidatesAmongRow, error)
 	// The current analysis of each Book in the language that can supply a Study
 	// sentence, so a waiting item is tried again when the analysed Books change
 	// (spec #3261, issue #3314). Every Book of the language contributes, whatever
@@ -1261,6 +1268,7 @@ type Querier interface {
 	// the frequency forms read it; its part of speech stays the token's, and its
 	// discriminator is cleared as selection.Effective clears it. A word the learner
 	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
+	// A Not yet answer is checked once per distinct identity, by its key.
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
 	// Each given lemma's Personal analyzed-Book occurrences under every part of
 	// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books
@@ -1275,6 +1283,11 @@ type Querier interface {
 	// tokens through the run-and-lemma index from the lemmas and the learner
 	// corrections naming them, so one page's few lemmas cost their occurrences and
 	// not the library's (#3828).
+	//
+	// The counted tokens keep their lemmas through a joined set, not "= ANY" of
+	// the array: once a prepared statement runs on a generic plan, ANY of a
+	// parameter compares each token with every lemma in turn, which took 3.7 s
+	// instead of 0.1 s for 3,456 lemmas over a 293,000-token library (#3829).
 	ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error)
 	// The screened first reviews already scheduled on each Study day, and how many
 	// of them have had that review, so a confirmed page keeps every day under
