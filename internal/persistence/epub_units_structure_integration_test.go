@@ -493,11 +493,13 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, sourc
 }
 
 // TestSourceStructureV2MigrationReversesCleanly runs the successor migration
-// down and up again, so the down script is part of the tested contract.
+// down and up again, so the down script is part of the tested contract. It
+// starts at the migration's own version template instead of the latest schema,
+// so it steps only through the migration it asserts.
 func TestSourceStructureV2MigrationReversesCleanly(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	url, pool := testutil.Postgres(t, ctx, Migrate)
+	url, pool := postgresAt(t, ctx, 45)
 
 	moveApplicationMigrationsTo(t, url, 44)
 	var present bool

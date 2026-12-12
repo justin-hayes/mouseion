@@ -22,9 +22,7 @@ func (s *studyHarness) timedKeepGoingPage(what string) {
 //
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyKeepGoingPullStaysWithinTheDeadline(t *testing.T) {
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(studyScaleIdentities)
+	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	// Make Today Done: take and answer the first batch, then decline the

@@ -33,7 +33,7 @@ const studyCorrectionRelocationWorkBudget int64 = 9800
 // would run this hundreds of times over.
 const studyCorrectionSearchWorkBudget int64 = 570000
 
-// TestStudyCorrectionWorkHoweverCommonTheWordIs seeds the 552,000 token
+// TestStudyCorrectionWorkHoweverCommonTheWordIs clones the 552,000 token
 // library of the concordance scale test, where "der" occurs 55,200 times, and
 // holds that the check of a due word's introducing occurrence costs the same
 // database work for it as for a rare word, and that the search for another
@@ -44,12 +44,11 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 		t.Skip("seeds a large corpus")
 	}
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-correction-work")
-	require.NoError(t, err)
-	books := seedScaleLibrary(t, ctx, store, owner.ID, documentationScaleLibrary)
+	databaseURL, owner := documentationScaleDatabase(t, ctx)
+	store := openIntegrationStore(t, ctx, databaseURL)
+	books := scaleLibraryBooks(t, ctx, store, owner)
 	bookIndex := 5
-	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, books[bookIndex])
+	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, books[bookIndex])
 	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "DET"}
 	aufstehen := domain.StudyItem{Language: "de", CanonicalLemma: "aufstehen", UPOS: "VERB"}
 
@@ -68,7 +67,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 		t.Helper()
 		return func() {
 			var findErr error
-			*found, findErr = store.FindStudyOccurrences(ctx, owner.ID, identity, source)
+			*found, findErr = store.FindStudyOccurrences(ctx, owner, identity, source)
 			require.NoError(t, findErr)
 		}
 	}
@@ -125,7 +124,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 		old.AnalysisRunID, old.CorpusID, old.UnitID, old.StartOffset, old.EndOffset = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "", 0, 0
 		found, work := measuredWithin(t, der, old, studyCorrectionSearchWorkBudget)
 		require.Len(t, found, 1)
-		foundCorpus, foundRun := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, found[0].BookID)
+		foundCorpus, foundRun := currentSentenceStudyAnalysis(t, ctx, store, owner, found[0].BookID)
 		t.Run("the occurrence is in its Book's current analysis", func(t *testing.T) {
 			require.Equal(t, foundRun, found[0].AnalysisRunID, "the occurrence is found in its Book's current analysis")
 			require.Equal(t, foundCorpus, found[0].CorpusID)
@@ -137,7 +136,7 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 
 	t.Run("an excluded source finds another valid occurrence without listing them all", func(t *testing.T) {
 		source := occurrenceAt(1000, 0)
-		insertOccurrenceDecision(t, ctx, store, owner.ID, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
+		insertOccurrenceDecision(t, ctx, store, owner, source.BookID, corpus, run, source.UnitID, source.StartOffset, source.EndOffset, "", true)
 		found, work := measuredWithin(t, der, source, studyCorrectionSearchWorkBudget)
 		require.Len(t, found, 1)
 		t.Run("the occurrence is not the excluded source", func(t *testing.T) {

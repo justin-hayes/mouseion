@@ -4,11 +4,13 @@ package persistence
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,8 +21,78 @@ type scaleLibrary struct{ books, units, sentencesPerUnit int }
 
 // documentationScaleLibrary is the 552,000-token library of the documentation
 // screenshot in #2595: a dozen Books of 20 units of 230 sentences of ten tokens
-// each. The concordance and Study correction scale tests seed it.
+// each. The concordance and Study correction scale tests clone a template
+// holding it.
 var documentationScaleLibrary = scaleLibrary{books: 12, units: 20, sentencesPerUnit: 230}
+
+// scaleLibraryOwner is the username of the learner owning a template's scale
+// library. The template creates it, and each clone finds it by name.
+const scaleLibraryOwner = "scale-library"
+
+// documentationScaleLibraryKey states the fixture a template holds, seeded
+// once per run. Tests naming the same key clone one database. A template's
+// identity also covers the running test binary's build, so changed seeding
+// code rebuilds it instead of cloning a stale fixture.
+const documentationScaleLibraryKey = "study scale library, 552k tokens"
+
+// documentationScaleDatabase returns a database cloned from the template
+// holding documentationScaleLibrary, and the ID of its owner.
+func documentationScaleDatabase(t *testing.T, ctx context.Context) (databaseURL, owner string) {
+	t.Helper()
+	return scaleLibraryDatabase(t, ctx, documentationScaleLibraryKey, documentationScaleLibrary)
+}
+
+// scaleLibraryDatabase returns a database cloned from the template that key
+// names, seeded with library under scaleLibraryOwner, and the ID of the
+// library's owner. The preparation migrates and seeds once per run; the key
+// names the fixture, and the template identity also covers the running test
+// binary's build, so changed seeding code rebuilds it.
+func scaleLibraryDatabase(t *testing.T, ctx context.Context, key string, library scaleLibrary) (databaseURL, owner string) {
+	t.Helper()
+	databaseURL, pool := testutil.PostgresAt(t, ctx, key, func(url string) error {
+		return seedScaleLibraryTemplate(t, ctx, url, library)
+	})
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id::text FROM users WHERE username=$1`, scaleLibraryOwner).Scan(&owner))
+	return databaseURL, owner
+}
+
+// seedScaleLibraryTemplate migrates a template database and seeds library into
+// it. It runs inside testutil.PostgresAt, so a failure is reported on the test
+// that first needs the template.
+func seedScaleLibraryTemplate(t *testing.T, ctx context.Context, databaseURL string, library scaleLibrary) (err error) {
+	t.Helper()
+	if err := Migrate(databaseURL); err != nil {
+		return err
+	}
+	store, err := Open(ctx, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	owner, err := store.CreateUser(ctx, scaleLibraryOwner)
+	if err != nil {
+		return err
+	}
+	seedScaleLibrary(t, ctx, store, owner.ID, library)
+	return nil
+}
+
+// scaleLibraryBooks returns a seeded library's Book IDs in creation order; the
+// seeding names them "Scale Book %02d".
+func scaleLibraryBooks(t *testing.T, ctx context.Context, store *PostgresStore, owner string) []string {
+	t.Helper()
+	rows, err := store.Pool().Query(ctx, `SELECT id::text FROM books WHERE owner_id=$1 ORDER BY title`, owner)
+	require.NoError(t, err)
+	defer rows.Close()
+	var books []string
+	for rows.Next() {
+		var book string
+		require.NoError(t, rows.Scan(&book))
+		books = append(books, book)
+	}
+	require.NoError(t, rows.Err())
+	return books
+}
 
 // TestConcordanceLookupMatchesTheOccurrenceView holds that the selective
 // lookup returns exactly the concordance_occurrences rows, in the same order,

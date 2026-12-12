@@ -15,7 +15,7 @@ import (
 
 // TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary is the database-work
 // counterpart of TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary. It
-// seeds the same fixture and holds Today with an open report, the Reported
+// clones the same fixture and holds Today with an open report, the Reported
 // words page, and reporting a word to a block budget each. It runs in the
 // ordinary parallel integration suite, so a return to the full Study candidate
 // scan (#2707) fails a blocking check.
@@ -26,15 +26,12 @@ import (
 // injected values are recorded beside each budget.
 func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	t.Parallel()
-	s := newScaleWorkStudyHarness(t)
-	s.prepared()
+	s := newScaleReportsStudyHarness(t, studyScaleIdentities)
 	s.twoReviewsDue()
 	reported := s.currentCard()
 	require.Equal(t, http.StatusSeeOther, s.report(reported, "wrong_word", "").Code)
-	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
-	s.prepare("de")
 	require.Len(t, s.openReports(), 1)
 
 	// measured 204-258 blocks; a candidate scan per report measured 6,620
@@ -66,6 +63,17 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	})
 }
 
+// prTimeReconciliationIdentities are the library sizes the PR-time
+// reconciliation sweep compares: a twenty-fifth and a fifth of the
+// deployed-scale library, the same fivefold ratio as the nightly pair, small
+// enough that every PR can run them. A candidate scan per report measured
+// 3,478 blocks on the smaller and 11,172 on the larger, so the budget on the
+// larger still catches it; the nightly sweep holds the deployed sizes.
+const (
+	reconciliationSmallIdentities = studyScaleIdentities / 25
+	reconciliationLargeIdentities = studyScaleIdentities / 5
+)
+
 // TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary is the
 // database-work counterpart of
 // TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary. Both
@@ -74,34 +82,49 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 // reconciliation must be bounded by the open reports, never a scan of the
 // candidates, so the two measurements stay within a small factor of each other
 // (ADR 0135 §2).
+//
+// The two libraries here are a twenty-fifth and a fifth of the nightly sweep's
+// (TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheDeployedLibrary
+// in the budget build), which keeps the pair cheap enough for every PR while a
+// candidate scan per report still fails the larger library's work budget.
 func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testing.T) {
 	t.Parallel()
-	small, smallReported := reportedTodayOnALibrary(t, studyScaleIdentities/5)
-	large, largeReported := reportedTodayOnALibrary(t, studyScaleIdentities)
+	// measured 1,236-1,247 blocks on both 10,000 and 50,000 identities: factor
+	// 1.00. A reconciliation that scans the candidates per report measured
+	// 3,478 blocks on 10,000 identities and 11,172 on 50,000: the larger
+	// library's 3,700-block budget fails first, and the factor of 3.21 would
+	// also exceed 2.0.
+	requireReconciliationBounded(t, reconciliationSmallIdentities, reconciliationLargeIdentities)
+}
+
+// requireReconciliationBounded holds that Today's reconciliation is bounded by
+// the open reports rather than the library: both sizes report the same twelve
+// prepared words, so only their inventory differs. It measures Today with every
+// report open on each size and fails when the larger library's work grows past
+// a small factor, or past the work budget reportedTodayOnALibrary enforces.
+func requireReconciliationBounded(t *testing.T, smallIdentities, largeIdentities int) {
+	t.Helper()
+	small, smallReported := reportedTodayOnALibrary(t, smallIdentities)
+	large, largeReported := reportedTodayOnALibrary(t, largeIdentities)
 
 	require.Equal(t, len(twelveWords), smallReported, "the smaller library reports every prepared word")
 	require.Equal(t, len(twelveWords), largeReported, "the larger library reports every prepared word")
 	require.Equal(t, smallReported, largeReported, "both libraries report the same prepared words")
 	require.Positive(t, small.Total)
 	factor := float64(large.Total) / float64(small.Total)
-	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
-	// 250,000: factor 0.93-0.96. A reconciliation that scans the candidates
-	// per report measured 11,726 and 95,901 blocks here, factor 8.18.
 	t.Logf("Today with every word reported: %d blocks on %d identities and %d blocks on %d identities: factor %.2f",
-		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
+		small.Total, smallIdentities, large.Total, largeIdentities, factor)
 	require.LessOrEqual(t, factor, 2.0, "Today touched %d blocks on %d identities and %d blocks on %d identities, %.2f times as much on the larger library",
-		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
+		small.Total, smallIdentities, large.Total, largeIdentities, factor)
 }
 
 // reportedTodayOnALibrary seeds a library of identities whose twelve prepared
 // words are all reported, then measures Today with every report open. Each size
-// needs its own harness: inflateLibrary is additive, so a second inflation on
-// one database would measure a third size.
+// comes from its own template: the fixture is the template's, so a harness
+// cannot measure a second size on the same database.
 func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWork, int) {
 	t.Helper()
-	s := newScaleWorkStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(identities)
+	s := newScaleLibraryStudyHarness(t, identities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.introduceAllGotIt()
@@ -119,14 +142,13 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	require.Equal(t, len(twelveWords), reported, "every prepared word is reported")
 	require.Len(t, s.openReports(), reported)
 	// Reporting enqueues preparation, and pg_stat_statements counts every
-	// statement in the test's database. Settle and prepare the jobs so the
-	// measured request's own jobs cannot run during it.
+	// statement in the test's database. Settle, which opens Today and works the
+	// jobs it queues, so the measured request's own jobs cannot run during it.
 	s.settle()
-	s.prepare("de")
 
-	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
-	// 250,000; the per-report candidate scan measured 11,726 and 95,901, so
-	// three times headroom
+	// measured 1,236-1,247 blocks on 10,000, 50,000 and 250,000 identities;
+	// a per-report candidate scan measured 11,172-11,726 blocks on 50,000, so
+	// about three times headroom
 	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700)
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	return work, reported

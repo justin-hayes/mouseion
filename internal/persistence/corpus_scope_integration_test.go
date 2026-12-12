@@ -20,16 +20,15 @@ import (
 func TestConcordanceSearchesTheCorpus(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "concordance-corpus")
-	require.NoError(t, err)
-	books := seedScaleLibrary(t, ctx, store, owner.ID, scaleLibrary{books: 2, units: 1, sentencesPerUnit: 10})
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, books[0]))
+	databaseURL, owner := scaleLibraryDatabase(t, ctx, "concordance corpus-scope library, two Books", scaleLibrary{books: 2, units: 1, sentencesPerUnit: 10})
+	store := openIntegrationStore(t, ctx, databaseURL)
+	books := scaleLibraryBooks(t, ctx, store, owner)
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner, books[0]))
 
 	searched := func() map[string]bool {
 		found := map[string]bool{}
 		for page := 1; ; page++ {
-			result, lookupErr := store.ListVocabularyConcordance(ctx, owner.ID, "de", domain.ConcordanceLookup{Term: "der", Match: domain.ConcordanceMatchLemma, Page: page})
+			result, lookupErr := store.ListVocabularyConcordance(ctx, owner, "de", domain.ConcordanceLookup{Term: "der", Match: domain.ConcordanceMatchLemma, Page: page})
 			require.NoError(t, lookupErr)
 			for _, occurrence := range result.Occurrences {
 				found[occurrence.BookID] = true
@@ -42,7 +41,7 @@ func TestConcordanceSearchesTheCorpus(t *testing.T) {
 	}
 	assert.Equal(t, map[string]bool{books[0]: true, books[1]: true}, searched(), "a Read Book and a To Read Book are in the Corpus")
 
-	evidenced, err := sqlcgen.New(store.Pool()).ConcordanceLemmaEvidenced(ctx, sqlcgen.ConcordanceLemmaEvidencedParams{Owner: owner.ID, Language: "de", Term: "der"})
+	evidenced, err := sqlcgen.New(store.Pool()).ConcordanceLemmaEvidenced(ctx, sqlcgen.ConcordanceLemmaEvidencedParams{Owner: owner, Language: "de", Term: "der"})
 	require.NoError(t, err)
 	assert.True(t, evidenced, "the Books evidence the lemma")
 }

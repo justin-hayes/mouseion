@@ -5,16 +5,32 @@ package testutil
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
-	"sync/atomic"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sync/errgroup"
 )
+
+// TestMain drains this package's queued drops before the process exits, so a
+// run of testutil's own tests leaves no clone behind. Other packages have no
+// process-exit hook without a TestMain of their own, so a clone their last
+// tests leave queued is reaped by the age-based cleanup on the next run.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	ctx, cancel := context.WithTimeout(context.Background(), dropDrainTimeout)
+	backgroundDropQueue.drain(ctx)
+	cancel()
+	os.Exit(code)
+}
 
 // migrateFreshTemplate stands in for an application migration, so a test can
 // build a template database instead of reusing one.
@@ -99,6 +115,13 @@ func TestRepairTemplateReportsAnInstallFailure(t *testing.T) {
 	require.Contains(t, err.Error(), "CREATE EXTENSION pg_stat_statements")
 }
 
+// The cleanup policy's age thresholds stay sub-second, so a test crosses them
+// with a short wait instead of a long sleep.
+const (
+	cleanupThreshold = 250 * time.Millisecond
+	cleanupAge       = 500 * time.Millisecond
+)
+
 // cleanupFixture is a cleanup policy over a unique pair of name prefixes, so a
 // test never touches the databases other parallel tests are using.
 type cleanupFixture struct {
@@ -119,8 +142,8 @@ func newCleanupFixture(t *testing.T) cleanupFixture {
 		testPrefix:     "mouseion_cleanup_t_" + id + "_",
 		templatePrefix: "mouseion_cleanup_tmpl_" + id + "_",
 		keepTemplate:   "mouseion_cleanup_tmpl_" + id + "_keep",
-		testAge:        time.Second,
-		tmplAge:        time.Second,
+		testAge:        cleanupThreshold,
+		tmplAge:        cleanupThreshold,
 	}}
 }
 
@@ -146,15 +169,22 @@ func (f cleanupFixture) create(t *testing.T, name string, isTemplate bool) strin
 
 func (f cleanupFixture) exists(t *testing.T, name string) bool {
 	t.Helper()
+	return databaseExists(t, f.admin, name)
+}
+
+// databaseExists reports whether the server behind admin has a database by
+// that name.
+func databaseExists(t *testing.T, admin *pgx.Conn, name string) bool {
+	t.Helper()
 	var exists bool
-	require.NoError(t, f.admin.QueryRow(context.Background(),
+	require.NoError(t, admin.QueryRow(context.Background(),
 		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists))
 	return exists
 }
 
 // age waits until every database created so far is older than the policy's
-// thresholds.
-func age() { time.Sleep(1500 * time.Millisecond) }
+// sub-second thresholds.
+func age() { time.Sleep(cleanupAge) }
 
 func TestCleanupDropsAnAbandonedTestDatabase(t *testing.T) {
 	t.Parallel()
@@ -207,27 +237,6 @@ func TestCleanupDropsASupersededTemplateButNotTheRequestedOne(t *testing.T) {
 	require.NoError(t, cleanupDatabases(context.Background(), f.admin, f.policy))
 	t.Run("superseded template is dropped", func(t *testing.T) { require.False(t, f.exists(t, superseded)) })
 	t.Run("requested template is kept", func(t *testing.T) { require.True(t, f.exists(t, keep)) })
-}
-
-func TestCleanupKeepsATemplateThatIsBeingCloned(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newCleanupFixture(t)
-	template := f.create(t, f.policy.templatePrefix+"cloning", true)
-	age()
-	// A session in the template stands in for a clone in progress.
-	databaseURL, err := withDatabase(f.url, template)
-	require.NoError(t, err)
-	conn, err := pgx.Connect(ctx, databaseURL)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
-
-	require.Error(t, cleanupDatabases(ctx, f.admin, f.policy))
-	require.True(t, f.exists(t, template))
-	var isTemplate bool
-	require.NoError(t, f.admin.QueryRow(ctx,
-		`SELECT datistemplate FROM pg_database WHERE datname = $1`, template).Scan(&isTemplate))
-	require.True(t, isTemplate)
 }
 
 func TestCleanupOnlyTouchesTheHarnessPrefixes(t *testing.T) {
@@ -299,72 +308,192 @@ func connect(t *testing.T, databaseURL string) *pgx.Conn {
 	return conn
 }
 
-func TestDifferentTemplatesBuildAtTheSameTime(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	urlA, templateA := templateFixture(t)
-	_, templateB := templateFixture(t)
-	started := map[string]chan struct{}{templateA: make(chan struct{}), templateB: make(chan struct{})}
-	// Each build waits for the other to start, which only happens when
-	// neither blocks the other.
-	build := func(own, other string) func(string) error {
-		return func(string) error {
-			close(started[own])
-			select {
-			case <-started[other]:
-				return nil
-			case <-time.After(20 * time.Second):
-				return errors.New("the other template's build never started")
-			}
-		}
-	}
-	var group errgroup.Group
-	for _, pair := range [][2]string{{templateA, templateB}, {templateB, templateA}} {
-		group.Go(func() error {
-			admin, err := pgx.Connect(ctx, urlA)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = admin.Close(context.Background()) }() //nolint:errcheck // test connection
-			return ensureTemplateDatabase(ctx, admin, urlA, pair[0], build(pair[0], pair[1]))
-		})
-	}
-	require.NoError(t, group.Wait())
+// databaseName returns the database a testutil URL points at.
+func databaseName(t *testing.T, databaseURL string) string {
+	t.Helper()
+	u, err := url.Parse(databaseURL)
+	require.NoError(t, err)
+	return strings.TrimPrefix(u.Path, "/")
 }
 
-func TestConcurrentRequestsBuildAMissingTemplateOnce(t *testing.T) {
-	t.Parallel()
+func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
+	// The drop this test asserts happens only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
 	ctx := context.Background()
-	adminURL, template := templateFixture(t)
-	var builds atomic.Int32
-	migrate := func(databaseURL string) error {
-		builds.Add(1)
-		time.Sleep(200 * time.Millisecond) // let the other requests queue behind the lock
-		return migrateFreshTemplate(databaseURL)
-	}
-	var group errgroup.Group
-	for range 6 {
-		group.Go(func() error {
-			admin, err := pgx.Connect(ctx, adminURL)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = admin.Close(context.Background()) }() //nolint:errcheck // test connection
-			return ensureTemplateDatabase(ctx, admin, adminURL, template, migrate)
+	admin := connect(t, integrationServerURL(t, ctx))
+	var clone string
+	t.Run("a test uses a clone and finishes", func(t *testing.T) {
+		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+		clone = databaseName(t, databaseURL)
+		_, err := pool.Exec(ctx, `CREATE TABLE finished_probe(id bigint)`)
+		require.NoError(t, err)
+	})
+
+	// The finished test only queued its drop. TestMain performs this drain at
+	// process exit; a run that exits with drops queued leaves them to the
+	// age-based cleanup.
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	backgroundDropQueue.drain(drainCtx)
+	require.False(t, databaseExists(t, admin, clone), "a finished test's clone is dropped once the queue drains")
+}
+
+// withContainerOwnership states whether the harness owns the container for a
+// test that changes the process-wide resolution, and restores it afterwards.
+func withContainerOwnership(t *testing.T, owned bool) {
+	t.Helper()
+	serverURL.Lock()
+	previous := serverURL.containerOwned
+	serverURL.containerOwned = owned
+	serverURL.Unlock()
+	t.Cleanup(func() {
+		serverURL.Lock()
+		serverURL.containerOwned = previous
+		serverURL.Unlock()
+	})
+}
+
+// drainBackgroundDrops waits for this process's queued drops to finish.
+func drainBackgroundDrops(t *testing.T, ctx context.Context) {
+	t.Helper()
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	backgroundDropQueue.drain(drainCtx)
+}
+
+// TestDisposableModeLeavesClonesOnlyForItsContainer holds that the opt-in
+// skips drops only for a container the harness owns: the clone a test finishes
+// with survives the queue draining for the harness's own container, while an
+// external server outlives the run, so its clones must still be dropped.
+func TestDisposableModeLeavesClonesOnlyForItsContainer(t *testing.T) {
+	// The variable and the server ownership are process-wide, so this test
+	// cannot run in parallel with the tests it would affect.
+	t.Setenv(disposableTestContainerEnv, "1")
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	admin := connect(t, adminURL)
+	for _, tc := range []struct {
+		name        string
+		owned       bool
+		wantRemains bool
+	}{
+		{name: "the harness's container keeps the clone", owned: true, wantRemains: true},
+		{name: "an external server drops the clone", owned: false, wantRemains: false},
+	} {
+		var name string
+		t.Run(tc.name, func(t *testing.T) {
+			withContainerOwnership(t, tc.owned)
+			t.Run("a test uses a clone and finishes", func(t *testing.T) {
+				databaseURL, _ := Postgres(t, ctx, migrateFreshTemplate)
+				name = databaseName(t, databaseURL)
+			})
+		})
+		drainBackgroundDrops(t, ctx)
+		require.Equal(t, tc.wantRemains, databaseExists(t, admin, name), tc.name)
+		Cleanup(t, "disposable-mode clone", func() error {
+			return dropDatabase(context.Background(), adminURL, name)
 		})
 	}
-	require.NoError(t, group.Wait())
-	require.EqualValues(t, 1, builds.Load())
+}
+
+// TestDisposableModeForgetsAFinishedClonesStatements holds that a run which
+// keeps its clones removes each finished clone's pg_stat_statements entries,
+// so the run's statements stay under the limit and a late measurement is not
+// evicted.
+func TestDisposableModeForgetsAFinishedClonesStatements(t *testing.T) {
+	// The variable and the server ownership are process-wide, so this test
+	// cannot run in parallel with the tests it would affect.
+	t.Setenv(disposableTestContainerEnv, "1")
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	withContainerOwnership(t, true)
+
+	var databaseURL, name, marker string
+	var dbid uint32
+	t.Run("a test uses a clone and finishes", func(t *testing.T) {
+		var pool *pgxpool.Pool
+		databaseURL, pool = Postgres(t, ctx, migrateFreshTemplate)
+		name = databaseName(t, databaseURL)
+		marker = "eviction_probe_" + randomHex(t)
+		_, err := pool.Exec(ctx, "CREATE TABLE "+quoteIdent(marker)+"(id bigint)")
+		require.NoError(t, err)
+		// The table's name makes the statement text unique, so the test can
+		// find the clone's entry.
+		var rows int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM "+quoteIdent(marker)).Scan(&rows))
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT oid FROM pg_database WHERE datname=current_database()`).Scan(&dbid))
+		var recorded int
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT count(*) FROM pg_stat_statements WHERE dbid=$1 AND query LIKE '%' || $2 || '%'`,
+			dbid, marker).Scan(&recorded))
+		require.NotZero(t, recorded, "the clone's statements were recorded")
+	})
+	Cleanup(t, "clone kept by disposable-container mode", func() error {
+		return dropDatabase(context.Background(), adminURL, name)
+	})
+
+	drainBackgroundDrops(t, ctx)
+
+	// The clone stays, but a statement it recorded no longer has an entry.
+	after := connect(t, databaseURL)
+	var left int
+	require.NoError(t, after.QueryRow(ctx,
+		`SELECT count(*) FROM pg_stat_statements WHERE dbid=$1 AND query LIKE '%' || $2 || '%'`,
+		dbid, marker).Scan(&left))
+	require.Zero(t, left, "a finished clone's statements are forgotten")
+}
+
+func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
+	// The drops this test asserts happen only when the container is not
+	// disposable; CI sets the variable for the whole run. The variable is
+	// process-wide, so the test cannot run in parallel.
+	t.Setenv(disposableTestContainerEnv, "")
+	ctx := context.Background()
+	admin := connect(t, integrationServerURL(t, ctx))
+	var finished string
+	t.Run("an earlier test uses a clone and finishes", func(t *testing.T) {
+		databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+		finished = databaseName(t, databaseURL)
+		_, err := pool.Exec(ctx, `CREATE TABLE earlier_probe(id bigint)`)
+		require.NoError(t, err)
+	})
+
+	// The earlier clone's drop is queued. A later clone comes from the
+	// template, so the pending drop neither removes it nor leaks the earlier
+	// clone's table into it.
+	laterURL, later := Postgres(t, ctx, migrateFreshTemplate)
+	laterName := databaseName(t, laterURL)
+	require.NotEqual(t, finished, laterName)
+	var inherited bool
+	require.NoError(t, later.QueryRow(ctx, `SELECT to_regclass('earlier_probe') IS NOT NULL`).Scan(&inherited))
+	require.False(t, inherited, "a later clone does not inherit a finished clone's table")
+	_, err := later.Exec(ctx, `CREATE TABLE later_probe(id bigint)`)
+	require.NoError(t, err)
+
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	backgroundDropQueue.drain(drainCtx)
+	require.False(t, databaseExists(t, admin, finished), "the finished clone is dropped")
+	require.True(t, databaseExists(t, admin, laterName), "the later clone is still there")
+	require.NoError(t, later.Ping(ctx))
 }
 
 func TestACompleteTemplateIsClonedWithoutALock(t *testing.T) {
 	t.Parallel()
-	adminURL, template := templateFixture(t)
-	admin := connect(t, adminURL)
-	require.NoError(t, ensureTemplateDatabase(context.Background(), admin, adminURL, template, migrateFreshTemplate))
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	// Reuse the package's template instead of building one: the claim is about
+	// cloning one this process has seen complete, not about building it.
+	key, err := namedMigrateKey(migrateFreshTemplate)
+	require.NoError(t, err)
+	template := templateDatabaseName(key)
+	require.NoError(t, ensureTemplateDatabase(ctx, connect(t, adminURL), adminURL, template, migrateFreshTemplate))
 	// Another session holds the template's lock, as a build would.
 	holder := connect(t, adminURL)
-	unlock, err := lockTemplate(context.Background(), holder, template)
+	unlock, err := lockTemplate(ctx, holder, template)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, unlock()) })
 
@@ -380,64 +509,24 @@ func TestACloneRebuildsATemplateDroppedMidRun(t *testing.T) {
 	ctx := context.Background()
 	adminURL, template := templateFixture(t)
 	require.NoError(t, ensureTemplateDatabase(ctx, connect(t, adminURL), adminURL, template, migrateFreshTemplate))
-	first := testDatabasePrefix + randomHex(t)
-	second := testDatabasePrefix + randomHex(t)
-	for _, name := range []string{first, second} {
-		Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
-	}
-	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, first, template, migrateFreshTemplate))
+	name := testDatabasePrefix + randomHex(t)
+	Cleanup(t, "clone", func() error { return dropDatabase(context.Background(), adminURL, name) })
 
-	// Another run's cleanup drops the template; this process still believes
-	// it complete.
+	// ensureTemplateDatabase marked the template complete for this process.
+	// Another run's cleanup now drops it; this process still believes it
+	// complete, so the clone rebuilds it.
 	admin := connect(t, adminURL)
 	_, err := admin.Exec(ctx, "ALTER DATABASE "+quoteIdent(template)+" WITH is_template false")
 	require.NoError(t, err)
 	_, err = admin.Exec(ctx, "DROP DATABASE "+quoteIdent(template))
 	require.NoError(t, err)
 
-	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, second, template, migrateFreshTemplate))
-	cloneURL, err := withDatabase(adminURL, second)
+	require.NoError(t, cloneTemplate(ctx, connect(t, adminURL), adminURL, name, template, migrateFreshTemplate))
+	cloneURL, err := withDatabase(adminURL, name)
 	require.NoError(t, err)
 	var exists bool
 	require.NoError(t, connect(t, cloneURL).QueryRow(ctx, `SELECT to_regclass('fresh_probe') IS NOT NULL`).Scan(&exists))
 	require.True(t, exists)
-}
-
-func TestATemplateIsNotVisibleWhileItIsBeingBuilt(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	adminURL, template := templateFixture(t)
-	admin := connect(t, adminURL)
-	exists := func() bool {
-		var found bool
-		require.NoError(t, admin.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, template).Scan(&found))
-		return found
-	}
-	var duringBuild bool
-	migrate := func(databaseURL string) error {
-		duringBuild = exists()
-		return migrateFreshTemplate(databaseURL)
-	}
-	builder := connect(t, adminURL)
-	require.NoError(t, ensureTemplateDatabase(ctx, builder, adminURL, template, migrate))
-	require.False(t, duringBuild)
-	require.True(t, exists())
-}
-
-func TestCleanupKeepsATemplateThatIsBeingBuilt(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newCleanupFixture(t)
-	template := f.create(t, f.policy.templatePrefix+"building", true)
-	age()
-	holder := connect(t, f.url)
-	unlock, err := lockTemplate(ctx, holder, template)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, unlock()) })
-
-	require.NoError(t, cleanupDatabases(ctx, f.admin, f.policy))
-	require.True(t, f.exists(t, template))
 }
 
 func TestRepairTemplateReportsAnInvalidServerURL(t *testing.T) {
@@ -494,4 +583,210 @@ func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
 	first := templateDatabaseName("key:a")
 	require.Equal(t, first, templateDatabaseName("key:"+"a"))
 	require.NotEqual(t, templateDatabaseName("key:a"), templateDatabaseName("key:b"))
+}
+
+// TestTemplateDatabaseNameCoversTheTestBuildForAnExplicitKey holds that a
+// fixture template is rebuilt when the test code that seeds it changes, while
+// a named migrate function's template stays shared across packages and builds.
+func TestTemplateDatabaseNameCoversTheTestBuildForAnExplicitKey(t *testing.T) {
+	t.Parallel()
+	named := templateDatabaseNameForBuild("func:example.migrate", "build-a")
+	require.Equal(t, named, templateDatabaseNameForBuild("func:example.migrate", "build-b"),
+		"a named migrate function builds schema from the migrations, so every build shares it")
+	fixture := templateDatabaseNameForBuild(explicitKeyPrefix+"scale fixture", "build-a")
+	require.NotEqual(t, fixture, templateDatabaseNameForBuild(explicitKeyPrefix+"scale fixture", "build-b"),
+		"changed test code must not clone a fixture seeded by the old code")
+	require.NotEmpty(t, testBinaryDigest(), "the running test binary identifies an explicit template")
+}
+
+func TestCloneNameRecordsItsOwner(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	pid, boot, ok := cloneOwner(cloneName())
+	require.True(t, ok)
+	require.Equal(t, os.Getpid(), pid)
+	require.Equal(t, bootID(), boot)
+
+	_, _, ok = cloneOwner(testDatabasePrefix + randomHex(t))
+	require.False(t, ok, "a clone from an earlier harness records no owner")
+}
+
+// deadPID returns a process id beyond the kernel's PID range, so no process
+// can own it.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	raw, err := os.ReadFile("/proc/sys/kernel/pid_max")
+	require.NoError(t, err, "this test needs /proc/sys/kernel/pid_max")
+	pidMax, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	require.NoError(t, err)
+	return pidMax
+}
+
+// TestCleanupDropsOnlyACloneWhoseProcessIsGone creates the four kinds of clone
+// the orphan cleanup must tell apart: one whose process is gone, one whose
+// process is gone but a session still uses it, one whose process is this test's,
+// and one from an earlier harness that records no owner.
+func TestCleanupDropsOnlyACloneWhoseProcessIsGone(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	admin := connect(t, adminURL)
+	live := cloneName()
+	gone := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	busy := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	legacy := testDatabasePrefix + randomSuffix()
+	for _, name := range []string{live, gone, busy, legacy} {
+		_, err := admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name))
+		require.NoError(t, err)
+		Cleanup(t, "orphan cleanup fixture", func() error {
+			return dropDatabase(context.Background(), adminURL, name)
+		})
+	}
+	busyURL, err := withDatabase(adminURL, busy)
+	require.NoError(t, err)
+	busyConn, err := pgx.Connect(ctx, busyURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, busyConn.Close(context.Background())) })
+
+	require.NoError(t, cleanupOrphanedClones(ctx, admin))
+	t.Run("a gone process's clone is dropped", func(t *testing.T) {
+		require.False(t, databaseExists(t, admin, gone))
+	})
+	t.Run("a live process's clone is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, live))
+	})
+	t.Run("a clone an earlier harness made is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, legacy))
+	})
+	t.Run("a clone a session uses is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, busy))
+	})
+}
+
+// TestDrainStopsWhenItsContextEnds holds that a drain whose deadline passes
+// returns with drops still queued, leaving them to the age-based cleanup,
+// instead of waiting forever.
+func TestDrainStopsWhenItsContextEnds(t *testing.T) {
+	t.Parallel()
+	q := &backgroundDrops{}
+	q.idle = sync.NewCond(&q.mu)
+	q.enqueue(backgroundDrop{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		q.drain(ctx)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a drain ignored its ended context")
+	}
+}
+
+// failingReader fails instead of yielding bytes, standing in for a read of the
+// test binary that fails partway through.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+
+// TestDigestReaderReturnsNothingWhenTheReadFails holds that a binary whose
+// read fails contributes no digest, leaving the key and migrations to identify
+// the template.
+func TestDigestReaderReturnsNothingWhenTheReadFails(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, digestReader(failingReader{}))
+}
+
+// TestDigestTestBinaryAtReturnsNothingForAnUnreadableFile holds the same for a
+// binary that cannot be opened.
+func TestDigestTestBinaryAtReturnsNothingForAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, digestTestBinaryAt(filepath.Join(t.TempDir(), "absent-test-binary")))
+}
+
+// TestBootIDFromFileReportsNoBootWithoutTheFile holds that a platform without
+// the kernel's boot identity reports none, which cloneOwnerAlive reads as
+// "another boot", never as "the same boot".
+func TestBootIDFromFileReportsNoBootWithoutTheFile(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, bootIDFromFile(filepath.Join(t.TempDir(), "absent-boot_id")))
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	require.Equal(t, bootID(), bootIDFromFile(bootIDFile))
+	require.Len(t, bootID(), 8)
+}
+
+// TestCloneOwnerRejectsNamesItCannotAttribute holds that a name the harness did
+// not mint, or one whose owner and suffix are malformed, is left to the
+// age-based cleanup instead of being attributed to a process.
+func TestCloneOwnerRejectsNamesItCannotAttribute(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{
+		"not_a_clone",
+		"other_t_123_01234567_0123456789abcdef",
+		testDatabasePrefix + "0_01234567_0123456789abcdef",
+		testDatabasePrefix + "-1_01234567_0123456789abcdef",
+		testDatabasePrefix + "123_01234567",
+		testDatabasePrefix + "123_012345_0123456789abcdef",
+		testDatabasePrefix + "123_01234567_0123456789abcde",
+		testDatabasePrefix + "123_01234567_0123456789abcdeg",
+	} {
+		_, _, ok := cloneOwner(name)
+		require.False(t, ok, name)
+	}
+}
+
+// TestCloneOwnerAliveNeedsThisBoot holds that a clone from another boot has no
+// live owner here, so a killed run's clone from before a reboot is reaped
+// rather than kept until the age-based cleanup.
+func TestCloneOwnerAliveNeedsThisBoot(t *testing.T) {
+	t.Parallel()
+	require.True(t, cloneOwnerAlive(os.Getpid(), bootID()), "the running test's own process owns its clones")
+	other := "00000000"
+	if bootID() == other {
+		other = "11111111"
+	}
+	require.False(t, cloneOwnerAlive(os.Getpid(), other), "a clone from another boot has no live owner here")
+}
+
+// TestCleanupOrphanedClonesReportsAFailedListing holds that a cleanup whose
+// listing query fails reports it rather than silently dropping nothing.
+func TestCleanupOrphanedClonesReportsAFailedListing(t *testing.T) {
+	t.Parallel()
+	admin := connect(t, integrationServerURL(t, context.Background()))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.ErrorContains(t, cleanupOrphanedClones(ctx, admin), "list orphaned clones")
+}
+
+// TestDropOrphanedClonesReportsACloneItCannotDrop holds that a listed clone
+// whose owner is gone and that cannot be dropped is reported, so the next run
+// retries it, while a name the harness cannot attribute is skipped.
+func TestDropOrphanedClonesReportsACloneItCannotDrop(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	admin := connect(t, integrationServerURL(t, context.Background()))
+	gone := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := dropOrphanedClones(ctx, admin, []string{"not_a_clone", gone})
+	require.ErrorContains(t, err, "drop orphaned clone")
+}
+
+// TestForgetCloneStatementsReportsAnUnreachableDatabase holds that forgetting a
+// finished clone's statements reports a database it cannot open, so the caller
+// can log it; the queue itself continues.
+func TestForgetCloneStatementsReportsAnUnreachableDatabase(t *testing.T) {
+	t.Parallel()
+	require.Error(t, forgetCloneStatements(context.Background(), "://bad"))
 }

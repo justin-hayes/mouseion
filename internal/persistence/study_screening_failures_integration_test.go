@@ -105,6 +105,87 @@ func TestRecordStudyScreeningPageReportsStorageFailures(t *testing.T) {
 	})
 }
 
+// TestRecordStudyScreeningPageRollsBackThePageWhenAWriteFails holds the page's
+// one transaction: a write that fails after earlier words claims none of them.
+// Each case fails a different insert of the page, Baum's, so the words before
+// it were written and must roll back.
+func TestRecordStudyScreeningPageRollsBackThePageWhenAWriteFails(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		table     string
+		notYet    bool
+		discarded bool
+	}{
+		{table: "study_material"},
+		{table: "study_progress"},
+		{table: "study_already_known_event"},
+		{table: "study_screening_not_yet", notYet: true},
+		{table: "study_discard", discarded: true},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+			owner, _, _, wiese, baum := seedScreeningWriteBook(t, ctx, store, fmt.Sprintf("%x", uuid.New())[:16])
+			// One word already in study and one already discarded, so a rollback
+			// that also removed earlier state would fail the assertions below.
+			_, err := store.Pool().Exec(ctx, `
+WITH m AS (
+  INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason)
+  VALUES ($1, 'de', 'hund', 'NOUN', 'unpreparable', 'sentence-quality')
+  RETURNING id)
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+SELECT $1, 'de', 'hund', 'NOUN', id, $2, 'seeded', 'review', $3, 5, 5, 1, 1, $2 FROM m`,
+				owner, now, now.AddDate(0, 0, 1))
+			require.NoError(t, err)
+			_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at)
+VALUES ($1, 'de', 'tisch', 'NOUN', $2)`, owner, now)
+			require.NoError(t, err)
+			_, err = store.Pool().Exec(ctx, `
+CREATE FUNCTION reject_baum_write() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.canonical_lemma = 'baum' THEN RAISE EXCEPTION 'rejected for the test'; END IF;
+  RETURN NEW;
+END $$;`)
+			require.NoError(t, err)
+			_, err = store.Pool().Exec(ctx,
+				`CREATE TRIGGER reject_baum_write BEFORE INSERT ON `+tc.table+` FOR EACH ROW EXECUTE FUNCTION reject_baum_write();`)
+			require.NoError(t, err)
+
+			answer := domain.StudyScreeningAnswer{Words: []domain.StudyItem{wiese, baum}, AnsweredAt: now}
+			if tc.notYet {
+				answer.NotYet = []domain.StudyItem{baum}
+			}
+			if tc.discarded {
+				answer.Discarded = []domain.StudyItem{baum}
+			}
+			_, err = store.RecordStudyScreeningPage(ctx, owner, "de", answer)
+			require.Error(t, err)
+
+			progress, err := store.ListStudyProgress(ctx, owner, "de")
+			require.NoError(t, err)
+			require.Len(t, progress, 1, "the existing progress survives the rollback")
+			assert.Equal(t, "hund", progress[0].CanonicalLemma)
+			events, err := store.ListStudyAlreadyKnownEvents(ctx, owner, "de")
+			require.NoError(t, err)
+			assert.Empty(t, events)
+			var material, answers int
+			require.NoError(t, store.Pool().QueryRow(ctx,
+				`SELECT count(*) FROM study_material WHERE owner_id=$1`, owner).Scan(&material))
+			assert.Equal(t, 1, material, "the existing material survives the rollback")
+			require.NoError(t, store.Pool().QueryRow(ctx,
+				`SELECT count(*) FROM study_screening_not_yet WHERE owner_id=$1`, owner).Scan(&answers))
+			assert.Zero(t, answers, "no Not yet answer remains")
+			discards, err := store.ListStudyDiscards(ctx, owner, "de")
+			require.NoError(t, err)
+			require.Len(t, discards, 1, "the existing discard survives the rollback")
+			assert.Equal(t, "tisch", discards[0].CanonicalLemma)
+		})
+	}
+}
+
 // TestScreeningEligibleCandidatesReportsStorageFailures holds each learner-state
 // read the write's eligibility check makes: progress, open reports and
 // discards.

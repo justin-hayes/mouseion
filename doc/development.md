@@ -199,7 +199,16 @@ build tag is not analysed.
   one named, reusable Testcontainers PostgreSQL instance; a template database is
   migrated once per migration set and every test gets its own clone, so tests
   are isolated and packages run in parallel. Without Docker, set
-  `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Remove the
+  `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Where the
+  test container is removed with the job (CI), set
+  `MOUSEION_TEST_DISPOSABLE_CONTAINER=1`; the harness then skips the per-test
+  drops described below and relies on the container's removal. It skips them
+  only when it started or reused its own container, since an external server
+  outlives the run, and it still forgets each finished clone's
+  `pg_stat_statements` entries, because a run's clones stay live and a late
+  measurement must not see another test's statements evicted. Leave it unset locally, where the named container is reused
+  and skipped drops would accumulate `mouseion_t_*` databases until the 6-hour
+  cleanup. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
   major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
   container, which tested against PostgreSQL 16.
@@ -208,7 +217,9 @@ build tag is not analysed.
   open connection and are older than 6 hours (abandoned by a killed test
   process), and `mouseion_tmpl_*` templates other than the requested one that
   are older than 24 hours (superseded by a migration change or another
-  worktree). Age is the database's creation time on disk
+  worktree). A clone's name records its creating process and boot, so on a
+  container the harness owns it also drops a clone whose process is gone as
+  soon as it sees it, without waiting the 6 hours. Age is the database's creation time on disk
   (`pg_stat_file`). Each template is built under its own advisory lock (builds of
   different templates run concurrently, and one wanted by several processes is
   built once), under a scratch name that is renamed when complete. A process
@@ -219,6 +230,12 @@ build tag is not analysed.
   server, whose role needs the privilege to read `pg_stat_file` (a failed
   cleanup never fails a test). A reused container keeps the settings it was created with, so recreate it the
   same way after its configuration changes (for example, its 1 GB `/dev/shm`).
+  A finished test does not wait for its clone's drop: the harness queues the drop
+  on a bounded background pool that runs alongside later tests and coalesces
+  PostgreSQL's forced checkpoints. The pool drops only clones its own process
+  created. Go gives a library no process-exit hook without a `TestMain` in every
+  package, so a clone still queued when a process exits is reaped by the 6-hour
+  cleanup above.
   A test that needs the whole schema calls `testutil.Postgres(t, ctx, persistence.Migrate)`.
   A test that needs a partial schema state, such as the application schema
   before migration 000125, calls `testutil.PostgresAt(t, ctx, key, migrate)`
@@ -228,8 +245,11 @@ build tag is not analysed.
   schema completely and `migrate` must not depend on a variable the key does
   not name. The template's identity also hashes the embedded migrations and the
   River and golang-migrate versions, so changing either builds a fresh
-  template. In `internal/persistence`, `postgresBefore` and `postgresAt` build
-  the key from a migration version.
+  template. An explicit key additionally hashes the running test binary's
+  build, because a key may name a seeded fixture that no migration records;
+  changed test code then rebuilds the fixture instead of cloning stale data.
+  In `internal/persistence`, `postgresBefore` and `postgresAt` build the key
+  from a migration version.
   CI's "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
@@ -249,7 +269,8 @@ build tag is not analysed.
   package at a time (`-p 1`) with `-count=1`, and uses neither coverage nor the
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
-  so only the budget tests run, and a new budget test cannot be left out. Each
+  so only the budget tests run, and a new budget test cannot be left out.
+  Each
   repeatable timed operation runs once by default; set
   `MOUSEION_TEST_BUDGET_REPETITIONS` to a positive whole number to run it that
   many times after its warm-up and judge the fastest, which separates a real
@@ -272,6 +293,10 @@ build tag is not analysed.
   issue is closed by hand. When a run fails before the budget tests report,
   including a setup failure, the issue says that instead of naming budget
   failures.
+- **Harness checks** — alongside the page and query budgets, `make test-budget`
+  runs `testutil`'s exhaustive harness checks: the statement-measurement test
+  and the concurrency matrix for template builds and cleanup. Pull-request CI
+  runs only the harness's correctness tests.
 - **Database-work tests** — an integration test can hold a page request or
   store call to a database-block budget instead of an elapsed-time budget.
   `testutil.MeasureDatabaseWork` resets `pg_stat_statements` for the test's own
@@ -285,7 +310,10 @@ build tag is not analysed.
   wall-clock twin runs nightly. It
   excludes River's own polling and queue maintenance, and it must settle
   background preparation before measuring because the counters cover the whole
-  test database. Before each measurement it vacuums and analyzes the test
+  test database. A work test too expensive at deployed scale may keep a smaller
+  PR-time variant that proves the same claim and move the deployed-scale sweep
+  behind the `budget` tag, where the nightly run holds it. Before each
+  measurement it vacuums and analyzes the test
   database, so a call's plan and the pages it touches don't depend on whether
   autovacuum has reached a table yet, and it forgets the statements of dropped
   test databases, so the live ones stay under `pg_stat_statements.max`. A
@@ -439,7 +467,8 @@ cannot quietly delete the last end-to-end test of a feature.
   nothing and records no report or batch offer.
 - **Screening the words met in Read text** — an Acquiring language with
   frequency data links to its Screening page while words wait; the page shows
-  up to 40 words in frequency order, each only as its citation headword and part
+  up to 40 words in frequency order (the order is proved at the domain and
+  page-render seams), each only as its citation headword and part
   of speech, with words in study and Discarded words left out; Maintaining,
   Paused and a language without frequency data offer no Screening and no link,
   and a learner with nothing met sees the empty state.
