@@ -14,12 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// planStore is an in-memory serviceStore for the planner's decisions. It embeds
-// the interface, so a method a test did not set up panics rather than answering
-// with an empty value. It records every write, so a test asserts what the
-// planner decided and nothing about how a database stores it.
+// planStore is an in-memory store for the planner's decisions. It embeds the
+// seams a test does not exercise, so a method a test did not set up panics
+// rather than answering with an empty value. It records every write, so a test
+// asserts what the planner decided and nothing about how a database stores it.
 type planStore struct {
-	serviceStore
+	plannerStreamStore
+	ReportStore
+	plannerTriggerStore
 
 	stream    domain.StudyStream
 	statuses  map[string]domain.StudyStatus
@@ -34,16 +36,12 @@ type planStore struct {
 	refreshes []domain.StudyRefresh
 	retired   []domain.StudyOccurrenceRef
 
-	// restoreErr fails restoring a word's material.
-	restoreErr error
-
 	// The writes the planner made.
 	superseded        []string
 	relocated         map[string]domain.StudyOccurrenceRef
 	reopened          []string
 	clearedEvidence   []string
 	discardedRefresh  []string
-	restored          []domain.StudyProgress
 	reservedWords     []domain.StudyItem
 	reservedRefreshes []reservedRefresh
 	txs               []*recordingTx
@@ -176,11 +174,6 @@ func (s *planStore) ReopenStudyMaterialNoDictionaryEntry(_ context.Context, _, i
 	return nil
 }
 
-func (s *planStore) RestoreStudyMaterial(_ context.Context, _ string, word domain.StudyProgress) error {
-	s.restored = append(s.restored, word)
-	return s.restoreErr
-}
-
 // committed counts the transactions the planner committed.
 func (s *planStore) committed() int {
 	n := 0
@@ -241,13 +234,17 @@ func (r *recordingRiver) InsertTx(_ context.Context, _ pgx.Tx, args river.JobArg
 	return &rivertype.JobInsertResult{}, nil
 }
 
-// newPlanner builds the Service over the store with the lanes a test does not
-// exercise turned off, and a recording River client.
+// newPlanner builds the Service over the planner seams a test exercises, with
+// the lanes it does not turned off and a recording River client. The seams it
+// does not wire stay nil, so a test that unexpectedly reaches one panics.
 func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 	t.Helper()
 	client := &recordingRiver{store: store}
-	service := NewService(store, client).WithPrimer(false).WithReviewContexts(false)
-	return service, client
+	service := &Service{
+		planning: store, materialRead: store, refresh: store, material: store,
+		reports: store, client: client, now: time.Now,
+	}
+	return service.WithPrimer(false).WithReviewContexts(false), client
 }
 
 // plan runs one planning pass for the learner's German.

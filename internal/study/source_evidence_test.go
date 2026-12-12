@@ -93,7 +93,7 @@ func newGreekFixture(t *testing.T) *greekFixture {
 		}},
 		citations: []string{"1.2"},
 	}
-	f.worker = &MaterialWorker{Store: f.store, Enricher: f.enricher, Evidence: &SourceEvidence{
+	f.worker = &MaterialWorker{Store: f.store, Prefer: f.store, Settle: f.store, Enricher: f.enricher, Evidence: &SourceEvidence{
 		Lexical: f.lexicon, Translations: f.trans,
 		MaySend: func(string) error { return f.gate },
 	}}

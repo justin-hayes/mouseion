@@ -338,7 +338,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	// The harness constructs the material and Review-context workers itself
 	// rather than through AddMaterialWorker and AddReviewContextWorker, which
 	// return nothing, so the prepare step can work the same workers in-process.
-	materialWorker := &study.MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
+	materialWorker := &study.MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
 	river.AddWorker(workers, materialWorker)
 	primerWorker := &study.PrimerMaterialWorker{Material: materialWorker}
 	river.AddWorker(workers, primerWorker)

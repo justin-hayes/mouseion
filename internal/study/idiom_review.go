@@ -15,24 +15,35 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 )
 
-// idiomReviewStore is what checking an Idiom against current evidence reads and
-// writes (ADR 0137 §5). The PostgreSQL store satisfies it.
-type idiomReviewStore interface { //nolint:interfacebloat // one seam over the review's reads and writes
-
+// idiomReviewReadStore is what checking an Idiom against current evidence
+// reads.
+type idiomReviewReadStore interface {
 	ListStudyIdiomCandidates(ctx context.Context, owner, language, indexVersion string) ([]domain.StudyCandidate, int64, error)
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
-	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
-	SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error
 	ListStudyIdiomSentenceRefs(ctx context.Context, owner, language, headword string, words []string) ([]persistence.StudyIdiomSentenceRef, error)
 	// StudyOccurrenceLocator completes a stored occurrence with the locator an
 	// Analysis update carries across runs; StudyOccurrenceSentence finds the
 	// same token, and the sentence holding it, in the Book's current analysis.
 	StudyOccurrenceLocator(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error)
 	StudyOccurrenceSentence(ctx context.Context, owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error)
+}
+
+// idiomReviewWriteStore is what checking an Idiom against current evidence
+// writes.
+type idiomReviewWriteStore interface {
+	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
+	SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error
 	RelocateStudyMaterial(ctx context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error
 	RestoreStudyMaterial(ctx context.Context, owner string, word domain.StudyProgress) error
+}
+
+// idiomReviewStore is what checking an Idiom against current evidence reads and
+// writes (ADR 0137 §5). The PostgreSQL store satisfies it.
+type idiomReviewStore interface {
+	idiomReviewReadStore
+	idiomReviewWriteStore
 }
 
 // KeepIdiomReviewable returns an Idiom that waits for replacement material to
@@ -44,7 +55,7 @@ func (s *Service) KeepIdiomReviewable(ctx context.Context, owner string, word do
 	if !word.IsIdiom() || word.Held || !word.Reintroducing || word.Withdrawn || s.idioms.active(word.Language) {
 		return false, nil
 	}
-	return true, ignoreMissing(s.store.RestoreStudyMaterial(ctx, owner, word))
+	return true, ignoreMissing(s.idiomReview.RestoreStudyMaterial(ctx, owner, word))
 }
 
 // ReviewIdiom checks one Idiom in study against current evidence and applies
@@ -68,7 +79,7 @@ func (s *Service) ReviewIdiom(ctx context.Context, owner string, word domain.Stu
 	if s.idioms == nil || s.idioms.Index == nil || word.Held {
 		return false, nil
 	}
-	return reviewIdiom(ctx, s.store, s.idioms, s.idioms.active(word.Language), owner, word, now)
+	return reviewIdiom(ctx, s.idiomReview, s.idioms, s.idioms.active(word.Language), owner, word, now)
 }
 
 func reviewIdiom(ctx context.Context, store idiomReviewStore, avoidance *IdiomAvoidance, active bool, owner string, word domain.StudyProgress, now time.Time) (bool, error) {

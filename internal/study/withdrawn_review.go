@@ -72,7 +72,7 @@ func (w *WithdrawnReviewWorker) Work(ctx context.Context, job *river.Job[Withdra
 // set, a coalesced plan is queued so a returned word's new material is
 // prepared.
 func (s *Service) ReviewWithdrawnWords(ctx context.Context, owner, language string, replan bool) error {
-	progress, err := s.store.ListStudyProgress(ctx, owner, language)
+	progress, err := s.planning.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (s *Service) reviewWithdrawnWord(ctx context.Context, owner string, word do
 	if word.IsIdiom() {
 		moved, err = s.ReviewIdiom(ctx, owner, word, now)
 	} else {
-		moved, err = ReviewWord(ctx, s.store, owner, word, now)
+		moved, err = ReviewWord(ctx, s.reports, owner, word, now)
 	}
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
@@ -115,12 +115,12 @@ func (s *Service) reviewWithdrawnWord(ctx context.Context, owner string, word do
 // EnqueueWithdrawnReview queues a check of the learner's withdrawn words in the
 // language, in its own transaction; see EnqueueWithdrawnReviewTx.
 func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language string) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language); err != nil {
+	if err := EnqueueWithdrawnReviewTx(ctx, s.material, tx, owner, language); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

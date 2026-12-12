@@ -53,6 +53,8 @@ func TestStudyMaterialWorkOnALibraryOutsideReadText(t *testing.T) {
 		`SELECT id::text FROM study_material WHERE owner_id=$1 AND canonical_lemma='baum'`, s.owner.ID).Scan(&material))
 	worker := &study.MaterialWorker{
 		Store:    s.store,
+		Prefer:   s.store,
+		Settle:   s.store,
 		Enricher: enrichment.NewService(enrichment.Config{ExternalEnabled: true, UserOptIn: true, MaxAttempts: 1}, s.provider),
 	}
 	job := &river.Job[study.PrepareMaterialArgs]{Args: study.PrepareMaterialArgs{OwnerID: s.owner.ID, MaterialID: material}}

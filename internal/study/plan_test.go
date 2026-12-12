@@ -1,6 +1,7 @@
 package study
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -438,6 +439,19 @@ func TestPlanningLeavesAWordTheCorrectionCheckOwnsAlone(t *testing.T) {
 	}
 }
 
+// restoreStore is the Idiom review seam as KeepIdiomReviewable reads it: the
+// restore of an Idiom's last material.
+type restoreStore struct {
+	idiomReviewStore
+	err      error
+	restored []domain.StudyProgress
+}
+
+func (s *restoreStore) RestoreStudyMaterial(_ context.Context, _ string, word domain.StudyProgress) error {
+	s.restored = append(s.restored, word)
+	return s.err
+}
+
 // KeepIdiomReviewable returns an Idiom waiting for replacement material to its
 // last material while the language's idiom switch is off, and changes nothing
 // otherwise (spec #2748).
@@ -465,8 +479,8 @@ func TestKeepIdiomReviewable(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			store := &planStore{restoreErr: test.restoreErr}
-			service := NewService(store, nil)
+			store := &restoreStore{err: test.restoreErr}
+			service := &Service{idiomReview: store}
 			if test.switchOn {
 				service.WithIdioms(switchOn(&fakeIdiomIndex{}))
 			}
