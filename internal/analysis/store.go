@@ -15,6 +15,7 @@ type analysisStore interface {
 	idiomCountStore
 	classicalSubmissionStore
 	analysisRunStore
+	constructionRebuildStore
 	decisionCarryOverStore
 	sourceStructureStore
 	publicationStore
