@@ -93,7 +93,7 @@ func readingChapterScenarios() []Scenario {
 			bookID := seedBook(t, h, BookSeed{Text: chapterText(kosyncDigest)})
 			position := pushedDetail(t, h, bookID, "/body/DocFragment[3]")
 			require.NotNil(t, position.Chapter)
-			require.Equal(t, "section 2 of 3", position.Chapter.Label())
+			require.Equal(t, "Section 2", position.Chapter.Label())
 		},
 	}, {
 		Name: "a digest the analysis was not built from still shows the Device's fraction",

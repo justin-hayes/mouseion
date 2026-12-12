@@ -849,10 +849,11 @@ type Querier interface {
 	// Reading share (#3104, spec #3101, ADR 0152): what Book detail says about how
 	// much of a Book's text the learner read, worked out from the placed pieces of
 	// its linked Read spans. Every query is scoped to the owner.
-	// The units of the Book's current analysis's snapshot with their title, whether
-	// Study selected them and the code-point length of their stored text, in reading
-	// order. The length is the denominator of a unit's share; the text itself is
-	// never sent.
+	// The units of the Book's current analysis's snapshot with their title, title
+	// source, manifest id, whether Study selected them and the code-point length of
+	// their stored text, in reading order. The length is the denominator of a
+	// unit's share; the text itself is never sent. The title source and manifest id
+	// let the caller name a unit that has no heading of its own by its place.
 	ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error)
 	ListBookReadingUnits(ctx context.Context, arg ListBookReadingUnitsParams) ([]ListBookReadingUnitsRow, error)
 	// The Book's progress_sync reports for the current content revision that have

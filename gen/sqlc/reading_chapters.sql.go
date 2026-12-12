@@ -10,7 +10,7 @@ import (
 )
 
 const listChapterUnitsForSnapshot = `-- name: ListChapterUnitsForSnapshot :many
-SELECT unit_id, unit_order, spine_index, title, title_source
+SELECT unit_id, unit_order, spine_index, title, title_source, manifest_id
 FROM source_material_units
 WHERE owner_id = $1 AND snapshot_id = $2
 ORDER BY unit_order
@@ -27,6 +27,7 @@ type ListChapterUnitsForSnapshotRow struct {
 	SpineIndex  int64
 	Title       string
 	TitleSource string
+	ManifestID  string
 }
 
 func (q *Queries) ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapterUnitsForSnapshotParams) ([]ListChapterUnitsForSnapshotRow, error) {
@@ -44,6 +45,7 @@ func (q *Queries) ListChapterUnitsForSnapshot(ctx context.Context, arg ListChapt
 			&i.SpineIndex,
 			&i.Title,
 			&i.TitleSource,
+			&i.ManifestID,
 		); err != nil {
 			return nil, err
 		}

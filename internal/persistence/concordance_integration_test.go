@@ -185,6 +185,43 @@ func TestGetVocabularySentenceStudyReadsStoredMorphology(t *testing.T) {
 	assert.Equal(t, "Haus", noTokens.TargetSurface)
 }
 
+// TestGetVocabularySentenceStudyNamesAUnitByItsPlace holds the chapter title
+// Sentence study shows: a heading is unchanged, while a unit whose title is
+// only its manifest ID reads as its place in reading order.
+func TestGetVocabularySentenceStudyNamesAUnitByItsPlace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "sentence-study-section")
+	require.NoError(t, err)
+
+	intro := concordanceUnit(0, "index_split_000", "Vorwort", 0, 7)
+	chapter := concordanceUnit(1, "chapter", "Das Haus steht.", 9, 24)
+	chapter.Title, chapter.TitleSource = chapter.ManifestID, domain.UnitTitleManifestID
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Section Book", "study-section", []domain.ExtractedUnit{intro, chapter})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
+		{UnitID: intro.ID, Ordinal: 0, Text: "Vorwort", Start: 0, End: 7, Tokens: []concordanceToken{
+			{Surface: "Vorwort", Lemma: "vorwort", Upos: "NOUN", Start: 0, End: 7},
+		}},
+		{UnitID: chapter.ID, Ordinal: 1, Text: "Das Haus steht.", Start: 0, End: 15, Tokens: []concordanceToken{
+			{Surface: "Das", Lemma: "das", Upos: "DET", Dependency: "det", Head: 1, Start: 0, End: 3},
+			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "nsubj", Head: 2, Start: 4, End: 8},
+			{Surface: "steht", Lemma: "stehen", Upos: "VERB", Dependency: "root", Head: 2, Start: 9, End: 14},
+		}},
+	})
+	corpusID := corpusIDForSource(t, ctx, store, owner.ID, source.ID)
+	var runID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM corpora WHERE owner_id=$1 AND id=$2`, owner.ID, corpusID).Scan(&runID))
+
+	heading, err := store.GetVocabularySentenceStudy(ctx, owner.ID, book.ID, runID, corpusID, intro.ID, 0, 0, "Vorwort")
+	require.NoError(t, err)
+	assert.Equal(t, "Chapter 1", heading.ChapterTitle)
+
+	fallback, err := store.GetVocabularySentenceStudy(ctx, owner.ID, book.ID, runID, corpusID, chapter.ID, 1, 1, "Haus")
+	require.NoError(t, err)
+	assert.Equal(t, "Section 2", fallback.ChapterTitle)
+}
+
 // TestGetVocabularySentenceStudyAttributesOnlyUniqueDecisions holds the
 // correction/exclusion gate: a decision is attributed only when its exact
 // owner/Book/analysis/source-document/span addresses exactly one persisted

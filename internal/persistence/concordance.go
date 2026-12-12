@@ -590,7 +590,8 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 	first := rows[0]
 	study := domain.SentenceStudy{
 		AnalysisRunID: run, BookID: first.BookID, BookTitle: first.BookTitle,
-		ChapterTitle: first.ChapterTitle, Citations: first.SentenceCitations, SentenceText: first.SentenceText,
+		ChapterTitle: domain.UnitDisplayTitle(first.ChapterTitle, first.TitleSource, first.ManifestID, int(first.UnitOrder)+1),
+		Citations:    first.SentenceCitations, SentenceText: first.SentenceText,
 		UnitText:            first.UnitText,
 		SentenceStartOffset: first.SentenceStartOffset,
 		SentenceEndOffset:   first.SentenceEndOffset,

@@ -68,7 +68,7 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 		}
 		share.Units = append(share.Units, domain.BookReadingShareUnit{
 			UnitID:   unit.UnitID,
-			Title:    unit.Title,
+			Title:    domain.UnitDisplayTitle(unit.Title, unit.TitleSource, unit.ManifestID, int(unit.UnitOrder)+1),
 			Share:    domain.CoveredShare(unit.TextLength, counted[unit.UnitID]),
 			LastRead: lastRead[unit.UnitID],
 		})

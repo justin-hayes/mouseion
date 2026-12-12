@@ -560,6 +560,9 @@ SELECT COALESCE(t.surface, '')::text AS surface,
        ca.book_id::text AS book_id,
        b.title AS book_title,
        u.title AS chapter_title,
+       u.title_source,
+       u.manifest_id,
+       u.unit_order,
        s.citations AS sentence_citations
   FROM current_analysis_identity ca
   JOIN analysis_runs ar ON ar.owner_id=ca.owner_id AND ar.id=ca.analysis_run_id
@@ -619,6 +622,9 @@ type GetVocabularySentenceStudyRow struct {
 	BookID              string
 	BookTitle           string
 	ChapterTitle        string
+	TitleSource         string
+	ManifestID          string
+	UnitOrder           int64
 	SentenceCitations   []string
 }
 
@@ -673,6 +679,9 @@ func (q *Queries) GetVocabularySentenceStudy(ctx context.Context, arg GetVocabul
 			&i.BookID,
 			&i.BookTitle,
 			&i.ChapterTitle,
+			&i.TitleSource,
+			&i.ManifestID,
+			&i.UnitOrder,
 			&i.SentenceCitations,
 		); err != nil {
 			return nil, err

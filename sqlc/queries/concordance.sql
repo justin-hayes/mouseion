@@ -35,6 +35,9 @@ SELECT COALESCE(t.surface, '')::text AS surface,
        ca.book_id::text AS book_id,
        b.title AS book_title,
        u.title AS chapter_title,
+       u.title_source,
+       u.manifest_id,
+       u.unit_order,
        s.citations AS sentence_citations
   FROM current_analysis_identity ca
   JOIN analysis_runs ar ON ar.owner_id=ca.owner_id AND ar.id=ca.analysis_run_id

@@ -8,13 +8,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
-// addReadingShareUnit adds a unit to the Book's current snapshot and returns
-// its ID. The Book's existing unit stays; a test that wants only its own units
-// deselects it.
+// addReadingShareUnit adds a unit whose title came from a heading to the
+// Book's current snapshot. The Book's existing unit stays; a test that wants
+// only its own units deselects it.
 func addReadingShareUnit(t *testing.T, s *readSpansSetup, unitID, title, text string, selected bool) {
+	t.Helper()
+	addReadingShareUnitWithSource(t, s, unitID, title, domain.UnitTitleHeading, unitID, text, selected)
+}
+
+// addReadingShareUnitWithSource adds a unit with the given title source and
+// manifest id to the Book's current snapshot.
+func addReadingShareUnitWithSource(t *testing.T, s *readSpansSetup, unitID, title, titleSource, manifestID, text string, selected bool) {
 	t.Helper()
 	pool := s.store.Pool()
 	var snapshotID string
@@ -28,8 +36,8 @@ SELECT COALESCE(max(unit_order), -1) + 1 FROM source_material_units
 INSERT INTO source_material_units(owner_id, source_material_id, snapshot_id, unit_id, unit_order, spine_index, title, title_source, text,
                                   start_offset, end_offset, package_path, manifest_id, source_href, resolved_href, media_type,
                                   properties, linear, navigation_labels, landmark_types)
-VALUES($1,$2,$3,$4,$5,$5,$6,'heading',$7,0,$8,'',$9,'','','application/xhtml+xml','[]'::jsonb,true,'[]'::jsonb,'[]'::jsonb)`,
-		s.alice.ID, s.source.ID, snapshotID, unitID, order, title, text, int64(len([]rune(text))), title)
+VALUES($1,$2,$3,$4,$5,$5,$6,$9,$7,0,$8,'',$10,'','','application/xhtml+xml','[]'::jsonb,true,'[]'::jsonb,'[]'::jsonb)`,
+		s.alice.ID, s.source.ID, snapshotID, unitID, order, title, text, int64(len([]rune(text))), titleSource, manifestID)
 	require.NoError(t, err)
 	if !selected {
 		tx, err := pool.Begin(t.Context())
@@ -124,6 +132,35 @@ func TestBookReadingShareShowsPerUnitSharesAndTheBookTotal(t *testing.T) {
 		require.Contains(t, section, "data-reading-share-unit-share>0%</span>")
 		require.Contains(t, section, "· not read")
 	})
+}
+
+func TestBookReadingShareNamesAUnitWithNoHeadingByItsPlace(t *testing.T) {
+	t.Parallel()
+	s := newReadSpansSetup(t)
+	deselectReadingShareUnit(t, s)
+	addReadingShareUnit(t, s, "share-one", "Kapitel Eins", strings.Repeat("a", 20), true)
+	// The fallback title is the manifest id itself, as an EPUB with no heading stores it.
+	addReadingShareUnitWithSource(t, s, "share-two", "id17", domain.UnitTitleManifestID, "id17", strings.Repeat("b", 20), true)
+	addReadingShareUnit(t, s, "share-three", "Kapitel Drei", strings.Repeat("c", 20), true)
+
+	span := readingShareSpan(t, s, time.Now(), 30)
+	placeReadingSharePiece(t, s, span, "share-two", 0, 10)
+
+	section := readingShareSection(t, s.detail(t))
+	require.NotEmpty(t, section)
+	t.Run("the manifest id is never shown", func(t *testing.T) {
+		require.NotContains(t, section, "id17")
+	})
+	t.Run("the fallback unit is named by its place", func(t *testing.T) {
+		// The Book's own first unit is still first in reading order, so the
+		// fallback unit is the third section.
+		require.Contains(t, section, "data-reading-share-unit-title>Section 3</span>")
+	})
+	for _, title := range []string{"Kapitel Eins", "Kapitel Drei"} {
+		t.Run(title+" keeps its heading", func(t *testing.T) {
+			require.Contains(t, section, "data-reading-share-unit-title>"+title+"</span>")
+		})
+	}
 }
 
 func TestBookReadingShareCountsOverlappingAndRereadSpansOnce(t *testing.T) {

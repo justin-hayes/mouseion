@@ -2,7 +2,6 @@ package domain
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,7 +73,7 @@ type ChapterText struct {
 type ChapterAnchor struct {
 	UnitID string
 	Title  string
-	// FromManifestID reports a title taken from the manifest ID rather than a
+	// FromManifestID reports a title that is only the manifest ID rather than a
 	// heading, so it names nothing a learner would recognise.
 	FromManifestID bool
 	// Ordinal is the unit's place among the snapshot's units in reading
@@ -82,13 +81,10 @@ type ChapterAnchor struct {
 	Ordinal, UnitCount int
 }
 
-// Label is how the chapter reads: its title, or "section N of M" when the
-// title is only a manifest ID.
+// Label is how the chapter reads: its title, or "Section N" when the title is
+// only a manifest ID.
 func (a ChapterAnchor) Label() string {
-	if a.FromManifestID || strings.TrimSpace(a.Title) == "" {
-		return fmt.Sprintf("section %d of %d", a.Ordinal, a.UnitCount)
-	}
-	return a.Title
+	return unitDisplayTitle(a.Title, a.FromManifestID, a.Ordinal)
 }
 
 // AnchorChapter finds the unit a device report points into. It refuses with a
@@ -115,7 +111,7 @@ func AnchorChapter(report ChapterReport, text *ChapterText) (ChapterAnchor, erro
 			continue
 		}
 		return ChapterAnchor{
-			UnitID: unit.ID, Title: unit.Title, FromManifestID: unit.TitleSource == UnitTitleManifestID,
+			UnitID: unit.ID, Title: unit.Title, FromManifestID: unit.TitleSource == UnitTitleManifestID && unit.Title == unit.ManifestID,
 			Ordinal: position + 1, UnitCount: len(text.Units),
 		}, nil
 	}
