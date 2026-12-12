@@ -11,7 +11,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,7 +73,7 @@ func analyzeBookWithCapabilities(t *testing.T, s *lookupsSetup, suffix, language
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, s.alice.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.JobStateCompleted, status.State, status.Error)
 
 	fixture := analyzedBook{book: book, source: source, unitID: unitID}
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, s.alice.ID, book.ID).Scan(&fixture.runID, &fixture.corpusID))

@@ -70,16 +70,9 @@ type ClassicalPreparationArgs struct {
 // Kind implements river.JobArgs.
 func (ClassicalPreparationArgs) Kind() string { return ClassicalPreparationQueue }
 
-// ClassicalPreparationHandle reports the outcome of one submission. Complete
-// means the published analysis already matches the current definition.
-type ClassicalPreparationHandle struct {
-	JobID    int64
-	Queued   bool
-	Complete bool
-	// Terminal reports a current source refusal that must not be retried until
-	// a newer definition revision arrives.
-	Terminal bool
-}
+// ClassicalPreparationHandle is a domain value type; the alias keeps the
+// analysis name for existing callers.
+type ClassicalPreparationHandle = domain.ClassicalPreparationHandle
 
 // ClassicalPreparationStore is the persistence the preparation service and
 // worker need. *persistence.PostgresStore implements it.

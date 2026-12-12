@@ -21,7 +21,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,7 +61,7 @@ func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (anal
 	if owner != r.owner || id != 42 {
 		return analysis.Status{}, analysis.ErrNotFound
 	}
-	return analysis.Status{ID: 42, DisplayNumber: 1, State: rivertype.JobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
+	return analysis.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
 }
 
 func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {

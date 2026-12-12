@@ -39,10 +39,9 @@ type EPUBAcquisitionArgs struct {
 // Kind implements river.JobArgs.
 func (EPUBAcquisitionArgs) Kind() string { return EPUBAcquisitionQueue }
 
-// EPUBAcquisitionHandle reports the one live job a submission found or inserted.
-type EPUBAcquisitionHandle struct {
-	JobID int64
-}
+// EPUBAcquisitionHandle is a domain value type; the alias keeps the analysis
+// name for existing callers.
+type EPUBAcquisitionHandle = domain.EPUBAcquisitionHandle
 
 // SubmitEPUBAcquisition enqueues one acquisition job for a Book. A live job for
 // the same owner and Book is returned as the submission's handle rather than
