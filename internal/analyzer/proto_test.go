@@ -184,6 +184,26 @@ func TestFromProtoKeepsOutOfSetUPOSTagsRawAndReportsThemOnce(t *testing.T) {
 	assert.NotContains(t, reported, `tag=""`, "the empty tag is part of the vocabulary")
 }
 
+func TestFromProtoDoesNotTreatOutOfSetUPOSTagsAsConstants(t *testing.T) {
+	corpus, err := analyzer.FromProto(&mouseionv1.NormalizedCorpus{
+		Language: "de",
+		Sentences: []*mouseionv1.Sentence{{
+			Text: "Er sieht fern.",
+			Tokens: []*mouseionv1.Token{
+				{Surface: "sieht", CanonicalLemma: "fernsehen", Pos: "VERB", Dependency: "root", Head: 0},
+				// Wrong case is not normalised, so the particle rule keeps its
+				// old comparison and leaves the relation alone.
+				{Surface: "fern", CanonicalLemma: "fern", Pos: "adv", Dependency: "advmod", Head: 0},
+			},
+		}},
+	})
+	require.NoError(t, err)
+
+	tokens := corpus.Sentences[0].Tokens
+	assert.Equal(t, "adv", tokens[1].UPOS)
+	assert.Equal(t, "advmod", tokens[1].Dependency)
+}
+
 func TestFromProtoRejectsInvalidAnalysisTime(t *testing.T) {
 	message := analyzer.ToProto(analyzer.Result{})
 	message.Analysis.AnalyzedAt = "not-a-time"
