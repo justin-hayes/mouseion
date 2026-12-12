@@ -48,6 +48,12 @@ var livePreparationStates = []string{
 	string(rivertype.JobStateRunning),
 }
 
+// runnablePreparationFilter selects the River rows a prepare call can work: a
+// Study preparation kind in a state it works. Its parameters are the kinds
+// ($1) and the states ($2). nextPreparationJob and runnablePlanQueued share it,
+// so the two cannot disagree about which jobs are runnable.
+const runnablePreparationFilter = `kind = ANY($1::text[]) AND state::text = ANY($2::text[])`
+
 // preparationWorkers are the Study workers the prepare step runs in-process,
 // one River test worker per preparation kind. A test worker works an existing
 // job row inside the caller's transaction and applies River's own state
@@ -101,8 +107,10 @@ func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, confi
 }
 
 // prepare leaves the learner's Study material settled for language without a
-// River client. It plans through the real Study service, then works each queued
-// planning, material and Review-context job in River's fetch order: priority,
+// River client. It plans through the real Study service unless a page the test
+// opened already queued a runnable plan job, in which case that job does the
+// planning. It then works each queued planning, material and Review-context
+// job in River's fetch order: priority,
 // then scheduled time, then ID. It works a retryable or retry-scheduled job at
 // once, commits each job's transaction as a real run would, and stops when no
 // preparation job is runnable. It fails the test at once with the pending-jobs
@@ -171,11 +179,10 @@ func (s *studyHarness) runnablePlanQueued(language string) (bool, error) {
 	err := s.store.Pool().QueryRow(s.ctx, `
 SELECT EXISTS (
   SELECT 1 FROM river_job
-   WHERE kind = $1
-     AND state::text = ANY($2::text[])
+   WHERE `+runnablePreparationFilter+`
      AND args ->> 'owner_id' = $3
      AND args ->> 'language' = $4)`,
-		(study.PlanPreparationArgs{}).Kind(), runnablePreparationStates, s.owner.ID, language).Scan(&queued)
+		[]string{(study.PlanPreparationArgs{}).Kind()}, runnablePreparationStates, s.owner.ID, language).Scan(&queued)
 	return queued, err
 }
 
@@ -195,7 +202,7 @@ func (s *studyHarness) nextPreparationJob() (pgx.Tx, *rivertype.JobRow, bool) {
 	err = tx.QueryRow(s.ctx, `
 SELECT id, attempt, COALESCE(attempted_by, '{}'), args, kind, state::text, priority, scheduled_at, max_attempts
   FROM river_job
- WHERE kind = ANY($1::text[]) AND state::text = ANY($2::text[])
+ WHERE `+runnablePreparationFilter+`
  ORDER BY priority, scheduled_at, id
  LIMIT 1
  FOR UPDATE SKIP LOCKED`,
