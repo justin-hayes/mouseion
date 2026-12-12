@@ -84,6 +84,7 @@ func TestCurrentReadingPageRetiresLifecycleRoutes(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, retired.Code, path)
 	}
 }
+
 func TestLegacyCurrentReadingMutationsAreRejectedWithoutChangingCurrentReading(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)

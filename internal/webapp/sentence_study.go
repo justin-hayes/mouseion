@@ -713,18 +713,26 @@ func sentenceStudyCoreLabels(morphology map[string]string) []sentenceStudyLabel 
 		if fused, ok := sentenceStudyFusedPersonNumber(person, number); ok {
 			labels = append(labels, fused)
 		} else {
-			if label, ok := sentenceStudyFeatureLabel("Person", person); ok {
-				labels = append(labels, label)
-			}
-			if label, ok := sentenceStudyFeatureLabel("Number", number); ok {
-				labels = append(labels, label)
-			}
+			labels = append(labels, sentenceStudyPersonNumberLabels(person, number)...)
 		}
 	}
 	for _, feature := range []string{"Gender", "Case", "Degree", "Tense", "Aspect", "Mood", "Voice", "VerbForm"} {
 		if label, ok := sentenceStudyFeatureLabel(feature, morphology[feature]); ok {
 			labels = append(labels, label)
 		}
+	}
+	return labels
+}
+
+// sentenceStudyPersonNumberLabels renders person and number separately when
+// they cannot be fused into one label. An absent feature contributes no label.
+func sentenceStudyPersonNumberLabels(person, number string) []sentenceStudyLabel {
+	var labels []sentenceStudyLabel
+	if label, ok := sentenceStudyFeatureLabel("Person", person); ok {
+		labels = append(labels, label)
+	}
+	if label, ok := sentenceStudyFeatureLabel("Number", number); ok {
+		labels = append(labels, label)
 	}
 	return labels
 }

@@ -23,7 +23,7 @@ import (
 
 const kosyncDocument = "0123456789abcdef0123456789abcdef"
 
-func kosyncPushBody(progress string, percentage, device, deviceID string) string {
+func kosyncPushBody(progress, percentage, device, deviceID string) string {
 	return `{"document":"` + kosyncDocument + `","progress":"` + progress + `","percentage":` + percentage + `,"device":"` + device + `","device_id":"` + deviceID + `"}`
 }
 

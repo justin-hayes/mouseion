@@ -20,6 +20,7 @@ type memoryStore struct {
 func newMemoryStore() *memoryStore {
 	return &memoryStore{users: map[string]domain.User{}, hashes: map[string]string{}, sessions: map[string]string{}}
 }
+
 func (m *memoryStore) createUser(n, h string) (domain.User, error) {
 	if _, ok := m.users[n]; ok {
 		return domain.User{}, errors.New("duplicate")
@@ -30,7 +31,7 @@ func (m *memoryStore) createUser(n, h string) (domain.User, error) {
 	return u, nil
 }
 func (m *memoryStore) HasUsers(context.Context) (bool, error) { return len(m.users) > 0, nil }
-func (m *memoryStore) CreateFirstUserAndSession(ctx context.Context, n, h, token string, _ time.Time) (domain.User, bool, error) {
+func (m *memoryStore) CreateFirstUserAndSession(_ context.Context, n, h, token string, _ time.Time) (domain.User, bool, error) {
 	if len(m.users) > 0 {
 		return domain.User{}, false, nil
 	}
@@ -41,6 +42,7 @@ func (m *memoryStore) CreateFirstUserAndSession(ctx context.Context, n, h, token
 	m.sessions[token] = u.ID
 	return u, true, nil
 }
+
 func (m *memoryStore) GetUserByUsername(_ context.Context, n string) (domain.User, string, error) {
 	u, ok := m.users[n]
 	if !ok {
@@ -48,10 +50,12 @@ func (m *memoryStore) GetUserByUsername(_ context.Context, n string) (domain.Use
 	}
 	return u, m.hashes[n], nil
 }
+
 func (m *memoryStore) CreateSession(_ context.Context, id, h string, _ time.Time) error {
 	m.sessions[h] = id
 	return nil
 }
+
 func (m *memoryStore) GetSession(_ context.Context, h string) (domain.User, time.Time, error) {
 	id, ok := m.sessions[h]
 	if !ok {
@@ -59,10 +63,12 @@ func (m *memoryStore) GetSession(_ context.Context, h string) (domain.User, time
 	}
 	return m.users[id], time.Now().Add(time.Hour), nil
 }
+
 func (m *memoryStore) DeleteSession(_ context.Context, h string) error {
 	delete(m.sessions, h)
 	return nil
 }
+
 func (m *memoryStore) DeleteUserSessions(_ context.Context, id string) error {
 	for h, v := range m.sessions {
 		if v == id {
@@ -84,6 +90,7 @@ func TestPasswordHashAndVerify(t *testing.T) {
 	_, err = VerifyPassword("broken", "password")
 	assert.ErrorIs(t, err, ErrInvalidPasswordHash)
 }
+
 func TestServiceLifecycle(t *testing.T) {
 	ctx := context.Background()
 	store := newMemoryStore()
@@ -101,6 +108,7 @@ func TestServiceLifecycle(t *testing.T) {
 	_, err = service.Authenticate(ctx, token)
 	assert.ErrorIs(t, err, ErrUnauthenticated)
 }
+
 func TestCreateFirstAccountValidatesAndEstablishesSession(t *testing.T) {
 	ctx := context.Background()
 	store := newMemoryStore()

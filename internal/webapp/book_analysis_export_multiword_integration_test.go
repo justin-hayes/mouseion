@@ -80,9 +80,11 @@ func analyzeDirglieloBook(t *testing.T, s *lookupsSetup, suffix string) analyzed
 			word(".", ".", "PUNCT", "punct", 16, 17),
 		}
 		sentence.MultiwordTokens = []analyzer.MultiwordToken{{FirstWord: 1, LastWord: 3, WrittenForm: "dirglielo", Location: at(7, 16)}}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: "it", Sentences: []analyzer.Sentence{sentence},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: "it", Sentences: []analyzer.Sentence{sentence},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "italian-standard", Version: "1"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "italian-standard", Version: "1"},
+		}
 	})
 	require.NoError(t, s.store.SetActiveStudyLanguage(t.Context(), s.alice.ID, "it"))
 	return fixture

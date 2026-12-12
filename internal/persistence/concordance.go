@@ -588,7 +588,8 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 		return domain.SentenceStudy{}, pgx.ErrNoRows
 	}
 	first := rows[0]
-	study := domain.SentenceStudy{AnalysisRunID: run, BookID: first.BookID, BookTitle: first.BookTitle,
+	study := domain.SentenceStudy{
+		AnalysisRunID: run, BookID: first.BookID, BookTitle: first.BookTitle,
 		ChapterTitle: first.ChapterTitle, Citations: first.SentenceCitations, SentenceText: first.SentenceText,
 		UnitText:            first.UnitText,
 		SentenceStartOffset: first.SentenceStartOffset,
@@ -602,7 +603,8 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 		// NativeTagScheme names the run's Native tagset, empty when the run
 		// recorded none.
 		NativeTagScheme: first.NativeTagScheme,
-		Tokens:          make([]domain.SentenceStudyToken, 0, len(rows))}
+		Tokens:          make([]domain.SentenceStudyToken, 0, len(rows)),
+	}
 	structure, err := LoadSnapshotStructure(ctx, s.pool, owner, first.SourceMaterialID, first.SnapshotID)
 	if err != nil {
 		return domain.SentenceStudy{}, err
@@ -623,7 +625,8 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 				morphology = map[string]string{}
 			}
 		}
-		study.Tokens = append(study.Tokens, domain.SentenceStudyToken{Surface: row.Surface,
+		study.Tokens = append(study.Tokens, domain.SentenceStudyToken{
+			Surface:  row.Surface,
 			RawLemma: row.RawLemma, EffectiveLemma: row.CanonicalLemma, UPOS: row.Upos,
 			Dependency: row.Dependency, HeadSurface: row.HeadSurface,
 			Ordinal: row.TokenOrdinal, HeadOrdinal: row.Head,
@@ -631,7 +634,8 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 			Headword:          row.Headword,
 			NativeTag:         row.NativeTag,
 			HeadUnprintedNode: row.HeadUnprintedNode,
-			Morphology:        morphology})
+			Morphology:        morphology,
+		})
 	}
 	if err := s.loadNativeSentenceStudy(ctx, &study, owner, run, corpus, sentence); err != nil {
 		return domain.SentenceStudy{}, err

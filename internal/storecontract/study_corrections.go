@@ -216,8 +216,10 @@ func studyCorrectionsScenarios() []Scenario {
 			card, err := progressStore.NextStudyCard(owner, Language, kept.Due)
 			require.NoError(t, err)
 			assert.Equal(t, replacement, card.Material.ID, "the next review shows the new material")
-			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: word.ID, ExpectedReps: 2, Grade: domain.StudyGradeGotIt, ReviewedAt: kept.Due, StudyDay: "2026-11-28",
-				After: domain.StudyMemory{State: domain.StudyStateReview, Due: kept.Due.Add(240 * time.Hour), Stability: 9, Difficulty: 5, ScheduledDays: 10, Reps: 3, Lapses: 1, LastReview: kept.Due}}))
+			require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{
+				ProgressID: word.ID, ExpectedReps: 2, Grade: domain.StudyGradeGotIt, ReviewedAt: kept.Due, StudyDay: "2026-11-28",
+				After: domain.StudyMemory{State: domain.StudyStateReview, Due: kept.Due.Add(240 * time.Hour), Stability: 9, Difficulty: 5, ScheduledDays: 10, Reps: 3, Lapses: 1, LastReview: kept.Due},
+			}))
 			listed, err = progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			assert.False(t, listed[0].Corrected(), "answering the corrected card clears the mark")

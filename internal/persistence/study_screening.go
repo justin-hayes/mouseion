@@ -263,7 +263,7 @@ func screeningWriteDiscard(ctx context.Context, q *sqlcgen.Queries, owner, langu
 
 // screeningWriteAlreadyKnown stores one word's superseded placeholder, Mature
 // progress at its spread due time, and its Already-known event (ADR 0179 §6-7).
-func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due time.Time, answeredAt time.Time) error {
+func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due, answeredAt time.Time) error {
 	materialID, err := q.InsertStudyScreeningMaterial(ctx, sqlcgen.InsertStudyScreeningMaterialParams{
 		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
 		LexicalDiscriminator: item.LexicalDiscriminator, AnsweredAt: answeredAt.UTC(),

@@ -79,7 +79,7 @@ func TestLatinLSUnavailableWithoutThePin(t *testing.T) {
 	assert.False(t, index.LatinLSAvailable())
 	_, found := index.LookupLatinLS(t.Context(), "dico")
 	assert.False(t, found)
-	assert.False(t, ((*Index)(nil)).LatinLSAvailable())
+	assert.False(t, (*Index)(nil).LatinLSAvailable())
 }
 
 func TestLatinLSPinWithoutTheTableIsAnInvalidIndex(t *testing.T) {

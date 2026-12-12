@@ -69,7 +69,7 @@ VALUES ($1, $2, $3, $4, $5, $6, 'exact', 'exact')`, spanID, encounter.runID, enc
 
 // seedResolvedLookup records one of the learner's Lookups and its resolution to
 // the unit occurrence at the given sentence, token and half-open offsets.
-func seedResolvedLookup(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, word string, at int64, sentence, token, start, end int64) {
+func seedResolvedLookup(t *testing.T, store *persistence.PostgresStore, owner, device string, encounter *concordanceEncounter, word string, at, sentence, token, start, end int64) {
 	t.Helper()
 	var lookupID string
 	require.NoError(t, store.Pool().QueryRow(t.Context(), `

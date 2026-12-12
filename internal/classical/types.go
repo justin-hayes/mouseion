@@ -225,6 +225,34 @@ type Definition struct {
 
 // Validate reports whether a definition is complete and canonical.
 func (d Definition) Validate() error {
+	if err := d.validateIdentity(); err != nil {
+		return err
+	}
+	if err := d.validateRange(); err != nil {
+		return err
+	}
+	if err := d.validateSource(); err != nil {
+		return err
+	}
+	if err := d.Source.validateMembers(); err != nil {
+		return err
+	}
+	if err := d.validateContents(); err != nil {
+		return err
+	}
+	if d.Translation != nil {
+		if err := d.Translation.Validate(); err != nil {
+			return err
+		}
+	}
+	if d.ConstituentBook != nil && !d.Withdrawn {
+		return errors.New("classical: only a withdrawn definition may be a constituent book")
+	}
+	return nil
+}
+
+// validateIdentity checks the keys, titles and language a definition names.
+func (d Definition) validateIdentity() error {
 	switch {
 	case strings.TrimSpace(d.Key) == "":
 		return errors.New("classical: definition key is required")
@@ -240,6 +268,14 @@ func (d Definition) Validate() error {
 		return errors.New("classical: definition Edition label is required")
 	case !IsLanguage(d.Language):
 		return fmt.Errorf("classical: definition language %q is not a classical language", d.Language)
+	}
+	return nil
+}
+
+// validateRange checks the constituent-book count and number, citation range
+// and word count.
+func (d Definition) validateRange() error {
+	switch {
 	case d.ConstituentBooks <= 0:
 		return errors.New("classical: definition constituent book count must be positive")
 	case d.ConstituentBook != nil && (*d.ConstituentBook < 1 || *d.ConstituentBook > d.ConstituentBooks):
@@ -250,6 +286,13 @@ func (d Definition) Validate() error {
 		return errors.New("classical: definition citation end is not a citation")
 	case d.WordCount <= 0:
 		return errors.New("classical: definition word count must be positive")
+	}
+	return nil
+}
+
+// validateSource checks the source pin and the interpretation revision.
+func (d Definition) validateSource() error {
+	switch {
 	case d.Source.Layer == "":
 		return errors.New("classical: definition source layer is required")
 	case d.Source.FileName == "":
@@ -264,20 +307,6 @@ func (d Definition) Validate() error {
 		return errors.New("classical: definition interpretation version is required")
 	case d.Revision < 1:
 		return errors.New("classical: definition revision must be positive")
-	}
-	if err := d.Source.validateMembers(); err != nil {
-		return err
-	}
-	if err := d.validateContents(); err != nil {
-		return err
-	}
-	if d.Translation != nil {
-		if err := d.Translation.Validate(); err != nil {
-			return err
-		}
-	}
-	if d.ConstituentBook != nil && !d.Withdrawn {
-		return errors.New("classical: only a withdrawn definition may be a constituent book")
 	}
 	return nil
 }

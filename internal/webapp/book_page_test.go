@@ -58,7 +58,7 @@ func TestBookFeedHintFollowsTheReadingFeed(t *testing.T) {
 
 func httptestRequest(t *testing.T) *http.Request {
 	t.Helper()
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/books/book", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/books/book", http.NoBody)
 	require.NoError(t, err)
 	return request
 }

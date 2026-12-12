@@ -40,15 +40,24 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	const unitManifest = "coverage-parity"
 	unitID := domain.EPUBUnitID(0, unitManifest)
 	tokens := []coverageParityToken{
-		{"haus", "NOUN", "root"}, {"haus", "NOUN", "root"}, {"haus", "NOUN", "root"},
-		{"baum", "NOUN", "root"}, {"baum", "NOUN", "root"}, {"baum", "NOUN", "root"},
+		{"haus", "NOUN", "root"},
+		{"haus", "NOUN", "root"},
+		{"haus", "NOUN", "root"},
+		{"baum", "NOUN", "root"},
+		{"baum", "NOUN", "root"},
+		{"baum", "NOUN", "root"},
 		{"auf", "ADV", "compound:prt"},
-		{"123", "NOUN", "root"}, {"123", "NOUN", "root"},
-		{" laufen ", "VERB", "root"}, {"laufen", "VERB", "root"},
-		{"tisch", " noun ", ""}, {"tisch", "noun", ""},
-		{"straße", "ADJ", "root"}, {"straße", "ADJ", "root"},
+		{"123", "NOUN", "root"},
+		{"123", "NOUN", "root"},
+		{" laufen ", "VERB", "root"},
+		{"laufen", "VERB", "root"},
+		{"tisch", " noun ", ""},
+		{"tisch", "noun", ""},
+		{"straße", "ADJ", "root"},
+		{"straße", "ADJ", "root"},
 		{"der", "DET", "root"},
-		{"stuhl", "NOUN", "root"}, {"stuhl", "NOUN", "root"},
+		{"stuhl", "NOUN", "root"},
+		{"stuhl", "NOUN", "root"},
 	}
 	for i := range tokens {
 		if tokens[i].dependency == "" {
@@ -120,8 +129,10 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	require.NoError(t, err)
 	matureIdentities := map[selection.Identity]bool{}
 	for _, identity := range []selection.Identity{
-		{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, {Language: "de", CanonicalLemma: "laufen", UPOS: "VERB"},
-		{Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN"}, {Language: "de", CanonicalLemma: "stuhl", UPOS: "NOUN"},
+		{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"},
+		{Language: "de", CanonicalLemma: "laufen", UPOS: "VERB"},
+		{Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN"},
+		{Language: "de", CanonicalLemma: "stuhl", UPOS: "NOUN"},
 		{Language: "de", CanonicalLemma: "straße", UPOS: "ADJ"},
 	} {
 		matureIdentities[identity] = true

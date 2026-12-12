@@ -51,9 +51,11 @@ func analyzeNamedEntityBook(t *testing.T, s *lookupsSetup, suffix, language stri
 		for ordinal := range sentences {
 			sentences[ordinal].Entities = entities[ordinal]
 		}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: sentences,
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: sentences,
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"},
+		}
 	})
 }
 

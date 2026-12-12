@@ -22,6 +22,7 @@ const myBooksLoadFailureMessage = "Reading could not be loaded. Try refreshing t
 func (h *Handler) redirectRootToReading(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, readingPath(), http.StatusFound)
 }
+
 func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 	if redirectReadingToBookDetail(w, r) {
 		return

@@ -35,7 +35,7 @@ func legacyAnabasisDefinition() domain.ReadingUnitDefinition {
 
 // manifestDefinition builds one valid fixture definition. A per-book definition
 // is a withdrawn ADR 0116 entry: only those may carry a constituent book.
-func manifestDefinition(key, workKey, workTitle, author, originalTitle, editionKey, editionLabel, citationStart, citationEnd string, book *int, books int, revision int) classical.Definition {
+func manifestDefinition(key, workKey, workTitle, author, originalTitle, editionKey, editionLabel, citationStart, citationEnd string, book *int, books, revision int) classical.Definition {
 	return classical.Definition{
 		Key:                   key,
 		WorkKey:               workKey,

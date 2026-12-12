@@ -21,7 +21,7 @@ type fakeIdiomIndex struct {
 	lookups int
 }
 
-func (f *fakeIdiomIndex) IdiomEntries(_ context.Context, language, word string) ([]idiom.Entry, error) {
+func (f *fakeIdiomIndex) IdiomEntries(_ context.Context, _, word string) ([]idiom.Entry, error) {
 	f.lookups++
 	if f.err != nil {
 		return nil, f.err

@@ -17,8 +17,10 @@ const constructionStudyText = "λέγει ὅτι ἄνδρας, καλούς."
 // is ὅτι. Occurrences are listed out of order on purpose.
 func constructionStudy(occurrences ...domain.SentenceStudyConstruction) domain.SentenceStudy {
 	token := func(ordinal, start, end int64, surface string) domain.SentenceStudyToken {
-		return domain.SentenceStudyToken{Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
-			UPOS: "X", Dependency: "ATR", Ordinal: ordinal, StartOffset: start, EndOffset: end}
+		return domain.SentenceStudyToken{
+			Surface: surface, RawLemma: surface, EffectiveLemma: surface, Headword: surface,
+			UPOS: "X", Dependency: "ATR", Ordinal: ordinal, StartOffset: start, EndOffset: end,
+		}
 	}
 	return domain.SentenceStudy{
 		BookTitle: "Synthetic", ChapterTitle: "1.1", SentenceText: constructionStudyText, UnitText: constructionStudyText,

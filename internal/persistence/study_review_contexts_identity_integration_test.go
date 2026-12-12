@@ -202,11 +202,11 @@ func TestStudyLemmaCorrectionOfAReviewContextsTokenRemovesIt(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-correction")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
+	reviewContext := s.contextAt(t, occurrence)
 
 	s.decide(t, occurrence, "hof", false)
 
-	_, kept := storedContext(s.contextsNow(t), context.ID)
+	_, kept := storedContext(s.contextsNow(t), reviewContext.ID)
 	assert.False(t, kept, "the token now belongs to another word, so its context is removed")
 }
 
@@ -214,11 +214,11 @@ func TestStudyOccurrenceExclusionOfAReviewContextsTokenRemovesIt(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-exclusion")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
+	reviewContext := s.contextAt(t, occurrence)
 
 	s.decide(t, occurrence, "", true)
 
-	_, stored := storedContext(s.contextsNow(t), context.ID)
+	_, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	assert.False(t, stored, "an excluded token is not an occurrence of the word")
 }
 
@@ -266,7 +266,7 @@ func TestStudyAnalysisUpdateThatKeepsAReviewContextsSentenceKeepsItUsable(t *tes
 func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-meaning")
-	context := s.contextAt(t, s.occurrences[1])
+	reviewContext := s.contextAt(t, s.occurrences[1])
 
 	// A refresh changed the Learned meaning after the context was judged.
 	_, err := s.store.Pool().Exec(s.ctx,
@@ -274,7 +274,7 @@ func TestStudyMeaningChangeRetiresUnusedReviewContexts(t *testing.T) {
 		s.owner, time.Now().Add(time.Minute), s.progressID)
 	require.NoError(t, err)
 
-	_, stored := storedContext(s.contextsNow(t), context.ID)
+	_, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	assert.False(t, stored, "a context judged against the earlier meaning is removed")
 
 	// The freed occurrence is assessable again.
@@ -285,7 +285,7 @@ func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-corrected")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
+	reviewContext := s.contextAt(t, occurrence)
 
 	// A corrected re-introduction changed the Learned meaning and the
 	// correction time without setting a meaning-refresh time.
@@ -294,7 +294,7 @@ func TestStudyCorrectedReintroductionRetiresUnusedReviewContexts(t *testing.T) {
 		s.owner, time.Now().Add(time.Minute), s.progressID)
 	require.NoError(t, err)
 
-	_, stored := storedContext(s.contextsNow(t), context.ID)
+	_, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	assert.False(t, stored, "a corrected re-introduction removes a context judged against the earlier meaning")
 	progress, err := s.store.GetStudyProgress(s.ctx, s.owner, s.progressID)
 	require.NoError(t, err)
@@ -308,14 +308,14 @@ func TestStudyReviewContextWhoseTokenTheCurrentAnalysisNoLongerHoldsIsRemoved(t 
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-token-gone")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
+	reviewContext := s.contextAt(t, occurrence)
 
 	_, err := s.store.Pool().Exec(s.ctx,
 		`DELETE FROM corpus_tokens WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
 		s.owner, s.run, s.corpus, occurrence.sentenceOrdinal, occurrence.tokenOrdinal)
 	require.NoError(t, err)
 
-	_, stored := storedContext(s.contextsNow(t), context.ID)
+	_, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	assert.False(t, stored, "a token the current analysis does not hold makes the context stale")
 }
 
@@ -323,12 +323,12 @@ func TestStudyUsedReviewContextStaysAsHistoryAcrossAnAnalysisUpdate(t *testing.T
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-used")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
-	s.use(t, context.ID)
+	reviewContext := s.contextAt(t, occurrence)
+	s.use(t, reviewContext.ID)
 
 	// A correction on the used context's token leaves it as history.
 	s.decide(t, occurrence, "hof", false)
-	after, stored := storedContext(s.contextsNow(t), context.ID)
+	after, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	require.True(t, stored, "a used context on a corrected token stays as history")
 	assert.True(t, after.Used, "a used context stays used")
 
@@ -339,10 +339,10 @@ func TestStudyUsedReviewContextStaysAsHistoryAcrossAnAnalysisUpdate(t *testing.T
 	sentences[1].Tokens[1].Surface = "Haus"
 	s.reanalyse(t, sentences)
 
-	after, stored = storedContext(s.contextsNow(t), context.ID)
+	after, stored = storedContext(s.contextsNow(t), reviewContext.ID)
 	require.True(t, stored, "a used context stays as history")
 	assert.True(t, after.Used, "a used context stays used")
-	assert.Equal(t, context.Sentence, after.Sentence, "a used context's sentence is unchanged")
+	assert.Equal(t, reviewContext.Sentence, after.Sentence, "a used context's sentence is unchanged")
 }
 
 func TestStudyDisagreeingReviewContextOnACorrectedTokenIsKept(t *testing.T) {
@@ -353,12 +353,12 @@ func TestStudyDisagreeingReviewContextOnACorrectedTokenIsKept(t *testing.T) {
 	_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM study_review_context WHERE owner_id=$1`, s.owner)
 	require.NoError(t, err)
 	s.record(t, occurrence, domain.LearnedMeaningDisagrees, domain.LearnedMeaningReasonDifferentMeaning)
-	context := s.contextAt(t, occurrence)
-	require.Equal(t, domain.LearnedMeaningDisagrees, context.Agreement)
+	reviewContext := s.contextAt(t, occurrence)
+	require.Equal(t, domain.LearnedMeaningDisagrees, reviewContext.Agreement)
 
 	s.decide(t, occurrence, "hof", false)
 
-	after, stored := storedContext(s.contextsNow(t), context.ID)
+	after, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 	require.True(t, stored, "a disagreeing context is evidence and is kept")
 	assert.Equal(t, domain.LearnedMeaningDisagrees, after.Agreement)
 }
@@ -369,7 +369,7 @@ func TestStudyDecisionOnASharedSpanLeavesAContextOnItsLaterWordAlone(t *testing.
 	t.Parallel()
 	s := newReviewContextIdentitySeed(t, "review-context-shared-span")
 	occurrence := s.occurrences[1]
-	context := s.contextAt(t, occurrence)
+	reviewContext := s.contextAt(t, occurrence)
 	require.Positive(t, occurrence.tokenOrdinal, "the context's token has a word before it")
 
 	// The word before the context's token shares its span, as a Multiword
@@ -390,7 +390,7 @@ func TestStudyDecisionOnASharedSpanLeavesAContextOnItsLaterWordAlone(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			s.decide(t, occurrence, decision.lemma, decision.excluded)
-			_, stored := storedContext(s.contextsNow(t), context.ID)
+			_, stored := storedContext(s.contextsNow(t), reviewContext.ID)
 			require.True(t, stored, "a decision recorded for the span's first word does not reach its later word")
 			_, err := s.store.Pool().Exec(s.ctx, `DELETE FROM occurrence_lemma_corrections WHERE owner_id=$1`, s.owner)
 			require.NoError(t, err)

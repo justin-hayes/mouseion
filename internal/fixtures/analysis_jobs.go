@@ -225,7 +225,7 @@ func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, strin
 	return analysis.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, nil
 }
 
-func (a Analysis) Get(ctx context.Context, owner string, id int64) (analysis.Status, error) {
+func (a Analysis) Get(_ context.Context, _ string, id int64) (analysis.Status, error) {
 	if state, ok := a.cancellableJobState(id); ok {
 		return analysis.Status{ID: id, DisplayNumber: 19, State: rivertype.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
 	}
@@ -269,7 +269,7 @@ func (a Analysis) cancellableJobState(id int64) (string, bool) {
 	return a.Store.analysisJobState(id)
 }
 
-func (Analysis) GetCompletedAnalysis(_ context.Context, _ string, sourceMaterialID, runID string) (analysis.CompletedAnalysis, error) {
+func (Analysis) GetCompletedAnalysis(_ context.Context, _, sourceMaterialID, runID string) (analysis.CompletedAnalysis, error) {
 	result := analysis.CompletedAnalysis{RunID: ResultRunID, OwnerID: OwnerID, SourceMaterialID: SourceID, SnapshotID: "fixture-snapshot", JobID: 42, DisplayNumber: 1, Source: domain.SourceMaterial{ID: SourceID, OwnerID: OwnerID, Language: "de", Title: "Der lange Weg nach Hause"}, Corpus: domain.Corpus{ID: "fixture-corpus", OwnerID: OwnerID, SourceMaterialID: SourceID, AnalysisRunID: ResultRunID, Statistics: &domain.AnalysisStatistics{AnalyzableTokenCount: 123456, DistinctLemmaCount: 45678, TextProfile: &domain.TextProfile{SentenceCount: 2048, NormalizedTokenCount: 130000, EmptySentenceCount: 3, MedianSentenceTokenCount: 12.5, P90SentenceTokenCount: 38, LongSentenceCount: 117}}}}
 	if sourceMaterialID == routeMatchBookID && runID == "fixture-route-match-run" {
 		result.RunID = runID

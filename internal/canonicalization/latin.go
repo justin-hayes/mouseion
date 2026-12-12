@@ -23,7 +23,7 @@ const (
 // digraphs: quae and que, caedo and cedo stay distinct words.
 type LatinProfile struct{}
 
-func Latin() Profile                  { return LatinProfile{} }
+func Latin() LatinProfile             { return LatinProfile{} }
 func (LatinProfile) Name() string     { return LatinProfileName }
 func (LatinProfile) Version() string  { return LatinProfileVersion }
 func (LatinProfile) Language() string { return latinLanguage }

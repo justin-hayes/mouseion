@@ -35,7 +35,7 @@ func TestReadDirectoryRefusesWhatItCannotPin(t *testing.T) {
 
 // nestedArchive wraps an inner zip as one member of an outer zip, between other
 // members, with the given method.
-func nestedArchive(t *testing.T, innerMethod uint16, outerMethod uint16, members map[string][]byte, order []string) []byte {
+func nestedArchive(t *testing.T, innerMethod, outerMethod uint16, members map[string][]byte, order []string) []byte {
 	t.Helper()
 	inner, _ := buildArchive(t, innerMethod, members, order)
 	var buffer bytes.Buffer

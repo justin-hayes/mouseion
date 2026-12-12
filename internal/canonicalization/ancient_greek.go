@@ -53,7 +53,7 @@ func AncientGreekDisplayForm(key string) string {
 // spelling distinct.
 type AncientGreekProfile struct{}
 
-func AncientGreek() Profile                  { return AncientGreekProfile{} }
+func AncientGreek() AncientGreekProfile      { return AncientGreekProfile{} }
 func (AncientGreekProfile) Name() string     { return AncientGreekProfileName }
 func (AncientGreekProfile) Version() string  { return AncientGreekProfileVersion }
 func (AncientGreekProfile) Language() string { return ancientGreekLanguage }
