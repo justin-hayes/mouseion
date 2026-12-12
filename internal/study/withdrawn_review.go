@@ -118,7 +118,7 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := EnqueueWithdrawnReviewTx(ctx, tx, owner, language); err != nil {
+	if err := EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -130,12 +130,12 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 // started absorbs it, so a burst of triggers queues one check per learner and
 // language; a running check never does, since it may already have read the
 // evidence. It queues nothing for a language Study does not serve.
-func EnqueueWithdrawnReviewTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
+func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
 	kind := (WithdrawnReviewArgs{}).Kind()
-	waiting, err := lockWaitingJob(ctx, tx, kind, kind+":"+owner+":"+language, owner, language)
+	waiting, err := lockWaitingJob(ctx, store, tx, kind, kind+":"+owner+":"+language, owner, language)
 	if err != nil || waiting {
 		return err
 	}

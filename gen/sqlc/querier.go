@@ -622,11 +622,12 @@ type Querier interface {
 	InsertAnalysisCompleteHistory(ctx context.Context, arg InsertAnalysisCompleteHistoryParams) error
 	InsertAnalysisCompletedCorpus(ctx context.Context, arg InsertAnalysisCompletedCorpusParams) (string, error)
 	InsertAnalysisCorpusMultiwordTokens(ctx context.Context, arg []InsertAnalysisCorpusMultiwordTokensParams) (int64, error)
-	InsertAnalysisCorpusNamedEntitiesUnnest(ctx context.Context, arg InsertAnalysisCorpusNamedEntitiesUnnestParams) error
+	InsertAnalysisCorpusNamedEntities(ctx context.Context, arg []InsertAnalysisCorpusNamedEntitiesParams) (int64, error)
 	// Corpus writes for one analysis run (ADR 0185). Analysis hands persistence the
 	// normalized sentences and their tokens, and persistence owns the statements.
 	// Measurements chose COPY for the plain bulk inserts and array parameters with
-	// unnest for the ones that need conflict handling; see the PR for the numbers.
+	// unnest only for the shared-lemma upsert, which needs conflict handling; see
+	// the PR for the numbers.
 	InsertAnalysisCorpusSentences(ctx context.Context, arg []InsertAnalysisCorpusSentencesParams) (int64, error)
 	InsertAnalysisCorpusTokens(ctx context.Context, arg []InsertAnalysisCorpusTokensParams) (int64, error)
 	InsertAnalysisCorpusUnprintedSyntaxNodes(ctx context.Context, arg []InsertAnalysisCorpusUnprintedSyntaxNodesParams) (int64, error)
@@ -1630,6 +1631,12 @@ type Querier interface {
 	// releases when the transaction ends.
 	LockOwnerAnalysis(ctx context.Context, ownerID string) error
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	// The Study planner's coalesced-trigger lock (ADR 0010). A trigger for one
+	// learner and language serializes with another so a job that has not started
+	// absorbs it atomically with the signal it must read.
+	// Takes the planner's transaction-scoped advisory lock on the caller's
+	// transaction. The lock releases when the transaction ends.
+	LockStudyPlannerTrigger(ctx context.Context, lockKey string) error
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
@@ -1719,6 +1726,7 @@ type Querier interface {
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
 	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
+	RefreshAnalysisCorpusStatistics(ctx context.Context) error
 	// Registers a document the KOReader plugin saw, without a push. A new row holds
 	// the plugin's title and authors and the registering Device; an existing row
 	// (pushed or not) keeps everything and takes the plugin's title or authors only

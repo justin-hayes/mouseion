@@ -49,6 +49,44 @@ func (q *Queries) InsertAnalysisCorpusMultiwordTokens(ctx context.Context, arg [
 	return q.db.CopyFrom(ctx, []string{"corpus_multiword_tokens"}, []string{"owner_id", "analysis_run_id", "corpus_id", "sentence_ordinal", "first_word_ordinal", "last_word_ordinal", "written_form", "start_offset", "end_offset"}, &iteratorForInsertAnalysisCorpusMultiwordTokens{rows: arg})
 }
 
+// iteratorForInsertAnalysisCorpusNamedEntities implements pgx.CopyFromSource.
+type iteratorForInsertAnalysisCorpusNamedEntities struct {
+	rows                 []InsertAnalysisCorpusNamedEntitiesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertAnalysisCorpusNamedEntities) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertAnalysisCorpusNamedEntities) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].OwnerID,
+		r.rows[0].AnalysisRunID,
+		r.rows[0].CorpusID,
+		r.rows[0].SentenceOrdinal,
+		r.rows[0].FirstWordOrdinal,
+		r.rows[0].LastWordOrdinal,
+		r.rows[0].Type,
+	}, nil
+}
+
+func (r iteratorForInsertAnalysisCorpusNamedEntities) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertAnalysisCorpusNamedEntities(ctx context.Context, arg []InsertAnalysisCorpusNamedEntitiesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"corpus_named_entities"}, []string{"owner_id", "analysis_run_id", "corpus_id", "sentence_ordinal", "first_word_ordinal", "last_word_ordinal", "type"}, &iteratorForInsertAnalysisCorpusNamedEntities{rows: arg})
+}
+
 // iteratorForInsertAnalysisCorpusSentences implements pgx.CopyFromSource.
 type iteratorForInsertAnalysisCorpusSentences struct {
 	rows                 []InsertAnalysisCorpusSentencesParams
@@ -88,7 +126,8 @@ func (r iteratorForInsertAnalysisCorpusSentences) Err() error {
 // Corpus writes for one analysis run (ADR 0185). Analysis hands persistence the
 // normalized sentences and their tokens, and persistence owns the statements.
 // Measurements chose COPY for the plain bulk inserts and array parameters with
-// unnest for the ones that need conflict handling; see the PR for the numbers.
+// unnest only for the shared-lemma upsert, which needs conflict handling; see
+// the PR for the numbers.
 func (q *Queries) InsertAnalysisCorpusSentences(ctx context.Context, arg []InsertAnalysisCorpusSentencesParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"corpus_sentences"}, []string{"owner_id", "analysis_run_id", "corpus_id", "unit_id", "sentence_ordinal", "sentence_text", "start_offset", "end_offset", "citations"}, &iteratorForInsertAnalysisCorpusSentences{rows: arg})
 }

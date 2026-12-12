@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -45,13 +44,26 @@ func (LookupResolutionArgs) InsertOpts() river.InsertOpts {
 // retry after a failure repeats only what was not stored.
 type LookupResolutionWorker struct {
 	river.WorkerDefaults[LookupResolutionArgs]
-	Pool *pgxpool.Pool
+	Store lookupResolutionStore
+}
+
+// lookupResolutionStore is the persistence a Lookup resolution needs: the
+// resolution on the worker's pool transaction and the reconciliation read that
+// schedules it.
+type lookupResolutionStore interface {
+	planningTriggerStore
+
+	ResolveBookLookupsWithPlanning(ctx context.Context, owner, book string, enqueue persistence.StudyPlanningEnqueuer) error
+	ListBooksWithLookupsToResolve(ctx context.Context) ([]persistence.LookupResolutionTarget, error)
 }
 
 func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[LookupResolutionArgs]) error {
 	// The plan is inserted after the resolutions, in the same transaction, so it
 	// never misses the Lookups it must count (spec #3261).
-	return persistence.ResolveBookLookupsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, study.EnqueueCoalescedPlanningTx)
+	enqueue := func(ctx context.Context, tx pgx.Tx, owner, language string) error {
+		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language)
+	}
+	return w.Store.ResolveBookLookupsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, enqueue)
 }
 
 // lookupResolutionInserter is the insert-only River client that queues a
@@ -85,10 +97,10 @@ func EnqueueLookupResolutionTx(ctx context.Context, tx pgx.Tx, owner, book strin
 // up what no hook queued: a link made by a push, or an enqueue lost to a crash
 // after the link or the Lookups were stored. Repeating it is safe.
 func (s *Service) EnqueueMissingLookupResolutions(ctx context.Context) error {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Lookup resolution service is not configured")
 	}
-	targets, err := persistence.ListBooksWithLookupsToResolve(ctx, s.pool)
+	targets, err := s.store.ListBooksWithLookupsToResolve(ctx)
 	if err != nil {
 		return err
 	}

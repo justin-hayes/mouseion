@@ -44,14 +44,14 @@ func (IdiomCountsRebuildArgs) InsertOpts() river.InsertOpts {
 // dictionary index. IndexVersion is the version the counts are stamped with.
 type IdiomCountsRebuildWorker struct {
 	river.WorkerDefaults[IdiomCountsRebuildArgs]
-	store        analysisStore
+	store        idiomCountStore
 	Index        idiom.Index
 	IndexVersion string
 }
 
 // AddIdiomCountsWorker registers the Idiom count rebuild worker over the store
 // the composition root opened.
-func AddIdiomCountsWorker(workers *river.Workers, store analysisStore, index idiom.Index, indexVersion string) *IdiomCountsRebuildWorker {
+func AddIdiomCountsWorker(workers *river.Workers, store idiomCountStore, index idiom.Index, indexVersion string) *IdiomCountsRebuildWorker {
 	worker := &IdiomCountsRebuildWorker{store: store, Index: index, IndexVersion: indexVersion}
 	river.AddWorker(workers, worker)
 	return worker
@@ -62,6 +62,8 @@ func AddIdiomCountsWorker(workers *river.Workers, store analysisStore, index idi
 // transaction. The rebuild still begins, commits and rolls back its own
 // transaction.
 type idiomCountStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
 	IdiomCountIdentityIsCurrentTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
 	ListIdiomCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx, builderVersion int, indexVersion string) ([]persistence.IdiomCountRebuildTarget, error)
 }

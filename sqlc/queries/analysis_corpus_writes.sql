@@ -1,7 +1,8 @@
 -- Corpus writes for one analysis run (ADR 0185). Analysis hands persistence the
 -- normalized sentences and their tokens, and persistence owns the statements.
 -- Measurements chose COPY for the plain bulk inserts and array parameters with
--- unnest for the ones that need conflict handling; see the PR for the numbers.
+-- unnest only for the shared-lemma upsert, which needs conflict handling; see
+-- the PR for the numbers.
 
 -- name: InsertAnalysisCorpusSentences :copyfrom
 INSERT INTO corpus_sentences(owner_id, analysis_run_id, corpus_id, unit_id, sentence_ordinal, sentence_text, start_offset, end_offset, citations)
@@ -19,18 +20,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 INSERT INTO corpus_multiword_tokens(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, written_form, start_offset, end_offset)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
--- name: InsertAnalysisCorpusNamedEntitiesUnnest :exec
+-- name: InsertAnalysisCorpusNamedEntities :copyfrom
 INSERT INTO corpus_named_entities(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
-SELECT e.owner_id, e.analysis_run_id, e.corpus_id, e.sentence_ordinal, e.first_word_ordinal, e.last_word_ordinal, e.type
-FROM ROWS FROM (
-    unnest(sqlc.arg(owner_ids)::uuid[]),
-    unnest(sqlc.arg(analysis_run_ids)::uuid[]),
-    unnest(sqlc.arg(corpus_ids)::uuid[]),
-    unnest(sqlc.arg(sentence_ordinals)::bigint[]),
-    unnest(sqlc.arg(first_word_ordinals)::bigint[]),
-    unnest(sqlc.arg(last_word_ordinals)::bigint[]),
-    unnest(sqlc.arg(types)::text[])
-) AS e(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type);
+VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: UpsertAnalysisSharedLemmas :exec
 INSERT INTO shared_lemmas(content_hash, language, canonical_lemma, upos, morphology, frequency)
@@ -67,3 +59,6 @@ RETURNING id::text;
 
 -- name: GetAnalysisCorpusIDByRun :one
 SELECT id::text FROM corpora WHERE owner_id=sqlc.arg(owner_id)::uuid AND analysis_run_id=sqlc.arg(analysis_run_id)::uuid;
+
+-- name: RefreshAnalysisCorpusStatistics :exec
+ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities;

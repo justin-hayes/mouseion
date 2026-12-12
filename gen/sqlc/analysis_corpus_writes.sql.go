@@ -95,41 +95,14 @@ type InsertAnalysisCorpusMultiwordTokensParams struct {
 	EndOffset        int64
 }
 
-const insertAnalysisCorpusNamedEntitiesUnnest = `-- name: InsertAnalysisCorpusNamedEntitiesUnnest :exec
-INSERT INTO corpus_named_entities(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
-SELECT e.owner_id, e.analysis_run_id, e.corpus_id, e.sentence_ordinal, e.first_word_ordinal, e.last_word_ordinal, e.type
-FROM ROWS FROM (
-    unnest($1::uuid[]),
-    unnest($2::uuid[]),
-    unnest($3::uuid[]),
-    unnest($4::bigint[]),
-    unnest($5::bigint[]),
-    unnest($6::bigint[]),
-    unnest($7::text[])
-) AS e(owner_id, analysis_run_id, corpus_id, sentence_ordinal, first_word_ordinal, last_word_ordinal, type)
-`
-
-type InsertAnalysisCorpusNamedEntitiesUnnestParams struct {
-	OwnerIds          []string
-	AnalysisRunIds    []string
-	CorpusIds         []string
-	SentenceOrdinals  []int64
-	FirstWordOrdinals []int64
-	LastWordOrdinals  []int64
-	Types             []string
-}
-
-func (q *Queries) InsertAnalysisCorpusNamedEntitiesUnnest(ctx context.Context, arg InsertAnalysisCorpusNamedEntitiesUnnestParams) error {
-	_, err := q.db.Exec(ctx, insertAnalysisCorpusNamedEntitiesUnnest,
-		arg.OwnerIds,
-		arg.AnalysisRunIds,
-		arg.CorpusIds,
-		arg.SentenceOrdinals,
-		arg.FirstWordOrdinals,
-		arg.LastWordOrdinals,
-		arg.Types,
-	)
-	return err
+type InsertAnalysisCorpusNamedEntitiesParams struct {
+	OwnerID          string
+	AnalysisRunID    string
+	CorpusID         string
+	SentenceOrdinal  int64
+	FirstWordOrdinal int64
+	LastWordOrdinal  int64
+	Type             string
 }
 
 type InsertAnalysisCorpusSentencesParams struct {
@@ -176,6 +149,15 @@ type InsertAnalysisCorpusUnprintedSyntaxNodesParams struct {
 	Dependency        string
 	HeadTokenOrdinal  pgtype.Int8
 	HeadUnprintedNode pgtype.Text
+}
+
+const refreshAnalysisCorpusStatistics = `-- name: RefreshAnalysisCorpusStatistics :exec
+ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities
+`
+
+func (q *Queries) RefreshAnalysisCorpusStatistics(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, refreshAnalysisCorpusStatistics)
+	return err
 }
 
 const upsertAnalysisSharedLemmas = `-- name: UpsertAnalysisSharedLemmas :exec

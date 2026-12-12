@@ -168,8 +168,10 @@ func (s *PostgresStore) AnalysisRunHandleTx(ctx context.Context, tx pgx.Tx, owne
 }
 
 // LiveAttemptJobTx returns the newest live River job that still has an open
-// attempt for the run. River owns river_job's schema, so sqlc cannot check this
-// statement.
+// attempt for the run. River owns river_job's schema, so the migration files
+// sqlc reads do not contain the table and this statement is hand-written;
+// ADR 0185 §1 exempts statements on River-owned tables, and sqlc cannot check
+// it.
 func (s *PostgresStore) LiveAttemptJobTx(ctx context.Context, tx pgx.Tx, kind, runID string) (int64, error) {
 	var id int64
 	err := tx.QueryRow(ctx, `SELECT job.id FROM river_job job JOIN analysis_run_attempts attempt ON attempt.river_job_id=job.id AND attempt.run_id=$2::uuid AND attempt.state IN ('queued','running') WHERE job.kind=$1 AND job.args->>'run_id'=$2::text AND job.state IN ('available','pending','running','retryable','scheduled') ORDER BY job.id DESC LIMIT 1`, kind, runID).Scan(&id)
@@ -393,7 +395,9 @@ func (s *PostgresStore) CreateAnalysisJobTx(ctx context.Context, tx pgx.Tx, job 
 }
 
 // liveAnalysisJobQuery finds the newest live River job for a run. River owns
-// river_job's schema, so sqlc cannot check this statement.
+// river_job's schema, so the migration files sqlc reads do not contain the table
+// and this statement is hand-written; ADR 0185 §1 exempts statements on
+// River-owned tables, and sqlc cannot check it.
 const liveAnalysisJobQuery = `SELECT id FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled') ORDER BY id DESC LIMIT 1`
 
 // LiveAnalysisJobIDTx returns the newest live River job for a run.

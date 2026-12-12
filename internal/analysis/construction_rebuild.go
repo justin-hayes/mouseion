@@ -41,12 +41,12 @@ func (ConstructionRebuildArgs) InsertOpts() river.InsertOpts {
 // are never read for writing.
 type ConstructionRebuildWorker struct {
 	river.WorkerDefaults[ConstructionRebuildArgs]
-	store analysisStore
+	store constructionRebuildStore
 }
 
 // AddConstructionRebuildWorker registers the Construction rebuild worker over
 // the store the composition root opened.
-func AddConstructionRebuildWorker(workers *river.Workers, store analysisStore) *ConstructionRebuildWorker {
+func AddConstructionRebuildWorker(workers *river.Workers, store constructionRebuildStore) *ConstructionRebuildWorker {
 	worker := &ConstructionRebuildWorker{store: store}
 	river.AddWorker(workers, worker)
 	return worker
@@ -57,6 +57,8 @@ func AddConstructionRebuildWorker(workers *river.Workers, store analysisStore) *
 // transaction. The rebuild still begins, commits and rolls back its own
 // transaction.
 type constructionRebuildStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
 	ConstructionRebuildVersionTx(ctx context.Context, tx pgx.Tx, owner, run string) (version int, eligible bool, err error)
 	ListConstructionRebuildTargetsTx(ctx context.Context, tx pgx.Tx, detectorVersion int) ([]persistence.ConstructionRebuildTarget, error)
 }

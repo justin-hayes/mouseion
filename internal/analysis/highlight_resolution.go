@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -46,11 +45,19 @@ func (HighlightResolutionArgs) InsertOpts() river.InsertOpts {
 // what was not stored.
 type HighlightResolutionWorker struct {
 	river.WorkerDefaults[HighlightResolutionArgs]
-	Pool *pgxpool.Pool
+	Store highlightResolutionStore
+}
+
+// highlightResolutionStore is the persistence a Highlight resolution needs: the
+// resolution on the worker's pool transaction and the reconciliation read that
+// schedules it.
+type highlightResolutionStore interface {
+	ResolveBookHighlights(ctx context.Context, owner, book string) error
+	ListBooksWithHighlightsToResolve(ctx context.Context) ([]persistence.HighlightResolutionTarget, error)
 }
 
 func (w *HighlightResolutionWorker) Work(ctx context.Context, job *river.Job[HighlightResolutionArgs]) error {
-	return persistence.ResolveBookHighlights(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID)
+	return w.Store.ResolveBookHighlights(ctx, job.Args.OwnerID, job.Args.BookID)
 }
 
 // highlightResolutionInserter is the insert-only River client that queues a
@@ -86,10 +93,10 @@ func EnqueueHighlightResolutionTx(ctx context.Context, tx pgx.Tx, owner, book st
 // re-resolves what the whole-unit rule stored before slicing. Repeating it is
 // safe.
 func (s *Service) EnqueueMissingHighlightResolutions(ctx context.Context) error {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Highlight resolution service is not configured")
 	}
-	targets, err := persistence.ListBooksWithHighlightsToResolve(ctx, s.pool)
+	targets, err := s.store.ListBooksWithHighlightsToResolve(ctx)
 	if err != nil {
 		return err
 	}
