@@ -208,6 +208,7 @@ failure_body() {
   if [[ ${#packages[@]} -gt 0 ]]; then
     printf '\nPackages that failed to build or start:\n'
     for test in "${packages[@]}"; do
+      # shellcheck disable=SC2016 # backticks are literal Markdown, not a substitution
       printf -- '- `%s`\n' "$test"
     done
   fi

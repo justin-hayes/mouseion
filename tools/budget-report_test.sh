@@ -78,6 +78,7 @@ expect_contains "webapp failure pairs the subtest with its operation" \
 expect_contains "webapp failure is reported as a budget failure" 'Failing budget tests' "$body"
 refute_contains "webapp failure does not report the passing sibling" \
   'the Fluency page' "$body"
+# shellcheck disable=SC2016 # literal backticks are expected Markdown
 refute_contains "webapp failure does not repeat the parent test" \
   '`TestStudyPage`' "$body"
 
@@ -91,6 +92,7 @@ EOF
 body=$("$REPORT" failure "$tmp/persistence.json" "$SHA" "$RUN")
 expect_contains "subtest verdict is paired with the failing subtest" \
   'no match: fastest run 3s, budget 2s (exceeded)' "$body"
+# shellcheck disable=SC2016 # literal backticks are expected Markdown
 refute_contains "subtest failure does not list the parent" \
   '`TestConcordanceLookupStaysInteractiveOnALargeLibrary`' "$body"
 
@@ -190,6 +192,7 @@ expect_contains "a mixed run says that test reported no timing" 'failed before r
 expect_before "a mixed run lists budget failures before the other failures" \
   'Failing budget tests' 'Failures outside a budget assertion' "$body"
 expect_contains "a mixed run also names the package that did not build" 'failed to build or start' "$body"
+# shellcheck disable=SC2016 # literal backticks are expected Markdown
 expect_contains "a mixed run names the broken package" '`example/webapp`' "$body"
 
 printf 'not json\n{"Action":"fail","Test":"TestX"}\n' >"$tmp/junk.json"

@@ -41,18 +41,9 @@ jobs:
           # The pull request's base and head commits must be present to diff them.
           fetch-depth: 0
 
-      - name: Test change classification
-        run: tools/ci-changes_test.sh
-
-      - name: Test the budget report
-        run: tools/budget-report_test.sh
-
-      - name: Check ADR files
-        run: make check-adr
-
-      - name: Check CODEOWNERS coverage
-        run: make check-codeowners
-
+      # Classification runs first: the checks below gate on its result, so an
+      # unrelated pull request skips them. A broken classification fails here
+      # and the gated jobs' guard steps fail too.
       - name: Classify changes
         id: classify
         env:
@@ -66,6 +57,59 @@ jobs:
           else
             tools/ci-changes.sh --all >> "$GITHUB_OUTPUT"
           fi
+
+      # Go provides the go.mod-pinned actionlint this step and the classifier
+      # test below run. Only a workflow change can affect either.
+      - name: Set up Go
+        if: steps.classify.outputs.workflows == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Workflows mark every change class, so the gated jobs run on a workflow
+      # change; this job lints them. It also fails before the jobs that need it,
+      # so a broken workflow cannot be reported as a pass.
+      - name: Lint workflows
+        if: steps.classify.outputs.workflows == 'true'
+        run: make actionlint
+
+      # The classifier is the gate every other job reads, so its test runs on
+      # every pull request, after the workflow lint that provides actionlint on
+      # a workflow change. A tools change runs it once, in make check-tools.
+      # CI_WORKFLOW_CHANGED keeps the test from downloading actionlint's module
+      # and toolchain on pull requests that did not touch a workflow.
+      - name: Test change classification
+        if: steps.classify.outputs.tools != 'true'
+        env:
+          CI_WORKFLOW_CHANGED: ${{ steps.classify.outputs.workflows }}
+        run: tools/ci-changes_test.sh
+
+      # One target runs every tools/*_test.sh: a gate script with a failing
+      # test cannot merge, and a new test file runs with no workflow edit. It
+      # also runs the two coverage-preview tests, which no other job runs.
+      # CI_WORKFLOW_CHANGED has the same actionlint meaning as the step above.
+      - name: Test tools
+        if: steps.classify.outputs.tools == 'true'
+        env:
+          CI_WORKFLOW_CHANGED: ${{ steps.classify.outputs.workflows }}
+        run: make check-tools
+
+      # make check-tools runs tools/adr_test.sh on a tools change; this checks
+      # the ADR files themselves on every pull request.
+      - name: Check ADR files
+        run: make check-adr-only
+
+      - name: Check CODEOWNERS coverage
+        run: make check-codeowners-only
+
+      # Shipped migrations are immutable, the baseline included. The guard
+      # needs the full history and the pull request's base commit, which only
+      # this job has. Migrations change the Go class, so other changes skip it.
+      - name: Check shipped migrations are immutable
+        if: github.event_name == 'pull_request' && steps.classify.outputs.go == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: tools/migration-guard.sh "$BASE_SHA"
 
   ci:
     name: Build and test
@@ -86,6 +130,14 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Every tools/*.sh passes the pinned ShellCheck release. Build tooling
+      # classifies as every class, including build, so a tools change runs it.
+      - name: Shellcheck tools
+        if: needs.changes.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make check-shellcheck
 
       - name: Verify generated frontend stylesheets
         if: needs.changes.outputs.frontend == 'true'
@@ -119,6 +171,12 @@ jobs:
       - name: Go build
         if: needs.changes.outputs.go == 'true'
         run: go build ./...
+
+      # go.mod and go.sum change only on purpose: `go mod tidy` must not
+      # rewrite either file.
+      - name: Check go.mod and go.sum are tidy
+        if: needs.changes.outputs.go == 'true'
+        run: make check-go-mod-tidy
 
       - name: Dead code
         if: needs.changes.outputs.go == 'true'
@@ -243,6 +301,13 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: make templ
 
+      # templ generate never reformats the source, so a template can stay
+      # unformatted while its generated Go is current. Fail on any template
+      # the pinned formatter would change.
+      - name: Check templ formatting
+        if: needs.changes.outputs.generated == 'true'
+        run: make check-templ-fmt
+
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. The API asset download used by gh stays healthy, so this
       # step resolves the pinned upstream archive there instead of through the
@@ -323,6 +388,16 @@ jobs:
       pull-requests: read
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The title becomes the squash commit message on main. Pass it through an
+      # environment variable, never interpolated into the script text.
+      - name: Check the pull request title is a Conventional Commit
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: tools/pr-title.sh "$PR_TITLE"
+
       - name: Check every commit has an allowed author
         env:
           GH_TOKEN: ${{ github.token }}

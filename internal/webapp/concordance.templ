@@ -299,7 +299,8 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 						if len(entries) > 0 {
 							<dl>
 								for _, entry := range entries {
-									<dt>{ entry.Abbreviation }</dt><dd>{ entry.Expansion }</dd>
+									<dt>{ entry.Abbreviation }</dt>
+									<dd>{ entry.Expansion }</dd>
 								}
 							</dl>
 						}
@@ -330,7 +331,8 @@ templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domai
 									<strong>{ token.Surface }</strong>
 								}
 								<span>(token { fmt.Sprintf("%d", token.Ordinal+1) })</span>
-								: <code>{ token.UPOS }</code>@sentenceStudyNativeTagDetail(study.NativeTagScheme, token.NativeTag)if sentenceStudyImportedRun(study) {
+								: <code>{ token.UPOS }</code>@sentenceStudyNativeTagDetail(study.NativeTagScheme, token.NativeTag)
+								if sentenceStudyImportedRun(study) {
 									@sentenceStudyImportedTokenEvidence(study.Language, token)
 								} else {
 									@sentenceStudyModernTokenEvidence(study.Language, token)
