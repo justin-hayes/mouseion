@@ -169,7 +169,7 @@ func verifyPublishedConversionRun(ctx context.Context, tx pgx.Tx, conversion dom
 		conversion.OwnerID, conversion.AnalysisRunID).Scan(&state); err != nil {
 		return fmt.Errorf("lock converted analysis run: %w", err)
 	}
-	if state != "completed" {
+	if domain.JobLifecycleState(state) != domain.JobLifecycleCompleted {
 		return ErrClassicalConversionChanged
 	}
 	return nil

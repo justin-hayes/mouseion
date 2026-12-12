@@ -59,13 +59,8 @@ WHERE aj.owner_id=$1 AND aj.river_job_id=ANY($2)`, owner, active)
 		if err := rows.Scan(&id, &state); err != nil {
 			return fmt.Errorf("scan analysis job finalization: %w", err)
 		}
-		var lifecycle domain.JobLifecycleState
-		switch state {
-		case "discarded":
-			lifecycle = domain.JobLifecycleFailed
-		case "cancelled":
-			lifecycle = domain.JobLifecycleCancelled
-		default:
+		lifecycle := domain.JobLifecycleForRiverState(state)
+		if lifecycle != domain.JobLifecycleFailed && lifecycle != domain.JobLifecycleCancelled {
 			continue
 		}
 		jobs[index[id]].Lifecycle = lifecycle
