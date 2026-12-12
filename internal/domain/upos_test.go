@@ -57,20 +57,19 @@ func TestParseUPOSAcceptsEveryTagAndKeepsOutOfSetTagsRaw(t *testing.T) {
 		"SYM":   {UPOSSymbol, true},
 		"VERB":  {UPOSVerb, true},
 		"X":     {UPOSOther, true},
-		// Wrong case is accepted because UPOS comparisons are trimmed and
-		// upper-cased today.
-		"noun":     {UPOSNoun, true},
-		"  verb  ": {UPOSVerb, true},
 		// An empty UPOS is meaningful: an Idiom has none, and it is a wildcard
 		// in a vocabulary identity.
 		"": {"", true},
-		// Out-of-set tags are kept raw and reported, never rewritten to X.
+		// Out-of-set tags are kept raw and reported, never normalised and never
+		// rewritten to X.
 		"SPACE":     {"SPACE", false},
 		"NOUN+VERB": {"NOUN+VERB", false},
 		"maybe":     {"maybe", false},
-		// An out-of-set tag keeps its casing and padding, so callers compare
-		// it exactly.
-		" space ": {" space ", false},
+		// Wrong case and padding do not match a constant; the input comes back
+		// unchanged so callers keep their own comparison rules.
+		"noun":     {"noun", false},
+		"  verb  ": {"  verb  ", false},
+		" space ":  {" space ", false},
 	}
 
 	for tag, tc := range tests {

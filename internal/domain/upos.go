@@ -1,7 +1,5 @@
 package domain
 
-import "strings"
-
 // UPOS is a Universal Dependencies part-of-speech tag (the UD v2 UPOS
 // vocabulary). The zero value is the empty tag, which is meaningful: an Idiom
 // has no part of speech, and an empty UPOS is a wildcard in a vocabulary
@@ -28,27 +26,27 @@ const (
 	UPOSOther                    UPOS = "X"
 )
 
-// ParseUPOS reads an incoming part-of-speech tag (#3721). It trims and
-// upper-cases the input, matching the comparison boundaries that already do so
-// (OccurrenceEligible, IsAdmissibleLemma, the lexical filter), so "noun" and
-// "  VERB  " resolve to their typed constants. The second result is true when
-// the tag is one of the 17 constants or empty; it is false when the tag is
-// out of that closed set, meaning the caller should report it once per run,
-// naming the value and its own source (the parse function does not know where
-// the tag came from). An out-of-set tag is kept exactly as received, casing and
-// padding included and never rewritten (Stanza's SPACE and pooled idiom values
-// such as NOUN+VERB pass through), so callers compare it exactly rather than
-// assuming normalisation, and each switch takes its existing fall-through path.
+// ParseUPOS reads an incoming part-of-speech tag (#3721). It recognises the 17
+// UD v2 spellings exactly and the empty tag; every other input — an unknown
+// tag, a wrong-case spelling, or one carrying padding — comes back unchanged
+// with false. The parse does not normalise: callers keep their existing
+// comparison rules, so for example enrichment's contentPOS still trims and
+// upper-cases before excluding SPACE. Switches go over the typed value, and
+// when the second result is false the boundary logs the raw value and its own
+// source once per run (the parse does not know where the tag came from).
+// Out-of-set tags are never rewritten to X; Stanza's SPACE and pooled idiom
+// values such as NOUN+VERB pass through unchanged, taking each switch's
+// existing fall-through path.
 func ParseUPOS(tag string) (UPOS, bool) {
-	normalized := UPOS(strings.ToUpper(strings.TrimSpace(tag)))
-	switch normalized {
+	upos := UPOS(tag)
+	switch upos {
 	case UPOSAdjective, UPOSAdposition, UPOSAdverb, UPOSAuxiliaryVerb,
 		UPOSCoordinatingConjunction, UPOSDeterminer, UPOSInterjection, UPOSNoun,
 		UPOSNumeral, UPOSParticle, UPOSPronoun, UPOSProperNoun, UPOSPunctuation,
 		UPOSSubordinatingConjunction, UPOSSymbol, UPOSVerb, UPOSOther:
-		return normalized, true
+		return upos, true
 	case "":
 		return "", true
 	}
-	return UPOS(tag), false
+	return upos, false
 }
