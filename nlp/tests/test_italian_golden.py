@@ -498,7 +498,7 @@ def test_italian_golden_corpus_matches_the_pinned_models(italian_producer: Produ
     replay = _Replay(allowlisted)
     for entry in CORPUS["strings"]:
         artifact = italian_producer.analyze(entry["text"], "it")
-        assert artifact.normalization_profile.name == "unicode-casefold", entry["id"]
+        assert artifact.normalization_profile.name == "italian", entry["id"]
         _replay_entry(entry, artifact, replay)
     messages = replay.finish()
     assert not messages, "\n".join(messages)
