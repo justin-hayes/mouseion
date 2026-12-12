@@ -220,7 +220,7 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 		return nil, fmt.Errorf("load Idiom count tokens: %w", err)
 	}
 	defer rows.Close()
-	counter := &idiomSentenceCounter{ctx: ctx, index: idiom.NewCachedIndex(index), language: scope.language, counts: make(map[string]int64)}
+	counter := &idiomSentenceCounter{index: idiom.NewCachedIndex(index), language: scope.language, counts: make(map[string]int64)}
 	current := int64(-1)
 	for rows.Next() {
 		var ordinal, head int64
@@ -235,7 +235,7 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 			return nil, fmt.Errorf("decode head ordinal for Idiom count token: %w", err)
 		}
 		if ordinal != current {
-			if err := counter.flush(); err != nil {
+			if err := counter.flush(ctx); err != nil {
 				return nil, err
 			}
 			current = ordinal
@@ -246,7 +246,7 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read Idiom count tokens: %w", err)
 	}
-	if err := counter.flush(); err != nil {
+	if err := counter.flush(ctx); err != nil {
 		return nil, err
 	}
 	return counter.counts, nil
@@ -255,18 +255,17 @@ ORDER BY t.sentence_ordinal,t.token_ordinal`,
 // idiomSentenceCounter accumulates one sentence's tokens and, on flush, adds
 // the sentence's candidates to the per-headword counts.
 type idiomSentenceCounter struct {
-	ctx      context.Context
 	index    idiom.Index
 	language string
 	sentence []analyzer.Token
 	counts   map[string]int64
 }
 
-func (c *idiomSentenceCounter) flush() error {
+func (c *idiomSentenceCounter) flush(ctx context.Context) error {
 	if len(c.sentence) == 0 {
 		return nil
 	}
-	candidates, err := idiom.CandidatesInSentence(c.ctx, c.index, c.language, c.sentence)
+	candidates, err := idiom.CandidatesInSentence(ctx, c.index, c.language, c.sentence)
 	if err != nil {
 		return fmt.Errorf("match Idiom candidates: %w", err)
 	}

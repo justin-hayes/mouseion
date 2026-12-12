@@ -51,6 +51,7 @@ linters:
     - modernize # replace outdated idioms with current stdlib equivalents
     - intrange # integer range loops where they fit
     - perfsprint # cheaper alternatives to fmt.Sprintf
+    - containedctx # context.Context values flow as parameters, never stored in a struct
     # Tests.
     - paralleltest # top-level tests in scope call t.Parallel, or explain why not
     - testifylint # testify assertion correctness and consistent style
@@ -360,6 +361,7 @@ linters:
           - cyclop
           - gocyclo
           - maintidx
+          - containedctx
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed.
       - path-except: ^internal/
