@@ -14,6 +14,7 @@ import (
 type analysisStore interface { //nolint:interfacebloat // composes the narrow per-concern seams, each declared as its own small interface
 	idiomCountStore
 	analysisUpdateStore
+	snapshotRunStore
 	classicalSubmissionStore
 	analysisRunStore
 	constructionRebuildStore
