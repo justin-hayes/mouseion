@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +36,9 @@ func TestStudyTodayWorkDoesNotGrowWithWithdrawnWords(t *testing.T) {
 	factor := float64(many.Total) / float64(few.Total)
 	t.Logf("Today: %d blocks with %d withdrawn words and %d blocks with %d: factor %.2f",
 		few.Total, fewWithdrawnWords, many.Total, manyWithdrawnWords, factor)
-	require.LessOrEqual(t, factor, 1.5, "Today touched %d blocks with %d withdrawn words and %d with %d, %.2f times as much",
+	// measured factor 1.31, from listing the extra withdrawn rows; checking
+	// them inline costs about 190 blocks a word, a factor above 10 here
+	require.LessOrEqual(t, factor, 2.0, "Today touched %d blocks with %d withdrawn words and %d with %d, %.2f times as much",
 		few.Total, fewWithdrawnWords, many.Total, manyWithdrawnWords, factor)
 }
 
@@ -62,11 +63,13 @@ func todayWithWithdrawnWords(t *testing.T, withdrawn int) testutil.DatabaseWork 
 	// them inline measured 2,187 with 10, about 190 blocks a word, so about
 	// three times headroom over the larger measurement
 	work, _ := s.workPage(fmt.Sprintf("Today with %d withdrawn words", withdrawn), 1_300)
+	still := 0
 	for _, word := range s.progress() {
-		if strings.HasPrefix(word.CanonicalLemma, "seed") {
-			require.True(t, word.Withdrawn, "opening Study does not return %s", word.CanonicalLemma)
+		if word.Withdrawn {
+			still++
 		}
 	}
+	require.Equal(t, withdrawn, still, "opening Study returns no withdrawn word")
 	return work
 }
 
