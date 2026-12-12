@@ -399,7 +399,7 @@ func bookStatusScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID, device := linkedReadingBook(t, h)
-			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID))
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t)))
 			observed := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, observed, false)), observed)
 			require.Equal(t, 2, requireDetail(t, h, owner, bookID).CompletionCount)
@@ -418,7 +418,7 @@ func bookStatusScenarios() []Scenario {
 			owner := h.Seeds().Owner()
 			bookID := seedToRead(t, h, defaultVocabulary)
 			// A manual completion no Device can withdraw.
-			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID))
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t)))
 			device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 			otherDevice := h.Kosync().SeedDevice(t, owner, bookStatusOtherDeviceName)
 			confirmDocumentLink(t, h, owner, device, bookID, kosyncDigest, 0.5, positionEpoch)

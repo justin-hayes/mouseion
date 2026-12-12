@@ -48,7 +48,7 @@ func TestMyBooksOffersPreviouslyReadOnlyOnToReadBooks(t *testing.T) {
 
 type failingPreviouslyReadStore struct{ *fixtures.Store }
 
-func (f failingPreviouslyReadStore) MarkBookPreviouslyRead(context.Context, string, string) error {
+func (f failingPreviouslyReadStore) MarkBookPreviouslyRead(context.Context, string, string, time.Time) error {
 	return errors.New("previously read write failed")
 }
 
@@ -59,6 +59,30 @@ func TestMyBooksPreviouslyReadWriteFailureIsAServerError(t *testing.T) {
 	})
 	response := readingTestRequest(t, h, "/library/books/"+fixtures.BookID+"/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
 	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+// recordingPreviouslyReadStore records the completion time the handler passes.
+type recordingPreviouslyReadStore struct {
+	*fixtures.Store
+	at time.Time
+}
+
+func (r *recordingPreviouslyReadStore) MarkBookPreviouslyRead(ctx context.Context, owner, bookID string, at time.Time) error {
+	r.at = at
+	return r.Store.MarkBookPreviouslyRead(ctx, owner, bookID, at)
+}
+
+func TestMyBooksPreviouslyReadRecordsTheInjectedClockTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.February, 3, 4, 5, 6, 0, time.UTC)
+	recording := &recordingPreviouslyReadStore{Store: fixtures.NewStore()}
+	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+		services.Store.MyBooks = recording
+	})
+	response := readingTestRequest(t, h, "/library/books/fixture-route-tie-a/previously-read", url.Values{"csrf_token": {csrf}}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.True(t, now.Equal(recording.at), "recorded at %v, want the handler's clock time %v", recording.at, now)
 }
 
 func myBookRowHTML(t *testing.T, body, bookID string) string {

@@ -399,7 +399,7 @@ func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
 	ctx := context.Background()
 	worker := h.worker()
 	require.NoError(t, h.work(worker))
-	require.NoError(t, h.store.MarkBookPreviouslyRead(ctx, h.owner.ID, h.bookID))
+	require.NoError(t, h.store.MarkBookPreviouslyRead(ctx, h.owner.ID, h.bookID, time.Now()))
 	_, newSHA := h.pushNewFile(t)
 	calls := h.analysis.calls
 

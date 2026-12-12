@@ -78,8 +78,8 @@ func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error)
 	return count, err
 }
 
-func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string) (domain.ReadingCompletion, error) {
-	return h.store.ImportPreviouslyRead(h.ctx, owner, bookID)
+func (h *postgresHarness) ImportPreviouslyRead(owner, bookID string, at time.Time) (domain.ReadingCompletion, error) {
+	return h.store.ImportPreviouslyRead(h.ctx, owner, bookID, at)
 }
 
 func (h *postgresHarness) CreateBook(book domain.Book) (domain.Book, error) {
@@ -90,8 +90,8 @@ func (h *postgresHarness) UpdateBookMetadata(owner, bookID, title, author, langu
 	return h.store.UpdateBookMetadata(h.ctx, owner, bookID, title, author, languageTag)
 }
 
-func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string) error {
-	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID)
+func (h *postgresHarness) MarkBookPreviouslyRead(owner, bookID string, at time.Time) error {
+	return h.store.MarkBookPreviouslyRead(h.ctx, owner, bookID, at)
 }
 
 func (h *postgresHarness) ResolveOrCreateBookForAcquisition(owner, sourceIdentifier, language, title string) (string, error) {
@@ -167,7 +167,7 @@ func (h *postgresHarness) AddClassicalReadingUnits(owner string, readingUnitKeys
 }
 
 func (h *postgresHarness) MarkClassicalReadingUnitPreviouslyRead(owner, readingUnitKey string) (domain.CatalogueReadResult, error) {
-	return h.store.MarkClassicalReadingUnitPreviouslyRead(h.ctx, owner, readingUnitKey)
+	return h.store.MarkClassicalReadingUnitPreviouslyRead(h.ctx, owner, readingUnitKey, time.Now())
 }
 
 func (h *postgresHarness) ListOwnedClassicalReadingUnits(owner string) ([]classical.OwnedReadingUnit, error) {

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -67,7 +68,7 @@ func TestReadingListEntriesShowTheWholePercentWhenThereIsADevicePosition(t *test
 	assert.Contains(t, body, "<strong>43%</strong> read")
 
 	// A Read entry shows it too.
-	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID))
+	require.NoError(t, s.store.MarkBookPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID, time.Now()))
 	read := getAs(t, s.h, "/reading?history=read", s.aliceCookies).Body.String()
 	assert.Contains(t, read, `data-reading-position="43"`)
 }

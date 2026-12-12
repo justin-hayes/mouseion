@@ -814,7 +814,7 @@ func TestARepeatPushLeavesABookInReadingWhereItIs(t *testing.T) {
 			ctx := context.Background()
 			first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 			if markRead {
-				require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID))
+				require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, first.BookID, time.Now()))
 			}
 			before, err := f.store.GetBookDetail(ctx, f.alice.ID, first.BookID)
 			require.NoError(t, err)
@@ -939,7 +939,7 @@ func TestAPushReachesTheBookThatAlreadyCarriesItsCalibreBookAlias(t *testing.T) 
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	ctx := context.Background()
 	bookID := f.addAliasedBook(t, f.alice.ID)
-	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, bookID))
+	require.NoError(t, f.store.MarkBookPreviouslyRead(ctx, f.alice.ID, bookID, time.Now()))
 	before, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
 

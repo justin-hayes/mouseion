@@ -152,7 +152,7 @@ func TestEPUBAcquisitionWorkerPreparesTheCurrentBook(t *testing.T) {
 func TestEPUBAcquisitionWorkerPreparesAReadBookInReading(t *testing.T) {
 	t.Parallel()
 	h := newAcquisitionWorkerHarness(t)
-	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.owner.ID, h.bookID))
+	require.NoError(t, h.store.MarkBookPreviouslyRead(context.Background(), h.owner.ID, h.bookID, time.Now()))
 
 	require.ErrorIs(t, h.work(t, h.worker(h.store), h.bookID), ErrNoLibraryFile)
 

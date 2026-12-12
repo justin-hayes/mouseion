@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -166,7 +167,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	assert.Equal(t, domain.MyBookBucketToRead, all.Items[0].WorkflowBucket(), "the bucket never rewrites the stored disposition")
 
 	// A Reading completion makes the same Book Read.
-	_, err = store.ImportPreviouslyRead(ctx, owner.ID, book.ID)
+	_, err = store.ImportPreviouslyRead(ctx, owner.ID, book.ID, time.Now())
 	require.NoError(t, err)
 	read, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", true, 0, 25)
 	require.NoError(t, err)
@@ -178,7 +179,7 @@ func TestMyBooksBrowseUsesOneWorkflowBucketForFiltersAndCounts(t *testing.T) {
 	// A second language's Read Book never leaks into German counts.
 	italian, italianSource := createReadingFixtureInLanguage(t, ctx, store, owner.ID, "it", "bucket-italian")
 	makeAnalyzedToReadBook(t, ctx, store, italian, italianSource)
-	_, err = store.ImportPreviouslyRead(ctx, owner.ID, italian.ID)
+	_, err = store.ImportPreviouslyRead(ctx, owner.ID, italian.ID, time.Now())
 	require.NoError(t, err)
 	italianRead, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "it", "", true, 0, 25)
 	require.NoError(t, err)

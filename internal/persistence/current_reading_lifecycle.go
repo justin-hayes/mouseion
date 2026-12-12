@@ -110,12 +110,12 @@ LEFT JOIN counts c ON c.canonical_lemma=i.lemma AND c.upos=i.upos AND c.lexical_
 	return acrossBooks, nil
 }
 
-// ImportPreviouslyRead records one owner-and-Book-scoped completion without
-// creating vocabulary evidence. The partial unique index makes concurrent
-// retries converge on the same imported fact.
-func (s *PostgresStore) ImportPreviouslyRead(ctx context.Context, owner, bookID string) (domain.ReadingCompletion, error) {
+// ImportPreviouslyRead records one owner-and-Book-scoped completion at the
+// caller's completion time without creating vocabulary evidence. The partial
+// unique index makes concurrent retries converge on the same imported fact.
+func (s *PostgresStore) ImportPreviouslyRead(ctx context.Context, owner, bookID string, at time.Time) (domain.ReadingCompletion, error) {
 	row, err := s.queries().InsertPreviouslyReadImport(ctx, sqlcgen.InsertPreviouslyReadImportParams{
-		Owner: owner, Book: bookID, CompletedAt: time.Now().UTC(),
+		Owner: owner, Book: bookID, CompletedAt: at.UTC(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		existing, getErr := s.queries().GetPreviouslyReadImport(ctx, sqlcgen.GetPreviouslyReadImportParams{Owner: owner, Book: bookID})

@@ -3,6 +3,7 @@ package fixtures
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -123,7 +124,7 @@ func TestFixtureClassicalCatalogRefusesWithdrawnUnits(t *testing.T) {
 		require.ErrorContains(t, err, "is not current")
 	})
 	t.Run("Previously read", func(t *testing.T) {
-		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-iliad-1")
+		_, err := store.MarkClassicalReadingUnitPreviouslyRead(ctx, OwnerID, "fixture-iliad-1", time.Now())
 		require.ErrorContains(t, err, "is not current")
 	})
 }

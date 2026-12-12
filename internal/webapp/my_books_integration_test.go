@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -52,7 +53,7 @@ func TestMyBooksShowsEveryClassicalBookAsAnOrdinaryRow(t *testing.T) {
 
 	// Book 1 is the current reading and To Read; Book 2 is Read.
 	seedProjectionCurrent(t, ctx, store, learner.ID, byPosition[1].Book.ID)
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byPosition[2].Book.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, learner.ID, byPosition[2].Book.ID, time.Now()))
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, classical.Language))
 
 	toRead := perform(t, h, http.MethodGet, "/reading?disposition=to_read", nil, cookies)
