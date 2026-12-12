@@ -63,9 +63,9 @@ Before handoff:
   passed and before marking it ready: CI skips SonarQube Cloud on drafts.
 
 SonarQube Cloud's gate stays the authority.
-When `.golangci.yml` changes, verify it with `golangci-lint config verify`;
-`golangci-lint run --fast-only ./...` is optional fast feedback, not a
-replacement for the final full-tree run.
+`make lint-go` verifies `.golangci.yml` with the pinned binary's
+`config verify` before it lints; `golangci-lint run --fast-only ./...` is
+optional fast feedback, not a replacement for the final full-tree run.
 
 ## Generated artifacts
 
@@ -85,7 +85,7 @@ See ADR 0038 and ADR 0070. Rules an agent will otherwise get wrong:
 
 ## Human-review boundary
 
-`.github/CODEOWNERS` requires human review for: workflows/CI, `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files (`compose*.yaml`, `docker-compose*.yml`), `.env*`, and `AGENTS.md`. PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
+`.github/CODEOWNERS` requires human review for: `.github/` (workflows/CI and the ownership policy itself), `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files (`compose*.yml`, `compose*.yaml`, `docker-compose*.yml`, `docker-compose*.yaml`), `infra/`, `deploy/`, `.env*`, `AGENTS.md`, the quality-gate configuration (`.golangci.yml`, `tools/`, `Makefile`, `sonar-project.properties`, `sqlc.yaml`, `e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`, `koreader/.busted`, `koreader/.luacheckrc`, `calibre-plugin/pyproject.toml`), and the process documents (`doc/development.md`, `doc/autonomous-change-policy.md`). PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
 
 ## Repo conventions
 

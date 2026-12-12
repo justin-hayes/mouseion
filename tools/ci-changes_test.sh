@@ -175,6 +175,29 @@ for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 
   esac
 done
 
+# The changes job runs one target that globs every tools/*_test.sh, so a new
+# test file runs with no workflow edit and no test runs twice in that job.
+if grep -Eq '^ +run: make check-tools$' "$workflow"; then
+  echo "ok   changes job runs make check-tools"
+else
+  echo "FAIL changes job does not run make check-tools"
+  failures=$((failures + 1))
+fi
+
+for stale in tools/ci-changes_test.sh tools/budget-report_test.sh; do
+  if grep -q "run: $stale" "$workflow"; then
+    echo "FAIL changes job still runs $stale directly, so it runs twice"
+    failures=$((failures + 1))
+  fi
+done
+
+if grep -A5 '^check-tools:' Makefile | grep -q 'tools/\*_test.sh'; then
+  echo "ok   make check-tools discovers tools/*_test.sh"
+else
+  echo "FAIL make check-tools does not glob tools/*_test.sh"
+  failures=$((failures + 1))
+fi
+
 # job_if prints the job-level if: line of one job.
 job_if() {
   awk -v job="$1" '
@@ -227,6 +250,21 @@ if [[ $authors_job == *'actions/checkout@'* && $authors_job == *'tools/pr-title.
   echo "ok   Commit authors checks the pull request title"
 else
   echo "FAIL Commit authors does not check the pull request title"
+  failures=$((failures + 1))
+fi
+
+# The CODEOWNERS coverage guard runs before classification, like the ADR
+# check, so every pull request, documentation-only ones included, gets the
+# verdict. It must be a step of the changes job itself.
+if awk '
+  $0 == "  changes:" { inside = 1; next }
+  inside && /^  [a-z-]+:/ { exit }
+  inside && /^        run: make check-codeowners$/ { found = 1 }
+  END { exit(found ? 0 : 1) }
+' "$workflow"; then
+  echo "ok   changes job runs the CODEOWNERS coverage guard"
+else
+  echo "FAIL changes job does not run the CODEOWNERS coverage guard"
   failures=$((failures + 1))
 fi
 
