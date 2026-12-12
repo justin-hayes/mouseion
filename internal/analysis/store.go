@@ -11,7 +11,7 @@ import (
 // concern, composed here. *persistence.PostgresStore satisfies it. Analysis
 // still owns its transactions and River enqueues; a method that must share one
 // takes the transaction and carries the Tx suffix.
-type analysisStore interface {
+type analysisStore interface { //nolint:interfacebloat // composes the narrow per-concern seams, each declared as its own small interface
 	idiomCountStore
 	classicalSubmissionStore
 	analysisRunStore
