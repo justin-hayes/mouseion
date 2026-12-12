@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -35,12 +36,15 @@ func (BrowseCountsRebuildArgs) InsertOpts() river.InsertOpts {
 type BrowseCountsRebuildWorker struct {
 	river.WorkerDefaults[BrowseCountsRebuildArgs]
 	store browseCountStore
+	// clock stamps the Study planner trigger the rebuild queues. The server
+	// sets it to the wall clock; a test may fix it.
+	clock func() time.Time
 }
 
 // AddBrowseCountsWorker registers the Browse count rebuild worker over the
-// store the composition root opened.
-func AddBrowseCountsWorker(workers *river.Workers, store browseCountStore) *BrowseCountsRebuildWorker {
-	worker := &BrowseCountsRebuildWorker{store: store}
+// store the composition root opened and the clock its planner trigger reads.
+func AddBrowseCountsWorker(workers *river.Workers, store browseCountStore, clock func() time.Time) *BrowseCountsRebuildWorker {
+	worker := &BrowseCountsRebuildWorker{store: store, clock: clock}
 	river.AddWorker(workers, worker)
 	return worker
 }
@@ -85,7 +89,7 @@ func (w *BrowseCountsRebuildWorker) Work(ctx context.Context, job *river.Job[Bro
 	if !stillCurrent {
 		return nil // rollback the candidate; a later reconciliation queues the current identity
 	}
-	if err := study.EnqueuePlanningTx(ctx, tx, a.OwnerID, analysis.Language); err != nil {
+	if err := study.EnqueuePlanningTx(ctx, tx, a.OwnerID, analysis.Language, w.clock); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {

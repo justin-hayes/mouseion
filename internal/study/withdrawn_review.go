@@ -120,7 +120,7 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := EnqueueWithdrawnReviewTx(ctx, s.material, tx, owner, language); err != nil {
+	if err := EnqueueWithdrawnReviewTx(ctx, s.material, tx, owner, language, s.now); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -131,8 +131,9 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 // when the evidence change it follows is (ADR 0010). A check that has not
 // started absorbs it, so a burst of triggers queues one check per learner and
 // language; a running check never does, since it may already have read the
-// evidence. It queues nothing for a language Study does not serve.
-func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
+// evidence. It queues nothing for a language Study does not serve. now is the
+// caller's clock; a nil clock falls back to the wall clock.
+func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
@@ -145,7 +146,7 @@ func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx
 	if err != nil {
 		return fmt.Errorf("create study withdrawn review inserter: %w", err)
 	}
-	if _, err := client.InsertTx(ctx, tx, WithdrawnReviewArgs{OwnerID: owner, Language: language, Trigger: uniqueTrigger()}, &river.InsertOpts{
+	if _, err := client.InsertTx(ctx, tx, WithdrawnReviewArgs{OwnerID: owner, Language: language, Trigger: uniqueTrigger(now)}, &river.InsertOpts{
 		Queue: Queue, MaxAttempts: maxPreparationAttempts,
 		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveUniqueStates},
 	}); err != nil {

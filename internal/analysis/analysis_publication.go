@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -93,7 +94,7 @@ func lockPublicationBook(ctx context.Context, store publicationStore, tx pgx.Tx,
 
 // publishEligibleAnalysis promotes the completed run to the Book's current
 // analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
+func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStore, generationStore classicalGenerationEligibilityStore, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64, now func() time.Time) error {
 	eligible, err := store.AnalysisRunIsPublicationEligibleTx(ctx, tx, a.OwnerID, a.RunID, bookID)
 	if err != nil {
 		return err
@@ -147,10 +148,10 @@ func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStor
 	}
 	// The learner's withdrawn words are checked against the new analysis by
 	// their own durable job: one whose evidence reappeared returns.
-	if err := study.EnqueueWithdrawnReviewTx(ctx, store, tx, a.OwnerID, a.Language); err != nil {
+	if err := study.EnqueueWithdrawnReviewTx(ctx, store, tx, a.OwnerID, a.Language, now); err != nil {
 		return err
 	}
 	// Study material is prepared as soon as the analysis is published, so the
 	// first open of Study finds the first words ready.
-	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)
+	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language, now)
 }

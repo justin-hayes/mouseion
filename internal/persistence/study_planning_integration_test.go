@@ -122,7 +122,7 @@ func (f *studyPlanningFixture) enqueuePlanning(t *testing.T, language string) {
 	t.Helper()
 	tx, err := f.h.store.Pool().Begin(f.h.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueCoalescedPlanningTx(f.h.ctx, f.h.store, tx, f.owner, language))
+	require.NoError(t, study.EnqueueCoalescedPlanningTx(f.h.ctx, f.h.store, tx, f.owner, language, time.Now))
 	require.NoError(t, tx.Commit(f.h.ctx))
 }
 

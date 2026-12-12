@@ -344,8 +344,8 @@ func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] 
 	workers := river.NewWorkers()
 	files := libraryfile.NewDir(t.TempDir())
 	analysis.AddPositionAnchorWorker(workers, h.store, files, time.Now)
-	analysis.AddReadSpanPlacementWorker(workers, h.store, files)
-	client, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
+	analysis.AddReadSpanPlacementWorker(workers, h.store, files, time.Now)
+	client, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now, workers)
 	require.NoError(t, err)
 	return client
 }

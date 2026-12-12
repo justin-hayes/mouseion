@@ -374,7 +374,7 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 	// A word withdrawn from Study queues the check of the learner's withdrawn
 	// words the same way, so its return never waits on a Study page request.
 	store.SetStudyWithdrawalReviewEnqueuer(func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-		return study.EnqueueWithdrawnReviewTx(ctx, store, tx, owner, language)
+		return study.EnqueueWithdrawnReviewTx(ctx, store, tx, owner, language, time.Now)
 	})
 	return store, nil
 }
@@ -395,7 +395,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 		Layers:      layers,
 		Definitions: classicalDefinitions,
 		TempDir:     tempDir,
-	})
+	}, time.Now)
 	analysis.AddClassicalTranslationWorker(workers, store, analysis.ClassicalPreparationConfig{
 		Layers:  layers,
 		TempDir: tempDir,
@@ -518,9 +518,9 @@ func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *
 	analysis.AddIdiomCountsWorker(workers, store, dictionaryIndex, version)
 	analysis.AddConstructionRebuildWorker(workers, store)
 	analysis.AddPositionAnchorWorker(workers, store, files, time.Now)
-	analysis.AddReadSpanPlacementWorker(workers, store, files)
+	analysis.AddReadSpanPlacementWorker(workers, store, files, time.Now)
 	analysis.AddRefusedReadSpanPlacementCatchUpWorker(workers, store)
-	return analysis.NewClient(store.Pool(), store, nlp, capabilities, workers)
+	return analysis.NewClient(store.Pool(), store, nlp, capabilities, time.Now, workers)
 }
 
 // studyDictionaryPin reads the loaded dictionary index's pin for a language, so

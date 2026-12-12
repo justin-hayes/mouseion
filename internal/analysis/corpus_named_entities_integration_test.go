@@ -59,7 +59,7 @@ func TestAnalysisPersistsNamedEntitiesWithoutAddingVocabulary(t *testing.T) {
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

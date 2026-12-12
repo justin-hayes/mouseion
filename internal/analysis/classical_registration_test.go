@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
@@ -39,7 +40,7 @@ func TestAddClassicalPreparationWorkerRunsAJobOverAFakeStore(t *testing.T) {
 		result: persistence.ImportedAnalysisResult{RunID: "run-1"},
 	}
 
-	worker := AddClassicalPreparationWorker(river.NewWorkers(), registrationStoreFake{prep, greek}, ClassicalPreparationConfig{})
+	worker := AddClassicalPreparationWorker(river.NewWorkers(), registrationStoreFake{prep, greek}, ClassicalPreparationConfig{}, time.Now)
 
 	require.NoError(t, worker.Work(context.Background(), preparationJob(target)))
 	assert.True(t, greek.writeCalled, "the import wrote through the registered store")

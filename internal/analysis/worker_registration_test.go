@@ -21,9 +21,9 @@ func TestDeviceDataWorkerRegistrationReportsADuplicateKind(t *testing.T) {
 	t.Run("Read span placement", func(t *testing.T) {
 		t.Parallel()
 		workers := river.NewWorkers()
-		require.NotNil(t, AddReadSpanPlacementWorker(workers, nil, libraryfile.Dir{}))
+		require.NotNil(t, AddReadSpanPlacementWorker(workers, nil, libraryfile.Dir{}, time.Now))
 
-		require.NotNil(t, AddReadSpanPlacementWorker(workers, nil, libraryfile.Dir{}), "a refused registration still returns the worker")
+		require.NotNil(t, AddReadSpanPlacementWorker(workers, nil, libraryfile.Dir{}, time.Now), "a refused registration still returns the worker")
 	})
 	t.Run("Read span refusal catch-up", func(t *testing.T) {
 		t.Parallel()

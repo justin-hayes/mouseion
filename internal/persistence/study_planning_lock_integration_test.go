@@ -5,6 +5,7 @@ package persistence_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -61,7 +62,7 @@ func TestWaitingStudyJobSeesOnlyAPlanThatHasNotStarted(t *testing.T) {
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
-	require.NoError(t, study.EnqueueCoalescedPlanningTx(ctx, h.store, tx, h.owner, "de"))
+	require.NoError(t, study.EnqueueCoalescedPlanningTx(ctx, h.store, tx, h.owner, "de", time.Now))
 	require.NoError(t, tx.Commit(ctx))
 
 	check, err := h.store.Pool().Begin(ctx)

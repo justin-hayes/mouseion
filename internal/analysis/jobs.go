@@ -1048,6 +1048,10 @@ type Worker struct {
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
+	// Clock reports the current time for the Study planner triggers a
+	// publication stamps. The server sets it to the wall clock; a test may fix
+	// it.
+	Clock func() time.Time
 }
 
 // snapshotWorkerStore is the persistence one analysis run's worker needs: its
@@ -1604,7 +1608,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0); err != nil {
+	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0, w.Clock); err != nil {
 		return err
 	}
 	if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
@@ -1713,7 +1717,7 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 // the store are registered on the set first, as AddPositionAnchorWorker,
 // AddReadSpanPlacementWorker, AddIdiomCountsWorker and
 // AddConstructionRebuildWorker are.
-func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
+func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, clock func() time.Time, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
 	if pool == nil || store == nil || a == nil || capabilities == nil {
 		return nil, errors.New("analysis client requires pool, store, analyzer, and capabilities")
 	}
@@ -1725,9 +1729,9 @@ func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, cap
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{store: store, Analyzer: a, Capabilities: capabilities})
-	AddBrowseCountsWorker(workers, store)
-	river.AddWorker(workers, &LookupResolutionWorker{Store: store})
+	river.AddWorker(workers, &Worker{store: store, Analyzer: a, Capabilities: capabilities, Clock: clock})
+	AddBrowseCountsWorker(workers, store, clock)
+	river.AddWorker(workers, &LookupResolutionWorker{Store: store, Clock: clock})
 	river.AddWorker(workers, &HighlightResolutionWorker{Store: store})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,

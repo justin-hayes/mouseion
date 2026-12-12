@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -70,7 +71,7 @@ func TestWithdrawnWordReturnsWhenALemmaDecisionBringsItsEvidenceBack(t *testing.
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.store.SetStudyWithdrawalReviewEnqueuer(func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-		return study.EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language)
+		return study.EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language, time.Now)
 	})
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.introduceAllGotIt()
@@ -154,7 +155,7 @@ func TestUnpreparableWithdrawnWordIsReintroducedByTheBackgroundCheck(t *testing.
 	s.seedBook("screening-evidence", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, s.store, tx, s.owner.ID, "de"))
+	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, s.store, tx, s.owner.ID, "de", time.Now))
 	require.NoError(t, tx.Commit(s.ctx))
 	s.clearPlanJobs()
 

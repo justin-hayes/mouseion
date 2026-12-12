@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -146,10 +147,11 @@ func (s *Service) WithIdioms(idioms *IdiomAvoidance) *Service {
 	return s
 }
 
-// WithClock sets the clock planning reconciles Wrong-word reports by. It must
-// be the web app's clock: a report the planning job ends releases its word for
-// the start of the Study day after this time, as the page request would
-// (#2786). Without it the wall clock is used.
+// WithClock sets the clock planning reconciles Wrong-word reports by and
+// stamps planner trigger identifiers with. It must be the web app's clock: a
+// report the planning job ends releases its word for the start of the Study day
+// after this time, as the page request would (#2786). Without it the wall clock
+// is used.
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
 	return s
@@ -276,26 +278,40 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 // commits can absorb it: only a plan reading after the commit sees the new
 // stream. A burst of publications therefore queues more than one plan; they
 // stay safe because each plan's per-word work is unique. It queues nothing for
-// a language Study does not serve.
-func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+// a language Study does not serve. now is the caller's clock; a nil clock falls
+// back to the wall clock.
+func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string, now func() time.Time) error {
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger(now))
 }
 
 // EnqueueCoalescedPlanningTx queues Study preparation planning for the learner
 // and language in the caller's transaction as a Device signal does. One plan
 // that has not started yet absorbs it, so a burst of Device reports queues one
 // plan per language; a running plan never absorbs it, since it may already have
-// read the signal. It queues nothing for a language Study does not serve.
-func EnqueueCoalescedPlanningTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
+// read the signal. It queues nothing for a language Study does not serve. now
+// is the caller's clock; a nil clock falls back to the wall clock.
+func EnqueueCoalescedPlanningTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
-	return insertCoalescedPlan(ctx, store, tx, owner, language)
+	return insertCoalescedPlan(ctx, store, tx, owner, language, now)
 }
 
-// uniqueTrigger is a Trigger value no other plan has.
-func uniqueTrigger() string {
-	return strconv.FormatInt(time.Now().UnixNano(), 10)
+// triggerSequence separates triggers generated in the same instant. The clock
+// alone cannot: two calls can land on the same nanosecond, and River would then
+// absorb a publication into a running plan that may already have read the
+// stream.
+var triggerSequence atomic.Int64
+
+// uniqueTrigger is a Trigger value no other plan has. It is stamped with the
+// clock's time and a process-wide sequence, so two calls at the same instant
+// still differ. A nil clock falls back to the wall clock, as the other clock
+// seams do when unconfigured.
+func uniqueTrigger(now func() time.Time) string {
+	if now == nil {
+		now = time.Now
+	}
+	return strconv.FormatInt(now().UnixNano(), 10) + "-" + strconv.FormatInt(triggerSequence.Add(1), 10)
 }
 
 // insertCoalescedPlan inserts one plan unless a plan that has not started exists
@@ -303,12 +319,12 @@ func uniqueTrigger() string {
 // out of its key, so the check is explicit and serialized per learner and
 // language by a transaction-scoped advisory lock: a waiting plan absorbs the
 // trigger atomically with the signal it must read.
-func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
+func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	waiting, err := lockWaitingJob(ctx, store, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
 	if err != nil || waiting {
 		return err
 	}
-	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger(now))
 }
 
 // lockWaitingJob serializes the triggers of one job kind for a learner and
