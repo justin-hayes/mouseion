@@ -1,6 +1,6 @@
 # ADR 0091: Go package layering
 
-Status: **Accepted; implemented (#1981, #1982); amended by ADR 0119 and ADR 0120 (pgx-owner examples), ADR 0134 (§3), ADR 0136 and ADR 0147 (prepareddeck, cataloguesync and opds packages removed), and by #3237, and by ADR 0184 (§3, §4, §5 and §6 of this ADR, and new rules)** · Date: 2026-10-12 · Author: Justin + opencode
+Status: **Accepted; implemented (#1981, #1982); amended by ADR 0119 and ADR 0120 (pgx-owner examples), ADR 0134 (§3), ADR 0136 and ADR 0147 (prepareddeck, cataloguesync and opds packages removed), and by #3237, and by ADR 0184 (§3, §4, §5 and §6 of this ADR, and new rules), and by ADR 0185 (§2 and §3)** · Date: 2026-10-12 · Author: Justin + opencode
 
 Amended 2026-10-13 by [ADR 0092](0092-retire-known-vocabulary-import.md): `internal/knownvocab` was retired, so it no longer appears in the pgx owner list or the web-app composition list ([#2010](https://github.com/justin-hayes/mouseion/issues/2010)).
 
