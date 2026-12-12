@@ -197,7 +197,7 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateDiscarded, status.State)
+	assert.Equal(t, domain.JobStateDiscarded, status.State)
 	assert.Equal(t, domain.BookPreparationCodeDependencyParsingUnavailable, status.FailureCode)
 	assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
 	assert.Empty(t, status.Error, "the learner-facing sentence is derived from the code")
@@ -254,7 +254,7 @@ func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *te
 			require.NoError(t, err)
 			status, err := service.Wait(ctx, owner.ID, handle.ID)
 			require.NoError(t, err)
-			assert.Equal(t, rivertype.JobStateCompleted, status.State)
+			assert.Equal(t, domain.JobStateCompleted, status.State)
 			assert.Equal(t, 1, calls, "the analyzer ran for the accepted language")
 		})
 	}
@@ -321,7 +321,7 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.State != rivertype.JobStateCompleted {
+	if status.State != domain.JobStateCompleted {
 		t.Fatalf("status = %+v", status)
 	}
 	corpus, err := service.Result(ctx, owner.ID, handle.ID)
@@ -455,7 +455,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	assert.Equal(t, []string{"Kapitel Inhalt."}, analyzed)
 
 	var configIdentity string
@@ -499,7 +499,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	wholeStatus, err := service.Wait(ctx, owner.ID, wholeHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, wholeStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, wholeStatus.State)
 	assert.Equal(t, []string{"Kapitel Inhalt.", "Erster Inhalt.", "Zweiter Inhalt."}, analyzed)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT config_identity FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, wholeHandle.RunID).Scan(&configIdentity))
 	assert.Equal(t, snapshotConfigIdentity, configIdentity)
@@ -521,7 +521,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	noOpStatus, err := service.Wait(ctx, owner.ID, noOpHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, noOpStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, noOpStatus.State)
 	assert.Equal(t, []string{"Kapitel Inhalt.", "Erster Inhalt.", "Zweiter Inhalt.", "Main Inhalt.", "Weiterer Inhalt."}, analyzed)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT config_identity FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, noOpHandle.RunID).Scan(&configIdentity))
 	assert.Equal(t, snapshotConfigIdentity, configIdentity)
@@ -560,7 +560,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 	require.NoError(t, err)
 	first, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateDiscarded, first.State)
+	assert.Equal(t, domain.JobStateDiscarded, first.State)
 	assert.Equal(t, domain.JobLifecycleFailed, first.Lifecycle)
 	assert.Equal(t, domain.BookPreparationStageFinalize, first.Stage)
 	assert.Equal(t, 1, calls, "initial analyzer execution")
@@ -581,7 +581,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 	assert.Equal(t, handle.RunID, retry.RunID, "publication retry reuses the completed run")
 	status, err := service.Wait(ctx, owner.ID, retry.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	assert.Equal(t, 1, calls, "publication retry must not rerun NLP")
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, owner.ID, book.ID, handle.RunID).Scan(&currentCount))
 	assert.Equal(t, 1, currentCount, "retry promotes exactly the completed analysis")
@@ -799,7 +799,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	assert.Equal(t, 1, calls)
 	var corpusID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2 AND state='completed'`, owner.ID, handle.RunID).Scan(&corpusID))
@@ -844,7 +844,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 
 	cancelled, err := service.Cancel(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
 	assert.Equal(t, domain.JobLifecycleCancelled, cancelled.Lifecycle)
 	assert.Equal(t, domain.BookPreparationStageFinalize, cancelled.Stage)
 	var corpusStatus string
@@ -902,7 +902,7 @@ func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
 	status, err := service.Get(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
 	t.Run("reports the run as discarded", func(t *testing.T) {
-		require.Equal(t, rivertype.JobStateDiscarded, status.State)
+		require.Equal(t, domain.JobStateDiscarded, status.State)
 	})
 	t.Run("reports the failed finalization lifecycle at the finalize stage", func(t *testing.T) {
 		require.Equal(t, domain.JobLifecycleFailed, status.Lifecycle)
@@ -938,7 +938,7 @@ func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
 		want       domain.JobLifecycleState
 	}{
 		{name: "discarded", riverState: string(rivertype.JobStateDiscarded), want: domain.JobLifecycleFailed},
-		{name: "cancelled", riverState: string(rivertype.JobStateCancelled), want: domain.JobLifecycleCancelled},
+		{name: "cancelled", riverState: string(domain.JobStateCancelled), want: domain.JobLifecycleCancelled},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -996,7 +996,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		require.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		require.Equal(t, rivertype.JobStateAvailable, status.State)
+		require.Equal(t, domain.JobStateAvailable, status.State)
 	})
 
 	_, err = pool.Exec(ctx, `UPDATE analysis_run_attempts SET state='running',started_at=now() WHERE run_id=$1`, handle.RunID)
@@ -1006,7 +1006,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		require.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		require.Equal(t, rivertype.JobStateRunning, status.State)
+		require.Equal(t, domain.JobStateRunning, status.State)
 	})
 }
 
@@ -1072,7 +1072,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	})
 	status, err := service.Wait(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	assert.Equal(t, 100, status.Progress)
 	analyzedChunksMu.Lock()
 	require.Len(t, analyzedChunks, 2, "Analyze() call count = %d, want 2", len(analyzedChunks))
@@ -1094,7 +1094,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.InDelta(t, float64(1), corpus.Statistics.TextProfile.MedianSentenceTokenCount, 1e-9)
 	completedStatus, err := service.Cancel(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, completedStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, completedStatus.State)
 	assert.Equal(t, domain.JobLifecycleCompleted, completedStatus.Lifecycle)
 	_, err = service.Result(ctx, bob.ID, handle.ID)
 	t.Run("cross-owner result is not found", func(t *testing.T) {
@@ -1107,7 +1107,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	legacyStatus, err := service.Wait(ctx, alice.ID, legacyHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, legacyStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, legacyStatus.State)
 	legacyCorpus, err := service.Result(ctx, alice.ID, legacyHandle.ID)
 	require.NoError(t, err, "legacy EPUB corpus = %+v, %v", legacyCorpus, err)
 
@@ -1117,7 +1117,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	failure, err := service.Wait(ctx, alice.ID, failureHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateDiscarded, failure.State)
+	assert.Equal(t, domain.JobStateDiscarded, failure.State)
 	assert.Equal(t, domain.BookPreparationCodeAnalysisFailed, failure.FailureCode)
 	failureRetry, err := service.SubmitAnalysis(ctx, alice.ID, failing.ID)
 	require.NoError(t, err)
@@ -1125,7 +1125,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.NotEqual(t, failureHandle.JobID, failureRetry.JobID)
 	failureRetried, err := service.Wait(ctx, alice.ID, failureRetry.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateDiscarded, failureRetried.State)
+	assert.Equal(t, domain.JobStateDiscarded, failureRetried.State)
 	assert.Equal(t, 2, failureRetried.AttemptCount)
 
 	cancelSource, err := putAnalysisSource(ctx, store, alice.ID, "job-cancel", "Cancel", "cancel", "sha256:job-cancel")
@@ -1134,11 +1134,11 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	cancelled, err := service.Cancel(ctx, alice.ID, cancelHandle.ID)
 	require.NoError(t, err)
-	if cancelled.State != rivertype.JobStateCancelled {
+	if cancelled.State != domain.JobStateCancelled {
 		cancelled, err = service.Wait(ctx, alice.ID, cancelHandle.ID)
 		require.NoError(t, err)
 	}
-	assert.Equal(t, rivertype.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
 	cancelRetry, err := service.SubmitAnalysis(ctx, alice.ID, cancelSource.ID)
 	require.NoError(t, err)
 	assert.Equal(t, cancelHandle.ID, cancelRetry.ID)
@@ -1160,7 +1160,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.Equal(t, handle.ID, current.ID, "current analysis did not reuse snapshot run")
 	currentStatus, err := service.Wait(ctx, alice.ID, current.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, currentStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, currentStatus.State)
 	updated, err := putAnalysisSource(ctx, store, alice.ID, "job-source", "Job updated", "updated text", "sha256:job-success-updated")
 	require.NoError(t, err)
 	assert.Equal(t, source.ID, updated.ID)
@@ -1170,7 +1170,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.NotEqual(t, handle.ID, changed.ID, "content revision reused completed analysis handle %d", handle.ID)
 	changedStatus, err := service.Wait(ctx, alice.ID, changed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, changedStatus.State)
+	assert.Equal(t, domain.JobStateCompleted, changedStatus.State)
 }
 
 type failingAnalysisCancellationClient struct {
@@ -1234,7 +1234,7 @@ func TestAnalysisCancellationKeepsDurableStateWhenRiverCleanupFails(t *testing.T
 
 			status, cancelErr := service.Cancel(ctx, owner.ID, handle.ID)
 			require.NoError(t, cancelErr)
-			assert.Equal(t, rivertype.JobStateCancelled, status.State)
+			assert.Equal(t, domain.JobStateCancelled, status.State)
 			assert.Equal(t, domain.JobLifecycleCancelled, status.Lifecycle)
 
 			var runState, attemptState string
@@ -1295,7 +1295,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	releaseOnce.Do(func() { close(release) })
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	reusedCompleted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.ID, reusedCompleted.ID)
@@ -1337,7 +1337,7 @@ func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
 
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateDiscarded, status.State)
+	assert.Equal(t, domain.JobStateDiscarded, status.State)
 	assert.Equal(t, domain.BookPreparationCodeAnalysisFailed, status.FailureCode)
 	assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
 	assert.Empty(t, status.Error, "the learner-facing sentence is derived from the code")
@@ -1373,7 +1373,7 @@ func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) 
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateDiscarded, status.State)
+	require.Equal(t, domain.JobStateDiscarded, status.State)
 
 	t.Run("run and attempt carry the failure code", func(t *testing.T) {
 		var runState, runCode, attemptState, attemptCode string
@@ -1933,7 +1933,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "queued", runState(t, handle.RunID))
 		assert.Equal(t, 1, attemptCount(t, handle.RunID))
 		assert.Equal(t, 1, liveJobCount(t, handle.RunID))
-		assert.Equal(t, rivertype.JobStateAvailable, status.State)
+		assert.Equal(t, domain.JobStateAvailable, status.State)
 	})
 
 	t.Run("queued run without live work re-enqueues", func(t *testing.T) {
@@ -1944,7 +1944,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "queued", runState(t, handle.RunID))
 		assert.Equal(t, 2, attemptCount(t, handle.RunID))
 		assert.Equal(t, 1, liveJobCount(t, handle.RunID))
-		assert.Equal(t, rivertype.JobStateAvailable, status.State)
+		assert.Equal(t, domain.JobStateAvailable, status.State)
 	})
 
 	t.Run("running run without live work is failed", func(t *testing.T) {
@@ -1962,7 +1962,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, string(domain.BookPreparationCodeAnalysisInterrupted), attemptCode)
 		assert.Equal(t, domain.BookPreparationCodeAnalysisInterrupted, status.FailureCode)
 		assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
-		assert.Equal(t, rivertype.JobStateDiscarded, status.State)
+		assert.Equal(t, domain.JobStateDiscarded, status.State)
 	})
 
 	t.Run("running run with live work stays running", func(t *testing.T) {
@@ -1972,7 +1972,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		status, reconcileErr := service.Reconcile(ctx, owner.ID, handle.ID)
 		require.NoError(t, reconcileErr)
 		assert.Equal(t, "running", runState(t, handle.RunID))
-		assert.Equal(t, rivertype.JobStateRunning, status.State)
+		assert.Equal(t, domain.JobStateRunning, status.State)
 	})
 
 	t.Run("settled run is reported unchanged", func(t *testing.T) {
@@ -1984,7 +1984,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "completed", runState(t, handle.RunID))
 		assert.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		assert.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		assert.Equal(t, rivertype.JobStateAvailable, status.State)
+		assert.Equal(t, domain.JobStateAvailable, status.State)
 	})
 
 	t.Run("legacy handle is reported unchanged", func(t *testing.T) {
@@ -1997,7 +1997,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		status, reconcileErr := service.Reconcile(ctx, owner.ID, job.Job.ID)
 		require.NoError(t, reconcileErr)
 		assert.Empty(t, status.RunID)
-		assert.Equal(t, rivertype.JobStateAvailable, status.State)
+		assert.Equal(t, domain.JobStateAvailable, status.State)
 	})
 
 	t.Run("unknown handle is not found", func(t *testing.T) {
@@ -2031,7 +2031,7 @@ func TestAnalysisCancelLegacyJobFollowsRiverLifecycle(t *testing.T) {
 
 	cancelled, err := service.Cancel(ctx, owner.ID, job.Job.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
 	assert.Empty(t, cancelled.RunID)
 }
 
@@ -2401,7 +2401,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		failing := NewService(pool, &failingAnalysisCancellationClient{Client: riverClient, err: errors.New("River cancellation unavailable")})
 		cancelled, cancelErr := failing.Cancel(ctx, owner.ID, handle.ID)
 		require.NoError(t, cancelErr)
-		assert.Equal(t, rivertype.JobStateCancelled, cancelled.State)
+		assert.Equal(t, domain.JobStateCancelled, cancelled.State)
 		assert.Equal(t, domain.JobLifecycleCancelled, cancelled.Lifecycle)
 		assert.Equal(t, domain.BookPreparationStageFinalize, cancelled.Stage)
 	})
@@ -2426,7 +2426,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		require.NoError(t, execErr)
 		settled, cancelErr := service.Cancel(ctx, owner.ID, handle.ID)
 		require.NoError(t, cancelErr)
-		assert.Equal(t, rivertype.JobStateCancelled, settled.State)
+		assert.Equal(t, domain.JobStateCancelled, settled.State)
 	})
 
 	t.Run("orphaned running retry surfaces run write failure", func(t *testing.T) {

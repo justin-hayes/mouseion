@@ -46,6 +46,25 @@ func TestResolveFinalizationAttemptUsesRiverJobOutcome(t *testing.T) {
 	})
 }
 
+func TestLogicalJobStateMapsRunState(t *testing.T) {
+	tests := []struct {
+		runState string
+		want     domain.JobState
+	}{
+		{runState: "queued", want: domain.JobStateAvailable},
+		{runState: "running", want: domain.JobStateRunning},
+		{runState: "completed", want: domain.JobStateCompleted},
+		{runState: "cancelled", want: domain.JobStateCancelled},
+		{runState: "failed", want: domain.JobStateDiscarded},
+		{runState: "unexpected", want: domain.JobStateAvailable},
+	}
+	for _, test := range tests {
+		t.Run(test.runState, func(t *testing.T) {
+			assert.Equal(t, test.want, logicalJobState(test.runState))
+		})
+	}
+}
+
 func TestRequireDependencyParsing(t *testing.T) {
 	provider := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de-DE", SupportedFeatures: []string{"tokenize", analyzer.FeatureDepparse}, Ready: true,

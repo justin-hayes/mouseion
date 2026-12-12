@@ -15,7 +15,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analysisinsights"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/riverqueue/river/rivertype"
 )
 
 // ListBookPreparationJobs is the fixed preparation history in the one Book
@@ -227,12 +226,12 @@ func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, strin
 
 func (a Analysis) Get(_ context.Context, _ string, id int64) (analysis.Status, error) {
 	if state, ok := a.cancellableJobState(id); ok {
-		return analysis.Status{ID: id, DisplayNumber: 19, State: rivertype.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
+		return analysis.Status{ID: id, DisplayNumber: 19, State: domain.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
 	}
 	if id == 43 {
-		return analysis.Status{ID: 43, DisplayNumber: 2, State: rivertype.JobStateDiscarded, SourceMaterialID: "fixture-failed", FailureCode: domain.BookPreparationCodeAnalysisFailed, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, Progress: 42}, nil
+		return analysis.Status{ID: 43, DisplayNumber: 2, State: domain.JobStateDiscarded, SourceMaterialID: "fixture-failed", FailureCode: domain.BookPreparationCodeAnalysisFailed, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, Progress: 42}, nil
 	}
-	return analysis.Status{ID: 42, DisplayNumber: 1, State: rivertype.JobStateCompleted, Progress: 100, SourceMaterialID: SourceID, CorpusID: "fixture-corpus", RunID: ResultRunID, Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize}, nil
+	return analysis.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, SourceMaterialID: SourceID, CorpusID: "fixture-corpus", RunID: ResultRunID, Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize}, nil
 }
 
 func (Analysis) Retry(context.Context, string, int64) (analysis.Handle, error) {

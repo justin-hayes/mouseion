@@ -54,17 +54,9 @@ func (ClassicalGenerationArgs) InsertOpts() river.InsertOpts {
 	}
 }
 
-// ClassicalGenerationHandle reports the outcome of one ensure-once generation
-// submission. Queued names the live job, including a duplicate the enqueue
-// reused. NotReady means preparation has not finished; Current means the
-// current content revision already has a generated file. Either way there is
-// nothing to queue.
-type ClassicalGenerationHandle struct {
-	JobID    int64
-	Queued   bool
-	NotReady bool
-	Current  bool
-}
+// ClassicalGenerationHandle is a domain value type; the alias keeps the
+// analysis name for existing callers.
+type ClassicalGenerationHandle = domain.ClassicalGenerationHandle
 
 // ClassicalGenerationSubmissionStore is the persistence the ensure-once
 // generation submission needs: the preparation target, the prepared definition

@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	ErrNotFound                     = errors.New("analysis job: not found")
+	ErrNotFound                     = domain.ErrAnalysisJobNotFound
 	ErrEPUBRequired                 = errors.New("analysis requires an EPUB source")
 	ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 )
@@ -70,48 +70,14 @@ type JobArgs struct {
 
 func (JobArgs) Kind() string { return "analyze_corpus" }
 
-type Handle struct {
-	ID, DisplayNumber int64
-	RunID             string
-	JobID             int64
-}
-
-type Status struct {
-	ID               int64
-	DisplayNumber    int64
-	SourceMaterialID string
-	State            rivertype.JobState
-	Progress         int
-	Error            string
-	FailureCode      domain.BookPreparationCode
-	CorpusID         string
-	Attempt          int
-	CreatedAt        time.Time
-	FinalizedAt      *time.Time
-	RunID            string
-	Lifecycle        domain.JobLifecycleState
-	Stage            domain.BookPreparationStage
-	AttemptCount     int
-}
-
-// CompletedAnalysis is the immutable, book-bound result used by the learner
-// result page. It is deliberately resolved by analysis-run identity rather
-// than by a mutable book-level latest projection.
-type CompletedAnalysis struct {
-	RunID            string
-	OwnerID          string
-	SourceMaterialID string
-	SnapshotID       string
-	AnalyzerName     string
-	AnalyzerVersion  string
-	ConfigIdentity   string
-	CompletedAt      *time.Time
-	JobID            int64
-	DisplayNumber    int64
-	Source           domain.SourceMaterial
-	Corpus           domain.Corpus
-	Artifact         domain.NormalizedArtifact
-}
+// The analysis job value types live in domain so adapters and the web app can
+// name them without importing this package (ADR 0091 §1). The aliases preserve
+// every existing caller's type identity.
+type (
+	Handle            = domain.Handle
+	Status            = domain.Status
+	CompletedAnalysis = domain.CompletedAnalysis
+)
 
 const (
 	snapshotAnalyzerName = "mouseion-snapshot-analyzer"
@@ -562,7 +528,7 @@ func (s *Service) snapshotJobStatus(ctx context.Context, q analysisQueryer, owne
 	}
 	status.RunID = runID
 	status.Lifecycle = domain.JobLifecycleForRiverState(run.State)
-	status.State = logicalStateRiverState(run.State)
+	status.State = logicalJobState(run.State)
 	status.CorpusID = run.CorpusID
 	status.AttemptCount = run.AttemptCount
 	status.Attempt = run.AttemptCount
@@ -624,13 +590,13 @@ func applyFinalizationStatus(status *Status, attempt analysisRunAttempt) {
 	switch attempt.State {
 	case "queued", "running":
 		status.Lifecycle = domain.JobLifecycleRunning
-		status.State = rivertype.JobStateAvailable
+		status.State = domain.JobStateAvailable
 		if attempt.State == "running" {
-			status.State = rivertype.JobStateRunning
+			status.State = domain.JobStateRunning
 		}
 	case "failed":
 		status.Lifecycle = domain.JobLifecycleFailed
-		status.State = rivertype.JobStateDiscarded
+		status.State = domain.JobStateDiscarded
 		if attempt.FailureCode != "" {
 			status.FailureCode = domain.BookPreparationCode(attempt.FailureCode)
 		}
@@ -639,10 +605,10 @@ func applyFinalizationStatus(status *Status, attempt analysisRunAttempt) {
 		}
 	case "cancelled":
 		status.Lifecycle = domain.JobLifecycleCancelled
-		status.State = rivertype.JobStateCancelled
+		status.State = domain.JobStateCancelled
 	case "completed":
 		status.Lifecycle = domain.JobLifecycleCompleted
-		status.State = rivertype.JobStateCompleted
+		status.State = domain.JobStateCompleted
 	}
 }
 
@@ -653,7 +619,7 @@ func (s *Service) legacyJobStatus(ctx context.Context, status Status, id int64) 
 	if err != nil {
 		return Status{}, fmt.Errorf("get River job: %w", err)
 	}
-	status.State, status.Attempt, status.FinalizedAt = row.State, row.Attempt, row.FinalizedAt
+	status.State, status.Attempt, status.FinalizedAt = domain.JobState(row.State), row.Attempt, row.FinalizedAt
 	status.Lifecycle = domain.JobLifecycleForRiverState(string(row.State))
 	status.Stage = domain.BookPreparationStageAnalysis
 	if status.Error == "" && len(row.Errors) > 0 {
@@ -747,20 +713,20 @@ func analysisStageForRunState(state string) domain.BookPreparationStage {
 	return domain.BookPreparationStageAnalysis
 }
 
-func logicalStateRiverState(state string) rivertype.JobState {
+func logicalJobState(state string) domain.JobState {
 	switch state {
 	case "queued":
-		return rivertype.JobStateAvailable
+		return domain.JobStateAvailable
 	case "running":
-		return rivertype.JobStateRunning
+		return domain.JobStateRunning
 	case "completed":
-		return rivertype.JobStateCompleted
+		return domain.JobStateCompleted
 	case "cancelled":
-		return rivertype.JobStateCancelled
+		return domain.JobStateCancelled
 	case "failed":
-		return rivertype.JobStateDiscarded
+		return domain.JobStateDiscarded
 	default:
-		return rivertype.JobStateAvailable
+		return domain.JobStateAvailable
 	}
 }
 
@@ -769,7 +735,7 @@ func (s *Service) Result(ctx context.Context, owner string, id int64) (domain.Co
 	if err != nil {
 		return domain.Corpus{}, err
 	}
-	if status.State != rivertype.JobStateCompleted || status.CorpusID == "" {
+	if status.State != domain.JobStateCompleted || status.CorpusID == "" {
 		return domain.Corpus{}, fmt.Errorf("analysis job %d has no result", id)
 	}
 	var corpus domain.Corpus
@@ -881,7 +847,7 @@ func (s *Service) cancelActiveRun(ctx context.Context, tx pgx.Tx, owner string, 
 	if cleanupErr := cleanupCancelledAnalysis(ctx, owner, status.RunID, s.findLiveJob, s.client.JobCancel); cleanupErr != nil {
 		log.Printf("analysis cancellation cleanup failed: owner=%s run_id=%s: %v", owner, status.RunID, cleanupErr)
 	}
-	status.State = rivertype.JobStateCancelled
+	status.State = domain.JobStateCancelled
 	status.Lifecycle = domain.JobLifecycleCancelled
 	status.Stage = domain.BookPreparationStageAnalysis
 	status.Error = ""
@@ -1143,7 +1109,7 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (Status, err
 			return Status{}, err
 		}
 		switch status.State {
-		case rivertype.JobStateCompleted, rivertype.JobStateCancelled, rivertype.JobStateDiscarded:
+		case domain.JobStateCompleted, domain.JobStateCancelled, domain.JobStateDiscarded:
 			return status, nil
 		default:
 			// River's JobState is an open upstream enumeration; unknown states remain pending until context cancellation.
