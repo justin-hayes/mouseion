@@ -30,12 +30,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// identities, without the language-wide reading signals, so a caller that
 	// needs both reads each once (Keep going's score and reason).
 	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
-	// ListStudyFrequencyForms reads the distinct Corpus surface forms of the
-	// given identities for the Study frequency floor (ADR 0160).
-	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
-	// StudyFrequencyTable is the language's frequency table for the floor: the
-	// embedded tables unless the store was given a test's small one.
-	StudyFrequencyTable(language string) domain.StudyFrequencyTable
 	// StudyReadingSignals is the reading facts that place new words in tiers: the
 	// language-wide resolved Lookup counts, the Current reading's upcoming counts
 	// and every Book's Read text.
@@ -53,9 +47,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// progressID restricts them to one word, and empty reads every word.
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	// StudyWordsInStudy reports which of the given words the learner has Study
-	// progress in, without reading the language's other words.
-	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
 	// StudyLanguageStatuses is the Study status the learner chose per language;
 	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
 	// records one and changes nothing else (ADR 0145).
@@ -97,6 +88,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyEvidenceStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
+	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
+	// (study_frequency_forms.go); the Study store embeds it so wiring still
+	// passes one value.
+	studyFrequencyFormsStore
 	// primerStore is the Primer handlers' seam (study_primer.go); the Study
 	// store embeds it so wiring still passes one value to every family.
 	primerStore
