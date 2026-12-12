@@ -265,7 +265,7 @@ func TestAnalysisCancelErrorPaths(t *testing.T) {
 		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Cancel(callCtx, h.owner, handle.ID)
-		require.Error(t, err)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 
 	t.Run("finalization attempt lock failure", func(t *testing.T) {
@@ -333,14 +333,14 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 		callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 		defer cancel()
 		_, err := h.service.Retry(callCtx, h.owner, handle.ID)
-		require.Error(t, err)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 
 	t.Run("live job read failure", func(t *testing.T) {
 		handle := h.submit(t, "retry-live-job-read")
 		renameTable(t, h.ctx, h.pool, "river_job")
 		_, err := h.service.Retry(h.ctx, h.owner, handle.ID)
-		require.Error(t, err)
+		require.ErrorContains(t, err, "river_job")
 	})
 
 	t.Run("orphaned attempt write failure", func(t *testing.T) {
@@ -375,7 +375,7 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 		setRunState(t, handle, "failed")
 		renameTable(t, h.ctx, h.pool, "source_content_revisions")
 		_, err := h.service.Retry(h.ctx, h.owner, handle.ID)
-		require.Error(t, err)
+		require.ErrorContains(t, err, "source_content_revisions")
 	})
 
 	t.Run("requeue attempt read failure", func(t *testing.T) {
@@ -383,7 +383,7 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 		setRunState(t, handle, "failed")
 		renameTable(t, h.ctx, h.pool, "river_job")
 		_, err := h.service.Retry(h.ctx, h.owner, handle.ID)
-		require.Error(t, err)
+		require.ErrorContains(t, err, "river_job")
 	})
 
 	t.Run("requeue history failure", func(t *testing.T) {
@@ -451,7 +451,7 @@ func TestAnalysisReconcileRunLockFailure(t *testing.T) {
 	callCtx, cancel := context.WithTimeout(h.ctx, 2*time.Second)
 	defer cancel()
 	_, err := h.service.Reconcile(callCtx, h.owner, handle.ID)
-	require.Error(t, err)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func TestGetCompletedAnalysisErrorPaths(t *testing.T) {
@@ -595,7 +595,7 @@ func TestAnalysisUpdateErrorPaths(t *testing.T) {
 		h.pipeline.set("2", "2")
 		renameTable(t, ctx, h.store.Pool(), "analysis_run_attempts")
 		_, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, handle.RunID, targetKey("2"))
-		require.Error(t, err)
+		require.ErrorContains(t, err, "analysis_run_attempts")
 	})
 
 	t.Run("commit failure", func(t *testing.T) {

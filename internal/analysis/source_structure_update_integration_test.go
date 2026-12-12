@@ -529,7 +529,7 @@ func TestSourceStructureUpdateSurfacesOperationalFailures(t *testing.T) {
 	t.Run("adoption failure", func(t *testing.T) {
 		renameTable(t, ctx, h.pool, "source_material_unit_snapshots")
 		_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
-		require.Error(t, err)
+		require.ErrorContains(t, err, "source_material_unit_snapshots")
 	})
 
 	t.Run("commit failure", func(t *testing.T) {
