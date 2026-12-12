@@ -10,11 +10,9 @@ import (
 
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyTodayWithOpenReportsStaysFastOnTheScaleLibrary(t *testing.T) {
-	s := newStudyHarness(t)
-	s.prepared()
+	s := newScaleReportsStudyHarness(t, studyScaleIdentities)
 	s.twoReviewsDue()
 	s.report(s.currentCard(), "wrong_word", "")
-	s.inflateLibrary(studyScaleIdentities)
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
 	s.timedPage("Today with an open report")

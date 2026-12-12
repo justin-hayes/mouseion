@@ -81,9 +81,7 @@ func (s *studyHarness) timedPost(what, path string, form url.Values) {
 
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(studyScaleIdentities)
+	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 
@@ -103,9 +101,7 @@ func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t 
 //
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
 func TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary(t *testing.T) {
-	s := newStudyHarness(t)
-	s.preparedTwelve()
-	s.inflateLibrary(studyScaleIdentities / 5)
+	s := newScaleLibraryStudyHarness(t, studyScaleIdentities/5)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 	s.introduceAllGotIt()
