@@ -323,6 +323,8 @@ func normalizeWord(value string) string {
 
 var contextStopWords = map[string]struct{}{
 	// German, Italian, and English function words are not useful Lesk signal.
+	// Italian reads these before its language branch below, which adds the
+	// words that also leave vocabulary eligibility (#3876).
 	"a": {}, "ai": {}, "al": {}, "alla": {}, "alle": {}, "agli": {}, "an": {}, "and": {}, "auf": {}, "aus": {}, "auch": {}, "bei": {}, "bin": {}, "bis": {}, "con": {}, "come": {}, "da": {}, "dal": {}, "dalle": {}, "dass": {}, "das": {}, "de": {}, "dei": {}, "degli": {}, "del": {}, "della": {}, "delle": {}, "der": {}, "des": {}, "die": {}, "di": {}, "e": {}, "ein": {}, "eine": {}, "einer": {}, "eines": {}, "el": {}, "en": {}, "er": {}, "es": {}, "è": {}, "for": {}, "from": {}, "gli": {}, "haben": {}, "hat": {}, "he": {}, "i": {}, "ich": {}, "il": {}, "im": {}, "in": {}, "is": {}, "ist": {}, "la": {}, "le": {}, "lo": {}, "ma": {}, "man": {}, "mein": {}, "mit": {}, "nach": {}, "nei": {}, "nel": {}, "nella": {}, "nelle": {}, "nicht": {}, "non": {}, "o": {}, "of": {}, "on": {}, "oder": {}, "per": {}, "she": {}, "si": {}, "sie": {}, "sind": {}, "so": {}, "sono": {}, "su": {}, "sugli": {}, "sui": {}, "sul": {}, "the": {}, "to": {}, "tra": {}, "tu": {}, "und": {}, "un": {}, "una": {}, "uno": {}, "was": {}, "we": {}, "wie": {}, "wir": {}, "with": {}, "wo": {}, "wird": {}, "zu": {},
 }
 
@@ -349,11 +351,14 @@ var frenchContextStopWords = map[string]struct{}{
 	"ton": {}, "tu": {}, "un": {}, "une": {}, "vos": {}, "votre": {}, "vous": {}, "y": {},
 }
 
-// classicalContextStopWords are the Ancient Greek and Latin function words that
-// leave vocabulary eligibility (ADR 0140); they are no Lesk signal either.
-var classicalContextStopWords = map[string]map[string]struct{}{
+// functionContextStopWords are the function words that leave vocabulary
+// eligibility in their language (ADR 0140, #3876); they are no Lesk signal
+// either. They derive from domain.FunctionWordLemmas, so they cannot drift from
+// the eligibility list.
+var functionContextStopWords = map[string]map[string]struct{}{
 	"grc": lexicalFunctionWordSet("grc"),
 	"la":  lexicalFunctionWordSet("la"),
+	"it":  lexicalFunctionWordSet("it"),
 }
 
 // greekGraveFunctionWords are the grave-accent surface forms of the listed
@@ -388,11 +393,14 @@ func isContextWord(language, word string) bool {
 		_, stop := frenchContextStopWords[word]
 		return !stop
 	case "grc":
-		_, stop := classicalContextStopWords["grc"][word]
+		_, stop := functionContextStopWords["grc"][word]
 		return !stop
 	case "la":
 		// Dictionary text and surfaces write v and j; the list is canonical.
-		_, stop := classicalContextStopWords["la"][canonicalization.Latin().Canonical(word)]
+		_, stop := functionContextStopWords["la"][canonicalization.Latin().Canonical(word)]
+		return !stop
+	case "it":
+		_, stop := functionContextStopWords["it"][word]
 		return !stop
 	default:
 		return true
