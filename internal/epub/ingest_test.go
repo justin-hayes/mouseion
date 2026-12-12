@@ -29,6 +29,7 @@ func (m *memoryStore) ResolveOrCreateBookForAcquisition(_ context.Context, _, _,
 	}
 	return m.bookID, nil
 }
+
 func (m *memoryStore) LinkSourceToBook(_ context.Context, _, _, _ string) error {
 	m.linked++
 	return nil
@@ -37,13 +38,15 @@ func (m *memoryStore) LinkSourceToBook(_ context.Context, _, _, _ string) error 
 func (m *memoryStore) GetExtractedUnitSnapshot(_ context.Context, _, _ string) (string, domain.ExtractedUnits, error) {
 	return "snapshot:test", m.units, nil
 }
-func (m *memoryStore) PutSourceMaterialWithExtractedSnapshot(_ context.Context, v domain.SourceMaterial, units ExtractedUnits, structure domain.SnapshotStructure) (domain.SourceMaterial, error) {
+
+func (m *memoryStore) PutSourceMaterialWithExtractedSnapshot(_ context.Context, v domain.SourceMaterial, units ExtractedUnits, _ domain.SnapshotStructure) (domain.SourceMaterial, error) {
 	m.puts++
 	v.ID = "source-id"
 	m.source = v
 	m.units = units
 	return v, nil
 }
+
 func (m *memoryStore) PutProcessingHistory(_ context.Context, v domain.ProcessingHistory) (domain.ProcessingHistory, error) {
 	m.histories++
 	v.ID = "history-id"

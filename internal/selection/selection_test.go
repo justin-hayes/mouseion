@@ -17,6 +17,7 @@ import (
 func tok(surface, lemma, upos string) analyzer.Token {
 	return analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos}
 }
+
 func fixture(tokens ...analyzer.Token) analyzer.Result {
 	sentences := make([]analyzer.Sentence, len(tokens))
 	for i, t := range tokens {

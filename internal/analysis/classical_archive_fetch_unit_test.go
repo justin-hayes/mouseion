@@ -194,13 +194,13 @@ type countingBody struct {
 func (b countingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	b.read.Add(int64(n))
-	return n, err //nolint:wrapcheck // a transparent wrapper
+	return n, err
 }
 
 func (t *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	response, err := t.base.RoundTrip(r)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a transparent wrapper
+		return nil, err
 	}
 	response.Body = countingBody{ReadCloser: response.Body, read: &t.read}
 	return response, nil

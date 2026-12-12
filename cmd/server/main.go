@@ -699,7 +699,7 @@ func newServerMux() *http.ServeMux {
 // stopRiverClient stops the workers in stages (stopWorkers), joining a stop
 // failure with any in-flight result so a shutdown problem never masks a
 // startup one.
-func stopRiverClient(client workerStopper, result *error, softTimeout, hardTimeout time.Duration) {
+func stopRiverClient(client workerStopper, result *error, softTimeout, hardTimeout time.Duration) { //nolint:gocritic // ptrToRefParam: an out-parameter lets deferred calls join errors into the caller's named result
 	stopErr := stopWorkers(client, softTimeout, hardTimeout)
 	if stopErr == nil {
 		return
@@ -722,7 +722,7 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
-func closeIntoResult(name string, closeFn func() error, result *error) {
+func closeIntoResult(name string, closeFn func() error, result *error) { //nolint:gocritic // ptrToRefParam: an out-parameter lets deferred calls join errors into the caller's named result
 	if closeErr := closeFn(); closeErr != nil {
 		closeErr = fmt.Errorf("close %s: %w", name, closeErr)
 		if *result == nil {
@@ -770,7 +770,7 @@ func probeHealth(ctx context.Context, target string, client *http.Client) (err e
 	probeClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	// validateHealthcheckTarget permits only this process's loopback health endpoint.
 	//nolint:gosec // the destination is constrained before the request is sent.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
 	if err != nil {
 		return err
 	}

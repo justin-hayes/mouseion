@@ -27,12 +27,18 @@ func TestNormalizeLanguageUsesCanonicalBaseForm(t *testing.T) {
 
 func TestGermanPost1996Fixtures(t *testing.T) {
 	tests := []struct{ name, raw, want string }{
-		{"historical dass", "daß", "dass"}, {"historical muss casing", "  MUẞ  ", "muss"},
-		{"historical hass", "Haß", "hass"}, {"historical esszimmer", "Eßzimmer", "esszimmer"},
-		{"historical th", "Thür", "tür"}, {"modern spelling", "Schluss", "schluss"},
-		{"diacritic retained", "Grüßen", "grüßen"}, {"modern sharp s retained", "Straße", "straße"},
-		{"ambiguous form", "Maße", "maße"}, {"regional form unchanged", "Bub", "bub"},
-		{"attached closing quote", "Souveränität›", "souveränität"}, {"leading slash", "/oder", "oder"},
+		{"historical dass", "daß", "dass"},
+		{"historical muss casing", "  MUẞ  ", "muss"},
+		{"historical hass", "Haß", "hass"},
+		{"historical esszimmer", "Eßzimmer", "esszimmer"},
+		{"historical th", "Thür", "tür"},
+		{"modern spelling", "Schluss", "schluss"},
+		{"diacritic retained", "Grüßen", "grüßen"},
+		{"modern sharp s retained", "Straße", "straße"},
+		{"ambiguous form", "Maße", "maße"},
+		{"regional form unchanged", "Bub", "bub"},
+		{"attached closing quote", "Souveränität›", "souveränität"},
+		{"leading slash", "/oder", "oder"},
 		{"internal punctuation", "O'Neill-like", "o'neill-like"},
 	}
 	profile := GermanPost1996()

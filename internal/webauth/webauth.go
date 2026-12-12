@@ -115,12 +115,15 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 	}
 	return true
 }
+
 func (h *Handler) setCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, NewCookie(CookieName, token, h.secureCookies, int(h.lifetime.Seconds())))
 }
+
 func (h *Handler) clearCookie(w http.ResponseWriter) {
 	http.SetCookie(w, NewCookie(CookieName, "", h.secureCookies, -1))
 }
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	var in credentials
 	if !decode(w, r, &in) {
@@ -134,6 +137,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	h.setCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
+
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(CookieName)
 	if err != nil && !errors.Is(err, http.ErrNoCookie) {
@@ -149,6 +153,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	h.clearCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
+
 func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	u, ok := UserFromContext(r.Context())
 	if !ok {

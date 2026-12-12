@@ -99,7 +99,11 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
             descriptor.native_tag_scheme = native_tag_scheme(language)
         descriptor.ready = True
 
-    def GetCapabilities(self, request, context):  # noqa: ARG002, N802
+    def GetCapabilities(  # noqa: N802
+        self,
+        request: normalized_corpus_pb2.GetCapabilitiesRequest,  # noqa: ARG002
+        context: grpc.ServicerContext,  # noqa: ARG002
+    ) -> normalized_corpus_pb2.GetCapabilitiesResponse:
         return normalized_corpus_pb2.GetCapabilitiesResponse(
             languages=[
                 normalized_corpus_pb2.LanguageCapability(
@@ -116,7 +120,11 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
             ]
         )
 
-    def Analyze(self, request, context):  # noqa: N802
+    def Analyze(  # noqa: N802
+        self,
+        request: normalized_corpus_pb2.AnalyzeRequest,
+        context: grpc.ServicerContext,
+    ) -> normalized_corpus_pb2.NormalizedCorpus:
         source = request.source_document
         try:
             return self._producer.analyze(
@@ -128,8 +136,11 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
                     title=source.title,
                 ),
             )
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
+            # abort never returns at runtime; grpc has no stubs, so its
+            # ServicerContext is Any here and mypy cannot see that.
+            raise
 
 
 def create_server(

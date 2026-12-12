@@ -129,8 +129,8 @@ func newStudyProductionInputs(material []domain.StudyMaterial, positions map[str
 	for _, item := range production {
 		inputs.production[item.ProgressID] = item
 	}
-	for _, context := range contexts {
-		inputs.contexts[context.ProgressID] = append(inputs.contexts[context.ProgressID], context)
+	for _, reviewContext := range contexts {
+		inputs.contexts[reviewContext.ProgressID] = append(inputs.contexts[reviewContext.ProgressID], reviewContext)
 	}
 	return inputs
 }

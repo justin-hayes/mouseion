@@ -46,7 +46,8 @@ func TestAnalysisPersistsMultiwordTokensWithoutAddingVocabulary(t *testing.T) {
 			Sentences: []analyzer.Sentence{{
 				Text: text, Location: at(0, 17),
 				Tokens: []analyzer.Token{
-					word("Er", "er", "PRON", 0, 2), {Surface: "geht", RawLemma: "gehen", CanonicalLemma: "gehen", UPOS: "VERB", Dependency: "root", Head: 1, Location: at(3, 7)},
+					word("Er", "er", "PRON", 0, 2),
+					{Surface: "geht", RawLemma: "gehen", CanonicalLemma: "gehen", UPOS: "VERB", Dependency: "root", Head: 1, Location: at(3, 7)},
 					word("zu", "zu", "ADP", 8, 11), word("dem", "der", "DET", 8, 11), word("Haus", "haus", "NOUN", 12, 16),
 				},
 				MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "zum", Location: at(8, 11)}},

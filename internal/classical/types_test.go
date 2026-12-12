@@ -120,6 +120,9 @@ func TestDefinitionValidateRefusesIncompleteFields(t *testing.T) {
 		{"source size", func(d *Definition) { d.Source.Size = 0 }, "source file size must be positive"},
 		{"source digest", func(d *Definition) { d.Source.SHA256 = strings.ToUpper(d.Source.SHA256) }, "source SHA-256"},
 		{"source format", func(d *Definition) { d.Source.Format = "" }, "source format is required"},
+		{"source members", func(d *Definition) {
+			d.Source.Members = []ArchiveMember{{Name: "work.conllu"}}
+		}, "does not pin archive members"},
 		{"interpretation", func(d *Definition) { d.InterpretationVersion = "" }, "interpretation version is required"},
 		{"revision", func(d *Definition) { d.Revision = 0 }, "revision must be positive"},
 		{"translation layer", func(d *Definition) { d.Translation.Layer = "" }, "translation layer is required"},

@@ -42,11 +42,12 @@ until an upstream Commissioner release provides those glyphs.
 HTMX and build-tool upstream licenses are under [`licenses/`](licenses/);
 the two font OFL texts are alongside the font assets in [`fonts/`](fonts/).
 
-## CSS build tools
+## Frontend build tools
 
-These exact build-time bundles are downloaded by `tools/build-frontend-css.sh` into
-ignored `.tmp/` storage and verified before the compiler or plugin is used. They
-are not served to browsers or needed at runtime.
+These exact build-time bundles are downloaded by `tools/build-frontend-css.sh`
+and `tools/biome.sh` into ignored `.tmp/` storage and verified before the
+compiler, plugin or linter is used. They are not served to browsers or needed at
+runtime.
 
 | Build input | Version | Upstream release asset | SHA-256 |
 | --- | ---: | --- | --- |
@@ -55,10 +56,14 @@ are not served to browsers or needed at runtime.
 | Tailwind standalone CLI (macOS x64) | 4.1.11 | [tailwindcss-macos-x64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-x64) | `76e27326506d10d50e65b751795f0537f9304ecb100abe835ec138c41774f38c` |
 | Tailwind standalone CLI (macOS arm64) | 4.1.11 | [tailwindcss-macos-arm64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-arm64) | `f5984b9c005c3e67841c33906c7a7c92e85e405f61e029e9bb62e880dd662e79` |
 | daisyUI standalone plugin | 5.0.50 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.0.50/daisyui.mjs) | `dddf3a71d5d3bf8ddc63ba207e09e9aacc1e66e4396ec828b5366f064d7033cc` |
+| Biome standalone CLI (Linux x64) | 2.6.10 | [biome-linux-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-x64) | `9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6` |
+| Biome standalone CLI (Linux arm64) | 2.6.10 | [biome-linux-arm64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-arm64) | `3ffda97c1aaaf5bb7a5feb769a5ecd33abacc6bba2fd0ee78eefc97f73fdb823` |
+| Biome standalone CLI (macOS x64) | 2.6.10 | [biome-darwin-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-darwin-x64) | `9c30ff311ce77153e89357f8149fcdaf8241290269f727250a08a334e94d4fdc` |
+| Biome standalone CLI (macOS arm64) | 2.6.10 | [biome-darwin-arm64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-darwin-arm64) | `2021b7210f3c6325b815ad53b2dbc6a51cad3938780968b938e992039abe24a4` |
 
-The compiler and plugin are MIT-licensed; their notices are under
+The compiler, plugin and linter are MIT-licensed; their notices are under
 [`licenses/`](licenses/). Build-tool versions and checksums must agree with the
-script before either bundle is used.
+scripts before a bundle is used.
 
 ## Update procedure
 

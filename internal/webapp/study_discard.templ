@@ -35,7 +35,7 @@ templ studyDiscardsSection(csrf, language string, discards *studyDiscardsView) {
 					<li class="study-discard-entry" id={ "study-discard-" + discard.ID }>
 						<span lang={ language }><strong>{ discard.Headword }</strong></span>
 						if discard.PartOfSpeech != "" {
-							<span> ({ discard.PartOfSpeech })</span>
+							<span>({ discard.PartOfSpeech })</span>
 						}
 						@studyRestoreForm("", csrf, language, discard.ID, discard.RestoreLabel, "")
 					</li>

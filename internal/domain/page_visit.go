@@ -65,20 +65,28 @@ func (b PageVisitBatch) Validate() error {
 	named := make(map[string]bool, len(b.Documents))
 	for _, d := range b.Documents {
 		named[d.Digest] = true
-		if !KosyncDocumentReadable(d.Digest) || !lookupText(d.Title, MaxLookupDocumentTitle) || !lookupText(d.Authors, MaxLookupDocumentAuthor) ||
-			!lookupText(d.Language, MaxStatisticsLanguageLen) || d.Pages < 0 || d.Pages > MaxPageVisitPages {
+		if !pageVisitDocumentValid(d) {
 			return ErrInvalidPageVisitBatch
 		}
 	}
 	for _, v := range b.Visits {
-		if !KosyncDocumentReadable(v.Digest) || !named[v.Digest] ||
-			v.TotalPages < 1 || v.TotalPages > MaxPageVisitPages || v.Page < 1 || v.Page > v.TotalPages ||
-			v.Duration < 1 || v.Duration > MaxPageVisitDuration ||
-			v.Start.IsZero() || v.Start.Unix() <= 0 || v.Start.Year() > 9999 {
+		if !pageVisitValid(v, named) {
 			return ErrInvalidPageVisitBatch
 		}
 	}
 	return nil
+}
+
+func pageVisitDocumentValid(d PageVisitDocument) bool {
+	return KosyncDocumentReadable(d.Digest) && lookupText(d.Title, MaxLookupDocumentTitle) && lookupText(d.Authors, MaxLookupDocumentAuthor) &&
+		lookupText(d.Language, MaxStatisticsLanguageLen) && d.Pages >= 0 && d.Pages <= MaxPageVisitPages
+}
+
+func pageVisitValid(v PageVisit, named map[string]bool) bool {
+	return KosyncDocumentReadable(v.Digest) && named[v.Digest] &&
+		v.TotalPages >= 1 && v.TotalPages <= MaxPageVisitPages && v.Page >= 1 && v.Page <= v.TotalPages &&
+		v.Duration >= 1 && v.Duration <= MaxPageVisitDuration &&
+		!v.Start.IsZero() && v.Start.Unix() > 0 && v.Start.Year() <= 9999
 }
 
 // LookupDocuments are the batch's documents as the registration of a document

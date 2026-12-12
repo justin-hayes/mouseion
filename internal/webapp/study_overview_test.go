@@ -496,7 +496,7 @@ func TestNextSummaryReadsTheBatchesOfTheNextLanguageOnly(t *testing.T) {
 func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
-		services.Clock = func() time.Time { return time.Now() }
+		services.Clock = time.Now
 	})
 	store.SeedDueStudyReviews(fixtures.OwnerID, 2, time.Now())
 	response := getAs(t, h, "/study", cookies)

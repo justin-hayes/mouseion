@@ -27,9 +27,11 @@ func TestShellLayoutUsesSingleBundledFrontendFoundation(t *testing.T) {
 	for _, want := range []string{
 		`href="/static/app.css"`,
 		`src="/static/vendor/htmx-4.0.0.min.js"`,
+		`<script src="/static/layout.js"></script>`,
 	} {
 		assert.Contains(t, html, want, "layout missing bundled asset %q", want)
 	}
+	assert.NotContains(t, html, "<script>", "the layout must not carry an inline script")
 	assert.NotContains(t, html, "cdn.jsdelivr.net", "layout must not depend on the jsDelivr CDN")
 	// The page is drawn under the notch and home indicator; the CSS gutters
 	// and the tab bar pad for the safe-area insets.
@@ -349,15 +351,19 @@ type studyProgressContextStore struct {
 func (studyProgressContextStore) ListStudyLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
 	return []domain.StudyLanguage{{Language: "de", DisplayName: "German"}}, nil
 }
+
 func (studyProgressContextStore) ListStudyProgressLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
 	return []domain.StudyLanguage{{Language: "de", DisplayName: "German"}}, nil
 }
+
 func (studyProgressContextStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
 	return nil, nil
 }
+
 func (studyProgressContextStore) GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error) {
 	return domain.CurrentReading{BookID: "book-1"}, nil
 }
+
 func (studyProgressContextStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
 	return domain.VocabularyBrowsePage{Page: query.Page}, nil
 }
@@ -374,9 +380,11 @@ func TestVocabularyBrowsePagerPreservesAppliedPrefixWithoutJavaScript(t *testing
 
 func TestVocabularyBrowseHasNoSelectionControls(t *testing.T) {
 	t.Parallel()
-	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1", CorpusRevision: "rev-1",
+	page := domain.VocabularyBrowsePage{
+		Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1", CorpusRevision: "rev-1",
 		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true}},
-		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN"}}}
+		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN"}},
+	}
 	html := renderBookWords(t, "de", page, "ha")
 	assert.Contains(t, html, `id="vocabulary-workflow"`)
 	assert.Contains(t, html, `id="vocabulary-browse-results"`)
@@ -415,26 +423,26 @@ func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *test
 func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "current-book", ReadingBookID: "current-book", SelectedBooks: []string{"book-1", "book-2"}, SelectedUPOS: []string{"NOUN"}, Sort: "occurrences", CorpusRevision: "revision-1"}
-	url := bookWordsPageURL(3, bookWordsView{BookID: "current-book", Prefix: "Haus", State: "mature", Page: page})
+	link := bookWordsPageURL(3, bookWordsView{BookID: "current-book", Prefix: "Haus", State: "mature", Page: page})
 	for _, value := range []string{"q=Haus", "state=mature", "/books/current-book", "page=3", "rev=revision-1"} {
-		assert.Contains(t, url, value)
+		assert.Contains(t, link, value)
 	}
 	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort=", "all=", "reading="} {
-		assert.NotContains(t, url, obsolete)
+		assert.NotContains(t, link, obsolete)
 	}
 }
 
 func TestVocabularyBrowseRestartDropsOldRevisionAndObsoleteControls(t *testing.T) {
 	t.Parallel()
 	page := domain.VocabularyBrowsePage{CurrentBookID: "book-1", ReadingBookID: "book-1", SelectedBooks: []string{"book-1"}, SelectedUPOS: []string{"NOUN"}, Sort: "books"}
-	url := bookWordsPageURL(1, bookWordsView{BookID: "book-1", Prefix: "Haus", Page: page})
+	link := bookWordsPageURL(1, bookWordsView{BookID: "book-1", Prefix: "Haus", Page: page})
 	for _, value := range []string{"q=Haus", "/books/book-1"} {
-		assert.Contains(t, url, value)
+		assert.Contains(t, link, value)
 	}
 	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort="} {
-		assert.NotContains(t, url, obsolete)
+		assert.NotContains(t, link, obsolete)
 	}
-	assert.NotContains(t, url, "rev=")
+	assert.NotContains(t, link, "rev=")
 }
 
 type failedVocabularyBrowseStore struct{ studyProgressContextStore }

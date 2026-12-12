@@ -13,7 +13,7 @@ import (
 const kosyncDeviceName = "Kobo"
 
 // pushDocument pushes progress for kosyncDigest as the Device.
-func pushDocument(t *testing.T, h Harness, owner, device string, progress string, percentage float64, at time.Time) {
+func pushDocument(t *testing.T, h Harness, owner, device, progress string, percentage float64, at time.Time) {
 	t.Helper()
 	require.NoError(t, h.Kosync().RecordKosyncPush(owner, device, kosyncPush(progress, percentage), at))
 }

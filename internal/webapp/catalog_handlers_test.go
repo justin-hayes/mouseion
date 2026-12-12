@@ -19,7 +19,7 @@ import (
 )
 
 // catalogFixtureDefinition builds one valid fixture manifest entry.
-func catalogFixtureDefinition(key, workKey, title, author, originalTitle, editionKey, citationStart, citationEnd string, book *int, books, words int, withdrawn bool, translation bool) classical.Definition {
+func catalogFixtureDefinition(key, workKey, title, author, originalTitle, editionKey, citationStart, citationEnd string, book *int, books, words int, withdrawn, translation bool) classical.Definition {
 	definition := classical.Definition{
 		Key:                   key,
 		WorkKey:               workKey,

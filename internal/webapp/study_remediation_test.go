@@ -26,7 +26,7 @@ func remediationBooksFor() []studyRemediationBook {
 // repeat of one tick still decides it once.
 func TestTickedMatchesGroupsTicksByTheirBook(t *testing.T) {
 	t.Parallel()
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
 	require.NoError(t, err)
 	request.Form = map[string][]string{"match": {
 		matchValue("book-one", "first"),
@@ -54,7 +54,7 @@ func TestTickedMatchesRefusesTicksTheCorpusDoesNotOffer(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
 			require.NoError(t, err)
 			request.Form = map[string][]string{"match": {value}}
 			_, err = tickedMatches(request, remediationBooksFor())

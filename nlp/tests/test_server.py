@@ -2,6 +2,7 @@ import os
 from unittest.mock import patch
 
 import grpc
+import pytest
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from mouseion_nlp.server import (
@@ -66,6 +67,31 @@ def test_grpc_server_serves_a_normalized_corpus() -> None:
         assert corpus.source_documents[0].id == "document-1"
     finally:
         server.stop(None).wait()
+
+
+def test_analyze_aborts_and_raises_when_the_producer_fails() -> None:
+    class FailingProducer(StubProducer):
+        def analyze(self, *_args, **_kwargs):
+            raise RuntimeError("model failed")
+
+    class FakeContext:
+        def __init__(self) -> None:
+            self.aborted = []
+
+        def abort(self, code, details) -> None:
+            self.aborted.append((code, details))
+
+    servicer = AnalyzerServicer(FailingProducer())
+    context = FakeContext()
+    request = normalized_corpus_pb2.AnalyzeRequest(
+        language="de",
+        document_text="Goethe",
+        source_document=normalized_corpus_pb2.SourceDocument(id="document-1"),
+    )
+
+    with pytest.raises(RuntimeError, match="model failed"):
+        servicer.Analyze(request, context)  # type: ignore[arg-type]
+    assert context.aborted == [(grpc.StatusCode.INTERNAL, "analysis failed: model failed")]
 
 
 def test_grpc_server_reports_language_capabilities() -> None:

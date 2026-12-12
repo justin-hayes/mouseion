@@ -340,7 +340,8 @@ func bookStatusScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
-				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 				{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
 			}})
 			before, err := h.Study().ListStudyCandidates(owner, Language)

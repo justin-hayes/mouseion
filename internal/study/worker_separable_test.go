@@ -37,8 +37,10 @@ func TestSeparableMarksAreTheVerbAndEachOfItsParticles(t *testing.T) {
 		t.Parallel()
 		// Ich kam nicht umhin: umhin (3) is headed by kam (1).
 		tokens := []analyzer.Token{
-			{Surface: "Ich", Dependency: "nsubj", Head: 1}, {Surface: "kam", Dependency: "root", Head: 1},
-			{Surface: "nicht", Dependency: "advmod", Head: 1}, {Surface: "umhin", Dependency: domain.SeparablePrefixDependency, Head: 1},
+			{Surface: "Ich", Dependency: "nsubj", Head: 1},
+			{Surface: "kam", Dependency: "root", Head: 1},
+			{Surface: "nicht", Dependency: "advmod", Head: 1},
+			{Surface: "umhin", Dependency: domain.SeparablePrefixDependency, Head: 1},
 		}
 		assert.Equal(t, []int{1, 3}, separableMarks(tokens, 1))
 		tokens[3], tokens[2] = tokens[2], tokens[3]
@@ -48,7 +50,8 @@ func TestSeparableMarksAreTheVerbAndEachOfItsParticles(t *testing.T) {
 	t.Run("a verb with two particles marks both", func(t *testing.T) {
 		t.Parallel()
 		tokens := []analyzer.Token{
-			{Surface: "ab", Dependency: domain.SeparablePrefixDependency, Head: 1}, {Surface: "geht", Dependency: "root", Head: 1},
+			{Surface: "ab", Dependency: domain.SeparablePrefixDependency, Head: 1},
+			{Surface: "geht", Dependency: "root", Head: 1},
 			{Surface: "los", Dependency: domain.SeparablePrefixDependency, Head: 1},
 		}
 		assert.Equal(t, []int{0, 1, 2}, separableMarks(tokens, 1))

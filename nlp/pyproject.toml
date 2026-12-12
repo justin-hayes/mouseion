@@ -42,6 +42,12 @@ torch = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The suite must not decay quietly: unknown markers and misspelled config keys
+# are errors, warnings are errors, and an xfail that starts passing fails.
+# Tolerate a warning only with a specific, commented filter appended below.
+addopts = "--strict-markers --strict-config -ra"
+filterwarnings = ["error"]
+xfail_strict = true
 
 [tool.coverage.run]
 # make coverage runs from the repository root. Relative filenames, and no
@@ -114,6 +120,14 @@ python_version = "3.13"
 # `from mouseion.v1 import ...` resolves to its .pyi stubs; the path is relative
 # to the repository root, where `make lint` runs mypy.
 mypy_path = "gen/python"
+# Reject unannotated or partially annotated definitions, and check the bodies
+# of any that predate these flags. Optional parameters must say so explicitly,
+# and an ignore that no longer suppresses an error fails the check.
+check_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
 
 # The runtime dependencies below ship no py.typed marker. Stanza has no stub
 # package; for grpc and google.protobuf we use these per-module overrides rather
@@ -129,4 +143,17 @@ module = [
     "stanza",
     "stanza.*",
 ]
+ignore_missing_imports = true
+
+# The gRPC server stubs are generated without annotations; the generated
+# protobuf .pyi stubs still type the request, response and servicer messages.
+[[tool.mypy.overrides]]
+module = ["mouseion.v1.normalized_corpus_pb2_grpc"]
+disallow_incomplete_defs = false
+disallow_untyped_defs = false
+
+# wordfreq ships no py.typed marker and has no stub package. It is read through
+# get_frequency_dict in the Study frequency generator.
+[[tool.mypy.overrides]]
+module = ["wordfreq", "wordfreq.*"]
 ignore_missing_imports = true

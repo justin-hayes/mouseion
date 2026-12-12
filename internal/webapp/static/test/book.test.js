@@ -44,7 +44,10 @@ test('toggleRow ignores rows without a disclosure', () => {
 test('toggleRow ignores rows whose disclosure is hidden on wide screens', () => {
   const toggle = { open: false, parentElement: {} };
   const target = fakeTarget({ row: fakeRow(toggle) });
-  assert.equal(toggleRow({ target }, () => ({ display: 'none' })), false);
+  assert.equal(
+    toggleRow({ target }, () => ({ display: 'none' })),
+    false,
+  );
   assert.equal(toggle.open, false);
 });
 
@@ -59,7 +62,14 @@ test('toggleRow flips the disclosure of a tapped row', () => {
 
 test('install registers a click listener that toggles rows', () => {
   const listeners = {};
-  install({ addEventListener: (name, fn) => { listeners[name] = fn; } }, visible);
+  install(
+    {
+      addEventListener: (name, fn) => {
+        listeners[name] = fn;
+      },
+    },
+    visible,
+  );
   const toggle = { open: false, parentElement: {} };
   listeners.click({ target: fakeTarget({ row: fakeRow(toggle) }) });
   assert.equal(toggle.open, true);
@@ -67,8 +77,14 @@ test('install registers a click listener that toggles rows', () => {
 
 function sideFixture(compact, open = false) {
   const side = { open };
-  const query = { matches: compact, listener: null, addEventListener(_, fn) { this.listener = fn; } };
-  return { side, query, doc: { getElementById: id => (id === 'book-side-more' ? side : null) }, media: () => query };
+  const query = {
+    matches: compact,
+    listener: null,
+    addEventListener(_, fn) {
+      this.listener = fn;
+    },
+  };
+  return { side, query, doc: { getElementById: (id) => (id === 'book-side-more' ? side : null) }, media: () => query };
 }
 
 test('openSideWhenWide opens the side disclosure while the screen is wide and restores it when compact', () => {

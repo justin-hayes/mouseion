@@ -53,22 +53,24 @@ func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBoo
 		word := func(surface, lemma, upos, dependency string, head uint32, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, Location: at(start, end)}
 		}
-		return analyzer.Result{SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
-			Text: entityText, Location: at(0, uint64(len([]rune(entityText)))),
-			Tokens: []analyzer.Token{
-				word("Rosa", "rosa", "NOUN", "root", 0, 0, 4),
-				word("besucht", "besuchen", "VERB", "dep", 1, 5, 12),
-				word("den", "der", "DET", "dep", 2, 13, 16),
-				word("Palazzo", "palazzo", "NOUN", "dep", 2, 17, 24),
-				word("Madama", "madama", "NOUN", "dep", 4, 25, 31),
-			},
-			Entities: []analyzer.NamedEntity{
-				{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
-				{FirstWord: 3, LastWord: 4, Type: analyzer.NamedEntityPlace},
-			},
-		}},
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language, Sentences: []analyzer.Sentence{{
+				Text: entityText, Location: at(0, uint64(len([]rune(entityText)))),
+				Tokens: []analyzer.Token{
+					word("Rosa", "rosa", "NOUN", "root", 0, 0, 4),
+					word("besucht", "besuchen", "VERB", "dep", 1, 5, 12),
+					word("den", "der", "DET", "dep", 2, 13, 16),
+					word("Palazzo", "palazzo", "NOUN", "dep", 2, 17, 24),
+					word("Madama", "madama", "NOUN", "dep", 4, 25, 31),
+				},
+				Entities: []analyzer.NamedEntity{
+					{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPerson},
+					{FirstWord: 3, LastWord: 4, Type: analyzer.NamedEntityPlace},
+				},
+			}},
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1", NamedEntityLabels: []string{"LOC", "PER"}},
-			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"}}
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "10"},
+		}
 	})
 	require.NoError(t, s.store.SetActiveStudyLanguage(t.Context(), s.alice.ID, "de"))
 	return fixture

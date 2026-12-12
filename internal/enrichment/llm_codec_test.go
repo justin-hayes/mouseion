@@ -33,6 +33,24 @@ func TestTranslationCodecRejectsARequestWithoutAContract(t *testing.T) {
 	assert.Contains(t, err.Error(), "contract flag is required")
 }
 
+func TestTranslationCodecRejectsARequestMissingIdentityFields(t *testing.T) {
+	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
+	require.NoError(t, err)
+	_, err = codec.EncodeRequest(TranslationRequest{RequireContextualGloss: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "required identity or language field is empty")
+}
+
+// contextualCandidateSenses returns the cloned senses and the request's item ID
+// unchanged outside the contextual contracts.
+func TestContextualCandidateSensesLeavesANonContextualRequestAlone(t *testing.T) {
+	t.Parallel()
+	senses := []LexicalSense{{EvidenceID: "wikt:see", Gloss: "to see"}}
+	gotSenses, gotItemID := contextualCandidateSenses(TranslationRequest{CandidateSenses: senses}, "item-1")
+	assert.Equal(t, senses, gotSenses)
+	assert.Equal(t, "item-1", gotItemID)
+}
+
 func TestTranslationCodecRejectsOversizedResponse(t *testing.T) {
 	codec, err := NewTranslationCodec(LLMConfig{Model: "model"})
 	require.NoError(t, err)

@@ -178,7 +178,8 @@ with the generated `*_templ.go` committed beside them.
   and `make check-frontend-css` fails when the output is stale.
 - **Scripts.** htmx 4 is vendored under `static/vendor`. The few scripts are
   progressive enhancement only: `book.js` (Book detail word rows and filter),
-  `devices.js` (credential dialog and copy buttons), `my-books.js` (Reading
+  `devices.js` (credential dialog and copy buttons), `layout.js` (disclosure
+  menus, network recovery and focus restoration), `my-books.js` (Reading
   network recovery), `ready-notice.js` (the ready notice) and `study.js`
   (Study keyboard shortcuts). Their tests run under `node --test`
   (`make test-js`).

@@ -94,24 +94,42 @@ func TestRepushingACalibreBookReportsEachFailure(t *testing.T) {
 		failTable, failOperation, hideTable string
 		title, sha                          string
 	}{
-		{name: "dropping the pending file", title: "Faust", sha: "bb",
-			failTable: "library_files", failOperation: "DELETE"},
-		{name: "storing the new pending file", title: "Faust", sha: "bb",
-			failTable: "library_files", failOperation: "INSERT"},
-		{name: "reading the Library files", title: "Faust", sha: "aa",
-			hideTable: "library_files"},
-		{name: "updating the metadata", title: "Faust II", sha: "aa",
-			failTable: "books", failOperation: "UPDATE"},
-		{name: "recording the new language", title: "Faust II", sha: "aa",
-			failTable: "supported_languages", failOperation: "INSERT"},
-		{name: "reading the provenance", title: "Faust", sha: "aa",
-			hideTable: "book_push_provenance"},
-		{name: "recording the provenance", title: "Faust", sha: "aa",
-			failTable: "book_push_provenance", failOperation: "INSERT"},
-		{name: "touching the library", title: "Faust", sha: "aa",
-			failTable: "calibre_libraries", failOperation: "UPDATE"},
-		{name: "reading the alias", title: "Faust", sha: "aa",
-			hideTable: "book_aliases"},
+		{
+			name: "dropping the pending file", title: "Faust", sha: "bb",
+			failTable: "library_files", failOperation: "DELETE",
+		},
+		{
+			name: "storing the new pending file", title: "Faust", sha: "bb",
+			failTable: "library_files", failOperation: "INSERT",
+		},
+		{
+			name: "reading the Library files", title: "Faust", sha: "aa",
+			hideTable: "library_files",
+		},
+		{
+			name: "updating the metadata", title: "Faust II", sha: "aa",
+			failTable: "books", failOperation: "UPDATE",
+		},
+		{
+			name: "recording the new language", title: "Faust II", sha: "aa",
+			failTable: "supported_languages", failOperation: "INSERT",
+		},
+		{
+			name: "reading the provenance", title: "Faust", sha: "aa",
+			hideTable: "book_push_provenance",
+		},
+		{
+			name: "recording the provenance", title: "Faust", sha: "aa",
+			failTable: "book_push_provenance", failOperation: "INSERT",
+		},
+		{
+			name: "touching the library", title: "Faust", sha: "aa",
+			failTable: "calibre_libraries", failOperation: "UPDATE",
+		},
+		{
+			name: "reading the alias", title: "Faust", sha: "aa",
+			hideTable: "book_aliases",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -251,8 +251,8 @@ gates:
 - Every change goes through a pull request with required CI checks.
 - `CODEOWNERS` requires human review for anything touching security, data
   integrity, build trust, or deployment: workflows, migrations, authentication,
-  dependency manifests, and containers
-  ([autonomous change policy](doc/autonomous-change-policy.md)).
+  dependency manifests, containers, and quality-gate configuration and process
+  documents ([autonomous change policy](doc/autonomous-change-policy.md)).
 - Agent-facing conventions are kept in the repository
   ([`AGENTS.md`](AGENTS.md), [`doc/agents/`](doc/agents/)).
 

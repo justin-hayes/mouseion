@@ -39,24 +39,32 @@ import (
 
 // ErrNotFound and ErrInvalidTransition are defined in domain so store contracts
 // can assert on them; these names are the same sentinels.
-var ErrNotFound = domain.ErrNotFound
-var ErrInvalidTransition = domain.ErrInvalidTransition
-var ErrImmutable = errors.New("persistence: ready artifact is immutable")
+var (
+	ErrNotFound          = domain.ErrNotFound
+	ErrInvalidTransition = domain.ErrInvalidTransition
+	ErrImmutable         = errors.New("persistence: ready artifact is immutable")
+)
 
-var ErrReadingAlreadyCompleted = errors.New("persistence: Book has already been completed")
-var ErrBookLanguageRequired = errors.New("persistence: book language must be chosen before moving to To Read")
-var ErrPreparedDeckClaimLost = errors.New("persistence: prepared-deck claim lost")
-var ErrFenced = ErrPreparedDeckClaimLost
-var ErrPreparedDeckIdentity = errors.New("persistence: prepared-deck identity mismatch")
+var (
+	ErrReadingAlreadyCompleted = errors.New("persistence: Book has already been completed")
+	ErrBookLanguageRequired    = errors.New("persistence: book language must be chosen before moving to To Read")
+	ErrPreparedDeckClaimLost   = errors.New("persistence: prepared-deck claim lost")
+	ErrFenced                  = ErrPreparedDeckClaimLost
+	ErrPreparedDeckIdentity    = errors.New("persistence: prepared-deck identity mismatch")
+)
 
-var ErrAliasConflict = errors.New("persistence: book alias conflict")
-var ErrSourceBookConflict = errors.New("persistence: source material belongs to a different book")
-var ErrBookNotFound = ErrNotFound
+var (
+	ErrAliasConflict      = errors.New("persistence: book alias conflict")
+	ErrSourceBookConflict = errors.New("persistence: source material belongs to a different book")
+	ErrBookNotFound       = ErrNotFound
+)
 
 // ErrVocabularyBrowseCountsPending and ErrVocabularyBrowseCountsUnavailable are
 // domain sentinels; these names are the same values for existing callers.
-var ErrVocabularyBrowseCountsPending = domain.ErrVocabularyBrowseCountsPending
-var ErrVocabularyBrowseCountsUnavailable = domain.ErrVocabularyBrowseCountsUnavailable
+var (
+	ErrVocabularyBrowseCountsPending     = domain.ErrVocabularyBrowseCountsPending
+	ErrVocabularyBrowseCountsUnavailable = domain.ErrVocabularyBrowseCountsUnavailable
+)
 
 type Store interface {
 	Ping(context.Context) error

@@ -69,7 +69,7 @@ type catchUpGeneration struct {
 	err    error
 }
 
-func (g *catchUpGeneration) SubmitClassicalGeneration(_ context.Context, _ string, bookID string) (analysis.ClassicalGenerationHandle, error) {
+func (g *catchUpGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (analysis.ClassicalGenerationHandle, error) {
 	g.books = append(g.books, bookID)
 	return g.handle, g.err
 }
@@ -187,7 +187,7 @@ type failingGeneration struct {
 	books []string
 }
 
-func (f *failingGeneration) SubmitClassicalGeneration(_ context.Context, _ string, bookID string) (analysis.ClassicalGenerationHandle, error) {
+func (f *failingGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (analysis.ClassicalGenerationHandle, error) {
 	f.books = append(f.books, bookID)
 	if !f.fail {
 		f.fail = true

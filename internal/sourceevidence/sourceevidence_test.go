@@ -24,9 +24,11 @@ func (l *lexicon) Version() string { return "stub-v1" }
 func (l *lexicon) Lookup(context.Context, enrichment.LexicalLookupRequest) (enrichment.LexicalEntry, bool, error) {
 	return enrichment.LexicalEntry{}, false, nil
 }
+
 func (l *lexicon) LookupAncientGreekLSJEntries(context.Context, string) ([]enrichment.AncientGreekLSJEntry, bool) {
 	return l.greekEntries, len(l.greekEntries) > 0
 }
+
 func (l *lexicon) LookupLatinLS(_ context.Context, lemma string) ([]enrichment.LatinLSEntry, bool) {
 	l.latinCall++
 	entries, ok := l.latin[lemma]

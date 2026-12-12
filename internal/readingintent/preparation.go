@@ -53,7 +53,7 @@ type PreparationConfig struct {
 
 // NewPreparation builds the preparation seam. It chooses Classical
 // preparation for a Book with a Reading unit and EPUB preparation otherwise.
-func NewPreparation(cfg PreparationConfig) (Preparation, error) {
+func NewPreparation(cfg PreparationConfig) (Preparation, error) { //nolint:iface // Preparation is the exported seam the web app holds; the only implementation is unexported, so callers need the interface.
 	switch {
 	case cfg.Classical == nil:
 		return nil, errors.New("reading intent: Classical preparation is required")

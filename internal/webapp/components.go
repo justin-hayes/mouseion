@@ -257,9 +257,9 @@ func navigationContextForTitle(title string) NavigationContext {
 	}
 }
 
-func destinationAttributes(context, destination NavigationContext) templ.Attributes {
+func destinationAttributes(current, destination NavigationContext) templ.Attributes {
 	attributes := templ.Attributes{"class": "site-nav__link"}
-	if context == destination {
+	if current == destination {
 		attributes["aria-current"] = "page"
 		attributes["class"] = "site-nav__link site-nav__link--current"
 	}
