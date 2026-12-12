@@ -86,6 +86,7 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// (study_status.go); embedded whole, as Primer's is, so wiring still passes
 	// one value.
 	studyStatusStore
+	keepGoingStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):

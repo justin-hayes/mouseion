@@ -175,22 +175,21 @@ func TestStudyKeepGoingReasonNamesTheDistinctFormTheContextShows(t *testing.T) {
 	})
 }
 
-// keepGoingReadingStore answers the two reads loadStudyKeepGoingReading makes and
-// counts them. Every other read panics on the nil embedded interface.
-type keepGoingReadingStore struct {
-	StudyStore
+// keepGoingReadingFake answers the two reads loadStudyKeepGoingReading makes and
+// counts them.
+type keepGoingReadingFake struct {
 	signals        domain.StudyReadingSignals
 	candidates     []domain.StudyCandidate
 	signalsReads   int
 	candidateReads int
 }
 
-func (s *keepGoingReadingStore) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
+func (s *keepGoingReadingFake) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
 	s.signalsReads++
 	return s.signals, nil
 }
 
-func (s *keepGoingReadingStore) ListStudyCandidatesAmong(_ context.Context, _, _ string, _ []domain.StudyItem) ([]domain.StudyCandidate, error) {
+func (s *keepGoingReadingFake) ListStudyCandidatesAmong(_ context.Context, _, _ string, _ []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	s.candidateReads++
 	return s.candidates, nil
 }
@@ -202,10 +201,10 @@ func TestStudyKeepGoingReadsTheReadingSignalsOnce(t *testing.T) {
 	t.Parallel()
 	first := keepGoingEarlyWord("einmal", keepGoingHandlerNow)
 	second := keepGoingEarlyWord("zweimal", keepGoingHandlerNow)
-	store := &keepGoingReadingStore{candidates: []domain.StudyCandidate{{StudyItem: first.StudyItem, Occurrences: 3}}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	store := &keepGoingReadingFake{candidates: []domain.StudyCandidate{{StudyItem: first.StudyItem, Occurrences: 3}}}
+	h := &Handler{}
 
-	reading, err := h.loadStudyKeepGoingReading(t.Context(), "owner", "de", []domain.StudyProgress{first, second}, nil, nil, nil, keepGoingHandlerNow)
+	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{first, second}, nil, nil, nil, keepGoingHandlerNow)
 	require.NoError(t, err)
 	assert.Equal(t, 1, store.signalsReads, "one language-wide read weights every candidate")
 	assert.Equal(t, 1, store.candidateReads, "the card's occurrences are one read")
@@ -219,10 +218,10 @@ func TestStudyKeepGoingReadsNoReadingSignalsWithNothingToScore(t *testing.T) {
 	dueToday := keepGoingEarlyWord("heute", keepGoingHandlerNow)
 	dueToday.Memory.Due = keepGoingHandlerNow.Add(-time.Hour)
 	dueToday.Memory.LastReview = keepGoingHandlerNow.AddDate(0, 0, -3)
-	store := &keepGoingReadingStore{}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	store := &keepGoingReadingFake{}
+	h := &Handler{}
 
-	reading, err := h.loadStudyKeepGoingReading(t.Context(), "owner", "de", []domain.StudyProgress{dueToday}, nil, nil, nil, keepGoingHandlerNow)
+	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{dueToday}, nil, nil, nil, keepGoingHandlerNow)
 	require.NoError(t, err)
 	assert.Zero(t, store.signalsReads)
 	assert.Zero(t, store.candidateReads)
@@ -232,7 +231,6 @@ func TestStudyKeepGoingReadsNoReadingSignalsWithNothingToScore(t *testing.T) {
 // cardStateStudyStore answers studyCardState's progress read and the Review
 // context data the selector reads for a rotating word.
 type cardStateStudyStore struct {
-	StudyStore
 	progress []domain.StudyProgress
 }
 
@@ -280,13 +278,14 @@ func TestStudyCardStateAcceptsAnEarlyReviewOnlyInKeepGoing(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h := &Handler{services: Services{Store: StoreDependencies{Study: &cardStateStudyStore{progress: []domain.StudyProgress{tc.word}}}}}
+			store := &cardStateStudyStore{progress: []domain.StudyProgress{tc.word}}
+			h := &Handler{}
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/reports", nil)
 			request.Form = url.Values{}
 			if tc.keepGoing {
 				request.Form.Set("keep-going", "1")
 			}
-			state, err := h.studyCardState(request, "owner", "de", tc.id, keepGoingHandlerNow)
+			state, err := h.studyCardState(request, store, "owner", "de", tc.id, keepGoingHandlerNow)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, state)
 		})
@@ -348,7 +347,6 @@ func TestStudyKeepGoingRevealsTheCardItNames(t *testing.T) {
 // keepGoingRevealStore answers the one Study material read a named reveal
 // makes.
 type keepGoingRevealStore struct {
-	StudyStore
 	material domain.StudyMaterial
 }
 
@@ -364,11 +362,12 @@ func TestStudyKeepGoingRevealCardCarriesItsReadyReviewContext(t *testing.T) {
 	item := keepGoingEarlyWord("anfang", now)
 	reviewContext := domain.ReviewContext{ID: "context-1", OwnerID: "owner", ProgressID: item.ID, Sentence: "Am Anfang war das Wort."}
 	readyContexts := map[string]domain.ReviewContext{item.ID: reviewContext}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: keepGoingRevealStore{}}}}
+	store := keepGoingRevealStore{}
+	h := &Handler{}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 		"/de/study/keep-going?answer=1&keep-going=1&card="+url.QueryEscape(item.ID), nil)
 
-	card, ok, err := h.keepGoingRevealCard(request, "owner", []domain.StudyProgress{item}, readyContexts, now)
+	card, ok, err := h.keepGoingRevealCard(request, store, "owner", []domain.StudyProgress{item}, readyContexts, now)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NotNil(t, card.Context)

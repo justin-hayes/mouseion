@@ -1337,11 +1337,11 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
 // answer a Mature word. It reads nothing outside Keep going, where no Mature
 // word can be answered without its Review context.
-func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
+func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, store keepGoingReviewStore, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
 	if !keepGoing {
 		return map[string]domain.ReviewContext{}, nil
 	}
-	selection, err := h.studyKeepGoingReviewData(r.Context(), h.services.Store.Study, owner, language, progress)
+	selection, err := h.studyKeepGoingReviewData(r.Context(), store, owner, language, progress)
 	if err != nil {
 		return nil, err
 	}
@@ -1491,7 +1491,7 @@ func (h *Handler) gradeStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keepGoing := studyKeepGoingOf(r.Form)
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, owner, language, progress, keepGoing)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
 	if err != nil {
 		fail(w, err)
 		return
