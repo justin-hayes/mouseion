@@ -44,11 +44,11 @@ func main() {
 	}
 }
 
-func openStore(ctx context.Context, databaseURL string) (identityStore, error) {
+func openStore(ctx context.Context, databaseURL string) (identityStore, error) { //nolint:iface // identityStore is a test seam: it matches identityStoreOpener so tests supply a double.
 	return persistence.Open(ctx, databaseURL)
 }
 
-func openIndex(ctx context.Context, path string) (dictionaryIndex, error) {
+func openIndex(ctx context.Context, path string) (dictionaryIndex, error) { //nolint:iface // dictionaryIndex is a test seam: it matches dictionaryIndexOpener so tests supply a double.
 	return dictionary.OpenIndex(ctx, path)
 }
 

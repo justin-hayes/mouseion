@@ -97,8 +97,9 @@ linters:
   # - err113: 921/629; high volume, mostly noise.
   # - goconst: 4653/364; high volume, mostly noise.
   # - inamedparam: 408/400; high volume, mostly noise.
-  # - revive defaults: high volume, mostly noise; the curated rules above are
-  #   enabled instead, and the ones left off are named in settings (#3749).
+  # - revive defaults: 590/398; high volume, mostly noise; the curated rules
+  #   above are enabled instead, and the ones left off are named in settings
+  #   (#3749).
   # - dupword: 66/4; false positives on German test data.
   # - lll at 120: 10509/3386; at 160: 3146/977; at 200: 1098/349. Most hits
   #   are table literals and test data, so any limit only adds churn.
@@ -306,6 +307,13 @@ linters:
         - importShadow
     interfacebloat:
       max: 10
+    iface:
+      # Both analysers stay on: identical merges duplicate interfaces in one
+      # package, and opaque finds a returned interface with only one concrete
+      # implementation, so the return type can name that concrete type.
+      enable:
+        - identical
+        - opaque
     exhaustive:
       # An explicit default: is how unknown upstream states (River JobState,
       # OpenAI Batch status) are handled, so it counts as exhaustive.
@@ -319,10 +327,14 @@ linters:
     revive:
       # The curated rules replace revive's high-volume defaults (#3749):
       # import-shadowing and unused-parameter catch real mistakes, and the rest
-      # simplify control flow. unused-receiver and context-as-argument stay off
-      # because a receiver or context is named for its role, not as a mistake;
-      # the exported-comment rules (exported, package-comments, comments) stay
-      # off because internal packages are documented at package and file level.
+      # simplify control flow. unused-receiver stays off because a receiver is
+      # named for its role, not as a mistake. context-as-argument would report
+      # 203/11: 192 test helpers take *testing.T first, and the 11 production
+      # hits are test-infrastructure helpers (also *testing.T first) and
+      # error-to-status helpers whose err operand reads first, so the context
+      # stays second on purpose. The exported-comment rules (exported,
+      # package-comments, comments) stay off because internal packages are
+      # documented at package and file level.
       rules:
         - name: import-shadowing
         - name: unused-parameter

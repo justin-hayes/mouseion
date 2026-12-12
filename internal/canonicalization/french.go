@@ -37,7 +37,7 @@ const (
 // it introduces; version 1 remains addressable for reproducible analysis.
 type FrenchProfile struct{ version string }
 
-func French() Profile              { return FrenchProfile{} }
+func French() FrenchProfile        { return FrenchProfile{} }
 func (FrenchProfile) Name() string { return FrenchProfileName }
 func (p FrenchProfile) Version() string {
 	if p.version == "" {
