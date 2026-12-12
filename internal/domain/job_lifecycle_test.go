@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestJobLifecyclePredicates(t *testing.T) {
@@ -42,6 +43,31 @@ func TestJobLifecycleForRiverStateMapsEveryStateToOneLifecycle(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, want, JobLifecycleForRiverState(state))
+		})
+	}
+}
+
+func TestParseJobLifecycleState(t *testing.T) {
+	t.Parallel()
+	valid := []JobLifecycleState{
+		JobLifecycleQueued, JobLifecycleRunning, JobLifecycleCompleted,
+		JobLifecycleFailed, JobLifecycleCancelled,
+	}
+	for _, want := range valid {
+		t.Run(string(want), func(t *testing.T) {
+			t.Parallel()
+			got, err := ParseJobLifecycleState(string(want))
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	for _, value := range []string{"interrupted", "", "Queued"} {
+		t.Run("unknown "+value, func(t *testing.T) {
+			t.Parallel()
+			_, err := ParseJobLifecycleState(value)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `"`+value+`"`)
 		})
 	}
 }

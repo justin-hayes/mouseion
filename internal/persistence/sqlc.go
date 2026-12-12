@@ -262,16 +262,16 @@ func publishedSignalFromView(status, runID string) domain.PublishedAnalysisSigna
 }
 
 func latestRunSignalFromView(status, state string) domain.LatestRunSignal {
-	switch state {
-	case "queued":
+	switch domain.JobLifecycleState(state) {
+	case domain.JobLifecycleQueued:
 		return domain.RunQueued
-	case "running":
+	case domain.JobLifecycleRunning:
 		return domain.RunRunning
-	case "failed":
+	case domain.JobLifecycleFailed:
 		return domain.RunFailed
-	case "cancelled":
+	case domain.JobLifecycleCancelled:
 		return domain.RunCancelled
-	case "completed":
+	case domain.JobLifecycleCompleted:
 		switch status {
 		case "analyzed":
 			return domain.RunCompleted

@@ -113,12 +113,16 @@ func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}
-	state, err := s.store.LockAnalysisRunStateTx(ctx, tx, args.OwnerID, runID)
+	stored, err := s.store.LockAnalysisRunStateTx(ctx, tx, args.OwnerID, runID)
 	if err != nil {
 		return 0, err
 	}
-	if state != "queued" && state != "completed" {
-		return 0, s.failOrphanedAnalysisAttempt(ctx, tx, args.OwnerID, runID, state == "running" && failOrphaned)
+	state, err := domain.ParseJobLifecycleState(stored)
+	if err != nil {
+		return 0, err
+	}
+	if state != domain.JobLifecycleQueued && state != domain.JobLifecycleCompleted {
+		return 0, s.failOrphanedAnalysisAttempt(ctx, tx, args.OwnerID, runID, state == domain.JobLifecycleRunning && failOrphaned)
 	}
 	attempt, err := s.store.IncrementAnalysisRunAttemptTx(ctx, tx, runID)
 	if err != nil {
@@ -285,8 +289,12 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 	if !match.Found {
 		return domain.AnalysisJobHandle{}, false, nil
 	}
-	runID, state := match.RunID, match.State
-	if state == "completed" && target != nil {
+	runID := match.RunID
+	state, err := domain.ParseJobLifecycleState(match.State)
+	if err != nil {
+		return domain.AnalysisJobHandle{}, false, err
+	}
+	if state == domain.JobLifecycleCompleted && target != nil {
 		matches, err := s.store.CompletedAnalysisRunMatchesTx(ctx, tx, owner, runID, *target)
 		if err != nil || !matches {
 			return domain.AnalysisJobHandle{}, false, err
@@ -298,9 +306,9 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 	}
 	id, display := handle.RiverJobID, handle.DisplayNumber
 	switch state {
-	case "queued", "running":
+	case domain.JobLifecycleQueued, domain.JobLifecycleRunning:
 		return s.resumeOrRequeueExistingRun(ctx, tx, owner, args, runID, state, id, display)
-	case "completed":
+	case domain.JobLifecycleCompleted:
 		retry, shouldRetry, retryErr := s.retryCompletedPublicationTx(ctx, tx, args, owner, runID, id, display)
 		if retryErr != nil {
 			return domain.AnalysisJobHandle{}, false, retryErr
@@ -308,7 +316,7 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 		if shouldRetry {
 			return retry, true, nil
 		}
-	case "failed", "cancelled":
+	case domain.JobLifecycleFailed, domain.JobLifecycleCancelled:
 		return s.requeueExistingRun(ctx, tx, owner, args, runID, state, id, display)
 	}
 	return domain.AnalysisJobHandle{ID: id, JobID: id, DisplayNumber: display, RunID: runID}, true, nil
@@ -317,13 +325,13 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 // resumeOrRequeueExistingRun resumes a queued or running run. A running run
 // whose River work was gone has failed its orphaned attempt; it is restarted
 // from that failed state, as Retry does.
-func (s *Service) resumeOrRequeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID, state string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
+func (s *Service) resumeOrRequeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID string, state domain.JobLifecycleState, id, display int64) (domain.AnalysisJobHandle, bool, error) {
 	resumed, err := s.resumeExistingRun(ctx, tx, args, runID, state)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
 	if !resumed {
-		return s.requeueExistingRun(ctx, tx, owner, args, runID, "failed", id, display)
+		return s.requeueExistingRun(ctx, tx, owner, args, runID, domain.JobLifecycleFailed, id, display)
 	}
 	return domain.AnalysisJobHandle{ID: id, JobID: id, DisplayNumber: display, RunID: runID}, true, nil
 }
@@ -333,18 +341,18 @@ func (s *Service) resumeOrRequeueExistingRun(ctx context.Context, tx pgx.Tx, own
 // gone. A running run with live River work keeps it; one whose work is gone
 // fails its orphaned attempt and reports resumed=false so the caller requeues
 // it.
-func (s *Service) resumeExistingRun(ctx context.Context, tx pgx.Tx, args JobArgs, runID, state string) (resumed bool, err error) {
+func (s *Service) resumeExistingRun(ctx context.Context, tx pgx.Tx, args JobArgs, runID string, state domain.JobLifecycleState) (resumed bool, err error) {
 	args.RunID = runID
-	jobID, err := s.ensureAttemptTx(ctx, tx, args, runID, state == "running")
+	jobID, err := s.ensureAttemptTx(ctx, tx, args, runID, state == domain.JobLifecycleRunning)
 	if err != nil {
 		return false, err
 	}
-	return state != "running" || jobID != 0, nil
+	return state != domain.JobLifecycleRunning || jobID != 0, nil
 }
 
 // requeueExistingRun resets a failed or cancelled run to queued, enqueues a
 // fresh attempt, and records the retry in operational history.
-func (s *Service) requeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID, state string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
+func (s *Service) requeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID string, state domain.JobLifecycleState, id, display int64) (domain.AnalysisJobHandle, bool, error) {
 	if err := s.store.ResetAnalysisRunQueuedTx(ctx, tx, owner, runID); err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
@@ -430,7 +438,7 @@ func (s *Service) Get(ctx context.Context, owner string, id int64) (_ domain.Ana
 // failure code, corpus and attempt count, and the latest run attempt when there
 // is one.
 type analysisRunState struct {
-	State        string
+	State        domain.JobLifecycleState
 	FailureCode  string
 	CorpusID     string
 	AttemptCount int
@@ -440,7 +448,7 @@ type analysisRunState struct {
 type analysisRunAttempt struct {
 	Number      int
 	JobID       int64
-	State       string
+	State       domain.JobLifecycleState
 	Error       string
 	FailureCode string
 }
@@ -452,7 +460,11 @@ type analysisRunAttempt struct {
 // single-column statement, so Attempt stays nil.
 func (s *Service) loadRunState(ctx context.Context, tx pgx.Tx, owner, runID string, lock bool) (analysisRunState, error) {
 	if lock {
-		state, err := s.store.LockAnalysisRunStateTx(ctx, tx, owner, runID)
+		stored, err := s.store.LockAnalysisRunStateTx(ctx, tx, owner, runID)
+		if err != nil {
+			return analysisRunState{}, err
+		}
+		state, err := domain.ParseJobLifecycleState(stored)
 		if err != nil {
 			return analysisRunState{}, err
 		}
@@ -462,13 +474,21 @@ func (s *Service) loadRunState(ctx context.Context, tx pgx.Tx, owner, runID stri
 	if err != nil {
 		return analysisRunState{}, err
 	}
+	state, err := domain.ParseJobLifecycleState(stored.State)
+	if err != nil {
+		return analysisRunState{}, err
+	}
 	run := analysisRunState{
-		State: stored.State, FailureCode: stored.FailureCode, CorpusID: stored.CorpusID, AttemptCount: stored.AttemptCount,
+		State: state, FailureCode: stored.FailureCode, CorpusID: stored.CorpusID, AttemptCount: stored.AttemptCount,
 	}
 	if stored.Attempt != nil {
+		attemptState, err := domain.ParseJobLifecycleState(stored.Attempt.State)
+		if err != nil {
+			return analysisRunState{}, err
+		}
 		run.Attempt = &analysisRunAttempt{
 			Number: stored.Attempt.Number, JobID: stored.Attempt.RiverJobID,
-			State: stored.Attempt.State, FailureCode: stored.Attempt.FailureCode,
+			State: attemptState, FailureCode: stored.Attempt.FailureCode,
 		}
 	}
 	return run, nil
@@ -482,7 +502,7 @@ func (s *Service) snapshotJobStatus(ctx context.Context, tx pgx.Tx, owner string
 		return domain.AnalysisJobStatus{}, err
 	}
 	status.RunID = runID
-	status.Lifecycle = domain.JobLifecycleForRiverState(run.State)
+	status.Lifecycle = run.State
 	status.State = logicalJobState(run.State)
 	status.CorpusID = run.CorpusID
 	status.AttemptCount = run.AttemptCount
@@ -494,14 +514,14 @@ func (s *Service) snapshotJobStatus(ctx context.Context, tx pgx.Tx, owner string
 	}
 	attempt := s.resolveFinalizationAttempt(ctx, run.State, *run.Attempt)
 	status.Attempt = attempt.Number
-	if attempt.State == "failed" && attempt.FailureCode != "" {
+	if attempt.State == domain.JobLifecycleFailed && attempt.FailureCode != "" {
 		status.FailureCode = domain.BookPreparationCode(attempt.FailureCode)
 	}
 	status.FinalizedAt = nil
-	if run.State == "completed" {
+	if run.State == domain.JobLifecycleCompleted {
 		applyFinalizationStatus(&status, attempt)
 	}
-	if run.State == "completed" || run.State == "failed" || run.State == "cancelled" {
+	if run.State == domain.JobLifecycleCompleted || run.State == domain.JobLifecycleFailed || run.State == domain.JobLifecycleCancelled {
 		finalizedAt, err := s.store.AnalysisRunAttemptFinalizedAtTx(ctx, tx, runID, attempt.Number)
 		if err != nil {
 			return domain.AnalysisJobStatus{}, err
@@ -516,8 +536,8 @@ func (s *Service) snapshotJobStatus(ctx context.Context, tx pgx.Tx, owner string
 // discarded becomes failed (carrying River's last error), and one River has
 // cancelled becomes cancelled. A live or unreadable River job leaves the
 // durable attempt unchanged.
-func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState string, attempt analysisRunAttempt) analysisRunAttempt {
-	if runState != "completed" || attempt.State != "running" || s.client == nil {
+func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState domain.JobLifecycleState, attempt analysisRunAttempt) analysisRunAttempt {
+	if runState != domain.JobLifecycleCompleted || attempt.State != domain.JobLifecycleRunning || s.client == nil {
 		return attempt
 	}
 	row, err := s.client.JobGet(ctx, attempt.JobID)
@@ -526,9 +546,9 @@ func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState strin
 	}
 	switch row.State {
 	case rivertype.JobStateDiscarded:
-		attempt.State = "failed"
+		attempt.State = domain.JobLifecycleFailed
 	case rivertype.JobStateCancelled:
-		attempt.State = "cancelled"
+		attempt.State = domain.JobLifecycleCancelled
 	default:
 		return attempt
 	}
@@ -545,13 +565,13 @@ func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState strin
 func applyFinalizationStatus(status *domain.AnalysisJobStatus, attempt analysisRunAttempt) {
 	status.Stage = domain.BookPreparationStageFinalize
 	switch attempt.State {
-	case "queued", "running":
+	case domain.JobLifecycleQueued, domain.JobLifecycleRunning:
 		status.Lifecycle = domain.JobLifecycleRunning
 		status.State = domain.AnalysisJobStateAvailable
-		if attempt.State == "running" {
+		if attempt.State == domain.JobLifecycleRunning {
 			status.State = domain.AnalysisJobStateRunning
 		}
-	case "failed":
+	case domain.JobLifecycleFailed:
 		status.Lifecycle = domain.JobLifecycleFailed
 		status.State = domain.AnalysisJobStateDiscarded
 		if attempt.FailureCode != "" {
@@ -560,10 +580,10 @@ func applyFinalizationStatus(status *domain.AnalysisJobStatus, attempt analysisR
 		if attempt.Error != "" {
 			status.Error = attempt.Error
 		}
-	case "cancelled":
+	case domain.JobLifecycleCancelled:
 		status.Lifecycle = domain.JobLifecycleCancelled
 		status.State = domain.AnalysisJobStateCancelled
-	case "completed":
+	case domain.JobLifecycleCompleted:
 		status.Lifecycle = domain.JobLifecycleCompleted
 		status.State = domain.AnalysisJobStateCompleted
 	}
@@ -614,28 +634,27 @@ func (s *Service) GetCompletedAnalysis(ctx context.Context, owner, sourceID, run
 // analysisStageForRunState derives the Book preparation stage a failure
 // belongs to. The stage is never stored: an active or failed run is at analysis,
 // and a completed run is at finalize.
-func analysisStageForRunState(state string) domain.BookPreparationStage {
-	if state == "completed" {
+func analysisStageForRunState(state domain.JobLifecycleState) domain.BookPreparationStage {
+	if state == domain.JobLifecycleCompleted {
 		return domain.BookPreparationStageFinalize
 	}
 	return domain.BookPreparationStageAnalysis
 }
 
-func logicalJobState(state string) domain.AnalysisJobState {
+func logicalJobState(state domain.JobLifecycleState) domain.AnalysisJobState {
 	switch state {
-	case "queued":
+	case domain.JobLifecycleQueued:
 		return domain.AnalysisJobStateAvailable
-	case "running":
+	case domain.JobLifecycleRunning:
 		return domain.AnalysisJobStateRunning
-	case "completed":
+	case domain.JobLifecycleCompleted:
 		return domain.AnalysisJobStateCompleted
-	case "cancelled":
+	case domain.JobLifecycleCancelled:
 		return domain.AnalysisJobStateCancelled
-	case "failed":
+	case domain.JobLifecycleFailed:
 		return domain.AnalysisJobStateDiscarded
-	default:
-		return domain.AnalysisJobStateAvailable
 	}
+	return domain.AnalysisJobStateAvailable
 }
 
 func (s *Service) Result(ctx context.Context, owner string, id int64) (domain.Corpus, error) {
@@ -687,7 +706,7 @@ func (s *Service) cancelSnapshotRun(ctx context.Context, owner string, id int64,
 	if txErr != nil {
 		return domain.AnalysisJobStatus{}, txErr
 	}
-	if run.State == "completed" {
+	if run.State == domain.JobLifecycleCompleted {
 		return s.cancelCompletedFinalization(ctx, tx, owner, id, status)
 	}
 	return s.cancelActiveRun(ctx, tx, owner, id, status)
@@ -790,7 +809,7 @@ func (s *Service) Retry(ctx context.Context, owner string, id int64) (result dom
 		return domain.AnalysisJobHandle{}, err
 	}
 	state := run.State
-	if state == "queued" || state == "running" {
+	if state.Active() {
 		handle, orphaned, pendingErr := s.retryPendingRun(ctx, tx, owner, id, status, state)
 		if pendingErr != nil {
 			return domain.AnalysisJobHandle{}, pendingErr
@@ -798,12 +817,12 @@ func (s *Service) Retry(ctx context.Context, owner string, id int64) (result dom
 		if !orphaned {
 			return handle, nil
 		}
-		state = "failed"
+		state = domain.JobLifecycleFailed
 	}
-	if state == "completed" {
+	if state == domain.JobLifecycleCompleted {
 		return s.retryCompletedRun(ctx, tx, owner, id, status)
 	}
-	if state != "failed" && state != "cancelled" {
+	if !state.Retryable() {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("analysis run is not retryable from %s", state)
 	}
 	return s.requeueRun(ctx, tx, owner, id, status, state)
@@ -812,7 +831,7 @@ func (s *Service) Retry(ctx context.Context, owner string, id int64) (result dom
 // retryPendingRun resumes a queued run, or a running run that still has live
 // River work. It reports orphaned=true when a running run's worker is gone and
 // the run was failed, so the caller requeues it from the failed state.
-func (s *Service) retryPendingRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus, state string) (domain.AnalysisJobHandle, bool, error) {
+func (s *Service) retryPendingRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus, state domain.JobLifecycleState) (domain.AnalysisJobHandle, bool, error) {
 	jobID, jobErr := s.liveJobIDTx(ctx, tx, owner, status.RunID)
 	if jobErr == nil {
 		if err := tx.Commit(ctx); err != nil {
@@ -823,7 +842,7 @@ func (s *Service) retryPendingRun(ctx context.Context, tx pgx.Tx, owner string, 
 	if !errors.Is(jobErr, pgx.ErrNoRows) {
 		return domain.AnalysisJobHandle{}, false, jobErr
 	}
-	if state == "running" {
+	if state == domain.JobLifecycleRunning {
 		if err := s.store.FailAnalysisRunTx(ctx, tx, owner, status.RunID, string(domain.BookPreparationCodeAnalysisInterrupted)); err != nil {
 			return domain.AnalysisJobHandle{}, false, err
 		}
@@ -868,7 +887,7 @@ func (s *Service) retryCompletedRun(ctx context.Context, tx pgx.Tx, owner string
 
 // requeueRun resets a failed or cancelled run to queued, enqueues a fresh
 // attempt, and records the retry in operational history.
-func (s *Service) requeueRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus, state string) (domain.AnalysisJobHandle, error) {
+func (s *Service) requeueRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus, state domain.JobLifecycleState) (domain.AnalysisJobHandle, error) {
 	if err := s.store.ResetAnalysisRunQueuedTx(ctx, tx, owner, status.RunID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
@@ -910,10 +929,12 @@ func (s *Service) Reconcile(ctx context.Context, owner string, id int64) (result
 		return domain.AnalysisJobStatus{}, err
 	}
 	switch run.State {
-	case "queued":
+	case domain.JobLifecycleQueued:
 		err = s.reconcileQueuedRun(ctx, tx, owner, status.RunID)
-	case "running":
+	case domain.JobLifecycleRunning:
 		err = s.reconcileRunningRun(ctx, tx, owner, status.RunID)
+	default:
+		// Completed, failed and cancelled runs are settled and need no reconcile.
 	}
 	if err != nil {
 		return domain.AnalysisJobStatus{}, err
@@ -1222,7 +1243,7 @@ type snapshotAnalysis struct {
 
 // beginSnapshotRun marks the run and its attempt running and reports the run
 // state so the caller can skip a run cancelled before it started.
-func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int64) (string, error) {
+func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int64) (domain.JobLifecycleState, error) {
 	store := w.store
 	if err := store.MarkAnalysisRunRunning(ctx, a.OwnerID, a.RunID); err != nil {
 		return "", err
@@ -1230,7 +1251,11 @@ func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int
 	if err := store.MarkAnalysisRunAttemptRunning(ctx, a.RunID, riverJobID); err != nil {
 		return "", err
 	}
-	return store.AnalysisRunState(ctx, a.OwnerID, a.RunID)
+	stored, err := store.AnalysisRunState(ctx, a.OwnerID, a.RunID)
+	if err != nil {
+		return "", err
+	}
+	return domain.ParseJobLifecycleState(stored)
 }
 
 // recordSnapshotFailure records one failed snapshot run across the run, its
@@ -1429,11 +1454,15 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 		return false, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	runState, err := store.LockAnalysisRunStateTx(ctx, tx, a.OwnerID, a.RunID)
+	storedState, err := store.LockAnalysisRunStateTx(ctx, tx, a.OwnerID, a.RunID)
 	if err != nil {
 		return false, err
 	}
-	if runState == "cancelled" || runState == "completed" {
+	runState, err := domain.ParseJobLifecycleState(storedState)
+	if err != nil {
+		return false, err
+	}
+	if runState == domain.JobLifecycleCancelled || runState == domain.JobLifecycleCompleted {
 		return false, nil
 	}
 	if err := store.InsertCorpusArtifactTx(ctx, tx, analyzed.artifact); err != nil {
@@ -1502,7 +1531,7 @@ func (w *Worker) workSnapshot(ctx context.Context, job *river.Job[JobArgs]) (wor
 	if err != nil {
 		return err
 	}
-	if runState == "cancelled" {
+	if runState == domain.JobLifecycleCancelled {
 		return nil
 	}
 	defer func() {
@@ -1514,7 +1543,7 @@ func (w *Worker) workSnapshot(ctx context.Context, job *river.Job[JobArgs]) (wor
 			workErr = w.recordSnapshotFailure(ctx, workErr, a, job.ID)
 		}
 	}()
-	if runState == "completed" {
+	if runState == domain.JobLifecycleCompleted {
 		return w.publishCompletedRun(ctx, a, job.ID)
 	}
 	plan, err := w.fetchSnapshotWork(ctx, a)
@@ -1553,10 +1582,10 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 	if err != nil {
 		return err
 	}
-	if attemptState == "cancelled" {
+	if attemptState == domain.JobLifecycleCancelled {
 		return tx.Commit(ctx)
 	}
-	if runState != "completed" {
+	if runState != domain.JobLifecycleCompleted {
 		return nil
 	}
 	bookID, found, err := lockPublicationBook(ctx, store, tx, a)
