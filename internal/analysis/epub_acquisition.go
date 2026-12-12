@@ -128,7 +128,7 @@ type LibraryFileAcquisition struct {
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
 // acquired. A pushed Library file is analysed whatever the Book's bucket.
 type EPUBAcquisitionSubmission interface {
-	SubmitAnalysis(context.Context, string, string) (domain.Handle, error)
+	SubmitAnalysis(context.Context, string, string) (domain.AnalysisJobHandle, error)
 }
 
 // EPUBAcquisitionWorker prepares one Book from its pushed Library file and then

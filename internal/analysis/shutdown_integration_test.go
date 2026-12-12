@@ -129,7 +129,7 @@ func TestAnalysisJobStoppedByShutdownRunsAgainAndCompletes(t *testing.T) {
 	testutil.StopOnCleanup(t, "resumed analysis client", second.Stop)
 	jobStatus, err := NewService(f.pool, second).Wait(ctx, f.owner.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, jobStatus.State)
+	require.Equal(t, domain.AnalysisJobStateCompleted, jobStatus.State)
 	runState, _ := f.runAndAttemptState(t, handle.RunID)
 	require.Equal(t, "completed", runState)
 }

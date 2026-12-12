@@ -231,21 +231,31 @@ func uniqueTrigger() string {
 // language by a transaction-scoped advisory lock: a waiting plan absorbs the
 // trigger atomically with the signal it must read.
 func insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, owner+":"+language); err != nil {
-		return fmt.Errorf("serialize study planning trigger: %w", err)
+	waiting, err := lockWaitingJob(ctx, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
+	if err != nil || waiting {
+		return err
+	}
+	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+}
+
+// lockWaitingJob serializes the triggers of one job kind for a learner and
+// language with a transaction-scoped advisory lock, then reports whether a job
+// of that kind that has not started is already waiting for them. A waiting job
+// absorbs the trigger; a running one never does, since it may already have
+// read what the trigger changed.
+func lockWaitingJob(ctx context.Context, tx pgx.Tx, kind, lockKey, owner, language string) (bool, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, lockKey); err != nil {
+		return false, fmt.Errorf("serialize %s trigger: %w", kind, err)
 	}
 	var waiting bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM river_job
 		 WHERE kind = $1 AND state::text = ANY($2::text[])
 		   AND args->>'owner_id' = $3 AND args->>'language' = $4)`,
-		(PlanPreparationArgs{}).Kind(), waitingPlanStates, owner, language).Scan(&waiting); err != nil {
-		return fmt.Errorf("check for a waiting study plan: %w", err)
+		kind, waitingPlanStates, owner, language).Scan(&waiting); err != nil {
+		return false, fmt.Errorf("check for a waiting %s job: %w", kind, err)
 	}
-	if waiting {
-		return nil
-	}
-	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger())
+	return waiting, nil
 }
 
 func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {

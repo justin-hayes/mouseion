@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestCmdServerLinksNoTestInfrastructure enforces ADR 0091 §5: the test
+// TestCmdServerLinksNoTestInfrastructure enforces ADR 0184 §5: the test
 // infrastructure packages exist to make tests short and shared, and none of
 // them belongs in a shipped binary. The fixtures store joins them for §4's
 // reason: a server wired to the in-memory store would lose learner data.
 func TestCmdServerLinksNoTestInfrastructure(t *testing.T) {
 	const root = "github.com/justin-hayes/mouseion/cmd/server"
-	assertClosureExcludes(t, root, []string{
+	assertClosureExcludes(t, "§5", root, []string{
 		"github.com/justin-hayes/mouseion/internal/fixtures",
 		"github.com/justin-hayes/mouseion/internal/storecontract",
 		"github.com/justin-hayes/mouseion/internal/testutil",

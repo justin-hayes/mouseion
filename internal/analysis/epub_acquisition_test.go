@@ -94,10 +94,10 @@ type acquisitionAnalysisStub struct {
 	err      error
 }
 
-func (s *acquisitionAnalysisStub) SubmitAnalysis(_ context.Context, _, sourceID string) (domain.Handle, error) {
+func (s *acquisitionAnalysisStub) SubmitAnalysis(_ context.Context, _, sourceID string) (domain.AnalysisJobHandle, error) {
 	s.calls++
 	s.sourceID = sourceID
-	return domain.Handle{ID: 42}, s.err
+	return domain.AnalysisJobHandle{ID: 42}, s.err
 }
 
 func TestEPUBAcquisitionArgsKindAndTimeout(t *testing.T) {

@@ -135,7 +135,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 
 // analyzedToReadBook analyses a To Read Book through the worker under the
 // pipeline's current identity and returns its published run.
-func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Context, slug string) (domain.Book, domain.SourceMaterial, domain.Handle) {
+func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Context, slug string) (domain.Book, domain.SourceMaterial, domain.AnalysisJobHandle) {
 	t.Helper()
 	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Update " + slug, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Cont
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
 	require.Equal(t, handle.RunID, h.publishedRun(t, ctx, book.ID))
 	return book, source, handle
 }
@@ -235,7 +235,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	h.pipeline.gate = gate
 	h.pipeline.mu.Unlock()
 	var wg sync.WaitGroup
-	handles := make([]domain.Handle, 2)
+	handles := make([]domain.AnalysisJobHandle, 2)
 	errs := make([]error, 2)
 	for i := range handles {
 		wg.Go(func() {
@@ -258,7 +258,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	gate <- errors.New("NLP unavailable")
 	failed, err := h.service.Wait(ctx, h.owner, update.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateDiscarded, failed.State)
+	require.Equal(t, domain.AnalysisJobStateDiscarded, failed.State)
 	afterFailure := h.classification(t, ctx, book.ID)
 	assert.Equal(t, domain.BookAnalyzed, afterFailure.Evidence, "a failed update leaves the evidence analyzed")
 	assert.Equal(t, domain.CurrentReadingEligible, afterFailure.Eligibility)
@@ -270,7 +270,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	gate <- nil
 	completed, err := h.service.Wait(ctx, h.owner, update.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, completed.State, completed.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
 	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, book.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond, "the update publishes and replaces the old evidence")
 	assert.Equal(t, 2, h.runCount(t, ctx, source.ID))
 
@@ -397,7 +397,7 @@ func TestAnalysisUpdateCandidatesDeriveTheSnapshotSelection(t *testing.T) {
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
 	assert.Equal(t, distributorConfigIdentity, h.runConfigIdentity(t, ctx, handle.RunID))
 
 	// Simulate a Book published before Distributor selection existed.
@@ -491,7 +491,7 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 	require.NoError(t, err)
 	completed, err := h.service.Wait(ctx, h.owner, update.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, completed.State, completed.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
 	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, book.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
 
 	rows, err := h.store.Pool().Query(ctx, `SELECT start_offset, COALESCE(canonical_lemma,''), excluded FROM occurrence_lemma_corrections

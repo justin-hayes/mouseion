@@ -81,7 +81,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 	status, err := service.Wait(ctx, s.owner.ID, handle.ID)
 	require.NoError(t, err)
 	require.NoError(t, client.Stop(ctx))
-	require.Equal(t, domain.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
 	require.NoError(t, s.store.SetActiveStudyLanguage(ctx, s.owner.ID, "de"))
 	var runID, corpusID string
 	require.NoError(t, s.store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text, corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, s.owner.ID, book.ID).Scan(&runID, &corpusID))

@@ -60,7 +60,7 @@ func (unusedPreparation) SubmitClassicalPreparation(context.Context, string, str
 	panic("a pushed EPUB is not classical")
 }
 
-func (unusedPreparation) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error) {
+func (unusedPreparation) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error) {
 	panic("a pushed Book has no source to analyse yet")
 }
 

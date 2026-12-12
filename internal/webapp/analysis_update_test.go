@@ -27,12 +27,12 @@ func (f *fakeAnalysisUpdates) AnalysisUpdateCandidates(context.Context, string, 
 	return f.offers, f.offersErr
 }
 
-func (f *fakeAnalysisUpdates) SubmitAnalysisUpdate(_ context.Context, _, bookID, sourceID, expectedRunID, expectedTarget string) (domain.Handle, error) {
+func (f *fakeAnalysisUpdates) SubmitAnalysisUpdate(_ context.Context, _, bookID, sourceID, expectedRunID, expectedTarget string) (domain.AnalysisJobHandle, error) {
 	f.submitted = append(f.submitted, strings.Join([]string{bookID, sourceID, expectedRunID, expectedTarget}, "|"))
 	if f.submitErr != nil {
-		return domain.Handle{}, f.submitErr
+		return domain.AnalysisJobHandle{}, f.submitErr
 	}
-	return domain.Handle{ID: 41, DisplayNumber: 7, RunID: "update-run"}, nil
+	return domain.AnalysisJobHandle{ID: 41, DisplayNumber: 7, RunID: "update-run"}, nil
 }
 
 var testUpdateTarget = domain.AnalysisUpdateTarget{AnalyzerName: "mouseion-snapshot-analyzer", AnalyzerVersion: "3", NormalizationProfile: "german-standard-post-1996", NormalizationVersion: "7"}

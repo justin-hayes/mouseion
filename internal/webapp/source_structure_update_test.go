@@ -26,12 +26,12 @@ func (f *fakeSourceStructures) SourceStructureUpdateCandidates(context.Context, 
 	return f.offers, f.offersErr
 }
 
-func (f *fakeSourceStructures) SubmitSourceStructureUpdate(_ context.Context, _, _, _ string, expected domain.SourceStructureUpdateExpectation) (domain.Handle, error) {
+func (f *fakeSourceStructures) SubmitSourceStructureUpdate(_ context.Context, _, _, _ string, expected domain.SourceStructureUpdateExpectation) (domain.AnalysisJobHandle, error) {
 	f.submitted = append(f.submitted, expected)
 	if f.submitErr != nil {
-		return domain.Handle{}, f.submitErr
+		return domain.AnalysisJobHandle{}, f.submitErr
 	}
-	return domain.Handle{ID: 51, DisplayNumber: 9, RunID: "structure-run"}, nil
+	return domain.AnalysisJobHandle{ID: 51, DisplayNumber: 9, RunID: "structure-run"}, nil
 }
 
 func structureUpdateCandidate() domain.SourceStructureUpdateCandidate {

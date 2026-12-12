@@ -10,7 +10,7 @@ import "testing"
 // database by design.
 func TestFixturesStoreLinksNoDatabase(t *testing.T) {
 	const root = "github.com/justin-hayes/mouseion/internal/fixtures"
-	assertClosureExcludes(t, root, []string{
+	assertClosureExcludes(t, "§4", root, []string{
 		"github.com/justin-hayes/mouseion/internal/persistence",
 		"github.com/justin-hayes/mouseion/gen/sqlc",
 		"github.com/jackc/pgx",

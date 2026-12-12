@@ -138,7 +138,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, status.State)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 
 	a := &analysisExportHarness{t: t, ctx: ctx, store: store, alice: alice, service: service}
 	a.h = a.handler(store)

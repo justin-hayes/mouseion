@@ -68,7 +68,7 @@ func TestAnalysisPersistsNamedEntitiesWithoutAddingVocabulary(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateCompleted, status.State, "%+v", status)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, "%+v", status)
 	corpus, err := service.Result(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
 
