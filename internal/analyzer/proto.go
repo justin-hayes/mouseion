@@ -3,11 +3,13 @@ package analyzer
 import (
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"time"
 
 	mouseionv1 "github.com/justin-hayes/mouseion/gen/go/mouseion/v1"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // FromProto converts the normalized-corpus transport and persistence schema to
@@ -41,26 +43,44 @@ func FromProto(corpus *mouseionv1.NormalizedCorpus) (Result, error) {
 			Title:            document.GetTitle(),
 		})
 	}
+	var unknownUPOS []string
+	seenUnknownUPOS := make(map[string]bool)
+	reportUnknownUPOS := func(tag string) {
+		if seenUnknownUPOS[tag] {
+			return
+		}
+		seenUnknownUPOS[tag] = true
+		unknownUPOS = append(unknownUPOS, tag)
+	}
 	for _, sentence := range corpus.GetSentences() {
-		converted := sentenceFromProto(sentence)
+		converted := sentenceFromProto(sentence, reportUnknownUPOS)
 		if canonicalization.NormalizeLanguage(result.Language) == "de" {
 			normalizeRecoveredParticles(converted.Tokens)
 		}
 		result.Sentences = append(result.Sentences, converted)
 	}
+	for _, tag := range unknownUPOS {
+		log.Printf("mouseion: analyzer kept out-of-set UPOS tag=%q source=normalized-corpus", tag)
+	}
 	return result, nil
 }
 
 // sentenceFromProto converts one sentence and everything it holds, copying
-// every ordinal rather than aliasing the proto message.
-func sentenceFromProto(sentence *mouseionv1.Sentence) Sentence {
+// every ordinal rather than aliasing the proto message. reportUnknownUPOS is
+// called with each POS tag the domain vocabulary does not recognise; the token
+// still keeps that tag verbatim.
+func sentenceFromProto(sentence *mouseionv1.Sentence, reportUnknownUPOS func(string)) Sentence {
 	converted := Sentence{Text: sentence.GetText(), Location: locationFromProto(sentence.GetLocation())}
 	for _, token := range sentence.GetTokens() {
+		upos, known := domain.ParseUPOS(token.GetPos())
+		if !known {
+			reportUnknownUPOS(token.GetPos())
+		}
 		converted.Tokens = append(converted.Tokens, Token{
 			Surface:        token.GetSurface(),
 			RawLemma:       token.GetRawLemma(),
 			CanonicalLemma: token.GetCanonicalLemma(),
-			UPOS:           token.GetPos(),
+			UPOS:           string(upos),
 			Dependency:     token.GetDependency(),
 			Head:           token.GetHead(),
 			Morphology:     cloneMap(token.GetMorphology()),
