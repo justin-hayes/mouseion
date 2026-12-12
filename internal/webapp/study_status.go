@@ -1,20 +1,72 @@
 package webapp
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"net/url"
 	"slices"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// studyStatusReadStore is the Study status read alone: the status the learner
+// chose for each language, a language with none absent. The shared studyStatus
+// helper takes it, so Today, Keep going and Screening read the status without
+// the family's writes (ADR 0145).
+type studyStatusReadStore interface {
+	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
+}
+
+// studyStatusWriteStore is the one write choosing a language's status makes
+// (ADR 0145).
+type studyStatusWriteStore interface {
+	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+}
+
+// studyPriorityStore is the order the learner placed their study languages in
+// and the write that records it (ADR 0145).
+type studyPriorityStore interface {
+	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
+	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
+}
+
+// studyDueCountStore is the grouped due count, every non-Paused language in one
+// query: the figure the Study tab's chip and the overview's rows share
+// (ADR 0145 decision 6).
+type studyDueCountStore interface {
+	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
+}
+
+// studyProgressStore is the learner's Study progress in one language: the read
+// the overview's work-left rule takes. A helper that only asks whether a
+// language has work left takes it rather than its family's writes.
+type studyProgressStore interface {
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+}
+
+// studyStatusStore is the aggregate the Study status and priority handlers hold
+// (ADR 0145): the status and priority the learner chose per language, the
+// grouped due count, and the progress read the overview's work-left rule makes.
+// Helpers take only the seam they call — the shared studyStatus helper reads
+// through studyStatusReadStore, and studyWorkLeft through studyProgressStore —
+// and the Study store embeds the aggregate, so wiring still passes one value
+// (ADR 0088). No interface grows past ten entries.
+type studyStatusStore interface {
+	studyStatusReadStore
+	studyStatusWriteStore
+	studyPriorityStore
+	studyDueCountStore
+	studyProgressStore
+}
+
 // setStudyStatus records the Study status the learner chose for a study
 // language on the Study overview (ADR 0145). It changes no progress or material, and choosing Acquiring queues planning. A language Study does not
 // serve, or that is not one of the learner's study languages, is refused: a
 // status never adds a study language.
-func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
 	}
@@ -38,7 +90,7 @@ func (h *Handler) setStudyStatus(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := h.services.Store.Study.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
+	if err := store.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
 	}

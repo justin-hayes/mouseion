@@ -56,22 +56,9 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// StudyWordsInStudy reports which of the given words the learner has Study
 	// progress in, without reading the language's other words.
 	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
-	// StudyLanguageStatuses is the Study status the learner chose per language;
-	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
-	// records one and changes nothing else (ADR 0145).
-	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
-	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
-	// StudyLanguagePriorities is the position the learner gave each study
-	// language; a language not placed is absent. SetStudyLanguagePriorities
-	// records positions together and changes no status (ADR 0145).
-	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
-	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
 	// CountStudyReviewsDue is how many reviews are still due on the Study day
 	// containing now: the count Today's finish line holds, read as one count.
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
-	// CountStudyReviewsDueByLanguage is that count for every language with some,
-	// in one read; a language with none is absent.
-	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
 	// StudyBatchLedger reports the batches offered, taken and declined on a
 	// Study day. RecordStudyBatchOffer raises the offered count, never lowers it.
 	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
@@ -100,6 +87,10 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// primerStore is the Primer handlers' seam (study_primer.go); the Study
 	// store embeds it so wiring still passes one value to every family.
 	primerStore
+	// studyStatusStore is the Study status and priority handlers' aggregate
+	// (study_status.go); embedded whole, as Primer's is, so wiring still passes
+	// one value.
+	studyStatusStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):
