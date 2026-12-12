@@ -91,7 +91,8 @@ linters:
   # Evaluated and rejected; do not re-add without revisiting the reason here.
   # Each count is total/production (non-test) findings, measured 2026-12-11 at
   # d13a399fe with golangci-lint 2.14.0, each linter alone over the repo with
-  # generated files excluded.
+  # generated files excluded. The revive defaults count was re-measured
+  # 2026-12-12 at d563b5a05.
   # - contextcheck: 114/44; false positives on templ-generated code.
   # - wrapcheck: 1179/978; high volume, mostly noise.
   # - err113: 921/629; high volume, mostly noise.
