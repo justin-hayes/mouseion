@@ -663,7 +663,15 @@ func TestCleanupDropsOnlyACloneWhoseProcessIsGone(t *testing.T) {
 		require.True(t, databaseExists(t, admin, busy))
 	})
 
+	// Close sends Terminate without waiting for the server backend to exit, so
+	// pg_stat_activity can list the session for a moment after it returns.
 	require.NoError(t, busyConn.Close(ctx))
+	Eventually(t, shutdownTimeout, "the closed session leaves pg_stat_activity", func() (bool, string) {
+		var sessions int
+		require.NoError(t, admin.QueryRow(ctx,
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = $1`, busy).Scan(&sessions))
+		return sessions == 0, fmt.Sprintf("%d sessions on %s", sessions, busy)
+	})
 	require.NoError(t, cleanupOrphanedClones(ctx, admin))
 	require.False(t, databaseExists(t, admin, busy),
 		"once the session ends, a gone process's clone is dropped")
