@@ -41,16 +41,6 @@ type analysisAdmissionStore interface {
 	LockBookForAnalysisAdmissionTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
 }
 
-// analysisStore returns the store the worker publishes through: the one the
-// composition root supplied, or a store over Pool when a test constructs the
-// worker directly.
-func (w *Worker) analysisStore() analysisStore {
-	if w.store != nil {
-		return w.store
-	}
-	return persistence.NewStore(w.Pool)
-}
-
 func analysisNeedsPublication(ctx context.Context, store publicationStore, tx pgx.Tx, ownerID, runID string) (bool, error) {
 	return store.AnalysisNeedsPublicationTx(ctx, tx, ownerID, runID)
 }

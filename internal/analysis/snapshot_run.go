@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 )
 
@@ -45,4 +46,5 @@ type snapshotUnitStore interface {
 	ListSnapshotUnitsTx(ctx context.Context, tx pgx.Tx, owner, sourceID, contentRevisionID, snapshotID string) ([]persistence.SnapshotUnit, error)
 	ListSnapshotUnitsWithoutText(ctx context.Context, owner, sourceID, contentRevisionID, snapshotID string) ([]persistence.SnapshotUnit, error)
 	SnapshotHasGutenbergHeader(ctx context.Context, owner, sourceID, contentRevisionID, snapshotID string) (bool, error)
+	LoadSnapshotStructure(ctx context.Context, owner, sourceID, snapshotID string) (domain.SnapshotStructure, error)
 }

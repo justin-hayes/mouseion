@@ -131,7 +131,7 @@ func (f *idiomCountFixture) sentenceTokens(t *testing.T, tokens ...idiomFixtureT
 // rebuild derives the Book's counts as the job does and reports the readiness.
 func (f *idiomCountFixture) rebuild(t *testing.T, index idiom.Index, indexVersion string) {
 	t.Helper()
-	worker := &IdiomCountsRebuildWorker{Pool: f.pool, Index: index, IndexVersion: indexVersion}
+	worker := &IdiomCountsRebuildWorker{store: f.store, Index: index, IndexVersion: indexVersion}
 	require.NoError(t, worker.Work(f.ctx, &river.Job[IdiomCountsRebuildArgs]{Args: IdiomCountsRebuildArgs{OwnerID: f.owner, BookID: f.book, RunID: f.run}}))
 }
 
@@ -294,7 +294,7 @@ func TestIdiomCountsAreQueuedByPublishAndDecisions(t *testing.T) {
 	require.NoError(t, err)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, f.owner, f.run).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
 	require.Equal(t, 1, f.jobs(t), "publishing queues the Book's Idiom counts")
 	f.rebuild(t, spoon, "v1")
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 1}, f.corpusCounts(t))
@@ -427,7 +427,7 @@ func (f *idiomCountFixture) breakTable(t *testing.T, table string) {
 func TestIdiomCountRebuildReportsWhatItCouldNotDo(t *testing.T) {
 	t.Parallel()
 	work := func(f *idiomCountFixture, ctx context.Context, index idiom.Index) error {
-		worker := &IdiomCountsRebuildWorker{Pool: f.pool, Index: index, IndexVersion: "v1"}
+		worker := &IdiomCountsRebuildWorker{store: f.store, Index: index, IndexVersion: "v1"}
 		return worker.Work(ctx, &river.Job[IdiomCountsRebuildArgs]{Args: IdiomCountsRebuildArgs{OwnerID: f.owner, BookID: f.book, RunID: f.run}})
 	}
 	t.Run("a cancelled job does not begin", func(t *testing.T) {

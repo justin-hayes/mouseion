@@ -1017,7 +1017,6 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
-	Pool          *pgxpool.Pool
 	store         analysisStore
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
@@ -1210,7 +1209,7 @@ type snapshotAnalysis struct {
 // beginSnapshotRun marks the run and its attempt running and reports the run
 // state so the caller can skip a run cancelled before it started.
 func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int64) (string, error) {
-	store := w.analysisStore()
+	store := w.store
 	if err := store.MarkAnalysisRunRunning(ctx, a.OwnerID, a.RunID); err != nil {
 		return "", err
 	}
@@ -1228,7 +1227,7 @@ func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int
 func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a JobArgs, riverJobID int64) error {
 	failureCtx := context.WithoutCancel(ctx)
 	failureCode := string(analysisFailureCode(workErr))
-	store := w.analysisStore()
+	store := w.store
 	recordFailure := func(operation string, recordErr error) {
 		if recordErr != nil {
 			workErr = errors.Join(workErr, fmt.Errorf("record analysis failure in %s: %w", operation, recordErr))
@@ -1248,7 +1247,7 @@ func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a Job
 // fetchSnapshotWork validates that the run still points at the current source
 // revision, then loads and selects the units the analyzer runs on.
 func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan, error) {
-	store := w.analysisStore()
+	store := w.store
 	valid, err := store.AnalysisRunMatchesCurrentRevision(ctx, a.OwnerID, a.RunID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID, a.ContentHash)
 	if err != nil {
 		return snapshotPlan{}, err
@@ -1263,7 +1262,7 @@ func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan
 	if err != nil {
 		return snapshotPlan{}, err
 	}
-	structure, err := persistence.LoadSnapshotStructure(ctx, w.Pool, a.OwnerID, a.SourceMaterialID, a.SnapshotID)
+	structure, err := store.LoadSnapshotStructure(ctx, a.OwnerID, a.SourceMaterialID, a.SnapshotID)
 	if err != nil {
 		return snapshotPlan{}, err
 	}
@@ -1388,7 +1387,7 @@ func overlapsDistributorText(location analyzer.SourceLocation, trimmed []epub.Un
 // analyzeDocumentChunks analyzes and folds every chunk of one snapshot document,
 // recording progress after each chunk.
 func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input snapshotDocumentInput, merge *snapshotChunkMerge) error {
-	store := w.analysisStore()
+	store := w.store
 	chunks := chunkText(input.text, w.MaxChunkChars)
 	var chunkStartOffset uint64
 	for i, chunk := range chunks {
@@ -1410,7 +1409,7 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 // false when the run was cancelled or completed concurrently, so the caller
 // must not finalize it.
 func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapshotPlan, analyzed snapshotAnalysis) (proceed bool, err error) {
-	store := w.analysisStore()
+	store := w.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -1527,7 +1526,7 @@ func (w *Worker) workSnapshot(ctx context.Context, job *river.Job[JobArgs]) (wor
 // from corpus persistence means publication can fail and replay without
 // running NLP again, while an older current analysis remains untouched.
 func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID int64) (err error) {
-	store := w.analysisStore()
+	store := w.store
 	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin analysis publication: %w", err)
@@ -1676,8 +1675,8 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{Pool: pool, store: persistence.NewStore(pool), Analyzer: a, Capabilities: capabilities})
-	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool, store: persistence.NewStore(pool)})
+	river.AddWorker(workers, &Worker{store: persistence.NewStore(pool), Analyzer: a, Capabilities: capabilities})
+	AddBrowseCountsWorker(workers, persistence.NewStore(pool))
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
