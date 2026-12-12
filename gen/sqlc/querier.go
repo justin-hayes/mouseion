@@ -12,6 +12,19 @@ import (
 )
 
 type Querier interface {
+	// Publishing a completed analysis run (ADR 0010). The statements analysis
+	// runs while it holds its publication transaction: locking the run, its
+	// attempt and the source Book, deciding whether and what to publish, and
+	// recording the result.
+	// Whether a completed analysis is still the publication a retry must queue: its
+	// source revision and snapshot are current, its corpus is complete, the Book
+	// has no current analysis for it, and no newer run supersedes it.
+	AnalysisNeedsPublication(ctx context.Context, arg AnalysisNeedsPublicationParams) (bool, error)
+	// The corpus a completed run publishes, for its Browse projection.
+	AnalysisPublicationCorpusID(ctx context.Context, arg AnalysisPublicationCorpusIDParams) (string, error)
+	// Whether the completed run may become the Book's current analysis: its source
+	// revision and snapshot are current and no newer run superseded it.
+	AnalysisRunIsPublicationEligible(ctx context.Context, arg AnalysisRunIsPublicationEligibleParams) (bool, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first. A card already
@@ -74,6 +87,10 @@ type Querier interface {
 	// Removes a span's placements, so a placement pass stores exactly what it
 	// places and a span that is no longer placed keeps no stale piece.
 	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
+	// Completes the attempt that published the run.
+	CompleteAnalysisPublicationAttempt(ctx context.Context, arg CompleteAnalysisPublicationAttemptParams) error
+	// Reports the publication's completion on the analysis job.
+	CompleteAnalysisPublicationProgress(ctx context.Context, arg CompleteAnalysisPublicationProgressParams) error
 	// Moves each word onto its ready refresh after an Analysis update changed its
 	// sentence: the new Gloss becomes the learned meaning, with its cited senses,
 	// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
@@ -1415,6 +1432,18 @@ type Querier interface {
 	// ConcordanceLemmaEvidenced. Change them together;
 	// TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
+	// Publishes under the attempt's row lock. A missing attempt leaves the caller
+	// with no state to act on.
+	LockAnalysisAttemptForPublication(ctx context.Context, arg LockAnalysisAttemptForPublicationParams) (string, error)
+	// Publishes under the run's row lock, so the state it reports cannot change
+	// before the publication commits.
+	LockAnalysisRunForPublication(ctx context.Context, arg LockAnalysisRunForPublicationParams) (string, error)
+	// Locks a Book an analysis submission or update names, so the check and job
+	// insertion linearize with a concurrent current-reading transition.
+	LockBookForAnalysisAdmission(ctx context.Context, arg LockBookForAnalysisAdmissionParams) (string, error)
+	// Locks the Book that owns the publication's source, serializing replacement of
+	// its current analysis. A source that is not linked to a Book returns no row.
+	LockBookForAnalysisPublication(ctx context.Context, arg LockBookForAnalysisPublicationParams) (string, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication
 	// and unlinking lock the Book for update, so they wait for a resolution job that
 	// holds it, and the job reads the analysis and the links they would change as
@@ -1460,6 +1489,9 @@ type Querier interface {
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
+	// Promotes the run to the Book's current analysis, changing nothing when it is
+	// already current.
+	PromoteBookCurrentAnalysis(ctx context.Context, arg PromoteBookCurrentAnalysisParams) error
 	// Makes the Book's pending Library file current, recording the content revision
 	// imported from it and when it became current. A file already current, or replaced, matches nothing.
 	PromoteLibraryFile(ctx context.Context, arg PromoteLibraryFileParams) (int64, error)
