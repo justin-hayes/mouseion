@@ -815,9 +815,12 @@ Two repository rulesets protect `main`:
   force-pushing to it. Repository admins can bypass it, but only when merging a
   pull request, never by pushing to `main` directly.
 - **Required checks** requires `Build and test`, `Browser smoke`,
-  `Integration tests`, `Go lint`, and the SonarQube Cloud quality gate
-  (`SonarCloud Code Analysis`). Nobody can bypass it. If CI itself is broken,
-  the ruleset has to be disabled for the merge that fixes it.
+  `Integration tests`, `Go lint`, `Go vulnerability check`, `Commit authors`,
+  `KOReader plugin lint and test`, `Dependency review`, and the SonarQube Cloud
+  quality gate (`SonarCloud Code Analysis`). Nobody can bypass it. If CI
+  itself is broken, the ruleset has to be disabled for the merge that fixes
+  it. CodeQL is not required: it stays advisory, and its findings go to the
+  **Security** tab (see "Code scanning").
 
 A job that the change classifier skips counts as passing, which is why the
 gated jobs fail rather than skip when classification fails, and why
@@ -844,8 +847,8 @@ Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
 check. "Build and test" runs the Go steps for `go`, the Python steps for
 `python`, and the regeneration checks for `generated`; `frontend` adds the
 stylesheet check. Before classifying a pull request, the `changes` job runs
-`tools/ci-changes_test.sh`, `tools/budget-report_test.sh` and
-`tools/adr_test.sh`, so a change to any of them is tested on that same run.
+`tools/ci-changes_test.sh`, `tools/budget-report_test.sh`, `make check-adr` and
+`make check-codeowners`, so a change to any of them is tested on that same run.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |
@@ -964,8 +967,9 @@ Known vulnerabilities in dependencies appear under the repository's
 **Security** tab, in Dependabot alerts. When Dependabot security updates are
 enabled in the repository settings, Dependabot opens a pull request for each
 alert it can fix. Pull requests also run dependency review
-(`.github/workflows/dependency-review.yml`), which flags newly introduced
-vulnerable dependencies and dependencies whose license is not allowed. The
+(`.github/workflows/dependency-review.yml`), a required check that fails on
+newly introduced vulnerable dependencies and dependencies whose license is not
+allowed. The
 action posts its findings as a comment on the pull request, so the job log is
 only needed for detail.
 
