@@ -260,9 +260,3 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 	}
 	return result, nil
 }
-
-// completedRunMatches reports whether a completed run's artifact records the
-// target normalization identity. The Go-side parts are already in the run key.
-func (s *Service) completedRunMatches(ctx context.Context, tx pgx.Tx, owner, runID string, target domain.AnalysisPipelineIdentity) (bool, error) {
-	return s.store.CompletedAnalysisRunMatchesTx(ctx, tx, owner, runID, target)
-}

@@ -46,7 +46,11 @@ func (s *PostgresStore) ListPublishedAnalysisUpdates(ctx context.Context, owner 
 	}
 	published := make([]PublishedAnalysis, len(rows))
 	for i, row := range rows {
-		published[i] = publishedAnalysisFromRow(row)
+		published[i] = publishedAnalysis(
+			row.SourceMaterialID, row.Language, row.AnalysisRunID, row.SnapshotID, row.ContentRevisionID,
+			row.AnalyzerName, row.AnalyzerVersion, row.ConfigIdentity, row.NormalizationProfile, row.NormalizationVersion,
+			row.Count, row.Count_2,
+		)
 	}
 	return published, nil
 }
@@ -65,40 +69,36 @@ func (s *PostgresStore) GetPublishedAnalysisUpdateTx(ctx context.Context, tx pgx
 	if err != nil {
 		return PublishedAnalysis{}, fmt.Errorf("load published analysis for update: %w", err)
 	}
-	return PublishedAnalysis{
-		SourceID:          row.SourceMaterialID,
-		Language:          row.Language,
-		RunID:             row.AnalysisRunID,
-		SnapshotID:        row.SnapshotID,
-		ContentRevisionID: row.ContentRevisionID,
-		Identity: domain.AnalysisPipelineIdentity{
-			AnalyzerName:         row.AnalyzerName,
-			AnalyzerVersion:      row.AnalyzerVersion,
-			ConfigIdentity:       row.ConfigIdentity,
-			NormalizationProfile: row.NormalizationProfile,
-			NormalizationVersion: row.NormalizationVersion,
-		},
-		Corrections: int(row.Count),
-		Exclusions:  int(row.Count_2),
-	}, nil
+	return publishedAnalysis(
+		row.SourceMaterialID, row.Language, row.AnalysisRunID, row.SnapshotID, row.ContentRevisionID,
+		row.AnalyzerName, row.AnalyzerVersion, row.ConfigIdentity, row.NormalizationProfile, row.NormalizationVersion,
+		row.Count, row.Count_2,
+	), nil
 }
 
-func publishedAnalysisFromRow(row sqlcgen.ListPublishedAnalysisUpdatesRow) PublishedAnalysis {
+// publishedAnalysis maps one published-analysis row's columns onto the
+// identity and decision counts an offer comparison needs. sqlc generates a
+// distinct row type per query, so both reads share this mapping.
+func publishedAnalysis(
+	sourceID, language, runID, snapshotID, contentRevisionID,
+	analyzerName, analyzerVersion, configIdentity, profile, version string,
+	corrections, exclusions int64,
+) PublishedAnalysis {
 	return PublishedAnalysis{
-		SourceID:          row.SourceMaterialID,
-		Language:          row.Language,
-		RunID:             row.AnalysisRunID,
-		SnapshotID:        row.SnapshotID,
-		ContentRevisionID: row.ContentRevisionID,
+		SourceID:          sourceID,
+		Language:          language,
+		RunID:             runID,
+		SnapshotID:        snapshotID,
+		ContentRevisionID: contentRevisionID,
 		Identity: domain.AnalysisPipelineIdentity{
-			AnalyzerName:         row.AnalyzerName,
-			AnalyzerVersion:      row.AnalyzerVersion,
-			ConfigIdentity:       row.ConfigIdentity,
-			NormalizationProfile: row.NormalizationProfile,
-			NormalizationVersion: row.NormalizationVersion,
+			AnalyzerName:         analyzerName,
+			AnalyzerVersion:      analyzerVersion,
+			ConfigIdentity:       configIdentity,
+			NormalizationProfile: profile,
+			NormalizationVersion: version,
 		},
-		Corrections: int(row.Count),
-		Exclusions:  int(row.Count_2),
+		Corrections: int(corrections),
+		Exclusions:  int(exclusions),
 	}
 }
 
