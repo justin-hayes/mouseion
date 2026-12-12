@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-adr check-tools check-codeowners adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-go-mod-tidy check-adr check-tools check-codeowners adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -321,6 +321,24 @@ check-dockerfile-go:
 	tools/check-dockerfile-go_test.sh
 	tools/check-dockerfile-go.sh
 
+# go.mod and go.sum change only on purpose: fail when `go mod tidy` would
+# rewrite either, printing the diff. The copies keep uncommitted edits that
+# tidy leaves alone from failing the target; `make preflight`'s final diff
+# still catches them.
+check-go-mod-tidy: go-tmp
+	@set -e; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	cp go.mod go.sum "$$tmp"/; \
+	go mod tidy; \
+	status=0; \
+	diff -u "$$tmp/go.mod" go.mod || status=1; \
+	diff -u "$$tmp/go.sum" go.sum || status=1; \
+	if test $$status -ne 0; then \
+		printf '%s\n' "go.mod or go.sum is not tidy; run 'go mod tidy' and commit the result." >&2; \
+	fi; \
+	exit $$status
+
 # Every ADR needs a unique number, a matching '# ADR NNNN:' title and a bold
 # Status: line; CI runs this on every pull request, documentation-only ones
 # included.
@@ -376,7 +394,7 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr check-codeowners check-tools check-frontend-css coverage-js build deadcode check-dockerfile-go test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: check-adr check-codeowners check-tools check-frontend-css coverage-js build deadcode check-dockerfile-go check-go-mod-tidy test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	uv lock --project nlp --check
 	git diff --exit-code
 
