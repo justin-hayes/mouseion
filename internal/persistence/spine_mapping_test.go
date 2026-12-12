@@ -169,6 +169,12 @@ func (d mappingDB) QueryRow(context.Context, string, ...any) pgx.Row {
 	return d.row
 }
 
+// CopyFrom satisfies the generated DBTX interface after the corpus writes
+// gained sqlc COPY statements; the spine mapping never calls it.
+func (mappingDB) CopyFrom(context.Context, pgx.Identifier, []string, pgx.CopyFromSource) (int64, error) {
+	return 0, nil
+}
+
 func TestCurrentGeneratedSpineMappingReportsAReadFailure(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

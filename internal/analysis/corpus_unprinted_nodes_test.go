@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,16 +59,4 @@ func TestValidateUnprintedNodesRefusesBrokenNodes(t *testing.T) {
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
-}
-
-func TestCorpusTokenRowBindsHeadUnprintedNode(t *testing.T) {
-	tuple, args, err := corpusTokenRow("o", "grc", "r", "c", 0, 1, 1, analyzer.Token{Dependency: "SBJ", HeadUnprintedNode: "2"})
-	require.NoError(t, err)
-	assert.Len(t, args, corpusTokenParameterCount)
-	assert.Contains(t, tuple, "$19")
-	assert.Equal(t, "2", args[corpusTokenParameterCount-1])
-
-	_, args, err = corpusTokenRow("o", "grc", "r", "c", 0, 1, 1, analyzer.Token{Dependency: "SBJ"})
-	require.NoError(t, err)
-	assert.Nil(t, args[corpusTokenParameterCount-1], "no node head is a NULL, not an empty string")
 }

@@ -288,7 +288,10 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 		{Surface: "stehe", RawLemma: "stehen", CanonicalLemma: "aufstehen", UPOS: "VERB", Dependency: "root", Head: 2, Location: analyzer.SourceLocation{SourceDocumentID: unitID}},
 		{Surface: "auf", RawLemma: "auf", CanonicalLemma: "auf", UPOS: "ADV", Dependency: "compound:prt", Head: 2, Location: analyzer.SourceLocation{SourceDocumentID: unitID}},
 	}
-	for i := 0; i <= normalizedCorpusTokenInsertBatchSize; i++ {
+	// More rows than the old token batch held, so the write covers a large
+	// corpus rather than one INSERT's parameter count.
+	const manyTokens = 65535 / 20
+	for i := 0; i <= manyTokens; i++ {
 		tokens = append(tokens, analyzer.Token{Surface: "x", RawLemma: "x", CanonicalLemma: "x", UPOS: "X", Dependency: "dep", Head: 1, Morphology: map[string]string{}, Location: analyzer.SourceLocation{SourceDocumentID: unitID}})
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {

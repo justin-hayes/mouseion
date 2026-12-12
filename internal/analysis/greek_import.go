@@ -17,6 +17,7 @@ import (
 
 // GreekImportStore is the persistence the Greek import writes through.
 type GreekImportStore interface {
+	corpusWriteStore
 	publicationCarryOverStore
 	PutImportedSourceMaterial(ctx context.Context, v domain.SourceMaterial, units domain.ExtractedUnits, bookID string) (domain.SourceMaterial, error)
 	WriteImportedAnalysis(ctx context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error)
@@ -66,7 +67,7 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 			if err != nil {
 				return "", err
 			}
-			return writeImportedCorpus(ctx, tx, in, args, analyzed)
+			return writeImportedCorpus(ctx, w, tx, in, args, analyzed)
 		},
 		Publish: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) error {
 			return publishImportedRun(ctx, w.store, tx, in, args, run.BookID)
@@ -81,18 +82,30 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 
 // writeImportedCorpus writes the corpus, its sentences and tokens in the
 // import's transaction and returns the corpus id.
-func writeImportedCorpus(ctx context.Context, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, analyzed snapshotAnalysis) (string, error) {
-	if err := insertCorpusArtifact(ctx, tx, analyzed.artifact); err != nil {
+func writeImportedCorpus(ctx context.Context, writer *GreekImportWriter, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, analyzed snapshotAnalysis) (string, error) {
+	store := writer.store
+	if err := store.InsertCorpusArtifactTx(ctx, tx, analyzed.artifact); err != nil {
 		return "", err
 	}
-	if err := insertSharedLemmas(ctx, tx, analyzed.lemmas); err != nil {
+	if err := store.UpsertSharedLemmasTx(ctx, tx, analyzed.lemmas); err != nil {
 		return "", err
 	}
-	corpusID, err := insertCompletedCorpus(ctx, tx, args, analyzed)
+	corpusID, err := store.InsertCompletedCorpusTx(ctx, tx, persistence.CompletedCorpus{
+		OwnerID:              args.OwnerID,
+		SourceMaterialID:     args.SourceMaterialID,
+		ArtifactHash:         analyzed.artifact.ContentHash,
+		AnalysisRunID:        args.RunID,
+		AnalyzableTokenCount: analyzed.statistics.AnalyzableTokenCount,
+		DistinctLemmaCount:   analyzed.statistics.DistinctLemmaCount,
+		TextProfile:          *analyzed.statistics.TextProfile,
+	})
 	if err != nil {
 		return "", err
 	}
-	if err := persistNormalizedCorpus(ctx, tx, in.OwnerID, analyzed.result.Language, args.RunID, corpusID, analyzed.result); err != nil {
+	target := persistence.CorpusWriteTarget{
+		OwnerID: in.OwnerID, AnalysisRunID: args.RunID, CorpusID: corpusID, Language: analyzed.result.Language,
+	}
+	if err := persistNormalizedCorpus(ctx, store, tx, target, analyzed.result); err != nil {
 		return "", err
 	}
 	return corpusID, nil
