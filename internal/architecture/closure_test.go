@@ -88,9 +88,11 @@ func pathTo(parent map[string]string, root, target string) []string {
 // assertClosureExcludes fails when root's dependency closure contains a
 // package matching one of forbidden. An entry matches its own path and any
 // subpackage, so a module root covers the packages beneath it. Each failure
-// names the shortest import chain that reaches the package, starting at the
-// binary, so the edge that introduced it is the first one to inspect.
-func assertClosureExcludes(t *testing.T, root string, forbidden []string) {
+// names the forbidden package and the shortest import chain that reaches it,
+// starting at the binary, cites ADR 0184 at adrSection, and closes with the
+// sentence ADR 0184 §7 requires, so the edge that introduced the dependency is
+// the first one to inspect.
+func assertClosureExcludes(t *testing.T, adrSection, root string, forbidden []string) {
 	t.Helper()
 	imports := dependencyImports(t, root)
 	for _, forbiddenPath := range forbidden {
@@ -108,7 +110,8 @@ func assertClosureExcludes(t *testing.T, root string, forbidden []string) {
 			}
 		}
 		if shortest != nil {
-			t.Errorf("%s links forbidden package %s: %s", root, shortest[len(shortest)-1], strings.Join(shortest, " -> "))
+			t.Errorf("%s links forbidden package %s: %s (ADR 0184 %s). To add a package, amend ADR 0184.",
+				root, shortest[len(shortest)-1], strings.Join(shortest, " -> "), adrSection)
 		}
 	}
 }
