@@ -213,5 +213,4 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		assert.True(t, p.CorrectedAt.IsZero(), "a first material is not a correction")
 		assert.False(t, p.Corrected())
 	}
-
 }
