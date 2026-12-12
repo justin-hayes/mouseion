@@ -44,7 +44,7 @@ func (s *Service) KeepIdiomReviewable(ctx context.Context, owner string, word do
 	if !word.IsIdiom() || word.Held || !word.Reintroducing || word.Withdrawn || s.idioms.active(word.Language) {
 		return false, nil
 	}
-	return true, ignoreMissing(s.store.RestoreStudyMaterial(ctx, owner, word))
+	return true, ignoreMissing(s.idiomReview.RestoreStudyMaterial(ctx, owner, word))
 }
 
 // ReviewIdiom checks one Idiom in study against current evidence and applies
@@ -68,7 +68,7 @@ func (s *Service) ReviewIdiom(ctx context.Context, owner string, word domain.Stu
 	if s.idioms == nil || s.idioms.Index == nil || word.Held {
 		return false, nil
 	}
-	return reviewIdiom(ctx, s.store, s.idioms, s.idioms.active(word.Language), owner, word, now)
+	return reviewIdiom(ctx, s.idiomReview, s.idioms, s.idioms.active(word.Language), owner, word, now)
 }
 
 func reviewIdiom(ctx context.Context, store idiomReviewStore, avoidance *IdiomAvoidance, active bool, owner string, word domain.StudyProgress, now time.Time) (bool, error) {

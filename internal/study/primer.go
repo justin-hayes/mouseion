@@ -12,6 +12,17 @@ import (
 	"github.com/riverqueue/river"
 )
 
+// plannerPrimerStore is the Primer-specific evidence planning reads: the
+// language's Primer horizon, the Lookup counts selection ranks by, and the
+// card records that name the words already retired or taken today (ADR 0178
+// §4–5). The stream, status and frequency reads come from plannerStreamStore;
+// the Encounter read comes from plannerMaterialReadStore.
+type plannerPrimerStore interface {
+	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
+	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
+}
+
 // primerLaneEligible reports whether a language gets Primer preparation: only
 // an Acquiring language whose card policy is the modern-language provider route
 // (ADR 0133, ADR 0178 §3). A Maintaining or Paused language takes on no new
@@ -32,14 +43,14 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	if !s.primer {
 		return nil
 	}
-	statuses, err := s.store.StudyLanguageStatuses(ctx, owner)
+	statuses, err := s.planning.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err
 	}
 	if !primerLaneEligible(domain.StudyStatusOf(statuses, language), language) {
 		return nil
 	}
-	signals, err := s.store.StudyPrimerSignals(ctx, owner, language)
+	signals, err := s.primerRead.StudyPrimerSignals(ctx, owner, language)
 	if err != nil || signals.Source.BookID == "" || len(signals.Words) == 0 {
 		return err
 	}
@@ -47,11 +58,11 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	for item := range signals.Words {
 		identities = append(identities, item)
 	}
-	encounters, err := s.store.IdentityEncounters(ctx, owner, lookupIdentities(identities))
+	encounters, err := s.materialRead.IdentityEncounters(ctx, owner, lookupIdentities(identities))
 	if err != nil {
 		return err
 	}
-	lookups, err := s.store.IdentityLookupCounts(ctx, owner, language, identities)
+	lookups, err := s.primerRead.IdentityLookupCounts(ctx, owner, language, identities)
 	if err != nil {
 		return err
 	}
@@ -62,7 +73,7 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	// The Primer card rows supply the two facts selection cannot read from
 	// elsewhere (ADR 0178 §5): the words a first-showing Got it retired, and the
 	// words today's taken batches already hold. One read serves the whole plan.
-	records, err := s.store.ListStudyPrimerCardRecords(ctx, owner, language)
+	records, err := s.primerRead.ListStudyPrimerCardRecords(ctx, owner, language)
 	if err != nil {
 		return err
 	}
@@ -121,11 +132,11 @@ func lookupIdentities(items []domain.StudyItem) []domain.LookupIdentity {
 // forms in batches. A language with no frequency data makes no word too rare
 // (StudyFrequencyBelowFloor has no floor then).
 func (s *Service) primerTooRare(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
-	table := s.store.StudyFrequencyTable(language)
+	table := s.planning.StudyFrequencyTable(language)
 	forms := make(map[domain.StudyItem][]string, len(identities))
 	for start := 0; start < len(identities); start += studyFrequencyReadBatch {
 		end := min(start+studyFrequencyReadBatch, len(identities))
-		read, err := s.store.ListStudyFrequencyForms(ctx, owner, language, identities[start:end])
+		read, err := s.planning.ListStudyFrequencyForms(ctx, owner, language, identities[start:end])
 		if err != nil {
 			return nil, err
 		}
@@ -144,14 +155,14 @@ func (s *Service) primerTooRare(ctx context.Context, owner, language string, ide
 // one, and inserts its Primer preparation job in the same transaction. A live
 // job coalesces, so a plan never queues the same word twice.
 func (s *Service) enqueuePrimerWord(ctx context.Context, owner string, identity domain.StudyItem, existingID string) (err error) {
-	tx, err := s.store.Begin(ctx)
+	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	id := existingID
 	if id == "" {
-		reserved, created, err := s.store.ReserveStudyMaterialTx(ctx, tx, owner, identity)
+		reserved, created, err := s.material.ReserveStudyMaterialTx(ctx, tx, owner, identity)
 		if err != nil {
 			return err
 		}
