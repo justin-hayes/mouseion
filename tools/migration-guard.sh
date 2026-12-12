@@ -5,6 +5,12 @@
 # migration. Renames count as deletions because the diff runs with --no-renames,
 # so the old path is named.
 #
+# It also checks every migration in the working tree against the naming and
+# pairing rules, because golang-migrate silently ignores a misnamed file while
+# sqlc's schema input and the embed directive still read it: each file is
+# <six-digit version>_<snake_case name>.up.sql or .down.sql, each version
+# appears once, and every version has both directions.
+#
 # Only *.sql files count; the Go helpers in migrations/ are ignored by
 # extension, and a new migration file is always fine.
 #
@@ -48,6 +54,47 @@ while IFS=$'\t' read -r status path; do
     *) violations+=("$path: changed ($status); a shipped migration is immutable") ;;
   esac
 done <<<"$diff"
+
+# Naming and pairing are properties of the whole tree, not of the diff: a
+# misnamed file golang-migrate would ignore still reaches sqlc and the embed
+# directive. Only *.sql files count; the Go helpers are ignored by extension.
+shopt -s nullglob
+migration_files=(migrations/*.sql)
+shopt -u nullglob
+
+declare -A first_file=() first_name=() has_up=() has_down=() duplicate=()
+
+for path in "${migration_files[@]}"; do
+  name=${path#migrations/}
+  if [[ ! $name =~ ^([0-9]{6})_([a-z0-9_]+)\.(up|down)\.sql$ ]]; then
+    violations+=("$path: name must be <six-digit version>_<snake_case name>.<up|down>.sql")
+    continue
+  fi
+  version=${BASH_REMATCH[1]}
+  direction=${BASH_REMATCH[3]}
+  stem=${name%%.*}
+  if [[ -z ${first_name[$version]+set} ]]; then
+    first_name[$version]=$stem
+    first_file[$version]=$path
+  elif [[ ${first_name[$version]} != "$stem" && -z ${duplicate[$version]+set} ]]; then
+    violations+=("version $version: used by both ${first_name[$version]} and $stem; each version appears once")
+    duplicate[$version]=1
+  fi
+  if [[ $direction == up ]]; then
+    has_up[$version]=1
+  else
+    has_down[$version]=1
+  fi
+done
+
+for version in "${!first_file[@]}"; do
+  if [[ -z ${has_up[$version]+set} ]]; then
+    violations+=("${first_file[$version]}: version $version has no .up.sql file")
+  fi
+  if [[ -z ${has_down[$version]+set} ]]; then
+    violations+=("${first_file[$version]}: version $version has no .down.sql file")
+  fi
+done
 
 if ((${#violations[@]} > 0)); then
   printf '%s\n' "${violations[@]}" >&2
