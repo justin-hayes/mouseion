@@ -354,7 +354,7 @@ func occurrence(book, text string, ordinal int64) domain.ConcordanceResultOccurr
 
 func newWorker(store *fakeStore, enricher *fakeEnricher) *MaterialWorker {
 	store.material = domain.StudyMaterial{ID: "m1", Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", State: domain.StudyMaterialPending}
-	return &MaterialWorker{Store: store, Enricher: enricher}
+	return &MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher}
 }
 
 func work(w *MaterialWorker) error {
@@ -716,7 +716,7 @@ func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
 
 func TestRecordReadingEvidenceReportsAStoreError(t *testing.T) {
 	t.Parallel()
-	worker := &MaterialWorker{Store: &fakeStore{readingEvidenceErr: errors.New("write unavailable")}}
+	worker := &MaterialWorker{Settle: &fakeStore{readingEvidenceErr: errors.New("write unavailable")}}
 	err := worker.recordReadingEvidence(context.Background(), "owner", domain.StudyMaterial{ID: "m1"}, readingEvidence{})
 	require.EqualError(t, err, "write unavailable")
 }

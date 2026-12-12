@@ -150,7 +150,12 @@ type Enricher interface {
 // type without a database or provider.
 type MaterialWorker struct {
 	river.WorkerDefaults[PrepareMaterialArgs]
-	Store    MaterialStore
+	// Store is what preparing material reads.
+	Store materialPreparationStore
+	// Prefer is what the sentence search prefers a sentence by.
+	Prefer materialPreferenceStore
+	// Settle is what settling a prepared record writes.
+	Settle   materialSettlementStore
 	Enricher Enricher
 	// Evidence is what a source-evidence language's material needs besides the
 	// provider: its dictionary, its passage translations and the pass payload
@@ -170,7 +175,7 @@ type MaterialWorker struct {
 // no language's idiom switch is on, and dictionary is nil when none is
 // configured.
 func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enricher, evidence *SourceEvidence, idioms *IdiomAvoidance, dictionary enrichment.LexicalProvider) {
-	material := &MaterialWorker{Store: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary}
+	material := &MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary}
 	river.AddWorker(workers, material)
 	river.AddWorker(workers, &PrimerMaterialWorker{Material: material})
 }
@@ -227,7 +232,7 @@ func (w *MaterialWorker) Work(ctx context.Context, job *river.Job[PrepareMateria
 // work prepares one record in its lane. A missing provider or store is never
 // recorded: the job waits or fails and River retries it.
 func (w *MaterialWorker) work(ctx context.Context, owner, id string, lane materialLane) error {
-	if w.Store == nil || w.Enricher == nil {
+	if w.Store == nil || w.Prefer == nil || w.Settle == nil || w.Enricher == nil {
 		return errors.New("study: material worker is not configured")
 	}
 	material, ok, err := w.materialToPrepare(ctx, owner, id)
@@ -323,7 +328,7 @@ func (w *MaterialWorker) prepareWordFrom(ctx context.Context, owner string, mate
 		return wordAttempt{}, w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
 	}
 	ref := evidence.occurrence.StudyRef()
-	if err := w.Store.RecordStudyLemmaMismatch(ctx, owner, material.StudyItem, ref); err != nil {
+	if err := w.Settle.RecordStudyLemmaMismatch(ctx, owner, material.StudyItem, ref); err != nil {
 		return wordAttempt{}, err
 	}
 	return wordAttempt{mismatched: true, occurrence: ref, pinned: seen}, nil
@@ -349,7 +354,7 @@ func exhaustedReason(rejected []domain.StudyOccurrenceRef) string {
 
 // recordReady stores the material prepared from the chosen sentence.
 func (w *MaterialWorker) recordReady(ctx context.Context, owner, id string, evidence sentenceChoice, meaning enrichment.ContextualMeaning) error {
-	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
+	return w.Settle.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
 		BookID: evidence.occurrence.BookID, AnalysisRunID: evidence.occurrence.AnalysisRunID, CorpusID: evidence.occurrence.CorpusID,
 		SentenceOrdinal: evidence.occurrence.SentenceOrdinal, TokenOrdinal: evidence.occurrence.TokenOrdinal,
 		Sentence: evidence.sentence, TargetWord: evidence.target,
@@ -393,7 +398,7 @@ func (w *MaterialWorker) discardHeldRefresh(ctx context.Context, owner string, m
 	if err != nil || !held {
 		return false, err
 	}
-	if err := w.Store.DeleteStudyRefresh(ctx, owner, material.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := w.Settle.DeleteStudyRefresh(ctx, owner, material.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return false, err
 	}
 	return true, nil
@@ -514,13 +519,13 @@ func (w *MaterialWorker) unpreparableFor(ctx context.Context, owner string, mate
 	if seen.BookID != "" {
 		evidence = seen.StudyRef()
 	}
-	if err := w.Store.SetStudyMaterialEvidence(ctx, owner, material.ID, domain.StudyEvidenceFingerprint([]domain.StudyOccurrenceRef{evidence})); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := w.Settle.SetStudyMaterialEvidence(ctx, owner, material.ID, domain.StudyEvidenceFingerprint([]domain.StudyOccurrenceRef{evidence})); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
 	if reason == domain.StudyOmissionNoDictionaryEntry {
-		return w.Store.RecordStudyMaterialNoDictionaryEntry(ctx, owner, material.ID, pin)
+		return w.Settle.RecordStudyMaterialNoDictionaryEntry(ctx, owner, material.ID, pin)
 	}
-	return w.Store.RecordStudyMaterialUnpreparable(ctx, owner, material.ID, reason)
+	return w.Settle.RecordStudyMaterialUnpreparable(ctx, owner, material.ID, reason)
 }
 
 // unpreparable records the occurrences the attempt saw and then the omission.
@@ -528,7 +533,7 @@ func (w *MaterialWorker) unpreparable(ctx context.Context, owner, id string, ide
 	if err := w.recordSeenEvidence(ctx, owner, id, identity); err != nil {
 		return err
 	}
-	return w.Store.RecordStudyMaterialUnpreparable(ctx, owner, id, reason)
+	return w.Settle.RecordStudyMaterialUnpreparable(ctx, owner, id, reason)
 }
 
 // unpreparableNoDictionaryEntry records the occurrences the attempt saw and then
@@ -537,7 +542,7 @@ func (w *MaterialWorker) unpreparableNoDictionaryEntry(ctx context.Context, owne
 	if err := w.recordSeenEvidence(ctx, owner, id, identity); err != nil {
 		return err
 	}
-	return w.Store.RecordStudyMaterialNoDictionaryEntry(ctx, owner, id, pin)
+	return w.Settle.RecordStudyMaterialNoDictionaryEntry(ctx, owner, id, pin)
 }
 
 // recordReadingEvidence remembers the reading evidence a waiting item was tried
@@ -545,7 +550,7 @@ func (w *MaterialWorker) unpreparableNoDictionaryEntry(ctx context.Context, owne
 // moment the search decided. Planning skips the item while that evidence is
 // unchanged (spec #3261, issue #3314).
 func (w *MaterialWorker) recordReadingEvidence(ctx context.Context, owner string, material domain.StudyMaterial, evidence readingEvidence) error {
-	if err := w.Store.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, evidence.fingerprint()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := w.Settle.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, evidence.fingerprint()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
 	return nil
@@ -560,12 +565,12 @@ func (w *MaterialWorker) recordSeenEvidence(ctx context.Context, owner, id strin
 			seen, err = idiomEvidence(ctx, w.Store, w.Idioms, owner, identity)
 		}
 	} else {
-		seen, err = w.Store.ListStudyOccurrences(ctx, owner, identity)
+		seen, err = w.Settle.ListStudyOccurrences(ctx, owner, identity)
 	}
 	if err != nil {
 		return err
 	}
-	return w.Store.SetStudyMaterialEvidence(ctx, owner, id, domain.StudyEvidenceFingerprint(seen))
+	return w.Settle.SetStudyMaterialEvidence(ctx, owner, id, domain.StudyEvidenceFingerprint(seen))
 }
 
 // sentenceChoice is the Representative sentence chosen for a word.
@@ -690,7 +695,7 @@ func (w *MaterialWorker) primerSentence(ctx context.Context, owner string, mater
 // against, so planning counts and scans it again only when that source differs
 // (ADR 0178 §6). It records a source marker, not an outcome.
 func (w *MaterialWorker) recordPrimerSource(ctx context.Context, owner string, material domain.StudyMaterial, source domain.StudyPrimerSource) error {
-	if err := w.Store.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, domain.StudyPrimerSourceFingerprint(source)); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := w.Settle.SetStudyMaterialReadingEvidence(ctx, owner, material.ID, domain.StudyPrimerSourceFingerprint(source)); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
 	return nil
@@ -756,7 +761,7 @@ func primerSoonest(choices []sentenceChoice, soonest, soonestOutside *sentenceCh
 // sentence the provider rejected for the word (rejected, issue #2723) is
 // skipped as a retired one is.
 func (w *MaterialWorker) representativeSentence(ctx context.Context, owner string, identity domain.StudyItem, read readText, rejected []domain.StudyOccurrenceRef) (sentenceChoice, sentenceOutcome, error) {
-	priority, err := w.Store.StudyTierBook(ctx, owner, identity)
+	priority, err := w.Prefer.StudyTierBook(ctx, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
@@ -765,7 +770,7 @@ func (w *MaterialWorker) representativeSentence(ctx context.Context, owner strin
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
 	retired = excludedOccurrences(retired, rejected)
-	met, err := readMetScan(ctx, w.Store, owner, identity)
+	met, err := readMetScan(ctx, w.Prefer, owner, identity)
 	if err != nil {
 		return sentenceChoice{}, sentenceUnavailable, err
 	}
