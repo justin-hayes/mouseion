@@ -22,7 +22,6 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
-	s.prepare("de")
 
 	// measured 112-127 blocks; the full candidate scan measured 6,513
 	s.workPage("the new-batch screen", 400)
