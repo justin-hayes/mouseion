@@ -305,9 +305,21 @@ func failedAnalysisState(code BookPreparationCode, language string, ready ReadyL
 			return BookState{BookStateRetry, ConditionAnalysisFailed}
 		}
 		return BookState{BookStateUnavailable, ConditionLanguageUnsupported}
-	default:
-		return BookState{BookStateRetry, ConditionAnalysisFailed}
+	case BookPreparationCodeNone, BookPreparationCodeCatalogEntryMissing,
+		BookPreparationCodeSourceDownloadFailed, BookPreparationCodeSourcePinMismatch,
+		BookPreparationCodeSourceOversize, BookPreparationCodeSourceLayerUnknown,
+		BookPreparationCodeSourceFormatUnknown, BookPreparationCodeSourceAdapterRefused,
+		BookPreparationCodeSourceReadFailed, BookPreparationCodeSourceMalformed,
+		BookPreparationCodeSourceUnknownPOS, BookPreparationCodeInterpretationUnknown,
+		BookPreparationCodeSentenceUnassigned, BookPreparationCodeSentenceAmbiguous,
+		BookPreparationCodeCitationRangeEmpty, BookPreparationCodeOpeningMissing,
+		BookPreparationCodeLibraryFileMissing, BookPreparationCodeEPUBImportFailed,
+		BookPreparationCodeClassicalWithdrawn, BookPreparationCodeClassicalCatalogLegacyRows,
+		BookPreparationCodeClassicalFailed, BookPreparationCodeClassicalGenerationMismatch,
+		BookPreparationCodeClassicalGenerationFailed, BookPreparationCodeDefinitionWithdrawn,
+		BookPreparationCodeAnalysisFailed:
 	}
+	return BookState{BookStateRetry, ConditionAnalysisFailed}
 }
 
 // readableState is a readable Book's state: Degraded while an analysed Book's

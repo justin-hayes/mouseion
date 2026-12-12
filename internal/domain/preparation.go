@@ -116,9 +116,11 @@ func (s BookPreparationStage) IsEPUBAcquisitionStage() bool {
 	case BookPreparationStageEntry, BookPreparationStageFetch,
 		BookPreparationStageSource, BookPreparationStageImport:
 		return true
-	default:
-		return false
+	case BookPreparationStageNone, BookPreparationStageCatalog,
+		BookPreparationStageWithdrawn, BookPreparationStageAnalysis,
+		BookPreparationStageFinalize:
 	}
+	return false
 }
 
 // ClassicalPreparationStageForCode returns the stage that owns a stable

@@ -544,6 +544,7 @@ func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState domai
 	if err != nil {
 		return attempt
 	}
+	//exhaustive:ignore River's job state is an open upstream enum; a live or unreadable job leaves the attempt unchanged.
 	switch row.State {
 	case rivertype.JobStateDiscarded:
 		attempt.State = domain.JobLifecycleFailed
@@ -933,8 +934,10 @@ func (s *Service) Reconcile(ctx context.Context, owner string, id int64) (result
 		err = s.reconcileQueuedRun(ctx, tx, owner, status.RunID)
 	case domain.JobLifecycleRunning:
 		err = s.reconcileRunningRun(ctx, tx, owner, status.RunID)
-	default:
+	case domain.JobLifecycleCompleted, domain.JobLifecycleFailed, domain.JobLifecycleCancelled:
 		// Completed, failed and cancelled runs are settled and need no reconcile.
+	default:
+		// An unrecognised state is settled and needs no reconcile.
 	}
 	if err != nil {
 		return domain.AnalysisJobStatus{}, err
@@ -1025,8 +1028,11 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 		switch status.State {
 		case domain.AnalysisJobStateCompleted, domain.AnalysisJobStateCancelled, domain.AnalysisJobStateDiscarded:
 			return status, nil
-		default:
+		case domain.AnalysisJobStateAvailable, domain.AnalysisJobStatePending, domain.AnalysisJobStateRetryable,
+			domain.AnalysisJobStateRunning, domain.AnalysisJobStateScheduled:
 			// The remaining domain job states are transient; keep waiting until the job settles or the context is cancelled.
+		default:
+			// An unrecognised state keeps waiting too.
 		}
 		select {
 		case <-ctx.Done():

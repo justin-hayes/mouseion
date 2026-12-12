@@ -60,6 +60,8 @@ func (c *CatchUp) Run(ctx context.Context) error {
 		submission := c.preparation.Prepare(ctx, book.OwnerID, detail)
 		switch submission.Kind {
 		case SubmissionQueued, SubmissionAlreadyCurrent:
+		case SubmissionUnspecified, SubmissionRefused, SubmissionCouldNotStart:
+			logCatchUpSubmission(book.OwnerID, book.ID, submission)
 		default:
 			logCatchUpSubmission(book.OwnerID, book.ID, submission)
 		}

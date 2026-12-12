@@ -208,6 +208,7 @@ func (c *IdiomConfirmer) confirm(ctx context.Context, language, headword string,
 			confirmation.Reason = domain.StudyOmissionLiteralUse
 		case enrichment.ContextualGlossUnresolvedAmbiguous:
 			confirmation.Outcome = IdiomAmbiguous
+		case enrichment.ContextualGlossUnresolvedLemmaMismatch:
 		default:
 		}
 	}

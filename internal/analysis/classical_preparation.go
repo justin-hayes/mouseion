@@ -328,8 +328,16 @@ func classicalPreparationFailureCode(err error) domain.BookPreparationCode {
 			domain.BookPreparationCodeInterpretationUnknown, domain.BookPreparationCodeSentenceUnassigned,
 			domain.BookPreparationCodeSentenceAmbiguous, domain.BookPreparationCodeCitationRangeEmpty:
 			return domain.BookPreparationCodeSourceAdapterRefused
-		default:
-			return domain.BookPreparationCodeClassicalFailed
+		case domain.BookPreparationCodeNone, domain.BookPreparationCodeCatalogEntryMissing,
+			domain.BookPreparationCodeSourceAdapterRefused, domain.BookPreparationCodeSourceReadFailed,
+			domain.BookPreparationCodeOpeningMissing, domain.BookPreparationCodeLibraryFileMissing,
+			domain.BookPreparationCodeEPUBImportFailed, domain.BookPreparationCodeClassicalWithdrawn,
+			domain.BookPreparationCodeClassicalCatalogLegacyRows, domain.BookPreparationCodeClassicalFailed,
+			domain.BookPreparationCodeClassicalGenerationMismatch,
+			domain.BookPreparationCodeClassicalGenerationFailed,
+			domain.BookPreparationCodeDefinitionWithdrawn, domain.BookPreparationCodeAnalysisFailed,
+			domain.BookPreparationCodeDependencyParsingUnavailable,
+			domain.BookPreparationCodeAnalysisInterrupted:
 		}
 	}
 	return domain.BookPreparationCodeClassicalFailed

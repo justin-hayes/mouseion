@@ -107,7 +107,7 @@ func highlightUnresolvedText(resolution domain.HighlightResolution) string {
 		return "Text edited on the device"
 	case domain.HighlightAmbiguous:
 		return "Matches more than once in the Book's text"
-	default:
-		return "Not found in the Book's text"
+	case domain.HighlightNotFound:
 	}
+	return "Not found in the Book's text"
 }

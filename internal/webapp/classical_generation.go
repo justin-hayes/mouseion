@@ -45,9 +45,24 @@ func classicalGenerationFailureReason(code domain.BookPreparationCode) string {
 		return "The text no longer matches the published analysis, so no device file was made."
 	case domain.BookPreparationCodeDefinitionWithdrawn:
 		return "This Book's definition was withdrawn, so no device file can be made."
-	default:
-		return "The device file could not be made."
+	case domain.BookPreparationCodeNone, domain.BookPreparationCodeCatalogEntryMissing,
+		domain.BookPreparationCodeSourceDownloadFailed, domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationCodeSourceOversize, domain.BookPreparationCodeSourceLayerUnknown,
+		domain.BookPreparationCodeSourceFormatUnknown, domain.BookPreparationCodeSourceAdapterRefused,
+		domain.BookPreparationCodeSourceReadFailed, domain.BookPreparationCodeSourceMalformed,
+		domain.BookPreparationCodeSourceUnknownPOS, domain.BookPreparationCodeInterpretationUnknown,
+		domain.BookPreparationCodeSentenceUnassigned, domain.BookPreparationCodeSentenceAmbiguous,
+		domain.BookPreparationCodeCitationRangeEmpty, domain.BookPreparationCodeOpeningMissing,
+		domain.BookPreparationCodeLibraryFileMissing, domain.BookPreparationCodeEPUBImportFailed,
+		domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationCodeClassicalCatalogLegacyRows,
+		domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationCodeClassicalGenerationFailed,
+		domain.BookPreparationCodeAnalysisFailed,
+		domain.BookPreparationCodeDependencyParsingUnavailable,
+		domain.BookPreparationCodeAnalysisInterrupted:
 	}
+	return "The device file could not be made."
 }
 
 // retryDeviceFile re-enqueues generation for a failed device file. On a

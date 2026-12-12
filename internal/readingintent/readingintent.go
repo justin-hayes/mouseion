@@ -137,6 +137,7 @@ func classifySubmission(submission Submission) Outcome {
 		case RefusalNoUsableEPUBUnits:
 			outcome.Kind = OutcomeNoUsableEPUBUnits
 		}
+	case SubmissionUnspecified:
 	default:
 		// The zero and unknown kinds are wiring mistakes: report them as a
 		// submission that could not start.

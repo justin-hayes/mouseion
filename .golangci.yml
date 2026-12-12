@@ -19,7 +19,7 @@ linters:
     - unparam # parameters and results that are always the same value
     - unconvert # redundant type conversions
     - forcetypeassert # unchecked type assertions that would panic
-    - exhaustive # switches over enums handle every value or default
+    - exhaustive # switches over enums handle every value
     - gochecksumtype # switches over sealed sum types handle every variant
     - durationcheck # multiplying two time.Durations
     - makezero # append to a slice created with non-zero length
@@ -393,9 +393,13 @@ linters:
         - identical
         - opaque
     exhaustive:
-      # An explicit default: is how unknown upstream states (River JobState,
-      # OpenAI Batch status) are handled, so it counts as exhaustive.
-      default-signifies-exhaustive: true
+      # A default: no longer counts as exhaustive: every value of a closed,
+      # typed enum gets an explicit case, and an out-of-set value falls through
+      # the same cases it always did. A genuinely open upstream enum (River's
+      # job state, the OpenAI Batch status) carries an //exhaustive:ignore
+      # directive with a trailing reason, by convention; nolintlint only
+      # enforces explanations on //nolint: directives.
+      default-signifies-exhaustive: false
     errcheck:
       check-blank: true
       check-type-assertions: true

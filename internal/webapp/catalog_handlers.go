@@ -329,9 +329,11 @@ func classicalAddPreparationFor(outcome readingintent.Outcome) classicalAddPrepa
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}
 	case readingintent.OutcomeSourceRefused:
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalSourceMismatchRefusal}
-	default:
-		return classicalAddPreparation{CouldNotStart: 1}
+	case readingintent.OutcomeNotFound, readingintent.OutcomePreparationUnavailable,
+		readingintent.OutcomeLegacyRows, readingintent.OutcomeCouldNotStart,
+		readingintent.OutcomeNoUsableEPUBUnits:
 	}
+	return classicalAddPreparation{CouldNotStart: 1}
 }
 
 const (
