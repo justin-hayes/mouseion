@@ -149,10 +149,12 @@ func newPrimerTestHandler(dictionary enrichment.LexicalProvider) *Handler {
 	}}
 }
 
-// studyWorkStore is a Study store for the shared Today work-left read, which
-// spans the New-word batch, its holds and Primer. It embeds the whole Study
-// store, as the other handler stubs that drive cross-family code do, and
-// overrides only the reads those rules make.
+// studyWorkStore is a transitional Study store for the shared Today work-left
+// read, which spans the New-word batch, its holds and Primer. studyWorkLeft and
+// studyKeepGoingReady still reach the store through the handler, so it embeds
+// the whole Study store and overrides only the reads those rules make. It is
+// not the pattern to copy: the dependent tickets (#3809/#3810) narrow that read
+// to its own seam and fake that seam directly.
 type studyWorkStore struct {
 	StudyStore
 	progress      []domain.StudyProgress
