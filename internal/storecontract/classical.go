@@ -195,3 +195,20 @@ func ownedClassicalUnits(t *testing.T, h Harness, owner string) map[string]class
 	}
 	return byKey
 }
+
+// ClassicalPreparationCodeForStage names a real domain code for a stage a
+// store-contract scenario seeds, so a failure record never carries a code the
+// domain does not know.
+func ClassicalPreparationCodeForStage(t *testing.T, stage domain.BookPreparationStage) domain.BookPreparationCode {
+	t.Helper()
+	codes := map[domain.BookPreparationStage]domain.BookPreparationCode{
+		domain.BookPreparationStageFetch:     domain.BookPreparationCodeSourceDownloadFailed,
+		domain.BookPreparationStageImport:    domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationStageSource:    domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationStageWithdrawn: domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationStageCatalog:   domain.BookPreparationCodeClassicalCatalogLegacyRows,
+	}
+	code, ok := codes[stage]
+	require.True(t, ok, "stage %q has no seeded preparation code", stage)
+	return code
+}

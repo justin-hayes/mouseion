@@ -105,6 +105,11 @@ func TestBookPreparationFailureReasonReusesMyBooksReasons(t *testing.T) {
 			want: "Analysis failed.",
 		},
 		{
+			name: "an unrecognised kind adds no reason",
+			job:  domain.BookPreparationJob{Kind: domain.BookPreparationKind("unknown"), Lifecycle: domain.JobLifecycleFailed},
+			want: "",
+		},
+		{
 			name: "a failed row with no stage adds no reason",
 			job:  domain.BookPreparationJob{Kind: domain.BookPreparationKindClassical, Lifecycle: domain.JobLifecycleFailed, Code: domain.BookPreparationCodeClassicalFailed},
 			want: "",

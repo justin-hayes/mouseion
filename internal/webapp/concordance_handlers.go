@@ -246,10 +246,13 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 	// Only the literal "you" is a valid Read by you value: an empty but present
 	// key and a padded value are malformed links, so they are not trimmed.
 	read, readPresent := query.Get("read"), query.Has("read")
+	// A query tag is an input boundary; ParseUPOS keeps every value, known or
+	// not, so an out-of-set tag reaches the lookup exactly as before.
+	upos, _ := domain.ParseUPOS(strings.TrimSpace(query.Get("upos")))
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
-			UPOS: domain.UPOS(strings.TrimSpace(query.Get("upos"))), Form: strings.TrimSpace(query.Get("form")), Page: 1,
+			UPOS: upos, Form: strings.TrimSpace(query.Get("form")), Page: 1,
 			Revision:  strings.TrimSpace(query.Get("rev")),
 			Priority:  strings.TrimSpace(query.Get("priority")),
 			ReadByYou: read == concordanceReadFilterValue,

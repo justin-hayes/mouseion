@@ -1,8 +1,10 @@
 package readingintent
 
 import (
+	bytesbuffer "bytes"
 	"context"
 	"errors"
+	"log"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -297,4 +299,29 @@ func TestCatchUpRequiresItsCollaborators(t *testing.T) {
 	require.Error(t, NewCatchUp(&fakeCatchUpStore{}, nil, &catchUpGeneration{}).Run(context.Background()))
 	require.Error(t, (&CatchUp{}).RunGeneration(context.Background()))
 	require.Error(t, NewCatchUp(&fakeCatchUpStore{}, &catchUpPreparation{}, nil).RunGeneration(context.Background()))
+}
+
+// unknownSubmissionPreparation reports a kind no current code produces, so the
+// catch-up's fall-through is exercised.
+type unknownSubmissionPreparation struct{}
+
+func (unknownSubmissionPreparation) Prepare(context.Context, string, domain.MyBook) Submission {
+	return Submission{Kind: SubmissionKind(99)}
+}
+
+// TestCatchUpLogsAnUnknownSubmissionKind pins the fall-through: a kind this
+// build does not know is logged, never silently queued.
+func TestCatchUpLogsAnUnknownSubmissionKind(t *testing.T) {
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	store := &fakeCatchUpStore{
+		books:   []domain.Book{bookIdentity("book-1")},
+		details: map[string]domain.MyBook{"owner/book-1": {Book: bookIdentity("book-1")}},
+	}
+	catchUp := NewCatchUp(store, unknownSubmissionPreparation{}, nil)
+	require.NoError(t, catchUp.Run(context.Background()))
+	assert.Contains(t, logged.String(), "kind=99")
 }

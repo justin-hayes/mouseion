@@ -187,7 +187,7 @@ func (s *PostgresStore) ListCurrentStudyMaterial(ctx context.Context, owner, lan
 	}
 	material := make([]domain.StudyMaterial, 0, len(rows))
 	for _, row := range rows {
-		item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator, row.State, row.OmissionReason,
+		item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator, row.State, row.OmissionReason,
 			row.BookID, row.AnalysisRunID, row.CorpusID, row.SentenceOrdinal, row.TokenOrdinal, row.Sentence, row.TargetWord, row.Gloss, row.SentenceTranslation, row.SentenceTranslationTargets)
 		if err != nil {
 			return nil, err
@@ -217,7 +217,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	if err != nil {
 		return domain.StudyMaterial{}, fmt.Errorf("get study material: %w", err)
 	}
-	item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator, row.State, row.OmissionReason,
+	item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator, row.State, row.OmissionReason,
 		row.BookID, row.AnalysisRunID, row.CorpusID, row.SentenceOrdinal, row.TokenOrdinal, row.Sentence, row.TargetWord, row.Gloss, row.SentenceTranslation, row.SentenceTranslationTargets)
 	if err != nil {
 		return domain.StudyMaterial{}, err
@@ -232,10 +232,10 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	return item, nil
 }
 
-func studyMaterialFromRow(id, itemKind, language, lemma, upos, discriminator, state, reason, bookID, runID, corpusID string, sentenceOrdinal, tokenOrdinal int64, sentence, target, gloss, translation string, targets []byte) (domain.StudyMaterial, error) {
+func studyMaterialFromRow(id, itemKind, language, lemma string, upos domain.UPOS, discriminator, state, reason, bookID, runID, corpusID string, sentenceOrdinal, tokenOrdinal int64, sentence, target, gloss, translation string, targets []byte) (domain.StudyMaterial, error) {
 	item := domain.StudyMaterial{
 		ID:       id,
-		ItemKind: studyItemKind(itemKind), Language: language, CanonicalLemma: lemma, UPOS: domain.UPOS(upos), LexicalDiscriminator: discriminator,
+		ItemKind: studyItemKind(itemKind), Language: language, CanonicalLemma: lemma, UPOS: upos, LexicalDiscriminator: discriminator,
 		State: domain.StudyMaterialState(state), OmissionReason: reason,
 		BookID: bookID, AnalysisRunID: runID, CorpusID: corpusID, SentenceOrdinal: sentenceOrdinal, TokenOrdinal: tokenOrdinal,
 		Sentence: sentence, TargetWord: target, Gloss: gloss, SentenceTranslation: translation,

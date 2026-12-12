@@ -294,7 +294,14 @@ func (s *PostgresStore) JoinUnchangedLibraryFile(ctx context.Context, owner, boo
 	if err != nil {
 		return false, "", err
 	}
-	if settlement.SourceContentRevisionID != revisionID || !settledSourceSignals(settlement).SettledForUnchangedLibraryFile() {
+	if settlement.SourceContentRevisionID != revisionID {
+		return false, "", nil
+	}
+	signals, err := settledSourceSignals(settlement)
+	if err != nil {
+		return false, "", err
+	}
+	if !signals.SettledForUnchangedLibraryFile() {
 		return false, "", nil
 	}
 	superseded, err = completeLibraryFile(ctx, q, owner, bookID, file, revisionID)
@@ -310,7 +317,7 @@ func (s *PostgresStore) JoinUnchangedLibraryFile(ctx context.Context, owner, boo
 // settledSourceSignals maps a locked evidence row to its typed signals. It is
 // the same mapping Book detail uses, so a join and the Book detail that chose to
 // compare agree on what settled means.
-func settledSourceSignals(row sqlcgen.GetSettledBookSourceForUpdateRow) domain.AnalysisSignals {
+func settledSourceSignals(row sqlcgen.GetSettledBookSourceForUpdateRow) (domain.AnalysisSignals, error) {
 	return analysisSignalsFromView(row.SourceID, row.SourceMediaType, row.SourceContentRevisionID,
 		row.SourceContentSnapshotID, row.AnalysisStatus, row.AnalysisState, row.AnalysisRunID, "")
 }

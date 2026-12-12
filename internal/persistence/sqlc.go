@@ -170,6 +170,10 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) (domain.M
 	if err != nil {
 		return domain.MyBook{}, err
 	}
+	signals, err := analysisSignalsFromView(e.SourceID, e.SourceMediaType, e.SourceContentRevisionID, e.SourceContentSnapshotID, e.AnalysisStatus, e.AnalysisState, e.AnalysisRunID, failureCode)
+	if err != nil {
+		return domain.MyBook{}, err
+	}
 	item := domain.MyBook{
 		Book: domain.Book{
 			ID:                 e.BookID,
@@ -210,7 +214,7 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) (domain.M
 			BookTitle:     e.BookTitle,
 			BookAuthor:    e.BookAuthor,
 			BookID:        e.BookID,
-			Signals:       analysisSignalsFromView(e.SourceID, e.SourceMediaType, e.SourceContentRevisionID, e.SourceContentSnapshotID, e.AnalysisStatus, e.AnalysisState, e.AnalysisRunID, failureCode),
+			Signals:       signals,
 			AnalysisRunID: e.AnalysisRunID,
 			CorpusID:      e.CorpusID,
 			AnalysisJobID: e.AnalysisJobID,
@@ -222,13 +226,17 @@ func myBookFromEvidence(e sqlcgen.MyBooksEvidence, failureCode string) (domain.M
 // analysisSignalsFromView maps source_material_evidence columns to the typed
 // analysis signals. It is the only place that reads the view's status and state
 // strings; the domain classifier never sees them.
-func analysisSignalsFromView(sourceID, mediaType, revisionID, snapshotID, status, state, runID, failureCode string) domain.AnalysisSignals {
+func analysisSignalsFromView(sourceID, mediaType, revisionID, snapshotID, status, state, runID, failureCode string) (domain.AnalysisSignals, error) {
+	latestRun, err := latestRunSignalFromView(status, state)
+	if err != nil {
+		return domain.AnalysisSignals{}, err
+	}
 	return domain.AnalysisSignals{
 		Content:     contentSignalFromView(sourceID, mediaType, revisionID, snapshotID),
 		Published:   publishedSignalFromView(status, runID),
-		LatestRun:   latestRunSignalFromView(status, state),
+		LatestRun:   latestRun,
 		FailureCode: domain.BookPreparationCode(failureCode),
-	}
+	}, nil
 }
 
 func contentSignalFromView(sourceID, mediaType, revisionID, snapshotID string) domain.ContentSignal {
@@ -261,28 +269,34 @@ func publishedSignalFromView(status, runID string) domain.PublishedAnalysisSigna
 	}
 }
 
-func latestRunSignalFromView(status, state string) domain.LatestRunSignal {
-	switch domain.JobLifecycleState(state) {
+func latestRunSignalFromView(status, state string) (domain.LatestRunSignal, error) {
+	if state == "" {
+		return domain.RunNone, nil
+	}
+	lifecycle, err := domain.ParseJobLifecycleState(state)
+	if err != nil {
+		return "", err
+	}
+	switch lifecycle {
 	case domain.JobLifecycleQueued:
-		return domain.RunQueued
+		return domain.RunQueued, nil
 	case domain.JobLifecycleRunning:
-		return domain.RunRunning
+		return domain.RunRunning, nil
 	case domain.JobLifecycleFailed:
-		return domain.RunFailed
+		return domain.RunFailed, nil
 	case domain.JobLifecycleCancelled:
-		return domain.RunCancelled
+		return domain.RunCancelled, nil
 	case domain.JobLifecycleCompleted:
 		switch status {
 		case "analyzed":
-			return domain.RunCompleted
+			return domain.RunCompleted, nil
 		case "not analyzed":
-			return domain.RunPublicationFailed
+			return domain.RunPublicationFailed, nil
 		default:
-			return domain.RunPublicationPending
+			return domain.RunPublicationPending, nil
 		}
-	default:
-		return domain.RunNone
 	}
+	return domain.RunNone, nil
 }
 
 func myBookFromBrowseRow(row sqlcgen.BrowseMyBooksEvidenceRow) (domain.MyBook, error) {
@@ -345,7 +359,11 @@ func completionTime(value any) *time.Time {
 	return nil
 }
 
-func sourceMaterialSummaryFromRow(row sqlcgen.ListSourceMaterialsRow) domain.SourceMaterialSummary {
+func sourceMaterialSummaryFromRow(row sqlcgen.ListSourceMaterialsRow) (domain.SourceMaterialSummary, error) {
+	signals, err := analysisSignalsFromView(row.SourceID, row.SourceMediaType, row.ContentRevisionID, row.ContentSnapshotID, row.AnalysisStatus, row.AnalysisState, row.AnalysisRunID, row.AnalysisFailureCode)
+	if err != nil {
+		return domain.SourceMaterialSummary{}, err
+	}
 	return domain.SourceMaterialSummary{
 		Source: domain.SourceMaterial{
 			ID:                   row.SourceID,
@@ -364,11 +382,11 @@ func sourceMaterialSummaryFromRow(row sqlcgen.ListSourceMaterialsRow) domain.Sou
 		BookID:        row.BookID,
 		BookTitle:     row.BookTitle,
 		BookAuthor:    row.BookAuthor,
-		Signals:       analysisSignalsFromView(row.SourceID, row.SourceMediaType, row.ContentRevisionID, row.ContentSnapshotID, row.AnalysisStatus, row.AnalysisState, row.AnalysisRunID, row.AnalysisFailureCode),
+		Signals:       signals,
 		AnalysisRunID: row.AnalysisRunID,
 		CorpusID:      row.CorpusID,
 		AnalysisJobID: row.AnalysisJobID,
-	}
+	}, nil
 }
 
 func pgInt4(value pgtype.Int4) int {

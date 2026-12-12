@@ -370,6 +370,8 @@ func Effective(language string, fact OccurrenceFact, decision *OccurrenceDecisio
 	}
 	id := Identity{
 		Language: language, CanonicalLemma: strings.TrimSpace(lemma),
+		// Identity comparison folds case and padding, which ParseUPOS does not, so
+		// this boundary keeps its own normalization rather than parsing the tag.
 		UPOS: domain.UPOS(strings.ToUpper(strings.TrimSpace(string(fact.UPOS)))), LexicalDiscriminator: strings.TrimSpace(discriminator),
 	}
 	return id, domain.OccurrenceEligible(language, lemma, fact.UPOS, fact.Dependency)

@@ -63,6 +63,7 @@ func TestOpenAITranslationClientPrivacyAndResponse(t *testing.T) {
 	})
 	t.Run("user payload carries exactly the reviewed fields", func(t *testing.T) {
 		require.Len(t, externalInput, 7)
+		require.Contains(t, user, `"upos":"NOUN"`, "a typed UPOS keeps the payload's byte-identical string field: %s", user)
 		require.Equal(t, "de", externalInput["language"])
 		require.Equal(t, "en", externalInput["target_language"])
 		require.Equal(t, "Haus", externalInput["canonical_lemma"])

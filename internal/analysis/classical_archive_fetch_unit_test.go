@@ -257,3 +257,55 @@ func TestFetchArchiveMembersRefusesMemberChecksumMismatches(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchArchiveMembersRefusesAnOversizedMemberPin(t *testing.T) {
+	t.Parallel()
+	archive, pin := archiveFixture(t)
+	pin.Members[0].Size = maxClassicalSourceBytes + 1
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	config, target := archiveConfig(archive, pin, server)
+
+	_, err := config.fetchArchiveMembers(t.Context(), target, time.Minute)
+	var refusal *classical.PreparationError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, domain.BookPreparationCodeSourceOversize, refusal.Code)
+}
+
+func TestFetchArchiveMembersReportsAnInvalidArchiveURL(t *testing.T) {
+	t.Parallel()
+	archive, pin := archiveFixture(t)
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	config, target := archiveConfig(archive, pin, server)
+	config.Layers.Layers[0].ArchiveURL = "http://%zz/archive.zip"
+
+	_, err := config.fetchArchiveMembers(t.Context(), target, time.Minute)
+	var refusal *classical.PreparationError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, domain.BookPreparationCodeSourceDownloadFailed, refusal.Code)
+}
+
+func TestFetchArchiveMembersTreatsAShortWindowAsAPinFailure(t *testing.T) {
+	t.Parallel()
+	archive, pin := archiveFixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var start, end int
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(archive)))
+		w.WriteHeader(http.StatusPartialContent)
+		// One byte short of the requested window, with the range headers
+		// claiming the full window.
+		_, _ = w.Write(archive[start:end]) //nolint:errcheck // a closed test connection is the test's concern
+	}))
+	t.Cleanup(server.Close)
+	config, target := archiveConfig(archive, pin, server)
+
+	_, err := config.fetchArchiveMembers(t.Context(), target, time.Minute)
+	var refusal *classical.PreparationError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, domain.BookPreparationCodeSourcePinMismatch, refusal.Code)
+}

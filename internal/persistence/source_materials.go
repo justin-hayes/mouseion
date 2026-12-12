@@ -76,7 +76,11 @@ func (s *PostgresStore) ListSourceMaterials(ctx context.Context, owner string) (
 	}
 	var out []domain.SourceMaterialSummary
 	for _, row := range rows {
-		out = append(out, sourceMaterialSummaryFromRow(row))
+		summary, err := sourceMaterialSummaryFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, summary)
 	}
 	return out, nil
 }

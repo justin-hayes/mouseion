@@ -424,3 +424,11 @@ func TestLibraryHandlerServesTheCrossLanguageReading(t *testing.T) {
 	assert.Equal(t, "Dampf", store.query)
 	assert.Empty(t, store.language, "the cross-language page reads every study language")
 }
+
+// TestMyBookBucketURLNamesTheSectionOrThePage pins the neutral bucket: a Book
+// that projects to neither a section nor a bucket names the page alone.
+func TestMyBookBucketURLNamesTheSectionOrThePage(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, readingPath()+"#reading-read", myBookBucketURL(domain.MyBook{ReadingBucket: domain.ReadingBucketRead}))
+	assert.Equal(t, readingPath(), myBookBucketURL(domain.MyBook{}))
+}

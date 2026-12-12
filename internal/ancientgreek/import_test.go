@@ -603,6 +603,7 @@ func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 		{"p", "", "PRON"},
 		{"m", "", "NUM"},
 		{"i", "", "INTJ"},
+		{"e", "", "INTJ"},
 		{"u", "", "PUNCT"},
 		{"x", "", "X"},
 	}
