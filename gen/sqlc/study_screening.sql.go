@@ -294,11 +294,18 @@ WITH eligible AS MATERIALIZED (
      AND r.language = $1::text AND r.builder_version = 5
    WHERE cai.owner_id = $2
 ),
+read_pieces AS MATERIALIZED (
+  SELECT ($3::uuid[])[i]::uuid AS book_id,
+         ($4::text[])[i]::text AS unit_id,
+         ($5::bigint[])[i]::bigint AS start_offset,
+         ($6::bigint[])[i]::bigint AS end_offset
+    FROM generate_subscripts($3::uuid[], 1) AS i
+),
 wanted AS MATERIALIZED (
-  SELECT ($3::text[])[i]::text AS canonical_lemma,
-         ($4::text[])[i]::text AS upos,
-         ($5::text[])[i]::text AS lexical_discriminator
-    FROM generate_subscripts($3::text[], 1) AS i
+  SELECT ($7::text[])[i]::text AS canonical_lemma,
+         ($8::text[])[i]::text AS upos,
+         ($9::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($7::text[], 1) AS i
 ),
 found AS MATERIALIZED (
   -- The given identities' tokens under their stored lemma.
@@ -314,7 +321,7 @@ found AS MATERIALIZED (
     FROM eligible e
     JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
      AND d.analysis_run_id = e.analysis_run_id AND d.corpus_id = e.corpus_id
-     AND d.canonical_lemma = ANY($3::text[]) AND NOT d.excluded
+     AND d.canonical_lemma = ANY($7::text[]) AND NOT d.excluded
     JOIN corpus_sentences s ON s.owner_id = d.owner_id AND s.analysis_run_id = d.analysis_run_id
      AND s.corpus_id = d.corpus_id AND s.unit_id = d.source_document_id
     JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
@@ -325,9 +332,7 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
        t.upos::text AS upos,
        CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
             THEN ''::text ELSE t.lexical_discriminator::text END AS lexical_discriminator,
-       t.dependency::text AS dependency,
-       e.book_id::text AS book_id, s.unit_id, su.start_offset::bigint AS unit_start,
-       s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end
+       t.dependency::text AS dependency
   FROM found f
   JOIN eligible e ON e.book_id = f.book_id
   JOIN corpus_tokens t ON t.owner_id = e.owner_id AND t.corpus_id = f.corpus_id
@@ -335,8 +340,6 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
    AND t.token_ordinal = f.token_ordinal
   JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = t.analysis_run_id
    AND s.corpus_id = t.corpus_id AND s.sentence_ordinal = t.sentence_ordinal
-  JOIN source_material_units su ON su.owner_id = e.owner_id AND su.source_material_id = e.source_material_id
-   AND su.snapshot_id = e.snapshot_id AND su.unit_id = s.unit_id
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
    AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
@@ -345,7 +348,10 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
        AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE NOT COALESCE(d.excluded, false)
+ WHERE EXISTS (SELECT 1 FROM read_pieces p
+     WHERE p.book_id = e.book_id AND p.unit_id = s.unit_id
+       AND s.start_offset >= p.start_offset AND s.end_offset <= p.end_offset)
+   AND NOT COALESCE(d.excluded, false)
    AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = t.canonical_lemma)
      AND EXISTS (SELECT 1 FROM corpus_named_entities pe
        WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = t.analysis_run_id
@@ -368,6 +374,10 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
 type ListStudyScreeningIdentitiesAmongParams struct {
 	Language       string
 	Owner          string
+	PieceBooks     []string
+	PieceUnits     []string
+	PieceStarts    []int64
+	PieceEnds      []int64
 	Lemmas         []string
 	Uposes         []string
 	Discriminators []string
@@ -378,28 +388,27 @@ type ListStudyScreeningIdentitiesAmongRow struct {
 	Upos                 string
 	LexicalDiscriminator string
 	Dependency           string
-	BookID               string
-	UnitID               string
-	UnitStart            int64
-	SentenceStart        int64
-	SentenceEnd          int64
 }
 
-// The vocabulary occurrences of the given identities, each with the sentence
-// that holds it, so confirming a Screening page re-checks the words it
-// submitted without reading every word or sentence met in Read text (#3828).
-// The caller decides which of the sentences are Read text with the same rule
-// ListStudyScreeningIdentities' ranges come from, given only these sentences.
-// The Books and vocabulary rules are ListStudyScreeningIdentities', but the
-// tokens are found through the run-and-lemma index from the given identities
-// and the learner corrections naming their lemmas, so the cost follows those
-// words' occurrences. One row per identity, dependency and sentence. The
-// caller keeps the identities it asked for, since a token found under its
-// stored lemma may be read under its correction's.
+// ListStudyScreeningIdentities for the given identities only, so confirming a
+// Screening page re-checks the words it submitted without reading every word
+// or sentence met in Read text (#3828). A token is in Read text when its
+// sentence lies inside one of the given pieces: each Book's counting Read
+// spans merged per unit (domain.StudyReadPieces), the per-sentence test of the
+// rule ListStudyScreeningIdentities' ranges come from. The Books and
+// vocabulary rules are ListStudyScreeningIdentities', but the tokens are found
+// through the run-and-lemma index from the given identities and the learner
+// corrections naming their lemmas, so the cost follows those words'
+// occurrences. The caller keeps the identities it asked for, since a token
+// found under its stored lemma may be read under its correction's.
 func (q *Queries) ListStudyScreeningIdentitiesAmong(ctx context.Context, arg ListStudyScreeningIdentitiesAmongParams) ([]ListStudyScreeningIdentitiesAmongRow, error) {
 	rows, err := q.db.Query(ctx, listStudyScreeningIdentitiesAmong,
 		arg.Language,
 		arg.Owner,
+		arg.PieceBooks,
+		arg.PieceUnits,
+		arg.PieceStarts,
+		arg.PieceEnds,
 		arg.Lemmas,
 		arg.Uposes,
 		arg.Discriminators,
@@ -416,11 +425,6 @@ func (q *Queries) ListStudyScreeningIdentitiesAmong(ctx context.Context, arg Lis
 			&i.Upos,
 			&i.LexicalDiscriminator,
 			&i.Dependency,
-			&i.BookID,
-			&i.UnitID,
-			&i.UnitStart,
-			&i.SentenceStart,
-			&i.SentenceEnd,
 		); err != nil {
 			return nil, err
 		}

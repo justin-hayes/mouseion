@@ -274,13 +274,21 @@ func TestScreeningCandidatesAmongReadsOnlyTheAskedWords(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, candidates, "no language reads nothing")
 	})
+	t.Run("the analyses read fails", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err := store.screeningCandidatesAmong(canceled, owner, "de", screeningFailureWords)
+		require.ErrorContains(t, err, "read the language's current analyses")
+	})
 	t.Run("the occurrence query fails", func(t *testing.T) {
 		t.Parallel()
 		ctx, store, owner := newScreeningFailureStore(t)
 		_, err := store.Pool().Exec(ctx, `DROP TABLE study_screening_not_yet CASCADE`)
 		require.NoError(t, err)
 		_, err = store.screeningCandidatesAmong(ctx, owner, "de", screeningFailureWords)
-		require.ErrorContains(t, err, "list the submitted Screening identities' occurrences")
+		require.ErrorContains(t, err, "list the submitted Screening identities in Read text")
 	})
 	t.Run("the Read span read fails", func(t *testing.T) {
 		t.Parallel()
@@ -288,7 +296,7 @@ func TestScreeningCandidatesAmongReadsOnlyTheAskedWords(t *testing.T) {
 		_, err := store.Pool().Exec(ctx, `DROP TABLE read_span_placements CASCADE`)
 		require.NoError(t, err)
 		_, err = store.screeningCandidatesAmong(ctx, owner, "de", screeningFailureWords)
-		require.ErrorContains(t, err, "read the placed Read spans of the submitted words' Books")
+		require.ErrorContains(t, err, "read the placed Read spans of the language's Books")
 	})
 }
 

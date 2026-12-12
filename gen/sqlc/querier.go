@@ -1253,17 +1253,17 @@ type Querier interface {
 	// discriminator is cleared as selection.Effective clears it. A word the learner
 	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
-	// The vocabulary occurrences of the given identities, each with the sentence
-	// that holds it, so confirming a Screening page re-checks the words it
-	// submitted without reading every word or sentence met in Read text (#3828).
-	// The caller decides which of the sentences are Read text with the same rule
-	// ListStudyScreeningIdentities' ranges come from, given only these sentences.
-	// The Books and vocabulary rules are ListStudyScreeningIdentities', but the
-	// tokens are found through the run-and-lemma index from the given identities
-	// and the learner corrections naming their lemmas, so the cost follows those
-	// words' occurrences. One row per identity, dependency and sentence. The
-	// caller keeps the identities it asked for, since a token found under its
-	// stored lemma may be read under its correction's.
+	// ListStudyScreeningIdentities for the given identities only, so confirming a
+	// Screening page re-checks the words it submitted without reading every word
+	// or sentence met in Read text (#3828). A token is in Read text when its
+	// sentence lies inside one of the given pieces: each Book's counting Read
+	// spans merged per unit (domain.StudyReadPieces), the per-sentence test of the
+	// rule ListStudyScreeningIdentities' ranges come from. The Books and
+	// vocabulary rules are ListStudyScreeningIdentities', but the tokens are found
+	// through the run-and-lemma index from the given identities and the learner
+	// corrections naming their lemmas, so the cost follows those words'
+	// occurrences. The caller keeps the identities it asked for, since a token
+	// found under its stored lemma may be read under its correction's.
 	ListStudyScreeningIdentitiesAmong(ctx context.Context, arg ListStudyScreeningIdentitiesAmongParams) ([]ListStudyScreeningIdentitiesAmongRow, error)
 	// Each given lemma's Personal analyzed-Book occurrences under every part of
 	// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books

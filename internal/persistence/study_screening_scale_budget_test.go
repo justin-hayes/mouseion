@@ -22,17 +22,20 @@ import (
 const screeningConfirmBudget = 300 * time.Millisecond
 
 // Screening's scale fixture: one Read Book of screeningScaleSentences
-// sentences of ten tokens each, drawn from screeningScaleVocabulary distinct
-// nouns, every one above the frequency floor, so every word is a candidate.
+// sentences of ten tokens each. Nine are drawn from screeningScaleVocabulary
+// distinct nouns, the tenth from screeningScaleCommon common ones that each
+// occur in thousands of sentences, as the words leading a real page do. Every
+// word is above the frequency floor, so every word is a candidate.
 const (
 	screeningScaleSentences  = 20_000
 	screeningScaleVocabulary = 20_000
+	screeningScaleCommon     = 10
 )
 
 // TestStudyScreeningConfirmStaysFastWithALargeCandidateList seeds 200,000
-// tokens of Read text meeting 20,000 eligible words and holds that confirming a
-// full page of them stays within its budget, however many words the learner
-// could still be offered.
+// tokens of Read text meeting 20,010 eligible words and holds that confirming a
+// full page of them, its common words included, stays within its budget,
+// however many words the learner could still be offered.
 func TestStudyScreeningConfirmStaysFastWithALargeCandidateList(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds a large corpus")
@@ -42,6 +45,9 @@ func TestStudyScreeningConfirmStaysFastWithALargeCandidateList(t *testing.T) {
 	table := make(domain.StudyFrequencyTable, screeningScaleVocabulary)
 	for i := range screeningScaleVocabulary {
 		table[fmt.Sprintf("w%d", i)] = 4.0
+	}
+	for i := range screeningScaleCommon {
+		table[fmt.Sprintf("h%d", i)] = 6.0
 	}
 	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if language == "de" {
@@ -70,11 +76,12 @@ func TestStudyScreeningConfirmStaysFastWithALargeCandidateList(t *testing.T) {
 	_, err = store.Pool().Exec(ctx, `
 		INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,
 			surface,raw_lemma,canonical_lemma,upos,dependency,head,start_offset,end_offset)
-		SELECT $1, 'de', $2, $3, s, k, 'w' || w, 'w' || w, 'w' || w, 'NOUN', 'root', 0, s * 60 + k * 6, s * 60 + k * 6 + 5
+		SELECT $1, 'de', $2, $3, s, k, word.lemma, word.lemma, word.lemma, 'NOUN', 'root', 0, s * 60 + k * 6, s * 60 + k * 6 + 5
 		  FROM generate_series(0, $4::bigint - 1) AS s
 		 CROSS JOIN generate_series(0, 9) AS k
-		 CROSS JOIN LATERAL (SELECT (s * 10 + k) % $5::bigint AS w) word`,
-		owner.ID, book.runID, book.corpus, screeningScaleSentences, screeningScaleVocabulary)
+		 CROSS JOIN LATERAL (SELECT CASE WHEN k = 9 THEN 'h' || (s % $6::bigint)
+		                                 ELSE 'w' || ((s * 9 + k) % $5::bigint) END AS lemma) word`,
+		owner.ID, book.runID, book.corpus, screeningScaleSentences, screeningScaleVocabulary, screeningScaleCommon)
 	require.NoError(t, err)
 	// The learner read the Book in spans of fifty sentences, as reading
 	// sessions leave it.
@@ -88,21 +95,29 @@ func TestStudyScreeningConfirmStaysFastWithALargeCandidateList(t *testing.T) {
 	started := time.Now()
 	candidates, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, candidates, screeningScaleVocabulary, "every word is met in Read text")
+	require.Len(t, candidates, screeningScaleVocabulary+screeningScaleCommon, "every word is met in Read text")
 	t.Logf("reading the whole candidate list took %s", time.Since(started))
 
-	// Each confirmation answers a page of words no earlier one answered.
-	page := 0
+	// Every confirmation answers the same page, the common words first; what
+	// the previous one wrote is removed outside the timing, so each finds the
+	// page still eligible.
+	words := make([]domain.StudyItem, 0, domain.ScreeningPageSize)
+	for i := range screeningScaleCommon {
+		words = append(words, domain.WordItem("de", fmt.Sprintf("h%d", i), "NOUN", ""))
+	}
+	for i := range domain.ScreeningPageSize - screeningScaleCommon {
+		words = append(words, domain.WordItem("de", fmt.Sprintf("w%d", i), "NOUN", ""))
+	}
 	answeredAt := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
 	confirm := func() time.Duration {
-		words := make([]domain.StudyItem, 0, domain.ScreeningPageSize)
-		for i := range domain.ScreeningPageSize {
-			words = append(words, domain.WordItem("de", fmt.Sprintf("w%d", page*domain.ScreeningPageSize+i), "NOUN", ""))
+		for _, table := range []string{"study_already_known_event", "study_progress", "study_material", "study_discard", "study_screening_not_yet"} {
+			_, err := store.Pool().Exec(ctx, `DELETE FROM `+table+` WHERE owner_id=$1`, owner.ID)
+			require.NoError(t, err)
 		}
-		page++
 		started := time.Now()
 		skipped, err := store.RecordStudyScreeningPage(ctx, owner.ID, "de", domain.StudyScreeningAnswer{
-			Words: words, NotYet: words[:2], Discarded: words[2:4], AnsweredAt: answeredAt,
+			Words: words, NotYet: words[screeningScaleCommon : screeningScaleCommon+2],
+			Discarded: words[screeningScaleCommon+2 : screeningScaleCommon+4], AnsweredAt: answeredAt,
 		})
 		elapsed := time.Since(started)
 		require.NoError(t, err)

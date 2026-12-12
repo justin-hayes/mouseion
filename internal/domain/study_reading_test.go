@@ -384,16 +384,19 @@ func TestStudyReadTextOfIsTheSentencesCountingSpansCoverEntirely(t *testing.T) {
 		"a sentence the span wholly covers is Read text, one it only partly covers is not")
 }
 
-func TestStudyBookReadTextCoversOnlyRangesInsideItsReadText(t *testing.T) {
-	readText := StudyBookReadText{BookID: "book", Ranges: []StudyReadRange{{Start: 0, End: 10}, {Start: 20, End: 30}}}
+func TestStudyReadPiecesMergesCountingSpansPerUnit(t *testing.T) {
+	pieces := StudyReadPieces([]EncounterSpan{
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 5}, EncounterPiece{Unit: "u2", Start: 0, End: 4}),
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 5, End: 10}),
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 20, End: 30}),
+		readSpan(30, EncounterPiece{Unit: "u3", Start: 4, End: 4}),
+		readSpan(1, EncounterPiece{Unit: "u4", Start: 0, End: 10}),
+	})
 
-	assert.True(t, readText.Covers(0, 10), "a whole Read range")
-	assert.True(t, readText.Covers(22, 25), "a range inside a Read range")
-	assert.False(t, readText.Covers(5, 22), "a range spanning unread text between Read ranges")
-	assert.False(t, readText.Covers(10, 20), "unread text")
-	assert.False(t, StudyBookReadText{BookID: "book"}.Covers(0, 1), "a Book with no Read text covers nothing")
-	assert.True(t, StudyBookReadText{Ranges: []StudyReadRange{{Start: 0, End: StudyReadToEnd}}}.Covers(500, 600),
-		"a whole-Book range covers any range")
+	assert.Equal(t, map[string][]StudyReadRange{
+		"u1": {{Start: 0, End: 10}, {Start: 20, End: 30}},
+		"u2": {{Start: 0, End: 4}},
+	}, pieces, "adjoining pieces merge; an empty piece and a span too short to count cover nothing")
 }
 
 func TestStudyReadTextOfTakesCoverageAcrossSpansTogether(t *testing.T) {

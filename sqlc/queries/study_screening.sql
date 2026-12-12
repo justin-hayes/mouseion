@@ -77,17 +77,17 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
                                           THEN ''::text ELSE t.lexical_discriminator::text END);
 
 -- name: ListStudyScreeningIdentitiesAmong :many
--- The vocabulary occurrences of the given identities, each with the sentence
--- that holds it, so confirming a Screening page re-checks the words it
--- submitted without reading every word or sentence met in Read text (#3828).
--- The caller decides which of the sentences are Read text with the same rule
--- ListStudyScreeningIdentities' ranges come from, given only these sentences.
--- The Books and vocabulary rules are ListStudyScreeningIdentities', but the
--- tokens are found through the run-and-lemma index from the given identities
--- and the learner corrections naming their lemmas, so the cost follows those
--- words' occurrences. One row per identity, dependency and sentence. The
--- caller keeps the identities it asked for, since a token found under its
--- stored lemma may be read under its correction's.
+-- ListStudyScreeningIdentities for the given identities only, so confirming a
+-- Screening page re-checks the words it submitted without reading every word
+-- or sentence met in Read text (#3828). A token is in Read text when its
+-- sentence lies inside one of the given pieces: each Book's counting Read
+-- spans merged per unit (domain.StudyReadPieces), the per-sentence test of the
+-- rule ListStudyScreeningIdentities' ranges come from. The Books and
+-- vocabulary rules are ListStudyScreeningIdentities', but the tokens are found
+-- through the run-and-lemma index from the given identities and the learner
+-- corrections naming their lemmas, so the cost follows those words'
+-- occurrences. The caller keeps the identities it asked for, since a token
+-- found under its stored lemma may be read under its correction's.
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
          cai.source_material_id, cai.snapshot_id
@@ -98,6 +98,13 @@ WITH eligible AS MATERIALIZED (
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
    WHERE cai.owner_id = sqlc.arg('owner')
+),
+read_pieces AS MATERIALIZED (
+  SELECT (sqlc.arg('piece_books')::uuid[])[i]::uuid AS book_id,
+         (sqlc.arg('piece_units')::text[])[i]::text AS unit_id,
+         (sqlc.arg('piece_starts')::bigint[])[i]::bigint AS start_offset,
+         (sqlc.arg('piece_ends')::bigint[])[i]::bigint AS end_offset
+    FROM generate_subscripts(sqlc.arg('piece_books')::uuid[], 1) AS i
 ),
 wanted AS MATERIALIZED (
   SELECT (sqlc.arg('lemmas')::text[])[i]::text AS canonical_lemma,
@@ -130,9 +137,7 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
        t.upos::text AS upos,
        CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
             THEN ''::text ELSE t.lexical_discriminator::text END AS lexical_discriminator,
-       t.dependency::text AS dependency,
-       e.book_id::text AS book_id, s.unit_id, su.start_offset::bigint AS unit_start,
-       s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end
+       t.dependency::text AS dependency
   FROM found f
   JOIN eligible e ON e.book_id = f.book_id
   JOIN corpus_tokens t ON t.owner_id = e.owner_id AND t.corpus_id = f.corpus_id
@@ -140,8 +145,6 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
    AND t.token_ordinal = f.token_ordinal
   JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = t.analysis_run_id
    AND s.corpus_id = t.corpus_id AND s.sentence_ordinal = t.sentence_ordinal
-  JOIN source_material_units su ON su.owner_id = e.owner_id AND su.source_material_id = e.source_material_id
-   AND su.snapshot_id = e.snapshot_id AND su.unit_id = s.unit_id
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
    AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
    AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
@@ -150,7 +153,10 @@ SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonica
        AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
        AND dw.token_ordinal < t.token_ordinal)
- WHERE NOT COALESCE(d.excluded, false)
+ WHERE EXISTS (SELECT 1 FROM read_pieces p
+     WHERE p.book_id = e.book_id AND p.unit_id = s.unit_id
+       AND s.start_offset >= p.start_offset AND s.end_offset <= p.end_offset)
+   AND NOT COALESCE(d.excluded, false)
    AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = t.canonical_lemma)
      AND EXISTS (SELECT 1 FROM corpus_named_entities pe
        WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = t.analysis_run_id

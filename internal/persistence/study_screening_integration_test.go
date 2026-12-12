@@ -546,8 +546,8 @@ func TestScreeningLemmaOccurrencesReportsAFailedRead(t *testing.T) {
 	cancel()
 
 	words := []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")}
-	_, err := store.screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de", words, false)
+	_, err := screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de", words, store.screeningLibraryLemmaCount)
 	require.ErrorContains(t, err, "list Screening lemma occurrences")
-	_, err = store.screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de", words, true)
+	_, err = screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de", words, store.screeningPageLemmaCount)
 	require.ErrorContains(t, err, "list the page's Screening lemma occurrences")
 }

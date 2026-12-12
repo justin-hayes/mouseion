@@ -39,12 +39,12 @@ func (s *PostgresStore) ListStudyScreeningCandidates(ctx context.Context, owner,
 	if err != nil {
 		return nil, fmt.Errorf("list Screening identities in Read text: %w", err)
 	}
-	return s.screeningCandidatesMet(ctx, owner, language, screeningMetIdentities(language, rows), false)
+	return s.screeningCandidatesMet(ctx, owner, language, screeningMetIdentities(language, rows), s.screeningLibraryLemmaCount)
 }
 
 // screeningCandidatesAmong is ListStudyScreeningCandidates for the given
-// identities only (#3828): it reads just their occurrences, the Read-text
-// question for the sentences holding them, and their candidate facts, so
+// identities only (#3828): it reads just their occurrences in the sentences
+// the learner's Read spans cover, and their candidate facts, so
 // confirming a page costs that page's words and not the learner's whole
 // candidate list or Read text. An identity that is not a candidate, an Idiom,
 // or one in another language is absent.
@@ -65,91 +65,72 @@ func (s *PostgresStore) screeningCandidatesAmong(ctx context.Context, owner, lan
 	if language == "" || len(wanted) == 0 {
 		return nil, nil
 	}
+	pieces, err := s.screeningReadPieces(ctx, owner, language)
+	if err != nil || len(pieces.books) == 0 {
+		return nil, err
+	}
+	params.PieceBooks, params.PieceUnits, params.PieceStarts, params.PieceEnds = pieces.books, pieces.units, pieces.starts, pieces.ends
 	found, err := s.queries().ListStudyScreeningIdentitiesAmong(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("list the submitted Screening identities' occurrences: %w", err)
-	}
-	read, err := s.screeningSentencesInReadText(ctx, owner, found)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the submitted Screening identities in Read text: %w", err)
 	}
 	rows := make([]sqlcgen.ListStudyScreeningIdentitiesRow, 0, len(found))
 	for _, row := range found {
-		if read[screeningSentenceOf(row)] {
-			rows = append(rows, sqlcgen.ListStudyScreeningIdentitiesRow{
-				CanonicalLemma: row.CanonicalLemma, Upos: row.Upos,
-				LexicalDiscriminator: row.LexicalDiscriminator, Dependency: row.Dependency,
-			})
-		}
+		rows = append(rows, sqlcgen.ListStudyScreeningIdentitiesRow(row))
 	}
 	met := screeningMetIdentities(language, rows)
-	asked := met[:0]
+	asked := make([]domain.StudyItem, 0, len(met))
 	for _, identity := range met {
 		if wanted[identity] {
 			asked = append(asked, identity)
 		}
 	}
-	return s.screeningCandidatesMet(ctx, owner, language, asked, true)
+	return s.screeningCandidatesMet(ctx, owner, language, asked, s.screeningPageLemmaCount)
 }
 
-// screeningSentence names one sentence of a Book's current analysis by its
-// unit and its half-open offsets in that unit.
-type screeningSentence struct {
-	book, unit string
-	start, end int64
+// screeningPieces is the language's counting Read span pieces as the parallel
+// arrays the identity read takes: each Book's merged ranges per unit.
+type screeningPieces struct {
+	books, units []string
+	starts, ends []int64
 }
 
-// screeningSentenceOf is the sentence holding one occurrence row.
-func screeningSentenceOf(row sqlcgen.ListStudyScreeningIdentitiesAmongRow) screeningSentence {
-	return screeningSentence{book: row.BookID, unit: row.UnitID, start: row.SentenceStart, end: row.SentenceEnd}
-}
-
-// screeningSentencesInReadText decides which of the rows' sentences are Read
-// text. It gives domain.StudyReadTextOf the Books' Read spans and only these
-// sentences: the rule covers a sentence by the spans alone, whatever the Book's
-// other sentences, so each answer is the one the whole Book's Read text gives,
-// without reading every sentence the learner has read.
-func (s *PostgresStore) screeningSentencesInReadText(ctx context.Context, owner string, rows []sqlcgen.ListStudyScreeningIdentitiesAmongRow) (map[screeningSentence]bool, error) {
-	sentences := make(map[string][]domain.StudyReadSentence)
-	seen := make(map[screeningSentence]bool, len(rows))
-	books := make([]string, 0)
-	for _, row := range rows {
-		key := screeningSentenceOf(row)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		if len(sentences[row.BookID]) == 0 {
-			books = append(books, row.BookID)
-		}
-		sentences[row.BookID] = append(sentences[row.BookID], domain.StudyReadSentence{
-			Unit: row.UnitID, Start: row.SentenceStart, End: row.SentenceEnd, BookStart: row.UnitStart,
-		})
+// screeningReadPieces reads what the language's counting Read spans cover,
+// merged per unit by domain.StudyReadPieces. A sentence is Read text exactly
+// when one of its unit's pieces holds it, so the confirm step tests only the
+// sentences holding the submitted words, without reading every sentence the
+// learner has read.
+func (s *PostgresStore) screeningReadPieces(ctx context.Context, owner, language string) (screeningPieces, error) {
+	var pieces screeningPieces
+	analyses, err := s.queries().ListStudyReadTextBooks(ctx, sqlcgen.ListStudyReadTextBooksParams{Owner: owner, Language: language})
+	if err != nil {
+		return pieces, fmt.Errorf("read the language's current analyses: %w", err)
 	}
-	read := make(map[screeningSentence]bool, len(seen))
-	if len(books) == 0 {
-		return read, nil
+	if len(analyses) == 0 {
+		return pieces, nil
 	}
-	pieces, err := s.queries().ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{
+	books := make([]string, 0, len(analyses))
+	for _, analysis := range analyses {
+		books = append(books, analysis.BookID)
+	}
+	rows, err := s.queries().ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{
 		Owner: owner, Books: books,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read the placed Read spans of the submitted words' Books: %w", err)
+		return pieces, fmt.Errorf("read the placed Read spans of the language's Books: %w", err)
 	}
-	spans := encounterSpansByBook(pieces)
-	inputs := make([]domain.StudyReadBook, 0, len(books))
+	spans := encounterSpansByBook(rows)
 	for _, book := range books {
-		// No sentence count: these are not all of the Book's sentences.
-		inputs = append(inputs, domain.StudyReadBook{BookID: book, Spans: spans[book], Sentences: sentences[book]})
-	}
-	for _, book := range domain.StudyReadTextOf(inputs) {
-		for _, sentence := range sentences[book.BookID] {
-			if book.Covers(sentence.BookStart+sentence.Start, sentence.BookStart+sentence.End) {
-				read[screeningSentence{book: book.BookID, unit: sentence.Unit, start: sentence.Start, end: sentence.End}] = true
+		for unit, ranges := range domain.StudyReadPieces(spans[book]) {
+			for _, read := range ranges {
+				pieces.books = append(pieces.books, book)
+				pieces.units = append(pieces.units, unit)
+				pieces.starts = append(pieces.starts, read.Start)
+				pieces.ends = append(pieces.ends, read.End)
 			}
 		}
 	}
-	return read, nil
+	return pieces, nil
 }
 
 // screeningMetIdentities is the distinct vocabulary identities of the Read-text
@@ -173,10 +154,9 @@ func screeningMetIdentities(language string, rows []sqlcgen.ListStudyScreeningId
 
 // screeningCandidatesMet reads the candidate facts of identities met in Read
 // text: their Personal analyzed-Book occurrences, the surface forms the floor
-// sums, and their lemma's occurrences under every part of speech. page says
-// the identities are one Screening page's few words, whose lemma totals are
-// looked up rather than counted in one scan of the library.
-func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, language string, identities []domain.StudyItem, page bool) ([]domain.StudyScreeningCandidate, error) {
+// sums, and their lemma's occurrences under every part of speech, which count
+// reads.
+func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, language string, identities []domain.StudyItem, count screeningLemmaCount) ([]domain.StudyScreeningCandidate, error) {
 	if len(identities) == 0 {
 		return nil, nil
 	}
@@ -192,7 +172,7 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 	if err != nil {
 		return nil, err
 	}
-	lemmaTotals, err := s.screeningLemmaOccurrences(ctx, owner, language, wanted, page)
+	lemmaTotals, err := screeningLemmaOccurrences(ctx, owner, language, wanted, count)
 	if err != nil {
 		return nil, err
 	}
@@ -207,12 +187,44 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 	return screening, nil
 }
 
+// screeningLemmaCount reads the lemma-wide occurrence totals of the given
+// lemmas (ADR 0181 §1): the library-wide count for a whole candidate list, or
+// the index lookup for one page's few words (#3828).
+type screeningLemmaCount func(ctx context.Context, owner, language string, lemmas []string) ([]sqlcgen.ListStudyScreeningLemmaOccurrencesRow, error)
+
+// screeningLibraryLemmaCount counts every given lemma in one scan of the
+// library, which stays fast for a whole candidate list's thousands of lemmas.
+func (s *PostgresStore) screeningLibraryLemmaCount(ctx context.Context, owner, language string, lemmas []string) ([]sqlcgen.ListStudyScreeningLemmaOccurrencesRow, error) {
+	rows, err := s.queries().ListStudyScreeningLemmaOccurrences(ctx, sqlcgen.ListStudyScreeningLemmaOccurrencesParams{
+		Owner: owner, Language: language, Lemmas: lemmas,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list Screening lemma occurrences: %w", err)
+	}
+	return rows, nil
+}
+
+// screeningPageLemmaCount looks one page's few lemmas up through the token
+// index, so it costs their occurrences and not the library's. A cached generic
+// plan of the lookup is slow for thousands of lemmas, so only a page uses it.
+func (s *PostgresStore) screeningPageLemmaCount(ctx context.Context, owner, language string, lemmas []string) ([]sqlcgen.ListStudyScreeningLemmaOccurrencesRow, error) {
+	found, err := s.queries().ListStudyScreeningLemmaOccurrencesAmong(ctx, sqlcgen.ListStudyScreeningLemmaOccurrencesAmongParams{
+		Owner: owner, Language: language, Lemmas: lemmas,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the page's Screening lemma occurrences: %w", err)
+	}
+	rows := make([]sqlcgen.ListStudyScreeningLemmaOccurrencesRow, 0, len(found))
+	for _, row := range found {
+		rows = append(rows, sqlcgen.ListStudyScreeningLemmaOccurrencesRow(row))
+	}
+	return rows, nil
+}
+
 // screeningLemmaOccurrences reads the Personal analyzed-Book occurrences of each
-// candidate's lemma under every part of speech (ADR 0181 §1), keyed by lemma.
-// For one page's few words it looks each lemma up through the token index
-// (#3828); for a whole candidate list it counts every lemma in one scan of the
-// library, which a cached generic plan of the lookup cannot match.
-func (s *PostgresStore) screeningLemmaOccurrences(ctx context.Context, owner, language string, identities []domain.StudyItem, page bool) (map[string]int64, error) {
+// candidate's lemma under every part of speech (ADR 0181 §1), keyed by lemma,
+// through the given count.
+func screeningLemmaOccurrences(ctx context.Context, owner, language string, identities []domain.StudyItem, count screeningLemmaCount) (map[string]int64, error) {
 	seen := make(map[string]bool, len(identities))
 	lemmas := make([]string, 0, len(identities))
 	for _, identity := range identities {
@@ -221,25 +233,11 @@ func (s *PostgresStore) screeningLemmaOccurrences(ctx context.Context, owner, la
 			lemmas = append(lemmas, identity.CanonicalLemma)
 		}
 	}
-	totals := make(map[string]int64, len(lemmas))
-	if page {
-		rows, err := s.queries().ListStudyScreeningLemmaOccurrencesAmong(ctx, sqlcgen.ListStudyScreeningLemmaOccurrencesAmongParams{
-			Owner: owner, Language: language, Lemmas: lemmas,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("list the page's Screening lemma occurrences: %w", err)
-		}
-		for _, row := range rows {
-			totals[row.CanonicalLemma] = row.Occurrences
-		}
-		return totals, nil
-	}
-	rows, err := s.queries().ListStudyScreeningLemmaOccurrences(ctx, sqlcgen.ListStudyScreeningLemmaOccurrencesParams{
-		Owner: owner, Language: language, Lemmas: lemmas,
-	})
+	rows, err := count(ctx, owner, language, lemmas)
 	if err != nil {
-		return nil, fmt.Errorf("list Screening lemma occurrences: %w", err)
+		return nil, err
 	}
+	totals := make(map[string]int64, len(rows))
 	for _, row := range rows {
 		totals[row.CanonicalLemma] = row.Occurrences
 	}
