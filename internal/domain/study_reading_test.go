@@ -384,6 +384,21 @@ func TestStudyReadTextOfIsTheSentencesCountingSpansCoverEntirely(t *testing.T) {
 		"a sentence the span wholly covers is Read text, one it only partly covers is not")
 }
 
+func TestStudyReadPiecesMergesCountingSpansPerUnit(t *testing.T) {
+	pieces := StudyReadPieces([]EncounterSpan{
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 0, End: 5}, EncounterPiece{Unit: "u2", Start: 0, End: 4}),
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 5, End: 10}),
+		readSpan(30, EncounterPiece{Unit: "u1", Start: 20, End: 30}),
+		readSpan(30, EncounterPiece{Unit: "u3", Start: 4, End: 4}),
+		readSpan(1, EncounterPiece{Unit: "u4", Start: 0, End: 10}),
+	})
+
+	assert.Equal(t, map[string][]StudyReadRange{
+		"u1": {{Start: 0, End: 10}, {Start: 20, End: 30}},
+		"u2": {{Start: 0, End: 4}},
+	}, pieces, "adjoining pieces merge; an empty piece and a span too short to count cover nothing")
+}
+
 func TestStudyReadTextOfTakesCoverageAcrossSpansTogether(t *testing.T) {
 	readText := StudyReadTextOf([]StudyReadBook{{
 		BookID: "book",

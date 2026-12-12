@@ -127,21 +127,7 @@ func StudyReadTextOf(books []StudyReadBook) []StudyBookReadText {
 // readTextRanges is the Read text of one Book: the union of its counting spans'
 // pieces, tested against each sentence.
 func readTextRanges(book StudyReadBook) []StudyReadRange {
-	pieces := make(map[string][]StudyReadRange)
-	for _, span := range book.Spans {
-		if time.Duration(span.Duration)*time.Second < MinEncounterSpanDuration {
-			continue
-		}
-		for _, piece := range span.Pieces {
-			if piece.End <= piece.Start {
-				continue
-			}
-			pieces[piece.Unit] = append(pieces[piece.Unit], StudyReadRange{Start: piece.Start, End: piece.End})
-		}
-	}
-	for unit := range pieces {
-		pieces[unit] = mergeStudyReadRanges(pieces[unit])
-	}
+	pieces := StudyReadPieces(book.Spans)
 	ranges := make([]StudyReadRange, 0, len(book.Sentences))
 	covered := 0
 	for _, sentence := range book.Sentences {
@@ -159,6 +145,30 @@ func readTextRanges(book StudyReadBook) []StudyReadRange {
 		return []StudyReadRange{{Start: 0, End: StudyReadToEnd}}
 	}
 	return mergeStudyReadRanges(ranges)
+}
+
+// StudyReadPieces is what a Book's counting Read spans cover, per unit: the
+// union of their placed pieces, merged where they overlap or adjoin, in the
+// unit's offsets. A sentence is Read text exactly when it lies inside one of
+// its unit's ranges, so a reader asking about a few sentences can test them
+// alone (#3828).
+func StudyReadPieces(spans []EncounterSpan) map[string][]StudyReadRange {
+	pieces := make(map[string][]StudyReadRange)
+	for _, span := range spans {
+		if time.Duration(span.Duration)*time.Second < MinEncounterSpanDuration {
+			continue
+		}
+		for _, piece := range span.Pieces {
+			if piece.End <= piece.Start {
+				continue
+			}
+			pieces[piece.Unit] = append(pieces[piece.Unit], StudyReadRange{Start: piece.Start, End: piece.End})
+		}
+	}
+	for unit := range pieces {
+		pieces[unit] = mergeStudyReadRanges(pieces[unit])
+	}
+	return pieces
 }
 
 // readTextCovers reports whether a half-open sentence range lies inside one of

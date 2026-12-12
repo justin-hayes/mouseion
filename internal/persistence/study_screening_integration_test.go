@@ -23,6 +23,28 @@ func buildScreeningCounts(t *testing.T, ctx context.Context, store *PostgresStor
 	require.NoError(t, tx.Commit(ctx))
 }
 
+// assertScreeningAmongMatches holds that the confirm step's identity-scoped
+// read (#3828) finds exactly what the full candidate read finds for the same
+// identities, with the same facts.
+func assertScreeningAmongMatches(t *testing.T, ctx context.Context, store *PostgresStore, owner string, identities ...domain.StudyItem) {
+	t.Helper()
+	all, err := store.ListStudyScreeningCandidates(ctx, owner, "de")
+	require.NoError(t, err)
+	asked := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		asked[identity] = true
+	}
+	want := make([]domain.StudyScreeningCandidate, 0, len(identities))
+	for _, candidate := range all {
+		if asked[candidate.StudyItem] {
+			want = append(want, candidate)
+		}
+	}
+	got, err := store.screeningCandidatesAmong(ctx, owner, "de", identities)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, got)
+}
+
 // TestListStudyProgressReadsAScreeningPlaceholderAsAwaitingItsFirstMaterial
 // holds ADR 0179 §8: a Screening page's superseded placeholder is the word's
 // first Study material waiting, not a correction, and the real material that
@@ -123,6 +145,7 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 	})
 	t.Run("a word outside Read text is absent", func(t *testing.T) {
 		assert.NotContains(t, byIdentity(), hund)
+		assertScreeningAmongMatches(t, ctx, store, owner.ID, haus, hund)
 	})
 	t.Run("another language and another learner read nothing", func(t *testing.T) {
 		otherLanguage, err := store.ListStudyScreeningCandidates(ctx, owner.ID, "it")
@@ -143,7 +166,7 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 		assert.EqualValues(t, 1, indexed[hund].Occurrences)
 		assert.ElementsMatch(t, []string{"Hund"}, indexed[hund].Forms)
 
-		ordered, err := store.screeningEligibleCandidates(ctx, owner.ID, "de")
+		ordered, err := store.screeningEligibleAmong(ctx, owner.ID, "de", []domain.StudyItem{haus, hund})
 		require.NoError(t, err)
 		require.Len(t, ordered, 2)
 		assert.Equal(t, hund, ordered[0].StudyItem, "the higher-frequency word leads")
@@ -367,6 +390,11 @@ VALUES ($1,$2,$3,$4,$5,4,7,true)`, owner.ID, book.book.ID, book.corpus, book.run
 		"the excluded occurrence was the identity's only one left")
 	assert.NotContains(t, byIdentity, domain.WordItem("de", "anna", "NOUN", ""),
 		"a person-entity word without a correction is not vocabulary evidence")
+	evidence := []domain.StudyItem{
+		domain.WordItem("de", "pfad", "NOUN", ""), domain.WordItem("de", "weg", "NOUN", ""),
+		domain.WordItem("de", "anna", "NOUN", ""), domain.WordItem("de", "mensch", "NOUN", ""),
+	}
+	assertScreeningAmongMatches(t, ctx, store, owner.ID, evidence...)
 
 	// A correction that names the person-entity occurrence a word makes it
 	// vocabulary evidence, as selection.Effective does (ADR 0148).
@@ -385,6 +413,7 @@ VALUES ($1,$2,$3,$4,$5,8,12,'mensch','test','1')`, owner.ID, book.book.ID, book.
 	}
 	require.Contains(t, byIdentity, domain.WordItem("de", "mensch", "NOUN", ""))
 	assert.EqualValues(t, 1, byIdentity[domain.WordItem("de", "mensch", "NOUN", "")].Occurrences)
+	assertScreeningAmongMatches(t, ctx, store, owner.ID, evidence...)
 }
 
 // TestRecordStudyScreeningPageAnswersAWordNotYet holds the store's Not yet
@@ -456,6 +485,8 @@ SELECT canonical_lemma, language, answered_at FROM study_screening_not_yet
 	assert.NotContains(t, byIdentity(owner.ID), hund, "a word answered Not yet never returns to Screening")
 	assert.Contains(t, byIdentity(owner.ID), haus, "the eligibility read still sees the screened word")
 	assert.Contains(t, byIdentity(otherOwner.ID), hund, "another learner's answer removes nothing from this learner")
+	assertScreeningAmongMatches(t, ctx, store, owner.ID, haus, hund)
+	assertScreeningAmongMatches(t, ctx, store, otherOwner.ID, haus, hund)
 
 	again, err := store.RecordStudyScreeningPage(ctx, owner.ID, "de", answer)
 	require.NoError(t, err)
@@ -514,8 +545,7 @@ func TestScreeningLemmaOccurrencesReportsAFailedRead(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	_, err := store.screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de",
-		[]domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "list Screening lemma occurrences")
+	words := []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")}
+	_, err := store.screeningLemmaOccurrences(cancelled, "00000000-0000-0000-0000-000000000001", "de", words, false)
+	require.ErrorContains(t, err, "list Screening lemma occurrences")
 }

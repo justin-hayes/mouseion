@@ -57,7 +57,7 @@ func (s *PostgresStore) StudyWordsInStudy(ctx context.Context, owner, language s
 	if len(lemmas) == 0 {
 		return inStudy, nil
 	}
-	rows, err := sqlcgen.New(s.pool).StudyWordsInStudy(ctx, sqlcgen.StudyWordsInStudyParams{
+	rows, err := s.queries().StudyWordsInStudy(ctx, sqlcgen.StudyWordsInStudyParams{
 		Owner: owner, Language: language, Lemmas: lemmas, Uposes: uposes, Discriminators: discriminators,
 	})
 	if err != nil {
