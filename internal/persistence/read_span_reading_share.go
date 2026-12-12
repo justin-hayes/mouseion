@@ -33,11 +33,6 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	if err != nil {
 		return domain.BookReadingShare{}, fmt.Errorf("read the placed Read spans of Book %s: %w", bookID, err)
 	}
-	units, err := q.ListBookReadingShareUnits(ctx, sqlcgen.ListBookReadingShareUnitsParams{Owner: owner, Source: current.SourceMaterialID, Snapshot: current.SnapshotID})
-	if err != nil {
-		return domain.BookReadingShare{}, fmt.Errorf("read the units of analysis %s: %w", current.AnalysisRunID, err)
-	}
-
 	// A span shorter than the minimum counts nothing, and its piece must not
 	// make the section appear either.
 	counted := make(map[string][]domain.ReadingSharePiece)
@@ -58,6 +53,12 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	}
 	if !anyCounting {
 		return domain.BookReadingShare{}, nil
+	}
+	// The units carry their stored text, so they are read only once a counting
+	// piece needs measuring.
+	units, err := q.ListBookReadingShareUnits(ctx, sqlcgen.ListBookReadingShareUnitsParams{Owner: owner, Source: current.SourceMaterialID, Snapshot: current.SnapshotID})
+	if err != nil {
+		return domain.BookReadingShare{}, fmt.Errorf("read the units of analysis %s: %w", current.AnalysisRunID, err)
 	}
 
 	share := domain.BookReadingShare{}
