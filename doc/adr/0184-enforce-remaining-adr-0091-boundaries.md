@@ -4,7 +4,7 @@ Status: **Accepted; amends [ADR 0091](0091-go-package-layering.md) in its §3, �
 
 This ADR is the amendment [ADR 0091](0091-go-package-layering.md)'s status line
 names. It refreshes ADR 0091 §6's web app allow list, restates ADR 0091 §3's
-persistence importers, reserves ADR 0091 §4's fixture-server closure, pins
+persistence importers, reserves ADR 0091 §4's fixtures-store closure, pins
 ADR 0091 §5's test-infrastructure guarantee for `cmd/server`, and adds the
 NLP-transport and web-app-consumer rules. Where this ADR and ADR 0091
 disagree, this ADR wins. ADR 0091 remains the base decision, and its body is
@@ -13,8 +13,8 @@ unchanged.
 Decided in [spec #3720](https://github.com/justin-hayes/mouseion/issues/3720)
 and recorded in [issue #3787](https://github.com/justin-hayes/mouseion/issues/3787).
 The follow-up issues named per section enforce the rules. The direct-import
-rules start with zero violations; this ADR's §4 closure scope is settled in
-#3796.
+rules start with zero violations; this ADR's §4 closure scope is narrowed to
+the fixtures store.
 
 ## Context
 
@@ -142,23 +142,26 @@ Keeping them behind the analyzer means a new caller uses the analyzer's
 interface instead of binding itself to the protobuf surface and the NLP
 service's wire contract.
 
-### 4. Fixture-server closure
+### 4. Fixtures store closure
 
 ADR 0033 says the browser-acceptance fixture server binds no PostgreSQL.
 ADR 0091 §4 already forbids `internal/fixtures` and `cmd/fixtureserver` from
 importing `internal/persistence`, `gen/sqlc` or pgx directly, and depguard
 enforces that.
 
-This section reserves the citation for the dependency-closure half: a
-repository-architecture test over `cmd/fixtureserver`'s `go list -deps`
-closure, so ADR 0033's "no database" can be checked at build time. The section
-is deliberately open-ended. [#3796](https://github.com/justin-hayes/mouseion/issues/3796)
-is still deciding the test's scope and its exact forbidden set; the closure
-today reaches persistence, gen/sqlc and pgx through packages other than the
-fixtures store, so the set is not simply the three direct-import paths. This
-ADR does not claim the closure is clean, does not fix the set, and does not say
-the test starts green. When #3796 settles the scope, this section is amended to
-state it; the test cites `ADR 0184 §4`.
+This section reserves the citation for the dependency-closure half over the
+store itself: in non-test code, `internal/fixtures`'s `go list -deps` closure
+contains none of `internal/persistence`, `gen/sqlc` or
+`github.com/jackc/pgx/...`, so ADR 0033's "no database" can be checked at build
+time. [#3796](https://github.com/justin-hayes/mouseion/issues/3796) adds the
+repository-architecture test that keeps it true; the test cites `ADR 0184 §4`
+and runs under `go test ./...`.
+
+The full `cmd/fixtureserver` closure is not asserted. It reaches persistence,
+`gen/sqlc` and pgx through the web app, `readingintent` and `study`, which
+import `analysis` and `study` by design.
+[#3833](https://github.com/justin-hayes/mouseion/issues/3833) owns that
+narrowing.
 
 **Why.** A direct-import ban cannot keep a second adapter from pulling in the
 adapter it replaces. The dependency closure is the seam that can.
@@ -229,9 +232,10 @@ rules in this ADR ship with no suppressions.
 - **Allow persistence only in `cmd/`.** Rejected. Analysis and study enqueue
   River jobs in the same transaction as the durable state they write (ADR 0010,
   ADR 0134), so they own the adapter for that transaction.
-- **Fix the fixture-server closure here.** Deferred. Its scope is being decided
-  in #3796, so §4 records the intent and reserves the citation instead of
-  committing to a set that may change.
+- **Fix the fixture-server closure here.** Deferred. The web app, `readingintent`
+  and `study` reach the database by design, so §4 pins only the fixtures
+  store's closure; [#3833](https://github.com/justin-hayes/mouseion/issues/3833)
+  owns the full `cmd/fixtureserver` closure.
 
 ## Consequences
 
