@@ -53,7 +53,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	state, err := h.studyCardState(r, owner, language, progressID, now)
+	state, err := h.studyCardState(r, store, owner, language, progressID, now)
 	if err != nil {
 		fail(w, err)
 		return

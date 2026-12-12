@@ -100,6 +100,7 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// primerStore is the Primer handlers' seam (study_primer.go); the Study
 	// store embeds it so wiring still passes one value to every family.
 	primerStore
+	keepGoingStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):

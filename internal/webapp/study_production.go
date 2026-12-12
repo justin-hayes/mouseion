@@ -256,7 +256,7 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view 
 		if !ok {
 			return false, nil
 		}
-		reading, err := h.loadStudyKeepGoingReading(r.Context(), owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+		reading, err := h.loadStudyKeepGoingReading(r.Context(), h.services.Store.Study, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
 		if err != nil {
 			return false, err
 		}
