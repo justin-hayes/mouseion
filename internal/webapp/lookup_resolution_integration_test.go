@@ -152,6 +152,16 @@ func (s *resolutionSetup) resolve(t *testing.T) {
 	require.NoError(t, s.store.ResolveBookLookups(t.Context(), s.alice.ID, s.book.ID))
 }
 
+// postAndResolve sends the Lookups as the plugin does, links the Book to them
+// and resolves them.
+func (s *resolutionSetup) postAndResolve(t *testing.T, lookups ...lookupJSON) {
+	t.Helper()
+	status, body := s.postAsAlice(t, lookupBatchJSON(t, lookups...))
+	require.Equal(t, http.StatusOK, status, body)
+	s.link(t)
+	s.resolve(t)
+}
+
 func lookupItem(detail, word string) string {
 	for _, item := range strings.Split(detail, "<li data-lookup>")[1:] {
 		item, _, _ = strings.Cut(item, "</li>")

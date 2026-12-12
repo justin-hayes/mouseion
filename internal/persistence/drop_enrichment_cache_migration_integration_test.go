@@ -6,7 +6,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,7 +18,7 @@ const dropEnrichmentCacheMigration = 137
 func TestDropEnrichmentCacheRemovesTableTriggerAndFunction(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAt(t, ctx, dropEnrichmentCacheMigration)
 
 	objects := func(t *testing.T) (table, function, trigger bool) {
 		t.Helper()

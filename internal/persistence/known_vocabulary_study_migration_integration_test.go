@@ -64,10 +64,9 @@ func backfillSnapshot(t *testing.T, ctx context.Context, store *PostgresStore) (
 func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL := integrationDatabase(t, ctx)
 	// The Known vocabulary table is dropped by migration 122, so this backfill
-	// test stops at the migration immediately before the drop.
-	moveApplicationMigrationsTo(t, databaseURL, 121)
+	// test starts at the migration immediately before the drop.
+	databaseURL, _ := postgresAt(t, ctx, 121)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, store.Pool())
 	alice, err := store.CreateUser(ctx, "backfill-alice")

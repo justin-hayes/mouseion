@@ -65,6 +65,8 @@ jobs:
             --group dev
 
       - name: Go and Python coverage
+        env:
+          MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
         run: make coverage
 
       # Lint reports are inputs to SonarQube Cloud only. Enforcement stays with

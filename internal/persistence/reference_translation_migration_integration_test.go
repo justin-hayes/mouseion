@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,11 +18,10 @@ import (
 func TestReferenceTranslationMigrationCopiesAndDeduplicates(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	// Start at version 49, the last schema before the installation-wide re-key.
+	databaseURL, pool := postgresAt(t, ctx, 49)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Version 49 is the last schema before the installation-wide re-key.
-	moveApplicationMigrationsTo(t, databaseURL, 49)
 	owner, err := store.CreateUser(ctx, "translation-migration-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "translation-migration-other")

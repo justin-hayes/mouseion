@@ -48,8 +48,9 @@ const (
 	serverIdleTimeout       = 2 * time.Minute
 )
 
-// Shutdown deadlines. Docker Compose sends SIGTERM and then SIGKILL after a
-// 10 s stop grace period, so the whole sequence has to finish inside it:
+// Shutdown deadline defaults. Docker Compose sends SIGTERM and then SIGKILL
+// after a 10 s stop grace period, so the whole sequence has to finish inside
+// it:
 //
 //	3 s HTTP drain + 2 s River soft stop + 3 s River hard stop = 8 s,
 //
@@ -59,9 +60,9 @@ const (
 // have their context cancelled, which River records as interrupted (available
 // again, attempt refunded) instead of leaving them running for the rescuer.
 const (
-	httpShutdownTimeout  = 3 * time.Second
-	riverSoftStopTimeout = 2 * time.Second
-	riverHardStopTimeout = 3 * time.Second
+	defaultHTTPShutdownTimeout  = 3 * time.Second
+	defaultRiverSoftStopTimeout = 2 * time.Second
+	defaultRiverHardStopTimeout = 3 * time.Second
 )
 
 func main() {
@@ -76,9 +77,9 @@ func main() {
 	}
 }
 
-// serverConfig is the environment the server needs before it opens any
-// dependency: a database URL and the listen address. Loading these first stops
-// those misconfigurations with no partial startup.
+// serverConfig is the run configuration the server needs before it opens any
+// dependency: the environment settings and the shutdown deadlines. Loading
+// the environment first stops a misconfiguration with no partial startup.
 type serverConfig struct {
 	databaseURL     string
 	addr            string
@@ -93,6 +94,12 @@ type serverConfig struct {
 	// requestTiming selects the opt-in per-request timing log
 	// (MOUSEION_REQUEST_TIMING); Off installs nothing.
 	requestTiming reqtiming.Mode
+	// httpShutdownTimeout bounds the HTTP drain on shutdown.
+	httpShutdownTimeout time.Duration
+	// riverSoftStopTimeout lets running jobs finish before shutdown cancels
+	// them; riverHardStopTimeout bounds that cancel.
+	riverSoftStopTimeout time.Duration
+	riverHardStopTimeout time.Duration
 }
 
 // serverDependencies holds the clients and providers built after the store
@@ -165,7 +172,7 @@ func run() (err error) {
 	}
 	// The one River stop, for a signal shutdown and for a startup failure
 	// alike, so it is bounded once inside Compose's grace period.
-	defer stopRiverClient(deps.riverClient, &err)
+	defer stopRiverClient(deps.riverClient, &err, cfg.riverSoftStopTimeout, cfg.riverHardStopTimeout)
 	mux := newServerMux()
 	mux.Handle("/static/", webapp.StaticHandler())
 	// Device protocols sit outside the session-authenticated web handler: they
@@ -196,7 +203,7 @@ func run() (err error) {
 		return err
 	}
 	log.Print("mouseion web server listening")
-	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, reqtiming.Middleware(cfg.requestTiming, nil, mux)), listener)
+	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, reqtiming.Middleware(cfg.requestTiming, nil, mux)), listener, cfg.httpShutdownTimeout)
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a
@@ -220,7 +227,7 @@ type workerStopper interface {
 // On cancellation it stops accepting requests and drains the HTTP server; the
 // caller stops the workers afterwards. A shutdown that ctx initiated returns
 // nil; http.ErrServerClosed is not an error.
-func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.Listener) error {
+func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.Listener, httpTimeout time.Duration) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(listener) }()
 	select {
@@ -230,13 +237,13 @@ func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.List
 	}
 	log.Print("shutdown signal received; stopping")
 	// ctx is already cancelled; the drain gets its own deadline.
-	httpCtx, cancelHTTP := context.WithTimeout(context.WithoutCancel(ctx), httpShutdownTimeout)
+	httpCtx, cancelHTTP := context.WithTimeout(context.WithoutCancel(ctx), httpTimeout)
 	defer cancelHTTP()
 	var result error
 	if err := srv.Shutdown(httpCtx); err != nil {
 		// Handlers outlasted the drain; close their connections. That is
 		// not a failed shutdown.
-		log.Printf("HTTP drain incomplete after %s; closing connections: %v", httpShutdownTimeout, err)
+		log.Printf("HTTP drain incomplete after %s; closing connections: %v", httpTimeout, err)
 		result = srv.Close()
 	}
 	return errors.Join(result, serveResult(<-serveErr))
@@ -251,17 +258,17 @@ func serveResult(err error) error {
 	return err
 }
 
-// stopWorkers lets running jobs finish for riverSoftStopTimeout, then cancels
-// them. River records a job cancelled this way as interrupted and runs it
-// again on the next start.
-func stopWorkers(workers workerStopper) error {
-	softCtx, cancelSoft := context.WithTimeout(context.Background(), riverSoftStopTimeout)
+// stopWorkers lets running jobs finish for softTimeout, then cancels them for
+// at most hardTimeout. River records a job cancelled this way as interrupted
+// and runs it again on the next start.
+func stopWorkers(workers workerStopper, softTimeout, hardTimeout time.Duration) error {
+	softCtx, cancelSoft := context.WithTimeout(context.Background(), softTimeout)
 	defer cancelSoft()
 	if err := workers.Stop(softCtx); err == nil {
 		return nil
 	}
 	// softCtx has expired; the hard stop gets its own deadline.
-	hardCtx, cancelHard := context.WithTimeout(context.WithoutCancel(softCtx), riverHardStopTimeout)
+	hardCtx, cancelHard := context.WithTimeout(context.WithoutCancel(softCtx), hardTimeout)
 	defer cancelHard()
 	if err := workers.StopAndCancel(hardCtx); err != nil {
 		return fmt.Errorf("stop analysis workers: %w", err)
@@ -293,13 +300,16 @@ func loadServerConfig() (serverConfig, error) {
 		return serverConfig{}, err
 	}
 	return serverConfig{
-		requestTiming:      requestTiming,
-		databaseURL:        databaseURL,
-		addr:               addr,
-		secureCookies:      strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
-		sessionLifetime:    24 * time.Hour,
-		acquisitionTempDir: acquisitionTempDir,
-		libraryFileDir:     libraryFileDir,
+		requestTiming:        requestTiming,
+		databaseURL:          databaseURL,
+		addr:                 addr,
+		secureCookies:        strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
+		sessionLifetime:      24 * time.Hour,
+		acquisitionTempDir:   acquisitionTempDir,
+		libraryFileDir:       libraryFileDir,
+		httpShutdownTimeout:  defaultHTTPShutdownTimeout,
+		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
+		riverHardStopTimeout: defaultRiverHardStopTimeout,
 	}, nil
 }
 
@@ -689,8 +699,8 @@ func newServerMux() *http.ServeMux {
 // stopRiverClient stops the workers in stages (stopWorkers), joining a stop
 // failure with any in-flight result so a shutdown problem never masks a
 // startup one.
-func stopRiverClient(client workerStopper, result *error) {
-	stopErr := stopWorkers(client)
+func stopRiverClient(client workerStopper, result *error, softTimeout, hardTimeout time.Duration) {
+	stopErr := stopWorkers(client, softTimeout, hardTimeout)
 	if stopErr == nil {
 		return
 	}

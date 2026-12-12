@@ -22,18 +22,13 @@ import (
 func TestReadingHistoryBackfillPreservesOwnerLanguageAndKnownState(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAtWithRiver(t, ctx, 3)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Return to the pre-feature schema so this test exercises the shipped
-	// backfill and cleanup migrations rather than reproducing their SQL.
-	// The re-preparation and cover migrations are newer than this historical
-	// scenario; go back to the same pre-reading-history version before
-	// replaying its steps.
-	// Rewind to version 3 before replaying the historical migrations. The
-	// disposition backfill is a later successor and must not run before the
-	// legacy state is seeded.
-	moveApplicationMigrationsTo(t, databaseURL, 3)
+	// Start at version 3 so this test exercises the shipped backfill and
+	// cleanup migrations rather than reproducing their SQL. The disposition
+	// backfill is a later successor and must not run before the legacy state
+	// is seeded.
 	owner, err := store.CreateUser(ctx, "history-migration-owner")
 	require.NoError(t, err)
 	otherOwner, err := store.CreateUser(ctx, "history-migration-other")
@@ -163,6 +158,17 @@ func postgresAt(t *testing.T, ctx context.Context, version uint) (string, *pgxpo
 	t.Helper()
 	return testutil.PostgresAt(t, ctx, fmt.Sprintf("application through migration %06d", version),
 		func(url string) error { return migrateApplicationTo(url, version) })
+}
+
+// postgresAtWithRiver is postgresAt for a test whose store reads reach River's
+// schema (an EPUB acquisition status, say) while the application schema is at
+// an older version. The template stays application-only, so tests at the same
+// version share it; each caller applies River's own migrations to its clone.
+func postgresAtWithRiver(t *testing.T, ctx context.Context, version uint) (string, *pgxpool.Pool) {
+	t.Helper()
+	databaseURL, pool := postgresAt(t, ctx, version)
+	require.NoError(t, migrateRiver(databaseURL))
+	return databaseURL, pool
 }
 
 // migrateApplicationBefore builds a database at the highest embedded migration

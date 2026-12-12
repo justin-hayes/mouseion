@@ -22,3 +22,19 @@ func TestExternalDatabaseURL(t *testing.T) {
 		assert.False(t, explicit, "externalDatabaseURL() = %q, %t; want %q, false", got, explicit, defaultTestDatabaseURL)
 	})
 }
+
+func TestDisposableTestContainer(t *testing.T) {
+	t.Run("enabled", func(t *testing.T) {
+		for _, value := range []string{"1", "true", "TRUE"} {
+			t.Setenv(disposableTestContainerEnv, value)
+			assert.True(t, disposableTestContainer(), "disposableTestContainer() = false with %s=%q", disposableTestContainerEnv, value)
+		}
+	})
+
+	t.Run("disabled", func(t *testing.T) {
+		for _, value := range []string{"", "0", "false", "no"} {
+			t.Setenv(disposableTestContainerEnv, value)
+			assert.False(t, disposableTestContainer(), "disposableTestContainer() = true with %s=%q", disposableTestContainerEnv, value)
+		}
+	})
+}

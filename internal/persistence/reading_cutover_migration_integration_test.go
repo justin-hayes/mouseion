@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,12 +14,11 @@ import (
 func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, pool := testutil.Postgres(t, ctx, Migrate)
+	databaseURL, pool := postgresAtWithRiver(t, ctx, 17)
 	store := openIntegrationStore(t, ctx, databaseURL)
 
-	// Seed the latest pre-cutover schema so migration 18 itself proves the
+	// Start at the latest pre-cutover schema so migration 18 itself proves the
 	// membership-to-disposition contract and preserves unrelated durable state.
-	moveApplicationMigrationsTo(t, databaseURL, 17)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	// Current application code consults the successor correction table while
 	// starting a reading. Keep an empty stand-in during setup against this old
