@@ -1851,6 +1851,11 @@ func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID s
 	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
 		return err
 	}
+	// The learner's withdrawn words are checked against the new analysis by
+	// their own durable job: one whose evidence reappeared returns.
+	if err := study.EnqueueWithdrawnReviewTx(ctx, tx, a.OwnerID, a.Language); err != nil {
+		return err
+	}
 	// Study material is prepared as soon as the analysis is published, so the
 	// first open of Study finds the first words ready.
 	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)

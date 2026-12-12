@@ -30,6 +30,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -329,6 +330,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
+	withdrawnWorker := study.AddWithdrawnReviewWorker(workers)
 	var evidence *study.SourceEvidence
 	if options.evidence != nil {
 		evidence = options.evidence(store)
@@ -356,7 +358,9 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
+	withdrawnWorker.Reviewer = studyService
 	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
+	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
 	webAuth := auth.New(store, time.Hour)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),

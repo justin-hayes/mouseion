@@ -92,6 +92,10 @@ type PostgresStore struct {
 	// the transaction of the write that stored or linked them. Nil queues
 	// nothing.
 	enqueueReadSpanPlacements ReadSpanPlacementEnqueuer
+	// enqueueStudyWithdrawalReview queues the check of a learner's withdrawn
+	// words in the transaction that withdrew one or changed a Lemma decision.
+	// Nil queues nothing.
+	enqueueStudyWithdrawalReview StudyPlanningEnqueuer
 	// studyFrequencies supplies the Study frequency tables; nil reads the
 	// committed, embedded ones. A test sets a small table so its fixtures state
 	// their own numbers (spec #3375 Testing Decisions).

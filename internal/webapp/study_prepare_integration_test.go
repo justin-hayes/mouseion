@@ -64,6 +64,10 @@ type preparationWorkers struct {
 	material      *rivertest.Worker[study.PrepareMaterialArgs, pgx.Tx]
 	primer        *rivertest.Worker[study.PreparePrimerMaterialArgs, pgx.Tx]
 	reviewContext *rivertest.Worker[study.PrepareReviewContextArgs, pgx.Tx]
+	// withdrawn works the check of withdrawn words. It is not in byKind: the
+	// Study page still checks withdrawn words itself, so the prepare step leaves
+	// the check to the tests that work it (reviewWithdrawn).
+	withdrawn *rivertest.Worker[study.WithdrawnReviewArgs, pgx.Tx]
 
 	// byKind maps each kind the prepare step works to its test worker. The
 	// day-rollover job is deliberately absent: its day boundary is scheduled
