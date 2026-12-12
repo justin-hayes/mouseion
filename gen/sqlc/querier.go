@@ -164,6 +164,13 @@ type Querier interface {
 	// The decision branch omits the listing's DISTINCT and analyzer-lemma
 	// exclusion: a duplicate cannot change EXISTS.
 	ConcordanceLemmaEvidenced(ctx context.Context, arg ConcordanceLemmaEvidencedParams) (bool, error)
+	// Construction rebuild (ADR 0123): the run-locking read and the startup scan
+	// that reconcile built occurrences with the shipped detector version.
+	// The run's stored marker version, read under a row lock so concurrent
+	// rebuilds of one run serialize. Zero means the run has no marker yet; no row
+	// means the run is gone, unfinished, or stores no AGDT syntax, so there is
+	// nothing to rebuild. A marker version is always positive (CHECK).
+	ConstructionRebuildTarget(ctx context.Context, arg ConstructionRebuildTargetParams) (int, error)
 	CorpusOwned(ctx context.Context, arg CorpusOwnedParams) (bool, error)
 	// How many completions the Book has, so a withdrawal returns the Book to To
 	// Read only when none remain.
@@ -916,6 +923,10 @@ type Querier interface {
 	// Reading-unit order (constituent_book, then definition key), unit, sentence and
 	// anchor.
 	ListConstructionConcordance(ctx context.Context, arg ListConstructionConcordanceParams) ([]ListConstructionConcordanceRow, error)
+	// One target per completed native_agdt run, of any owner and whether current,
+	// pinned or superseded, whose marker is missing or older than the shipped
+	// detector version. Startup reconciliation queues one rebuild for each.
+	ListConstructionRebuildTargets(ctx context.Context, detectorVersion int) ([]ListConstructionRebuildTargetsRow, error)
 	// The analyzed words of one sentence with their unit offsets, for the extract
 	// an expanded parallels row reprints.
 	ListConstructionSentenceWords(ctx context.Context, arg ListConstructionSentenceWordsParams) ([]ListConstructionSentenceWordsRow, error)
