@@ -1042,6 +1042,8 @@ type Querier interface {
 	// ListStudyCandidates: as "NOT only_lemmas OR lemma = ANY(lemmas)" a generic
 	// plan tested each count row of the library against every lemma in turn, 1 s
 	// instead of 25 ms for Screening's 3,924 words (#3829).
+	// The ready Books are a materialized CTE so the plan of the analysis view is
+	// made apart from the count read's, which keeps planning a batch cheap.
 	ListStudyCandidatesAmong(ctx context.Context, arg ListStudyCandidatesAmongParams) ([]ListStudyCandidatesAmongRow, error)
 	// The current analysis of each Book in the language that can supply a Study
 	// sentence, so a waiting item is tried again when the analysed Books change

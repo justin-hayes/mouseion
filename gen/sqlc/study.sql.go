@@ -542,25 +542,22 @@ func (q *Queries) ListStudyCandidates(ctx context.Context, arg ListStudyCandidat
 }
 
 const listStudyCandidatesAmong = `-- name: ListStudyCandidatesAmong :many
-WITH eligible AS MATERIALIZED (
-  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+WITH ready AS MATERIALIZED (
+  SELECT cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
-    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_tag = $2::text
-    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
-     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = $2::text AND r.builder_version = 5
    WHERE cai.owner_id = $1
+     AND (cai.book_id, cai.analysis_run_id, cai.corpus_id) IN (
+       SELECT r.book_id, r.analysis_run_id, r.corpus_id
+         FROM vocabulary_browse_count_readiness r
+         JOIN books b ON b.owner_id = r.owner_id AND b.id = r.book_id AND b.language_tag = $2::text
+        WHERE r.owner_id = $1 AND r.language = $2::text AND r.builder_version = 5)
 )
-SELECT c.canonical_lemma::text AS canonical_lemma,
-       c.upos::text AS upos,
-       c.lexical_discriminator::text AS lexical_discriminator,
-       sum(c.occurrence_count)::bigint AS occurrences
-  FROM eligible e
-  JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
-   AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
- WHERE c.owner_id = $1 AND c.language = $2::text
-   AND c.canonical_lemma = ANY($3::text[])
+SELECT c.canonical_lemma::text AS canonical_lemma, c.upos::text AS upos,
+       c.lexical_discriminator::text AS lexical_discriminator, sum(c.occurrence_count)::bigint AS occurrences
+  FROM ready
+  JOIN vocabulary_browse_counts c ON c.owner_id = $1 AND c.book_id = ready.book_id
+   AND c.analysis_run_id = ready.analysis_run_id AND c.corpus_id = ready.corpus_id
+   AND c.language = $2::text AND c.canonical_lemma = ANY($3::text[])
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator
 `
 
@@ -585,6 +582,8 @@ type ListStudyCandidatesAmongRow struct {
 // ListStudyCandidates: as "NOT only_lemmas OR lemma = ANY(lemmas)" a generic
 // plan tested each count row of the library against every lemma in turn, 1 s
 // instead of 25 ms for Screening's 3,924 words (#3829).
+// The ready Books are a materialized CTE so the plan of the analysis view is
+// made apart from the count read's, which keeps planning a batch cheap.
 func (q *Queries) ListStudyCandidatesAmong(ctx context.Context, arg ListStudyCandidatesAmongParams) ([]ListStudyCandidatesAmongRow, error) {
 	rows, err := q.db.Query(ctx, listStudyCandidatesAmong, arg.Owner, arg.Language, arg.Lemmas)
 	if err != nil {

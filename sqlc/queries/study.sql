@@ -43,25 +43,24 @@ SELECT c.canonical_lemma::text AS canonical_lemma,
 -- ListStudyCandidates: as "NOT only_lemmas OR lemma = ANY(lemmas)" a generic
 -- plan tested each count row of the library against every lemma in turn, 1 s
 -- instead of 25 ms for Screening's 3,924 words (#3829).
-WITH eligible AS MATERIALIZED (
-  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+-- The ready Books are a materialized CTE so the plan of the analysis view is
+-- made apart from the count read's, which keeps planning a batch cheap.
+WITH ready AS MATERIALIZED (
+  SELECT cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
-    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
-     AND b.language_tag = sqlc.arg('language')::text
-    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
-     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
    WHERE cai.owner_id = sqlc.arg('owner')
+     AND (cai.book_id, cai.analysis_run_id, cai.corpus_id) IN (
+       SELECT r.book_id, r.analysis_run_id, r.corpus_id
+         FROM vocabulary_browse_count_readiness r
+         JOIN books b ON b.owner_id = r.owner_id AND b.id = r.book_id AND b.language_tag = sqlc.arg('language')::text
+        WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language')::text AND r.builder_version = 5)
 )
-SELECT c.canonical_lemma::text AS canonical_lemma,
-       c.upos::text AS upos,
-       c.lexical_discriminator::text AS lexical_discriminator,
-       sum(c.occurrence_count)::bigint AS occurrences
-  FROM eligible e
-  JOIN vocabulary_browse_counts c ON c.owner_id = e.owner_id AND c.book_id = e.book_id
-   AND c.analysis_run_id = e.analysis_run_id AND c.corpus_id = e.corpus_id
- WHERE c.owner_id = sqlc.arg('owner') AND c.language = sqlc.arg('language')::text
-   AND c.canonical_lemma = ANY(sqlc.arg('lemmas')::text[])
+SELECT c.canonical_lemma::text AS canonical_lemma, c.upos::text AS upos,
+       c.lexical_discriminator::text AS lexical_discriminator, sum(c.occurrence_count)::bigint AS occurrences
+  FROM ready
+  JOIN vocabulary_browse_counts c ON c.owner_id = sqlc.arg('owner') AND c.book_id = ready.book_id
+   AND c.analysis_run_id = ready.analysis_run_id AND c.corpus_id = ready.corpus_id
+   AND c.language = sqlc.arg('language')::text AND c.canonical_lemma = ANY(sqlc.arg('lemmas')::text[])
  GROUP BY c.canonical_lemma, c.upos, c.lexical_discriminator;
 
 -- name: ListStudyFrequencyForms :many
