@@ -125,7 +125,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPri
 		// answered.
 		return true, nil
 	}
-	primer, err := h.primerToday(r.Context(), newPrimerDay(owner, l.Language, now), l.Status, progress)
+	primer, err := h.primerToday(h.services.Store.Study, r.Context(), newPrimerDay(owner, l.Language, now), l.Status, progress)
 	if err != nil {
 		return false, err
 	}

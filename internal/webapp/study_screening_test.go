@@ -162,7 +162,7 @@ func TestStudyScreeningGoesBackToStudyWhenTheLanguageOffersNone(t *testing.T) {
 
 func TestStudyScreeningPageCountsAWordWithoutAPartOfSpeech(t *testing.T) {
 	t.Parallel()
-	primer := newPrimerTestHandler(&primerStudyStore{}, nil)
+	primer := newPrimerTestHandler(nil)
 
 	assert.Equal(t, "1 word waiting to be screened.", screeningWordsText(1, 1))
 	assert.Equal(t, "2 words waiting to be screened.", screeningWordsText(2, 2))

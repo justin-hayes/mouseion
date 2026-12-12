@@ -82,7 +82,7 @@ func TestStudyFrequencyTableIsNilWithoutAStudyStore(t *testing.T) {
 	t.Parallel()
 	h := &Handler{}
 
-	assert.Nil(t, h.studyFrequencyTable("de"))
+	assert.Nil(t, h.studyFrequencyTable(h.services.Store.Study, "de"))
 }
 
 func TestAboveStudyFrequencyFloorItemsDropsBelowFloorWords(t *testing.T) {
@@ -90,7 +90,7 @@ func TestAboveStudyFrequencyFloorItemsDropsBelowFloorWords(t *testing.T) {
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 
-	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), fixtures.OwnerID, "de", []domain.StudyItem{
+	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{
 		domain.WordItem("de", "ablaßhändler", "NOUN", ""), // below the floor
 		domain.WordItem("de", "theologie", "NOUN", ""),    // above it
 	})
@@ -133,7 +133,7 @@ func TestAboveStudyFrequencyFloorItemsReturnsTheReadError(t *testing.T) {
 		StudyStore: store, frequencyFormsErr: errors.New("database down"),
 	}}}}
 
-	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), fixtures.OwnerID, "de", []domain.StudyItem{
+	kept, err := h.aboveStudyFrequencyFloorItems(context.Background(), h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{
 		domain.WordItem("de", "haus", "NOUN", ""),
 	})
 
