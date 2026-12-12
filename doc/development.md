@@ -310,7 +310,10 @@ build tag is not analysed.
   wall-clock twin runs nightly. It
   excludes River's own polling and queue maintenance, and it must settle
   background preparation before measuring because the counters cover the whole
-  test database. Before each measurement it vacuums and analyzes the test
+  test database. A work test too expensive at deployed scale may keep a smaller
+  PR-time variant that proves the same claim and move the deployed-scale sweep
+  behind the `budget` tag, where the nightly run holds it. Before each
+  measurement it vacuums and analyzes the test
   database, so a call's plan and the pages it touches don't depend on whether
   autovacuum has reached a table yet, and it forgets the statements of dropped
   test databases, so the live ones stay under `pg_stat_statements.max`. A

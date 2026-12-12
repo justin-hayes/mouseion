@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -697,4 +698,105 @@ func TestDrainStopsWhenItsContextEnds(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("a drain ignored its ended context")
 	}
+}
+
+// failingReader fails instead of yielding bytes, standing in for a read of the
+// test binary that fails partway through.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+
+// TestDigestReaderReturnsNothingWhenTheReadFails holds that a binary whose
+// read fails contributes no digest, leaving the key and migrations to identify
+// the template.
+func TestDigestReaderReturnsNothingWhenTheReadFails(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, digestReader(failingReader{}))
+}
+
+// TestDigestTestBinaryAtReturnsNothingForAnUnreadableFile holds the same for a
+// binary that cannot be opened.
+func TestDigestTestBinaryAtReturnsNothingForAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, digestTestBinaryAt(filepath.Join(t.TempDir(), "absent-test-binary")))
+}
+
+// TestBootIDFromFileReportsNoBootWithoutTheFile holds that a platform without
+// the kernel's boot identity reports none, which cloneOwnerAlive reads as
+// "another boot", never as "the same boot".
+func TestBootIDFromFileReportsNoBootWithoutTheFile(t *testing.T) {
+	t.Parallel()
+	require.Empty(t, bootIDFromFile(filepath.Join(t.TempDir(), "absent-boot_id")))
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	require.Equal(t, bootID(), bootIDFromFile(bootIDFile))
+	require.Len(t, bootID(), 8)
+}
+
+// TestCloneOwnerRejectsNamesItCannotAttribute holds that a name the harness did
+// not mint, or one whose owner and suffix are malformed, is left to the
+// age-based cleanup instead of being attributed to a process.
+func TestCloneOwnerRejectsNamesItCannotAttribute(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{
+		"not_a_clone",
+		"other_t_123_01234567_0123456789abcdef",
+		testDatabasePrefix + "0_01234567_0123456789abcdef",
+		testDatabasePrefix + "-1_01234567_0123456789abcdef",
+		testDatabasePrefix + "123_01234567",
+		testDatabasePrefix + "123_012345_0123456789abcdef",
+		testDatabasePrefix + "123_01234567_0123456789abcde",
+		testDatabasePrefix + "123_01234567_0123456789abcdeg",
+	} {
+		_, _, ok := cloneOwner(name)
+		require.False(t, ok, name)
+	}
+}
+
+// TestCloneOwnerAliveNeedsThisBoot holds that a clone from another boot has no
+// live owner here, so a killed run's clone from before a reboot is reaped
+// rather than kept until the age-based cleanup.
+func TestCloneOwnerAliveNeedsThisBoot(t *testing.T) {
+	t.Parallel()
+	require.True(t, cloneOwnerAlive(os.Getpid(), bootID()), "the running test's own process owns its clones")
+	other := "00000000"
+	if bootID() == other {
+		other = "11111111"
+	}
+	require.False(t, cloneOwnerAlive(os.Getpid(), other), "a clone from another boot has no live owner here")
+}
+
+// TestCleanupOrphanedClonesReportsAFailedListing holds that a cleanup whose
+// listing query fails reports it rather than silently dropping nothing.
+func TestCleanupOrphanedClonesReportsAFailedListing(t *testing.T) {
+	t.Parallel()
+	admin := connect(t, integrationServerURL(t, context.Background()))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.ErrorContains(t, cleanupOrphanedClones(ctx, admin), "list orphaned clones")
+}
+
+// TestDropOrphanedClonesReportsACloneItCannotDrop holds that a listed clone
+// whose owner is gone and that cannot be dropped is reported, so the next run
+// retries it, while a name the harness cannot attribute is skipped.
+func TestDropOrphanedClonesReportsACloneItCannotDrop(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	admin := connect(t, integrationServerURL(t, context.Background()))
+	gone := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := dropOrphanedClones(ctx, admin, []string{"not_a_clone", gone})
+	require.ErrorContains(t, err, "drop orphaned clone")
+}
+
+// TestForgetCloneStatementsReportsAnUnreachableDatabase holds that forgetting a
+// finished clone's statements reports a database it cannot open, so the caller
+// can log it; the queue itself continues.
+func TestForgetCloneStatementsReportsAnUnreachableDatabase(t *testing.T) {
+	t.Parallel()
+	require.Error(t, forgetCloneStatements(context.Background(), "://bad"))
 }

@@ -120,9 +120,7 @@ func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func
 	adminURL := integrationServerURL(t, ctx)
 	name := cloneName()
 	databaseURL, err := withDatabase(adminURL, name)
-	if err != nil {
-		t.Fatalf("integration database URL: %v", err)
-	}
+	require.NoError(t, err, "build a clone URL from the integration server URL")
 	if err := createDatabase(ctx, adminURL, name, key, migrate); err != nil {
 		t.Fatalf("create integration database: %v", err)
 	}
@@ -607,22 +605,31 @@ var (
 // nothing, leaving the key and migrations to identify the template.
 func testBinaryDigest() string {
 	testBinaryDigestOnce.Do(func() {
-		path, err := os.Executable()
-		if err != nil {
-			return
-		}
-		file, err := os.Open(path) //nolint:gosec // the running test binary's own path
-		if err != nil {
-			return
-		}
-		defer func() { _ = file.Close() }() //nolint:errcheck // read-only, and a close error changes nothing
-		h := sha256.New()
-		if _, err := io.Copy(h, file); err != nil {
-			return
-		}
-		testBinaryDigestValue = hex.EncodeToString(h.Sum(nil))[:16]
+		path, _ := os.Executable() //nolint:errcheck // an unavailable path hashes to nothing, the same as an unreadable binary
+		testBinaryDigestValue = digestTestBinaryAt(path)
 	})
 	return testBinaryDigestValue
+}
+
+// digestTestBinaryAt hashes the binary at path. It returns "" when the file
+// cannot be read, so a binary the harness cannot hash contributes nothing.
+func digestTestBinaryAt(path string) string {
+	file, err := os.Open(path) //nolint:gosec // the running test binary's own path
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = file.Close() }() //nolint:errcheck // read-only, and a close error changes nothing
+	return digestReader(file)
+}
+
+// digestReader hashes r and returns the first 16 hex characters of the digest,
+// or "" when reading it fails.
+func digestReader(r io.Reader) string {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 var (
@@ -635,15 +642,24 @@ var (
 // process, so a clone from another boot (or another host) is known to have no
 // live owner.
 func bootID() string {
-	bootIDOnce.Do(func() {
-		id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
-		if err != nil {
-			return
-		}
-		sum := sha256.Sum256(id)
-		bootIDValue = hex.EncodeToString(sum[:])[:8]
-	})
+	bootIDOnce.Do(func() { bootIDValue = bootIDFromFile(bootIDFile) })
 	return bootIDValue
+}
+
+// bootIDFile is where the kernel reports the current boot's identity. A
+// platform without it reports none, and a clone from that platform is known to
+// have no live owner here.
+const bootIDFile = "/proc/sys/kernel/random/boot_id"
+
+// bootIDFromFile reads the boot identity from path, or returns "" when the
+// platform has none.
+func bootIDFromFile(path string) string {
+	id, err := os.ReadFile(path) //nolint:gosec // the kernel's boot identity, or a test's stand-in path
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(id)
+	return hex.EncodeToString(sum[:])[:8]
 }
 
 // cloneName is a test database clone's name. It encodes the creating process
@@ -694,34 +710,43 @@ func cloneOwnerAlive(pid int, boot string) bool {
 // session uses, so a killed run does not wait for the age threshold to release
 // its databases. It never drops a clone whose process may still be running.
 func cleanupOrphanedClones(ctx context.Context, admin *pgx.Conn) error {
-	rows, err := admin.Query(ctx, `
-SELECT d.datname
+	var names []string
+	err := admin.QueryRow(ctx, `
+SELECT COALESCE(array_agg(d.datname), '{}')
 FROM pg_database d
 WHERE starts_with(d.datname, $1)
   AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)`,
-		testDatabasePrefix)
+		testDatabasePrefix).Scan(&names)
 	if err != nil {
 		return fmt.Errorf("list orphaned clones: %w", err)
 	}
-	names, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
-		var name string
-		err := row.Scan(&name)
-		return name, err
-	})
-	if err != nil {
-		return fmt.Errorf("list orphaned clones: %w", err)
-	}
+	return dropOrphanedClones(ctx, admin, names)
+}
+
+// dropOrphanedClones drops each listed clone whose creating process is gone and
+// whose name the harness can attribute. A clone that cannot be dropped is
+// reported and the next run retries it.
+func dropOrphanedClones(ctx context.Context, admin *pgx.Conn, names []string) error {
 	var errs []error
 	for _, name := range names {
 		pid, boot, ok := cloneOwner(name)
 		if !ok || cloneOwnerAlive(pid, boot) {
 			continue
 		}
-		if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)); err != nil {
-			errs = append(errs, fmt.Errorf("drop orphaned clone %s: %w", name, err))
+		if err := dropOrphanedClone(ctx, admin, name); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// dropOrphanedClone drops one clone whose process is gone. It can fail, for
+// example when a session connects between the listing and the drop.
+func dropOrphanedClone(ctx context.Context, admin *pgx.Conn, name string) error {
+	if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)); err != nil {
+		return fmt.Errorf("drop orphaned clone %s: %w", name, err)
+	}
+	return nil
 }
 
 // orphanCleanupOnce runs orphaned-clone cleanup once per process, alongside the
