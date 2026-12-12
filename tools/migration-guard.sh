@@ -36,8 +36,31 @@ if (($# > 1)) || [[ $base == -* ]]; then
 fi
 
 # Every violation is collected and reported together, so one run names every
-# offending file.
+# offending file. Each violation also marks the advice that applies to its rule,
+# so the footer never tells a naming error to avoid editing a shipped migration.
 violations=()
+declare -A hints=()
+
+# add_violation <message> <hint class>: records one violation.
+add_violation() {
+  violations+=("$1")
+  hints[$2]=1
+}
+
+# advice prints one line for each rule class that was violated, in a fixed
+# order.
+advice() {
+  local class
+  for class in immutable name duplicate pairing; do
+    [[ -n ${hints[$class]:-} ]] || continue
+    case $class in
+      immutable) echo "Add a new migration instead of editing, deleting or renaming a shipped one." ;;
+      name) echo "Name each migration <six-digit version>_<snake_case name>.<up|down>.sql." ;;
+      duplicate) echo "Give each version its own six-digit number; a version appears once." ;;
+      pairing) echo "Add the missing .up.sql or .down.sql file for every version." ;;
+    esac
+  done
+}
 
 if ! diff=$(git diff --no-renames --name-status "$base...HEAD" -- migrations 2>&1); then
   printf '%s\n' "$diff" >&2
@@ -49,9 +72,9 @@ while IFS=$'\t' read -r status path; do
   [[ $path == *.sql ]] || continue
   case $status in
     A) ;;
-    D) violations+=("$path: deleted; a shipped migration is immutable") ;;
-    M | T) violations+=("$path: modified; a shipped migration is immutable") ;;
-    *) violations+=("$path: changed ($status); a shipped migration is immutable") ;;
+    D) add_violation "$path: deleted; a shipped migration is immutable" immutable ;;
+    M | T) add_violation "$path: modified; a shipped migration is immutable" immutable ;;
+    *) add_violation "$path: changed ($status); a shipped migration is immutable" immutable ;;
   esac
 done <<<"$diff"
 
@@ -67,7 +90,7 @@ declare -A first_file=() first_name=() has_up=() has_down=() duplicate=()
 for path in "${migration_files[@]}"; do
   name=${path#migrations/}
   if [[ ! $name =~ ^([0-9]{6})_([a-z0-9_]+)\.(up|down)\.sql$ ]]; then
-    violations+=("$path: name must be <six-digit version>_<snake_case name>.<up|down>.sql")
+    add_violation "$path: name must be <six-digit version>_<snake_case name>.<up|down>.sql" name
     continue
   fi
   version=${BASH_REMATCH[1]}
@@ -77,7 +100,7 @@ for path in "${migration_files[@]}"; do
     first_name[$version]=$stem
     first_file[$version]=$path
   elif [[ ${first_name[$version]} != "$stem" && -z ${duplicate[$version]+set} ]]; then
-    violations+=("version $version: used by both ${first_name[$version]} and $stem; each version appears once")
+    add_violation "version $version: used by both ${first_name[$version]} and $stem; each version appears once" duplicate
     duplicate[$version]=1
   fi
   if [[ $direction == up ]]; then
@@ -89,15 +112,15 @@ done
 
 for version in "${!first_file[@]}"; do
   if [[ -z ${has_up[$version]+set} ]]; then
-    violations+=("${first_file[$version]}: version $version has no .up.sql file")
+    add_violation "${first_file[$version]}: version $version has no .up.sql file" pairing
   fi
   if [[ -z ${has_down[$version]+set} ]]; then
-    violations+=("${first_file[$version]}: version $version has no .down.sql file")
+    add_violation "${first_file[$version]}: version $version has no .down.sql file" pairing
   fi
 done
 
 if ((${#violations[@]} > 0)); then
   printf '%s\n' "${violations[@]}" >&2
-  echo "Add a new migration instead of editing, deleting or renaming a shipped one." >&2
+  advice >&2
   exit 1
 fi

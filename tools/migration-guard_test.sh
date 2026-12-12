@@ -84,6 +84,16 @@ expect_fail() {
   say_ok "$name"
 }
 
+# expect_absent <name> <substring>: stderr does not contain the substring.
+expect_absent() {
+  local name=$1 want=$2
+  if [[ $err == *"$want"* ]]; then
+    say_fail "$name" "stderr unexpectedly contains [$want]: [$err]"
+  else
+    say_ok "$name"
+  fi
+}
+
 # expect_usage <name>: the guard fails with a usage exit.
 expect_usage() {
   local name=$1
@@ -127,7 +137,8 @@ for bad in 00003_short.up.sql 000003_Upper.up.sql 000003_dash-name.up.sql 000003
   commit "$dir"
   run_guard "$dir" main
   expect_fail "a misnamed migration fails and names it: $bad" \
-    "migrations/$bad" "name must be"
+    "migrations/$bad" "name must be" "Name each migration"
+  expect_absent "a misnamed migration gets naming advice only: $bad" "Add a new migration"
 done
 
 echo "== unpaired migrations"
@@ -136,14 +147,17 @@ printf 'ALTER TABLE t ADD COLUMN only text;\n' >"$dir/migrations/000003_only.up.
 commit "$dir"
 run_guard "$dir" main
 expect_fail "an up file without its down file fails and names it" \
-  "migrations/000003_only.up.sql" "version 000003 has no .down.sql"
+  "migrations/000003_only.up.sql" "version 000003 has no .down.sql" \
+  "Add the missing .up.sql or .down.sql file"
+expect_absent "an unpaired migration does not get immutability advice" "Add a new migration"
 
 dir=$(repo down-only)
 printf 'ALTER TABLE t DROP COLUMN only;\n' >"$dir/migrations/000003_only.down.sql"
 commit "$dir"
 run_guard "$dir" main
 expect_fail "a down file without its up file fails and names it" \
-  "migrations/000003_only.down.sql" "version 000003 has no .up.sql"
+  "migrations/000003_only.down.sql" "version 000003 has no .up.sql" \
+  "Add the missing .up.sql or .down.sql file"
 
 echo "== duplicate version"
 dir=$(repo duplicate-version)
@@ -154,7 +168,9 @@ done
 commit "$dir"
 run_guard "$dir" main
 expect_fail "two names sharing a version fail and name the version" \
-  "version 000003" "000003_alpha" "000003_beta" "each version appears once"
+  "version 000003" "000003_alpha" "000003_beta" "each version appears once" \
+  "Give each version its own six-digit number"
+expect_absent "a duplicate version gets numbering advice only" "Add a new migration"
 
 echo "== a Go file with a migration-like name is ignored"
 dir=$(repo go-extension)
