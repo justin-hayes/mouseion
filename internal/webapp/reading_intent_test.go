@@ -73,6 +73,7 @@ func TestRetryMessages(t *testing.T) {
 			isError: true,
 		},
 		{name: "no usable EPUB units", outcome: readingintent.Outcome{Kind: readingintent.OutcomeNoUsableEPUBUnits}, want: "The current source has no usable EPUB units. The To Read choice is retained; analysis is unavailable.", isError: true},
+		{name: "not found", outcome: readingintent.Outcome{Kind: readingintent.OutcomeNotFound}, want: analysisCouldNotStartMessage, isError: true},
 		{
 			name:    "unknown outcome",
 			outcome: readingintent.Outcome{Kind: readingintent.OutcomeKind("unknown")},

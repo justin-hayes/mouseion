@@ -1,7 +1,11 @@
 package persistence
 
 import (
+	"context"
+	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
@@ -67,4 +71,47 @@ func TestValidateClassicalSourceConversion(t *testing.T) {
 			require.ErrorContains(t, validateClassicalSourceConversion(conversion), tt.message)
 		})
 	}
+}
+
+// conversionVerifyTx answers verifyPublishedConversionRun's two row locks: the
+// published run and its run state.
+type conversionVerifyTx struct {
+	pgx.Tx
+	runID string
+	state string
+	calls int
+}
+
+func (tx *conversionVerifyTx) QueryRow(context.Context, string, ...any) pgx.Row {
+	tx.calls++
+	if tx.calls == 1 {
+		return stringScanRow{tx.runID}
+	}
+	return stringScanRow{tx.state}
+}
+
+// stringScanRow fills one string destination.
+type stringScanRow struct{ value string }
+
+func (r stringScanRow) Scan(dest ...any) error {
+	target, ok := dest[0].(*string)
+	if !ok {
+		return errors.New("unexpected scan destination")
+	}
+	*target = r.value
+	return nil
+}
+
+// TestVerifyPublishedConversionRunRejectsAnUnknownRunState pins #3805 at this
+// read: a state the schema's check constraint cannot explain is reported with
+// its value, not folded into the generic conflict.
+func TestVerifyPublishedConversionRunRejectsAnUnknownRunState(t *testing.T) {
+	t.Parallel()
+	conversion := validClassicalSourceConversion()
+	tx := &conversionVerifyTx{runID: conversion.AnalysisRunID, state: "interrupted"}
+
+	err := verifyPublishedConversionRun(t.Context(), tx, conversion)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrClassicalConversionChanged)
+	require.Contains(t, err.Error(), `"interrupted"`)
 }

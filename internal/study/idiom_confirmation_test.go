@@ -108,6 +108,14 @@ func TestIdiomConfirmerReportsTheProviderOutcome(t *testing.T) {
 			answer:  enrichment.ContextualMeaning{SentenceTranslation: "With the house.", UnresolvedKind: enrichment.ContextualGlossUnresolvedAmbiguous, UnresolvedReason: "no sense"},
 			outcome: IdiomAmbiguous, reason: domain.StudyOmissionMeaning,
 		},
+		"lemma mismatch stays unresolved": {
+			answer:  enrichment.ContextualMeaning{SentenceTranslation: "With the house.", UnresolvedKind: enrichment.ContextualGlossUnresolvedLemmaMismatch, UnresolvedReason: "different lexeme"},
+			outcome: IdiomUnresolved, reason: domain.StudyOmissionMeaning,
+		},
+		"an unknown kind stays unresolved": {
+			answer:  enrichment.ContextualMeaning{SentenceTranslation: "With the house.", UnresolvedKind: enrichment.ContextualGlossUnresolvedKind("other"), UnresolvedReason: "unknown"},
+			outcome: IdiomUnresolved, reason: domain.StudyOmissionMeaning,
+		},
 		"resolved without a cited sense is unresolved": {
 			answer:  enrichment.ContextualMeaning{Gloss: "at home", SentenceTranslation: "At home."},
 			outcome: IdiomUnresolved, reason: domain.StudyOmissionMeaning,

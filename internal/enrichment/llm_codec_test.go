@@ -544,3 +544,18 @@ func TestDecodeResponseKeepsTheRejectedAnswerOutOfTheErrorText(t *testing.T) {
 	_, ok = RejectedResponseContent(errors.New("other"))
 	assert.False(t, ok)
 }
+
+// TestValidateContextualUnresolvedKindAcceptsTheNonIdiomKinds pins the
+// contextual-gloss switch: literal use is the one kind its contract refuses,
+// and an unknown kind is refused too.
+func TestValidateContextualUnresolvedKindAcceptsTheNonIdiomKinds(t *testing.T) {
+	t.Parallel()
+	request := TranslationRequest{RequireContextualGloss: true}
+	for _, kind := range []ContextualGlossUnresolvedKind{
+		"", ContextualGlossUnresolvedAmbiguous, ContextualGlossUnresolvedLemmaMismatch,
+	} {
+		require.NoError(t, validateContextualUnresolvedKind(request, kind))
+	}
+	require.Error(t, validateContextualUnresolvedKind(request, ContextualGlossUnresolvedLiteralUse))
+	require.Error(t, validateContextualUnresolvedKind(request, ContextualGlossUnresolvedKind("unknown")))
+}

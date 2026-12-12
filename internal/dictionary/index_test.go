@@ -916,3 +916,23 @@ func TestIndexServesEveryLanguageOnCurrentDerivedFormats(t *testing.T) {
 		})
 	}
 }
+
+// TestLookupGreekKeepsAnOutOfSetUPOSWithoutForms pins the Greek form switch's
+// fall-through: an out-of-set tag finds its row but attaches no Greek forms.
+func TestLookupGreekKeepsAnOutOfSetUPOSWithoutForms(t *testing.T) {
+	t.Parallel()
+	index := newGreekTestIndex(t, `INSERT INTO greek_entries VALUES ('λόγος', 'SPACE', '', '[]')`)
+
+	_, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "grc", CanonicalLemma: "λόγος", UPOS: "SPACE"})
+	require.NoError(t, err)
+	require.True(t, found)
+}
+
+// TestFrenchCrossPOSFallbackIgnoresAnOutOfSetUPOS pins the fallback's
+// fall-through: only ADV and ADJ have a cross-POS fallback.
+func TestFrenchCrossPOSFallbackIgnoresAnOutOfSetUPOS(t *testing.T) {
+	t.Parallel()
+	senses, err := lookupFrenchCrossPOSFallback(t.Context(), nil, "ici", "", "SPACE", false)
+	require.NoError(t, err)
+	assert.Empty(t, senses)
+}

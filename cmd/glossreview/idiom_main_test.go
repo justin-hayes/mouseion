@@ -952,3 +952,26 @@ func decodeIdiomProviderRequest(t *testing.T, request *http.Request) idiomProvid
 	require.NotEmpty(t, payload.MatchedForms, "the request carries the matched forms")
 	return payload
 }
+
+// TestClassifyIdiomOutcomeMapsEveryUnresolvedKind pins the omission kinds:
+// literal use and ambiguity are named, lemma mismatch and an unknown kind stay
+// unresolved.
+func TestClassifyIdiomOutcomeMapsEveryUnresolvedKind(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		kind enrichment.ContextualGlossUnresolvedKind
+		want idiomOutcomeKind
+	}{
+		{kind: enrichment.ContextualGlossUnresolvedLiteralUse, want: idiomOutcomeLiteralUse},
+		{kind: enrichment.ContextualGlossUnresolvedAmbiguous, want: idiomOutcomeAmbiguous},
+		{kind: enrichment.ContextualGlossUnresolvedLemmaMismatch, want: idiomOutcomeUnresolved},
+		{kind: "", want: idiomOutcomeUnresolved},
+		{kind: enrichment.ContextualGlossUnresolvedKind("unknown"), want: idiomOutcomeUnresolved},
+	} {
+		t.Run(string(tt.kind), func(t *testing.T) {
+			t.Parallel()
+			result := idiomCaseResult{Response: enrichment.TranslationResponse{UnresolvedKind: tt.kind}}
+			require.Equal(t, tt.want, classifyIdiomOutcome(result))
+		})
+	}
+}

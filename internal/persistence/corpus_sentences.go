@@ -8,7 +8,6 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/checked"
-	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // ListCorpusSentences loads the requested persisted sentences in one query.
@@ -29,8 +28,9 @@ func listCorpusSentences(ctx context.Context, q sqlcgen.DBTX, owner, corpusID st
 	if err != nil {
 		return nil, err
 	}
+	reported := make(map[string]bool)
 	for _, row := range rows {
-		sentence, err := corpusSentenceFromRow(result, row)
+		sentence, err := corpusSentenceFromRow(result, row, reported)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +129,7 @@ func multiwordTokenFromRow(row sqlcgen.ListCorpusMultiwordTokensRow) (analyzer.M
 
 // corpusSentenceFromRow folds one sentence/token row into the accumulating
 // result, keeping the sentence's own start offset and each token's location.
-func corpusSentenceFromRow(result map[int64]analyzer.Sentence, row sqlcgen.ListCorpusSentencesRow) (analyzer.Sentence, error) {
+func corpusSentenceFromRow(result map[int64]analyzer.Sentence, row sqlcgen.ListCorpusSentencesRow, reported map[string]bool) (analyzer.Sentence, error) {
 	sentence, ok := result[row.SentenceOrdinal]
 	if !ok {
 		sentenceStartOffset, err := checked.Uint64FromInt64(row.StartOffset)
@@ -141,7 +141,7 @@ func corpusSentenceFromRow(result map[int64]analyzer.Sentence, row sqlcgen.ListC
 	if row.TokenOrdinal < 0 {
 		return sentence, nil
 	}
-	token, err := corpusTokenFromRow(row)
+	token, err := corpusTokenFromRow(row, reported)
 	if err != nil {
 		return analyzer.Sentence{}, err
 	}
@@ -151,7 +151,7 @@ func corpusSentenceFromRow(result map[int64]analyzer.Sentence, row sqlcgen.ListC
 
 // corpusTokenFromRow decodes one persisted token, including the document
 // absolute offsets the card-export anchor uses.
-func corpusTokenFromRow(row sqlcgen.ListCorpusSentencesRow) (analyzer.Token, error) {
+func corpusTokenFromRow(row sqlcgen.ListCorpusSentencesRow, reported map[string]bool) (analyzer.Token, error) {
 	head, err := checked.Uint32FromInt64(row.Head)
 	if err != nil {
 		return analyzer.Token{}, fmt.Errorf("decode head ordinal for sentence %d token %d: %w", row.SentenceOrdinal, row.TokenOrdinal, err)
@@ -170,7 +170,7 @@ func corpusTokenFromRow(row sqlcgen.ListCorpusSentencesRow) (analyzer.Token, err
 	}
 	return analyzer.Token{
 		Surface: row.Surface, RawLemma: row.RawLemma, CanonicalLemma: row.CanonicalLemma,
-		UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency, Head: head, Morphology: morphology,
+		UPOS: parseStoredUPOS(row.Upos, "corpus-sentences", reported), Dependency: row.Dependency, Head: head, Morphology: morphology,
 		Location: analyzer.SourceLocation{StartOffset: startOffset, EndOffset: endOffset},
 	}, nil
 }

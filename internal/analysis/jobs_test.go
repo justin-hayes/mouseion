@@ -355,3 +355,97 @@ func TestLockPublicationRunRejectsUnknownStoredState(t *testing.T) {
 		})
 	}
 }
+
+// attemptRunStateStub answers the two reads ensureAttemptTx makes before it
+// would start a new attempt.
+type attemptRunStateStub struct {
+	analysisStore
+	locked string
+}
+
+func (s attemptRunStateStub) LiveAttemptJobTx(context.Context, pgx.Tx, string, string) (int64, error) {
+	return 0, pgx.ErrNoRows
+}
+
+func (s attemptRunStateStub) LockAnalysisRunStateTx(context.Context, pgx.Tx, string, string) (string, error) {
+	return s.locked, nil
+}
+
+func TestEnsureAttemptTxRejectsAnUnknownRunState(t *testing.T) {
+	t.Parallel()
+	service := &Service{store: attemptRunStateStub{locked: "interrupted"}}
+	_, err := service.ensureAttemptTx(context.Background(), nil, JobArgs{}, "run", false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"interrupted"`)
+}
+
+// submissionMatchStub answers the one read submitExistingRun makes first.
+type submissionMatchStub struct {
+	analysisStore
+	match persistence.AnalysisRunMatch
+}
+
+func (s submissionMatchStub) AnalysisRunForSubmissionTx(context.Context, pgx.Tx, string, persistence.NewAnalysisRun) (persistence.AnalysisRunMatch, error) {
+	return s.match, nil
+}
+
+func TestSubmitExistingRunRejectsAnUnknownRunState(t *testing.T) {
+	t.Parallel()
+	service := &Service{store: submissionMatchStub{match: persistence.AnalysisRunMatch{Found: true, RunID: "run", State: "interrupted"}}}
+	_, _, err := service.submitExistingRun(context.Background(), nil, "owner", JobArgs{}, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"interrupted"`)
+}
+
+// beginRunStoreStub answers beginSnapshotRun's two writes and its state read.
+type beginRunStoreStub struct {
+	snapshotWorkerStore
+}
+
+func (beginRunStoreStub) MarkAnalysisRunRunning(context.Context, string, string) error { return nil }
+
+func (beginRunStoreStub) MarkAnalysisRunAttemptRunning(context.Context, string, int64) error {
+	return nil
+}
+
+func (beginRunStoreStub) AnalysisRunState(context.Context, string, string) (string, error) {
+	return "", errSnapshotStateRead
+}
+
+var errSnapshotStateRead = errors.New("snapshot state read failed")
+
+func TestBeginSnapshotRunReportsAStateReadFailure(t *testing.T) {
+	t.Parallel()
+	worker := &Worker{store: beginRunStoreStub{}}
+	_, err := worker.beginSnapshotRun(context.Background(), JobArgs{OwnerID: "owner", RunID: "run"}, 1)
+	require.ErrorIs(t, err, errSnapshotStateRead)
+}
+
+// rollbackOnlyTx is a pgx.Tx whose only reachable method is Rollback; the
+// snapshot-work test fails before it touches the transaction.
+type rollbackOnlyTx struct {
+	pgx.Tx
+}
+
+func (rollbackOnlyTx) Rollback(context.Context) error { return nil }
+
+// snapshotLockStoreStub fails the run-state lock read persistSnapshotWork
+// makes first.
+type snapshotLockStoreStub struct {
+	snapshotWorkerStore
+}
+
+func (snapshotLockStoreStub) Begin(context.Context) (pgx.Tx, error) {
+	return rollbackOnlyTx{}, nil
+}
+
+func (snapshotLockStoreStub) LockAnalysisRunStateTx(context.Context, pgx.Tx, string, string) (string, error) {
+	return "", errSnapshotStateRead
+}
+
+func TestPersistSnapshotWorkReportsAStateLockFailure(t *testing.T) {
+	t.Parallel()
+	worker := &Worker{store: snapshotLockStoreStub{}}
+	_, err := worker.persistSnapshotWork(context.Background(), JobArgs{OwnerID: "owner", RunID: "run"}, snapshotPlan{}, snapshotAnalysis{})
+	require.ErrorIs(t, err, errSnapshotStateRead)
+}
