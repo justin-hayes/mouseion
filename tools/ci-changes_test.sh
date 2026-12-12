@@ -291,6 +291,24 @@ else
   failures=$((failures + 1))
 fi
 
+# step_if prints the condition of the workflow step that runs a command.
+step_if() {
+  awk -v run="$1" '
+    /^      - name:/ { if (found) exit; found = 0; line = "" }
+    /^        if: / { line = substr($0, 13) }
+    $0 == "        run: " run { found = 1 }
+    found { print line; exit }
+  ' "$workflow"
+}
+
+# go.mod and go.sum change only on purpose: the Go job runs the tidy gate.
+if [[ "$(step_if 'make check-go-mod-tidy')" == "needs.changes.outputs.go == 'true'" ]]; then
+  echo "ok   Go job checks go.mod and go.sum are tidy on Go changes"
+else
+  echo "FAIL Go job does not run make check-go-mod-tidy on Go changes"
+  failures=$((failures + 1))
+fi
+
 # The Commit authors job validates the pull request title, which becomes the
 # squash commit message on main. It needs a checkout to reach tools/.
 authors_job=$(awk '

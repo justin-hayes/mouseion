@@ -152,6 +152,12 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: go build ./...
 
+      # go.mod and go.sum change only on purpose: `go mod tidy` must not
+      # rewrite either file.
+      - name: Check go.mod and go.sum are tidy
+        if: needs.changes.outputs.go == 'true'
+        run: make check-go-mod-tidy
+
       - name: Dead code
         if: needs.changes.outputs.go == 'true'
         run: make deadcode
