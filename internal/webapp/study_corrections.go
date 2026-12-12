@@ -14,8 +14,10 @@ import (
 // evidence, its Study material is replaced and prepared again, and the word is
 // re-introduced there with its FSRS state kept; if no valid occurrence of its
 // identity remains, the word is withdrawn with its progress kept. A withdrawn
-// word returns when evidence reappears. The identity a correction points to is
-// never put into study: this only acts on words already in it.
+// word is not checked here: it returns when evidence reappears through the
+// background check (study.WithdrawnReviewArgs), so the cost of opening Study
+// does not grow with the number of withdrawn words. The identity a correction
+// points to is never put into study: this only acts on words already in it.
 func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language string, now time.Time) error {
 	store := h.services.Store.Study
 	if err := h.completeStudyMaterial(ctx, store, owner, language, now); err != nil {
@@ -25,13 +27,10 @@ func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language
 	if err != nil {
 		return err
 	}
-	// Withdrawn words return as soon as their evidence does.
-	checked, changed, err := h.reviewWithdrawnWords(ctx, owner, progress, now)
-	if err != nil {
-		return err
-	}
 	// The word about to be shown is verified first. One that changed leaves the
 	// next in line to be checked, so every card shown has a valid sentence.
+	checked := map[string]bool{}
+	changed := false
 	for {
 		if changed {
 			if progress, err = store.ListStudyProgress(ctx, owner, language); err != nil {
@@ -80,24 +79,6 @@ func (h *Handler) keepIdiomsReviewable(ctx context.Context, owner, language stri
 		return progress, nil
 	}
 	return h.services.Store.Study.ListStudyProgress(ctx, owner, language)
-}
-
-// reviewWithdrawnWords checks every withdrawn word against current evidence. It
-// returns the words checked and whether any of them changed.
-func (h *Handler) reviewWithdrawnWords(ctx context.Context, owner string, progress []domain.StudyProgress, now time.Time) (checked map[string]bool, changed bool, err error) {
-	checked = map[string]bool{}
-	for _, word := range progress {
-		if !word.Withdrawn {
-			continue
-		}
-		checked[word.ID] = true
-		moved, err := h.reviewStudyWord(ctx, owner, word, now)
-		if err != nil {
-			return nil, false, err
-		}
-		changed = changed || moved
-	}
-	return checked, changed, nil
 }
 
 // reviewStudyWord checks one word's introducing occurrence against current
