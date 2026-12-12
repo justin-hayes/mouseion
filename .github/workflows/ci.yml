@@ -88,6 +88,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Every tools/*.sh passes the pinned ShellCheck release. Build tooling
+      # classifies as every class, including build, so a tools change runs it.
+      - name: Shellcheck tools
+        if: needs.changes.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make check-shellcheck
+
       - name: Verify generated frontend stylesheets
         if: needs.changes.outputs.frontend == 'true'
         run: make check-frontend-css
@@ -249,6 +257,13 @@ jobs:
       - name: Generate templ views
         if: needs.changes.outputs.generated == 'true'
         run: make templ
+
+      # templ generate never reformats the source, so a template can stay
+      # unformatted while its generated Go is current. Fail on any template
+      # the pinned formatter would change.
+      - name: Check templ formatting
+        if: needs.changes.outputs.generated == 'true'
+        run: make check-templ-fmt
 
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. The API asset download used by gh stays healthy, so this
