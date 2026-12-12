@@ -252,7 +252,6 @@ linters:
             - $gostd
             - github.com/a-h/templ
             - golang.org/x/text
-            - github.com/riverqueue/river/rivertype$
             - github.com/justin-hayes/mouseion/calibre-plugin$
             - github.com/justin-hayes/mouseion/koreader$
             - github.com/justin-hayes/mouseion/internal/analysis$
@@ -277,10 +276,11 @@ linters:
             - github.com/justin-hayes/mouseion/internal/syntax/agdt$
             - github.com/justin-hayes/mouseion/internal/webauth$
           deny:
-            # The persistence denial and its citation carry over unchanged
-            # from ADR 0091 §6.
+            # The persistence denial keeps ADR 0091 §6's guidance; the message
+            # cites this ADR's section and closes with §7's sentence like every
+            # other rule here.
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
-              desc: "ADR 0091 §6: web app non-test files may not import internal/persistence; use internal/domain"
+              desc: "ADR 0184 §1: web app non-test files may not import internal/persistence (imported only by cmd/, internal/analysis and internal/study); use internal/domain (ADR 0091 §6). To add a package, amend ADR 0184."
             # Any other module package is off the list; the exact allow
             # entries above keep the approved ones.
             - pkg: github.com/justin-hayes/mouseion
