@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -435,7 +436,7 @@ func (f failingCatalogueRead) MarkCatalogueEntryPreviouslyRead(context.Context, 
 	return domain.CatalogueReadResult{}, f.err
 }
 
-func (f failingCatalogueRead) MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string) (domain.CatalogueReadResult, error) {
+func (f failingCatalogueRead) MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string, time.Time) (domain.CatalogueReadResult, error) {
 	return domain.CatalogueReadResult{}, f.err
 }
 

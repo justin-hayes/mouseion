@@ -55,8 +55,8 @@ type MyBooksStore interface {
 	ListMyBooksWithEvidence(context.Context, string) ([]domain.MyBook, error)
 	ListMyBooksBrowse(context.Context, string, string, string, string, bool, int, int) (domain.MyBooksBrowseResult, error)
 	// MarkBookPreviouslyRead records an unstarted To Read Book as Previously
-	// read in one transition.
-	MarkBookPreviouslyRead(context.Context, string, string) error
+	// read at the caller's completion time in one transition.
+	MarkBookPreviouslyRead(context.Context, string, string, time.Time) error
 }
 
 // ReadingStore provides the Reading (/reading/**) surface: the owner-scoped
@@ -98,11 +98,11 @@ type CatalogsStore interface {
 	AddClassicalReadingUnits(context.Context, string, []string) (classical.AddReport, error)
 }
 
-// CatalogueReadStore records a Classical Reading unit as Previously read,
-// creating its Book as Read or recording the completion on the existing one
-// without acquiring or preparing anything.
+// CatalogueReadStore records a Classical Reading unit as Previously read at
+// the caller's completion time, creating its Book as Read or recording the
+// completion on the existing one without acquiring or preparing anything.
 type CatalogueReadStore interface {
-	MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string) (domain.CatalogueReadResult, error)
+	MarkClassicalReadingUnitPreviouslyRead(context.Context, string, string, time.Time) (domain.CatalogueReadResult, error)
 }
 
 // DevicesStore issues and lists the learner's Devices; *auth.DeviceService

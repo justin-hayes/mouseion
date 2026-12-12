@@ -37,7 +37,7 @@ func TestAuthenticatedMyBooksSectionsAndRetiredRoutes(t *testing.T) {
 	}
 	toReadBook := create("To Read book")
 	readBook := create("Finished book")
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, readBook.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, readBook.ID, time.Now()))
 	cookies, csrf := loginCookies(t, h, "alice", "alice-password")
 	retiredInbox := perform(t, h, http.MethodGet, "/reading?disposition=inbox", nil, cookies)
 	assert.Equal(t, http.StatusOK, retiredInbox.Code, "the retired Inbox filter is ignored")

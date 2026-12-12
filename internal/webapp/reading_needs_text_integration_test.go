@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func (s *chapterSetup) previouslyReadBook(t *testing.T, owner, key, digest strin
 		require.NoError(t, putErr)
 		require.NoError(t, s.store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	}
-	require.NoError(t, s.store.MarkBookPreviouslyRead(ctx, owner, book.ID))
+	require.NoError(t, s.store.MarkBookPreviouslyRead(ctx, owner, book.ID, time.Now()))
 	return book
 }
 

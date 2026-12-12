@@ -27,12 +27,19 @@ const anchorDigest = "0123456789abcdef0123456789abcdef"
 // anchorStop is the xpointer the device saved at the end of the KOReader capture.
 const anchorStop = "/body/DocFragment[2]/body/p[3]/text()[1].15"
 
+// anchorNow is the fixed time the anchoring worker's clock reports, so a test
+// can assert the stored resolved_at instead of racing the wall clock.
+var anchorNow = time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
+
 type anchorFixture struct {
 	h      *postgresHarness
 	owner  string
 	device string
 	book   string
 	at     time.Time
+	// clock is the worker clock every job in the fixture runs at; a test advances
+	// it so a rewritten anchor's resolved_at differs from the first run's.
+	clock *testutil.ManualClock
 }
 
 func newAnchorFixture(t *testing.T) *anchorFixture {
@@ -41,7 +48,7 @@ func newAnchorFixture(t *testing.T) *anchorFixture {
 	require.True(t, ok)
 	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
 	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
-	return &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
+	return &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour), clock: testutil.NewManualClock(anchorNow)}
 }
 
 func (f *anchorFixture) push(t *testing.T, progress string, at time.Time) {
@@ -59,7 +66,7 @@ func (f *anchorFixture) jobs(t *testing.T) int {
 func (f *anchorFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: time.Now}).Work(f.h.ctx, job))
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: f.clock.Func()}).Work(f.h.ctx, job))
 }
 
 func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
@@ -113,7 +120,7 @@ func pushedBeforeLinked(t *testing.T) *anchorFixture {
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)
 	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
-	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour)}
+	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour), clock: testutil.NewManualClock(anchorNow)}
 	f.push(t, anchorStop, f.at)
 	f.book = h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: anchorDigest, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe")}})
 	return f
@@ -388,6 +395,8 @@ func TestResolvingAStaleAnchorAgainIsIdempotent(t *testing.T) {
 	f.work(t, f.owner, f.book)
 	var resolved time.Time
 	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT resolved_at FROM reading_position_anchors`).Scan(&resolved))
+	assert.Equal(t, anchorNow, resolved.UTC(), "the anchor is stamped at the worker's clock")
+	f.clock.Advance(time.Hour)
 	f.work(t, f.owner, f.book)
 	f.work(t, f.owner, f.book)
 
@@ -494,7 +503,7 @@ func TestAReportForASecondAcceptedDigestAnchorsAndAnUnacceptedOneDoesNot(t *test
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)
 	h.store.SetPositionAnchorEnqueuer(analysis.EnqueuePositionAnchorsTx)
-	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour)}
+	f := &anchorFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), at: time.Now().UTC().Add(-time.Hour), clock: testutil.NewManualClock(anchorNow)}
 	f.book = h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{
 		DocumentDigest: catalogDigest, AcceptedDigests: []string{anchorDigest}, EPUB: testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"),
 	}})

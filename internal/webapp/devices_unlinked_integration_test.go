@@ -131,7 +131,7 @@ func TestUnlinkedDocumentsListLinkAndRefuse(t *testing.T) {
 func TestLinkingAPreviouslyReadBookKeepsItPreviouslyRead(t *testing.T) {
 	t.Parallel()
 	s := newUnlinkedSetup(t)
-	_, err := s.store.ImportPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID)
+	_, err := s.store.ImportPreviouslyRead(t.Context(), s.alice.ID, s.aliceBook.ID, time.Now())
 	require.NoError(t, err)
 	before, err := s.store.GetBookDetail(t.Context(), s.alice.ID, s.aliceBook.ID)
 	require.NoError(t, err)

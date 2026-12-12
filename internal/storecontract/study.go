@@ -849,7 +849,7 @@ func studyCorpusScenario(t *testing.T, h Harness) {
 	owner := h.Seeds().Owner()
 	read := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}}})
 	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}}})
-	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read))
+	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read, previouslyReadCompletedAt(t)))
 
 	lemmas := func() []string {
 		candidates, err := h.Study().ListStudyCandidates(owner, Language)
@@ -886,7 +886,7 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("haus", 2), occurrences("hund", 1))})
 	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("hund", 3), occurrences("katze", 1))})
 	read := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: join(occurrences("katze", 10), occurrences("haus", 5))})
-	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read))
+	require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, read, previouslyReadCompletedAt(t)))
 
 	candidates, err := h.Study().ListStudyCandidates(owner, Language)
 	require.NoError(t, err)

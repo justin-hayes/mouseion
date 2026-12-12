@@ -58,9 +58,10 @@ type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
 	Store positionAnchorStore
 	Files libraryfile.Dir
-	// Clock reports the time an anchor's resolved_at is stamped with and the
-	// Study planner trigger the anchoring queues. The server sets it to the wall
-	// clock; a test may fix it.
+	// Clock reports the time the anchoring stamps each stored anchor's
+	// resolved_at with and the Study planner trigger it queues. The server sets
+	// it to the wall clock; a test sets a fixed clock so it can assert the
+	// time-dependent output.
 	Clock func() time.Time
 }
 
@@ -100,7 +101,8 @@ func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators 
 
 // AddPositionAnchorWorker registers the Position anchoring worker with the
 // Library file volume a generated classical file's bytes are read from and the
-// clock its planner trigger reads, and returns it.
+// clock its anchors are stamped with and its planner trigger reads, and
+// returns it. The server passes the wall clock; a test passes a fixed one.
 func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
 	worker := &PositionAnchorWorker{Store: store, Files: files, Clock: clock}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {

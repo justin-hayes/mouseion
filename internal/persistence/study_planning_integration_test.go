@@ -255,16 +255,19 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	require.Equal(t, 1, receipt.Accepted)
 
 	f.push(t, anchorStop, f.at)
-	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: time.Now}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: f.clock.Func()}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book, PlanStudy: true},
 	}))
 	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
 	assert.Equal(t, 1, planJobsFor(t, f.h, "de"), "the plan follows the anchor it must read")
+	var resolvedAt time.Time
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT resolved_at FROM reading_position_anchors`).Scan(&resolvedAt))
+	assert.Equal(t, anchorNow, resolvedAt.UTC(), "the planning job runs at the worker's fixed clock")
 
 	// A push at the stored position asks the anchoring for no plan, and its job
 	// leaves the plan count alone.
 	f.push(t, anchorStop, f.at.Add(time.Minute))
-	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: time.Now}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: f.clock.Func()}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book},
 	}))
 	assert.Equal(t, 1, planJobsFor(t, f.h, "de"), "an unmoved position plans nothing more")
