@@ -23,53 +23,55 @@ const (
 	notConfiguredDelay = 10 * time.Minute
 )
 
-// MaterialStore is what the worker needs from the store.
-type MaterialStore interface { //nolint:interfacebloat // one seam over the reads and settles material preparation needs
+// MaterialStore is what the worker needs from the store: the reads that
+// prepare material, what its sentence preference reads, and the writes that
+// settle it. *persistence.PostgresStore and the fixtures store satisfy it.
+type MaterialStore interface {
+	materialPreparationStore
+	materialPreferenceStore
+	materialSettlementStore
+}
 
+// materialPreparationStore is what preparing a material record reads: the
+// record, the concordance and sentences the search scores, the reading it is
+// gated on, and the Primer source, refresh pin, retired occurrences, lemma
+// mismatches, held state and Idiom sentences that shape the choice.
+type materialPreparationStore interface {
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListVocabularyConcordance(ctx context.Context, owner, language string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error)
-	tierBookReader
 	sentenceReader
-	RecordStudyMaterialReady(ctx context.Context, owner, id string, content domain.StudyMaterialReadyContent) error
-	RecordStudyMaterialUnpreparable(ctx context.Context, owner, id, reason string) error
-	// RecordStudyMaterialNoDictionaryEntry records the no-dictionary-entry
-	// omission with the dictionary pin it was made against, so the word is tried
-	// again when the pin changes and not before.
-	RecordStudyMaterialNoDictionaryEntry(ctx context.Context, owner, id, pin string) error
-	seenEvidenceStore
-	readingEvidenceStore
-	// ListRetiredStudyOccurrencesOfWord names the occurrences the learner
-	// reported as an unsuitable context for the word (ADR 0135 §3). They are
-	// never chosen again, whatever Analysis run they are now in.
-	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
-	// RecordStudyLemmaMismatch records that the provider answered
-	// lemma_mismatch for the word on the occurrence, and
-	// ListStudyLemmaMismatches names every such occurrence, so the sentence is
-	// never sent for the word again while its run is current (issue #2723).
-	RecordStudyLemmaMismatch(ctx context.Context, owner string, identity domain.StudyItem, occurrence domain.StudyOccurrenceRef) error
-	ListStudyLemmaMismatches(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	readingEvidenceReader
+	// StudyPrimerSource is the Book a Primer word's sentence comes from and
+	// where its upcoming text starts, so Primer material is prepared from the
+	// soonest upcoming occurrence there (ADR 0178 §6).
+	StudyPrimerSource(ctx context.Context, owner, language string) (domain.StudyPrimerSource, error)
 	// GetStudyPinnedOccurrence returns the occurrence a refresh was pinned to,
 	// in the Book's current analysis, with its sentence (ADR 0154). It is how a
 	// refresh is prepared from the same token instead of choosing a new
 	// Representative sentence.
 	GetStudyPinnedOccurrence(ctx context.Context, owner, language string, source domain.StudyOccurrenceRef) (domain.ConcordanceResultOccurrence, error)
+	// ListRetiredStudyOccurrencesOfWord names the occurrences the learner
+	// reported as an unsuitable context for the word (ADR 0135 §3). They are
+	// never chosen again, whatever Analysis run they are now in.
+	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	ListStudyLemmaMismatches(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	// StudyItemHeld reads now whether the item is held by an open Wrong-word
-	// report or a discard (ADR 0146 §5), and DeleteStudyRefresh discards a
-	// refresh, so a refresh queued before the hold asks no provider.
+	// report or a discard (ADR 0146 §5), so a refresh queued before the hold
+	// asks no provider.
 	StudyItemHeld(ctx context.Context, owner string, identity domain.StudyItem) (bool, error)
-	DeleteStudyRefresh(ctx context.Context, owner, id string) error
-	// ListStudyEffectiveTokens returns a sentence's tokens with the learner's
-	// decisions applied, so an Idiom's refresh re-matches its words on the same
-	// tokens (ADR 0154 §7).
-	ListStudyEffectiveTokens(ctx context.Context, owner, book, run, corpus string, ordinals []int64) (map[int64][]analyzer.Token, error)
-	// StudyReadText reads every Book's Read text in the language, so a new word
-	// or Idiom never takes its introducing sentence from outside it (spec
-	// #3261, #3349).
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	// StudyPrimerSource is the Book a Primer word's sentence comes from and
-	// where its upcoming text starts, so Primer material is prepared from the
-	// soonest upcoming occurrence there (ADR 0178 §6).
-	StudyPrimerSource(ctx context.Context, owner, language string) (domain.StudyPrimerSource, error)
+	idiomSentenceStore
+}
+
+// materialPreferenceStore is what a word's sentence search prefers by: the Book
+// that earned its reading tier and what the learner's reading gave its
+// Encounters.
+type materialPreferenceStore interface {
+	tierBookReader
+	materialEncounterStore
+}
+
+// materialEncounterStore is the learner's reading history the met scan reads.
+type materialEncounterStore interface {
 	// LemmaEncounters reads what the learner's reading gave every identity of a
 	// word's lemma lookup, so its Representative sentence prefers a sentence the
 	// learner has met (#3270). The search reads it once and hands it to every
@@ -80,7 +82,25 @@ type MaterialStore interface { //nolint:interfacebloat // one seam over the read
 	// lookup canonicalizes differently, whose own Encounters the lookup's
 	// reading does not hold.
 	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
-	idiomSentenceStore
+}
+
+// materialSettlementStore is what settling a prepared record writes: its
+// ready, unpreparable or no-dictionary-entry outcome, a lemma mismatch, the
+// seen and reading evidence behind the outcome, and a held refresh's deletion.
+type materialSettlementStore interface {
+	RecordStudyMaterialReady(ctx context.Context, owner, id string, content domain.StudyMaterialReadyContent) error
+	RecordStudyMaterialUnpreparable(ctx context.Context, owner, id, reason string) error
+	// RecordStudyMaterialNoDictionaryEntry records the no-dictionary-entry
+	// omission with the dictionary pin it was made against, so the word is tried
+	// again when the pin changes and not before.
+	RecordStudyMaterialNoDictionaryEntry(ctx context.Context, owner, id, pin string) error
+	// RecordStudyLemmaMismatch records that the provider answered
+	// lemma_mismatch for the word on the occurrence, so the sentence is never
+	// sent for the word again while its run is current (issue #2723).
+	RecordStudyLemmaMismatch(ctx context.Context, owner string, identity domain.StudyItem, occurrence domain.StudyOccurrenceRef) error
+	DeleteStudyRefresh(ctx context.Context, owner, id string) error
+	seenEvidenceStore
+	readingEvidenceStore
 }
 
 // tierBookReader names the Book that earned an item's reading tier (spec
@@ -823,7 +843,7 @@ type metScan struct {
 // occurrences of the word among them. A word stored under a spelling the
 // lookup canonicalizes differently (a legacy item) keys its own Encounters
 // under that spelling, so they are read for it as before (#3441).
-func readMetScan(ctx context.Context, store MaterialStore, owner string, identity domain.StudyItem) (metScan, error) {
+func readMetScan(ctx context.Context, store materialEncounterStore, owner string, identity domain.StudyItem) (metScan, error) {
 	encounters, err := store.LemmaEncounters(ctx, owner, identity.Language, identity.CanonicalLemma, identity.UPOS)
 	if err != nil {
 		return metScan{}, err
