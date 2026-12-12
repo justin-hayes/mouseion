@@ -3,6 +3,7 @@
 # then a one-line reason. Blank lines and lines starting with # are ignored.
 # An entry that no longer matches a report fails `make deadcode`; delete it.
 # See doc/development.md ("Dead code check").
+github.com/justin-hayes/mouseion/internal/domain.ParseUPOS tracer for #3721; the analyzer boundary starts calling it in #3800 and reports out-of-set tags there
 github.com/justin-hayes/mouseion/internal/epub.ExtractV1 builds v1 (text-only contract) snapshots for tests that exercise v1 checks and the v1-to-v2 upgrade; never the acquisition writer
 github.com/justin-hayes/mouseion/internal/fixtures.NewStore wall-clock store for tests; the fixture server pins NewStoreAt to a fixed Activity reference
 github.com/justin-hayes/mouseion/cmd/glossreview.idiomCheckStatus reads one named automatic check so the idiom review tests can assert the rendered report's pass or fail state
