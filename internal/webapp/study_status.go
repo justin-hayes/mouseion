@@ -33,8 +33,8 @@ type studyPriorityStore interface {
 	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
 }
 
-// studyDueCountStore is the grouped due count, every non-Paused language in one
-// query: the figure the Study tab's chip and the overview's rows share
+// studyDueCountStore is the grouped due count, every language with some due in
+// one query: the figure the Study tab's chip and the overview's rows share
 // (ADR 0145 decision 6).
 type studyDueCountStore interface {
 	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
