@@ -12,6 +12,7 @@ import (
 // takes the transaction and carries the Tx suffix.
 type analysisStore interface {
 	idiomCountStore
+	decisionCarryOverStore
 	publicationStore
 	analysisAdmissionStore
 	browseCountStore

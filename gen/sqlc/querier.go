@@ -201,6 +201,24 @@ type Querier interface {
 	// batches taken or declined. One query serves both decisions. No row means the
 	// offer is gone or the cap is reached.
 	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
+	// A token is identical when its source document, offset span, surface and source
+	// (raw) lemma all match; UPOS and morphology are deliberately not compared. A
+	// correction whose lemma the new token already has is not copied but counts as
+	// carried over ("absorbed"). A decision addresses its span's first word (ADR
+	// 0150: the words of a Multiword token share its span), so tokens with an
+	// earlier token in the same span are skipped.
+	DecisionCarryOverIdenticalTokens(ctx context.Context, arg DecisionCarryOverIdenticalTokensParams) (DecisionCarryOverIdenticalTokensRow, error)
+	// Decision carry-over across an Analysis update (ADR 0126): the Book's Lemma
+	// corrections and Occurrence exclusions move onto identical tokens of the run
+	// being published, and the outcome is recorded for /jobs.
+	// The Book's previous current analysis, when it differs from the new run and
+	// shares its content revision and extracted-unit snapshot. A Source structure
+	// update (ADR 0103) adopts a new snapshot under the same content revision, and
+	// a changed source has a new revision; both carry nothing.
+	DecisionCarryOverPreviousRun(ctx context.Context, arg DecisionCarryOverPreviousRunParams) (string, error)
+	// Records the outcome for a published run, including 0 of 0, with the River job
+	// that published it (zero means none did).
+	DecisionCarryOverRecord(ctx context.Context, arg DecisionCarryOverRecordParams) error
 	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
