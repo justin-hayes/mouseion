@@ -16,7 +16,7 @@ import (
 // countingFormsStudy records every Study frequency forms read, and fails them
 // while err is set.
 type countingFormsStudy struct {
-	StudyStore
+	studyFrequencyFormsStore
 	mu    sync.Mutex
 	reads [][]domain.StudyItem
 	err   error
@@ -30,7 +30,7 @@ func (s *countingFormsStudy) ListStudyFrequencyForms(ctx context.Context, owner,
 	if err != nil {
 		return nil, err
 	}
-	return s.StudyStore.ListStudyFrequencyForms(ctx, owner, language, identities)
+	return s.studyFrequencyFormsStore.ListStudyFrequencyForms(ctx, owner, language, identities)
 }
 
 // timesRead is how often each identity's forms were read.
@@ -52,8 +52,8 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 	hund := domain.WordItem("de", "hund", "NOUN", "")
 	katze := domain.WordItem("de", "katze", "NOUN", "")
 	newHandler := func() (*Handler, *countingFormsStudy) {
-		store := &countingFormsStudy{StudyStore: fixtures.NewStore()}
-		return &Handler{services: Services{Store: StoreDependencies{Study: store}}}, store
+		store := &countingFormsStudy{studyFrequencyFormsStore: fixtures.NewStore()}
+		return &Handler{}, store
 	}
 
 	t.Run("a shared read asks the store only for words it has not read", func(t *testing.T) {
@@ -61,13 +61,13 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		h, store := newHandler()
 		ctx := withStudyFormsRead(t.Context(), fixtures.OwnerID, "de")
 
-		first, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus, hund})
+		first, err := h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{haus, hund})
 		require.NoError(t, err)
-		second, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{hund, katze})
+		second, err := h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{hund, katze})
 		require.NoError(t, err)
 
 		require.Equal(t, [][]domain.StudyItem{{haus, hund}, {katze}}, store.reads)
-		direct, err := store.StudyStore.ListStudyFrequencyForms(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{haus, hund, katze})
+		direct, err := store.studyFrequencyFormsStore.ListStudyFrequencyForms(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{haus, hund, katze})
 		require.NoError(t, err)
 		assert.Equal(t, direct[hund], second[hund], "a word read before keeps its forms")
 		assert.Equal(t, direct[haus], first[haus])
@@ -78,7 +78,7 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		h, store := newHandler()
 
 		for range 2 {
-			_, err := h.studyFrequencyForms(t.Context(), h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err := h.studyFrequencyForms(t.Context(), store, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
 		}
 
@@ -92,9 +92,9 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 			withStudyFormsRead(t.Context(), "another-owner", "de"),
 			withStudyFormsRead(t.Context(), fixtures.OwnerID, "it"),
 		} {
-			_, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err := h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
-			_, err = h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err = h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
 		}
 
@@ -106,14 +106,26 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		ctx := withStudyFormsRead(t.Context(), fixtures.OwnerID, "de")
 		store.err = errors.New("database down")
 
-		_, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+		_, err := h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 		require.EqualError(t, err, "database down")
 		store.err = nil
-		_, err = h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+		_, err = h.studyFrequencyForms(ctx, store, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 		require.NoError(t, err)
 
 		assert.Equal(t, 2, store.timesRead()[haus], "the word is read again after the failure")
 	})
+}
+
+// countingFormsPage is the whole Study store a page render reads, counting its
+// frequency forms through countingFormsStudy: a full page still needs every
+// Study read, though the frequency forms helpers take only their seam.
+type countingFormsPage struct {
+	StudyStore
+	forms *countingFormsStudy
+}
+
+func (s countingFormsPage) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return s.forms.ListStudyFrequencyForms(ctx, owner, language, identities)
 }
 
 // The Study page applies the frequency floor to its counts and to its batch
@@ -125,9 +137,9 @@ func TestStudyPageReadsEachWordsFrequencyFormsOnce(t *testing.T) {
 		return domain.StudyFrequencyTable{"fixture-waiting-0": 5.0, "fixture-waiting-1": 4.8}
 	})
 	require.NoError(t, inner.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 2))
-	store := &countingFormsStudy{StudyStore: inner}
+	store := &countingFormsStudy{studyFrequencyFormsStore: inner}
 	h, cookies, _, _ := fixtureSessionWithStore(t, inner, func(s *Services) {
-		s.Store.Study = store
+		s.Store.Study = countingFormsPage{StudyStore: inner, forms: store}
 	})
 
 	response := getAs(t, h, "/de/study", cookies)
