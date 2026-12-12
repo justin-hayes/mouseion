@@ -337,7 +337,7 @@ func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string
 		return domain.AnalysisJobHandle{}, false, fmt.Errorf("check existing analysis: %w", err)
 	}
 	if state == "completed" && target != nil {
-		matches, err := completedRunMatches(ctx, tx, owner, runID, *target)
+		matches, err := s.completedRunMatches(ctx, tx, owner, runID, *target)
 		if err != nil || !matches {
 			return domain.AnalysisJobHandle{}, false, err
 		}
