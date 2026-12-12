@@ -30,7 +30,7 @@ func (WithdrawnReviewArgs) Kind() string { return "study_review_withdrawn" }
 
 // WithdrawnReviewer checks one learner's withdrawn words in a language.
 type WithdrawnReviewer interface {
-	ReviewWithdrawnWords(ctx context.Context, owner, language string) error
+	ReviewWithdrawnWords(ctx context.Context, owner, language string, replan bool) error
 }
 
 // WithdrawnReviewWorker runs the check of a learner's withdrawn words. The
@@ -52,12 +52,14 @@ func AddWithdrawnReviewWorker(workers *river.Workers) *WithdrawnReviewWorker {
 
 // Work checks the learner's withdrawn words. An error is retried by River up to
 // the job's bounded attempts; the check is idempotent, so a retry repeats only
-// what the evidence still requires.
+// what the evidence still requires. A retry always queues the plan: an earlier
+// attempt may have returned a word and failed before queueing it, and the
+// returned word is no longer withdrawn for the retry to find.
 func (w *WithdrawnReviewWorker) Work(ctx context.Context, job *river.Job[WithdrawnReviewArgs]) error {
 	if job == nil || w.Reviewer == nil {
 		return errors.New("study: withdrawn review worker is not configured")
 	}
-	return w.Reviewer.ReviewWithdrawnWords(ctx, job.Args.OwnerID, job.Args.Language)
+	return w.Reviewer.ReviewWithdrawnWords(ctx, job.Args.OwnerID, job.Args.Language, job.Attempt > 1)
 }
 
 // ReviewWithdrawnWords checks every withdrawn word of the learner's language
@@ -65,15 +67,15 @@ func (w *WithdrawnReviewWorker) Work(ctx context.Context, job *river.Job[Withdra
 // check does (ADR 0134 §6): a word whose evidence reappeared returns, and is
 // re-introduced when it needs new Study material; a word with no valid
 // occurrence stays withdrawn with its progress kept. A word another request
-// changed meanwhile is skipped. When any word changed, a coalesced plan is
-// queued so a returned word's new material is prepared.
-func (s *Service) ReviewWithdrawnWords(ctx context.Context, owner, language string) error {
+// changed meanwhile is skipped. When any word changed, or replan is set, a
+// coalesced plan is queued so a returned word's new material is prepared.
+func (s *Service) ReviewWithdrawnWords(ctx context.Context, owner, language string, replan bool) error {
 	progress, err := s.store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return err
 	}
 	now := s.now()
-	changed := false
+	changed := replan
 	for _, word := range progress {
 		if !word.Withdrawn {
 			continue

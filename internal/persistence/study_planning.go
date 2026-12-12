@@ -11,8 +11,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyPlanningEnqueuer queues Study planning for one language in the caller's
-// transaction. study.EnqueueCoalescedPlanningTx is the production one.
+// StudyPlanningEnqueuer queues a Study job for one learner and language in the
+// caller's transaction: planning (study.EnqueueCoalescedPlanningTx) or the
+// check of withdrawn words (study.EnqueueWithdrawnReviewTx).
 type StudyPlanningEnqueuer func(ctx context.Context, tx pgx.Tx, owner, language string) error
 
 // pushMovesPosition reports whether push differs from the owner's last stored

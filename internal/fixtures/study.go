@@ -588,10 +588,6 @@ func cloneStudyMaterial(item domain.StudyMaterial) domain.StudyMaterial {
 	return item
 }
 
-// EnqueueWithdrawnReview queues nothing: the fixture server has no job queue,
-// and the Study page checks withdrawn words itself.
-func (Study) EnqueueWithdrawnReview(context.Context, string, string) error { return nil }
-
 // EnqueueStudyPreparation prepares material for the next words in stream order
 // that are not yet in study.
 func (s Study) EnqueueStudyPreparation(ctx context.Context, owner, language string) error {

@@ -94,9 +94,15 @@ func TestWithdrawnWordReturnsWhenALemmaDecisionBringsItsEvidenceBack(t *testing.
 	assert.Equal(t, buch.Memory, stays.Memory, "its progress is kept")
 	assert.Equal(t, buch.MaterialID, stays.MaterialID)
 
-	// Re-running the check changes nothing: it is idempotent.
-	require.NoError(t, s.planner.ReviewWithdrawnWords(s.ctx, s.owner.ID, "de"))
+	// Re-running the check changes nothing: it is idempotent. A retried run
+	// still queues the plan an earlier attempt may have failed to queue.
+	s.clearPlanJobs()
+	require.NoError(t, s.planner.ReviewWithdrawnWords(s.ctx, s.owner.ID, "de", false))
 	assert.True(t, s.word("buch").Withdrawn)
+	assert.Zero(t, s.planJobsFor("de"), "a check that changed nothing queues no plan")
+	require.NoError(t, s.planner.ReviewWithdrawnWords(s.ctx, s.owner.ID, "de", true))
+	assert.True(t, s.word("buch").Withdrawn)
+	assert.Equal(t, 1, s.planJobsFor("de"), "a retry queues the plan")
 
 	// Keeping the analyzer's lemma brings the occurrence back. The decision
 	// queues the check, and a second trigger before it runs is absorbed.

@@ -7,17 +7,19 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeWithdrawnReviewer struct {
 	owner, language string
+	replan          bool
 	err             error
 }
 
-func (r *fakeWithdrawnReviewer) ReviewWithdrawnWords(_ context.Context, owner, language string) error {
-	r.owner, r.language = owner, language
+func (r *fakeWithdrawnReviewer) ReviewWithdrawnWords(_ context.Context, owner, language string, replan bool) error {
+	r.owner, r.language, r.replan = owner, language, replan
 	return r.err
 }
 
@@ -26,10 +28,16 @@ func TestWithdrawnReviewWorkerChecksTheJobsLearnerAndLanguage(t *testing.T) {
 	reviewer := &fakeWithdrawnReviewer{}
 	worker := &WithdrawnReviewWorker{Reviewer: reviewer}
 
-	require.NoError(t, worker.Work(t.Context(), &river.Job[WithdrawnReviewArgs]{Args: WithdrawnReviewArgs{OwnerID: "owner", Language: "de", Trigger: "1"}}))
+	job := &river.Job[WithdrawnReviewArgs]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: WithdrawnReviewArgs{OwnerID: "owner", Language: "de", Trigger: "1"}}
+	require.NoError(t, worker.Work(t.Context(), job))
 
 	assert.Equal(t, "owner", reviewer.owner)
 	assert.Equal(t, "de", reviewer.language)
+	assert.False(t, reviewer.replan, "a first attempt plans only on a change")
+
+	job.Attempt = 2
+	require.NoError(t, worker.Work(t.Context(), job))
+	assert.True(t, reviewer.replan, "a retry always plans")
 }
 
 func TestWithdrawnReviewWorkerReturnsTheReviewerErrorSoRiverRetries(t *testing.T) {
@@ -37,7 +45,7 @@ func TestWithdrawnReviewWorkerReturnsTheReviewerErrorSoRiverRetries(t *testing.T
 	failure := errors.New("database down")
 	worker := &WithdrawnReviewWorker{Reviewer: &fakeWithdrawnReviewer{err: failure}}
 
-	err := worker.Work(t.Context(), &river.Job[WithdrawnReviewArgs]{Args: WithdrawnReviewArgs{OwnerID: "owner", Language: "de"}})
+	err := worker.Work(t.Context(), &river.Job[WithdrawnReviewArgs]{JobRow: &rivertype.JobRow{}, Args: WithdrawnReviewArgs{OwnerID: "owner", Language: "de"}})
 
 	assert.ErrorIs(t, err, failure)
 }
@@ -92,7 +100,7 @@ func TestReviewWithdrawnWordsLeavesAWordInStudyAlone(t *testing.T) {
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{inStudy}}, materialErr: errors.New("a word in study is not checked")}
 	service := NewService(store, &recordingRiver{store: store.planStore})
 
-	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de"))
+	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
 	assert.Empty(t, store.txs, "nothing changed, so no plan is queued")
 }
@@ -102,7 +110,7 @@ func TestReviewWithdrawnWordsSkipsAWordAnotherRequestChanged(t *testing.T) {
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{withdrawnWord("haus")}}, materialErr: domain.ErrNotFound}
 	service := NewService(store, &recordingRiver{store: store.planStore})
 
-	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de"))
+	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
 	assert.Empty(t, store.txs, "a word that is gone changes nothing")
 }
@@ -114,13 +122,13 @@ func TestReviewWithdrawnWordsReturnsAStoreFailureSoRiverRetries(t *testing.T) {
 	t.Run("listing the progress", func(t *testing.T) {
 		t.Parallel()
 		store := &withdrawnReviewStore{planStore: &planStore{}, listErr: failure}
-		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de")
+		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
 		assert.ErrorIs(t, err, failure)
 	})
 	t.Run("checking a word", func(t *testing.T) {
 		t.Parallel()
 		store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{withdrawnWord("haus")}}, materialErr: failure}
-		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de")
+		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
 		assert.ErrorIs(t, err, failure)
 	})
 }
@@ -131,7 +139,7 @@ func TestReviewWithdrawnWordsLeavesAnIdiomWithoutAnIndexAlone(t *testing.T) {
 	idiom.StudyItem = domain.IdiomItem("de", "auf die Nerven gehen")
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{idiom}}, materialErr: errors.New("an Idiom is not checked as a word")}
 
-	require.NoError(t, NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de"))
+	require.NoError(t, NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
 	assert.Empty(t, store.txs)
 }

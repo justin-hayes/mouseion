@@ -284,10 +284,6 @@ type StudyReportEvidenceStore interface {
 // provider (ADR 0134 §8).
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
-	// EnqueueWithdrawnReview asks for the learner's withdrawn words in the
-	// language to be checked against current evidence by a durable job, after
-	// a change that may have brought their evidence back.
-	EnqueueWithdrawnReview(ctx context.Context, owner, language string) error
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error

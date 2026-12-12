@@ -47,9 +47,7 @@ func (h *Handler) previewLemmaDecisionStep(r *http.Request, owner, bookID string
 }
 
 // confirmLemmaDecisionStep saves the decision the request names for the given
-// occurrences, then ends the open Wrong-word reports it repaired and queues the
-// check of the learner's withdrawn words, whose evidence it may have brought
-// back.
+// occurrences, then ends the open Wrong-word reports it repaired.
 func (h *Handler) confirmLemmaDecisionStep(r *http.Request, owner, bookID string, selected []string) error {
 	ctx := r.Context()
 	detail, err := h.services.Store.Reading.GetBookDetail(ctx, owner, bookID)
@@ -63,20 +61,7 @@ func (h *Handler) confirmLemmaDecisionStep(r *http.Request, owner, bookID string
 		return err
 	}
 	h.repairStudyReports(r, owner, bookID)
-	h.enqueueWithdrawnReview(r, owner, language)
 	return nil
-}
-
-// enqueueWithdrawnReview queues the check of the learner's withdrawn words in
-// the language after a confirmed decision. The decision is already saved; a
-// failure here is logged, and the next trigger queues the check again.
-func (h *Handler) enqueueWithdrawnReview(r *http.Request, owner, language string) {
-	if h.services.Study == nil {
-		return
-	}
-	if err := h.services.Study.EnqueueWithdrawnReview(r.Context(), owner, language); err != nil {
-		log.Printf("mouseion: queue the withdrawn-word check after a lemma decision: %v", err)
-	}
 }
 
 // writeLemmaDecisionError answers a failed step: a missing Book is not found,
