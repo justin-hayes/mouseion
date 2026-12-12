@@ -347,7 +347,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner.ID, first.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State)
+	require.Equal(t, domain.JobStateCompleted, status.State)
 	require.Equal(t, first.RunID, update.publishedRun(t, ctx, book.ID))
 
 	// The decision sits on a token the next run will hold again, identical in
@@ -369,7 +369,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	require.NotEqual(t, first.RunID, adopted.RunID)
 	status, err = h.service.Wait(ctx, h.owner.ID, adopted.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State)
+	require.Equal(t, domain.JobStateCompleted, status.State)
 	require.Eventually(t, func() bool { return update.publishedRun(t, ctx, book.ID) == adopted.RunID }, 10*time.Second, 25*time.Millisecond)
 
 	var onNewRun, carryOvers int

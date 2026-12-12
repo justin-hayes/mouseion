@@ -11,10 +11,10 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,7 +62,7 @@ func TestImportedMainTextFixtureAnalysisExcludesAncillaryText(t *testing.T) {
 	require.NoError(t, err)
 	status, err := NewService(store.Pool(), client).Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, rivertype.JobStateCompleted, status.State)
+	assert.Equal(t, domain.JobStateCompleted, status.State)
 	assert.Equal(t, []string{"Kapitel eins\n\nDies ist Haupttext eins.", "Kapitel zwei\n\nDies ist Haupttext zwei."}, analyzed)
 
 	rows, err := pool.Query(ctx, `SELECT sentence_text FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 ORDER BY sentence_ordinal`, owner.ID, status.CorpusID)
@@ -144,7 +144,7 @@ func TestImportedGutenbergFixtureAnalysisExcludesDistributorText(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.JobStateCompleted, status.State, status.Error)
 	assert.Len(t, analyzed, 3, "the header and END units are analyzed and trimmed, while later units are excluded")
 	assert.NotContains(t, analyzed, "back", "a post-licence illustration unit is excluded whole")
 
