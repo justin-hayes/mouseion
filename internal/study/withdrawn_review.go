@@ -132,8 +132,7 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 // started absorbs it, so a burst of triggers queues one check per learner and
 // language; a running check never does, since it may already have read the
 // evidence. It queues nothing for a language Study does not serve. now is the
-// caller's clock; a nil clock yields a process-local sequence, so production
-// callers must supply one.
+// caller's clock; a nil clock falls back to the wall clock.
 func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	if language == "" || !Available(language) {
 		return nil
