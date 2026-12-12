@@ -488,6 +488,30 @@ func TestGetCompletedAnalysisErrorPaths(t *testing.T) {
 	})
 }
 
+func TestAnalysisResultMissingCorpus(t *testing.T) {
+	t.Parallel()
+	h := newAnalysisErrorHarness(t)
+	source := h.source(t, "result-missing-corpus")
+	job, err := h.client.Insert(h.ctx, JobArgs{OwnerID: h.owner, SourceMaterialID: source.ID, ContentHash: source.ContentHash, Language: "de"}, &river.InsertOpts{Queue: Queue, MaxAttempts: 1})
+	require.NoError(t, err)
+	_, err = h.pool.Exec(h.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE id=$1`, job.Job.ID)
+	require.NoError(t, err)
+	// The corpus foreign key makes a missing published row impossible through
+	// normal writes; drop it for this case and restore it after deleting the row.
+	_, err = h.pool.Exec(h.ctx, `ALTER TABLE analysis_jobs DROP CONSTRAINT analysis_jobs_owner_id_corpus_id_fkey`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		//nolint:errcheck,gosec // the row is gone before the constraint returns.
+		h.pool.Exec(context.Background(), `DELETE FROM analysis_jobs WHERE river_job_id=$1`, job.Job.ID)
+		_, restoreErr := h.pool.Exec(context.Background(), `ALTER TABLE analysis_jobs ADD CONSTRAINT analysis_jobs_owner_id_corpus_id_fkey FOREIGN KEY (owner_id, corpus_id) REFERENCES corpora(owner_id, id) ON DELETE SET NULL`)
+		require.NoError(t, restoreErr)
+	})
+	_, err = h.pool.Exec(h.ctx, `INSERT INTO analysis_jobs(river_job_id,owner_id,source_material_id,content_hash,corpus_id,display_number) VALUES($1,$2,$3,$4,'00000000-0000-0000-0000-000000000001',(SELECT COALESCE(MAX(display_number),0)+1 FROM analysis_jobs WHERE owner_id=$2))`, job.Job.ID, h.owner, source.ID, source.ContentHash)
+	require.NoError(t, err)
+	_, err = h.service.Result(h.ctx, h.owner, job.Job.ID)
+	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
+}
+
 func TestAnalysisWaitErrorPaths(t *testing.T) {
 	t.Parallel()
 	h := newAnalysisErrorHarness(t)
