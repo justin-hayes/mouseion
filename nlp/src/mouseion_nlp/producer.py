@@ -85,10 +85,14 @@ FRENCH_NORMALIZATION_PROFILE = "french"
 FRENCH_NORMALIZATION_VERSION = "4"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
-# Italian keeps the default profile but has its own version so that it can be
-# raised alone: Italian analyses now carry Multiword tokens, Native tags and
-# Named entities.
-ITALIAN_NORMALIZATION_VERSION = "1.5.0"
+ITALIAN_NORMALIZATION_PROFILE = "italian"
+# Version 2 is active: NFC plus case folding with accents preserved, the
+# typographic apostrophe folded in the canonical lemma only, and the same
+# lemma-edge cleaning as the Go profile. Version 1 stays addressable in the Go
+# registry for reproducible historical analysis. Later Italian producer repairs
+# raise this version, and only this one, so an existing Italian Book is offered
+# an Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "2"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -97,6 +101,8 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# Italian folds the same typographic apostrophe, so po' and po’ are one item.
+ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
 # the sentence it closes, sometimes emits an opening guillemet as its own
@@ -1090,8 +1096,8 @@ class Producer:
             return GREEK_NORMALIZATION_PROFILE, GREEK_NORMALIZATION_VERSION
         if self._is_french(language):
             return FRENCH_NORMALIZATION_PROFILE, FRENCH_NORMALIZATION_VERSION
-        if _language_family(language) == "it":
-            return DEFAULT_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
+        if self._is_italian(language):
+            return ITALIAN_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
         return DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION
 
     def native_tag_scheme(self, language: str) -> str:
@@ -1146,6 +1152,10 @@ class Producer:
         return _language_family(language) == "fr"
 
     @staticmethod
+    def _is_italian(language: str) -> bool:
+        return _language_family(language) == "it"
+
+    @staticmethod
     def _canonical_lemma(language: str, lemma: str) -> str:
         if Producer._is_german(language):
             lowered = lemma.lower()
@@ -1156,6 +1166,11 @@ class Producer:
             # sûr≠sur. Only the canonical lemma folds the typographic
             # apostrophe; the raw lemma and source text are untouched.
             value = value.replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        elif Producer._is_italian(language):
+            # The Italian profile applies the same lemma-edge cleaning as Go,
+            # so S. becomes s and 1° becomes 1, and folds the typographic
+            # apostrophe in the canonical lemma only.
+            value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
         return value
 
     @staticmethod
