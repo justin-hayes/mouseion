@@ -27,7 +27,7 @@ make test-budget      # wall-clock budget tests, sequential with no race detecto
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate (~4.5 min)
 make coverage-new-ci PR=<n> # the same preview against PR <n>'s CI coverage reports, in seconds
 make lint-go          # pinned golangci-lint over the complete Go module
-make lint             # make lint-go + ruff check/format + mypy over the NLP source + the Calibre and KOReader plugin checks
+make lint             # lint-go + ruff check/format and mypy over the NLP sources/scripts and tools/*.py + Biome lint/format + the Playwright type check + the Calibre and KOReader plugin checks
 make koreader-plugin-check # pinned luacheck + busted over koreader/; builds its own LuaJIT toolchain on first use (needs uv + a C compiler)
 make deadcode         # fail on functions no main package reaches (tests don't count), minus tools/deadcode-allowlist.txt
 make browser-smoke    # Playwright against cmd/fixtureserver
