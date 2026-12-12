@@ -131,14 +131,16 @@ SELECT s.id::text AS id, s.document_digest::text AS document_digest, s.start_xpo
    AND refused.analysis_run_id = cai.analysis_run_id
  WHERE k.owner_id = $1::uuid AND k.book_id = $2::uuid
    AND (p.read_span_id IS NOT NULL
-        OR ($3::boolean AND (lf.id IS NOT NULL OR refused.id IS NOT NULL)))
+        OR ($3::boolean AND lf.id IS NOT NULL)
+        OR ($4::boolean AND refused.id IS NOT NULL))
  ORDER BY s.started_at, s.id
 `
 
 type ListBookReadSpansToPlaceParams struct {
-	Owner   string
-	Book    string
-	CatchUp bool
+	Owner          string
+	Book           string
+	CatchUp        bool
+	RetryTooCoarse bool
 }
 
 type ListBookReadSpansToPlaceRow struct {
@@ -153,18 +155,24 @@ type ListBookReadSpansToPlaceRow struct {
 // query is scoped to the owner.
 // The Book's Read spans the placement job places: the pending ones (the
 // read_spans_to_place view): none yet, a placement from an earlier analysis, or
-// one waiting for a link or an analysis that may have arrived; and, on the
-// ship-time catch-up only, every span of the Book's current generated Library
-// file, which is placed inside its spine file's slice of the unit (#3395), and
-// every span refused as too_coarse in the current analysis, which the
-// empty-element rule may place now (#3840). The former must be re-placed once
-// because a placement recorded under the whole-unit rule that shipped before
-// slicing cannot be told from a sliced one once stored (#3417 catch-up). The
-// latter is recorded again when the new rule still refuses it; an ordinary job
-// leaves both alone, so it never re-walks a Book's whole history. Placing an
-// unchanged span stores the same result.
+// one waiting for a link or an analysis that may have arrived; on the
+// ship-time catch-up, every span of the Book's current generated Library file,
+// which is placed inside its spine file's slice of the unit (#3395); and, on the
+// one-time refusal catch-up, every span refused as too_coarse in the current
+// analysis, which the empty-element rule may place now (#3840). The generated
+// file's spans must be re-placed once because a placement recorded under the
+// whole-unit rule that shipped before slicing cannot be told from a sliced one
+// once stored (#3417 catch-up). The refused spans are recorded again when the
+// new rule still refuses them. An ordinary job leaves all three groups alone,
+// so it never re-walks a Book's whole history. Placing an unchanged span stores
+// the same result.
 func (q *Queries) ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error) {
-	rows, err := q.db.Query(ctx, listBookReadSpansToPlace, arg.Owner, arg.Book, arg.CatchUp)
+	rows, err := q.db.Query(ctx, listBookReadSpansToPlace,
+		arg.Owner,
+		arg.Book,
+		arg.CatchUp,
+		arg.RetryTooCoarse,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -202,11 +210,7 @@ SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id,
    AND lf.state = 'current' AND lf.provenance = 'generated'
    AND lf.content_revision_id = cai.content_revision_id
    AND lf.document_digest = s.document_digest
-  LEFT JOIN read_span_placements refused
-    ON refused.read_span_id = s.id
-   AND refused.reason = 'too_coarse'
-   AND refused.analysis_run_id = cai.analysis_run_id
- WHERE p.read_span_id IS NOT NULL OR lf.id IS NOT NULL OR refused.id IS NOT NULL
+ WHERE p.read_span_id IS NOT NULL OR lf.id IS NOT NULL
  GROUP BY k.owner_id, k.book_id
  ORDER BY k.owner_id, k.book_id
 `
@@ -220,14 +224,11 @@ type ListBooksWithReadSpansToPlaceRow struct {
 }
 
 // The Books with a Read span the placement job places: the pending ones (the
-// read_spans_to_place view), every Book with a Read span of its current
+// read_spans_to_place view), and every Book with a Read span of its current
 // generated Library file, which is placed inside its spine file's slice (#3395)
-// and so is placed again at each start, like the generation sweep, and every
-// Book with a span refused as too_coarse in its current analysis, which the
-// empty-element rule may place now (#3840) and so is placed again at the next
-// start. It reports how many spans there are and when the latest arrived: a
-// revision that changes when another span arrives or the Book's analysis
-// changes.
+// and so is placed again at each start, like the generation sweep. It reports
+// how many spans there are and when the latest arrived: a revision that changes
+// when another span arrives or the Book's analysis changes.
 func (q *Queries) ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error) {
 	rows, err := q.db.Query(ctx, listBooksWithReadSpansToPlace)
 	if err != nil {
@@ -237,6 +238,60 @@ func (q *Queries) ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBook
 	items := []ListBooksWithReadSpansToPlaceRow{}
 	for rows.Next() {
 		var i ListBooksWithReadSpansToPlaceRow
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.BookID,
+			&i.Pending,
+			&i.Latest,
+			&i.AnalysisRun,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBooksWithRefusedReadSpans = `-- name: ListBooksWithRefusedReadSpans :many
+SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id,
+       count(DISTINCT s.id)::bigint AS pending, max(s.received_at)::timestamptz AS latest,
+       COALESCE(max(cai.analysis_run_id::text), '')::text AS analysis_run
+  FROM read_spans s
+  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+  JOIN current_analysis_identity cai
+    ON cai.owner_id = k.owner_id AND cai.book_id = k.book_id
+  JOIN read_span_placements refused
+    ON refused.read_span_id = s.id
+   AND refused.reason = 'too_coarse'
+   AND refused.analysis_run_id = cai.analysis_run_id
+ GROUP BY k.owner_id, k.book_id
+ ORDER BY k.owner_id, k.book_id
+`
+
+type ListBooksWithRefusedReadSpansRow struct {
+	OwnerID     string
+	BookID      string
+	Pending     int64
+	Latest      time.Time
+	AnalysisRun string
+}
+
+// The Books with a Read span refused as too_coarse in its current analysis, for
+// the one-time catch-up the empty-element rule needs (#3840). It reports how
+// many spans were refused and when the latest arrived, the revision a placement
+// job keys on.
+func (q *Queries) ListBooksWithRefusedReadSpans(ctx context.Context) ([]ListBooksWithRefusedReadSpansRow, error) {
+	rows, err := q.db.Query(ctx, listBooksWithRefusedReadSpans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBooksWithRefusedReadSpansRow{}
+	for rows.Next() {
+		var i ListBooksWithRefusedReadSpansRow
 		if err := rows.Scan(
 			&i.OwnerID,
 			&i.BookID,

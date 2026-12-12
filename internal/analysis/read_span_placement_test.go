@@ -14,3 +14,11 @@ func TestEnqueueMissingReadSpanPlacementsNeedsAConfiguredService(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestEnqueueRefusedReadSpanPlacementsNeedsAConfiguredService(t *testing.T) {
+	var service *Service
+
+	err := service.EnqueueRefusedReadSpanPlacements(context.Background())
+
+	require.Error(t, err)
+}

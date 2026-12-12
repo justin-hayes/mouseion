@@ -519,6 +519,7 @@ func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *
 	analysis.AddConstructionRebuildWorker(workers, store)
 	analysis.AddPositionAnchorWorker(workers, store, files)
 	analysis.AddReadSpanPlacementWorker(workers, store, files)
+	analysis.AddRefusedReadSpanPlacementCatchUpWorker(workers, store)
 	return analysis.NewClient(store.Pool(), store, nlp, capabilities, workers)
 }
 
@@ -654,6 +655,9 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	}
 	if err := analysisService.EnqueueMissingReadSpanPlacements(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Read span placements: %w", err)
+	}
+	if err := analysisService.EnqueueRefusedReadSpanPlacements(ctx); err != nil {
+		return nil, nil, fmt.Errorf("schedule refused Read span placements: %w", err)
 	}
 	if err := analysisService.EnqueueMissingConstructionRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Construction occurrences: %w", err)

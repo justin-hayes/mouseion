@@ -55,9 +55,10 @@ type ReadSpanPlacementLocators struct {
 // start at or after its end as ends out of order. catchUp also re-places every
 // span of the Book's current generated classical Library file, including ones
 // already placed, so the ship-time catch-up redoes what the whole-unit rule
-// stored; it also re-places every span refused as too_coarse in the current
-// analysis, so the empty-element rule gets one attempt at what it refused
-// before (#3840). An ordinary job leaves both alone. A span whose digest the
+// stored; an ordinary job leaves them alone. retryTooCoarse also re-places every
+// span refused as too_coarse in the current analysis, so the one-time catch-up
+// after the empty-element rule gets one attempt at what it refused before
+// (#3840); an ordinary job leaves them alone. A span whose digest the
 // analysis's content revision does not accept is recorded as another file (ADR
 // 0149), and a Book with no analysis records no analysis. A span from the Book's
 // current generated classical Library file is placed inside the slice of the
@@ -71,7 +72,7 @@ type ReadSpanPlacementLocators struct {
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash
 // cannot leave them stored with no plan (spec #3349, ADR 0159 §6).
-func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		// Publication and unlink lock the Book for update: holding it shared
@@ -83,7 +84,7 @@ func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, o
 		if err != nil {
 			return err
 		}
-		spans, err := q.ListBookReadSpansToPlace(ctx, sqlcgen.ListBookReadSpansToPlaceParams{Owner: owner, Book: bookID, CatchUp: catchUp})
+		spans, err := q.ListBookReadSpansToPlace(ctx, sqlcgen.ListBookReadSpansToPlaceParams{Owner: owner, Book: bookID, CatchUp: catchUp, RetryTooCoarse: retryTooCoarse})
 		if err != nil || len(spans) == 0 {
 			return err
 		}
@@ -699,6 +700,21 @@ func ListBooksWithReadSpansToPlace(ctx context.Context, pool *pgxpool.Pool) ([]R
 	return targets, nil
 }
 
+// ListBooksWithRefusedReadSpans lists every Book with a Read span refused as
+// too_coarse in its current analysis, for the one-time catch-up after the
+// empty-element rule (#3840).
+func ListBooksWithRefusedReadSpans(ctx context.Context, pool *pgxpool.Pool) ([]ReadSpanPlacementTarget, error) {
+	rows, err := sqlcgen.New(pool).ListBooksWithRefusedReadSpans(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find Books with refused Read spans: %w", err)
+	}
+	targets := make([]ReadSpanPlacementTarget, len(rows))
+	for i, row := range rows {
+		targets[i] = ReadSpanPlacementTarget{OwnerID: row.OwnerID, BookID: row.BookID, Revision: readSpanPlacementRevision(row.Pending, row.Latest, row.AnalysisRun)}
+	}
+	return targets, nil
+}
+
 // ReadSpanPlacementEnqueuer queues the placement of one Book's Read spans in the
 // caller's transaction. analysis.EnqueueReadSpanPlacementsTx is the production
 // one.
@@ -739,12 +755,18 @@ func (s *PostgresStore) queuePluginDocumentReadSpans(ctx context.Context, tx pgx
 // ResolveBookReadSpansWithPlanning places the Book's Read spans on the store's
 // pool, so analysis reaches it through the store instead of holding a pool
 // (ADR 0185 §3).
-func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookReadSpansWithPlanning(ctx, s.pool, owner, bookID, catchUp, locators, enqueue)
+func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+	return ResolveBookReadSpansWithPlanning(ctx, s.pool, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
 }
 
 // ListBooksWithReadSpansToPlace lists the Books with Read spans to place on the
 // store's pool, so analysis reaches it through the store (ADR 0185 §3).
 func (s *PostgresStore) ListBooksWithReadSpansToPlace(ctx context.Context) ([]ReadSpanPlacementTarget, error) {
 	return ListBooksWithReadSpansToPlace(ctx, s.pool)
+}
+
+// ListBooksWithRefusedReadSpans lists the Books with a Read span refused as
+// too_coarse in the current analysis, on the store's pool.
+func (s *PostgresStore) ListBooksWithRefusedReadSpans(ctx context.Context) ([]ReadSpanPlacementTarget, error) {
+	return ListBooksWithRefusedReadSpans(ctx, s.pool)
 }

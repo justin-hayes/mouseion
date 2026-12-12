@@ -280,7 +280,7 @@ func (w spineWalk) locateClassicalElement(steps []xpointerStep, trace classicalT
 	if location, ok := w.classicalElementText(deepest, trace); ok {
 		return location
 	}
-	if endsWithElementStep(steps) && !isHeadingElement(deepest.name) {
+	if namesExistingElement(chain, steps) {
 		if traced, ok := w.firstClassicalCharacterAfter(deepest, trace); ok {
 			if location, ok := classicalElementLocation(trace, traced); ok {
 				return location
@@ -321,18 +321,15 @@ func classicalElementLocation(trace classicalTrace, traced int) (PositionLocatio
 
 // firstClassicalCharacter is where the first sentence character below node
 // falls in the traced text. Heading text is not sentence text, so a heading's
-// own group is passed over.
+// own group is passed over. Node itself may be the text node, as a sibling of
+// an empty element puts its text.
 func (w spineWalk) firstClassicalCharacter(node *domNode, trace classicalTrace) (int, bool) {
+	if node.name == "" {
+		return w.firstClassicalTextNode(node, trace)
+	}
 	for _, kid := range node.children {
 		if kid.name == "" {
-			if whitespaceOnly(kid.text) {
-				continue
-			}
-			mark, ok := w.characterMark(kid, 0)
-			if !ok {
-				continue
-			}
-			if traced, ok := trace.textOffset(mark); ok {
+			if traced, ok := w.firstClassicalTextNode(kid, trace); ok {
 				return traced, true
 			}
 			continue
@@ -342,6 +339,19 @@ func (w spineWalk) firstClassicalCharacter(node *domNode, trace classicalTrace) 
 		}
 	}
 	return 0, false
+}
+
+// firstClassicalTextNode is where a text node's first sentence character falls
+// in the traced text, or false when the node holds none.
+func (w spineWalk) firstClassicalTextNode(node *domNode, trace classicalTrace) (int, bool) {
+	if whitespaceOnly(node.text) {
+		return 0, false
+	}
+	mark, ok := w.characterMark(node, 0)
+	if !ok {
+		return 0, false
+	}
+	return trace.textOffset(mark)
 }
 
 // firstClassicalCharacterAfter is where the first sentence character after node

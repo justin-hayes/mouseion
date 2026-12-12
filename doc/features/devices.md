@@ -529,10 +529,10 @@ revision does not accept is recorded as **another file**, one whose end could be
 placed only to its unit as **position too coarse**, one whose placed start is at
 or after its end as **ends out of order**, and one with no piece in the analysed
 text as **outside the analysed text**. A span already recorded as position too
-coarse is placed again by the startup catch-up, so the empty-element rule gets
-one attempt at what it refused before; a refusal that still holds is recorded
-again. A span with at least one placed piece is not unplaced, even when it also
-names a piece the analysis could not place.
+coarse is placed again by the one-time catch-up after the upgrade, so the
+empty-element rule gets one attempt at what it refused before; a refusal that
+still holds is recorded again. A span with at least one placed piece is not
+unplaced, even when it also names a piece the analysis could not place.
 
 Book detail says how many of the Book's linked spans its current analysis could
 not place, by reason, as one line such as "12 reading stretches couldn't be

@@ -329,10 +329,10 @@ func (w spineWalk) locateElement(steps []xpointerStep, unitEnd int) PositionLoca
 	if offset, ok := w.firstCharacter(deepest); ok {
 		return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
 	}
-	if !endsWithElementStep(steps) {
-		// A text() step the document does not have keeps the old fallback: the
-		// nearest ancestor with text.
-		for index := len(chain) - 2; index >= 2; index-- {
+	if !namesExistingElement(chain, steps) {
+		// A path that does not end at an element the document has keeps the old
+		// fallback: the nearest element of the path with text.
+		for index := len(chain) - 1; index >= 2; index-- {
 			if offset, ok := w.firstCharacter(chain[index]); ok {
 				return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
 			}
@@ -342,9 +342,16 @@ func (w spineWalk) locateElement(steps []xpointerStep, unitEnd int) PositionLoca
 	// The path names an element with no text: where the next text begins, or
 	// the end of the unit when no text follows it.
 	if offset, ok := w.firstCharacterAfter(deepest); ok {
-		return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
+		return PositionLocation{Offset: min(offset, unitEnd), Precision: domain.PositionPrecisionElement}
 	}
 	return PositionLocation{Offset: unitEnd, Precision: domain.PositionPrecisionElement}
+}
+
+// namesExistingElement reports whether the path ends at an element step and the
+// document has every element the path names. A path whose last step is missing
+// is not the element the xpointer names, so it keeps the old fallback.
+func namesExistingElement(chain []*domNode, steps []xpointerStep) bool {
+	return endsWithElementStep(steps) && len(chain) == len(steps)+1
 }
 
 // endsWithElementStep reports whether the path's last step names an element,
@@ -354,21 +361,34 @@ func endsWithElementStep(steps []xpointerStep) bool {
 }
 
 // firstCharacter is where the first text node below node that the extractor
-// kept puts its first character.
+// kept puts its first character. Node itself may be the text node, as a
+// sibling of an empty element puts its text.
 func (w spineWalk) firstCharacter(node *domNode) (int, bool) {
+	if node.name == "" {
+		return w.firstTextNodeCharacter(node)
+	}
 	for _, kid := range node.children {
 		if kid.name == "" {
-			if whitespaceOnly(kid.text) {
-				continue
-			}
-			if location := w.locateCharacter(kid, 0); location.Precision == domain.PositionPrecisionExact {
-				return location.Offset, true
+			if offset, ok := w.firstTextNodeCharacter(kid); ok {
+				return offset, true
 			}
 			continue
 		}
 		if offset, ok := w.firstCharacter(kid); ok {
 			return offset, true
 		}
+	}
+	return 0, false
+}
+
+// firstTextNodeCharacter is where a text node the extractor kept puts its first
+// character, or false when the node is whitespace alone or was skipped.
+func (w spineWalk) firstTextNodeCharacter(node *domNode) (int, bool) {
+	if whitespaceOnly(node.text) {
+		return 0, false
+	}
+	if location := w.locateCharacter(node); location.Precision == domain.PositionPrecisionExact {
+		return location.Offset, true
 	}
 	return 0, false
 }
@@ -486,11 +506,12 @@ func (w spineWalk) characterMark(node *domNode, offset int) (textMark, bool) {
 	return mark, true
 }
 
-// locateCharacter places character offset of the text node in the unit text.
-// crengine collapses a run of whitespace in a text node to one space, so the
-// offset is counted over the collapsed text and mapped back to the source.
-func (w spineWalk) locateCharacter(node *domNode, offset int) PositionLocation {
-	mark, ok := w.characterMark(node, offset)
+// locateCharacter places the first character of the text node in the unit text.
+// crengine collapses a run of whitespace in a text node to one space, so an
+// offset into the node is counted over the collapsed text and mapped back to
+// the source.
+func (w spineWalk) locateCharacter(node *domNode) PositionLocation {
+	mark, ok := w.characterMark(node, 0)
 	if !ok {
 		return unitLocation
 	}

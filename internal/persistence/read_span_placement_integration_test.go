@@ -111,11 +111,37 @@ func (f *readSpanFixture) work(t *testing.T, owner, book string) {
 	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
 }
 
-// workCatchUp runs the job the startup catch-up queues.
-func (f *readSpanFixture) workCatchUp(t *testing.T, owner, book string) {
+// workRetryTooCoarse runs the job the one-time refusal catch-up queues.
+func (f *readSpanFixture) workRetryTooCoarse(t *testing.T, owner, book string) {
 	t.Helper()
-	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book, CatchUp: true}}
-	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, job))
+	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book, RetryTooCoarse: true}}
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
+}
+
+// runRefusalCatchUp runs the one-time refusal catch-up worker, as River does.
+func (f *readSpanFixture) runRefusalCatchUp(t *testing.T) {
+	t.Helper()
+	job := &river.Job[analysis.RefusedReadSpanPlacementCatchUpArgs]{}
+	require.NoError(t, (&analysis.RefusedReadSpanPlacementCatchUpWorker{Store: f.h.store}).Work(f.h.ctx, job))
+}
+
+// refusalCatchUpJobs is how many one-time refusal catch-up job rows River
+// holds, in any state.
+func (f *readSpanFixture) refusalCatchUpJobs(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx,
+		`SELECT count(*) FROM river_job WHERE kind=$1`, (analysis.RefusedReadSpanPlacementCatchUpArgs{}).Kind()).Scan(&n))
+	return n
+}
+
+// settleRefusalCatchUp moves the one-time refusal catch-up to a settled state,
+// as a completed run leaves it.
+func (f *readSpanFixture) settleRefusalCatchUp(t *testing.T) {
+	t.Helper()
+	_, err := f.h.store.Pool().Exec(f.h.ctx,
+		`UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, (analysis.RefusedReadSpanPlacementCatchUpArgs{}).Kind())
+	require.NoError(t, err)
 }
 
 type readSpanPlacementRow struct {
@@ -182,6 +208,20 @@ SELECT p.id::text
   JOIN read_spans s ON s.id = p.read_span_id
  WHERE s.owner_id = $1 AND s.start_xpointer = $2`, f.owner, startXPointer).Scan(&id))
 	return id
+}
+
+// unitStartOffset is where the unit the spine item holds starts in the Book's
+// full text.
+func (f *readSpanFixture) unitStartOffset(t *testing.T, spine int) int64 {
+	t.Helper()
+	var start int64
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT u.start_offset
+  FROM current_analysis_identity ca
+  JOIN source_material_units u
+    ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+ WHERE ca.owner_id = $1 AND ca.book_id = $2 AND u.spine_index = $3`, f.owner, f.book, spine).Scan(&start))
+	return start
 }
 
 // unitText is the analysed text of the unit the spine item holds.
@@ -374,6 +414,18 @@ func TestAReadSpanFromATextlessStartElementIsPlaced(t *testing.T) {
 		}
 		require.True(t, found)
 	})
+	t.Run("Read text includes the unit's last page", func(t *testing.T) {
+		readText, err := f.h.store.StudyReadText(f.h.ctx, f.owner, storecontract.Language)
+		require.NoError(t, err)
+		var ranges []domain.StudyReadRange
+		for _, book := range readText {
+			if book.BookID == f.book {
+				ranges = book.Ranges
+			}
+		}
+		start := f.unitStartOffset(t, 0)
+		require.Contains(t, ranges, domain.StudyReadRange{Start: start, End: start + int64(len([]rune(unitText)))})
+	})
 }
 
 // placeTooCoarse records a too_coarse refusal against the Book's current
@@ -398,9 +450,10 @@ VALUES ($1, $2, $3, $4, $5)`, span, run, corpus, unit, domain.ReadSpanTooCoarse)
 }
 
 // A span refused as too_coarse before the empty-element rule is placed again by
-// the startup catch-up, while an ordinary placement job leaves it alone; a
-// refusal that still holds is recorded again (#3840).
-func TestAReadSpanRefusedAsTooCoarseIsPlacedAgainAtStartup(t *testing.T) {
+// the one-time refusal catch-up, while an ordinary placement job leaves it
+// alone; a refusal that still holds is recorded again and the settled catch-up
+// is not inserted again (#3840).
+func TestAReadSpanRefusedAsTooCoarseIsPlacedAgainOnce(t *testing.T) {
 	t.Parallel()
 	const titlePage = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
 		`<img src="cover.png"/><p>Titel</p><p>Widmung</p><p><img src="plate.png"/></p></body></html>`
@@ -408,6 +461,7 @@ func TestAReadSpanRefusedAsTooCoarseIsPlacedAgainAtStartup(t *testing.T) {
 		files["OPS/Text/titel.xhtml"] = []byte(titlePage)
 	})
 	f := newReadSpanFixtureFromEPUB(t, data, nil)
+	f.h.store.SetReadSpanPlacementEnqueuer(nil)
 	start := "/body/DocFragment[1]/body/img.0"
 	f.store(t, f.span(readSpanDigest, start, "/body/DocFragment[1]/body/p[3]/img.0", 0))
 	f.placeTooCoarse(t, start, 0)
@@ -417,30 +471,41 @@ func TestAReadSpanRefusedAsTooCoarseIsPlacedAgainAtStartup(t *testing.T) {
 	require.Equal(t, string(domain.ReadSpanTooCoarse), f.placement(t, start).Reason, "an ordinary job does not retry it")
 
 	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
-	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.h.ctx))
-	require.Positive(t, f.jobs(t), "the startup catch-up queues the Book with a too_coarse span")
+	require.NoError(t, service.EnqueueRefusedReadSpanPlacements(f.h.ctx))
+	require.Equal(t, 1, f.refusalCatchUpJobs(t), "the startup queues the one-time catch-up")
+	require.NoError(t, service.EnqueueRefusedReadSpanPlacements(f.h.ctx))
+	require.Equal(t, 1, f.refusalCatchUpJobs(t), "a live catch-up is not queued again")
 
-	f.workCatchUp(t, f.owner, f.book)
+	f.runRefusalCatchUp(t)
+	require.Positive(t, f.jobs(t), "the catch-up queues the Book's refusal retry")
+	f.workRetryTooCoarse(t, f.owner, f.book)
+
 	row := f.placement(t, start)
 	require.Empty(t, row.Reason, "the new rule places it")
 	require.EqualValues(t, len([]rune(f.unitText(t, 0))), row.End)
 	require.Empty(t, f.unplaced(t))
 
-	t.Run("a refusal that still holds is recorded again", func(t *testing.T) {
+	t.Run("a refusal that still holds is recorded again, and a settled catch-up is not reinserted", func(t *testing.T) {
 		t.Parallel()
 		still := newReadSpanFixture(t)
+		still.h.store.SetReadSpanPlacementEnqueuer(nil)
 		stillStart := "/body/DocFragment[2]/svg/text().0"
 		still.store(t, still.span(readSpanDigest, stillStart, "/body/DocFragment[2]/body/p[3]/text()[1].4", 0))
 		still.placeTooCoarse(t, stillStart, 1)
 
 		service := analysis.NewService(still.h.store.Pool(), mustAnalysisClient(t, still.h))
-		require.NoError(t, service.EnqueueMissingReadSpanPlacements(still.h.ctx))
-		still.workCatchUp(t, still.owner, still.book)
+		require.NoError(t, service.EnqueueRefusedReadSpanPlacements(still.h.ctx))
+		still.runRefusalCatchUp(t)
+		still.workRetryTooCoarse(t, still.owner, still.book)
 		require.Equal(t, string(domain.ReadSpanTooCoarse), still.placement(t, stillStart).Reason)
 
 		before := still.placementID(t, stillStart)
 		still.work(t, still.owner, still.book)
 		require.Equal(t, before, still.placementID(t, stillStart), "an ordinary job does not retry the refusal")
+
+		still.settleRefusalCatchUp(t)
+		require.NoError(t, service.EnqueueRefusedReadSpanPlacements(still.h.ctx))
+		require.Equal(t, 1, still.refusalCatchUpJobs(t), "a settled catch-up is not inserted again while its row exists")
 	})
 }
 

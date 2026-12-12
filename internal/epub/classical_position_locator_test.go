@@ -186,9 +186,9 @@ func TestClassicalFirstCharacterSkipsWhatTheSliceDoesNotHold(t *testing.T) {
 		name string
 		node *domNode
 	}{
-		{"a whitespace-only text node", &domNode{children: []*domNode{{name: "", text: []rune("  ")}, marked}}},
-		{"a text node the extractor skipped", &domNode{children: []*domNode{{name: "", token: 2, text: []rune("x")}, marked}}},
-		{"text below a child element", &domNode{children: []*domNode{{name: "span", children: []*domNode{marked}}}}},
+		{"a whitespace-only text node", &domNode{name: "p", children: []*domNode{{name: "", text: []rune("  ")}, marked}}},
+		{"a text node the extractor skipped", &domNode{name: "p", children: []*domNode{{name: "", token: 2, text: []rune("x")}, marked}}},
+		{"text below a child element", &domNode{name: "p", children: []*domNode{{name: "span", children: []*domNode{marked}}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,7 +200,7 @@ func TestClassicalFirstCharacterSkipsWhatTheSliceDoesNotHold(t *testing.T) {
 	}
 	t.Run("no sentence text below the node", func(t *testing.T) {
 		t.Parallel()
-		_, ok := walk.firstClassicalCharacter(&domNode{}, trace)
+		_, ok := walk.firstClassicalCharacter(&domNode{name: "p"}, trace)
 		require.False(t, ok)
 	})
 }
@@ -333,6 +333,28 @@ func TestLocateClassicalPositionPlacesAnEmptyElementAtTheNextSliceText(t *testin
 	})
 }
 
+func TestLocateClassicalPositionPlacesAnEmptyInlineElementAtTheTextAfterIt(t *testing.T) {
+	t.Parallel()
+	data := classicalTestEPUB(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body>`+
+		`<p>Vor <span/>nach dem Absatz.</p></body></html>`)
+	const sliceText = "Vor nach dem Absatz."
+
+	location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/p[1]/span", sliceText)
+	require.NoError(t, err)
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, len([]rune("Vor ")), location.Offset)
+}
+
+func TestLocateClassicalPositionPlacesATrailingEmptyHeadingAtTheSliceEnd(t *testing.T) {
+	t.Parallel()
+	data := classicalTestEPUB(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>abc</p><h2/></body></html>`)
+
+	location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/h2", "abc")
+	require.NoError(t, err)
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, 3, location.Offset)
+}
+
 func TestPlaceClassicalPositionKeepsTheUnitWhenItCannotPlace(t *testing.T) {
 	t.Parallel()
 
@@ -388,7 +410,7 @@ func TestLocatorKeepsTheUnitForATraceThatNeverFinalizedItsGroup(t *testing.T) {
 	})
 	t.Run("a character in a text node the extractor skipped", func(t *testing.T) {
 		t.Parallel()
-		location := walk.locateCharacter(text, 0)
+		location := walk.locateCharacter(text)
 		require.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 	t.Run("a text node with no marks", func(t *testing.T) {
@@ -396,7 +418,7 @@ func TestLocatorKeepsTheUnitForATraceThatNeverFinalizedItsGroup(t *testing.T) {
 		skipped := &domNode{token: 2, text: []rune("x")}
 		_, ok := walk.characterMark(skipped, 0)
 		require.False(t, ok)
-		location := walk.locateCharacter(skipped, 0)
+		location := walk.locateCharacter(skipped)
 		require.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 }

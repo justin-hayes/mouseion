@@ -331,7 +331,7 @@ func TestLocatePositionWithoutCrengineWrappersIsUnwrapped(t *testing.T) {
 const paddingChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
 	`<p>Erster Absatz.</p><p class="calibre2"/>` +
 	`<p>Zweiter Absatz.</p><div><p class="calibre2"/></div>` +
-	`<p>Dritter Absatz.</p><p class="calibre2"/></body></html>`
+	`<p>Dritter Absatz.</p><p class="calibre2"/><p>&#160;</p></body></html>`
 
 func paddingUnit(t *testing.T) (ExtractedUnit, []byte) {
 	t.Helper()
@@ -373,11 +373,34 @@ func TestLocatePositionPlacesAnElementWithNoTextAtTheNextText(t *testing.T) {
 			assert.Equal(t, tc.want, location.Offset)
 		})
 	}
+	t.Run("a path that names a missing element keeps the unit", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/div/p[9]")
+		assert.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+	})
 	t.Run("the character step into the empty element's paragraph is exact", func(t *testing.T) {
 		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[3]/text().0")
 		assert.Equal(t, domain.PositionPrecisionExact, location.Precision)
 		assert.Equal(t, second, location.Offset)
 	})
+}
+
+// An empty element followed by text in its own paragraph places at that text,
+// not past it: the text node is the element's next sibling.
+func TestLocatePositionPlacesAnEmptyInlineElementAtTheTextAfterIt(t *testing.T) {
+	const inlineChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+		`<p>Vor <span/>nach dem Absatz.</p></body></html>`
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", inlineChapter},
+	)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	require.Len(t, book.ExtractedUnits.Units, 1)
+	unit := book.ExtractedUnits.Units[0]
+
+	location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/span")
+	assert.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	assert.Equal(t, runeIndex(unit.Text, "nach"), location.Offset)
 }
 
 // A reading position resolves through the same rule, so a Device report on an
