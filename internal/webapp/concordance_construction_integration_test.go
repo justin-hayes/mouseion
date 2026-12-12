@@ -367,7 +367,7 @@ func TestConcordanceConstructionParallelsOverHTTP(t *testing.T) {
 		run := runOf(books["xen-apol"])
 		_, err := pool.Exec(ctx, `UPDATE construction_run_markers SET detector_version=$2 WHERE analysis_run_id=$1`, run, constructions.AGDTDetectorVersion-1)
 		require.NoError(t, err)
-		worker := &analysis.ConstructionRebuildWorker{Pool: pool}
+		worker := analysis.AddConstructionRebuildWorker(river.NewWorkers(), store)
 		job := &river.Job[analysis.ConstructionRebuildArgs]{Args: analysis.ConstructionRebuildArgs{
 			OwnerID: learner.ID, RunID: run, DetectorVersion: constructions.AGDTDetectorVersion,
 		}}

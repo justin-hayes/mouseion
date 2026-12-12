@@ -82,7 +82,7 @@ func TestHighlightResolutionIsNotQueuedForADigestWithNoBook(t *testing.T) {
 func TestAnEditedHighlightIsQueuedAgainAfterItWasResolved(t *testing.T) {
 	t.Parallel()
 	f := newHighlightFixture(t)
-	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&HighlightResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, err := f.pool.Exec(f.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
 	require.Zero(t, f.highlightJobs(t))
@@ -137,7 +137,7 @@ func TestPushingALinkedDigestQueuesTheResolutionOfItsHighlights(t *testing.T) {
 func TestHighlightResolutionJobResolvesTheBooksHighlightsAndRepeatsHarmlessly(t *testing.T) {
 	t.Parallel()
 	f := newHighlightFixture(t)
-	worker := &HighlightResolutionWorker{Pool: f.pool}
+	worker := &HighlightResolutionWorker{Store: f.store}
 	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
 	require.Zero(t, f.highlightResolutions(t))
 
@@ -162,7 +162,7 @@ func TestMissingHighlightResolutionsAreQueuedAtStartup(t *testing.T) {
 func TestNothingIsQueuedAtStartupOnceTheHighlightsAreResolved(t *testing.T) {
 	t.Parallel()
 	f := newHighlightFixture(t)
-	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&HighlightResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
 	require.NoError(t, err)
 
@@ -212,7 +212,7 @@ func (f *idiomCountFixture) reanalyse(t *testing.T, text string) string {
 	f.analyseText(t, newRun, newCorpus, text)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE id=$1`, newRun).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
 	return newRun
 }
 
@@ -222,7 +222,7 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *
 	_, err := f.pool.Exec(f.ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, f.owner, f.book)
 	require.NoError(t, err)
 	// The job runs before any analysis exists and records that.
-	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&HighlightResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, reason, _ := f.highlightState(t)
 	require.Equal(t, "no_analysis", reason)
 	_, err = f.pool.Exec(f.ctx, `DELETE FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind())
@@ -235,7 +235,7 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfHighlightsThatArrivedFirst(t *
 	var queue string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (HighlightResolutionArgs{}).Kind()).Scan(&queue))
 	require.Equal(t, HighlightResolutionQueue, queue)
-	require.NoError(t, (&HighlightResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&HighlightResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	run, reason, sentences := f.highlightState(t)
 	require.Equal(t, f.run, run, "it resolves against the published analysis")
 	require.Empty(t, reason)
@@ -257,7 +257,7 @@ func TestReanalysisMakesHighlightResolutionsStaleAndPublishingItResolvesThemAgai
 	t.Parallel()
 	f := newHighlightFixture(t)
 	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
-	worker := &HighlightResolutionWorker{Pool: f.pool}
+	worker := &HighlightResolutionWorker{Store: f.store}
 	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
 	require.NoError(t, worker.Work(f.ctx, job))
 	run, reason, _ := f.highlightState(t)
@@ -283,7 +283,7 @@ func TestReanalysisInWhichTheHighlightTextIsGoneLeavesItNotFound(t *testing.T) {
 	t.Parallel()
 	f := newHighlightFixture(t)
 	f.analyseText(t, f.run, f.corpus, "Das Haus am See.")
-	worker := &HighlightResolutionWorker{Pool: f.pool}
+	worker := &HighlightResolutionWorker{Store: f.store}
 	job := &river.Job[HighlightResolutionArgs]{Args: HighlightResolutionArgs{OwnerID: f.owner, BookID: f.book}}
 	require.NoError(t, worker.Work(f.ctx, job))
 

@@ -219,6 +219,12 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	}, readA.Structure.RoleSpans)
 	assert.Equal(t, []domain.UnitHeadingReset{{UnitID: firstUnit, Offset: 7}}, readA.Structure.HeadingResets)
 
+	loadedA, err := store.LoadSnapshotStructure(ctx, owner.ID, source.ID, snapshotA)
+	require.NoError(t, err)
+	assert.Equal(t, readA.Structure, loadedA, "the store method reads the same exact snapshot's structure")
+	_, err = store.LoadSnapshotStructure(ctx, owner.ID, source.ID, "00000000-0000-0000-0000-000000000000")
+	require.ErrorIs(t, err, domain.ErrExtractedUnitsUnavailable)
+
 	readB, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, snapshotB)
 	require.NoError(t, err)
 	assert.Equal(t, []domain.UnitRoleSpan{{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 6}}, readB.Structure.RoleSpans)

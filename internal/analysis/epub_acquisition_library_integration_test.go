@@ -612,7 +612,7 @@ func (h *libraryHarness) revisionDocumentDigests(t *testing.T, revisionID string
 // structureOffer returns the Source structure update offer the Book's source has.
 func (h *libraryHarness) structureOffer(t *testing.T, sourceID string) domain.SourceStructureUpdateCandidate {
 	t.Helper()
-	service := &Service{pool: h.store.Pool()}
+	service := &Service{pool: h.store.Pool(), store: h.store}
 	candidates, err := service.SourceStructureUpdateCandidates(context.Background(), h.owner.ID, []string{sourceID})
 	require.NoError(t, err)
 	return candidates[sourceID]
@@ -675,7 +675,7 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 		(PositionAnchorArgs{}).Kind()).Scan(&rawArgs))
 	var anchorArgs PositionAnchorArgs
 	require.NoError(t, json.Unmarshal(rawArgs, &anchorArgs))
-	require.NoError(t, (&PositionAnchorWorker{Pool: h.store.Pool()}).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
+	require.NoError(t, (&PositionAnchorWorker{Store: h.store}).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
 
 	t.Run("the Book keeps its content revision, snapshot and published analysis", func(t *testing.T) {
 		require.Equal(t, revisionID, after.Acquired.Source.ContentRevisionID, "the Book keeps its content revision")

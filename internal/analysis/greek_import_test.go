@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -12,9 +13,12 @@ import (
 )
 
 type fakeGreekImportStore struct {
-	putErr, writeErr error
-	stored           domain.SourceMaterial
-	result           persistence.ImportedAnalysisResult
+	publicationStore                    // the fake never publishes an imported run
+	corpusWriteStore                    // the fake never writes a corpus
+	classicalGenerationEligibilityStore // the fake never queues a device file
+	putErr, writeErr                    error
+	stored                              domain.SourceMaterial
+	result                              persistence.ImportedAnalysisResult
 
 	putBookID   string
 	putSource   domain.SourceMaterial
@@ -31,6 +35,18 @@ func (f *fakeGreekImportStore) PutImportedSourceMaterial(_ context.Context, v do
 func (f *fakeGreekImportStore) WriteImportedAnalysis(_ context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error) {
 	f.writeCalled, f.gotWrite, f.gotSteps = true, in, steps
 	return f.result, f.writeErr
+}
+
+func (f *fakeGreekImportStore) CarryDecisionsOntoIdenticalTokensTx(context.Context, pgx.Tx, string, string, string, string, int64) error {
+	return nil
+}
+
+func (f *fakeGreekImportStore) LockStudyPlannerTriggerTx(context.Context, pgx.Tx, string, string) error {
+	return nil
+}
+
+func (f *fakeGreekImportStore) WaitingStudyJobTx(context.Context, pgx.Tx, string, []string, string, string) (bool, error) {
+	return false, nil
 }
 
 func greekImportRequest() ancientgreek.ImportWriteRequest {

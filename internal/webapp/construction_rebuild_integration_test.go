@@ -62,7 +62,7 @@ func TestConstructionRebuildRepairsRunsBehindTheDetectorVersion(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		return response.Body.String()
 	}
-	worker := &analysis.ConstructionRebuildWorker{Pool: pool}
+	worker := analysis.AddConstructionRebuildWorker(river.NewWorkers(), store)
 	work := func() error {
 		return worker.Work(ctx, &river.Job[analysis.ConstructionRebuildArgs]{Args: analysis.ConstructionRebuildArgs{OwnerID: learner.ID, RunID: run, DetectorVersion: constructions.AGDTDetectorVersion}})
 	}

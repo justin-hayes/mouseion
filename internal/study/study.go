@@ -213,11 +213,11 @@ func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) e
 // that has not started yet absorbs it, so a burst of Device reports queues one
 // plan per language; a running plan never absorbs it, since it may already have
 // read the signal. It queues nothing for a language Study does not serve.
-func EnqueueCoalescedPlanningTx(ctx context.Context, tx pgx.Tx, owner, language string) error {
+func EnqueueCoalescedPlanningTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
 	if language == "" || !Available(language) {
 		return nil
 	}
-	return insertCoalescedPlan(ctx, tx, owner, language)
+	return insertCoalescedPlan(ctx, store, tx, owner, language)
 }
 
 // uniqueTrigger is a Trigger value no other plan has.
@@ -230,8 +230,8 @@ func uniqueTrigger() string {
 // out of its key, so the check is explicit and serialized per learner and
 // language by a transaction-scoped advisory lock: a waiting plan absorbs the
 // trigger atomically with the signal it must read.
-func insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	waiting, err := lockWaitingJob(ctx, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
+func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string) error {
+	waiting, err := lockWaitingJob(ctx, store, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
 	if err != nil || waiting {
 		return err
 	}
@@ -242,20 +242,13 @@ func insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string)
 // language with a transaction-scoped advisory lock, then reports whether a job
 // of that kind that has not started is already waiting for them. A waiting job
 // absorbs the trigger; a running one never does, since it may already have
-// read what the trigger changed.
-func lockWaitingJob(ctx context.Context, tx pgx.Tx, kind, lockKey, owner, language string) (bool, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, lockKey); err != nil {
-		return false, fmt.Errorf("serialize %s trigger: %w", kind, err)
+// read what the trigger changed. The lock and the check are hand-written SQL in
+// persistence, since river_job's schema belongs to River.
+func lockWaitingJob(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, kind, lockKey, owner, language string) (bool, error) {
+	if err := store.LockStudyPlannerTriggerTx(ctx, tx, kind, lockKey); err != nil {
+		return false, err
 	}
-	var waiting bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM river_job
-		 WHERE kind = $1 AND state::text = ANY($2::text[])
-		   AND args->>'owner_id' = $3 AND args->>'language' = $4)`,
-		kind, waitingPlanStates, owner, language).Scan(&waiting); err != nil {
-		return false, fmt.Errorf("check for a waiting %s job: %w", kind, err)
-	}
-	return waiting, nil
+	return store.WaitingStudyJobTx(ctx, tx, kind, waitingPlanStates, owner, language)
 }
 
 func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {

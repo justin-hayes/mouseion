@@ -537,14 +537,14 @@ func TestInsertClassicalGenerationUnderLockOutcomes(t *testing.T) {
 	_, pool := testutil.Postgres(t, ctx, persistence.Migrate)
 
 	t.Run("preparation target missing", func(t *testing.T) {
-		service := &Service{pool: pool, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{generationTargetErr: domain.ErrNotFound}}
+		service := &Service{pool: pool, store: persistence.NewStore(pool), client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{generationTargetErr: domain.ErrNotFound}}
 		handle, err := service.insertClassicalGeneration(ctx, "owner-1", "book-1")
 		require.NoError(t, err)
 		assert.True(t, handle.NotReady)
 	})
 
 	t.Run("current file already exists", func(t *testing.T) {
-		service := &Service{pool: pool, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{hasGenerated: true}}
+		service := &Service{pool: pool, store: persistence.NewStore(pool), client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{hasGenerated: true}}
 		handle, err := service.insertClassicalGeneration(ctx, "owner-1", "book-1")
 		require.NoError(t, err)
 		assert.True(t, handle.Current)

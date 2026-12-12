@@ -73,7 +73,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'queued') RETURNING id::text`,
 		}, nil
 	}}
 	worker := &Worker{
-		Pool: pool, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider(), MaxChunkChars: 80,
+		store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider(), MaxChunkChars: 80,
 	}
 	args := JobArgs{
 		OwnerID: owner.ID, SourceMaterialID: source.ID, ContentRevisionID: revisionID, SnapshotID: snapshotID,

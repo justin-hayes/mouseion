@@ -4,7 +4,6 @@ package analysis
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +24,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -86,6 +84,7 @@ const (
 
 type Service struct {
 	pool                     *pgxpool.Pool
+	store                    analysisStore
 	client                   riverClient
 	acquisitionInserter      jobInserter
 	findLiveJob              func(context.Context, string, string) (int64, error)
@@ -107,30 +106,22 @@ type jobInserter interface {
 }
 
 func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, runID string, failOrphaned bool) (int64, error) {
-	var riverJobID int64
-	err := tx.QueryRow(ctx, `SELECT job.id FROM river_job job JOIN analysis_run_attempts attempt ON attempt.river_job_id=job.id AND attempt.run_id=$2::uuid AND attempt.state IN ('queued','running') WHERE job.kind=$1 AND job.args->>'run_id'=$2::text AND job.state IN ('available','pending','running','retryable','scheduled') ORDER BY job.id DESC LIMIT 1`, (JobArgs{}).Kind(), runID).Scan(&riverJobID)
+	riverJobID, err := s.store.LiveAttemptJobTx(ctx, tx, (JobArgs{}).Kind(), runID)
 	if err == nil {
 		return riverJobID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}
-	var state string
-	if err := tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE id=$1 FOR UPDATE`, runID).Scan(&state); err != nil {
+	state, err := s.store.LockAnalysisRunStateTx(ctx, tx, args.OwnerID, runID)
+	if err != nil {
 		return 0, err
 	}
 	if state != "queued" && state != "completed" {
-		if state == "running" && failOrphaned {
-			_, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='failed',failure_code=$2,updated_at=now(),completed_at=now() WHERE id=$1 AND state='running'`, runID, domain.BookPreparationCodeAnalysisInterrupted)
-			if err == nil {
-				_, err = tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='failed',failure_code=$2,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, runID, domain.BookPreparationCodeAnalysisInterrupted)
-			}
-			return 0, err
-		}
-		return 0, nil
+		return 0, s.failOrphanedAnalysisAttempt(ctx, tx, args.OwnerID, runID, state == "running" && failOrphaned)
 	}
-	var attempt int
-	if err := tx.QueryRow(ctx, `UPDATE analysis_runs SET attempt_count=attempt_count+1,updated_at=now() WHERE id=$1 RETURNING attempt_count`, runID).Scan(&attempt); err != nil {
+	attempt, err := s.store.IncrementAnalysisRunAttemptTx(ctx, tx, runID)
+	if err != nil {
 		return 0, err
 	}
 	args.RunID, args.Attempt = runID, attempt
@@ -138,42 +129,31 @@ func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, 
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO analysis_run_attempts(run_id,owner_id,source_material_id,attempt_number,river_job_id,state) VALUES($1,$2,$3,$4,$5,'queued')`, runID, args.OwnerID, args.SourceMaterialID, attempt, inserted.Job.ID); err != nil {
+	if err := s.store.InsertAnalysisRunAttemptTx(ctx, tx, persistence.AnalysisAttempt{
+		RunID: runID, OwnerID: args.OwnerID, SourceMaterialID: args.SourceMaterialID,
+		AttemptNumber: attempt, RiverJobID: inserted.Job.ID,
+	}); err != nil {
 		return 0, err
 	}
 	return inserted.Job.ID, nil
 }
 
-const noNewerAnalysisRun = `NOT EXISTS (
-	SELECT 1 FROM analysis_runs newer
-	LEFT JOIN analysis_jobs candidate_job ON candidate_job.owner_id=r.owner_id AND candidate_job.analysis_run_id=r.id
-	LEFT JOIN analysis_jobs newer_job ON newer_job.owner_id=newer.owner_id AND newer_job.analysis_run_id=newer.id
-	WHERE newer.owner_id=r.owner_id AND newer.source_material_id=r.source_material_id
-	  AND newer.content_revision_id=r.content_revision_id AND newer.snapshot_id=r.snapshot_id
-	  AND ((candidate_job.display_number IS NOT NULL AND newer_job.display_number > candidate_job.display_number)
-	    OR (candidate_job.display_number IS NULL AND newer.created_at > r.created_at))
-)`
-
-func analysisNeedsPublication(ctx context.Context, tx pgx.Tx, ownerID, runID string) (bool, error) {
-	var needsPublication bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1 FROM source_materials s
-		JOIN analysis_runs r ON r.owner_id=s.owner_id AND r.source_material_id=s.id
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.analysis_run_id=r.id AND c.status='complete'
-		JOIN books b ON b.owner_id=s.owner_id AND b.id=s.book_id
-		LEFT JOIN current_analysis_identity current ON current.owner_id=b.owner_id AND current.book_id=b.id AND current.analysis_run_id=r.id
-		WHERE r.owner_id=$1 AND r.id=$2
-		  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id
-		  AND current.analysis_run_id IS NULL
-		  AND `+noNewerAnalysisRun+`
-	)`, ownerID, runID).Scan(&needsPublication)
-	return needsPublication, err
+// failOrphanedAnalysisAttempt fails a running run whose River work is gone when
+// the caller asked to fail orphaned attempts, and its open attempts with it.
+func (s *Service) failOrphanedAnalysisAttempt(ctx context.Context, tx pgx.Tx, owner, runID string, fail bool) error {
+	if !fail {
+		return nil
+	}
+	if err := s.store.FailAnalysisRunTx(ctx, tx, owner, runID, string(domain.BookPreparationCodeAnalysisInterrupted)); err != nil {
+		return err
+	}
+	return s.store.FailOpenAnalysisAttemptsTx(ctx, tx, runID, string(domain.BookPreparationCodeAnalysisInterrupted))
 }
 
 func (s *Service) retryCompletedPublicationTx(ctx context.Context, tx pgx.Tx, args JobArgs, ownerID, runID string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
-	needsPublication, err := analysisNeedsPublication(ctx, tx, ownerID, runID)
+	needsPublication, err := s.store.AnalysisNeedsPublicationTx(ctx, tx, ownerID, runID)
 	if err != nil {
-		return domain.AnalysisJobHandle{}, false, fmt.Errorf("check completed analysis publication: %w", err)
+		return domain.AnalysisJobHandle{}, false, err
 	}
 	if !needsPublication {
 		return domain.AnalysisJobHandle{}, false, nil
@@ -186,13 +166,11 @@ func (s *Service) retryCompletedPublicationTx(ctx context.Context, tx pgx.Tx, ar
 	return domain.AnalysisJobHandle{ID: id, JobID: jobID, DisplayNumber: display, RunID: runID}, true, nil
 }
 
-func completePublicationAttempt(ctx context.Context, tx pgx.Tx, runID string, riverJobID int64) error {
-	_, err := tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='completed',failure_code=NULL,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running')`, runID, riverJobID)
-	return err
-}
-
 func NewService(pool *pgxpool.Pool, client riverClient) *Service {
 	service := &Service{pool: pool, client: client}
+	if pool != nil {
+		service.store = persistence.NewStore(pool)
+	}
 	if inserter, ok := client.(jobInserter); ok {
 		service.acquisitionInserter = inserter
 	}
@@ -221,18 +199,18 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 	if s == nil || s.pool == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
 		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("begin analysis submission: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+	if err = s.store.LockAnalysisOwnerTx(ctx, tx, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis submission: %w", err)
 	}
-	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
+	if err := admitToReadBookAnalysis(ctx, s.store, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := s.loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
@@ -252,55 +230,28 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 	return result, nil
 }
 
-// admitToReadBookAnalysis locks the optional Book and rejects the submission
-// when the Book does not exist. The Book row lock is shared with current-reading
-// transitions, so the check and job insertion linearize with a concurrent
-// start.
-func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
-	if bookID == "" {
-		return nil
-	}
-	var lockedBook string
-	err := tx.QueryRow(ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner, bookID).Scan(&lockedBook)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrAnalysisJobNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
-	}
-	return nil
-}
-
 // loadSubmissionInputs loads the immutable EPUB source and its extracted-unit
 // snapshot and resolves the main-text decision into the River job arguments.
-func loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bookID, sourceID string) (JobArgs, error) {
-	var args JobArgs
-	var revisionID, snapshotID, mediaType string
-	var sourceBookID string
-	err := tx.QueryRow(ctx, `SELECT s.owner_id,s.id,s.language,s.source_identifier,s.title,
-		COALESCE(r.revision_id::text,''),CASE WHEN r.digest_version=1 THEN r.content_digest ELSE s.content_hash END,
-		COALESCE(s.current_snapshot_id::text,''),s.media_type,COALESCE(s.book_id::text,'')
-		FROM source_materials s
-		LEFT JOIN source_content_revisions r ON r.owner_id=s.owner_id AND r.source_material_id=s.id AND r.revision_id=s.current_content_revision_id
-		WHERE s.owner_id=$1 AND s.id=$2`, owner, sourceID).
-		Scan(&args.OwnerID, &args.SourceMaterialID, &args.Language, &args.SourceIdentifier, &args.Title, &revisionID, &args.ContentHash, &snapshotID, &mediaType, &sourceBookID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return JobArgs{}, domain.ErrAnalysisJobNotFound
-	}
+func (s *Service) loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bookID, sourceID string) (JobArgs, error) {
+	inputs, err := s.store.AnalysisSubmissionInputsTx(ctx, tx, owner, sourceID)
 	if err != nil {
-		return JobArgs{}, fmt.Errorf("load EPUB for analysis: %w", err)
+		return JobArgs{}, err
 	}
-	if bookID != "" && sourceBookID != bookID {
+	if bookID != "" && inputs.BookID != bookID {
 		return JobArgs{}, domain.ErrAnalysisJobNotFound
 	}
-	if mediaType != "application/epub+zip" {
+	if inputs.MediaType != "application/epub+zip" {
 		return JobArgs{}, ErrEPUBRequired
 	}
-	if revisionID == "" || snapshotID == "" {
+	if inputs.ContentRevisionID == "" || inputs.SnapshotID == "" {
 		return JobArgs{}, domain.ErrExtractedUnitsUnavailable
 	}
-	args.ContentRevisionID, args.SnapshotID = revisionID, snapshotID
-	allUnits, err := loadSnapshotUnits(ctx, tx, owner, sourceID, revisionID, snapshotID)
+	args := JobArgs{
+		OwnerID: inputs.OwnerID, SourceMaterialID: inputs.SourceMaterialID, Language: inputs.Language,
+		SourceIdentifier: inputs.SourceIdentifier, Title: inputs.Title, ContentHash: inputs.ContentHash,
+		ContentRevisionID: inputs.ContentRevisionID, SnapshotID: inputs.SnapshotID,
+	}
+	allUnits, err := loadSnapshotUnitsTx(ctx, s.store, tx, owner, sourceID, inputs.ContentRevisionID, inputs.SnapshotID)
 	if err != nil {
 		return JobArgs{}, fmt.Errorf("load extracted EPUB units: %w", err)
 	}
@@ -324,24 +275,28 @@ func loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bookID, sourceI
 // double submit and retry still converge on one run. Ordinary submissions
 // pass nil and never start an update.
 func (s *Service) submitExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, target *domain.AnalysisPipelineIdentity) (domain.AnalysisJobHandle, bool, error) {
-	var runID, state string
-	err := tx.QueryRow(ctx, `SELECT id::text,state FROM analysis_runs WHERE owner_id=$1 AND content_revision_id=$2 AND snapshot_id=$3 AND analyzer_name=$4 AND analyzer_version=$5 AND config_identity=$6 ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE`, owner, args.ContentRevisionID, args.SnapshotID, args.AnalyzerName, args.AnalyzerVersion, args.ConfigIdentity).Scan(&runID, &state)
-	if errors.Is(err, pgx.ErrNoRows) {
+	match, err := s.store.AnalysisRunForSubmissionTx(ctx, tx, owner, persistence.NewAnalysisRun{
+		ContentRevisionID: args.ContentRevisionID, SnapshotID: args.SnapshotID,
+		AnalyzerName: args.AnalyzerName, AnalyzerVersion: args.AnalyzerVersion, ConfigIdentity: args.ConfigIdentity,
+	})
+	if err != nil {
+		return domain.AnalysisJobHandle{}, false, err
+	}
+	if !match.Found {
 		return domain.AnalysisJobHandle{}, false, nil
 	}
-	if err != nil {
-		return domain.AnalysisJobHandle{}, false, fmt.Errorf("check existing analysis: %w", err)
-	}
+	runID, state := match.RunID, match.State
 	if state == "completed" && target != nil {
-		matches, err := completedRunMatches(ctx, tx, owner, runID, *target)
+		matches, err := s.store.CompletedAnalysisRunMatchesTx(ctx, tx, owner, runID, *target)
 		if err != nil || !matches {
 			return domain.AnalysisJobHandle{}, false, err
 		}
 	}
-	var id, display int64
-	if err = tx.QueryRow(ctx, `SELECT river_job_id,display_number FROM analysis_jobs WHERE owner_id=$1 AND analysis_run_id=$2`, owner, runID).Scan(&id, &display); err != nil {
-		return domain.AnalysisJobHandle{}, false, fmt.Errorf("load existing analysis handle: %w", err)
+	handle, err := s.store.AnalysisRunHandleTx(ctx, tx, owner, runID)
+	if err != nil {
+		return domain.AnalysisJobHandle{}, false, err
 	}
+	id, display := handle.RiverJobID, handle.DisplayNumber
 	switch state {
 	case "queued", "running":
 		return s.resumeOrRequeueExistingRun(ctx, tx, owner, args, runID, state, id, display)
@@ -390,7 +345,7 @@ func (s *Service) resumeExistingRun(ctx context.Context, tx pgx.Tx, args JobArgs
 // requeueExistingRun resets a failed or cancelled run to queued, enqueues a
 // fresh attempt, and records the retry in operational history.
 func (s *Service) requeueExistingRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs, runID, state string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
-	if _, err := tx.Exec(ctx, `UPDATE analysis_runs SET state='queued',failure_code=NULL,started_at=NULL,completed_at=NULL,updated_at=now() WHERE owner_id=$1 AND id=$2`, owner, runID); err != nil {
+	if err := s.store.ResetAnalysisRunQueuedTx(ctx, tx, owner, runID); err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
 	args.RunID = runID
@@ -402,7 +357,7 @@ func (s *Service) requeueExistingRun(ctx context.Context, tx pgx.Tx, owner strin
 	if err != nil {
 		return domain.AnalysisJobHandle{}, false, fmt.Errorf("encode analysis retry history: %w", err)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,operation,status,details) VALUES($1,'analysis','queued',$2)`, owner, details); err != nil {
+	if err := s.store.RecordAnalysisRequeuedHistoryTx(ctx, tx, owner, details); err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
 	return domain.AnalysisJobHandle{ID: id, JobID: jobID, DisplayNumber: display, RunID: runID}, true, nil
@@ -411,20 +366,29 @@ func (s *Service) requeueExistingRun(ctx context.Context, tx pgx.Tx, owner strin
 // createAnalysisRun creates the immutable run for the submission's snapshot,
 // enqueues its River job, and records the display handle and first attempt.
 func (s *Service) createAnalysisRun(ctx context.Context, tx pgx.Tx, owner string, args JobArgs) (domain.AnalysisJobHandle, error) {
-	var runID string
-	if err := tx.QueryRow(ctx, `INSERT INTO analysis_runs(owner_id,source_material_id,content_revision_id,snapshot_id,analyzer_name,analyzer_version,config_identity,state,attempt_count) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',1) RETURNING id::text`, owner, args.SourceMaterialID, args.ContentRevisionID, args.SnapshotID, args.AnalyzerName, args.AnalyzerVersion, args.ConfigIdentity).Scan(&runID); err != nil {
-		return domain.AnalysisJobHandle{}, fmt.Errorf("create analysis run: %w", err)
+	runID, err := s.store.CreateAnalysisRunTx(ctx, tx, persistence.NewAnalysisRun{
+		OwnerID: owner, SourceMaterialID: args.SourceMaterialID, ContentRevisionID: args.ContentRevisionID,
+		SnapshotID: args.SnapshotID, AnalyzerName: args.AnalyzerName, AnalyzerVersion: args.AnalyzerVersion,
+		ConfigIdentity: args.ConfigIdentity,
+	})
+	if err != nil {
+		return domain.AnalysisJobHandle{}, err
 	}
 	args.RunID, args.Attempt = runID, 1
 	inserted, err := s.client.InsertTx(ctx, tx, args, &river.InsertOpts{Queue: Queue, MaxAttempts: 1})
 	if err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("enqueue analysis: %w", err)
 	}
-	var display int64
-	if err := tx.QueryRow(ctx, `INSERT INTO analysis_jobs(river_job_id,owner_id,source_material_id,content_hash,analysis_run_id,display_number) VALUES($1,$2,$3,$4,$5::uuid,(SELECT COALESCE(MAX(display_number),0)+1 FROM analysis_jobs WHERE owner_id=$2)) RETURNING display_number`, inserted.Job.ID, owner, args.SourceMaterialID, args.ContentHash, runID).Scan(&display); err != nil {
+	display, err := s.store.CreateAnalysisJobTx(ctx, tx, persistence.NewAnalysisJob{
+		RiverJobID: inserted.Job.ID, OwnerID: owner, SourceMaterialID: args.SourceMaterialID,
+		ContentHash: args.ContentHash, AnalysisRunID: runID,
+	})
+	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO analysis_run_attempts(run_id,owner_id,source_material_id,attempt_number,river_job_id,state) VALUES($1,$2,$3,1,$4,'queued')`, runID, owner, args.SourceMaterialID, inserted.Job.ID); err != nil {
+	if err := s.store.InsertAnalysisRunAttemptTx(ctx, tx, persistence.AnalysisAttempt{
+		RunID: runID, OwnerID: owner, SourceMaterialID: args.SourceMaterialID, AttemptNumber: 1, RiverJobID: inserted.Job.ID,
+	}); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
 	return domain.AnalysisJobHandle{ID: inserted.Job.ID, JobID: inserted.Job.ID, DisplayNumber: display, RunID: runID}, nil
@@ -434,7 +398,7 @@ func (s *Service) createAnalysisRun(ctx context.Context, tx pgx.Tx, owner string
 // worker committing between the reads cannot pair an earlier handle progress
 // with a later run state.
 func (s *Service) Get(ctx context.Context, owner string, id int64) (_ domain.AnalysisJobStatus, err error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := s.store.BeginReadOnly(ctx)
 	if err != nil {
 		return domain.AnalysisJobStatus{}, fmt.Errorf("begin analysis status read: %w", err)
 	}
@@ -443,16 +407,18 @@ func (s *Service) Get(ctx context.Context, owner string, id int64) (_ domain.Ana
 			err = errors.Join(err, rollbackErr)
 		}
 	}()
-	var status domain.AnalysisJobStatus
-	var runID string
-	err = tx.QueryRow(ctx, `SELECT river_job_id,display_number,source_material_id::text,progress,COALESCE(corpus_id::text,''),created_at,COALESCE(analysis_run_id::text,'') FROM analysis_jobs WHERE owner_id=$1 AND river_job_id=$2`, owner, id).
-		Scan(&status.ID, &status.DisplayNumber, &status.SourceMaterialID, &status.Progress, &status.CorpusID, &status.CreatedAt, &runID)
+	row, err := s.store.AnalysisJobStatusRowTx(ctx, tx, owner, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.AnalysisJobStatus{}, domain.ErrAnalysisJobNotFound
 	}
 	if err != nil {
 		return domain.AnalysisJobStatus{}, fmt.Errorf("get analysis handle: %w", err)
 	}
+	status := domain.AnalysisJobStatus{
+		ID: row.RiverJobID, DisplayNumber: row.DisplayNumber, SourceMaterialID: row.SourceMaterialID,
+		Progress: row.Progress, CorpusID: row.CorpusID, CreatedAt: row.CreatedAt,
+	}
+	runID := row.AnalysisRunID
 	if runID == "" {
 		return s.legacyJobStatus(ctx, status, id)
 	}
@@ -479,40 +445,39 @@ type analysisRunAttempt struct {
 	FailureCode string
 }
 
-// loadRunState reads the durable state of one analysis run through q. The
-// unlocked read projects what status reports and loads the latest attempt,
+// loadRunState reads the durable state of one analysis run through the store.
+// The unlocked read projects what status reports and loads the latest attempt,
 // which status resolves against the live River job. The locked read takes the
 // run row lock used by cancellation and retry and keeps their existing
 // single-column statement, so Attempt stays nil.
-func (s *Service) loadRunState(ctx context.Context, q analysisQueryer, owner, runID string, lock bool) (analysisRunState, error) {
-	var run analysisRunState
+func (s *Service) loadRunState(ctx context.Context, tx pgx.Tx, owner, runID string, lock bool) (analysisRunState, error) {
 	if lock {
-		if err := q.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner, runID).Scan(&run.State); err != nil {
+		state, err := s.store.LockAnalysisRunStateTx(ctx, tx, owner, runID)
+		if err != nil {
 			return analysisRunState{}, err
 		}
-		return run, nil
+		return analysisRunState{State: state}, nil
 	}
-	if err := q.QueryRow(ctx, `SELECT state,COALESCE(failure_code,''),COALESCE(corpus_id::text,''),attempt_count FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner, runID).
-		Scan(&run.State, &run.FailureCode, &run.CorpusID, &run.AttemptCount); err != nil {
-		return analysisRunState{}, fmt.Errorf("get snapshot analysis run: %w", err)
+	stored, err := s.store.AnalysisRunStateTx(ctx, tx, owner, runID)
+	if err != nil {
+		return analysisRunState{}, err
 	}
-	attempt := analysisRunAttempt{}
-	err := q.QueryRow(ctx, `SELECT attempt_number,river_job_id,state,COALESCE(failure_code,'') FROM analysis_run_attempts WHERE run_id=$1 ORDER BY attempt_number DESC LIMIT 1`, runID).
-		Scan(&attempt.Number, &attempt.JobID, &attempt.State, &attempt.FailureCode)
-	if err == nil {
-		run.Attempt = &attempt
-		return run, nil
+	run := analysisRunState{
+		State: stored.State, FailureCode: stored.FailureCode, CorpusID: stored.CorpusID, AttemptCount: stored.AttemptCount,
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return analysisRunState{}, fmt.Errorf("get analysis attempt: %w", err)
+	if stored.Attempt != nil {
+		run.Attempt = &analysisRunAttempt{
+			Number: stored.Attempt.Number, JobID: stored.Attempt.RiverJobID,
+			State: stored.Attempt.State, FailureCode: stored.Attempt.FailureCode,
+		}
 	}
 	return run, nil
 }
 
 // snapshotJobStatus projects the durable run state of a snapshot-bound analysis
 // onto a status.
-func (s *Service) snapshotJobStatus(ctx context.Context, q analysisQueryer, owner string, status domain.AnalysisJobStatus, runID string) (domain.AnalysisJobStatus, error) {
-	run, err := s.loadRunState(ctx, q, owner, runID, false)
+func (s *Service) snapshotJobStatus(ctx context.Context, tx pgx.Tx, owner string, status domain.AnalysisJobStatus, runID string) (domain.AnalysisJobStatus, error) {
+	run, err := s.loadRunState(ctx, tx, owner, runID, false)
 	if err != nil {
 		return domain.AnalysisJobStatus{}, err
 	}
@@ -537,9 +502,11 @@ func (s *Service) snapshotJobStatus(ctx context.Context, q analysisQueryer, owne
 		applyFinalizationStatus(&status, attempt)
 	}
 	if run.State == "completed" || run.State == "failed" || run.State == "cancelled" {
-		if err := q.QueryRow(ctx, `SELECT finalized_at FROM analysis_run_attempts WHERE run_id=$1 AND attempt_number=$2`, runID, attempt.Number).Scan(&status.FinalizedAt); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return domain.AnalysisJobStatus{}, fmt.Errorf("get analysis finalization time: %w", err)
+		finalizedAt, err := s.store.AnalysisRunAttemptFinalizedAtTx(ctx, tx, runID, attempt.Number)
+		if err != nil {
+			return domain.AnalysisJobStatus{}, err
 		}
+		status.FinalizedAt = finalizedAt
 	}
 	return status, nil
 }
@@ -634,63 +601,13 @@ func (s *Service) GetCompletedAnalysis(ctx context.Context, owner, sourceID, run
 		return domain.CompletedAnalysis{}, domain.ErrAnalysisJobNotFound
 	}
 
-	var result domain.CompletedAnalysis
-	var completedAt *time.Time
-	var sourceCreatedAt, corpusCreatedAt, artifactCreatedAt time.Time
-	var analyzableTokenCount, distinctLemmaCount, sentenceCount, normalizedTokenCount, emptySentenceCount, p90SentenceTokenCount, longSentenceCount *int64
-	var medianSentenceTokenCount *float64
-	var artifactHash, artifactLanguage, artifactSchemaVersion, artifactProfile, artifactNormalizationVersion, artifactAnalyzerName, artifactAnalyzerVersion string
-	var sourceDigest, sourceRevisionID string
-	var sourceDigestVersion int
-	var snapshotID sql.NullString
-
-	err := s.pool.QueryRow(ctx, `SELECT r.id::text,r.owner_id::text,r.source_material_id::text,r.snapshot_id::text,
-		r.analyzer_name,r.analyzer_version,r.config_identity,r.completed_at,
-		j.river_job_id,j.display_number,
-		s.language,s.source_identifier,s.title,s.media_type,rev.content_digest,rev.revision_id::text,rev.digest_version,s.created_at,
-		c.id::text,c.artifact_hash,c.status,c.analyzable_token_count,c.distinct_lemma_count,c.sentence_count,c.normalized_token_count,c.empty_sentence_count,c.median_sentence_token_count,c.p90_sentence_token_count,c.long_sentence_count,c.created_at,
-		a.language,a.schema_version,a.normalization_profile,a.normalization_version,a.analyzer_name,a.analyzer_version,a.created_at
-		FROM analysis_runs r
-		JOIN analysis_jobs j ON j.owner_id=r.owner_id AND j.analysis_run_id=r.id AND j.source_material_id=r.source_material_id
-		JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id
-		JOIN source_content_revisions rev ON rev.owner_id=r.owner_id AND rev.source_material_id=r.source_material_id AND rev.revision_id=r.content_revision_id
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.source_material_id=r.source_material_id AND c.analysis_run_id=r.id AND c.status='complete'
-		JOIN normalized_corpus_artifacts a ON a.content_hash=c.artifact_hash
-		WHERE r.owner_id=$1 AND r.source_material_id=$2::uuid AND r.id=$3::uuid AND r.state='completed'`, owner, sourceID, runID).
-		Scan(&result.RunID, &result.OwnerID, &result.SourceMaterialID, &snapshotID,
-			&result.AnalyzerName, &result.AnalyzerVersion, &result.ConfigIdentity, &completedAt,
-			&result.JobID, &result.DisplayNumber,
-			&result.Source.Language, &result.Source.SourceIdentifier, &result.Source.Title, &result.Source.MediaType, &sourceDigest, &sourceRevisionID, &sourceDigestVersion, &sourceCreatedAt,
-			&result.Corpus.ID, &artifactHash, &result.Corpus.Status, &analyzableTokenCount, &distinctLemmaCount, &sentenceCount, &normalizedTokenCount, &emptySentenceCount, &medianSentenceTokenCount, &p90SentenceTokenCount, &longSentenceCount, &corpusCreatedAt,
-			&artifactLanguage, &artifactSchemaVersion, &artifactProfile, &artifactNormalizationVersion, &artifactAnalyzerName, &artifactAnalyzerVersion, &artifactCreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
+	result, err := s.store.GetCompletedAnalysis(ctx, owner, sourceID, runID)
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.CompletedAnalysis{}, domain.ErrAnalysisJobNotFound
 	}
 	if err != nil {
 		return domain.CompletedAnalysis{}, fmt.Errorf("get completed analysis: %w", err)
 	}
-	result.CompletedAt = completedAt
-	result.SnapshotID = snapshotID.String
-	result.Source.ID = result.SourceMaterialID
-	result.Source.OwnerID = result.OwnerID
-	result.Source.ContentHash = sourceDigest
-	result.Source.ContentDigest = sourceDigest
-	result.Source.ContentRevisionID = sourceRevisionID
-	result.Source.ContentDigestVersion = sourceDigestVersion
-	result.Source.CreatedAt = sourceCreatedAt
-	result.Corpus.OwnerID = result.OwnerID
-	result.Corpus.SourceMaterialID = result.SourceMaterialID
-	result.Corpus.ArtifactHash = artifactHash
-	result.Corpus.AnalysisRunID = result.RunID
-	result.Corpus.CreatedAt = corpusCreatedAt
-	result.Artifact = domain.NormalizedArtifact{ContentHash: artifactHash, Language: artifactLanguage, SchemaVersion: artifactSchemaVersion, NormalizationProfile: artifactProfile, NormalizationVersion: artifactNormalizationVersion, AnalyzerName: artifactAnalyzerName, AnalyzerVersion: artifactAnalyzerVersion, CreatedAt: artifactCreatedAt}
-	if analyzableTokenCount != nil && distinctLemmaCount != nil {
-		result.Corpus.Statistics = &domain.AnalysisStatistics{AnalyzableTokenCount: *analyzableTokenCount, DistinctLemmaCount: *distinctLemmaCount}
-		if sentenceCount != nil && normalizedTokenCount != nil && emptySentenceCount != nil && medianSentenceTokenCount != nil && p90SentenceTokenCount != nil && longSentenceCount != nil {
-			result.Corpus.Statistics.TextProfile = &domain.TextProfile{SentenceCount: *sentenceCount, NormalizedTokenCount: *normalizedTokenCount, EmptySentenceCount: *emptySentenceCount, MedianSentenceTokenCount: *medianSentenceTokenCount, P90SentenceTokenCount: *p90SentenceTokenCount, LongSentenceCount: *longSentenceCount}
-		}
-	}
-
 	return result, nil
 }
 
@@ -729,19 +646,9 @@ func (s *Service) Result(ctx context.Context, owner string, id int64) (domain.Co
 	if status.State != domain.AnalysisJobStateCompleted || status.CorpusID == "" {
 		return domain.Corpus{}, fmt.Errorf("analysis job %d has no result", id)
 	}
-	var corpus domain.Corpus
-	var analyzableTokenCount, distinctLemmaCount, sentenceCount, normalizedTokenCount, emptySentenceCount, p90SentenceTokenCount, longSentenceCount *int64
-	var medianSentenceTokenCount *float64
-	err = s.pool.QueryRow(ctx, `SELECT id,owner_id,source_material_id,artifact_hash,COALESCE(analysis_run_id::text,''),status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count,created_at FROM corpora WHERE owner_id=$1 AND id=$2`, owner, status.CorpusID).
-		Scan(&corpus.ID, &corpus.OwnerID, &corpus.SourceMaterialID, &corpus.ArtifactHash, &corpus.AnalysisRunID, &corpus.Status, &analyzableTokenCount, &distinctLemmaCount, &sentenceCount, &normalizedTokenCount, &emptySentenceCount, &medianSentenceTokenCount, &p90SentenceTokenCount, &longSentenceCount, &corpus.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
+	corpus, err := s.store.GetCorpus(ctx, owner, status.CorpusID)
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Corpus{}, domain.ErrAnalysisJobNotFound
-	}
-	if err == nil && analyzableTokenCount != nil && distinctLemmaCount != nil {
-		corpus.Statistics = &domain.AnalysisStatistics{AnalyzableTokenCount: *analyzableTokenCount, DistinctLemmaCount: *distinctLemmaCount}
-		if sentenceCount != nil && normalizedTokenCount != nil && emptySentenceCount != nil && medianSentenceTokenCount != nil && p90SentenceTokenCount != nil && longSentenceCount != nil {
-			corpus.Statistics.TextProfile = &domain.TextProfile{SentenceCount: *sentenceCount, NormalizedTokenCount: *normalizedTokenCount, EmptySentenceCount: *emptySentenceCount, MedianSentenceTokenCount: *medianSentenceTokenCount, P90SentenceTokenCount: *p90SentenceTokenCount, LongSentenceCount: *longSentenceCount}
-		}
 	}
 	return corpus, err
 }
@@ -768,12 +675,12 @@ func (s *Service) cancelLegacyJob(ctx context.Context, owner string, id int64) (
 // cancelSnapshotRun cancels the snapshot run behind a handle. The advisory lock
 // and the run row lock serialize cancellation with retry and publication.
 func (s *Service) cancelSnapshotRun(ctx context.Context, owner string, id int64, status domain.AnalysisJobStatus) (result domain.AnalysisJobStatus, err error) {
-	tx, txErr := s.pool.Begin(ctx)
+	tx, txErr := s.store.Begin(ctx)
 	if txErr != nil {
 		return domain.AnalysisJobStatus{}, txErr
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, txErr = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); txErr != nil {
+	if txErr = s.store.LockAnalysisOwnerTx(ctx, tx, owner); txErr != nil {
 		return domain.AnalysisJobStatus{}, fmt.Errorf("lock analysis cancellation: %w", txErr)
 	}
 	run, txErr := s.loadRunState(ctx, tx, owner, status.RunID, true)
@@ -789,8 +696,7 @@ func (s *Service) cancelSnapshotRun(ctx context.Context, owner string, id int64,
 // cancelCompletedFinalization cancels the live finalization attempt of a
 // completed run, leaving the immutable corpus in place.
 func (s *Service) cancelCompletedFinalization(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus) (domain.AnalysisJobStatus, error) {
-	var riverJobID int64
-	txErr := tx.QueryRow(ctx, `SELECT river_job_id FROM analysis_run_attempts WHERE run_id=$1 AND state IN ('queued','running') ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE`, status.RunID).Scan(&riverJobID)
+	riverJobID, txErr := s.store.LiveFinalizationAttemptTx(ctx, tx, status.RunID)
 	if errors.Is(txErr, pgx.ErrNoRows) {
 		if txErr := tx.Commit(ctx); txErr != nil {
 			return domain.AnalysisJobStatus{}, txErr
@@ -800,7 +706,7 @@ func (s *Service) cancelCompletedFinalization(ctx context.Context, tx pgx.Tx, ow
 	if txErr != nil {
 		return domain.AnalysisJobStatus{}, fmt.Errorf("find live finalization attempt: %w", txErr)
 	}
-	if _, txErr = tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='cancelled',failure_code=NULL,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running')`, status.RunID, riverJobID); txErr != nil {
+	if txErr := s.store.CancelAnalysisRunAttemptTx(ctx, tx, status.RunID, riverJobID); txErr != nil {
 		return domain.AnalysisJobStatus{}, txErr
 	}
 	if txErr := tx.Commit(ctx); txErr != nil {
@@ -817,17 +723,17 @@ func (s *Service) cancelCompletedFinalization(ctx context.Context, tx pgx.Tx, ow
 // cancelActiveRun cancels a queued or running run and its live attempts, then
 // clears the River work best-effort after the durable cancellation commits.
 func (s *Service) cancelActiveRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus) (domain.AnalysisJobStatus, error) {
-	updated, txErr := tx.Exec(ctx, `UPDATE analysis_runs SET state='cancelled',failure_code=NULL,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2 AND state IN ('queued','running')`, owner, status.RunID)
+	updated, txErr := s.store.CancelAnalysisRunTx(ctx, tx, owner, status.RunID)
 	if txErr != nil {
 		return domain.AnalysisJobStatus{}, txErr
 	}
-	if updated.RowsAffected() == 0 {
+	if !updated {
 		if txErr := tx.Commit(ctx); txErr != nil {
 			return domain.AnalysisJobStatus{}, txErr
 		}
 		return s.Get(ctx, owner, id)
 	}
-	if _, txErr = tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='cancelled',failure_code=NULL,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, status.RunID); txErr != nil {
+	if txErr := s.store.CancelOpenAnalysisAttemptsTx(ctx, tx, status.RunID); txErr != nil {
 		return domain.AnalysisJobStatus{}, txErr
 	}
 	if txErr := tx.Commit(ctx); txErr != nil {
@@ -871,12 +777,12 @@ func (s *Service) Retry(ctx context.Context, owner string, id int64) (result dom
 	if status.RunID == "" {
 		return domain.AnalysisJobHandle{}, errors.New("legacy analysis jobs cannot be retried through the snapshot lifecycle")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+	if err = s.store.LockAnalysisOwnerTx(ctx, tx, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis retry: %w", err)
 	}
 	run, err := s.loadRunState(ctx, tx, owner, status.RunID, true)
@@ -918,17 +824,15 @@ func (s *Service) retryPendingRun(ctx context.Context, tx pgx.Tx, owner string, 
 		return domain.AnalysisJobHandle{}, false, jobErr
 	}
 	if state == "running" {
-		_, err := tx.Exec(ctx, `UPDATE analysis_runs SET state='failed',failure_code=$3,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2`, owner, status.RunID, domain.BookPreparationCodeAnalysisInterrupted)
-		if err != nil {
+		if err := s.store.FailAnalysisRunTx(ctx, tx, owner, status.RunID, string(domain.BookPreparationCodeAnalysisInterrupted)); err != nil {
 			return domain.AnalysisJobHandle{}, false, err
 		}
-		_, err = tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='failed',failure_code=$2,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, status.RunID, domain.BookPreparationCodeAnalysisInterrupted)
-		if err != nil {
+		if err := s.store.FailOpenAnalysisAttemptsTx(ctx, tx, status.RunID, string(domain.BookPreparationCodeAnalysisInterrupted)); err != nil {
 			return domain.AnalysisJobHandle{}, false, err
 		}
 		return domain.AnalysisJobHandle{}, true, nil
 	}
-	args, err := snapshotArgsTx(ctx, tx, owner, status.RunID)
+	args, err := s.snapshotArgsTx(ctx, tx, owner, status.RunID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
@@ -945,7 +849,7 @@ func (s *Service) retryPendingRun(ctx context.Context, tx pgx.Tx, owner string, 
 // retryCompletedRun replays the publication of a completed run whose corpus is
 // still the current evidence, or reports that no retry is needed.
 func (s *Service) retryCompletedRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus) (domain.AnalysisJobHandle, error) {
-	args, err := snapshotArgsTx(ctx, tx, owner, status.RunID)
+	args, err := s.snapshotArgsTx(ctx, tx, owner, status.RunID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
@@ -965,10 +869,10 @@ func (s *Service) retryCompletedRun(ctx context.Context, tx pgx.Tx, owner string
 // requeueRun resets a failed or cancelled run to queued, enqueues a fresh
 // attempt, and records the retry in operational history.
 func (s *Service) requeueRun(ctx context.Context, tx pgx.Tx, owner string, id int64, status domain.AnalysisJobStatus, state string) (domain.AnalysisJobHandle, error) {
-	if _, err := tx.Exec(ctx, `UPDATE analysis_runs SET state='queued',failure_code=NULL,started_at=NULL,completed_at=NULL,updated_at=now() WHERE owner_id=$1 AND id=$2`, owner, status.RunID); err != nil {
+	if err := s.store.ResetAnalysisRunQueuedTx(ctx, tx, owner, status.RunID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := snapshotArgsTx(ctx, tx, owner, status.RunID)
+	args, err := s.snapshotArgsTx(ctx, tx, owner, status.RunID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
@@ -980,7 +884,7 @@ func (s *Service) requeueRun(ctx context.Context, tx pgx.Tx, owner string, id in
 	if marshalErr != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("encode analysis retry history: %w", marshalErr)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,operation,status,details) VALUES($1,'analysis','queued',$2)`, owner, details); err != nil {
+	if err := s.store.RecordAnalysisRequeuedHistoryTx(ctx, tx, owner, details); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -996,7 +900,7 @@ func (s *Service) Reconcile(ctx context.Context, owner string, id int64) (result
 	if err != nil || status.RunID == "" {
 		return status, err
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return domain.AnalysisJobStatus{}, err
 	}
@@ -1026,7 +930,7 @@ func (s *Service) reconcileQueuedRun(ctx context.Context, tx pgx.Tx, owner, runI
 	if _, err := s.liveJobIDTx(ctx, tx, owner, runID); !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	args, err := snapshotArgsTx(ctx, tx, owner, runID)
+	args, err := s.snapshotArgsTx(ctx, tx, owner, runID)
 	if err != nil {
 		return err
 	}
@@ -1041,7 +945,7 @@ func (s *Service) reconcileRunningRun(ctx context.Context, tx pgx.Tx, owner, run
 	if _, err := s.liveJobIDTx(ctx, tx, owner, runID); !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if err := failOrphanedRunningRun(ctx, tx, owner, runID); err != nil && !errors.Is(err, errOrphanedRunUpdateDeferred) {
+	if err := s.failOrphanedRunningRun(ctx, tx, owner, runID); err != nil && !errors.Is(err, errOrphanedRunUpdateDeferred) {
 		return err
 	}
 	return nil
@@ -1055,40 +959,38 @@ var errOrphanedRunUpdateDeferred = errors.New("running run update deferred to co
 
 // failOrphanedRunningRun marks a running run without viable River work as
 // failed and fails its open attempts.
-func failOrphanedRunningRun(ctx context.Context, tx pgx.Tx, owner, runID string) error {
-	if _, err := tx.Exec(ctx, `UPDATE analysis_runs SET state='failed',failure_code=$3,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2`, owner, runID, domain.BookPreparationCodeAnalysisInterrupted); err != nil {
+func (s *Service) failOrphanedRunningRun(ctx context.Context, tx pgx.Tx, owner, runID string) error {
+	if err := s.store.FailAnalysisRunTx(ctx, tx, owner, runID, string(domain.BookPreparationCodeAnalysisInterrupted)); err != nil {
 		return errOrphanedRunUpdateDeferred
 	}
-	_, err := tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='failed',failure_code=$2,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, runID, domain.BookPreparationCodeAnalysisInterrupted)
-	return err
+	return s.store.FailOpenAnalysisAttemptsTx(ctx, tx, runID, string(domain.BookPreparationCodeAnalysisInterrupted))
 }
 
 func (s *Service) liveJobID(ctx context.Context, owner, runID string) (int64, error) {
-	return s.liveJobIDTx(ctx, s.pool, owner, runID)
+	return s.store.LiveAnalysisJobID(ctx, (JobArgs{}).Kind(), owner, runID)
 }
 
-type analysisQueryer interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
+func (s *Service) liveJobIDTx(ctx context.Context, tx pgx.Tx, owner, runID string) (int64, error) {
+	return s.store.LiveAnalysisJobIDTx(ctx, tx, (JobArgs{}).Kind(), owner, runID)
 }
 
-func (s *Service) liveJobIDTx(ctx context.Context, q analysisQueryer, owner, runID string) (int64, error) {
-	var id int64
-	err := q.QueryRow(ctx, `SELECT id FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled') ORDER BY id DESC LIMIT 1`, (JobArgs{}).Kind(), owner, runID).Scan(&id)
-	return id, err
-}
-
-func snapshotArgsTx(ctx context.Context, q analysisQueryer, owner, runID string) (JobArgs, error) {
-	var args JobArgs
-	err := q.QueryRow(ctx, `SELECT r.id::text,r.attempt_count,r.owner_id::text,r.source_material_id::text,
-		s.language,s.source_identifier,s.title,rev.content_digest,rev.revision_id::text,r.snapshot_id::text,r.config_identity
-		FROM analysis_runs r JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id
-		JOIN source_content_revisions rev ON rev.owner_id=r.owner_id AND rev.source_material_id=r.source_material_id AND rev.revision_id=r.content_revision_id
-		WHERE r.owner_id=$1 AND r.id=$2`, owner, runID).Scan(&args.RunID, &args.Attempt, &args.OwnerID, &args.SourceMaterialID, &args.Language, &args.SourceIdentifier, &args.Title, &args.ContentHash, &args.ContentRevisionID, &args.SnapshotID, &args.ConfigIdentity)
+func (s *Service) snapshotArgsTx(ctx context.Context, tx pgx.Tx, owner, runID string) (JobArgs, error) {
+	stored, err := s.store.AnalysisRunArgumentsTx(ctx, tx, owner, runID)
+	if err != nil {
+		return JobArgs{}, err
+	}
+	args := JobArgs{
+		RunID: stored.RunID, Attempt: stored.AttemptCount, OwnerID: stored.OwnerID,
+		SourceMaterialID: stored.SourceMaterialID, Language: stored.Language,
+		SourceIdentifier: stored.SourceIdentifier, Title: stored.Title, ContentHash: stored.ContentHash,
+		ContentRevisionID: stored.ContentRevisionID, SnapshotID: stored.SnapshotID,
+		ConfigIdentity: stored.ConfigIdentity,
+	}
 	args.AnalyzerName, args.AnalyzerVersion = snapshotAnalyzerName, snapshotAnalyzerVersion
 	if args.ConfigIdentity == "" {
 		args.ConfigIdentity = snapshotConfigIdentity
 	}
-	return args, err
+	return args, nil
 }
 
 func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.AnalysisJobStatus, error) {
@@ -1115,85 +1017,78 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
-	Pool          *pgxpool.Pool
+	store         snapshotWorkerStore
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
 }
 
-type snapshotUnit struct {
-	SnapshotID, UnitID, ManifestID, Title, SourceHref, ResolvedHref, Text string
-	Order                                                                 int
-	StartOffset, EndOffset                                                uint64
-	LandmarkTypes                                                         []string
+// snapshotWorkerStore is the persistence one analysis run's worker needs: its
+// transaction, the run lifecycle, the corpus it writes, and the publication
+// that follows. It composes the narrow seams rather than holding the service's
+// aggregate.
+type snapshotWorkerStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	snapshotRunStore
+	corpusWriteStore
+	publicationCarryOverStore
+	classicalGenerationEligibilityStore
+	planningTriggerStore
+	LockAnalysisRunStateTx(ctx context.Context, tx pgx.Tx, owner, runID string) (string, error)
 }
 
-type queryRower interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}
+// snapshotUnit is one unit of the extracted snapshot the analyzer runs on. Its
+// shape is the persistence read's, so loading it needs no second copy.
+type snapshotUnit = persistence.SnapshotUnit
 
-type snapshotUnitQueryer interface {
-	queryRower
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
-
-func loadSnapshotUnits(ctx context.Context, q queryRower, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
-	return loadSnapshotUnitsWithText(ctx, q, owner, sourceID, revisionID, snapshotID, true)
-}
-
-// loadSnapshotUnitsForSelection loads the units the selection rules need. The
-// text scan is skipped for snapshots without a pg-header unit, because only a
-// Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
-func loadSnapshotUnitsForSelection(ctx context.Context, q snapshotUnitQueryer, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
-	hasHeader, err := snapshotHasGutenbergHeader(ctx, q, owner, sourceID, revisionID, snapshotID)
+// loadSnapshotUnits loads the exact snapshot's units with their text.
+func loadSnapshotUnits(ctx context.Context, store snapshotRunStore, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	units, err := store.ListSnapshotUnits(ctx, owner, sourceID, revisionID, snapshotID)
 	if err != nil {
 		return nil, err
 	}
-	return loadSnapshotUnitsWithText(ctx, q, owner, sourceID, revisionID, snapshotID, hasHeader)
+	return validateSnapshotUnits(units)
 }
 
-const snapshotUnitsFrom = `FROM source_material_units u
-	JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id AND snap.content_revision_id=$4
-	WHERE u.owner_id=$1 AND u.source_material_id=$2 AND u.snapshot_id=$3 AND btrim(u.text)<>''`
-
-func snapshotHasGutenbergHeader(ctx context.Context, q snapshotUnitQueryer, owner, sourceID, revisionID, snapshotID string) (bool, error) {
-	var has bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 `+snapshotUnitsFrom+` AND u.manifest_id='pg-header')`, owner, sourceID, snapshotID, revisionID).Scan(&has); err != nil {
-		return false, fmt.Errorf("find Gutenberg header unit: %w", err)
-	}
-	return has, nil
-}
-
-func loadSnapshotUnitsWithText(ctx context.Context, q queryRower, owner, sourceID, revisionID, snapshotID string, includeText bool) ([]snapshotUnit, error) {
-	text := "''"
-	if includeText {
-		text = "u.text"
-	}
-	rows, err := q.Query(ctx, `SELECT u.snapshot_id,u.unit_id,u.unit_order,u.manifest_id,u.title,u.source_href,u.resolved_href,`+text+`,u.start_offset,u.end_offset,u.landmark_types `+snapshotUnitsFrom+`
-		ORDER BY u.unit_order`, owner, sourceID, snapshotID, revisionID)
+// loadSnapshotUnitsTx loads the exact snapshot's units with their text in the
+// caller's transaction, so submission reads them with the run it records.
+func loadSnapshotUnitsTx(ctx context.Context, store snapshotRunStore, tx pgx.Tx, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	units, err := store.ListSnapshotUnitsTx(ctx, tx, owner, sourceID, revisionID, snapshotID)
 	if err != nil {
-		return nil, fmt.Errorf("load extracted snapshot: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
+	return validateSnapshotUnits(units)
+}
+
+// loadSnapshotUnitsForSelection loads the units the selection rules need. The
+// text read is skipped for snapshots without a pg-header unit, because only a
+// Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
+func loadSnapshotUnitsForSelection(ctx context.Context, store snapshotRunStore, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	hasHeader, err := store.SnapshotHasGutenbergHeader(ctx, owner, sourceID, revisionID, snapshotID)
+	if err != nil {
+		return nil, err
+	}
 	var units []snapshotUnit
+	if hasHeader {
+		units, err = store.ListSnapshotUnits(ctx, owner, sourceID, revisionID, snapshotID)
+	} else {
+		units, err = store.ListSnapshotUnitsWithoutText(ctx, owner, sourceID, revisionID, snapshotID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return validateSnapshotUnits(units)
+}
+
+// validateSnapshotUnits rejects an extracted snapshot whose units are empty or
+// out of order, and reports a snapshot with no units as unavailable.
+func validateSnapshotUnits(units []snapshotUnit) ([]snapshotUnit, error) {
 	lastOrder := -1
-	for rows.Next() {
-		var unit snapshotUnit
-		var landmarkTypes []byte
-		if err = rows.Scan(&unit.SnapshotID, &unit.UnitID, &unit.Order, &unit.ManifestID, &unit.Title, &unit.SourceHref, &unit.ResolvedHref, &unit.Text, &unit.StartOffset, &unit.EndOffset, &landmarkTypes); err != nil {
-			return nil, fmt.Errorf("load extracted snapshot unit: %w", err)
-		}
-		if err = json.Unmarshal(landmarkTypes, &unit.LandmarkTypes); err != nil {
-			return nil, fmt.Errorf("load extracted snapshot landmark provenance: %w", err)
-		}
+	for _, unit := range units {
 		if unit.UnitID == "" || unit.Order < 0 || unit.Order <= lastOrder || unit.EndOffset < unit.StartOffset {
 			return nil, errors.New("extracted snapshot is invalid")
 		}
 		lastOrder = unit.Order
-		units = append(units, unit)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("load extracted snapshot units: %w", err)
 	}
 	if len(units) == 0 {
 		return nil, domain.ErrExtractedUnitsUnavailable
@@ -1328,17 +1223,14 @@ type snapshotAnalysis struct {
 // beginSnapshotRun marks the run and its attempt running and reports the run
 // state so the caller can skip a run cancelled before it started.
 func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int64) (string, error) {
-	if _, err := w.Pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=COALESCE(started_at,now()),updated_at=now() WHERE owner_id=$1 AND id=$2 AND state='queued'`, a.OwnerID, a.RunID); err != nil {
+	store := w.store
+	if err := store.MarkAnalysisRunRunning(ctx, a.OwnerID, a.RunID); err != nil {
 		return "", err
 	}
-	if _, err := w.Pool.Exec(ctx, `UPDATE analysis_run_attempts SET state='running',started_at=COALESCE(started_at,now()) WHERE run_id=$1 AND river_job_id=$2 AND state='queued'`, a.RunID, riverJobID); err != nil {
+	if err := store.MarkAnalysisRunAttemptRunning(ctx, a.RunID, riverJobID); err != nil {
 		return "", err
 	}
-	var runState string
-	if err := w.Pool.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
-		return "", err
-	}
-	return runState, nil
+	return store.AnalysisRunState(ctx, a.OwnerID, a.RunID)
 }
 
 // recordSnapshotFailure records one failed snapshot run across the run, its
@@ -1348,36 +1240,30 @@ func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int
 // already be recorded when they see it.
 func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a JobArgs, riverJobID int64) error {
 	failureCtx := context.WithoutCancel(ctx)
-	failureCode := analysisFailureCode(workErr)
+	failureCode := string(analysisFailureCode(workErr))
+	store := w.store
 	recordFailure := func(operation string, recordErr error) {
 		if recordErr != nil {
 			workErr = errors.Join(workErr, fmt.Errorf("record analysis failure in %s: %w", operation, recordErr))
 		}
 	}
-	_, recordErr := w.Pool.Exec(failureCtx, `UPDATE analysis_run_attempts SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running','completed')`, a.RunID, riverJobID, failureCode)
-	recordFailure("analysis attempt", recordErr)
+	recordFailure("analysis attempt", store.RecordAnalysisAttemptFailure(failureCtx, a.RunID, riverJobID, failureCode))
 	details, marshalErr := json.Marshal(map[string]any{"run_id": a.RunID, "attempt": a.Attempt, "failure_code": failureCode})
 	if marshalErr != nil {
 		recordFailure("analysis failure history encoding", marshalErr)
 	} else {
-		_, recordErr = w.Pool.Exec(failureCtx, `INSERT INTO processing_history(owner_id,operation,status,details,completed_at) VALUES($1,'analysis','failed',$2,now())`, a.OwnerID, details)
-		recordFailure("analysis failure history", recordErr)
+		recordFailure("analysis failure history", store.InsertAnalysisFailureHistory(failureCtx, a.OwnerID, details))
 	}
-	_, recordErr = w.Pool.Exec(failureCtx, `UPDATE analysis_runs SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,updated_at=now(),completed_at=CASE WHEN state='cancelled' THEN completed_at ELSE now() END WHERE owner_id=$1 AND id=$2 AND state IN ('queued','running')`, a.OwnerID, a.RunID, failureCode)
-	recordFailure("analysis run", recordErr)
+	recordFailure("analysis run", store.RecordAnalysisRunFailure(failureCtx, a.OwnerID, a.RunID, failureCode))
 	return workErr
 }
 
 // fetchSnapshotWork validates that the run still points at the current source
 // revision, then loads and selects the units the analyzer runs on.
 func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan, error) {
-	var valid bool
-	if err := w.Pool.QueryRow(ctx, `SELECT EXISTS(
-			SELECT 1 FROM analysis_runs r JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id
-			JOIN source_content_revisions rev ON rev.owner_id=r.owner_id AND rev.source_material_id=r.source_material_id AND rev.revision_id=r.content_revision_id
-			WHERE r.id=$1 AND r.owner_id=$2 AND r.source_material_id=$3 AND r.content_revision_id=$4 AND r.snapshot_id=$5
-			  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id AND rev.content_digest=$6
-		)`, a.RunID, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID, a.ContentHash).Scan(&valid); err != nil {
+	store := w.store
+	valid, err := store.AnalysisRunMatchesCurrentRevision(ctx, a.OwnerID, a.RunID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID, a.ContentHash)
+	if err != nil {
 		return snapshotPlan{}, err
 	}
 	if !valid {
@@ -1386,11 +1272,11 @@ func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan
 	if err := requireDependencyParsing(ctx, w.Capabilities, a.Language); err != nil {
 		return snapshotPlan{}, err
 	}
-	allUnits, err := loadSnapshotUnits(ctx, w.Pool, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID)
+	allUnits, err := loadSnapshotUnits(ctx, store, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID)
 	if err != nil {
 		return snapshotPlan{}, err
 	}
-	structure, err := persistence.LoadSnapshotStructure(ctx, w.Pool, a.OwnerID, a.SourceMaterialID, a.SnapshotID)
+	structure, err := store.LoadSnapshotStructure(ctx, a.OwnerID, a.SourceMaterialID, a.SnapshotID)
 	if err != nil {
 		return snapshotPlan{}, err
 	}
@@ -1515,6 +1401,7 @@ func overlapsDistributorText(location analyzer.SourceLocation, trimmed []epub.Un
 // analyzeDocumentChunks analyzes and folds every chunk of one snapshot document,
 // recording progress after each chunk.
 func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input snapshotDocumentInput, merge *snapshotChunkMerge) error {
+	store := w.store
 	chunks := chunkText(input.text, w.MaxChunkChars)
 	var chunkStartOffset uint64
 	for i, chunk := range chunks {
@@ -1525,7 +1412,7 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 		offsetResultLocations(&chunkResult, chunkStartOffset)
 		merge.merge(i, chunkResult)
 		chunkStartOffset += uint64(len([]rune(chunk)))
-		if _, err := w.Pool.Exec(ctx, `UPDATE analysis_jobs SET progress=$2,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$3`, a.OwnerID, merge.progress(), a.RunID); err != nil {
+		if err := store.SetAnalysisJobProgress(ctx, a.OwnerID, a.RunID, merge.progress()); err != nil {
 			return err
 		}
 	}
@@ -1536,32 +1423,44 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 // false when the run was cancelled or completed concurrently, so the caller
 // must not finalize it.
 func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapshotPlan, analyzed snapshotAnalysis) (proceed bool, err error) {
-	tx, err := w.Pool.Begin(ctx)
+	store := w.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	var runState string
-	if err := tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
+	runState, err := store.LockAnalysisRunStateTx(ctx, tx, a.OwnerID, a.RunID)
+	if err != nil {
 		return false, err
 	}
 	if runState == "cancelled" || runState == "completed" {
 		return false, nil
 	}
-	if err := insertCorpusArtifact(ctx, tx, analyzed.artifact); err != nil {
+	if err := store.InsertCorpusArtifactTx(ctx, tx, analyzed.artifact); err != nil {
 		return false, err
 	}
-	if err := insertSharedLemmas(ctx, tx, analyzed.lemmas); err != nil {
+	if err := store.UpsertSharedLemmasTx(ctx, tx, analyzed.lemmas); err != nil {
 		return false, err
 	}
-	corpusID, err := insertCompletedCorpus(ctx, tx, a, analyzed)
+	corpusID, err := store.InsertCompletedCorpusTx(ctx, tx, persistence.CompletedCorpus{
+		OwnerID:              a.OwnerID,
+		SourceMaterialID:     a.SourceMaterialID,
+		ArtifactHash:         analyzed.artifact.ContentHash,
+		AnalysisRunID:        a.RunID,
+		AnalyzableTokenCount: analyzed.statistics.AnalyzableTokenCount,
+		DistinctLemmaCount:   analyzed.statistics.DistinctLemmaCount,
+		TextProfile:          *analyzed.statistics.TextProfile,
+	})
 	if err != nil {
 		return false, err
 	}
-	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
+	target := persistence.CorpusWriteTarget{
+		OwnerID: a.OwnerID, AnalysisRunID: a.RunID, CorpusID: corpusID, Language: analyzed.result.Language,
+	}
+	if err := persistNormalizedCorpus(ctx, store, tx, target, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, store, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1570,44 +1469,9 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	return true, nil
 }
 
-// insertCorpusArtifact records the normalized artifact identity, ignoring an
-// artifact that already has the same content hash.
-func insertCorpusArtifact(ctx context.Context, tx pgx.Tx, artifact domain.NormalizedArtifact) error {
-	_, err := tx.Exec(ctx, `INSERT INTO normalized_corpus_artifacts(content_hash,language,schema_version,normalization_profile,normalization_version,analyzer_name,analyzer_version) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(content_hash) DO NOTHING`, artifact.ContentHash, artifact.Language, artifact.SchemaVersion, artifact.NormalizationProfile, artifact.NormalizationVersion, artifact.AnalyzerName, artifact.AnalyzerVersion)
-	return err
-}
-
-// insertSharedLemmas upserts the analyzed shared lemmas.
-func insertSharedLemmas(ctx context.Context, tx pgx.Tx, lemmas []domain.SharedLemma) error {
-	for _, lemma := range lemmas {
-		if _, err := tx.Exec(ctx, `INSERT INTO shared_lemmas(content_hash,language,canonical_lemma,upos,morphology,frequency) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(content_hash,canonical_lemma,upos,morphology) DO UPDATE SET frequency=excluded.frequency`, lemma.ContentHash, lemma.Language, lemma.CanonicalLemma, lemma.UPOS, lemma.Morphology, lemma.Frequency); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// insertCompletedCorpus inserts the completed corpus row, or loads the existing
-// one when this run already persisted it.
-func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed snapshotAnalysis) (string, error) {
-	profile := analyzed.statistics.TextProfile
-	var corpusID string
-	err := tx.QueryRow(ctx, `INSERT INTO corpora(owner_id,source_material_id,artifact_hash,analysis_run_id,status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count)
-		VALUES($1,$2,$3,$4::uuid,'complete',$5,$6,$7,$8,$9,$10,$11,$12)
-		ON CONFLICT(owner_id,analysis_run_id) WHERE analysis_run_id IS NOT NULL DO NOTHING RETURNING id::text`, a.OwnerID, a.SourceMaterialID, analyzed.artifact.ContentHash, a.RunID, analyzed.statistics.AnalyzableTokenCount, analyzed.statistics.DistinctLemmaCount, profile.SentenceCount, profile.NormalizedTokenCount, profile.EmptySentenceCount, profile.MedianSentenceTokenCount, profile.P90SentenceTokenCount, profile.LongSentenceCount).Scan(&corpusID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err := tx.QueryRow(ctx, `SELECT id::text FROM corpora WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID).Scan(&corpusID); err != nil {
-			return "", err
-		}
-	} else if err != nil {
-		return "", err
-	}
-	return corpusID, nil
-}
-
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, store snapshotWorkerStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
 	labels := append([]string{}, namedEntityLabels...)
 	slices.Sort(labels)
 	labels = slices.Compact(labels)
@@ -1615,19 +1479,18 @@ func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapsho
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, a.OwnerID, corpusID, details); err != nil {
+	if err := store.InsertAnalysisCompleteHistoryTx(ctx, tx, a.OwnerID, corpusID, details); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4,named_entity_labels=$5 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme), labels); err != nil {
+	if err := store.CompleteAnalysisRunTx(ctx, tx, a.OwnerID, a.RunID, corpusID, nativeTagScheme, labels); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET corpus_id=$3::uuid,progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID, corpusID); err != nil {
+	if err := store.CompleteAnalysisJobTx(ctx, tx, a.OwnerID, a.RunID, corpusID); err != nil {
 		return err
 	}
 	// The run lock is acquired before the owner/book lock for every snapshot
 	// completion. The book lock serializes replacement of one book's pointer.
-	var bookID string
-	if err = tx.QueryRow(ctx, `SELECT b.id::text FROM books b JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=$1 AND s.id=$2 WHERE b.owner_id=$1 FOR UPDATE OF b`, a.OwnerID, a.SourceMaterialID).Scan(&bookID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if _, _, err := store.LockBookForAnalysisPublicationTx(ctx, tx, a.OwnerID, a.SourceMaterialID); err != nil {
 		return err
 	}
 	return nil
@@ -1677,15 +1540,16 @@ func (w *Worker) workSnapshot(ctx context.Context, job *river.Job[JobArgs]) (wor
 // from corpus persistence means publication can fail and replay without
 // running NLP again, while an older current analysis remains untouched.
 func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID int64) (err error) {
-	tx, err := w.Pool.Begin(ctx)
+	store := w.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin analysis publication: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, a.OwnerID); err != nil {
-		return fmt.Errorf("lock analysis publication: %w", err)
+	if err := store.LockAnalysisOwnerTx(ctx, tx, a.OwnerID); err != nil {
+		return err
 	}
-	runState, attemptState, err := lockPublicationRun(ctx, tx, a, riverJobID)
+	runState, attemptState, err := lockPublicationRun(ctx, store, tx, a, riverJobID)
 	if err != nil {
 		return err
 	}
@@ -1695,432 +1559,26 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 	if runState != "completed" {
 		return nil
 	}
-	bookID, found, err := lockPublicationBook(ctx, tx, a)
+	bookID, found, err := lockPublicationBook(ctx, store, tx, a)
 	if err != nil {
 		return err
 	}
 	if !found {
-		if err := completePublicationAttempt(ctx, tx, a.RunID, riverJobID); err != nil {
+		if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, tx, a, bookID, 0); err != nil {
+	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0); err != nil {
 		return err
 	}
-	if err = completePublicationAttempt(ctx, tx, a.RunID, riverJobID); err != nil {
-		return fmt.Errorf("complete analysis publication attempt: %w", err)
+	if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
+		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID); err != nil {
-		return fmt.Errorf("complete analysis publication status: %w", err)
+	if err := store.CompleteAnalysisPublicationProgressTx(ctx, tx, a.OwnerID, a.RunID); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
-}
-
-// lockPublicationRun takes the run and attempt row locks publication needs and
-// reports their states. A missing attempt leaves its state empty.
-func lockPublicationRun(ctx context.Context, tx pgx.Tx, a JobArgs, riverJobID int64) (runState, attemptState string, err error) {
-	if err = tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
-		return "", "", fmt.Errorf("lock completed analysis for publication: %w", err)
-	}
-	if err = tx.QueryRow(ctx, `SELECT state FROM analysis_run_attempts WHERE run_id=$1 AND river_job_id=$2 FOR UPDATE`, a.RunID, riverJobID).Scan(&attemptState); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", "", fmt.Errorf("lock analysis publication attempt: %w", err)
-	}
-	return runState, attemptState, nil
-}
-
-// lockPublicationBook locks the Book that owns the publication's source and
-// reports found=false when the source is not linked to a Book.
-func lockPublicationBook(ctx context.Context, tx pgx.Tx, a JobArgs) (string, bool, error) {
-	var bookID string
-	err := tx.QueryRow(ctx, `SELECT b.id::text FROM books b JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=$1 AND s.id=$2 WHERE b.owner_id=$1 FOR UPDATE OF b`, a.OwnerID, a.SourceMaterialID).Scan(&bookID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("lock Book for analysis publication: %w", err)
-	}
-	return bookID, true, nil
-}
-
-// publishEligibleAnalysis promotes the completed run to the Book's current
-// analysis, with its Browse projection, when no newer run superseded it.
-func publishEligibleAnalysis(ctx context.Context, tx pgx.Tx, a JobArgs, bookID string, riverJobID int64) error {
-	var eligible bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1
-		FROM analysis_runs r
-		JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id AND s.book_id=$3
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.source_material_id=r.source_material_id AND c.analysis_run_id=r.id AND c.status='complete'
-		WHERE r.owner_id=$1 AND r.id=$2 AND r.state='completed'
-		  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id
-		  AND `+noNewerAnalysisRun+`
-	)`, a.OwnerID, a.RunID, bookID).Scan(&eligible); err != nil {
-		return fmt.Errorf("check completed analysis eligibility: %w", err)
-	}
-	if !eligible {
-		return nil
-	}
-	var corpusID string
-	if err := tx.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, a.OwnerID, a.RunID).Scan(&corpusID); err != nil {
-		return fmt.Errorf("load completed corpus for Browse projection: %w", err)
-	}
-	if err := carryDecisionsOntoIdenticalTokens(ctx, tx, a.OwnerID, bookID, a.RunID, corpusID, riverJobID); err != nil {
-		return err
-	}
-	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, bookID, a.SourceMaterialID, a.RunID, corpusID, a.Language); err != nil {
-		return fmt.Errorf("build Browse projection for analysis publication: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO book_current_analyses(owner_id,book_id,source_material_id,analysis_run_id,promoted_at)
-		VALUES($1,$2,$3,$4,now())
-		ON CONFLICT(owner_id,book_id) DO UPDATE SET source_material_id=excluded.source_material_id,analysis_run_id=excluded.analysis_run_id,promoted_at=excluded.promoted_at
-		WHERE book_current_analyses.analysis_run_id IS DISTINCT FROM excluded.analysis_run_id`, a.OwnerID, bookID, a.SourceMaterialID, a.RunID); err != nil {
-		return fmt.Errorf("publish completed analysis: %w", err)
-	}
-	// The Book's Idiom candidate counts are derived by their own durable job,
-	// queued with the publication so it is never lost.
-	if err := EnqueueIdiomCountsTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
-		return err
-	}
-	// Lookups that arrived before this analysis, or that a previous one resolved,
-	// are resolved against it by their own durable job.
-	if err := EnqueueLookupResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// Highlights that arrived before this analysis, or that a previous one
-	// resolved, are resolved against it by their own durable job.
-	if err := EnqueueHighlightResolutionTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// Position reports that arrived before this analysis, or that an earlier one
-	// anchored, are anchored to its sentences by their own durable job. The job
-	// re-plans Study after anchoring, since the new analysis moves positions.
-	if err := EnqueuePositionAnchorsTx(ctx, tx, a.OwnerID, bookID, true); err != nil {
-		return err
-	}
-	// Read spans that arrived before this analysis, or that an earlier one
-	// placed, are placed in it by their own durable job.
-	if err := EnqueueReadSpanPlacementsTx(ctx, tx, a.OwnerID, bookID); err != nil {
-		return err
-	}
-	// A classical Book in Reading gets its device file from the cut that
-	// published this analysis. The job is durable exactly when the analysis is.
-	if err := EnqueueClassicalGenerationTx(ctx, tx, a.OwnerID, bookID, a.RunID); err != nil {
-		return err
-	}
-	// The learner's withdrawn words are checked against the new analysis by
-	// their own durable job: one whose evidence reappeared returns.
-	if err := study.EnqueueWithdrawnReviewTx(ctx, tx, a.OwnerID, a.Language); err != nil {
-		return err
-	}
-	// Study material is prepared as soon as the analysis is published, so the
-	// first open of Study finds the first words ready.
-	return study.EnqueuePlanningTx(ctx, tx, a.OwnerID, a.Language)
-}
-
-const (
-	// corpusTokenParameterCount is the number of bind parameters in one
-	// corpus-token INSERT row. The token batch below derives from it so the
-	// batch stays under PostgreSQL's 65,535-parameter protocol limit.
-	corpusTokenParameterCount               = 20
-	normalizedCorpusSentenceInsertBatchSize = 500
-	// unprintedNodeInsertBatchSize keeps one node INSERT (8 parameters a row)
-	// under the protocol limit.
-	unprintedNodeInsertBatchSize         = 65535 / 8 / 2
-	normalizedCorpusTokenInsertBatchSize = 65535 / corpusTokenParameterCount
-	// multiwordTokenInsertBatchSize keeps one Multiword token INSERT (9
-	// parameters a row) under the protocol limit.
-	multiwordTokenInsertBatchSize = 65535 / 9 / 2
-	// namedEntityInsertBatchSize keeps one Named entity INSERT (7 parameters a
-	// row) under the protocol limit.
-	namedEntityInsertBatchSize = 65535 / 7 / 2
-)
-
-// persistNormalizedCorpus writes the normalized sentences and then the tokens
-// they contain, in the caller's transaction, and refreshes their planner
-// statistics.
-func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, result analyzer.Result) error {
-	if err := insertCorpusSentences(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	// Unprinted syntax nodes go first: a token whose head is one references it.
-	if err := insertCorpusUnprintedNodes(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusTokens(ctx, tx, ownerID, language, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusMultiwordTokens(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusNamedEntities(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	return refreshCorpusStatistics(ctx, tx)
-}
-
-// refreshCorpusStatistics analyzes the corpus tables so queries over a corpus
-// that was just written see its rows. Until autoanalyze catches up, the planner
-// estimates a new run (or a first-seen language) at about one row, and the
-// Browse projection read during publication can then pick a plan that runs for
-// tens of minutes instead of well under a second. ANALYZE samples the caller's
-// uncommitted rows, so running it inside the writing transaction is enough.
-func refreshCorpusStatistics(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities`); err != nil {
-		return fmt.Errorf("refresh corpus planner statistics: %w", err)
-	}
-	return nil
-}
-
-func insertCorpusSentences(ctx context.Context, tx pgx.Tx, ownerID, runID, corpusID string, sentences []analyzer.Sentence) error {
-	for start := 0; start < len(sentences); start += normalizedCorpusSentenceInsertBatchSize {
-		end := min(start+normalizedCorpusSentenceInsertBatchSize, len(sentences))
-		query, args, err := corpusSentenceInsert(sentences, start, end, ownerID, runID, corpusID)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, query, args...); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// corpusSentenceInsert builds one batched corpus-sentence INSERT for the
-// sentences in [start, end), including each sentence's cited sections.
-func corpusSentenceInsert(sentences []analyzer.Sentence, start, end int, ownerID, runID, corpusID string) (string, []any, error) {
-	var query strings.Builder
-	query.WriteString(`INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset,citations) VALUES `)
-	args := make([]any, 0, (end-start)*9)
-	for ordinal := start; ordinal < end; ordinal++ {
-		if ordinal > start {
-			query.WriteString(",")
-		}
-		sentence := sentences[ordinal]
-		startOffset, offsetErr := checked.Int64FromUint64(sentence.Location.StartOffset)
-		if offsetErr != nil {
-			return "", nil, fmt.Errorf("persist normalized corpus sentence %d: start offset overflows bigint: %w", ordinal, offsetErr)
-		}
-		endOffset, offsetErr := checked.Int64FromUint64(sentence.Location.EndOffset)
-		if offsetErr != nil {
-			return "", nil, fmt.Errorf("persist normalized corpus sentence %d: end offset overflows bigint: %w", ordinal, offsetErr)
-		}
-		citations := sentence.Citations
-		if citations == nil {
-			citations = []string{}
-		}
-		arg := len(args) + 1
-		fmt.Fprintf(&query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", arg, arg+1, arg+2, arg+3, arg+4, arg+5, arg+6, arg+7, arg+8)
-		args = append(args, ownerID, runID, corpusID, sentence.Location.SourceDocumentID, int64(ordinal), sentence.Text, startOffset, endOffset, citations)
-	}
-	return query.String(), args, nil
-}
-
-// corpusTokenInserter accumulates one batched corpus-token INSERT, flushing it
-// when it reaches the batch size and at the end.
-type corpusTokenInserter struct {
-	query strings.Builder
-	args  []any
-	count int
-}
-
-// add validates one analyzed token and appends its row, flushing a full batch
-// first.
-func (b *corpusTokenInserter) add(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, sentenceOrdinal, tokenOrdinal, tokenTotal int, token analyzer.Token, nodes map[string]struct{}) error {
-	if err := validateCorpusToken(sentenceOrdinal, tokenOrdinal, tokenTotal, token, nodes); err != nil {
-		return err
-	}
-	if b.count == normalizedCorpusTokenInsertBatchSize {
-		if err := b.flush(ctx, tx); err != nil {
-			return err
-		}
-	}
-	if b.count == 0 {
-		b.query.WriteString(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword,search_key,native_tag,head_unprinted_node) VALUES `)
-	} else {
-		b.query.WriteString(",")
-	}
-	tuple, rowArgs, err := corpusTokenRow(ownerID, language, runID, corpusID, sentenceOrdinal, tokenOrdinal, len(b.args)+1, token)
-	if err != nil {
-		return err
-	}
-	b.query.WriteString(tuple)
-	b.args = append(b.args, rowArgs...)
-	b.count++
-	return nil
-}
-
-// flush writes the accumulated tokens, if any.
-func (b *corpusTokenInserter) flush(ctx context.Context, tx pgx.Tx) error {
-	if b.count == 0 {
-		return nil
-	}
-	if _, err := tx.Exec(ctx, b.query.String(), b.args...); err != nil {
-		return err
-	}
-	b.query.Reset()
-	b.args = b.args[:0]
-	b.count = 0
-	return nil
-}
-
-func insertCorpusTokens(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, sentences []analyzer.Sentence) error {
-	var batch corpusTokenInserter
-	for sentenceOrdinal, sentence := range sentences {
-		nodes, err := validateUnprintedNodes(sentenceOrdinal, len(sentence.Tokens), sentence.UnprintedNodes)
-		if err != nil {
-			return err
-		}
-		for tokenOrdinal, token := range sentence.Tokens {
-			if err := batch.add(ctx, tx, ownerID, language, runID, corpusID, sentenceOrdinal, tokenOrdinal, len(sentence.Tokens), token, nodes); err != nil {
-				return err
-			}
-		}
-	}
-	return batch.flush(ctx, tx)
-}
-
-// validateCorpusToken rejects an analyzed token whose dependency or head cannot
-// describe the sentence it belongs to. nodes holds the source ids of the
-// sentence's unprinted syntax nodes.
-func validateCorpusToken(sentenceOrdinal, tokenOrdinal, tokenTotal int, token analyzer.Token, nodes map[string]struct{}) error {
-	if token.Dependency == "" {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: dependency is required", tokenOrdinal, sentenceOrdinal)
-	}
-	if int64(token.Head) >= int64(tokenTotal) {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: head ordinal %d is out of range", tokenOrdinal, sentenceOrdinal, token.Head)
-	}
-	if token.Dependency == "root" && int64(token.Head) != int64(tokenOrdinal) {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: root must be self-headed", tokenOrdinal, sentenceOrdinal)
-	}
-	if token.HeadUnprintedNode != "" {
-		if int64(token.Head) != int64(tokenOrdinal) {
-			return fmt.Errorf("persist normalized corpus token %d in sentence %d: a token headed by an unprinted node must be self-headed", tokenOrdinal, sentenceOrdinal)
-		}
-		if _, ok := nodes[token.HeadUnprintedNode]; !ok {
-			return fmt.Errorf("persist normalized corpus token %d in sentence %d: head names no unprinted node", tokenOrdinal, sentenceOrdinal)
-		}
-	}
-	return nil
-}
-
-// validateUnprintedNodes checks one sentence's unprinted syntax nodes and
-// returns their source ids. A node needs a source id and a relation, at most one
-// head, a printed head inside the sentence and an unprinted head that is one of
-// the sentence's nodes.
-func validateUnprintedNodes(sentenceOrdinal, tokenTotal int, nodes []analyzer.UnprintedSyntaxNode) (map[string]struct{}, error) {
-	ids := make(map[string]struct{}, len(nodes))
-	for _, node := range nodes {
-		if node.SourceID == "" {
-			return nil, fmt.Errorf("persist unprinted syntax node in sentence %d: source id is required", sentenceOrdinal)
-		}
-		if _, duplicate := ids[node.SourceID]; duplicate {
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: duplicate source id", node.SourceID, sentenceOrdinal)
-		}
-		ids[node.SourceID] = struct{}{}
-	}
-	for _, node := range nodes {
-		switch {
-		case node.Dependency == "":
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: dependency is required", node.SourceID, sentenceOrdinal)
-		case node.HeadTokenOrdinal != nil && node.HeadUnprintedNode != "":
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: node has both a printed and an unprinted head", node.SourceID, sentenceOrdinal)
-		case node.HeadTokenOrdinal != nil && int64(*node.HeadTokenOrdinal) >= int64(tokenTotal):
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: head ordinal %d is out of range", node.SourceID, sentenceOrdinal, *node.HeadTokenOrdinal)
-		}
-		if _, ok := ids[node.HeadUnprintedNode]; node.HeadUnprintedNode != "" && !ok {
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: head names no unprinted node", node.SourceID, sentenceOrdinal)
-		}
-	}
-	return ids, nil
-}
-
-// insertCorpusUnprintedNodes writes every sentence's unprinted syntax nodes in
-// batches. It writes nothing for a run without any.
-func insertCorpusUnprintedNodes(ctx context.Context, tx pgx.Tx, ownerID, runID, corpusID string, sentences []analyzer.Sentence) error {
-	var batch unprintedNodeBatch
-	for sentenceOrdinal, sentence := range sentences {
-		for _, node := range sentence.UnprintedNodes {
-			batch.add(ownerID, runID, corpusID, sentenceOrdinal, node)
-			if batch.rows == unprintedNodeInsertBatchSize {
-				if err := batch.flush(ctx, tx); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return batch.flush(ctx, tx)
-}
-
-// unprintedNodeBatch accumulates one batched unprinted-node INSERT.
-type unprintedNodeBatch struct {
-	query strings.Builder
-	args  []any
-	rows  int
-}
-
-// add appends one node's row. A head the node does not have is a NULL.
-func (b *unprintedNodeBatch) add(ownerID, runID, corpusID string, sentenceOrdinal int, node analyzer.UnprintedSyntaxNode) {
-	if b.rows > 0 {
-		b.query.WriteString(",")
-	}
-	arg := len(b.args) + 1
-	fmt.Fprintf(&b.query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", arg, arg+1, arg+2, arg+3, arg+4, arg+5, arg+6, arg+7)
-	var headToken, headNode any
-	if node.HeadTokenOrdinal != nil {
-		headToken = int64(*node.HeadTokenOrdinal)
-	}
-	if node.HeadUnprintedNode != "" {
-		headNode = node.HeadUnprintedNode
-	}
-	b.args = append(b.args, ownerID, runID, corpusID, int64(sentenceOrdinal), node.SourceID, node.Dependency, headToken, headNode)
-	b.rows++
-}
-
-// flush writes the accumulated rows, if any, and clears the batch.
-func (b *unprintedNodeBatch) flush(ctx context.Context, tx pgx.Tx) error {
-	if b.rows == 0 {
-		return nil
-	}
-	statement := `INSERT INTO corpus_unprinted_syntax_nodes(owner_id,analysis_run_id,corpus_id,sentence_ordinal,source_id,dependency,head_token_ordinal,head_unprinted_node) VALUES ` + b.query.String()
-	if _, err := tx.Exec(ctx, statement, b.args...); err != nil {
-		return err
-	}
-	b.query.Reset()
-	b.args = b.args[:0]
-	b.rows = 0
-	return nil
-}
-
-// corpusTokenRow builds the INSERT value tuple and arguments for one analyzed
-// token's row: its identity and morphology, and its checked offsets. firstArg is
-// the one-based parameter index the tuple starts at.
-func corpusTokenRow(ownerID, language, runID, corpusID string, sentenceOrdinal, tokenOrdinal, firstArg int, token analyzer.Token) (string, []any, error) {
-	morphology := token.Morphology
-	if morphology == nil {
-		morphology = map[string]string{}
-	}
-	morphologyJSON, err := json.Marshal(morphology)
-	if err != nil {
-		return "", nil, err
-	}
-	startOffset, offsetErr := checked.Int64FromUint64(token.Location.StartOffset)
-	if offsetErr != nil {
-		return "", nil, fmt.Errorf("persist normalized corpus token %d in sentence %d: start offset overflows bigint: %w", tokenOrdinal, sentenceOrdinal, offsetErr)
-	}
-	endOffset, offsetErr := checked.Int64FromUint64(token.Location.EndOffset)
-	if offsetErr != nil {
-		return "", nil, fmt.Errorf("persist normalized corpus token %d in sentence %d: end offset overflows bigint: %w", tokenOrdinal, sentenceOrdinal, offsetErr)
-	}
-	// A token headed by a printed token or the root stores NULL, not ''.
-	var headUnprintedNode any
-	if token.HeadUnprintedNode != "" {
-		headUnprintedNode = token.HeadUnprintedNode
-	}
-	var tuple strings.Builder
-	fmt.Fprintf(&tuple, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10, firstArg+11, firstArg+12, firstArg+13, firstArg+14, firstArg+15, firstArg+16, firstArg+17, firstArg+18, firstArg+19)
-	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, nullText(token.NativeTag), headUnprintedNode}
-	return tuple.String(), args, nil
 }
 
 // analysisFailureCode classifies a worker error as one of the stable analysis
@@ -2131,15 +1589,6 @@ func analysisFailureCode(err error) domain.BookPreparationCode {
 		return domain.BookPreparationCodeDependencyParsingUnavailable
 	}
 	return domain.BookPreparationCodeAnalysisFailed
-}
-
-// nullText stores NULL for an empty string and the string otherwise: the one
-// conversion for a nullable text column whose "none" is empty in Go.
-func nullText(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
 }
 
 // requireDependencyParsing loads the service's capabilities and requires that
@@ -2224,12 +1673,14 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 }
 
 // NewClient builds the analysis client over the default worker set, or over
-// workerSets when one is given. Workers that need configuration beyond the pool
-// are registered on the set first, as AddPositionAnchorWorker,
-// AddReadSpanPlacementWorker and AddIdiomCountsWorker are.
-func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
-	if pool == nil || a == nil || capabilities == nil {
-		return nil, errors.New("analysis client requires pool, analyzer, and capabilities")
+// workerSets when one is given. The pool drives River, and the store is what
+// every worker reads and writes through. Workers that need configuration beyond
+// the store are registered on the set first, as AddPositionAnchorWorker,
+// AddReadSpanPlacementWorker, AddIdiomCountsWorker and
+// AddConstructionRebuildWorker are.
+func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
+	if pool == nil || store == nil || a == nil || capabilities == nil {
+		return nil, errors.New("analysis client requires pool, store, analyzer, and capabilities")
 	}
 	jobTimeout, err := configuredJobTimeout()
 	if err != nil {
@@ -2239,11 +1690,10 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{Pool: pool, Analyzer: a, Capabilities: capabilities})
-	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool})
-	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
-	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
-	river.AddWorker(workers, &ConstructionRebuildWorker{Pool: pool})
+	river.AddWorker(workers, &Worker{store: store, Analyzer: a, Capabilities: capabilities})
+	AddBrowseCountsWorker(workers, store)
+	river.AddWorker(workers, &LookupResolutionWorker{Store: store})
+	river.AddWorker(workers, &HighlightResolutionWorker{Store: store})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a

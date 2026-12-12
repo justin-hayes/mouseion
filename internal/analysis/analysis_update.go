@@ -11,8 +11,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
+
+// analysisUpdateStore is the persistence an Analysis update needs: the offers
+// compared against the published analysis, the confirmation revalidated under
+// the owner's analysis lock, and that lock itself. The caller owns the
+// transaction.
+type analysisUpdateStore interface {
+	ListPublishedAnalysisUpdates(ctx context.Context, owner string, sourceIDs []string) ([]persistence.PublishedAnalysis, error)
+	GetPublishedAnalysisUpdateTx(ctx context.Context, tx pgx.Tx, owner, book, source string) (persistence.PublishedAnalysis, error)
+	ListClassicalAnalysisUpdates(ctx context.Context, owner string, sourceIDs []string, mediaType string) ([]persistence.ClassicalAnalysisUpdateCandidate, error)
+	CompletedAnalysisRunMatchesTx(ctx context.Context, tx pgx.Tx, owner, runID string, target domain.AnalysisPipelineIdentity) (bool, error)
+	LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error
+}
 
 // ErrAnalysisUpdateChanged reports that the published analysis or the current
 // Analysis pipeline identity changed after the learner was offered an Analysis
@@ -76,25 +89,19 @@ type publishedAnalysis struct {
 	corrections, exclusions       int
 }
 
-// publishedAnalysisSelect reads the published analysis of EPUB sources. The
-// normalization identity comes from the artifact, so runs created before
-// ADR 0107 are judged without a backfill.
-const publishedAnalysisSelect = `SELECT cai.source_material_id::text,s.language,cai.analysis_run_id::text,
-	r.analyzer_name,r.analyzer_version,r.config_identity,r.snapshot_id::text,r.content_revision_id::text,
-	a.normalization_profile,a.normalization_version,
-	(SELECT count(*) FROM occurrence_lemma_corrections o WHERE o.owner_id=cai.owner_id AND o.book_id=cai.book_id AND o.analysis_run_id=cai.analysis_run_id AND NOT o.excluded),
-	(SELECT count(*) FROM occurrence_lemma_corrections o WHERE o.owner_id=cai.owner_id AND o.book_id=cai.book_id AND o.analysis_run_id=cai.analysis_run_id AND o.excluded)
-	FROM current_analysis_identity cai
-	JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
-	JOIN analysis_runs r ON r.owner_id=cai.owner_id AND r.id=cai.analysis_run_id
-	JOIN corpora c ON c.owner_id=cai.owner_id AND c.id=cai.corpus_id
-	JOIN normalized_corpus_artifacts a ON a.content_hash=c.artifact_hash
-	WHERE cai.owner_id=$1 AND s.media_type='application/epub+zip'`
-
-func scanPublishedAnalysis(row pgx.Row) (publishedAnalysis, error) {
-	var p publishedAnalysis
-	err := row.Scan(&p.sourceID, &p.language, &p.runID, &p.identity.AnalyzerName, &p.identity.AnalyzerVersion, &p.identity.ConfigIdentity, &p.snapshotID, &p.contentRevisionID, &p.identity.NormalizationProfile, &p.identity.NormalizationVersion, &p.corrections, &p.exclusions)
-	return p, err
+// publishedAnalysisFromPersistence maps the store's published analysis onto the
+// identity and decision counts the offer comparison needs.
+func publishedAnalysisFromPersistence(p persistence.PublishedAnalysis) publishedAnalysis {
+	return publishedAnalysis{
+		sourceID:          p.SourceID,
+		language:          p.Language,
+		runID:             p.RunID,
+		snapshotID:        p.SnapshotID,
+		contentRevisionID: p.ContentRevisionID,
+		identity:          p.Identity,
+		corrections:       p.Corrections,
+		exclusions:        p.Exclusions,
+	}
 }
 
 func (p publishedAnalysis) candidate(target domain.AnalysisUpdateTarget) domain.AnalysisUpdateCandidate {
@@ -109,7 +116,7 @@ func (p publishedAnalysis) candidate(target domain.AnalysisUpdateTarget) domain.
 func (s *Service) AnalysisUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.AnalysisUpdateCandidate, error) {
 	candidates := map[string]domain.AnalysisUpdateCandidate{}
 	ids := analysisUpdateSourceIDs(sourceIDs)
-	if s == nil || s.pool == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 {
+	if s == nil || s.store == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 {
 		return candidates, nil
 	}
 	classical, err := s.classicalUpdateCandidates(ctx, owner, ids)
@@ -144,16 +151,12 @@ func (s *Service) epubAnalysisUpdateCandidates(ctx context.Context, owner string
 	if !known {
 		return candidates, nil
 	}
-	rows, err := s.pool.Query(ctx, publishedAnalysisSelect+` AND cai.source_material_id=ANY($2::uuid[])`, owner, ids)
+	rows, err := s.store.ListPublishedAnalysisUpdates(ctx, owner, ids)
 	if err != nil {
-		return nil, fmt.Errorf("load published analysis identities: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		published, err := scanPublishedAnalysis(rows)
-		if err != nil {
-			return nil, fmt.Errorf("read published analysis identity: %w", err)
-		}
+	for _, row := range rows {
+		published := publishedAnalysisFromPersistence(row)
 		candidate, outdated, err := s.outdatedCandidate(ctx, owner, published, capabilities)
 		if err != nil {
 			return nil, err
@@ -161,9 +164,6 @@ func (s *Service) epubAnalysisUpdateCandidates(ctx context.Context, owner string
 		if outdated {
 			candidates[published.sourceID] = candidate
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read published analysis identities: %w", err)
 	}
 	return candidates, nil
 }
@@ -189,7 +189,7 @@ func (s *Service) outdatedCandidate(ctx context.Context, owner string, published
 // run's unchanged snapshot produces now. Analysis runs always carry a snapshot
 // and content revision (both columns are NOT NULL).
 func (s *Service) selectionIdentityForSnapshot(ctx context.Context, owner string, published publishedAnalysis) (string, error) {
-	units, err := loadSnapshotUnitsForSelection(ctx, s.pool, owner, published.sourceID, published.contentRevisionID, published.snapshotID)
+	units, err := loadSnapshotUnitsForSelection(ctx, s.store, owner, published.sourceID, published.contentRevisionID, published.snapshotID)
 	if err != nil {
 		return "", fmt.Errorf("derive analysis selection identity: %w", err)
 	}
@@ -223,23 +223,24 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 		return domain.AnalysisJobHandle{}, fmt.Errorf("begin analysis update: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+	if err = s.store.LockOwnerAnalysisTx(ctx, tx, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis update: %w", err)
 	}
-	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
+	if err := admitToReadBookAnalysis(ctx, s.store, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := s.loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	published, err := scanPublishedAnalysis(tx.QueryRow(ctx, publishedAnalysisSelect+` AND cai.book_id=$2 AND cai.source_material_id=$3`, owner, bookID, sourceID))
+	row, err := s.store.GetPublishedAnalysisUpdateTx(ctx, tx, owner, bookID, sourceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
 	}
 	if err != nil {
-		return domain.AnalysisJobHandle{}, fmt.Errorf("load published analysis for update: %w", err)
+		return domain.AnalysisJobHandle{}, err
 	}
+	published := publishedAnalysisFromPersistence(row)
 	target, ok := currentTarget(capabilities, args.Language)
 	if !known || !ok || published.runID != expectedRunID || target.Key() != expectedTarget {
 		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
@@ -258,20 +259,4 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 		return domain.AnalysisJobHandle{}, err
 	}
 	return result, nil
-}
-
-// completedRunMatches reports whether a completed run's artifact records the
-// target normalization identity. The Go-side parts are already in the run key.
-func completedRunMatches(ctx context.Context, tx pgx.Tx, owner, runID string, target domain.AnalysisPipelineIdentity) (bool, error) {
-	var matches bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1 FROM analysis_runs r
-		JOIN corpora c ON c.owner_id=r.owner_id AND c.id=r.corpus_id AND c.analysis_run_id=r.id
-		JOIN normalized_corpus_artifacts a ON a.content_hash=c.artifact_hash
-		WHERE r.owner_id=$1 AND r.id=$2 AND a.normalization_profile=$3 AND a.normalization_version=$4
-	)`, owner, runID, target.NormalizationProfile, target.NormalizationVersion).Scan(&matches)
-	if err != nil {
-		return false, fmt.Errorf("compare completed analysis identity: %w", err)
-	}
-	return matches, nil
 }

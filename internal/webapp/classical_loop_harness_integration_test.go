@@ -224,7 +224,7 @@ func newClassicalLoopHarness(t *testing.T) *classicalLoopHarness {
 	unusedAnalyzer := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("the Classical catalog never calls the NLP service")
 	}}
-	client, err := analysis.NewClient(pool, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
+	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "classical complete loop client", client.Stop)
 	preparationWorker.Client = client

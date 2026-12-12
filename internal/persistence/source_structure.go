@@ -87,6 +87,12 @@ func (s *PostgresStore) loadExtractedSnapshot(ctx context.Context, owner, source
 }
 
 // LoadSnapshotStructure reads the structure recorded by one exact
+// owner/source-scoped snapshot through the store's pool.
+func (s *PostgresStore) LoadSnapshotStructure(ctx context.Context, owner, sourceID, snapshotID string) (domain.SnapshotStructure, error) {
+	return LoadSnapshotStructure(ctx, s.pool, owner, sourceID, snapshotID)
+}
+
+// LoadSnapshotStructure reads the structure recorded by one exact
 // owner/source-scoped snapshot. It supplies structural facts to Go consumers;
 // the caller decides what the roles mean for its own rule, so SQL never
 // reimplements eligibility. A v1 snapshot reads as structure not recorded.

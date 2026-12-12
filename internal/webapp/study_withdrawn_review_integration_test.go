@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -68,7 +69,9 @@ SELECT id, attempt, args, kind, state::text, priority, scheduled_at, max_attempt
 func TestWithdrawnWordReturnsWhenALemmaDecisionBringsItsEvidenceBack(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.store.SetStudyWithdrawalReviewEnqueuer(study.EnqueueWithdrawnReviewTx)
+	s.store.SetStudyWithdrawalReviewEnqueuer(func(ctx context.Context, tx pgx.Tx, owner, language string) error {
+		return study.EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language)
+	})
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.introduceAllGotIt()
 	buch := s.word("buch")
@@ -151,7 +154,7 @@ func TestUnpreparableWithdrawnWordIsReintroducedByTheBackgroundCheck(t *testing.
 	s.seedBook("screening-evidence", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, tx, s.owner.ID, "de"))
+	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, s.store, tx, s.owner.ID, "de"))
 	require.NoError(t, tx.Commit(s.ctx))
 	s.clearPlanJobs()
 

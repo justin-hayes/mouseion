@@ -118,7 +118,7 @@ func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissio
 	unusedAnalyzer := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("the Classical catalog never calls the NLP service")
 	}}
-	client, err := analysis.NewClient(pool, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
+	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "latin admission client", client.Stop)
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)

@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -45,21 +44,34 @@ func (IdiomCountsRebuildArgs) InsertOpts() river.InsertOpts {
 // dictionary index. IndexVersion is the version the counts are stamped with.
 type IdiomCountsRebuildWorker struct {
 	river.WorkerDefaults[IdiomCountsRebuildArgs]
-	Pool         *pgxpool.Pool
+	store        idiomCountStore
 	Index        idiom.Index
 	IndexVersion string
 }
 
-// AddIdiomCountsWorker registers the Idiom count rebuild worker.
-func AddIdiomCountsWorker(workers *river.Workers, pool *pgxpool.Pool, index idiom.Index, indexVersion string) *IdiomCountsRebuildWorker {
-	worker := &IdiomCountsRebuildWorker{Pool: pool, Index: index, IndexVersion: indexVersion}
+// AddIdiomCountsWorker registers the Idiom count rebuild worker over the store
+// the composition root opened.
+func AddIdiomCountsWorker(workers *river.Workers, store idiomCountStore, index idiom.Index, indexVersion string) *IdiomCountsRebuildWorker {
+	worker := &IdiomCountsRebuildWorker{store: store, Index: index, IndexVersion: indexVersion}
 	river.AddWorker(workers, worker)
 	return worker
 }
 
+// idiomCountStore is the persistence the Idiom count rebuild needs: the
+// identity fence and the reconciliation read, both inside the caller's
+// transaction. The rebuild still begins, commits and rolls back its own
+// transaction.
+type idiomCountStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
+	IdiomCountIdentityIsCurrentTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
+	ListIdiomCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx, builderVersion int, indexVersion string) ([]persistence.IdiomCountRebuildTarget, error)
+}
+
 func (w *IdiomCountsRebuildWorker) Work(ctx context.Context, job *river.Job[IdiomCountsRebuildArgs]) (err error) {
 	a := job.Args
-	tx, err := w.Pool.Begin(ctx)
+	store := w.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Idiom count rebuild: %w", err)
 	}
@@ -71,12 +83,9 @@ func (w *IdiomCountsRebuildWorker) Work(ctx context.Context, job *river.Job[Idio
 	if !built {
 		return nil // the Book has no current analysis any more
 	}
-	var stillCurrent bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM idiom_candidate_count_readiness r
-		JOIN current_analysis_identity cai ON cai.owner_id=r.owner_id AND cai.book_id=r.book_id
-		 AND cai.analysis_run_id=r.analysis_run_id AND cai.corpus_id=r.corpus_id
-		WHERE r.owner_id=$1 AND r.book_id=$2)`, a.OwnerID, a.BookID).Scan(&stillCurrent); err != nil {
-		return fmt.Errorf("verify Idiom count identity: %w", err)
+	stillCurrent, err := store.IdiomCountIdentityIsCurrentTx(ctx, tx, a.OwnerID, a.BookID)
+	if err != nil {
+		return err
 	}
 	if !stillCurrent {
 		return nil // roll back the candidate; reconciliation queues the current analysis
@@ -116,41 +125,20 @@ func EnqueueIdiomCountsTx(ctx context.Context, tx pgx.Tx, owner, book, run strin
 // after an upgrade, a dictionary or reviewed idiom list change, or a decision
 // that withdrew readiness. Repeating it is safe.
 func (s *Service) EnqueueMissingIdiomCountRebuilds(ctx context.Context, indexVersion string) (err error) {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Idiom count rebuild service is not configured")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Idiom count scheduling: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	rows, err := tx.Query(ctx, `SELECT cai.owner_id::text,cai.book_id::text,cai.analysis_run_id::text
-		FROM current_analysis_identity cai
-		JOIN source_materials source ON source.owner_id=cai.owner_id AND source.id=cai.source_material_id
-		LEFT JOIN idiom_candidate_count_readiness ready ON ready.owner_id=cai.owner_id AND ready.book_id=cai.book_id
-		 AND ready.analysis_run_id=cai.analysis_run_id AND ready.corpus_id=cai.corpus_id
-		 AND ready.language=source.language AND ready.builder_version=$1 AND ready.index_version=$2
-		WHERE ready.owner_id IS NULL ORDER BY cai.owner_id,cai.book_id`, persistence.IdiomCountBuilderVersion, indexVersion)
+	targets, err := s.store.ListIdiomCountRebuildTargetsTx(ctx, tx, persistence.IdiomCountBuilderVersion, indexVersion)
 	if err != nil {
-		return fmt.Errorf("find Books missing ready Idiom counts: %w", err)
+		return err
 	}
-	type target struct{ owner, book, run string }
-	var targets []target
-	for rows.Next() {
-		var t target
-		if err = rows.Scan(&t.owner, &t.book, &t.run); err != nil {
-			rows.Close()
-			return fmt.Errorf("read Books missing Idiom counts: %w", err)
-		}
-		targets = append(targets, t)
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("iterate Books missing Idiom counts: %w", err)
-	}
-	rows.Close()
 	for _, t := range targets {
-		if err := EnqueueIdiomCountsTx(ctx, tx, t.owner, t.book, t.run); err != nil {
+		if err := EnqueueIdiomCountsTx(ctx, tx, t.OwnerID, t.BookID, t.AnalysisRunID); err != nil {
 			return err
 		}
 	}

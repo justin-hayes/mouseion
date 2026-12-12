@@ -318,7 +318,7 @@ func (h *postgresHarness) leaveUnitsOutOfStudy(t *testing.T, owner, sourceID str
 // makes it the Book's current analysis, and returns its run and corpus IDs.
 func (h *postgresHarness) completeAnalysis(t *testing.T, owner, bookID, sourceID, identifier, language string, imported bool) (string, string) {
 	t.Helper()
-	analysisRiver, err := analysis.NewClient(h.store.Pool(), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	analysisRiver, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	handle, err := analysis.NewService(h.store.Pool(), analysisRiver).SubmitAnalysis(h.ctx, owner, sourceID)
 	require.NoError(t, err)

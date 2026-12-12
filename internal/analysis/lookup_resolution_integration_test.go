@@ -75,7 +75,7 @@ func TestLookupResolutionIsNotQueuedForADigestWithNoBookOrNothingToResolve(t *te
 	f.lookupSentAgain(t, "def456")
 	require.Zero(t, f.lookupJobs(t), "a digest linked to no Book queues nothing")
 
-	require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&LookupResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	f.lookupSentAgain(t, "abc123")
 	require.Zero(t, f.lookupJobs(t), "a Lookup whose document is resolved queues nothing")
 }
@@ -123,7 +123,7 @@ func TestPushingALinkedDigestQueuesTheResolutionOfItsLookups(t *testing.T) {
 func TestLookupResolutionJobResolvesTheBooksLookupsAndRepeatsHarmlessly(t *testing.T) {
 	t.Parallel()
 	f := newLookupFixture(t)
-	worker := &LookupResolutionWorker{Pool: f.pool}
+	worker := &LookupResolutionWorker{Store: f.store}
 	job := &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}
 	require.Zero(t, f.resolutions(t))
 
@@ -143,7 +143,7 @@ func TestMissingLookupResolutionsAreQueuedAtStartup(t *testing.T) {
 	require.NoError(t, f.service.EnqueueMissingLookupResolutions(f.ctx))
 
 	require.Equal(t, 1, f.lookupJobs(t), "a Book with an untried Lookup is queued once")
-	require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&LookupResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	_, err = f.pool.Exec(f.ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind=$1`, (LookupResolutionArgs{}).Kind())
 	require.NoError(t, err)
 	require.NoError(t, f.service.EnqueueMissingLookupResolutions(f.ctx))
@@ -155,7 +155,7 @@ func (f *idiomCountFixture) publish(t *testing.T) {
 	t.Helper()
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, f.owner, f.run).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
 }
 
 func TestPublishingAnAnalysisQueuesTheResolutionOfLookupsThatArrivedFirst(t *testing.T) {
@@ -171,7 +171,7 @@ func TestPublishingAnAnalysisQueuesTheResolutionOfLookupsThatArrivedFirst(t *tes
 	var queue string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT queue FROM river_job WHERE kind=$1`, (LookupResolutionArgs{}).Kind()).Scan(&queue))
 	require.Equal(t, LookupResolutionQueue, queue)
-	require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
+	require.NoError(t, (&LookupResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	var run string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT analysis_run_id::text FROM lookup_resolutions`).Scan(&run))
 	require.Equal(t, f.run, run, "it resolves against the published analysis")
@@ -191,7 +191,7 @@ func TestPublishingAnAnalysisQueuesNothingForABookWithoutLookups(t *testing.T) {
 func TestReanalysisMakesResolutionsStaleAndPublishingItResolvesThemAgain(t *testing.T) {
 	t.Parallel()
 	f := newLookupFixture(t)
-	worker := &LookupResolutionWorker{Pool: f.pool}
+	worker := &LookupResolutionWorker{Store: f.store}
 	job := &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}
 	require.NoError(t, worker.Work(f.ctx, job))
 	// The Lookup was resolved to an occurrence of the first analysis.
@@ -211,7 +211,7 @@ func TestReanalysisMakesResolutionsStaleAndPublishingItResolvesThemAgain(t *test
 	require.NoError(t, err)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE id=$1`, newRun).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
 	require.Equal(t, 1, f.lookupJobs(t), "publishing the new analysis queues the Lookup the previous one resolved")
 
 	require.NoError(t, worker.Work(f.ctx, job))
@@ -244,7 +244,7 @@ func TestUnlinkingClearsLookupResolutionsAndRelinkingToAnotherBookResolvesThemTh
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
 	require.NoError(t, err)
 	resolve := func(book string) {
-		require.NoError(t, (&LookupResolutionWorker{Pool: f.pool}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: book}}))
+		require.NoError(t, (&LookupResolutionWorker{Store: f.store}).Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: book}}))
 	}
 	resolve(f.book)
 	var reason *string
@@ -284,7 +284,7 @@ func TestRelinkingAnUnlinkedDigestToABookWithoutAnalysisQueuesItAndSaysWhyItIsNo
 	f := newLookupFixture(t)
 	_, err := f.pool.Exec(f.ctx, `UPDATE document_links SET how='confirmed' WHERE owner_id=$1 AND document_digest='abc123'`, f.owner)
 	require.NoError(t, err)
-	worker := &LookupResolutionWorker{Pool: f.pool}
+	worker := &LookupResolutionWorker{Store: f.store}
 	require.NoError(t, worker.Work(f.ctx, &river.Job[LookupResolutionArgs]{Args: LookupResolutionArgs{OwnerID: f.owner, BookID: f.book}}))
 	require.NoError(t, f.store.UnlinkDocument(f.ctx, f.owner, f.book, "abc123"))
 	other := f.unanalysedBook(t)

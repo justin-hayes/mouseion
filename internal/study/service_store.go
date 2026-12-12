@@ -19,6 +19,7 @@ type serviceStore interface { //nolint:interfacebloat // one seam over everythin
 	readingEvidenceReader
 	unreadMaterialStore
 	idiomReviewStore
+	plannerTriggerStore
 
 	// Begin opens the transaction in which a reservation and the River job that
 	// prepares it are committed together.
@@ -48,4 +49,13 @@ type serviceStore interface { //nolint:interfacebloat // one seam over everythin
 	ListStudyReviewContextScans(ctx context.Context, owner, language string) ([]domain.ReviewContextScan, error)
 	StudyCorpusChangedAt(ctx context.Context, owner, language string) (time.Time, error)
 	ListStudyPlanningTargets(ctx context.Context) ([]persistence.StudyPlanningTarget, error)
+}
+
+// plannerTriggerStore is the persistence that coalesces a Study trigger with a
+// job that has not started: the learner-and-language advisory lock and the
+// River job existence check, both on the caller's transaction (ADR 0010,
+// ADR 0185 §1).
+type plannerTriggerStore interface {
+	LockStudyPlannerTriggerTx(ctx context.Context, tx pgx.Tx, kind, lockKey string) error
+	WaitingStudyJobTx(ctx context.Context, tx pgx.Tx, kind string, waitingStates []string, owner, language string) (bool, error)
 }

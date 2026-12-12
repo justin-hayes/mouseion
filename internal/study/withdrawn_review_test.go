@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -147,5 +148,25 @@ func TestReviewWithdrawnWordsLeavesAnIdiomWithoutAnIndexAlone(t *testing.T) {
 func TestEnqueueWithdrawnReviewTxQueuesNothingWithoutALanguage(t *testing.T) {
 	t.Parallel()
 	// A transaction nothing may be run on: any statement would panic.
-	require.NoError(t, EnqueueWithdrawnReviewTx(t.Context(), &recordingTx{}, "owner", ""))
+	require.NoError(t, EnqueueWithdrawnReviewTx(t.Context(), nil, &recordingTx{}, "owner", ""))
+}
+
+// failingTriggerStore fails the planner's advisory lock.
+type failingTriggerStore struct{ err error }
+
+func (s failingTriggerStore) LockStudyPlannerTriggerTx(context.Context, pgx.Tx, string, string) error {
+	return s.err
+}
+
+func (s failingTriggerStore) WaitingStudyJobTx(context.Context, pgx.Tx, string, []string, string, string) (bool, error) {
+	return false, nil
+}
+
+// A database failure taking the planner's lock is reported, never mistaken for
+// a job that is not waiting.
+func TestLockWaitingJobReportsALockFailure(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("database unavailable")
+	_, err := lockWaitingJob(t.Context(), failingTriggerStore{err: boom}, nil, "study_plan", "key", "owner", "de")
+	require.ErrorIs(t, err, boom)
 }

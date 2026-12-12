@@ -402,3 +402,16 @@ func (s *PostgresStore) queuePluginDocumentAnchors(ctx context.Context, tx pgx.T
 	}
 	return nil
 }
+
+// ResolveBookPositionAnchorsWithPlanning anchors the Book's Position reports on
+// the store's pool, so analysis reaches it through the store instead of holding
+// a pool (ADR 0185 §3).
+func (s *PostgresStore) ResolveBookPositionAnchorsWithPlanning(ctx context.Context, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
+	return ResolveBookPositionAnchorsWithPlanning(ctx, s.pool, owner, bookID, catchUp, now, locators, enqueue)
+}
+
+// ListBooksWithReportsToAnchor lists the Books with Position reports to anchor
+// on the store's pool, so analysis reaches it through the store (ADR 0185 §3).
+func (s *PostgresStore) ListBooksWithReportsToAnchor(ctx context.Context) ([]PositionAnchorTarget, error) {
+	return ListBooksWithReportsToAnchor(ctx, s.pool)
+}

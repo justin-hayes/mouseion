@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
@@ -54,12 +53,25 @@ func (ReadSpanPlacementArgs) InsertOpts() river.InsertOpts {
 // after a failure repeats only what was not stored.
 type ReadSpanPlacementWorker struct {
 	river.WorkerDefaults[ReadSpanPlacementArgs]
-	Pool  *pgxpool.Pool
+	Store readSpanPlacementStore
 	Files libraryfile.Dir
 }
 
+// readSpanPlacementStore is the persistence Read span placement needs: the
+// placement on the worker's pool transaction and the reconciliation read that
+// schedules it.
+type readSpanPlacementStore interface {
+	planningTriggerStore
+
+	ResolveBookReadSpansWithPlanning(ctx context.Context, owner, book string, catchUp bool, locators persistence.ReadSpanPlacementLocators, enqueue persistence.StudyPlanningEnqueuer) error
+	ListBooksWithReadSpansToPlace(ctx context.Context) ([]persistence.ReadSpanPlacementTarget, error)
+}
+
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
-	return persistence.ResolveBookReadSpansWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.locators(), study.EnqueueCoalescedPlanningTx)
+	enqueue := func(ctx context.Context, tx pgx.Tx, owner, language string) error {
+		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language)
+	}
+	return w.Store.ResolveBookReadSpansWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.locators(), enqueue)
 }
 
 // locators are how the job reads a span's file: the EPUB locator, the classical
@@ -89,8 +101,8 @@ func locateClassicalReadSpanEnd(data []byte, spineIndex uint64, xpointer, sliceT
 // AddReadSpanPlacementWorker registers the Read span placement worker with the
 // Library file volume a generated classical file's bytes are read from, and
 // returns it.
-func AddReadSpanPlacementWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *ReadSpanPlacementWorker {
-	worker := &ReadSpanPlacementWorker{Pool: pool, Files: files}
+func AddReadSpanPlacementWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir) *ReadSpanPlacementWorker {
+	worker := &ReadSpanPlacementWorker{Store: store, Files: files}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register Read span placement worker: %v", err)
 	}
@@ -129,10 +141,10 @@ func EnqueueReadSpanPlacementsTx(ctx context.Context, tx pgx.Tx, owner, book str
 // before the Book was analysed, and the whole-unit placements that shipped
 // before slicing. Repeating it is safe.
 func (s *Service) EnqueueMissingReadSpanPlacements(ctx context.Context) error {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Read span placement service is not configured")
 	}
-	targets, err := persistence.ListBooksWithReadSpansToPlace(ctx, s.pool)
+	targets, err := s.store.ListBooksWithReadSpansToPlace(ctx)
 	if err != nil {
 		return err
 	}

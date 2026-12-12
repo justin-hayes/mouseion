@@ -114,13 +114,14 @@ func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID 
 // insertClassicalGeneration re-checks eligibility under the per-Book lock and
 // inserts the job in the same transaction, keyed to the current analysis run.
 func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
-	tx, err := s.pool.Begin(ctx)
+	store := s.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical generation submission: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 472))`, owner+":"+bookID); err != nil {
-		return result, fmt.Errorf("lock classical generation submission: %w", err)
+	if err := store.LockClassicalGenerationTx(ctx, tx, owner, bookID); err != nil {
+		return result, err
 	}
 	// Re-check under the lock so two submissions cannot both enqueue, and so a
 	// publication that landed meanwhile is the one the job is keyed to.
@@ -166,6 +167,13 @@ type ClassicalGenerationStore interface {
 	RecordClassicalGenerationFailure(context.Context, int64, domain.BookPreparationCode) error
 }
 
+// classicalGenerationEligibilityStore is the persistence that decides whether
+// publication queues a device file: only a Book with a Reading unit has a cut
+// to generate from.
+type classicalGenerationEligibilityStore interface {
+	ClassicalGenerationBookHasReadingUnitTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
+}
+
 // classicalGenerationInserter is the insert-only River client that queues a
 // generation from inside the publication transaction. It has no workers and
 // never connects.
@@ -176,20 +184,17 @@ var classicalGenerationInserter = sync.OnceValues(func() (*river.Client[pgx.Tx],
 // EnqueueClassicalGenerationTx queues generation for a classical Book in the
 // caller's transaction, so it is durable exactly when the analysis publishes. A
 // Book with no Reading unit queues nothing.
-func EnqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) error {
-	_, err := enqueueClassicalGenerationTx(ctx, tx, owner, book, run)
+func EnqueueClassicalGenerationTx(ctx context.Context, store classicalGenerationEligibilityStore, tx pgx.Tx, owner, book, run string) error {
+	_, err := enqueueClassicalGenerationTx(ctx, store, tx, owner, book, run)
 	return err
 }
 
 // enqueueClassicalGenerationTx inserts the job and reports its id, zero when
 // the Book has no Reading unit.
-func enqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, run string) (int64, error) {
-	var eligible bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1
-		FROM book_reading_units bru
-		WHERE bru.owner_id = $1 AND bru.book_id = $2)`, owner, book).Scan(&eligible); err != nil {
-		return 0, fmt.Errorf("check Book has a Reading unit for classical generation: %w", err)
+func enqueueClassicalGenerationTx(ctx context.Context, store classicalGenerationEligibilityStore, tx pgx.Tx, owner, book, run string) (int64, error) {
+	eligible, err := store.ClassicalGenerationBookHasReadingUnitTx(ctx, tx, owner, book)
+	if err != nil {
+		return 0, err
 	}
 	if !eligible {
 		return 0, nil
@@ -237,7 +242,7 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		return result, fmt.Errorf("begin classical generation retry: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	jobID, err := enqueueClassicalGenerationTx(ctx, tx, owner, bookID, current.AnalysisRunID)
+	jobID, err := enqueueClassicalGenerationTx(ctx, s.store, tx, owner, bookID, current.AnalysisRunID)
 	if err != nil {
 		return result, err
 	}

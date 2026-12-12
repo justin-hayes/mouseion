@@ -733,3 +733,16 @@ func (s *PostgresStore) queuePluginDocumentReadSpans(ctx context.Context, tx pgx
 	}
 	return s.queueDigestReadSpanPlacements(ctx, tx, owner, digests...)
 }
+
+// ResolveBookReadSpansWithPlanning places the Book's Read spans on the store's
+// pool, so analysis reaches it through the store instead of holding a pool
+// (ADR 0185 §3).
+func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+	return ResolveBookReadSpansWithPlanning(ctx, s.pool, owner, bookID, catchUp, locators, enqueue)
+}
+
+// ListBooksWithReadSpansToPlace lists the Books with Read spans to place on the
+// store's pool, so analysis reaches it through the store (ADR 0185 §3).
+func (s *PostgresStore) ListBooksWithReadSpansToPlace(ctx context.Context) ([]ReadSpanPlacementTarget, error) {
+	return ListBooksWithReadSpansToPlace(ctx, s.pool)
+}

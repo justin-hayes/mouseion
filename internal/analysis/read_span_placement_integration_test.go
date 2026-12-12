@@ -115,7 +115,7 @@ func (f *readSpanFixture) placementJobs(t *testing.T) int {
 func (f *readSpanFixture) work(t *testing.T) {
 	t.Helper()
 	job := &river.Job[ReadSpanPlacementArgs]{Args: ReadSpanPlacementArgs{OwnerID: f.owner, BookID: f.book}}
-	require.NoError(t, (&ReadSpanPlacementWorker{Pool: f.pool}).Work(f.ctx, job))
+	require.NoError(t, (&ReadSpanPlacementWorker{Store: f.store}).Work(f.ctx, job))
 }
 
 // forgetJobs drops the Book's queued placements, as a worker finishing them
@@ -165,7 +165,7 @@ func (f *readSpanFixture) publishReanalysis(t *testing.T) string {
 	require.NoError(t, err)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, f.owner, newRun).Scan(&source))
-	require.NoError(t, (&Worker{Pool: f.pool}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
+	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: newRun, Language: "de"}, 0))
 	return newRun
 }
 

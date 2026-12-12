@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -35,39 +34,58 @@ func (BrowseCountsRebuildArgs) InsertOpts() river.InsertOpts {
 
 type BrowseCountsRebuildWorker struct {
 	river.WorkerDefaults[BrowseCountsRebuildArgs]
-	Pool *pgxpool.Pool
+	store browseCountStore
+}
+
+// AddBrowseCountsWorker registers the Browse count rebuild worker over the
+// store the composition root opened.
+func AddBrowseCountsWorker(workers *river.Workers, store browseCountStore) *BrowseCountsRebuildWorker {
+	worker := &BrowseCountsRebuildWorker{store: store}
+	river.AddWorker(workers, worker)
+	return worker
+}
+
+// browseCountStore is the persistence the Browse count rebuild needs: the
+// analysis it builds from, the identity fence, and the readiness reads that
+// schedule a rebuild. The worker still begins, commits and rolls back its own
+// transaction.
+type browseCountStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
+	LoadBrowseCountAnalysisTx(ctx context.Context, tx pgx.Tx, owner, book, run string) (persistence.BrowseCountAnalysis, error)
+	BrowseCountIdentityIsCurrentTx(ctx context.Context, tx pgx.Tx, owner, book, run, corpus string) (bool, error)
+	ListBrowseCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx) ([]persistence.BrowseCountRebuildTarget, error)
+	BrowseCountCurrentRunTx(ctx context.Context, tx pgx.Tx, owner, book string) (string, error)
+	BrowseCountsAreReadyTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
+	BrowseCountIdiomCountsAreReadyTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
 }
 
 func (w *BrowseCountsRebuildWorker) Work(ctx context.Context, job *river.Job[BrowseCountsRebuildArgs]) (err error) {
 	a := job.Args
-	tx, err := w.Pool.Begin(ctx)
+	store := w.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Browse count rebuild: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	var sourceID, runID, corpusID, language string
-	err = tx.QueryRow(ctx, `SELECT cai.source_material_id::text,cai.analysis_run_id::text,cai.corpus_id::text,s.language
-		FROM current_analysis_identity cai
-		JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
-		WHERE cai.owner_id=$1 AND cai.book_id=$2 AND cai.analysis_run_id=$3`, a.OwnerID, a.BookID, a.RunID).
-		Scan(&sourceID, &runID, &corpusID, &language)
+	analysis, err := store.LoadBrowseCountAnalysisTx(ctx, tx, a.OwnerID, a.BookID, a.RunID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // the queued projection became obsolete before it started
 	}
 	if err != nil {
-		return fmt.Errorf("load current analysis for Browse rebuild: %w", err)
-	}
-	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, a.BookID, sourceID, runID, corpusID, language); err != nil {
 		return err
 	}
-	var stillCurrent bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND corpus_id=$4)`, a.OwnerID, a.BookID, runID, corpusID).Scan(&stillCurrent); err != nil {
-		return fmt.Errorf("verify Browse rebuild identity: %w", err)
+	if err := persistence.BuildVocabularyBrowseCountsTx(ctx, tx, a.OwnerID, a.BookID, analysis.SourceMaterialID, analysis.AnalysisRunID, analysis.CorpusID, analysis.Language); err != nil {
+		return err
+	}
+	stillCurrent, err := store.BrowseCountIdentityIsCurrentTx(ctx, tx, a.OwnerID, a.BookID, analysis.AnalysisRunID, analysis.CorpusID)
+	if err != nil {
+		return err
 	}
 	if !stillCurrent {
 		return nil // rollback the candidate; a later reconciliation queues the current identity
 	}
-	if err := study.EnqueuePlanningTx(ctx, tx, a.OwnerID, language); err != nil {
+	if err := study.EnqueuePlanningTx(ctx, tx, a.OwnerID, analysis.Language); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -80,40 +98,20 @@ func (w *BrowseCountsRebuildWorker) Work(ctx context.Context, job *river.Job[Bro
 // analysis whose exact projection is not ready. The uniqueness fields make
 // startup reconciliation safe to repeat.
 func (s *Service) EnqueueMissingBrowseCountRebuilds(ctx context.Context) (err error) {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Browse rebuild service is not configured")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Browse rebuild scheduling: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	rows, err := tx.Query(ctx, `SELECT cai.owner_id::text,cai.book_id::text,cai.analysis_run_id::text
-		FROM current_analysis_identity cai
-		JOIN source_materials source ON source.owner_id=cai.owner_id AND source.id=cai.source_material_id
-		LEFT JOIN vocabulary_browse_count_readiness ready ON ready.owner_id=cai.owner_id AND ready.book_id=cai.book_id
-			AND ready.analysis_run_id=cai.analysis_run_id AND ready.corpus_id=cai.corpus_id
-			AND ready.language=source.language AND ready.builder_version=5
-		WHERE ready.owner_id IS NULL ORDER BY cai.owner_id,cai.book_id`)
+	targets, err := s.store.ListBrowseCountRebuildTargetsTx(ctx, tx)
 	if err != nil {
-		return fmt.Errorf("find Books missing ready Browse counts: %w", err)
+		return err
 	}
-	var args []BrowseCountsRebuildArgs
-	for rows.Next() {
-		var a BrowseCountsRebuildArgs
-		if err = rows.Scan(&a.OwnerID, &a.BookID, &a.RunID); err != nil {
-			rows.Close()
-			return fmt.Errorf("read Books missing Browse counts: %w", err)
-		}
-		args = append(args, a)
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("iterate Books missing Browse counts: %w", err)
-	}
-	rows.Close()
-	for _, a := range args {
-		if err := s.insertBrowseCountRebuild(ctx, tx, a); err != nil {
+	for _, a := range targets {
+		if err := s.insertBrowseCountRebuild(ctx, tx, BrowseCountsRebuildArgs{OwnerID: a.OwnerID, BookID: a.BookID, RunID: a.AnalysisRunID}); err != nil {
 			return err
 		}
 	}
@@ -126,31 +124,24 @@ func (s *Service) EnqueueMissingBrowseCountRebuilds(ctx context.Context) (err er
 // EnqueueBrowseCountRebuild schedules the exact current analysis for a Book.
 // It is used after an occurrence decision invalidates that Book's readiness.
 func (s *Service) EnqueueBrowseCountRebuild(ctx context.Context, ownerID, bookID string) (err error) {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Browse rebuild service is not configured")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Browse rebuild scheduling: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	var runID string
-	err = tx.QueryRow(ctx, `SELECT cai.analysis_run_id::text FROM current_analysis_identity cai
-		WHERE cai.owner_id=$1 AND cai.book_id=$2`, ownerID, bookID).Scan(&runID)
+	runID, err := s.store.BrowseCountCurrentRunTx(ctx, tx, ownerID, bookID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("load current analysis for Browse rebuild: %w", err)
+		return err
 	}
-	var ready bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM current_analysis_identity cai
-		JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
-		JOIN vocabulary_browse_count_readiness r ON r.owner_id=cai.owner_id AND r.book_id=cai.book_id
-		 AND r.analysis_run_id=cai.analysis_run_id AND r.corpus_id=cai.corpus_id
-		 AND r.language=s.language AND r.builder_version=5
-		WHERE cai.owner_id=$1 AND cai.book_id=$2)`, ownerID, bookID).Scan(&ready); err != nil {
-		return fmt.Errorf("check Browse rebuild readiness: %w", err)
+	ready, err := s.store.BrowseCountsAreReadyTx(ctx, tx, ownerID, bookID)
+	if err != nil {
+		return err
 	}
 	if !ready {
 		if err := s.insertBrowseCountRebuild(ctx, tx, BrowseCountsRebuildArgs{OwnerID: ownerID, BookID: bookID, RunID: runID}); err != nil {
@@ -159,12 +150,9 @@ func (s *Service) EnqueueBrowseCountRebuild(ctx context.Context, ownerID, bookID
 	}
 	// An Idiom match can follow a decision even when the Browse counts need no
 	// rebuild, so its rebuild is queued whenever its counts are not ready.
-	var idiomReady bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM idiom_candidate_count_readiness r
-		JOIN current_analysis_identity cai ON cai.owner_id=r.owner_id AND cai.book_id=r.book_id
-		 AND cai.analysis_run_id=r.analysis_run_id AND cai.corpus_id=r.corpus_id
-		WHERE r.owner_id=$1 AND r.book_id=$2 AND r.builder_version=$3)`, ownerID, bookID, persistence.IdiomCountBuilderVersion).Scan(&idiomReady); err != nil {
-		return fmt.Errorf("check Idiom count readiness: %w", err)
+	idiomReady, err := s.store.BrowseCountIdiomCountsAreReadyTx(ctx, tx, ownerID, bookID)
+	if err != nil {
+		return err
 	}
 	if !idiomReady {
 		if err := EnqueueIdiomCountsTx(ctx, tx, ownerID, bookID, runID); err != nil {

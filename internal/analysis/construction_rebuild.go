@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/constructions"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -42,30 +41,44 @@ func (ConstructionRebuildArgs) InsertOpts() river.InsertOpts {
 // are never read for writing.
 type ConstructionRebuildWorker struct {
 	river.WorkerDefaults[ConstructionRebuildArgs]
-	Pool *pgxpool.Pool
+	store constructionRebuildStore
+}
+
+// AddConstructionRebuildWorker registers the Construction rebuild worker over
+// the store the composition root opened.
+func AddConstructionRebuildWorker(workers *river.Workers, store constructionRebuildStore) *ConstructionRebuildWorker {
+	worker := &ConstructionRebuildWorker{store: store}
+	river.AddWorker(workers, worker)
+	return worker
+}
+
+// constructionRebuildStore is the persistence the Construction rebuild needs:
+// the row-locking read and the reconciliation list, both inside the caller's
+// transaction. The rebuild still begins, commits and rolls back its own
+// transaction.
+type constructionRebuildStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
+	ConstructionRebuildVersionTx(ctx context.Context, tx pgx.Tx, owner, run string) (version int, eligible bool, err error)
+	ListConstructionRebuildTargetsTx(ctx context.Context, tx pgx.Tx, detectorVersion int) ([]persistence.ConstructionRebuildTarget, error)
 }
 
 func (w *ConstructionRebuildWorker) Work(ctx context.Context, job *river.Job[ConstructionRebuildArgs]) (err error) {
 	a := job.Args
-	tx, err := w.Pool.Begin(ctx)
+	store := w.store
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Construction rebuild: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	// The row lock serializes concurrent rebuilds of one run.
-	var version *int
-	err = tx.QueryRow(ctx, `SELECT m.detector_version
-		FROM analysis_runs r
-		LEFT JOIN construction_run_markers m ON m.analysis_run_id=r.id
-		WHERE r.owner_id=$1 AND r.id=$2 AND r.state='completed' AND r.syntax_state='native_agdt'
-		FOR UPDATE OF r`, a.OwnerID, a.RunID).Scan(&version)
-	if errors.Is(err, pgx.ErrNoRows) {
+	version, eligible, err := store.ConstructionRebuildVersionTx(ctx, tx, a.OwnerID, a.RunID)
+	if err != nil {
+		return err
+	}
+	if !eligible {
 		return nil // the run is gone, unfinished, or stores no AGDT syntax
 	}
-	if err != nil {
-		return fmt.Errorf("load run for Construction rebuild: %w", err)
-	}
-	if version != nil && *version >= constructions.AGDTDetectorVersion {
+	if version >= constructions.AGDTDetectorVersion {
 		return nil // already current: a repeat changes nothing
 	}
 	if err = persistence.BuildConstructionOccurrencesTx(ctx, tx, a.OwnerID, a.RunID); err != nil {
@@ -82,38 +95,20 @@ func (w *ConstructionRebuildWorker) Work(ctx context.Context, job *river.Job[Con
 // whose marker is missing or older than the shipped detector version. The
 // uniqueness fields make startup reconciliation safe to repeat.
 func (s *Service) EnqueueMissingConstructionRebuilds(ctx context.Context) (err error) {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: Construction rebuild service is not configured")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.store.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin Construction rebuild scheduling: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	rows, err := tx.Query(ctx, `SELECT r.owner_id::text, r.id::text
-		FROM analysis_runs r
-		LEFT JOIN construction_run_markers m ON m.analysis_run_id=r.id
-		WHERE r.state='completed' AND r.syntax_state='native_agdt'
-		  AND (m.analysis_run_id IS NULL OR m.detector_version < $1)
-		ORDER BY r.owner_id, r.id`, constructions.AGDTDetectorVersion)
+	targets, err := s.store.ListConstructionRebuildTargetsTx(ctx, tx, constructions.AGDTDetectorVersion)
 	if err != nil {
-		return fmt.Errorf("find runs missing current Construction occurrences: %w", err)
+		return err
 	}
-	var args []ConstructionRebuildArgs
-	for rows.Next() {
-		a := ConstructionRebuildArgs{DetectorVersion: constructions.AGDTDetectorVersion}
-		if err = rows.Scan(&a.OwnerID, &a.RunID); err != nil {
-			rows.Close()
-			return fmt.Errorf("read runs missing Construction occurrences: %w", err)
-		}
-		args = append(args, a)
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("iterate runs missing Construction occurrences: %w", err)
-	}
-	rows.Close()
-	for _, a := range args {
+	for _, target := range targets {
+		a := ConstructionRebuildArgs{OwnerID: target.OwnerID, RunID: target.RunID, DetectorVersion: constructions.AGDTDetectorVersion}
 		if _, err = s.client.InsertTx(ctx, tx, a, &river.InsertOpts{Queue: ClassicalPreparationQueue, MaxAttempts: 10}); err != nil {
 			return fmt.Errorf("enqueue Construction rebuild for run %s: %w", a.RunID, err)
 		}
