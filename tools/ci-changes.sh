@@ -35,7 +35,7 @@ classify() {
   local path=$1
   case "$path" in
     # Documentation and the screenshot-only project are not inputs to any check.
-    doc/* | *.md | CITATION.cff | LICENSE | SECURITY.md | e2e/screenshot/*)
+    doc/* | SECURITY.md | *.md | CITATION.cff | LICENSE | e2e/screenshot/*)
       echo "docs/screenshot: $path" >&2 ;;
 
     # Build tooling and the workflow can change how every check behaves.
