@@ -189,7 +189,7 @@ func (s *Service) outdatedCandidate(ctx context.Context, owner string, published
 // run's unchanged snapshot produces now. Analysis runs always carry a snapshot
 // and content revision (both columns are NOT NULL).
 func (s *Service) selectionIdentityForSnapshot(ctx context.Context, owner string, published publishedAnalysis) (string, error) {
-	units, err := loadSnapshotUnitsForSelection(ctx, s.pool, owner, published.sourceID, published.contentRevisionID, published.snapshotID)
+	units, err := loadSnapshotUnitsForSelection(ctx, s.store, owner, published.sourceID, published.contentRevisionID, published.snapshotID)
 	if err != nil {
 		return "", fmt.Errorf("derive analysis selection identity: %w", err)
 	}
@@ -229,7 +229,7 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := loadSubmissionInputs(ctx, s.store, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}

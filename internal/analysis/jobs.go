@@ -108,30 +108,29 @@ type jobInserter interface {
 }
 
 func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, runID string, failOrphaned bool) (int64, error) {
-	var riverJobID int64
-	err := tx.QueryRow(ctx, `SELECT job.id FROM river_job job JOIN analysis_run_attempts attempt ON attempt.river_job_id=job.id AND attempt.run_id=$2::uuid AND attempt.state IN ('queued','running') WHERE job.kind=$1 AND job.args->>'run_id'=$2::text AND job.state IN ('available','pending','running','retryable','scheduled') ORDER BY job.id DESC LIMIT 1`, (JobArgs{}).Kind(), runID).Scan(&riverJobID)
-	if err == nil {
-		return riverJobID, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	riverJobID, live, err := s.store.LiveAnalysisAttemptJobIDTx(ctx, tx, args.Kind(), runID)
+	if err != nil {
 		return 0, err
 	}
-	var state string
-	if err := tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE id=$1 FOR UPDATE`, runID).Scan(&state); err != nil {
+	if live {
+		return riverJobID, nil
+	}
+	state, err := s.store.LockAnalysisRunStateByIDTx(ctx, tx, runID)
+	if err != nil {
 		return 0, err
 	}
 	if state != "queued" && state != "completed" {
 		if state == "running" && failOrphaned {
-			_, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='failed',failure_code=$2,updated_at=now(),completed_at=now() WHERE id=$1 AND state='running'`, runID, domain.BookPreparationCodeAnalysisInterrupted)
-			if err == nil {
-				_, err = tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='failed',failure_code=$2,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, runID, domain.BookPreparationCodeAnalysisInterrupted)
+			interrupted := string(domain.BookPreparationCodeAnalysisInterrupted)
+			if err := s.store.FailRunningAnalysisRunTx(ctx, tx, runID, interrupted); err != nil {
+				return 0, err
 			}
-			return 0, err
+			return 0, s.store.FailOpenAnalysisRunAttemptsTx(ctx, tx, runID, interrupted)
 		}
 		return 0, nil
 	}
-	var attempt int
-	if err := tx.QueryRow(ctx, `UPDATE analysis_runs SET attempt_count=attempt_count+1,updated_at=now() WHERE id=$1 RETURNING attempt_count`, runID).Scan(&attempt); err != nil {
+	attempt, err := s.store.IncrementAnalysisRunAttemptTx(ctx, tx, runID)
+	if err != nil {
 		return 0, err
 	}
 	args.RunID, args.Attempt = runID, attempt
@@ -139,7 +138,7 @@ func (s *Service) ensureAttemptTx(ctx context.Context, tx pgx.Tx, args JobArgs, 
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO analysis_run_attempts(run_id,owner_id,source_material_id,attempt_number,river_job_id,state) VALUES($1,$2,$3,$4,$5,'queued')`, runID, args.OwnerID, args.SourceMaterialID, attempt, inserted.Job.ID); err != nil {
+	if err := s.store.InsertAnalysisRunAttemptTx(ctx, tx, runID, args.OwnerID, args.SourceMaterialID, attempt, inserted.Job.ID); err != nil {
 		return 0, err
 	}
 	return inserted.Job.ID, nil
@@ -236,7 +235,7 @@ func (s *Service) submitAnalysis(ctx context.Context, owner, bookID, sourceID st
 	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := loadSubmissionInputs(ctx, s.store, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
@@ -277,7 +276,7 @@ func admitToReadBookAnalysis(ctx context.Context, tx pgx.Tx, owner, bookID strin
 
 // loadSubmissionInputs loads the immutable EPUB source and its extracted-unit
 // snapshot and resolves the main-text decision into the River job arguments.
-func loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bookID, sourceID string) (JobArgs, error) {
+func loadSubmissionInputs(ctx context.Context, store snapshotRunStore, tx pgx.Tx, owner, bookID, sourceID string) (JobArgs, error) {
 	var args JobArgs
 	var revisionID, snapshotID, mediaType string
 	var sourceBookID string
@@ -304,7 +303,7 @@ func loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bookID, sourceI
 		return JobArgs{}, domain.ErrExtractedUnitsUnavailable
 	}
 	args.ContentRevisionID, args.SnapshotID = revisionID, snapshotID
-	allUnits, err := loadSnapshotUnits(ctx, tx, owner, sourceID, revisionID, snapshotID)
+	allUnits, err := loadSnapshotUnitsTx(ctx, store, tx, owner, sourceID, revisionID, snapshotID)
 	if err != nil {
 		return JobArgs{}, fmt.Errorf("load extracted EPUB units: %w", err)
 	}
@@ -1045,7 +1044,7 @@ func (s *Service) reconcileRunningRun(ctx context.Context, tx pgx.Tx, owner, run
 	if _, err := s.liveJobIDTx(ctx, tx, owner, runID); !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if err := failOrphanedRunningRun(ctx, tx, owner, runID); err != nil && !errors.Is(err, errOrphanedRunUpdateDeferred) {
+	if err := failOrphanedRunningRun(ctx, s.store, tx, owner, runID); err != nil && !errors.Is(err, errOrphanedRunUpdateDeferred) {
 		return err
 	}
 	return nil
@@ -1059,12 +1058,12 @@ var errOrphanedRunUpdateDeferred = errors.New("running run update deferred to co
 
 // failOrphanedRunningRun marks a running run without viable River work as
 // failed and fails its open attempts.
-func failOrphanedRunningRun(ctx context.Context, tx pgx.Tx, owner, runID string) error {
-	if _, err := tx.Exec(ctx, `UPDATE analysis_runs SET state='failed',failure_code=$3,updated_at=now(),completed_at=now() WHERE owner_id=$1 AND id=$2`, owner, runID, domain.BookPreparationCodeAnalysisInterrupted); err != nil {
+func failOrphanedRunningRun(ctx context.Context, store snapshotRunStore, tx pgx.Tx, owner, runID string) error {
+	interrupted := string(domain.BookPreparationCodeAnalysisInterrupted)
+	if err := store.FailOrphanedAnalysisRunTx(ctx, tx, owner, runID, interrupted); err != nil {
 		return errOrphanedRunUpdateDeferred
 	}
-	_, err := tx.Exec(ctx, `UPDATE analysis_run_attempts SET state='failed',failure_code=$2,finalized_at=now() WHERE run_id=$1 AND state IN ('queued','running')`, runID, domain.BookPreparationCodeAnalysisInterrupted)
-	return err
+	return store.FailOpenAnalysisRunAttemptsTx(ctx, tx, runID, interrupted)
 }
 
 func (s *Service) liveJobID(ctx context.Context, owner, runID string) (int64, error) {
@@ -1120,84 +1119,73 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
 	Pool          *pgxpool.Pool
+	store         analysisStore
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
 }
 
-type snapshotUnit struct {
-	SnapshotID, UnitID, ManifestID, Title, SourceHref, ResolvedHref, Text string
-	Order                                                                 int
-	StartOffset, EndOffset                                                uint64
-	LandmarkTypes                                                         []string
+// analysisStore returns the store the worker uses: the one the composition root
+// supplied, or a store over Pool when a test constructs the worker directly.
+func (w *Worker) analysisStore() analysisStore {
+	if w.store != nil {
+		return w.store
+	}
+	return persistence.NewStore(w.Pool)
 }
 
-type queryRower interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}
+// snapshotUnit is one unit of the extracted snapshot the analyzer runs on. Its
+// shape is the persistence read's, so loading it needs no second copy.
+type snapshotUnit = persistence.SnapshotUnit
 
-type snapshotUnitQueryer interface {
-	queryRower
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
-
-func loadSnapshotUnits(ctx context.Context, q queryRower, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
-	return loadSnapshotUnitsWithText(ctx, q, owner, sourceID, revisionID, snapshotID, true)
-}
-
-// loadSnapshotUnitsForSelection loads the units the selection rules need. The
-// text scan is skipped for snapshots without a pg-header unit, because only a
-// Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
-func loadSnapshotUnitsForSelection(ctx context.Context, q snapshotUnitQueryer, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
-	hasHeader, err := snapshotHasGutenbergHeader(ctx, q, owner, sourceID, revisionID, snapshotID)
+// loadSnapshotUnits loads the exact snapshot's units with their text.
+func loadSnapshotUnits(ctx context.Context, store snapshotRunStore, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	units, err := store.ListSnapshotUnits(ctx, owner, sourceID, revisionID, snapshotID)
 	if err != nil {
 		return nil, err
 	}
-	return loadSnapshotUnitsWithText(ctx, q, owner, sourceID, revisionID, snapshotID, hasHeader)
+	return validateSnapshotUnits(units)
 }
 
-const snapshotUnitsFrom = `FROM source_material_units u
-	JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id AND snap.content_revision_id=$4
-	WHERE u.owner_id=$1 AND u.source_material_id=$2 AND u.snapshot_id=$3 AND btrim(u.text)<>''`
-
-func snapshotHasGutenbergHeader(ctx context.Context, q snapshotUnitQueryer, owner, sourceID, revisionID, snapshotID string) (bool, error) {
-	var has bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 `+snapshotUnitsFrom+` AND u.manifest_id='pg-header')`, owner, sourceID, snapshotID, revisionID).Scan(&has); err != nil {
-		return false, fmt.Errorf("find Gutenberg header unit: %w", err)
-	}
-	return has, nil
-}
-
-func loadSnapshotUnitsWithText(ctx context.Context, q queryRower, owner, sourceID, revisionID, snapshotID string, includeText bool) ([]snapshotUnit, error) {
-	text := "''"
-	if includeText {
-		text = "u.text"
-	}
-	rows, err := q.Query(ctx, `SELECT u.snapshot_id,u.unit_id,u.unit_order,u.manifest_id,u.title,u.source_href,u.resolved_href,`+text+`,u.start_offset,u.end_offset,u.landmark_types `+snapshotUnitsFrom+`
-		ORDER BY u.unit_order`, owner, sourceID, snapshotID, revisionID)
+// loadSnapshotUnitsTx loads the exact snapshot's units with their text in the
+// caller's transaction, so submission reads them with the run it records.
+func loadSnapshotUnitsTx(ctx context.Context, store snapshotRunStore, tx pgx.Tx, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	units, err := store.ListSnapshotUnitsTx(ctx, tx, owner, sourceID, revisionID, snapshotID)
 	if err != nil {
-		return nil, fmt.Errorf("load extracted snapshot: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
+	return validateSnapshotUnits(units)
+}
+
+// loadSnapshotUnitsForSelection loads the units the selection rules need. The
+// text read is skipped for snapshots without a pg-header unit, because only a
+// Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
+func loadSnapshotUnitsForSelection(ctx context.Context, store snapshotRunStore, owner, sourceID, revisionID, snapshotID string) ([]snapshotUnit, error) {
+	hasHeader, err := store.SnapshotHasGutenbergHeader(ctx, owner, sourceID, revisionID, snapshotID)
+	if err != nil {
+		return nil, err
+	}
 	var units []snapshotUnit
+	if hasHeader {
+		units, err = store.ListSnapshotUnits(ctx, owner, sourceID, revisionID, snapshotID)
+	} else {
+		units, err = store.ListSnapshotUnitsWithoutText(ctx, owner, sourceID, revisionID, snapshotID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return validateSnapshotUnits(units)
+}
+
+// validateSnapshotUnits rejects an extracted snapshot whose units are empty or
+// out of order, and reports a snapshot with no units as unavailable.
+func validateSnapshotUnits(units []snapshotUnit) ([]snapshotUnit, error) {
 	lastOrder := -1
-	for rows.Next() {
-		var unit snapshotUnit
-		var landmarkTypes []byte
-		if err = rows.Scan(&unit.SnapshotID, &unit.UnitID, &unit.Order, &unit.ManifestID, &unit.Title, &unit.SourceHref, &unit.ResolvedHref, &unit.Text, &unit.StartOffset, &unit.EndOffset, &landmarkTypes); err != nil {
-			return nil, fmt.Errorf("load extracted snapshot unit: %w", err)
-		}
-		if err = json.Unmarshal(landmarkTypes, &unit.LandmarkTypes); err != nil {
-			return nil, fmt.Errorf("load extracted snapshot landmark provenance: %w", err)
-		}
+	for _, unit := range units {
 		if unit.UnitID == "" || unit.Order < 0 || unit.Order <= lastOrder || unit.EndOffset < unit.StartOffset {
 			return nil, errors.New("extracted snapshot is invalid")
 		}
 		lastOrder = unit.Order
-		units = append(units, unit)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("load extracted snapshot units: %w", err)
 	}
 	if len(units) == 0 {
 		return nil, domain.ErrExtractedUnitsUnavailable
@@ -1332,17 +1320,14 @@ type snapshotAnalysis struct {
 // beginSnapshotRun marks the run and its attempt running and reports the run
 // state so the caller can skip a run cancelled before it started.
 func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int64) (string, error) {
-	if _, err := w.Pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=COALESCE(started_at,now()),updated_at=now() WHERE owner_id=$1 AND id=$2 AND state='queued'`, a.OwnerID, a.RunID); err != nil {
+	store := w.analysisStore()
+	if err := store.MarkAnalysisRunRunning(ctx, a.OwnerID, a.RunID); err != nil {
 		return "", err
 	}
-	if _, err := w.Pool.Exec(ctx, `UPDATE analysis_run_attempts SET state='running',started_at=COALESCE(started_at,now()) WHERE run_id=$1 AND river_job_id=$2 AND state='queued'`, a.RunID, riverJobID); err != nil {
+	if err := store.MarkAnalysisRunAttemptRunning(ctx, a.RunID, riverJobID); err != nil {
 		return "", err
 	}
-	var runState string
-	if err := w.Pool.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
-		return "", err
-	}
-	return runState, nil
+	return store.AnalysisRunState(ctx, a.OwnerID, a.RunID)
 }
 
 // recordSnapshotFailure records one failed snapshot run across the run, its
@@ -1352,36 +1337,30 @@ func (w *Worker) beginSnapshotRun(ctx context.Context, a JobArgs, riverJobID int
 // already be recorded when they see it.
 func (w *Worker) recordSnapshotFailure(ctx context.Context, workErr error, a JobArgs, riverJobID int64) error {
 	failureCtx := context.WithoutCancel(ctx)
-	failureCode := analysisFailureCode(workErr)
+	failureCode := string(analysisFailureCode(workErr))
+	store := w.analysisStore()
 	recordFailure := func(operation string, recordErr error) {
 		if recordErr != nil {
 			workErr = errors.Join(workErr, fmt.Errorf("record analysis failure in %s: %w", operation, recordErr))
 		}
 	}
-	_, recordErr := w.Pool.Exec(failureCtx, `UPDATE analysis_run_attempts SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,finalized_at=now() WHERE run_id=$1 AND river_job_id=$2 AND state IN ('queued','running','completed')`, a.RunID, riverJobID, failureCode)
-	recordFailure("analysis attempt", recordErr)
+	recordFailure("analysis attempt", store.RecordAnalysisAttemptFailure(failureCtx, a.RunID, riverJobID, failureCode))
 	details, marshalErr := json.Marshal(map[string]any{"run_id": a.RunID, "attempt": a.Attempt, "failure_code": failureCode})
 	if marshalErr != nil {
 		recordFailure("analysis failure history encoding", marshalErr)
 	} else {
-		_, recordErr = w.Pool.Exec(failureCtx, `INSERT INTO processing_history(owner_id,operation,status,details,completed_at) VALUES($1,'analysis','failed',$2,now())`, a.OwnerID, details)
-		recordFailure("analysis failure history", recordErr)
+		recordFailure("analysis failure history", store.InsertAnalysisFailureHistory(failureCtx, a.OwnerID, details))
 	}
-	_, recordErr = w.Pool.Exec(failureCtx, `UPDATE analysis_runs SET state=CASE WHEN state='cancelled' THEN state ELSE 'failed' END,failure_code=CASE WHEN state='cancelled' THEN failure_code ELSE $3 END,updated_at=now(),completed_at=CASE WHEN state='cancelled' THEN completed_at ELSE now() END WHERE owner_id=$1 AND id=$2 AND state IN ('queued','running')`, a.OwnerID, a.RunID, failureCode)
-	recordFailure("analysis run", recordErr)
+	recordFailure("analysis run", store.RecordAnalysisRunFailure(failureCtx, a.OwnerID, a.RunID, failureCode))
 	return workErr
 }
 
 // fetchSnapshotWork validates that the run still points at the current source
 // revision, then loads and selects the units the analyzer runs on.
 func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan, error) {
-	var valid bool
-	if err := w.Pool.QueryRow(ctx, `SELECT EXISTS(
-			SELECT 1 FROM analysis_runs r JOIN source_materials s ON s.owner_id=r.owner_id AND s.id=r.source_material_id
-			JOIN source_content_revisions rev ON rev.owner_id=r.owner_id AND rev.source_material_id=r.source_material_id AND rev.revision_id=r.content_revision_id
-			WHERE r.id=$1 AND r.owner_id=$2 AND r.source_material_id=$3 AND r.content_revision_id=$4 AND r.snapshot_id=$5
-			  AND s.current_content_revision_id=r.content_revision_id AND s.current_snapshot_id=r.snapshot_id AND rev.content_digest=$6
-		)`, a.RunID, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID, a.ContentHash).Scan(&valid); err != nil {
+	store := w.analysisStore()
+	valid, err := store.AnalysisRunMatchesCurrentRevision(ctx, a.OwnerID, a.RunID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID, a.ContentHash)
+	if err != nil {
 		return snapshotPlan{}, err
 	}
 	if !valid {
@@ -1390,7 +1369,7 @@ func (w *Worker) fetchSnapshotWork(ctx context.Context, a JobArgs) (snapshotPlan
 	if err := requireDependencyParsing(ctx, w.Capabilities, a.Language); err != nil {
 		return snapshotPlan{}, err
 	}
-	allUnits, err := loadSnapshotUnits(ctx, w.Pool, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID)
+	allUnits, err := loadSnapshotUnits(ctx, store, a.OwnerID, a.SourceMaterialID, a.ContentRevisionID, a.SnapshotID)
 	if err != nil {
 		return snapshotPlan{}, err
 	}
@@ -1519,6 +1498,7 @@ func overlapsDistributorText(location analyzer.SourceLocation, trimmed []epub.Un
 // analyzeDocumentChunks analyzes and folds every chunk of one snapshot document,
 // recording progress after each chunk.
 func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input snapshotDocumentInput, merge *snapshotChunkMerge) error {
+	store := w.analysisStore()
 	chunks := chunkText(input.text, w.MaxChunkChars)
 	var chunkStartOffset uint64
 	for i, chunk := range chunks {
@@ -1529,7 +1509,7 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 		offsetResultLocations(&chunkResult, chunkStartOffset)
 		merge.merge(i, chunkResult)
 		chunkStartOffset += uint64(len([]rune(chunk)))
-		if _, err := w.Pool.Exec(ctx, `UPDATE analysis_jobs SET progress=$2,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$3`, a.OwnerID, merge.progress(), a.RunID); err != nil {
+		if err := store.SetAnalysisJobProgress(ctx, a.OwnerID, a.RunID, merge.progress()); err != nil {
 			return err
 		}
 	}
@@ -1540,13 +1520,14 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 // false when the run was cancelled or completed concurrently, so the caller
 // must not finalize it.
 func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapshotPlan, analyzed snapshotAnalysis) (proceed bool, err error) {
-	tx, err := w.Pool.Begin(ctx)
+	store := w.analysisStore()
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	var runState string
-	if err := tx.QueryRow(ctx, `SELECT state FROM analysis_runs WHERE owner_id=$1 AND id=$2 FOR UPDATE`, a.OwnerID, a.RunID).Scan(&runState); err != nil {
+	runState, err := store.LockAnalysisRunStateTx(ctx, tx, a.OwnerID, a.RunID)
+	if err != nil {
 		return false, err
 	}
 	if runState == "cancelled" || runState == "completed" {
@@ -1565,7 +1546,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, w.analysisStore(), tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1611,7 +1592,7 @@ func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed s
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, store snapshotRunStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
 	labels := append([]string{}, namedEntityLabels...)
 	slices.Sort(labels)
 	labels = slices.Compact(labels)
@@ -1619,19 +1600,18 @@ func completeSnapshotRun(ctx context.Context, tx pgx.Tx, a JobArgs, plan snapsho
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO processing_history(owner_id,corpus_id,operation,status,details,completed_at) VALUES($1,$2,'analysis','complete',$3,now())`, a.OwnerID, corpusID, details); err != nil {
+	if err := store.InsertAnalysisCompleteHistoryTx(ctx, tx, a.OwnerID, corpusID, details); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_runs SET state='completed',corpus_id=$3::uuid,failure_code=NULL,updated_at=now(),completed_at=now(),native_tag_scheme=$4,named_entity_labels=$5 WHERE owner_id=$1 AND id=$2 AND state<>'cancelled'`, a.OwnerID, a.RunID, corpusID, nullText(nativeTagScheme), labels); err != nil {
+	if err := store.CompleteAnalysisRunTx(ctx, tx, a.OwnerID, a.RunID, corpusID, nativeTagScheme, labels); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE analysis_jobs SET corpus_id=$3::uuid,progress=100,updated_at=now() WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID, corpusID); err != nil {
+	if err := store.CompleteAnalysisJobTx(ctx, tx, a.OwnerID, a.RunID, corpusID); err != nil {
 		return err
 	}
 	// The run lock is acquired before the owner/book lock for every snapshot
 	// completion. The book lock serializes replacement of one book's pointer.
-	var bookID string
-	if err = tx.QueryRow(ctx, `SELECT b.id::text FROM books b JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=$1 AND s.id=$2 WHERE b.owner_id=$1 FOR UPDATE OF b`, a.OwnerID, a.SourceMaterialID).Scan(&bookID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if _, _, err := store.LockAnalysisPublicationBookTx(ctx, tx, a.OwnerID, a.SourceMaterialID); err != nil {
 		return err
 	}
 	return nil
@@ -2243,7 +2223,7 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{Pool: pool, Analyzer: a, Capabilities: capabilities})
+	river.AddWorker(workers, &Worker{Pool: pool, store: persistence.NewStore(pool), Analyzer: a, Capabilities: capabilities})
 	river.AddWorker(workers, &BrowseCountsRebuildWorker{Pool: pool})
 	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
 	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})

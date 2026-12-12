@@ -12,6 +12,9 @@ import (
 )
 
 type Querier interface {
+	// The analyzer may only run a run whose source still carries the exact
+	// revision, snapshot and content digest the run was submitted for.
+	AnalysisRunMatchesCurrentRevision(ctx context.Context, arg AnalysisRunMatchesCurrentRevisionParams) (bool, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first. A card already
@@ -74,6 +77,8 @@ type Querier interface {
 	// Removes a span's placements, so a placement pass stores exactly what it
 	// places and a span that is no longer placed keeps no stale piece.
 	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
+	CompleteAnalysisJob(ctx context.Context, arg CompleteAnalysisJobParams) error
+	CompleteAnalysisRun(ctx context.Context, arg CompleteAnalysisRunParams) error
 	// Moves each word onto its ready refresh after an Analysis update changed its
 	// sentence: the new Gloss becomes the learned meaning, with its cited senses,
 	// entries and dictionary pin (ADR 0154). The FSRS state, due time, introduction
@@ -245,6 +250,9 @@ type Querier interface {
 	DismissKosyncDocument(ctx context.Context, arg DismissKosyncDocumentParams) (int64, error)
 	// Ends an open report. A report already ended is left as it is.
 	EndStudyReport(ctx context.Context, arg EndStudyReportParams) (int64, error)
+	FailOpenAnalysisRunAttempts(ctx context.Context, arg FailOpenAnalysisRunAttemptsParams) error
+	FailOrphanedAnalysisRun(ctx context.Context, arg FailOrphanedAnalysisRunParams) error
+	FailRunningAnalysisRun(ctx context.Context, arg FailRunningAnalysisRunParams) error
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
 	// The analysed occurrence in the unit whose source span covers the start of
 	// the span, preferring one that covers the whole span.
@@ -253,6 +261,7 @@ type Querier interface {
 	// As GetBookCoverResource, scoped to the owner's Book.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
 	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
+	GetAnalysisRunState(ctx context.Context, arg GetAnalysisRunStateParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
 	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
@@ -502,6 +511,10 @@ type Querier interface {
 	// publishes in the transaction that built the counts and rolls back when this is
 	// false, so a new analysis is never overwritten by a rebuild that raced it.
 	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
+	IncrementAnalysisRunAttempt(ctx context.Context, runID string) (int, error)
+	InsertAnalysisCompleteHistory(ctx context.Context, arg InsertAnalysisCompleteHistoryParams) error
+	InsertAnalysisFailureHistory(ctx context.Context, arg InsertAnalysisFailureHistoryParams) error
+	InsertAnalysisRunAttempt(ctx context.Context, arg InsertAnalysisRunAttemptParams) error
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
@@ -1009,9 +1022,16 @@ type Querier interface {
 	ListSharedLemmas(ctx context.Context, contentHash string) ([]ListSharedLemmasRow, error)
 	// The text of each unit of the extracted snapshot, in reading order.
 	ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error)
+	// The units of the exact snapshot and content revision the analyzer runs on.
+	// The snapshot join proves the pair is consistent; unit IDs may recur across
+	// snapshots and revisions.
+	ListSnapshotUnits(ctx context.Context, arg ListSnapshotUnitsParams) ([]ListSnapshotUnitsRow, error)
 	// The units of the extracted snapshot with their spine position and whether
 	// Study includes them, in reading order.
 	ListSnapshotUnitsForHighlights(ctx context.Context, arg ListSnapshotUnitsForHighlightsParams) ([]ListSnapshotUnitsForHighlightsRow, error)
+	// The same units without their text: the selection rules only need text from a
+	// snapshot that carries a Project Gutenberg header (ADR 0108).
+	ListSnapshotUnitsWithoutText(ctx context.Context, arg ListSnapshotUnitsWithoutTextParams) ([]ListSnapshotUnitsWithoutTextRow, error)
 	ListSourceMaterialUnitHeadingResets(ctx context.Context, arg ListSourceMaterialUnitHeadingResetsParams) ([]ListSourceMaterialUnitHeadingResetsRow, error)
 	ListSourceMaterialUnitRoleSpans(ctx context.Context, arg ListSourceMaterialUnitRoleSpansParams) ([]ListSourceMaterialUnitRoleSpansRow, error)
 	// Source-material library queries. The current-analysis identity and the
@@ -1415,6 +1435,13 @@ type Querier interface {
 	// ConcordanceLemmaEvidenced. Change them together;
 	// TestConcordanceLookupMatchesTheOccurrenceView compares them.
 	ListVocabularyConcordance(ctx context.Context, arg ListVocabularyConcordanceParams) ([]ListVocabularyConcordanceRow, error)
+	// Serializes replacement of one Book's current-analysis pointer. A source not
+	// linked to a Book locks nothing.
+	LockAnalysisPublicationBook(ctx context.Context, arg LockAnalysisPublicationBookParams) (string, error)
+	LockAnalysisRunState(ctx context.Context, arg LockAnalysisRunStateParams) (string, error)
+	// ensureAttemptTx locks the run by id alone because the caller may not yet know
+	// its owner.
+	LockAnalysisRunStateByID(ctx context.Context, runID string) (string, error)
 	// Holds the owner's Book shared until the transaction ends. Analysis publication
 	// and unlinking lock the Book for update, so they wait for a resolution job that
 	// holds it, and the job reads the analysis and the links they would change as
@@ -1441,6 +1468,12 @@ type Querier interface {
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
+	MarkAnalysisRunAttemptRunning(ctx context.Context, arg MarkAnalysisRunAttemptRunningParams) error
+	// The snapshot analysis run lifecycle: beginning a run, recording its failure,
+	// completing it, and reading the snapshot units the analyzer runs on. The
+	// worker writes these through persistence; River enqueueing stays in analysis
+	// on the same transaction.
+	MarkAnalysisRunRunning(ctx context.Context, arg MarkAnalysisRunRunningParams) error
 	// Records that the server applied the report to the Book its digest was linked
 	// to, so a later link applies it no more. A report is applied at most once.
 	MarkBookStatusReportApplied(ctx context.Context, report string) error
@@ -1494,6 +1527,12 @@ type Querier interface {
 	PutSourceMaterial(ctx context.Context, arg PutSourceMaterialParams) (string, error)
 	PutSupportedLanguage(ctx context.Context, arg PutSupportedLanguageParams) (SupportedLanguage, error)
 	PutSupportedLanguageOrIgnore(ctx context.Context, language string) error
+	// A cancelled attempt keeps its state and failure code; every other open or
+	// just-completed attempt fails with the work's code.
+	RecordAnalysisAttemptFailure(ctx context.Context, arg RecordAnalysisAttemptFailureParams) error
+	// A cancelled run keeps its state and failure code; every other queued or
+	// running run fails with the work's code.
+	RecordAnalysisRunFailure(ctx context.Context, arg RecordAnalysisRunFailureParams) error
 	// Records that Today has offered this many batches on the Study day. The count
 	// only grows, so showing the same offer again changes nothing.
 	// An offer is not a Study action, so it leaves updated_at, which Undo reads as
@@ -1549,6 +1588,7 @@ type Querier interface {
 	// Revokes the owner's active Device; a foreign, unknown or already revoked id matches no row.
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error)
 	SetActiveStudyLanguage(ctx context.Context, arg SetActiveStudyLanguageParams) (int64, error)
+	SetAnalysisJobProgress(ctx context.Context, arg SetAnalysisJobProgressParams) error
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
 	SetSourceMaterialBook(ctx context.Context, arg SetSourceMaterialBookParams) error
@@ -1566,6 +1606,8 @@ type Querier interface {
 	// again.
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
+	// Only a Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
+	SnapshotHasGutenbergHeader(ctx context.Context, arg SnapshotHasGutenbergHeaderParams) (bool, error)
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, or another
 	// report or discard. Times are the database's own clock. The report or
