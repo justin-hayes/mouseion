@@ -16,7 +16,7 @@ failures=0
 # normalize prints the words of its argument sorted and space-separated, so
 # expectations can be written in any order.
 normalize() {
-  printf '%s\n' $1 | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
+  printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
 # expect <name> <expected true outputs> <changed paths...>
@@ -165,7 +165,7 @@ for class in $classes; do
   fi
 done
 
-for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u); do
+while IFS= read -r referenced; do
   case " $classes " in
     *" $referenced "*) ;;
     *)
@@ -173,7 +173,7 @@ for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 
       failures=$((failures + 1))
       ;;
   esac
-done
+done < <(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u)
 
 # The changes job runs one target that globs every tools/*_test.sh, so a new
 # test file runs with no workflow edit and no test runs twice in that job.
@@ -195,6 +195,15 @@ if grep -A5 '^check-tools:' Makefile | grep -q 'tools/\*_test.sh'; then
   echo "ok   make check-tools discovers tools/*_test.sh"
 else
   echo "FAIL make check-tools does not glob tools/*_test.sh"
+  failures=$((failures + 1))
+fi
+
+# The ci job shellchecks every tools script; build tooling classifies as build,
+# so a change to a gate script cannot merge unchecked.
+if grep -Eq '^ +run: make check-shellcheck$' "$workflow"; then
+  echo "ok   ci job runs make check-shellcheck"
+else
+  echo "FAIL ci job does not run make check-shellcheck"
   failures=$((failures + 1))
 fi
 
