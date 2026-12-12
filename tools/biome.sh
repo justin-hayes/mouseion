@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the pinned Biome binary, downloading and checksum-verifying it first.
-# Biome is a single Go binary, so first-party JavaScript needs no npm packages
+# Biome is a single Rust binary, so first-party JavaScript needs no npm packages
 # (doc/development.md). The version and checksums live here, as the CSS build
 # tools' do in tools/build-frontend-css.sh.
 set -euo pipefail

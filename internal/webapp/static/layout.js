@@ -6,9 +6,10 @@
 // Everything here is progressive enhancement: without JavaScript the native
 // disclosures, links and server-rendered results already work.
 //
-// The layout loads this with defer, like the other first-party scripts. When
-// loaded by Node (the unit tests in internal/webapp/static/test), it exports
-// its functions so fakes can drive it.
+// The layout loads this as a classic script in <head>, like the inline script it
+// replaced: it runs while the head is parsed, before the deferred htmx bundle
+// executes. When loaded by Node (the unit tests in internal/webapp/static/test),
+// it exports its functions so fakes can drive it.
 ((browserDocument, browserWindow) => {
   const ESCAPES = {
     '&': '&amp;',
@@ -77,8 +78,14 @@
     return true;
   }
 
+  // isFailedWorkflowResponse reports whether ctx belongs to the given workflow
+  // and the request produced no response.
+  function isFailedWorkflowResponse(ctx, workflowID) {
+    return Boolean(ctx?.sourceElement?.closest(workflowID)) && !ctx.response;
+  }
+
   function showConcordanceRecovery(doc, ctx) {
-    if (!ctx?.sourceElement?.closest('#concordance-workflow') || ctx.response) return false;
+    if (!isFailedWorkflowResponse(ctx, '#concordance-workflow')) return false;
     return renderRecovery(
       doc,
       'concordance-recovery',
@@ -90,7 +97,7 @@
   }
 
   function showVocabularyRecovery(doc, ctx) {
-    if (!ctx?.sourceElement?.closest('#vocabulary-workflow') || ctx.response) return false;
+    if (!isFailedWorkflowResponse(ctx, '#vocabulary-workflow')) return false;
     return renderRecovery(
       doc,
       'vocabulary-recovery',
@@ -114,11 +121,11 @@
   function focusVocabularyResultsAfterSwap(doc, evt) {
     const ctx = evt.detail?.ctx;
     if (ctx?.target?.id !== 'vocabulary-browse-results') return false;
-    const summary = doc.getElementById('vocabulary-results-heading');
-    if (!summary) return false;
-    summary.focus();
+    const heading = doc.getElementById('vocabulary-results-heading');
+    if (!heading) return false;
+    heading.focus();
     if (ctx.sourceEvent?.target?.closest?.('nav[aria-label="Word pages"]')) {
-      summary.scrollIntoView({ block: 'start' });
+      heading.scrollIntoView({ block: 'start' });
     }
     return true;
   }
@@ -146,6 +153,21 @@
     return focusElement(doc, 'concordance-summary');
   }
 
+  // requestTargetsRegion reports whether the htmx request came from the region
+  // or swapped content inside it.
+  function requestTargetsRegion(doc, region, id, source, swappedTarget) {
+    const targetSelector = source?.getAttribute('hx-target');
+    const target = targetSelector ? doc.querySelector(targetSelector) : null;
+    return (
+      Boolean(source) &&
+      (source === region ||
+        source.id === id ||
+        source.getAttribute('hx-target') === `#${id}` ||
+        (target && region.contains(target)) ||
+        (swappedTarget && region.contains(swappedTarget)))
+    );
+  }
+
   // After an htmx swap, a region that asked for focus with data-focus-id
   // focuses it, unless the request came from somewhere else on the page.
   function restoreRegionFocus(doc, evt) {
@@ -158,16 +180,12 @@
       if (!region) continue;
       const focusID = region.getAttribute('data-focus-id');
       if (!focusID) continue;
-      const targetSelector = source?.getAttribute('hx-target');
-      const target = targetSelector ? doc.querySelector(targetSelector) : null;
-      const targetsRegion =
+      if (
         source &&
-        (source === region ||
-          source.id === id ||
-          source.getAttribute('hx-target') === `#${id}` ||
-          (target && region.contains(target)) ||
-          (swappedTarget && region.contains(swappedTarget)));
-      if (source && !targetsRegion && !region.contains(source) && source.getAttribute('data-focus-results') !== 'true') {
+        !requestTargetsRegion(doc, region, id, source, swappedTarget) &&
+        !region.contains(source) &&
+        source.getAttribute('data-focus-results') !== 'true'
+      ) {
         region.removeAttribute('data-focus-id');
         continue;
       }

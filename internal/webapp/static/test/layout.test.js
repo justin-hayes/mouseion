@@ -331,11 +331,7 @@ test('focusConcordanceSummaryForMissingReturnTarget leaves a present target and 
   const summary = fakeFocusable();
   const present = fakeFocusable();
   const doc = {
-    getElementById: (id) => {
-      if (id === 'occurrence-present') return present;
-      if (id === 'concordance-summary') return summary;
-      return null;
-    },
+    getElementById: (id) => (id === 'occurrence-present' ? present : summary),
   };
   assert.equal(focusConcordanceSummaryForMissingReturnTarget(doc, fakeWindow('/de/corpus/concordance', '?focus=occurrence-present')), false);
   assert.equal(summary.focused, false);
@@ -378,13 +374,10 @@ function regionDoc(regions, targets = {}, queryResults = {}) {
 }
 
 function fakeSource({ id = 'elsewhere', hxTarget = null, focusResults = null } = {}) {
+  const attributes = { 'hx-target': hxTarget, 'data-focus-results': focusResults };
   return {
     id,
-    getAttribute(name) {
-      if (name === 'hx-target') return hxTarget;
-      if (name === 'data-focus-results') return focusResults;
-      return null;
-    },
+    getAttribute: (name) => attributes[name] ?? null,
   };
 }
 

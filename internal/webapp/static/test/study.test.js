@@ -63,15 +63,10 @@ function fakeBack() {
 
 function fakeHistory() {
   const replaced = [];
-  const pushed = [];
   return {
     replaced,
-    pushed,
     replaceState(...args) {
       replaced.push(args);
-    },
-    pushState(...args) {
-      pushed.push(args);
     },
   };
 }
@@ -330,7 +325,6 @@ test("the reveal form's history entry is the address it would have loaded", () =
   install(doc, history);
   doc.listeners.submit(submit(form));
   assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&size=2&tag=a&tag=b']]);
-  assert.deepEqual(history.pushed, []);
 });
 
 test('a Fluency reveal keeps the context that pins its card', () => {
@@ -345,24 +339,16 @@ test('a Fluency reveal keeps the context that pins its card', () => {
   install(doc, history);
   doc.listeners.submit(submit(form));
   assert.deepEqual(history.replaced, [[null, '', '/de/study?answer=1&context=ctx-1']]);
-  assert.deepEqual(history.pushed, []);
 });
 
 test('a reveal form with no hidden answer side submits normally', () => {
-  const actions = {
-    removed: 0,
-    remove() {
-      this.removed += 1;
-    },
-  };
   const history = fakeHistory();
-  const form = fakeRevealForm({ actions });
+  const form = fakeRevealForm();
   const doc = fakeDocument({ answers: [{ hidden: false }] });
   install(doc, history);
   const evt = submit(form);
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, false);
-  assert.equal(actions.removed, 0);
   assert.deepEqual(history.replaced, []);
 });
 

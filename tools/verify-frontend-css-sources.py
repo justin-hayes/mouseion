@@ -26,16 +26,14 @@ def selector(candidate: str) -> str:
 def main() -> None:
     # Use the same checksum-verified standalone compiler as the production build.
     compiler = Path(
-        subprocess.check_output(
+        subprocess.check_output(  # noqa: S603 - fixed repository script, not a shell
             [str(ROOT / "tools" / "build-frontend-css.sh"), "--print-tailwind-path"],
             text=True,
         ).strip()
     )
     require(compiler.is_file(), f"Tailwind compiler not found: {compiler}")
 
-    with tempfile.TemporaryDirectory(
-        prefix="frontend-css-sources-", dir=ROOT / ".tmp"
-    ) as temp:
+    with tempfile.TemporaryDirectory(prefix="frontend-css-sources-", dir=ROOT / ".tmp") as temp:
         fixture_root = Path(temp)
         fixture_webapp = fixture_root / "internal" / "webapp"
         fixture_styles = fixture_webapp / "styles"
@@ -45,9 +43,7 @@ def main() -> None:
         for name in ("components.go",):
             shutil.copy2(WEBAPP / name, fixture_webapp / name)
         (fixture_webapp / "static").mkdir()
-        shutil.copy2(
-            WEBAPP / "static" / "my-books.js", fixture_webapp / "static" / "my-books.js"
-        )
+        shutil.copy2(WEBAPP / "static" / "my-books.js", fixture_webapp / "static" / "my-books.js")
         shutil.copytree(WEBAPP / "styles", fixture_styles, dirs_exist_ok=True)
 
         entry = fixture_styles / "app.css"
@@ -59,7 +55,7 @@ def main() -> None:
         entry.write_text(css, encoding="utf-8")
 
         def compile_to(output: Path) -> None:
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - checksum-verified compiler, fixed arguments
                 [str(compiler), "--input", str(entry), "--output", str(output)],
                 cwd=fixture_styles,
                 check=True,

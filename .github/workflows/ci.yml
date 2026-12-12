@@ -224,8 +224,12 @@ jobs:
       - name: Python lint
         if: needs.changes.outputs.python == 'true'
         run: |
-          .venv/bin/ruff check nlp/src nlp/tests nlp/scripts tools/*.py
-          .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts tools/*.py
+          .venv/bin/ruff check nlp/src nlp/tests nlp/scripts
+          .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts
+          # tools/*.py have no configuration beside them; the NLP service's rule
+          # set is named explicitly, separately so tests/** per-file-ignores stay.
+          .venv/bin/ruff check --config nlp/pyproject.toml tools/*.py
+          .venv/bin/ruff format --check --config nlp/pyproject.toml tools/*.py
           .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
 
       # Cognitive complexity at SonarQube Cloud's python:S3776 limit, so it
@@ -241,7 +245,9 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
         run: |
           mkdir -p .tmp/lint
-          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts tools/*.py > .tmp/lint/ruff-report.json || true
+          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts > .tmp/lint/ruff-nlp.json || true
+          .venv/bin/ruff check --output-format json --config nlp/pyproject.toml tools/*.py > .tmp/lint/ruff-tools.json || true
+          .venv/bin/python -c 'import json, sys; json.dump(sum((json.load(open(path)) for path in sys.argv[1:]), []), sys.stdout)' .tmp/lint/ruff-nlp.json .tmp/lint/ruff-tools.json > .tmp/lint/ruff-report.json
           test -s .tmp/lint/ruff-report.json
 
       # ------------------------------------------------------------------
