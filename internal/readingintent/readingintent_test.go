@@ -317,14 +317,14 @@ func TestPreparationsChoosesImplementationByReadingUnit(t *testing.T) {
 // fakeClassicalPreparation records the existing Classical preparation
 // submission the implementation wraps.
 type fakeClassicalPreparation struct {
-	handle analysis.ClassicalPreparationHandle
+	handle domain.ClassicalPreparationHandle
 	err    error
 	calls  int
 	owner  string
 	bookID string
 }
 
-func (f *fakeClassicalPreparation) SubmitClassicalPreparation(_ context.Context, owner, bookID string) (analysis.ClassicalPreparationHandle, error) {
+func (f *fakeClassicalPreparation) SubmitClassicalPreparation(_ context.Context, owner, bookID string) (domain.ClassicalPreparationHandle, error) {
 	f.calls++
 	f.owner, f.bookID = owner, bookID
 	return f.handle, f.err
@@ -334,17 +334,17 @@ func TestClassicalPreparationSubmissions(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
-		handle  analysis.ClassicalPreparationHandle
+		handle  domain.ClassicalPreparationHandle
 		err     error
 		kind    SubmissionKind
 		refusal RefusalCode
 		job     int64
 	}{
-		{name: "already current", handle: analysis.ClassicalPreparationHandle{Complete: true}, kind: SubmissionAlreadyCurrent},
-		{name: "queued", handle: analysis.ClassicalPreparationHandle{JobID: 7, Queued: true}, kind: SubmissionQueued, job: 7},
+		{name: "already current", handle: domain.ClassicalPreparationHandle{Complete: true}, kind: SubmissionAlreadyCurrent},
+		{name: "queued", handle: domain.ClassicalPreparationHandle{JobID: 7, Queued: true}, kind: SubmissionQueued, job: 7},
 		{name: "legacy rows", err: classical.ErrLegacyRows, kind: SubmissionRefused, refusal: RefusalLegacyRows},
 		{name: "withdrawn definition", err: analysis.ErrWithdrawnClassicalDefinition, kind: SubmissionRefused, refusal: RefusalWithdrawnDefinition},
-		{name: "source refused", handle: analysis.ClassicalPreparationHandle{Terminal: true}, kind: SubmissionRefused, refusal: RefusalSourceRefused},
+		{name: "source refused", handle: domain.ClassicalPreparationHandle{Terminal: true}, kind: SubmissionRefused, refusal: RefusalSourceRefused},
 		{name: "preparation unavailable", err: ErrPreparationUnavailable, kind: SubmissionRefused, refusal: RefusalPreparationUnavailable},
 		{name: "could not start", err: errors.New("preparation failed"), kind: SubmissionCouldNotStart},
 	}
@@ -405,13 +405,13 @@ func TestPreparationUnavailableIsNotLoggedAsFailure(t *testing.T) {
 
 // fakeAnalysis records the analysis submission the EPUB implementation makes.
 type fakeAnalysis struct {
-	handle   analysis.Handle
+	handle   domain.Handle
 	err      error
 	calls    int
 	sourceID string
 }
 
-func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, sourceID string) (analysis.Handle, error) {
+func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, sourceID string) (domain.Handle, error) {
 	f.calls++
 	f.sourceID = sourceID
 	return f.handle, f.err
@@ -420,14 +420,14 @@ func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, source
 // fakeEPUBAcquisition records the acquisition submission the EPUB
 // implementation makes. River itself enforces one live job per Book.
 type fakeEPUBAcquisition struct {
-	handle analysis.EPUBAcquisitionHandle
+	handle domain.EPUBAcquisitionHandle
 	err    error
 	calls  int
 	owner  string
 	bookID string
 }
 
-func (f *fakeEPUBAcquisition) SubmitEPUBAcquisition(_ context.Context, owner, bookID string) (analysis.EPUBAcquisitionHandle, error) {
+func (f *fakeEPUBAcquisition) SubmitEPUBAcquisition(_ context.Context, owner, bookID string) (domain.EPUBAcquisitionHandle, error) {
 	f.calls++
 	f.owner, f.bookID = owner, bookID
 	return f.handle, f.err
@@ -435,7 +435,7 @@ func (f *fakeEPUBAcquisition) SubmitEPUBAcquisition(_ context.Context, owner, bo
 
 func TestEPUBPreparationEnqueuesAcquisitionForAMissingSource(t *testing.T) {
 	t.Parallel()
-	acquisition := &fakeEPUBAcquisition{handle: analysis.EPUBAcquisitionHandle{JobID: 91}}
+	acquisition := &fakeEPUBAcquisition{handle: domain.EPUBAcquisitionHandle{JobID: 91}}
 	analysisSubmission := &fakeAnalysis{}
 	preparation := epubPreparation{analysis: analysisSubmission, acquisition: acquisition}
 
@@ -453,7 +453,7 @@ func TestEPUBPreparationEnqueuesAcquisitionForAMissingSource(t *testing.T) {
 func TestEPUBPreparationSubmitsAnalysisForABookThatAlreadyHasItsEPUB(t *testing.T) {
 	t.Parallel()
 	acquisition := &fakeEPUBAcquisition{}
-	analysisSubmission := &fakeAnalysis{handle: analysis.Handle{ID: 4, DisplayNumber: 12, RunID: "run-1"}}
+	analysisSubmission := &fakeAnalysis{handle: domain.Handle{ID: 4, DisplayNumber: 12, RunID: "run-1"}}
 	preparation := epubPreparation{analysis: analysisSubmission, acquisition: acquisition}
 
 	got := preparation.Prepare(context.Background(), "owner", epubBook("source-1"))
@@ -467,7 +467,7 @@ func TestEPUBPreparationSubmitsAnalysisForABookThatAlreadyHasItsEPUB(t *testing.
 
 func TestEPUBPreparationAcquiresAPendingLibraryFileEvenWhenTheBookHasItsEPUB(t *testing.T) {
 	t.Parallel()
-	acquisition := &fakeEPUBAcquisition{handle: analysis.EPUBAcquisitionHandle{JobID: 92}}
+	acquisition := &fakeEPUBAcquisition{handle: domain.EPUBAcquisitionHandle{JobID: 92}}
 	analysisSubmission := &fakeAnalysis{}
 	preparation := epubPreparation{analysis: analysisSubmission, acquisition: acquisition}
 	book := epubBook("source-1")

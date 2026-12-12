@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -65,11 +64,11 @@ func (r *catchUpPreparation) Prepare(_ context.Context, _ string, book domain.My
 // catchUpGeneration records every Book the catch-up asks for a device file.
 type catchUpGeneration struct {
 	books  []string
-	handle analysis.ClassicalGenerationHandle
+	handle domain.ClassicalGenerationHandle
 	err    error
 }
 
-func (g *catchUpGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (analysis.ClassicalGenerationHandle, error) {
+func (g *catchUpGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (domain.ClassicalGenerationHandle, error) {
 	g.books = append(g.books, bookID)
 	return g.handle, g.err
 }
@@ -90,7 +89,7 @@ func TestCatchUpPreparesOnlyBooksWithoutCurrentAnalysis(t *testing.T) {
 		},
 	}
 	preparation := &catchUpPreparation{}
-	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 11, Queued: true}}
+	generation := &catchUpGeneration{handle: domain.ClassicalGenerationHandle{JobID: 11, Queued: true}}
 	catchUp := NewCatchUp(store, preparation, generation)
 
 	require.NoError(t, catchUp.Run(context.Background()))
@@ -112,7 +111,7 @@ func TestCatchUpQueuesGenerationForAPreparedClassicalBook(t *testing.T) {
 		books:   []domain.Book{bookIdentity("prepared")},
 		details: map[string]domain.MyBook{"owner/prepared": book},
 	}
-	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 11, Queued: true}}
+	generation := &catchUpGeneration{handle: domain.ClassicalGenerationHandle{JobID: 11, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
 	require.NoError(t, catchUp.RunGeneration(context.Background()))
@@ -141,7 +140,7 @@ func TestCatchUpSkipsGenerationWhenTheBookIsNotEligible(t *testing.T) {
 		},
 		generated: map[string]bool{"owner/has-file": true},
 	}
-	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 1, Queued: true}}
+	generation := &catchUpGeneration{handle: domain.ClassicalGenerationHandle{JobID: 1, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
 	require.NoError(t, catchUp.RunGeneration(context.Background()))
@@ -157,7 +156,7 @@ func TestCatchUpSkipsGenerationWhenAJobIsAlreadyQueued(t *testing.T) {
 		books:   []domain.Book{bookIdentity("queued")},
 		details: map[string]domain.MyBook{"owner/queued": book},
 	}
-	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 9, Queued: true}}
+	generation := &catchUpGeneration{handle: domain.ClassicalGenerationHandle{JobID: 9, Queued: true}}
 	catchUp := NewCatchUp(store, &catchUpPreparation{}, generation)
 
 	require.NoError(t, catchUp.RunGeneration(context.Background()))
@@ -187,13 +186,13 @@ type failingGeneration struct {
 	books []string
 }
 
-func (f *failingGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (analysis.ClassicalGenerationHandle, error) {
+func (f *failingGeneration) SubmitClassicalGeneration(_ context.Context, _, bookID string) (domain.ClassicalGenerationHandle, error) {
 	f.books = append(f.books, bookID)
 	if !f.fail {
 		f.fail = true
-		return analysis.ClassicalGenerationHandle{}, f.err
+		return domain.ClassicalGenerationHandle{}, f.err
 	}
-	return analysis.ClassicalGenerationHandle{JobID: 2, Queued: true}, nil
+	return domain.ClassicalGenerationHandle{JobID: 2, Queued: true}, nil
 }
 
 func TestCatchUpKeepsGoingAfterAGeneratedFileReadFailure(t *testing.T) {
@@ -204,7 +203,7 @@ func TestCatchUpKeepsGoingAfterAGeneratedFileReadFailure(t *testing.T) {
 		books:   []domain.Book{bookIdentity("broken"), bookIdentity("ready")},
 		details: map[string]domain.MyBook{"owner/broken": broken, "owner/ready": ready},
 	}
-	generation := &catchUpGeneration{handle: analysis.ClassicalGenerationHandle{JobID: 2, Queued: true}}
+	generation := &catchUpGeneration{handle: domain.ClassicalGenerationHandle{JobID: 2, Queued: true}}
 	catchUp := NewCatchUp(&failingGeneratedFileStore{store: store, err: errors.New("database unavailable")}, &catchUpPreparation{}, generation)
 
 	require.NoError(t, catchUp.RunGeneration(context.Background()))

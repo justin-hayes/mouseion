@@ -312,7 +312,7 @@ func logCatchUpSubmission(owner, bookID string, submission Submission) {
 // logCatchUpGeneration records a generation submission that queued nothing
 // because the Book's preparation is incomplete or its current revision already
 // has a file.
-func logCatchUpGeneration(owner, bookID string, handle analysis.ClassicalGenerationHandle) {
+func logCatchUpGeneration(owner, bookID string, handle domain.ClassicalGenerationHandle) {
 	log.Printf("mouseion: preparation catch-up generation not queued for owner %s book %s not_ready=%t current=%t",
 		strconv.Quote(owner), strconv.Quote(bookID), handle.NotReady, handle.Current)
 }

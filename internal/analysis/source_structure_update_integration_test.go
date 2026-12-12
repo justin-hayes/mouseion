@@ -400,11 +400,11 @@ func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
 	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
 
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, "00000000-0000-0000-0000-000000000000", candidate.Expectation())
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 
 	otherBook := candidate.Expectation()
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, "00000000-0000-0000-0000-000000000000", source.ID, otherBook)
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 
 	staleSnapshot := candidate.Expectation()
 	staleSnapshot.SnapshotID = "00000000-0000-0000-0000-000000000000"

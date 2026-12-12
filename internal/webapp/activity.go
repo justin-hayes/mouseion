@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -809,7 +808,7 @@ func (h *Handler) redirectJobToActivity(w http.ResponseWriter, r *http.Request) 
 	}
 	owner := user(r).ID
 	status, err := h.services.Analysis.Get(r.Context(), owner, id)
-	if errors.Is(err, analysis.ErrNotFound) {
+	if errors.Is(err, domain.ErrAnalysisJobNotFound) {
 		http.NotFound(w, r)
 		return
 	}

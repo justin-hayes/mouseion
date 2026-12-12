@@ -113,7 +113,7 @@ func (h *Handler) updateBookSourceStructure(w http.ResponseWriter, r *http.Reque
 	}
 	handle, err := h.services.SourceStructures.SubmitSourceStructureUpdate(r.Context(), owner, detail.Book.ID, detail.Acquired.Source.ID, expected)
 	switch {
-	case errors.Is(err, analysis.ErrNotFound):
+	case errors.Is(err, domain.ErrAnalysisJobNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, analysis.ErrSourceStructureUpdateChanged), errors.Is(err, analysis.ErrEPUBRequired), errors.Is(err, domain.ErrExtractedUnitsUnavailable):
 		bookActionRedirect(w, r, bookID, "error", sourceStructureUpdateChangedMessage)
