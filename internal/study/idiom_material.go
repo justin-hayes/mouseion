@@ -278,7 +278,7 @@ func idiomConfirmationFailure(err error) error {
 }
 
 func (w *MaterialWorker) recordIdiomReady(ctx context.Context, owner, id string, choice idiomChoice, meaning enrichment.ContextualMeaning) error {
-	return w.Store.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
+	return w.Settle.RecordStudyMaterialReady(ctx, owner, id, domain.StudyMaterialReadyContent{
 		BookID: choice.sentenceRef.BookID, AnalysisRunID: choice.sentenceRef.AnalysisRunID, CorpusID: choice.sentenceRef.CorpusID,
 		SentenceOrdinal: choice.sentenceRef.SentenceOrdinal, TokenOrdinal: int64(choice.matched[0]),
 		Sentence: choice.sentence, TargetWord: strings.Join(choice.forms, " "),

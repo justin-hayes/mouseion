@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -76,6 +77,16 @@ type withdrawnReviewStore struct {
 	listErr     error
 }
 
+// newWithdrawnReviewer builds the Service over the seams the withdrawn check
+// reads. The Primer, Review-context, rollover and Idiom-review seams stay nil,
+// so reaching one panics.
+func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
+	return &Service{
+		planning: store, reports: store, material: store,
+		now: time.Now,
+	}
+}
+
 func (s *withdrawnReviewStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
 	if s.listErr != nil {
 		return nil, s.listErr
@@ -99,7 +110,7 @@ func TestReviewWithdrawnWordsLeavesAWordInStudyAlone(t *testing.T) {
 	inStudy := withdrawnWord("haus")
 	inStudy.Withdrawn = false
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{inStudy}}, materialErr: errors.New("a word in study is not checked")}
-	service := NewService(store, &recordingRiver{store: store.planStore})
+	service := newWithdrawnReviewer(store)
 
 	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
@@ -109,7 +120,7 @@ func TestReviewWithdrawnWordsLeavesAWordInStudyAlone(t *testing.T) {
 func TestReviewWithdrawnWordsSkipsAWordAnotherRequestChanged(t *testing.T) {
 	t.Parallel()
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{withdrawnWord("haus")}}, materialErr: domain.ErrNotFound}
-	service := NewService(store, &recordingRiver{store: store.planStore})
+	service := newWithdrawnReviewer(store)
 
 	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
@@ -123,13 +134,13 @@ func TestReviewWithdrawnWordsReturnsAStoreFailureSoRiverRetries(t *testing.T) {
 	t.Run("listing the progress", func(t *testing.T) {
 		t.Parallel()
 		store := &withdrawnReviewStore{planStore: &planStore{}, listErr: failure}
-		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
+		err := newWithdrawnReviewer(store).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
 		assert.ErrorIs(t, err, failure)
 	})
 	t.Run("checking a word", func(t *testing.T) {
 		t.Parallel()
 		store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{withdrawnWord("haus")}}, materialErr: failure}
-		err := NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
+		err := newWithdrawnReviewer(store).ReviewWithdrawnWords(t.Context(), "owner", "de", false)
 		assert.ErrorIs(t, err, failure)
 	})
 }
@@ -140,7 +151,7 @@ func TestReviewWithdrawnWordsLeavesAnIdiomWithoutAnIndexAlone(t *testing.T) {
 	idiom.StudyItem = domain.IdiomItem("de", "auf die Nerven gehen")
 	store := &withdrawnReviewStore{planStore: &planStore{progress: []domain.StudyProgress{idiom}}, materialErr: errors.New("an Idiom is not checked as a word")}
 
-	require.NoError(t, NewService(store, nil).ReviewWithdrawnWords(t.Context(), "owner", "de", false))
+	require.NoError(t, newWithdrawnReviewer(store).ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
 	assert.Empty(t, store.txs)
 }

@@ -97,7 +97,7 @@ func (s studyBatchSummaryView) Heading() string {
 // batch is answered. A word's first answer is the first grade of its review
 // log; a word answered with no grade logged was answered Already known, which
 // is never a grade.
-func (h *Handler) loadStudyBatchSummary(r *http.Request, owner string, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
+func (h *Handler) loadStudyBatchSummary(r *http.Request, store studyReviewLogStore, owner string, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
 	if r.URL.Query().Get(studyBatchParam) != studyBatchDone {
 		return nil
 	}
@@ -112,7 +112,7 @@ func (h *Handler) loadStudyBatchSummary(r *http.Request, owner string, progress 
 		} else {
 			summary.Words++
 		}
-		logs, err := h.services.Store.Study.ListStudyReviewLog(r.Context(), owner, item.ID)
+		logs, err := store.ListStudyReviewLog(r.Context(), owner, item.ID)
 		if err != nil {
 			return err
 		}

@@ -4,124 +4,35 @@ import (
 	"context"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyStore is the Study page's view of the learner's stream, Study material
-// and Study progress, and the writes that take a New-word batch and grade a
-// card. Both the PostgreSQL store and the fixtures store satisfy it
-// (ADR 0088).
-type StudyStore interface { //nolint:interfacebloat // the Study page's store is one seam over progress, batches, grades, corrections and reports
-	CountStudyMaterial(ctx context.Context, owner, language string) (domain.StudyMaterialCounts, error)
-	// CountOfferableStudyMaterial is, by kind, the language's ready new items a
-	// future batch could still offer, in one aggregate read: not in study, not
-	// held by an open Wrong-word report and not Discarded. Idioms count only
-	// when idioms is true.
-	CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
-	// GetStudyStream is what orders the stream preparation and batches are chosen
-	// from: the candidates and the Current reading's coverage; the domain orders
-	// them. ListCurrentStudyMaterial, with it, is in StudyCorrectionsStore.
-	GetStudyStream(ctx context.Context, owner, language string) (domain.StudyStream, error)
-	// GetStudyStreamAmong is the same fact for the given identities only,
-	// without reading the library's other candidates.
-	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
-	// ListStudyCandidatesAmong is the candidate read alone for the given
-	// identities, without the language-wide reading signals, so a caller that
-	// needs both reads each once (Keep going's score and reason).
-	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
-	// ListStudyFrequencyForms reads the distinct Corpus surface forms of the
-	// given identities for the Study frequency floor (ADR 0160).
-	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
-	// StudyFrequencyTable is the language's frequency table for the floor: the
-	// embedded tables unless the store was given a test's small one.
-	StudyFrequencyTable(language string) domain.StudyFrequencyTable
-	// StudyReadingSignals is the reading facts that place new words in tiers: the
-	// language-wide resolved Lookup counts, the Current reading's upcoming counts
-	// and every Book's Read text.
-	StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error)
-	// StudyPrimerSignals is the Primer horizon of the language's Primer source
-	// Book: each word's count and first position within the next PrimerHorizon
-	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
-	// current analysis has ready upcoming text. IdentityEncounters and
-	// IdentityLookupCounts are the two facts Primer selection reads of the
-	// learner's reading.
-	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
-	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
-	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
-	// StudyPrimerBatchLedger is the day's Primer batches by outcome.
-	// RecordStudyPrimerBatchOffer returns the day's open offer, recording one
-	// when none is open, and TakeStudyPrimerBatch marks it taken and writes its
-	// cards. DeclineStudyPrimerBatch marks it declined. The take and decline
-	// carry the day's cap; domain.ErrStudyBatchLimit means it is reached.
-	StudyPrimerBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
-	RecordStudyPrimerBatchOffer(ctx context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
-	TakeStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
-	DeclineStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error
-	// ListStudyPrimerCards is the cards of the language's taken Primer batches
-	// on a Study day, oldest batch first. ListStudyPrimerCardRecords is every
-	// card of the language with its batch's Study day and first answer, the
-	// facts Primer selection takes from the card rows across Study days
-	// (ADR 0178 §5). AnswerStudyPrimerCard records one card's first answer, or
-	// a later one; a completed card is domain.ErrStudyStale.
-	ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
-	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
-	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
-	// StudyPlacement is the tier the reading signals place one word in, and the
-	// counts that earned it: the same placement StudyReadingSignals gives, read
-	// by counting only that word in the upcoming text.
-	StudyPlacement(ctx context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error)
-	// StudyReadText is every Book's Read text, so material prepared before a
-	// Book was Started is not offered from outside it (spec #3261, #3349).
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	// ListStudyReviewContexts is the language's Review contexts, oldest first;
-	// progressID restricts them to one word, and empty reads every word.
-	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	// StudyWordsInStudy reports which of the given words the learner has Study
-	// progress in, without reading the language's other words.
-	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
-	// StudyLanguageStatuses is the Study status the learner chose per language;
-	// a language with none is absent and is Acquiring. SetStudyLanguageStatus
-	// records one and changes nothing else (ADR 0145).
-	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
-	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
-	// StudyLanguagePriorities is the position the learner gave each study
-	// language; a language not placed is absent. SetStudyLanguagePriorities
-	// records positions together and changes no status (ADR 0145).
-	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
-	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
-	// CountStudyReviewsDue is how many reviews are still due on the Study day
-	// containing now: the count Today's finish line holds, read as one count.
-	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
-	// CountStudyReviewsDueByLanguage is that count for every language with some,
-	// in one read; a language with none is absent.
-	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
-	// StudyBatchLedger reports the batches offered, taken and declined on a
-	// Study day. RecordStudyBatchOffer raises the offered count, never lowers it.
-	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
-	RecordStudyBatchOffer(ctx context.Context, owner, language, studyDay string, offered int) error
-	// TakeStudyBatch introduces the words of one batch, and DeclineStudyBatch
-	// introduces none. Either returns domain.ErrStudyBatchLimit when the day's
-	// batches are all answered.
-	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
-	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
-	// IntroduceStudyWord introduces one word from its ready Study material, new
-	// and due now, without taking a batch slot: a Keep going introduction. A
-	// carried-over word is taken again rather than introduced. A word whose
-	// material is no longer ready, or that is already in study, held or
-	// discarded, is domain.ErrNotFound.
-	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
-	// ListCorpusSentences reads sentences with their tokens, which an Idiom
-	// card's matched words are taken from.
-	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)
-	StudyGradeStore
+// StudyStore is the wiring composite the dependency wiring passes as one store
+// value to every Study handler group (ADR 0088). It carries each family's
+// aggregate and the narrow stores no family absorbed, and declares no method of
+// its own; no handler takes it, each takes the seam it calls.
+type StudyStore interface {
+	studyWiringStore
+	studyOverviewStore
+	primerStore
+	studySessionBatchStore
+	studyStatusStore
+	keepGoingStore
+}
+
+// studyWiringStore groups the narrow stores the composite still carries so
+// wiring passes one value (ADR 0088). It exists only to keep the composite
+// within interfacebloat's ten entries; no handler takes it, and each store it
+// embeds has its own consumers.
+type studyWiringStore interface {
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
-	StudyEvidenceStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
+	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
+	// (study_frequency_forms.go).
+	studyFrequencyFormsStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):

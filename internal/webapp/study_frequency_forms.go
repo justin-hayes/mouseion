@@ -31,11 +31,29 @@ func withStudyFormsRead(ctx context.Context, owner, language string) context.Con
 	})
 }
 
+// studyFrequencyStore is the Study frequency floor's reads (ADR 0160): the
+// language's table and the Corpus surface forms of the identities it checks.
+// Helpers that only apply the floor take it.
+type studyFrequencyStore interface {
+	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
+	StudyFrequencyTable(language string) domain.StudyFrequencyTable
+}
+
+// studyFrequencyFormsStore is the Frequency forms and Book Lookups surfaces'
+// seam: the Study frequency floor's reads and which of the words it checks the
+// learner already has in study (ADR 0160). The Study store embeds it, so wiring
+// still passes one value (ADR 0088).
+type studyFrequencyFormsStore interface {
+	studyFrequencyStore
+	// StudyWordsInStudy reports which of the given words the learner has Study
+	// progress in, without reading the language's other words.
+	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
+}
+
 // studyFrequencyForms reads the Corpus forms of identities, as
 // ListStudyFrequencyForms does, reading only those words the request has not
 // read already when the context shares a studyFormsRead for owner and language.
-func (h *Handler) studyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
-	store := h.services.Store.Study
+func (h *Handler) studyFrequencyForms(ctx context.Context, store studyFrequencyStore, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	shared, ok := ctx.Value(studyFormsReadKey{}).(*studyFormsRead)
 	if !ok || shared.owner != owner || shared.language != canonicalization.NormalizeLanguage(language) {
 		return store.ListStudyFrequencyForms(ctx, owner, language, identities)

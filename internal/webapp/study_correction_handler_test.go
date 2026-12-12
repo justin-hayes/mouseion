@@ -15,7 +15,6 @@ var errCorrectionNoticeStore = errors.New("store failed")
 // correctionNoticeStore answers the correction check's occurrence read over
 // fixed rows. It embeds the Study store, so an unconfigured read panics.
 type correctionNoticeStore struct {
-	StudyStore
 	occurrences map[domain.StudyItem][]domain.StudyOccurrenceRef
 	err         error
 }
@@ -96,9 +95,9 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			store := &correctionNoticeStore{occurrences: map[domain.StudyItem][]domain.StudyOccurrenceRef{test.word.StudyItem: test.occurred}}
-			h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+			h := &Handler{}
 			view := studyPageView{Language: "de"}
-			require.NoError(t, h.noteCorrections(t.Context(), "owner", &view, []domain.StudyProgress{test.word}, now))
+			require.NoError(t, h.noteCorrections(t.Context(), store, "owner", &view, []domain.StudyProgress{test.word}, now))
 			require.Equal(t, test.want.Withdrawn, view.Withdrawn)
 			require.Equal(t, test.want.WaitingForSentence, view.WaitingForSentence)
 			require.Equal(t, test.want.NoSuitableContext, view.NoSuitableContext)
@@ -113,9 +112,9 @@ func TestStudyNoteCorrectionsReturnsAFailedOccurrenceRead(t *testing.T) {
 	word := reviewableWord(domain.WordItem("de", "haus", "NOUN", ""))
 	word.Withdrawn = true
 	store := &correctionNoticeStore{err: errCorrectionNoticeStore}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	h := &Handler{}
 	view := studyPageView{Language: "de"}
-	err := h.noteCorrections(t.Context(), "owner", &view, []domain.StudyProgress{word}, time.Now())
+	err := h.noteCorrections(t.Context(), store, "owner", &view, []domain.StudyProgress{word}, time.Now())
 	require.ErrorIs(t, err, errCorrectionNoticeStore)
 }
 

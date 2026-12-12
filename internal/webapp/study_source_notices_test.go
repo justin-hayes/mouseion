@@ -97,7 +97,7 @@ func TestPageSourceNoticesCreditsWiktionaryForAnIdiomLanguage(t *testing.T) {
 			} else {
 				h.services.Store.Study = fixtures.NewStore()
 			}
-			require.Equal(t, tc.want, strings.Count(strings.Join(h.pageSourceNotices(t.Context(), fixtures.OwnerID, tc.view), "\n"), dictionary.AttributionNotice))
+			require.Equal(t, tc.want, strings.Count(strings.Join(h.pageSourceNotices(t.Context(), h.services.Store.Study, fixtures.OwnerID, tc.view), "\n"), dictionary.AttributionNotice))
 		})
 	}
 }

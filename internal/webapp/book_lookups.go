@@ -83,7 +83,7 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID, language strin
 		return bookLookupsView{BookID: bookID, Failed: true}
 	}
 	view := bookLookupsView{Page: page, Number: number, BookID: bookID, Language: language}
-	h.markTooRareLookups(r.Context(), owner, language, &view)
+	h.markTooRareLookups(r.Context(), h.services.Store.Study, owner, language, &view)
 	return view
 }
 
@@ -91,16 +91,19 @@ func (h *Handler) loadBookLookups(r *http.Request, owner, bookID, language strin
 // that are not in study (ADR 0160). It reads Corpus forms only for the page's
 // identities, and the learner's progress only when some word is below the floor;
 // a failed read leaves the section serving without the marks.
-func (h *Handler) markTooRareLookups(ctx context.Context, owner, language string, view *bookLookupsView) {
-	table := h.studyFrequencyTable(language)
-	if table == nil || h.services.Store.Study == nil {
+func (h *Handler) markTooRareLookups(ctx context.Context, store studyFrequencyFormsStore, owner, language string, view *bookLookupsView) {
+	if store == nil {
+		return
+	}
+	table := h.studyFrequencyTable(store, language)
+	if table == nil {
 		return
 	}
 	identities := bookLookupIdentities(view.Page.Lookups, language)
 	if len(identities) == 0 {
 		return
 	}
-	forms, err := h.services.Store.Study.ListStudyFrequencyForms(ctx, owner, language, identities)
+	forms, err := store.ListStudyFrequencyForms(ctx, owner, language, identities)
 	if err != nil {
 		log.Printf("mouseion: read the Study frequency forms of Book %s Lookups: %v", view.BookID, err)
 		return
@@ -114,7 +117,7 @@ func (h *Handler) markTooRareLookups(ctx context.Context, owner, language string
 	if len(tooRare) == 0 {
 		return
 	}
-	inStudy, err := h.services.Store.Study.StudyWordsInStudy(ctx, owner, language, tooRare)
+	inStudy, err := store.StudyWordsInStudy(ctx, owner, language, tooRare)
 	if err != nil {
 		log.Printf("mouseion: read the Study progress of Book %s Lookups: %v", view.BookID, err)
 		return

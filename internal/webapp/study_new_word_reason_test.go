@@ -10,24 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// placementStudyStore places every word where the test says and counts reads of
-// the language-wide reading signals, which an introduction card must not make.
+// placementStudyStore places every word where the test says: the only store
+// read the reason makes.
 type placementStudyStore struct {
-	StudyStore
-	placement    domain.StudyPlacement
-	err          error
-	placed       []domain.StudyItem
-	signalsReads int
+	placement domain.StudyPlacement
+	err       error
+	placed    []domain.StudyItem
 }
 
 func (s *placementStudyStore) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
 	s.placed = append(s.placed, item)
 	return s.placement, s.err
-}
-
-func (s *placementStudyStore) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
-	s.signalsReads++
-	return domain.StudyReadingSignals{}, nil
 }
 
 // reasonBooks is the library the reason names its Book from. A Book it does
@@ -49,8 +42,8 @@ func (b reasonBooks) GetBookDetail(_ context.Context, _, bookID string) (domain.
 	return domain.MyBook{Book: book}, nil
 }
 
-func newWordReasonHandler(study *placementStudyStore, books reasonBooks) *Handler {
-	return &Handler{services: Services{Store: StoreDependencies{Study: study, MyBooks: books}}}
+func newWordReasonHandler(books reasonBooks) *Handler {
+	return &Handler{services: Services{Store: StoreDependencies{MyBooks: books}}}
 }
 
 var newWordReasonLibrary = reasonBooks{books: map[string]domain.Book{
@@ -62,13 +55,12 @@ var newWordReasonLibrary = reasonBooks{books: map[string]domain.Book{
 var newWordReasonWord = domain.StudyProgress{StudyItem: domain.WordItem("de", "anfang", "NOUN", "")}
 
 // loadedNewWordReason is the reason loadNewWordReason gives a German word placed
-// as the test says, after checking it read no language-wide reading signals.
+// as the test says.
 func loadedNewWordReason(t *testing.T, placement domain.StudyPlacement) *studyCardReason {
 	t.Helper()
 	study := &placementStudyStore{placement: placement}
 	card := &studyCardView{Introduction: true}
-	require.NoError(t, newWordReasonHandler(study, newWordReasonLibrary).loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, card))
-	require.Zero(t, study.signalsReads, "an introduction card places its one word; it reads no language-wide reading signals")
+	require.NoError(t, newWordReasonHandler(newWordReasonLibrary).loadNewWordReason(t.Context(), study, "owner", "de", newWordReasonWord, card))
 	return card.Reason
 }
 
@@ -185,7 +177,7 @@ func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
 		study := &placementStudyStore{placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"}}
 		card := &studyCardView{Introduction: true}
 		progress := domain.StudyProgress{StudyItem: domain.IdiomItem("de", "ins gras beissen")}
-		require.NoError(t, newWordReasonHandler(study, newWordReasonLibrary).loadNewWordReason(t.Context(), "owner", "de", progress, card))
+		require.NoError(t, newWordReasonHandler(newWordReasonLibrary).loadNewWordReason(t.Context(), study, "owner", "de", progress, card))
 		require.Nil(t, card.Reason)
 		require.Empty(t, study.placed, "Idioms take no part in the reading tiers (ADR 0156)")
 	})
@@ -197,15 +189,15 @@ func TestStudyNewWordReasonReturnsAFailedRead(t *testing.T) {
 
 	t.Run("a failed placement read", func(t *testing.T) {
 		t.Parallel()
-		h := newWordReasonHandler(&placementStudyStore{err: failure}, newWordReasonLibrary)
-		require.ErrorIs(t, h.loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, &studyCardView{}), failure)
+		study := &placementStudyStore{err: failure}
+		h := newWordReasonHandler(newWordReasonLibrary)
+		require.ErrorIs(t, h.loadNewWordReason(t.Context(), study, "owner", "de", newWordReasonWord, &studyCardView{}), failure)
 	})
 
 	t.Run("a failed Book read", func(t *testing.T) {
 		t.Parallel()
-		h := newWordReasonHandler(
-			&placementStudyStore{placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"}},
-			reasonBooks{err: failure})
-		require.ErrorIs(t, h.loadNewWordReason(t.Context(), "owner", "de", newWordReasonWord, &studyCardView{}), failure)
+		study := &placementStudyStore{placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 3, BookID: "book-reading"}}
+		h := newWordReasonHandler(reasonBooks{err: failure})
+		require.ErrorIs(t, h.loadNewWordReason(t.Context(), study, "owner", "de", newWordReasonWord, &studyCardView{}), failure)
 	})
 }
