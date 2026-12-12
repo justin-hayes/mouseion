@@ -159,7 +159,7 @@ func TestReviewWithdrawnWordsLeavesAnIdiomWithoutAnIndexAlone(t *testing.T) {
 func TestEnqueueWithdrawnReviewTxQueuesNothingWithoutALanguage(t *testing.T) {
 	t.Parallel()
 	// A transaction nothing may be run on: any statement would panic.
-	require.NoError(t, EnqueueWithdrawnReviewTx(t.Context(), nil, &recordingTx{}, "owner", "", nil))
+	require.NoError(t, EnqueueWithdrawnReviewTx(t.Context(), nil, &recordingTx{}, "owner", "", func() time.Time { return time.Time{} }))
 }
 
 // failingTriggerStore fails the planner's advisory lock.

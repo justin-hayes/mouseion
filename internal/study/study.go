@@ -278,8 +278,7 @@ var planInserter = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 // commits can absorb it: only a plan reading after the commit sees the new
 // stream. A burst of publications therefore queues more than one plan; they
 // stay safe because each plan's per-word work is unique. It queues nothing for
-// a language Study does not serve. now is the caller's clock; a nil clock falls
-// back to the wall clock.
+// a language Study does not serve. now is the caller's clock.
 func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger(now))
 }
@@ -289,7 +288,7 @@ func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string, n
 // that has not started yet absorbs it, so a burst of Device reports queues one
 // plan per language; a running plan never absorbs it, since it may already have
 // read the signal. It queues nothing for a language Study does not serve. now
-// is the caller's clock; a nil clock falls back to the wall clock.
+// is the caller's clock.
 func EnqueueCoalescedPlanningTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
 	if language == "" || !Available(language) {
 		return nil
@@ -305,12 +304,8 @@ var triggerSequence atomic.Int64
 
 // uniqueTrigger is a Trigger value no other plan has. It is stamped with the
 // clock's time and a process-wide sequence, so two calls at the same instant
-// still differ. A nil clock falls back to the wall clock, as the other clock
-// seams do when unconfigured.
+// still differ.
 func uniqueTrigger(now func() time.Time) string {
-	if now == nil {
-		now = time.Now
-	}
 	return strconv.FormatInt(now().UnixNano(), 10) + "-" + strconv.FormatInt(triggerSequence.Add(1), 10)
 }
 

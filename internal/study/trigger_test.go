@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A planner trigger is stamped with the service clock and still differs from
@@ -22,11 +22,23 @@ func TestPlannerTriggersAreStampedWithTheServiceClock(t *testing.T) {
 	second := uniqueTrigger(clock)
 
 	stamp := strconv.FormatInt(fixed.UnixNano(), 10) + "-"
-	assert.True(t, strings.HasPrefix(first, stamp), "the trigger is stamped with the clock's time")
-	assert.True(t, strings.HasPrefix(second, stamp), "every trigger is stamped with the clock's time")
-	assert.NotEqual(t, first, second, "two triggers at the same instant still differ")
-
 	later := uniqueTrigger(func() time.Time { return fixed.Add(time.Second) })
 	laterStamp := strconv.FormatInt(fixed.Add(time.Second).UnixNano(), 10) + "-"
-	assert.True(t, strings.HasPrefix(later, laterStamp), "a later clock reading stamps a later trigger")
+
+	t.Run("the trigger is stamped with the clock's time", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, strings.HasPrefix(first, stamp))
+	})
+	t.Run("every trigger is stamped with the clock's time", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, strings.HasPrefix(second, stamp))
+	})
+	t.Run("two triggers at the same instant still differ", func(t *testing.T) {
+		t.Parallel()
+		require.NotEqual(t, first, second)
+	})
+	t.Run("a later clock reading stamps a later trigger", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, strings.HasPrefix(later, laterStamp))
+	})
 }

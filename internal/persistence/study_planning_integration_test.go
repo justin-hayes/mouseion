@@ -4,6 +4,8 @@ package persistence_test
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -263,6 +265,13 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	var resolvedAt time.Time
 	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT resolved_at FROM reading_position_anchors`).Scan(&resolvedAt))
 	assert.Equal(t, anchorNow, resolvedAt.UTC(), "the planning job runs at the worker's fixed clock")
+
+	var trigger string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `SELECT args->>'trigger' FROM river_job
+		WHERE kind=$1 AND args->>'language'='de' AND args->>'owner_id'=$2`,
+		(study.PlanPreparationArgs{}).Kind(), f.owner).Scan(&trigger))
+	stamp := strconv.FormatInt(anchorNow.UnixNano(), 10) + "-"
+	assert.True(t, strings.HasPrefix(trigger, stamp), "the queued plan's trigger is stamped with the worker's fixed clock")
 
 	// A push at the stored position asks the anchoring for no plan, and its job
 	// leaves the plan count alone.
