@@ -387,7 +387,7 @@ func TestFixtureToReadBooksExposeDeterministicCoverStates(t *testing.T) {
 	books, err := store.ListMyBooksWithEvidence(context.Background(), OwnerID)
 	require.NoError(t, err)
 
-	want := map[string]string{
+	want := map[string]domain.BookCoverState{
 		BookID:             domain.BookCoverAvailable,
 		"fixture-failed":   domain.BookCoverPending,
 		routeMatchBookID:   domain.BookCoverAvailable,

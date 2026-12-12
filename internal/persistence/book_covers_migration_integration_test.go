@@ -90,7 +90,7 @@ func TestBookCoverBackfillCarriesExistingCoversThroughTheContract(t *testing.T) 
 		WHERE owner_id = $1 AND book_id = $2`, owner.ID, available).Scan(&contentHash, &bytes))
 	assert.Equal(t, "image", string(bytes))
 	assert.Equal(t, "hash-available", contentHash)
-	for book, want := range map[string]string{pending: domain.BookCoverPending, unavailable: domain.BookCoverUnavailable, none: domain.BookCoverNone} {
+	for book, want := range map[string]domain.BookCoverState{pending: domain.BookCoverPending, unavailable: domain.BookCoverUnavailable, none: domain.BookCoverNone} {
 		cover, err := store.GetBookCover(ctx, owner.ID, book)
 		require.NoError(t, err)
 		assert.Equal(t, want, cover.State)
