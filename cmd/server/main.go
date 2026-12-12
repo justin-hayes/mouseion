@@ -457,7 +457,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 			return epub.ImportLocalFile(ctx, epubService, owner, language, bookID, file)
 		},
 	})
-	attachEPUBAcquisitionAnalysis(acquisitionWorker, store.Pool(), riverClient)
+	attachEPUBAcquisitionAnalysis(acquisitionWorker, store, riverClient)
 	// The preparation worker enqueues the separate translation import only after
 	// the analysis publishes, so the client is attached after construction.
 	classicalWorker.Client = riverClient
@@ -513,7 +513,7 @@ func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *
 	if err != nil {
 		return nil, err
 	}
-	analysis.AddIdiomCountsWorker(workers, store.Pool(), dictionaryIndex, version)
+	analysis.AddIdiomCountsWorker(workers, store, dictionaryIndex, version)
 	analysis.AddPositionAnchorWorker(workers, store.Pool(), files)
 	analysis.AddReadSpanPlacementWorker(workers, store.Pool(), files)
 	return analysis.NewClient(store.Pool(), nlp, capabilities, workers)
@@ -614,14 +614,22 @@ type studyWorkers struct {
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker
 // uses after an import, once the River client exists.
-func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, pool *pgxpool.Pool, client *river.Client[pgx.Tx]) {
-	worker.Analysis = analysis.NewService(pool, client)
+func attachEPUBAcquisitionAnalysis(worker *analysis.EPUBAcquisitionWorker, store *persistence.PostgresStore, client *river.Client[pgx.Tx]) {
+	var pool *pgxpool.Pool
+	if store != nil {
+		pool = store.Pool()
+	}
+	service := analysis.NewService(pool, client)
+	if store != nil {
+		service = service.WithStore(store)
+	}
+	worker.Analysis = service
 }
 
 // buildWebHandler assembles the web
 // application from the dependencies the workers share.
 func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, dictionaryIndex *dictionary.Index, hasDictionaryIndex bool, deps *serverDependencies) (*webapp.Handler, readingintent.Preparation, error) {
-	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
+	analysisService := analysis.NewService(store.Pool(), deps.riverClient).WithStore(store).WithCapabilities(deps.capabilities).WithClassicalPreparationStore(store).WithClassicalGenerationStore(store)
 	if err := analysisService.EnqueueMissingBrowseCountRebuilds(ctx); err != nil {
 		return nil, nil, fmt.Errorf("schedule missing Vocabulary Browse counts: %w", err)
 	}

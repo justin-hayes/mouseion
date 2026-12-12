@@ -498,6 +498,10 @@ type Querier interface {
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
 	// states, example/curated sentences, and processing history.
 	HasUsers(ctx context.Context) (bool, error)
+	// Whether a Book's stored readiness still names its current analysis. A rebuild
+	// publishes in the transaction that built the counts and rolls back when this is
+	// false, so a new analysis is never overwritten by a rebuild that raced it.
+	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
@@ -850,6 +854,11 @@ type Querier interface {
 	// Multiword token carries the token's range and written form, so the caller
 	// covers the token once.
 	ListHighlightStudyWords(ctx context.Context, arg ListHighlightStudyWordsParams) ([]ListHighlightStudyWordsRow, error)
+	// The Books whose Idiom counts are not ready for their current analysis, the
+	// builder version and the idiom index version, so reconciliation queues one
+	// rebuild for each. A Book whose readiness names another analysis or versions
+	// is not ready.
+	ListIdiomCountRebuildTargets(ctx context.Context, arg ListIdiomCountRebuildTargetsParams) ([]ListIdiomCountRebuildTargetsRow, error)
 	// The one definition of a legacy classical Book. The catalog precondition
 	// counts these rows through ListLegacyLanguageRows and startup conversion reads
 	// them here, so a Book the check counts is always a Book the conversion sees.
