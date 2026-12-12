@@ -257,6 +257,18 @@ linters:
           deny:
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
               desc: "ADR 0091 §4: cmd/fixtureserver may not import internal/persistence; use internal/domain"
+        # §6: the web app is a presentation leaf, so only the command binaries
+        # import it. Files inside internal/webapp are exempt because a package
+        # does not import itself. Test files are included here: a test
+        # elsewhere that needs the web app gets a narrow, commented exemption.
+        web-app-consumers:
+          list-mode: lax
+          files:
+            - "!**/cmd/**"
+            - "!**/internal/webapp/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/internal/webapp
+              desc: "ADR 0184 §6: internal/webapp may be imported only by cmd/ and internal/webapp. To add a package, amend ADR 0184."
     # Services declare the narrow store interface they read, and transactions
     # go through store methods (#3658), so no non-test code under internal/
     # outside internal/persistence names the concrete Postgres store or opens
