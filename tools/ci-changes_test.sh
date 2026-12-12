@@ -213,6 +213,20 @@ else
   failures=$((failures + 1))
 fi
 
+# templ generate never reformats the source, so the ci job must run the
+# formatter check on the generated change class, beside the generation step.
+templ_fmt_step=$(awk '
+  /^      - name: Check templ formatting$/ { inside = 1 }
+  inside && /^      - name:/ && !/Check templ formatting/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $templ_fmt_step == *"needs.changes.outputs.generated == 'true'"* && $templ_fmt_step == *'run: make check-templ-fmt'* ]]; then
+  echo "ok   ci checks templ formatting on generated changes"
+else
+  echo "FAIL ci does not check templ formatting on generated changes"
+  failures=$((failures + 1))
+fi
+
 # job_if prints the job-level if: line of one job.
 job_if() {
   awk -v job="$1" '

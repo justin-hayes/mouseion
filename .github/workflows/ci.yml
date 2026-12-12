@@ -252,6 +252,13 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: make templ
 
+      # templ generate never reformats the source, so a template can stay
+      # unformatted while its generated Go is current. Fail on any template
+      # the pinned formatter would change.
+      - name: Check templ formatting
+        if: needs.changes.outputs.generated == 'true'
+        run: make check-templ-fmt
+
       # GitHub's release-download redirect has intermittently returned 504 on
       # shared runners. The API asset download used by gh stays healthy, so this
       # step resolves the pinned upstream archive there instead of through the
