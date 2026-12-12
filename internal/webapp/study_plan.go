@@ -49,7 +49,7 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 // (domain.TodayDone), read here on the same grouped due count Today shows.
 // Without that count no language's work left can be told, so the plan is
 // degraded (DueErr) and has none.
-func (h *Handler) studyPlanFor(r *http.Request, owner string, now time.Time) (studyPlan, error) {
+func (h *Handler) studyPlanFor(r *http.Request, store studyStatusStore, owner string, now time.Time) (studyPlan, error) {
 	shell := shellViewFromContext(r.Context())
 	if shell == nil {
 		return studyPlan{}, nil
@@ -59,7 +59,7 @@ func (h *Handler) studyPlanFor(r *http.Request, owner string, now time.Time) (st
 	if err != nil {
 		return studyPlan{}, err
 	}
-	positions, err := h.services.Store.Study.StudyLanguagePriorities(r.Context(), owner)
+	positions, err := store.StudyLanguagePriorities(r.Context(), owner)
 	if err != nil {
 		return studyPlan{}, err
 	}
@@ -70,19 +70,19 @@ func (h *Handler) studyPlanFor(r *http.Request, owner string, now time.Time) (st
 		WorkLeft: map[string]bool{},
 	}
 	if dueErr == nil {
-		err = h.studyWorkLeftOf(r, owner, &plan, now)
+		err = h.studyWorkLeftOf(r, store, owner, &plan, now)
 	}
 	return plan, err
 }
 
 // studyWorkLeftOf fills in which languages have work left: those in the
 // Active group, whose Today is not done.
-func (h *Handler) studyWorkLeftOf(r *http.Request, owner string, plan *studyPlan, now time.Time) error {
+func (h *Handler) studyWorkLeftOf(r *http.Request, store studyProgressStore, owner string, plan *studyPlan, now time.Time) error {
 	for _, l := range plan.Ordered {
 		if l.Group() != domain.StudyPriorityActive {
 			continue
 		}
-		left, err := h.studyWorkLeft(r, owner, l, plan.Due[l.Language], now)
+		left, err := h.studyWorkLeft(r, store, owner, l, plan.Due[l.Language], now)
 		if err != nil {
 			return err
 		}
@@ -96,12 +96,12 @@ func (h *Handler) studyWorkLeftOf(r *http.Request, owner string, plan *studyPlan
 // The offers are read, never recorded; recording happens only when Today shows
 // them. It stops as soon as an earlier rule keeps Today open so /study avoids
 // unneeded upcoming-text reads (#3677).
-func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
+func (h *Handler) studyWorkLeft(r *http.Request, store studyProgressStore, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
 	// Reviews still due keep Today open, and no offer can change that.
 	if due > 0 {
 		return true, nil
 	}
-	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, l.Language)
+	progress, err := store.ListStudyProgress(r.Context(), owner, l.Language)
 	if err != nil {
 		return false, err
 	}

@@ -283,23 +283,23 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 }
 
 // studyStatusLoader reads the Study status of every language the learner chose
-// one for. The chip is unaffected when the handler has no Study store.
-func (h *Handler) studyStatusLoader(owner string) func(context.Context) (map[string]domain.StudyStatus, error) {
+// one for. The chip is unaffected when there is no Study store.
+func studyStatusLoader(store studyStatusReadStore, owner string) func(context.Context) (map[string]domain.StudyStatus, error) {
 	return func(ctx context.Context) (map[string]domain.StudyStatus, error) {
-		if h.services.Store.Study == nil {
+		if store == nil {
 			return nil, nil
 		}
-		return h.services.Store.Study.StudyLanguageStatuses(ctx, owner)
+		return store.StudyLanguageStatuses(ctx, owner)
 	}
 }
 
 // studyDueLoader reads the due count of every language in one query. The chip
-// is absent, the counts empty, when the handler has no Study store.
-func (h *Handler) studyDueLoader(owner string) func(context.Context, time.Time) (map[string]int, error) {
+// is absent, the counts empty, when there is no Study store.
+func studyDueLoader(store studyDueCountStore, owner string) func(context.Context, time.Time) (map[string]int, error) {
 	return func(ctx context.Context, now time.Time) (map[string]int, error) {
-		if h.services.Store.Study == nil {
+		if store == nil {
 			return nil, nil
 		}
-		return h.services.Store.Study.CountStudyReviewsDueByLanguage(ctx, owner, now)
+		return store.CountStudyReviewsDueByLanguage(ctx, owner, now)
 	}
 }

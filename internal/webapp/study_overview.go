@@ -78,7 +78,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plan, err := h.studyPlanFor(r, owner, now)
+	plan, err := h.studyPlanFor(r, h.services.Store.Study, owner, now)
 	if err != nil {
 		fail(w, err)
 		return

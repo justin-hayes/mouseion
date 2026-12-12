@@ -33,9 +33,21 @@ func withStudyFormsRead(ctx context.Context, owner, language string) context.Con
 
 // studyFrequencyStore is the Study frequency floor's reads (ADR 0160): the
 // language's table and the Corpus surface forms of the identities it checks.
+// Helpers that only apply the floor take it.
 type studyFrequencyStore interface {
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
 	StudyFrequencyTable(language string) domain.StudyFrequencyTable
+}
+
+// studyFrequencyFormsStore is the Frequency forms and Book Lookups surfaces'
+// seam: the Study frequency floor's reads and which of the words it checks the
+// learner already has in study (ADR 0160). The Study store embeds it, so wiring
+// still passes one value (ADR 0088).
+type studyFrequencyFormsStore interface {
+	studyFrequencyStore
+	// StudyWordsInStudy reports which of the given words the learner has Study
+	// progress in, without reading the language's other words.
+	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
 }
 
 // studyFrequencyForms reads the Corpus forms of identities, as

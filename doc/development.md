@@ -434,6 +434,19 @@ it instead of writing a stub; `fixtureSessionWithStore` and
 `performReadingRequest` build the session, and `study_priority_handler_test.go`
 is the worked example.
 
+**Store interfaces.** A consumer declares the store methods it calls in an
+interface beside it; the Primer store (`primerStore` in
+`internal/webapp/study_primer.go`) is the worked example, with its family
+aggregate, the smaller seams its shared helpers take, and a write-only seam for
+a write. A consumer does not add a method to another consumer's interface: a
+method a second consumer needs is declared in that consumer's own interface. A
+composite exists only to wire one store value into every consumer — the web
+app's `StudyStore` (`internal/webapp/study_store.go`) is the wiring composite —
+and never to widen what a consumer may call. The lint width limit counts an
+embedded interface as one entry while its methods still join the method set, so
+a narrow entry does not narrow a seam; a test stub embeds the seam its handler
+takes, and a composite-backed fake is for wiring tests only.
+
 **The essential Study paths.** These are the end-to-end tests that stay. A
 ticket adds its feature's paths here as it reviews them, so a later change
 cannot quietly delete the last end-to-end test of a feature.

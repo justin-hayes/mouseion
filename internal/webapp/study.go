@@ -35,8 +35,8 @@ type studySessionStore interface {
 	StudyGradeStore
 	studyReasonStore
 	studySentencesStore
-	studyStatusStore
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyStatusReadStore
+	studyProgressStore
 	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
 	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
 	RetireClosedStudyReports(ctx context.Context, owner, language string, now time.Time) error
@@ -50,7 +50,7 @@ type studySessionStore interface {
 type studyBatchStore interface {
 	studyBatchOfferStore
 	studyBatchWriteStore
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyProgressStore
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
@@ -60,12 +60,6 @@ type studyBatchStore interface {
 type studySessionBatchStore interface {
 	studySessionStore
 	studyBatchStore
-}
-
-// studyStatusStore is the language's Study status read, shared by Today,
-// Keep going, Screening and the active-language loader.
-type studyStatusStore interface {
-	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 }
 
 // studySentencesStore is the Corpus sentence read behind a card's marking,
@@ -152,21 +146,12 @@ type studyCardStore interface {
 	studySentencesStore
 }
 
-// studyReviewRotationStore is the Keep going selector's readiness read, shared
-// by a Today answer that must know whether a Mature word's Review context is
-// ready.
-type studyReviewRotationStore interface {
-	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
-}
-
 // studyBatchTakeStore is what taking the day's batch takes: the learner's
 // progress above the floor, the status the rules read, the offer, and the write.
 type studyBatchTakeStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyProgressStore
 	studyFrequencyStore
-	studyStatusStore
+	studyStatusReadStore
 	studyBatchOfferStore
 	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
 }
@@ -174,9 +159,9 @@ type studyBatchTakeStore interface {
 // studyBatchDeclineStore is what declining the day's batch takes: the same reads
 // as taking it, and the decline write.
 type studyBatchDeclineStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyProgressStore
 	studyFrequencyStore
-	studyStatusStore
+	studyStatusReadStore
 	studyBatchOfferStore
 	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
 }
@@ -185,16 +170,16 @@ type studyBatchDeclineStore interface {
 // the floor, the Review-context readiness a Mature card needs, and the grade
 // write.
 type studyGradeStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyProgressStore
 	studyFrequencyStore
-	studyReviewRotationStore
+	keepGoingReviewStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
 // studyAlreadyKnownStore is what the Already-known answer takes: the learner's
 // progress above the floor and the answer write.
 type studyAlreadyKnownStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	studyProgressStore
 	studyFrequencyStore
 	RecordStudyAlreadyKnown(ctx context.Context, owner string, record domain.StudyAlreadyKnownRecord) error
 }
@@ -1021,7 +1006,7 @@ const studyTakeRefused = "refused"
 
 // loadStudyStatus reads the language's Study status into the view, with whether
 // the page follows a refused take.
-func (h *Handler) loadStudyStatus(r *http.Request, store studyStatusStore, owner string, view *studyPageView) error {
+func (h *Handler) loadStudyStatus(r *http.Request, store studyStatusReadStore, owner string, view *studyPageView) error {
 	status, err := h.studyStatus(r.Context(), store, owner, view.Language)
 	view.Status = status
 	view.TakeRefused = r.URL.Query().Get("take") == studyTakeRefused
@@ -1030,8 +1015,9 @@ func (h *Handler) loadStudyStatus(r *http.Request, store studyStatusStore, owner
 
 // studyStatus is the language's Study status: Acquiring when none was chosen.
 // It is read once per request and passed to the batch rules, which never read
-// it themselves.
-func (h *Handler) studyStatus(ctx context.Context, store studyStatusStore, owner, language string) (domain.StudyStatus, error) {
+// it themselves. Every family that needs it passes the read seam, so none of
+// them takes the status and priority family's writes.
+func (h *Handler) studyStatus(ctx context.Context, store studyStatusReadStore, owner, language string) (domain.StudyStatus, error) {
 	statuses, err := store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return domain.StudyStatusAcquiring, err
@@ -1507,7 +1493,7 @@ func studyActionBack(values url.Values, back string, progress []domain.StudyProg
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
 // answer a Mature word. It reads nothing outside Keep going, where no Mature
 // word can be answered without its Review context.
-func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, store studyReviewRotationStore, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
+func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, store keepGoingReviewStore, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
 	if !keepGoing {
 		return map[string]domain.ReviewContext{}, nil
 	}

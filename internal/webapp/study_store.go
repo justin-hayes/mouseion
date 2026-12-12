@@ -35,20 +35,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// ListStudyReviewContexts is the language's Review contexts, oldest first;
 	// progressID restricts them to one word, and empty reads every word.
 	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
-	// StudyWordsInStudy reports which of the given words the learner has Study
-	// progress in, without reading the language's other words.
-	StudyWordsInStudy(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error)
-	// SetStudyLanguageStatus records the learner's status for a language and
-	// changes nothing else (ADR 0145).
-	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
-	// StudyLanguagePriorities is the position the learner gave each study
-	// language; a language not placed is absent. SetStudyLanguagePriorities
-	// records positions together and changes no status (ADR 0145).
-	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
-	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
-	// CountStudyReviewsDueByLanguage is that count for every language with some,
-	// in one read; a language with none is absent.
-	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
 	// IntroduceStudyWord introduces one word from its ready Study material, new
 	// and due now, without taking a batch slot: a Keep going introduction. A
 	// carried-over word is taken again rather than introduced. A word whose
@@ -62,12 +48,21 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	StudyEvidenceStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
+	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
+	// (study_frequency_forms.go); the Study store embeds it so wiring still
+	// passes one value.
+	studyFrequencyFormsStore
 	// primerStore is the Primer handlers' seam (study_primer.go); the Study
 	// store embeds it so wiring still passes one value to every family.
 	primerStore
 	// studySessionBatchStore is the Today card's and New-word batch's seam
 	// (study.go).
 	studySessionBatchStore
+	// studyStatusStore is the Study status and priority handlers' aggregate
+	// (study_status.go); embedded whole, as Primer's is, so wiring still passes
+	// one value.
+	studyStatusStore
+	keepGoingStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):
