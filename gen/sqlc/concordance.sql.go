@@ -800,8 +800,6 @@ SELECT r.tier::text AS tier,
        r.corpus_id::text AS corpus_id,
        r.unit_id,
        u.title AS chapter_title,
-       u.title_source,
-       u.manifest_id,
        s.citations AS sentence_citations,
        r.unit_order,
        r.sentence_ordinal,
@@ -862,8 +860,6 @@ type ListConstructionConcordanceRow struct {
 	CorpusID                string
 	UnitID                  string
 	ChapterTitle            string
-	TitleSource             string
-	ManifestID              string
 	SentenceCitations       []string
 	UnitOrder               int64
 	SentenceOrdinal         int64
@@ -945,8 +941,6 @@ func (q *Queries) ListConstructionConcordance(ctx context.Context, arg ListConst
 			&i.CorpusID,
 			&i.UnitID,
 			&i.ChapterTitle,
-			&i.TitleSource,
-			&i.ManifestID,
 			&i.SentenceCitations,
 			&i.UnitOrder,
 			&i.SentenceOrdinal,
@@ -1278,8 +1272,6 @@ SELECT t.surface,
        r.corpus_id::text AS corpus_id,
        r.unit_id,
        u.title AS chapter_title,
-       u.title_source,
-       u.manifest_id,
        s.citations AS sentence_citations,
        r.unit_order,
        r.sentence_ordinal,
@@ -1351,8 +1343,6 @@ type ListVocabularyConcordanceRow struct {
 	CorpusID                string
 	UnitID                  string
 	ChapterTitle            string
-	TitleSource             string
-	ManifestID              string
 	SentenceCitations       []string
 	UnitOrder               int64
 	SentenceOrdinal         int64
@@ -1447,8 +1437,6 @@ func (q *Queries) ListVocabularyConcordance(ctx context.Context, arg ListVocabul
 			&i.CorpusID,
 			&i.UnitID,
 			&i.ChapterTitle,
-			&i.TitleSource,
-			&i.ManifestID,
 			&i.SentenceCitations,
 			&i.UnitOrder,
 			&i.SentenceOrdinal,
