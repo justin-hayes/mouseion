@@ -257,7 +257,10 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
     The position is the start of the text of the deepest element the file has
     on the path: the first character any text below it emits, so a `div`
     that opens with a paragraph starts where the paragraph does. An element
-    with no text at all gives way to its parent. The `html` and `body` elements
+    with no text at all gives way to where the next text in the chapter begins,
+    or to the end of the chapter's text when no text follows it, so a position
+    on an empty padding paragraph at a chapter's end is the chapter's end. The
+    `html` and `body` elements
     alone are no place: the start of the body is the chapter's first sentence,
     which the position is not known to be in.
   - **unit**: nothing of the path below the body is in the file (the body

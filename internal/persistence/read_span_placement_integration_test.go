@@ -5,6 +5,9 @@ package persistence_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +29,19 @@ const (
 	readSpanOtherDigest = "ffffffffffffffffffffffffffffffff"
 )
 
+// oneUnitPackage is a package document with one spine item, the title page, so
+// a test measures the Book's whole share over one unit.
+const oneUnitPackage = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:mouseion:title-page</dc:identifier>
+    <dc:title>Title Page</dc:title>
+    <dc:language>de</dc:language>
+  </metadata>
+  <manifest><item id="titel" href="Text/titel.xhtml" media-type="application/xhtml+xml"/></manifest>
+  <spine><itemref idref="titel"/></spine>
+</package>`
+
 type readSpanFixture struct {
 	h      *postgresHarness
 	owner  string
@@ -43,10 +59,17 @@ func newReadSpanFixture(t *testing.T) *readSpanFixture {
 // the units the seed leaves out of Study.
 func newReadSpanFixtureForEPUB(t *testing.T, path string, units []storecontract.UnitSeed) *readSpanFixture {
 	t.Helper()
+	return newReadSpanFixtureFromEPUB(t, testutil.ZipDirectory(t, path), units)
+}
+
+// newReadSpanFixtureFromEPUB seeds a Book whose analysed text is the EPUB bytes
+// given, with the units the seed leaves out of Study.
+func newReadSpanFixtureFromEPUB(t *testing.T, data []byte, units []storecontract.UnitSeed) *readSpanFixture {
+	t.Helper()
 	h, ok := newPostgresHarness(t).(*postgresHarness)
 	require.True(t, ok)
 	h.store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
-	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: readSpanDigest, EPUB: testutil.ZipDirectory(t, path), Units: units}})
+	book := h.SeedBook(t, h.owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{DocumentDigest: readSpanDigest, EPUB: data, Units: units}})
 	return &readSpanFixture{h: h, owner: h.owner, device: h.SeedDevice(t, h.owner, "Palma"), book: book, at: time.Now().UTC().Add(-time.Hour)}
 }
 
@@ -102,6 +125,39 @@ func (f *readSpanFixture) work(t *testing.T, owner, book string) {
 	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
 }
 
+// workRetryTooCoarse runs the job the one-time refusal catch-up queues.
+func (f *readSpanFixture) workRetryTooCoarse(t *testing.T, owner, book string) {
+	t.Helper()
+	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book, RetryTooCoarse: true}}
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
+}
+
+// runRefusalCatchUp runs the one-time refusal catch-up worker, as River does.
+func (f *readSpanFixture) runRefusalCatchUp(t *testing.T) {
+	t.Helper()
+	job := &river.Job[analysis.RefusedReadSpanPlacementCatchUpArgs]{}
+	require.NoError(t, (&analysis.RefusedReadSpanPlacementCatchUpWorker{Store: f.h.store}).Work(f.h.ctx, job))
+}
+
+// refusalCatchUpJobs is how many one-time refusal catch-up job rows River
+// holds, in any state.
+func (f *readSpanFixture) refusalCatchUpJobs(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx,
+		`SELECT count(*) FROM river_job WHERE kind=$1`, (analysis.RefusedReadSpanPlacementCatchUpArgs{}).Kind()).Scan(&n))
+	return n
+}
+
+// settleRefusalCatchUp moves the one-time refusal catch-up to a settled state,
+// as a completed run leaves it.
+func (f *readSpanFixture) settleRefusalCatchUp(t *testing.T) {
+	t.Helper()
+	_, err := f.h.store.Pool().Exec(f.h.ctx,
+		`UPDATE river_job SET state='completed', finalized_at=now() WHERE kind=$1`, (analysis.RefusedReadSpanPlacementCatchUpArgs{}).Kind())
+	require.NoError(t, err)
+}
+
 type readSpanPlacementRow struct {
 	Reason         string
 	Unit           string
@@ -153,6 +209,46 @@ SELECT u.unit_id
     ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
  WHERE ca.owner_id = $1 AND ca.book_id = $2 AND u.spine_index = $3`, f.owner, f.book, spine).Scan(&id))
 	return id
+}
+
+// placementID is the stored row id of the span that starts at startXPointer, so
+// a test can tell whether a job rewrote it.
+func (f *readSpanFixture) placementID(t *testing.T, startXPointer string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT p.id::text
+  FROM read_span_placements p
+  JOIN read_spans s ON s.id = p.read_span_id
+ WHERE s.owner_id = $1 AND s.start_xpointer = $2`, f.owner, startXPointer).Scan(&id))
+	return id
+}
+
+// unitStartOffset is where the unit the spine item holds starts in the Book's
+// full text.
+func (f *readSpanFixture) unitStartOffset(t *testing.T, spine int) int64 {
+	t.Helper()
+	var start int64
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT u.start_offset
+  FROM current_analysis_identity ca
+  JOIN source_material_units u
+    ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+ WHERE ca.owner_id = $1 AND ca.book_id = $2 AND u.spine_index = $3`, f.owner, f.book, spine).Scan(&start))
+	return start
+}
+
+// unitText is the analysed text of the unit the spine item holds.
+func (f *readSpanFixture) unitText(t *testing.T, spine int) string {
+	t.Helper()
+	var text string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT u.text
+  FROM current_analysis_identity ca
+  JOIN source_material_units u
+    ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id AND u.snapshot_id = ca.snapshot_id
+ WHERE ca.owner_id = $1 AND ca.book_id = $2 AND u.spine_index = $3`, f.owner, f.book, spine).Scan(&text))
+	return text
 }
 
 func (f *readSpanFixture) unplaced(t *testing.T) []domain.ReadSpanUnplacedCount {
@@ -236,6 +332,233 @@ func TestReadSpanTooCoarseAndEndsOutOfOrderAreExplained(t *testing.T) {
 			{Reason: domain.ReadSpanEndsOutOfOrder, Count: 1},
 			{Reason: domain.ReadSpanTooCoarse, Count: 1},
 		}, f.unplaced(t))
+	})
+}
+
+// TestAReadSpanEndingOnTrailingEmptyParagraphsIsPlacedToTheUnitEnd reproduces
+// #3840's reported chapter: 159 text paragraphs followed by three empty padding
+// ones, and a span from the 136th character of paragraph 149 to padding
+// paragraph 161. The end has no text after it, so it is the end of the unit's
+// text and the span is placed instead of refused as too coarse.
+func TestAReadSpanEndingOnTrailingEmptyParagraphsIsPlacedToTheUnitEnd(t *testing.T) {
+	t.Parallel()
+	var chapter strings.Builder
+	chapter.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml"><body>`)
+	paragraphs := make([]string, 0, 159)
+	for number := 1; number <= 159; number++ {
+		paragraph := strings.TrimSpace(fmt.Sprintf("Paragraph %03d %s", number, strings.Repeat("wort ", 40)))
+		paragraphs = append(paragraphs, paragraph)
+		chapter.WriteString("<p>" + paragraph + "</p>")
+	}
+	chapter.WriteString(`<p class="calibre2"/><p class="calibre2"/><p class="calibre2"/></body></html>`)
+	data := testutil.MutateEPUB(t, testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"), func(files map[string][]byte) {
+		files["OPS/Text/titel.xhtml"] = []byte(chapter.String())
+	})
+	f := newReadSpanFixtureFromEPUB(t, data, nil)
+	start := "/body/DocFragment[1]/body/p[149]/text().135"
+	f.store(t, f.span(readSpanDigest, start, "/body/DocFragment[1]/body/p[161].0", 0))
+
+	f.work(t, f.owner, f.book)
+
+	unitText := f.unitText(t, 0)
+	unitRunes := []rune(unitText)
+	byteIndex := strings.Index(unitText, paragraphs[148])
+	require.GreaterOrEqual(t, byteIndex, 0)
+	wantStart := len([]rune(unitText[:byteIndex])) + 135
+	row := f.placement(t, start)
+	require.Empty(t, row.Reason, "the span is placed, not refused as too coarse")
+	require.EqualValues(t, wantStart, row.Start)
+	require.EqualValues(t, len(unitRunes), row.End, "the span covers to the end of the chapter")
+	require.Equal(t, string(domain.PositionPrecisionExact), row.StartPrecision)
+	require.Equal(t, string(domain.PositionPrecisionElement), row.EndPrecision)
+	require.Empty(t, f.unplaced(t))
+	f.narrowSentence(t, f.unitID(t, 0), int64(wantStart), int64(len(unitRunes)))
+
+	t.Run("What you've read includes the chapter's last page", func(t *testing.T) {
+		share, err := f.h.store.BookReadingShare(f.h.ctx, f.owner, f.book)
+		require.NoError(t, err)
+		unit := f.unitID(t, 0)
+		found := false
+		for _, measured := range share.Units {
+			if measured.UnitID != unit {
+				continue
+			}
+			found = true
+			require.Positive(t, measured.Share, "the chapter's read tail counts")
+			require.False(t, measured.LastRead.IsZero())
+		}
+		require.True(t, found)
+
+		readText, err := f.h.store.StudyReadText(f.h.ctx, f.owner, storecontract.Language)
+		require.NoError(t, err)
+		var ranges []domain.StudyReadRange
+		for _, book := range readText {
+			if book.BookID == f.book {
+				ranges = book.Ranges
+			}
+		}
+		start := f.unitStartOffset(t, 0)
+		require.Contains(t, ranges, domain.StudyReadRange{
+			Start: start + int64(wantStart), End: start + int64(len(unitRunes)),
+		}, "the chapter's last page is Read text")
+	})
+}
+
+// TestAReadSpanFromATextlessStartElementIsPlaced covers #3840's scope change: a
+// title page whose span starts and ends on images, elements with no text. The
+// start resolves to where the text after it begins, and the end to the end of
+// the unit, so the span is placed and the unit is fully read.
+func TestAReadSpanFromATextlessStartElementIsPlaced(t *testing.T) {
+	t.Parallel()
+	const titlePage = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+		`<img src="cover.png"/><p>Titel</p><p>Widmung</p><p><img src="plate.png"/></p></body></html>`
+	data := testutil.MutateEPUB(t, testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"), func(files map[string][]byte) {
+		files["OPS/Text/titel.xhtml"] = []byte(titlePage)
+		files["OPS/package.opf"] = []byte(oneUnitPackage)
+	})
+	f := newReadSpanFixtureFromEPUB(t, data, nil)
+	start := "/body/DocFragment[1]/body/img.0"
+	f.store(t, f.span(readSpanDigest, start, "/body/DocFragment[1]/body/p[3]/img.0", 0))
+
+	f.work(t, f.owner, f.book)
+
+	unitText := f.unitText(t, 0)
+	row := f.placement(t, start)
+	require.Empty(t, row.Reason, "an element with no text no longer refuses the span")
+	require.EqualValues(t, 0, row.Start)
+	require.EqualValues(t, len([]rune(unitText)), row.End)
+	require.Equal(t, string(domain.PositionPrecisionElement), row.StartPrecision)
+	require.Equal(t, string(domain.PositionPrecisionElement), row.EndPrecision)
+
+	t.Run("What you've read reaches the whole unit", func(t *testing.T) {
+		share, err := f.h.store.BookReadingShare(f.h.ctx, f.owner, f.book)
+		require.NoError(t, err)
+		require.Equal(t, 100, share.Total, "the Book's share reaches 100% over its one unit")
+		unit := f.unitID(t, 0)
+		found := false
+		for _, measured := range share.Units {
+			if measured.UnitID == unit {
+				found = true
+				require.Equal(t, 100, measured.Share)
+			}
+		}
+		require.True(t, found)
+	})
+	t.Run("Read text includes the unit's last page", func(t *testing.T) {
+		readText, err := f.h.store.StudyReadText(f.h.ctx, f.owner, storecontract.Language)
+		require.NoError(t, err)
+		var ranges []domain.StudyReadRange
+		for _, book := range readText {
+			if book.BookID == f.book {
+				ranges = book.Ranges
+			}
+		}
+		start := f.unitStartOffset(t, 0)
+		readRange := domain.StudyReadRange{Start: start, End: start + int64(len([]rune(unitText)))}
+		wholeBook := domain.StudyReadRange{Start: 0, End: domain.StudyReadToEnd}
+		require.True(t, containsReadRange(ranges, readRange) || containsReadRange(ranges, wholeBook),
+			"the unit's last page is Read text: %v", ranges)
+	})
+}
+
+// containsReadRange reports whether the Read text names exactly the range
+// asked for.
+func containsReadRange(ranges []domain.StudyReadRange, want domain.StudyReadRange) bool {
+	return slices.Contains(ranges, want)
+}
+
+// narrowSentence makes the unit's seeded sentence cover [start, end), as a real
+// analysis's sentences would, so Read text can be checked for a span that
+// begins mid-chapter.
+func (f *readSpanFixture) narrowSentence(t *testing.T, unit string, start, end int64) {
+	t.Helper()
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `
+UPDATE corpus_sentences
+   SET start_offset = $3, end_offset = $4
+ WHERE owner_id = $1 AND unit_id = $2
+   AND analysis_run_id = (SELECT analysis_run_id FROM current_analysis_identity WHERE owner_id = $1 AND book_id = $5)`,
+		f.owner, unit, start, end, f.book)
+	require.NoError(t, err)
+}
+
+// placeTooCoarse records a too_coarse refusal against the Book's current
+// analysis, as the placement job stored before the empty-element rule (#3840).
+func (f *readSpanFixture) placeTooCoarse(t *testing.T, startXPointer string, spine int) {
+	t.Helper()
+	var span, run, corpus, unit string
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT s.id::text, ca.analysis_run_id::text, ca.corpus_id::text, u.unit_id
+  FROM read_spans s
+  JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest
+  JOIN current_analysis_identity ca ON ca.owner_id = k.owner_id AND ca.book_id = k.book_id
+  JOIN source_material_units u
+    ON u.owner_id = ca.owner_id AND u.source_material_id = ca.source_material_id
+   AND u.snapshot_id = ca.snapshot_id AND u.spine_index = $4
+ WHERE s.owner_id = $1 AND k.book_id = $2 AND s.start_xpointer = $3`,
+		f.owner, f.book, startXPointer, spine).Scan(&span, &run, &corpus, &unit))
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `
+INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, reason)
+VALUES ($1, $2, $3, $4, $5)`, span, run, corpus, unit, domain.ReadSpanTooCoarse)
+	require.NoError(t, err)
+}
+
+// A span refused as too_coarse before the empty-element rule is placed again by
+// the one-time refusal catch-up, while an ordinary placement job leaves it
+// alone; a refusal that still holds is recorded again and the settled catch-up
+// is not inserted again (#3840).
+func TestAReadSpanRefusedAsTooCoarseIsPlacedAgainOnce(t *testing.T) {
+	t.Parallel()
+	const titlePage = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+		`<img src="cover.png"/><p>Titel</p><p>Widmung</p><p><img src="plate.png"/></p></body></html>`
+	data := testutil.MutateEPUB(t, testutil.ZipDirectory(t, "../epub/testfixtures/koreader-probe"), func(files map[string][]byte) {
+		files["OPS/Text/titel.xhtml"] = []byte(titlePage)
+	})
+	f := newReadSpanFixtureFromEPUB(t, data, nil)
+	f.h.store.SetReadSpanPlacementEnqueuer(nil)
+	start := "/body/DocFragment[1]/body/img.0"
+	f.store(t, f.span(readSpanDigest, start, "/body/DocFragment[1]/body/p[3]/img.0", 0))
+	f.placeTooCoarse(t, start, 0)
+	require.Zero(t, f.pending(t), "a refusal against the current run is not pending")
+
+	f.work(t, f.owner, f.book)
+	require.Equal(t, string(domain.ReadSpanTooCoarse), f.placement(t, start).Reason, "an ordinary job does not retry it")
+
+	service := analysis.NewService(f.h.store.Pool(), mustAnalysisClient(t, f.h))
+	require.NoError(t, service.EnqueueRefusedReadSpanPlacements(f.h.ctx))
+	require.Equal(t, 1, f.refusalCatchUpJobs(t), "the startup queues the one-time catch-up")
+	require.NoError(t, service.EnqueueRefusedReadSpanPlacements(f.h.ctx))
+	require.Equal(t, 1, f.refusalCatchUpJobs(t), "a live catch-up is not queued again")
+
+	f.runRefusalCatchUp(t)
+	require.Positive(t, f.jobs(t), "the catch-up queues the Book's refusal retry")
+	f.workRetryTooCoarse(t, f.owner, f.book)
+
+	row := f.placement(t, start)
+	require.Empty(t, row.Reason, "the new rule places it")
+	require.EqualValues(t, len([]rune(f.unitText(t, 0))), row.End)
+	require.Empty(t, f.unplaced(t))
+
+	t.Run("a refusal that still holds is recorded again, and a settled catch-up is not reinserted", func(t *testing.T) {
+		t.Parallel()
+		still := newReadSpanFixture(t)
+		still.h.store.SetReadSpanPlacementEnqueuer(nil)
+		stillStart := "/body/DocFragment[2]/svg/text().0"
+		still.store(t, still.span(readSpanDigest, stillStart, "/body/DocFragment[2]/body/p[3]/text()[1].4", 0))
+		still.placeTooCoarse(t, stillStart, 1)
+
+		service := analysis.NewService(still.h.store.Pool(), mustAnalysisClient(t, still.h))
+		require.NoError(t, service.EnqueueRefusedReadSpanPlacements(still.h.ctx))
+		still.runRefusalCatchUp(t)
+		still.workRetryTooCoarse(t, still.owner, still.book)
+		require.Equal(t, string(domain.ReadSpanTooCoarse), still.placement(t, stillStart).Reason)
+
+		before := still.placementID(t, stillStart)
+		still.work(t, still.owner, still.book)
+		require.Equal(t, before, still.placementID(t, stillStart), "an ordinary job does not retry the refusal")
+
+		still.settleRefusalCatchUp(t)
+		require.NoError(t, service.EnqueueRefusedReadSpanPlacements(still.h.ctx))
+		require.Equal(t, 1, still.refusalCatchUpJobs(t), "a settled catch-up is not inserted again while its row exists")
 	})
 }
 

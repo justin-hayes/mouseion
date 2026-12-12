@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -323,6 +324,148 @@ func TestLocatePositionWithoutCrengineWrappersIsUnwrapped(t *testing.T) {
 		assert.Equal(t, domain.PositionPrecisionUnwrapped, location.Precision)
 		assert.Equal(t, runeIndex(unit.Text, "Zweiter"), location.Offset)
 	})
+}
+
+// paddingChapter ends with empty padding paragraphs, as a Calibre-converted
+// chapter does, and has one in the middle too.
+const paddingChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+	`<p>Erster Absatz.</p><p class="calibre2"/>` +
+	`<p>Zweiter Absatz.</p><div><p class="calibre2"/></div>` +
+	`<p>Dritter Absatz.</p><p class="calibre2"/><p>&#160;</p></body></html>`
+
+func paddingUnit(t *testing.T) (ExtractedUnit, []byte) {
+	t.Helper()
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", paddingChapter},
+	)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	require.Len(t, book.ExtractedUnits.Units, 1)
+	return book.ExtractedUnits.Units[0], data
+}
+
+// An element the xpointer names that holds no text resolves to where the next
+// text begins, or to the end of the unit when no text follows it (#3840).
+func TestLocatePositionPlacesAnElementWithNoTextAtTheNextText(t *testing.T) {
+	unit, data := paddingUnit(t)
+	text := unit.Text
+	second := runeIndex(text, "Zweiter Absatz.")
+	third := runeIndex(text, "Dritter Absatz.")
+	require.Positive(t, second)
+	require.Positive(t, third)
+	cases := []struct {
+		name     string
+		xpointer string
+		want     int
+	}{
+		{"an empty paragraph mid-chapter places where the next text begins", "/body/DocFragment[1]/body/p[2]", second},
+		{"an empty paragraph inside an empty div places after the div", "/body/DocFragment[1]/body/div/p[1]", third},
+		{"an empty div places where the text after it begins", "/body/DocFragment[1]/body/div", third},
+		{"a trailing empty paragraph places at the end of the unit", "/body/DocFragment[1]/body/p[5]", len([]rune(text))},
+		{"an element that holds text is unchanged", "/body/DocFragment[1]/body/p[1]", 0},
+		{"an element whose text follows inline is unchanged", "/body/DocFragment[1]/body/p[3]", second},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			location := locateProbe(t, data, unit, tc.xpointer)
+			require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+			require.Equal(t, tc.want, location.Offset)
+		})
+	}
+	t.Run("a path that names a missing element keeps the unit", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/div/p[9]")
+		require.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+	})
+	t.Run("the character step into the empty element's paragraph is exact", func(t *testing.T) {
+		location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[3]/text().0")
+		require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+		require.Equal(t, second, location.Offset)
+	})
+}
+
+// An empty element followed by text in its own paragraph places at that text,
+// not past it: the text node is the element's next sibling.
+func TestLocatePositionPlacesAnEmptyInlineElementAtTheTextAfterIt(t *testing.T) {
+	const inlineChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+		`<p>Vor <span/>nach dem Absatz.</p></body></html>`
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", inlineChapter},
+	)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	require.Len(t, book.ExtractedUnits.Units, 1)
+	unit := book.ExtractedUnits.Units[0]
+
+	location := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/span")
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, runeIndex(unit.Text, "nach"), location.Offset)
+
+	t.Run("a trimmed no-break space before the next paragraph does not hide its text", func(t *testing.T) {
+		const chapter = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` +
+			`<p>abc<img/>&#160;</p><p>def</p></body></html>`
+		data := epubFixture(t,
+			validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+			fixtureFile{"OPS/c.xhtml", chapter},
+		)
+		book, err := extractBook(data)
+		require.NoError(t, err)
+		require.Len(t, book.ExtractedUnits.Units, 1)
+		unit := book.ExtractedUnits.Units[0]
+
+		after := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[1]/img")
+		require.Equal(t, domain.PositionPrecisionElement, after.Precision)
+		require.Equal(t, runeIndex(unit.Text, "def"), after.Offset, "the trimmed no-break space is no text of the unit")
+	})
+}
+
+// A reading position resolves through the same rule, so a Device report on an
+// empty padding paragraph anchors to the chapter's last sentence (#3840).
+func TestPlacePositionUsesTheEmptyElementRule(t *testing.T) {
+	unit, data := paddingUnit(t)
+	end := int64(len([]rune(unit.Text)))
+	sentences := []domain.SentenceSpan{
+		{Ordinal: 0, Start: 0, End: end - 1},
+		{Ordinal: 1, Start: end - 1, End: end},
+	}
+	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[1]/body/p[5]", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	require.NoError(t, err)
+	require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: end, Ordinal: 1}, place)
+}
+
+// TestLocatePositionPlacesTheObservedTrailingPaddingSpan reproduces #3840's
+// reported chapter: 159 text paragraphs followed by three empty padding ones,
+// and a Read span from the 136th character of paragraph 149 to the second
+// padding paragraph. The end has no text after it, so it is the end of the
+// unit's text, and the span covers the chapter's last page.
+func TestLocatePositionPlacesTheObservedTrailingPaddingSpan(t *testing.T) {
+	var chapter strings.Builder
+	chapter.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml"><body>`)
+	paragraphs := make([]string, 0, 159)
+	for number := 1; number <= 159; number++ {
+		paragraph := strings.TrimSpace(fmt.Sprintf("Paragraph %03d %s", number, strings.Repeat("wort ", 40)))
+		paragraphs = append(paragraphs, paragraph)
+		chapter.WriteString("<p>" + paragraph + "</p>")
+	}
+	chapter.WriteString(`<p class="calibre2"/><p class="calibre2"/><p class="calibre2"/></body></html>`)
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", chapter.String()},
+	)
+	book, err := extractBook(data)
+	require.NoError(t, err)
+	require.Len(t, book.ExtractedUnits.Units, 1)
+	unit := book.ExtractedUnits.Units[0]
+
+	start := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[149]/text().135")
+	require.Equal(t, domain.PositionPrecisionExact, start.Precision)
+	require.Equal(t, runeIndex(unit.Text, paragraphs[148])+135, start.Offset)
+
+	end := locateProbe(t, data, unit, "/body/DocFragment[1]/body/p[161].0")
+	require.Equal(t, domain.PositionPrecisionElement, end.Precision)
+	require.Equal(t, len([]rune(unit.Text)), end.Offset, "the last page reaches the end of the chapter")
+	require.Greater(t, end.Offset, start.Offset)
 }
 
 func TestPlacePositionChoosesTheSentenceOfAFallback(t *testing.T) {

@@ -835,14 +835,17 @@ type Querier interface {
 	// query is scoped to the owner.
 	// The Book's Read spans the placement job places: the pending ones (the
 	// read_spans_to_place view): none yet, a placement from an earlier analysis, or
-	// one waiting for a link or an analysis that may have arrived; and, on the
-	// ship-time catch-up only, every span of the Book's current generated Library
-	// file, which is placed inside its spine file's slice of the unit (#3395). The
-	// latter must be re-placed once because a placement recorded under the
+	// one waiting for a link or an analysis that may have arrived; on the
+	// ship-time catch-up, every span of the Book's current generated Library file,
+	// which is placed inside its spine file's slice of the unit (#3395); and, on the
+	// one-time refusal catch-up, every span refused as too_coarse in the current
+	// analysis, which the empty-element rule may place now (#3840). The generated
+	// file's spans must be re-placed once because a placement recorded under the
 	// whole-unit rule that shipped before slicing cannot be told from a sliced one
-	// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
-	// re-walks a Book's whole history. Placing an unchanged span stores the same
-	// result.
+	// once stored (#3417 catch-up). The refused spans are recorded again when the
+	// new rule still refuses them. An ordinary job leaves all three groups alone,
+	// so it never re-walks a Book's whole history. Placing an unchanged span stores
+	// the same result.
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
@@ -893,6 +896,11 @@ type Querier interface {
 	// how many spans there are and when the latest arrived: a revision that changes
 	// when another span arrives or the Book's analysis changes.
 	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
+	// The Books with a Read span refused as too_coarse in its current analysis, for
+	// the one-time catch-up the empty-element rule needs (#3840). It reports how
+	// many spans were refused and when the latest arrived, the revision a placement
+	// job keys on.
+	ListBooksWithRefusedReadSpans(ctx context.Context) ([]ListBooksWithRefusedReadSpansRow, error)
 	// Every Book with reports awaiting an anchor, for the catch-up at startup. It
 	// also names a Book with a report from its current generated classical Library
 	// file anchored only to its unit, so the catch-up retries a file whose bytes

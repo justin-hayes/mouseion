@@ -891,7 +891,7 @@ func (f *classicalDeviceFixture) placeReadSpans(t *testing.T) {
 		Place: locateReadSpanEnd, PlaceClassical: locateClassicalReadSpanEnd, ReadLibraryFile: f.files.Read,
 	}
 	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, locators, nil))
+		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, false, locators, nil))
 }
 
 // readSpanPlacements reads the stored placements of a Read span.
