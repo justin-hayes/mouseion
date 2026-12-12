@@ -148,12 +148,19 @@ func TestBookReadingShareNamesAUnitWithNoHeadingByItsPlace(t *testing.T) {
 
 	section := readingShareSection(t, s.detail(t))
 	require.NotEmpty(t, section)
-	require.NotContains(t, section, "id17", "a manifest id is never shown as a unit title")
-	// The Book's own first unit is still first in reading order, so the
-	// fallback unit is the third section.
-	require.Contains(t, section, "data-reading-share-unit-title>Section 3</span>")
-	require.Contains(t, section, "data-reading-share-unit-title>Kapitel Eins</span>")
-	require.Contains(t, section, "data-reading-share-unit-title>Kapitel Drei</span>")
+	t.Run("the manifest id is never shown", func(t *testing.T) {
+		require.NotContains(t, section, "id17")
+	})
+	t.Run("the fallback unit is named by its place", func(t *testing.T) {
+		// The Book's own first unit is still first in reading order, so the
+		// fallback unit is the third section.
+		require.Contains(t, section, "data-reading-share-unit-title>Section 3</span>")
+	})
+	for _, title := range []string{"Kapitel Eins", "Kapitel Drei"} {
+		t.Run(title+" keeps its heading", func(t *testing.T) {
+			require.Contains(t, section, "data-reading-share-unit-title>"+title+"</span>")
+		})
+	}
 }
 
 func TestBookReadingShareCountsOverlappingAndRereadSpansOnce(t *testing.T) {

@@ -36,7 +36,13 @@ const (
 // under the manifest title that is not the id itself, such as a Classical
 // Work's title.
 func UnitDisplayTitle(title, titleSource, manifestID string, ordinal int) string {
-	if strings.TrimSpace(title) == "" || (titleSource == UnitTitleManifestID && title == manifestID) {
+	return unitDisplayTitle(title, titleSource == UnitTitleManifestID && title == manifestID, ordinal)
+}
+
+// unitDisplayTitle is UnitDisplayTitle's rule once the caller has decided
+// whether the title is only a manifest ID.
+func unitDisplayTitle(title string, fromManifestID bool, ordinal int) string {
+	if fromManifestID || strings.TrimSpace(title) == "" {
 		return SectionTitle(ordinal)
 	}
 	return title

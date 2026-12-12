@@ -84,10 +84,7 @@ type ChapterAnchor struct {
 // Label is how the chapter reads: its title, or "Section N" when the title is
 // only a manifest ID.
 func (a ChapterAnchor) Label() string {
-	if a.FromManifestID || strings.TrimSpace(a.Title) == "" {
-		return SectionTitle(a.Ordinal)
-	}
-	return a.Title
+	return unitDisplayTitle(a.Title, a.FromManifestID, a.Ordinal)
 }
 
 // AnchorChapter finds the unit a device report points into. It refuses with a
