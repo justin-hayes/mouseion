@@ -60,17 +60,22 @@ Italian is also guarded by the spec #3872 proof tiers:
   and *Monte* are eligible under ADR 0148, *usati* maps to *usare*). Each target
   records its surface, expected canonical lemma, UPOS, vocabulary decision and
   document-absolute span; targets that wait on the #3873 identity policy are
-  marked `pending_policy` and expected at today's UD base form. The check
+  marked `pending_policy` and expected at today's UD base form. Sentences also
+  record the reviewed Multiword-token and person Named-entity spans, and tokens
+  carry the analyzer morphology, dependency and head #3887 reads. The check
   replays the corpus through the exact pinned Stanza 1.15.1 combined package
-  and asserts the reviewed sentence boundaries, tokens, lemmas, parts of speech
-  and target spans. Run it with
+  and asserts the reviewed sentence boundaries, tokens, lemmas, parts of speech,
+  Multiword spans, person Named-entity spans and target spans. Run it with
   `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make italian-golden`;
   the [operations guide](../operations.md) has the provisioning steps.
-- **Shrinking allowlist.** The gate and companion share an allowlist of today's
-  failing targets and unrepaired sentence boundaries, each with its defect
-  class; an accepted model limit names its reason. A check fails when an
-  allowlisted target starts passing, so every repair ticket deletes its own
-  entries and the allowlist can only shrink.
+- **Shrinking allowlist.** The gate and companion share an optional allowlist
+  with one record per currently failing invariant: the corpus object's scope,
+  id and span, the check (`python` or `go`) and invariant (`boundaries`,
+  `tokens`, `lemma`, `upos`, `multiword`, `entity`, `eligibility`, `parity` or
+  `anchor`), its defect class, and the ticket that repairs it. An accepted model
+  limit names its reason instead of a ticket. A check fails when an allowlisted
+  invariant starts passing, so every repair ticket deletes only its own records
+  and the allowlist can only shrink; the list may be absent once empty.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;
