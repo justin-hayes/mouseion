@@ -61,12 +61,10 @@ SELECT b.owner_id,b.book_id,b.language,b.analysis_run_id,b.corpus_id,'zz'||lpad(
 	require.NoError(s.t, err)
 }
 
-// settle opens the page and prepares the jobs it enqueues, so a timed request
-// does not compete with the jobs of an earlier one.
+// settle opens the page and prepares the jobs it enqueues, so a request a test
+// measures afterwards does not compete with the jobs an earlier one enqueued.
 func (s *studyHarness) settle() {
 	s.t.Helper()
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
-	s.prepare("de")
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
 }

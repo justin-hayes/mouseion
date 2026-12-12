@@ -120,8 +120,19 @@ func (s *studyHarness) prepare(language string) {
 // assert the report.
 func (s *studyHarness) prepareErr(language string) error {
 	s.t.Helper()
-	if err := s.planner.PlanPreparation(s.ctx, s.owner.ID, language); err != nil {
+	// A page open queues a plan job, and working it plans the same way an
+	// explicit call would, so plan directly only when no runnable plan is
+	// waiting. Planning twice read the whole candidate stream twice for one
+	// settled state, which dominated the scale work tests under race and
+	// coverage.
+	queued, err := s.runnablePlanQueued(language)
+	if err != nil {
 		return err
+	}
+	if !queued {
+		if err := s.planner.PlanPreparation(s.ctx, s.owner.ID, language); err != nil {
+			return err
+		}
 	}
 	for worked := 0; ; worked++ {
 		tx, job, ok := s.nextPreparationJob()
@@ -149,6 +160,23 @@ func (s *studyHarness) prepareErr(language string) error {
 		return fmt.Errorf("preparation did not settle: %s", report)
 	}
 	return nil
+}
+
+// runnablePlanQueued reports whether a plan job the prepare step would work is
+// already queued for the learner's language, so prepare can let that job do the
+// planning instead of repeating it.
+func (s *studyHarness) runnablePlanQueued(language string) (bool, error) {
+	s.t.Helper()
+	var queued bool
+	err := s.store.Pool().QueryRow(s.ctx, `
+SELECT EXISTS (
+  SELECT 1 FROM river_job
+   WHERE kind = $1
+     AND state::text = ANY($2::text[])
+     AND args ->> 'owner_id' = $3
+     AND args ->> 'language' = $4)`,
+		(study.PlanPreparationArgs{}).Kind(), runnablePreparationStates, s.owner.ID, language).Scan(&queued)
+	return queued, err
 }
 
 // nextPreparationJob takes the next runnable Study preparation job in River's

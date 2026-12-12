@@ -32,7 +32,6 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, s.report(reported, "wrong_word", "").Code)
 	s.clock.Set(s.clock.Now().Add(time.Minute))
 	s.settle()
-	s.prepare("de")
 	require.Len(t, s.openReports(), 1)
 
 	// measured 204-258 blocks; a candidate scan per report measured 6,620
@@ -72,23 +71,28 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 // reconciliation must be bounded by the open reports, never a scan of the
 // candidates, so the two measurements stay within a small factor of each other
 // (ADR 0135 §2).
+//
+// The two libraries here are a fifth of the nightly sweep's
+// (TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheDeployedLibrary
+// in the budget build), which keeps the pair cheap enough for every PR while a
+// candidate scan still grows the larger library fivefold.
 func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testing.T) {
 	t.Parallel()
-	small, smallReported := reportedTodayOnALibrary(t, studyScaleIdentities/5)
-	large, largeReported := reportedTodayOnALibrary(t, studyScaleIdentities)
+	small, smallReported := reportedTodayOnALibrary(t, studyScaleIdentities/25)
+	large, largeReported := reportedTodayOnALibrary(t, studyScaleIdentities/5)
 
 	require.Equal(t, len(twelveWords), smallReported, "the smaller library reports every prepared word")
 	require.Equal(t, len(twelveWords), largeReported, "the larger library reports every prepared word")
 	require.Equal(t, smallReported, largeReported, "both libraries report the same prepared words")
 	require.Positive(t, small.Total)
 	factor := float64(large.Total) / float64(small.Total)
-	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
-	// 250,000: factor 0.93-0.96. A reconciliation that scans the candidates
-	// per report measured 11,726 and 95,901 blocks here, factor 8.18.
+	// measured 1,236-1,237 blocks on both 10,000 and 50,000 identities: factor
+	// 1.00. A reconciliation that scans the candidates per report measured
+	// 11,726 blocks on 50,000 identities, factor 8.18 on the nightly sweep.
 	t.Logf("Today with every word reported: %d blocks on %d identities and %d blocks on %d identities: factor %.2f",
-		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
+		small.Total, studyScaleIdentities/25, large.Total, studyScaleIdentities/5, factor)
 	require.LessOrEqual(t, factor, 2.0, "Today touched %d blocks on %d identities and %d blocks on %d identities, %.2f times as much on the larger library",
-		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
+		small.Total, studyScaleIdentities/25, large.Total, studyScaleIdentities/5, factor)
 }
 
 // reportedTodayOnALibrary seeds a library of identities whose twelve prepared
@@ -118,10 +122,9 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	// statement in the test's database. Settle and prepare the jobs so the
 	// measured request's own jobs cannot run during it.
 	s.settle()
-	s.prepare("de")
 
-	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
-	// 250,000; the per-report candidate scan measured 11,726 and 95,901, so
+	// measured 1,236-1,237 blocks on 10,000, 50,000 and 250,000 identities;
+	// the per-report candidate scan measured 11,726 blocks on 50,000, so
 	// three times headroom
 	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700)
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
