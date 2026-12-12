@@ -113,6 +113,9 @@ type Querier interface {
 	CancelAnalysisRunAttempt(ctx context.Context, arg CancelAnalysisRunAttemptParams) error
 	// Cancels every attempt still open for a cancelled run.
 	CancelOpenAnalysisAttempts(ctx context.Context, runID string) error
+	// Whether the Book has a Reading unit, and so a cut a device file can be
+	// generated from. A classical Book without one queues nothing.
+	ClassicalGenerationBookHasReadingUnit(ctx context.Context, arg ClassicalGenerationBookHasReadingUnitParams) (bool, error)
 	// Returns the resolutions of the digest's Highlights to unresolved for want of a
 	// link, as the Document's link is removed, and drops their covered sentences.
 	// The Highlights stay: the owner scopes them, and linking the digest again
@@ -344,6 +347,7 @@ type Querier interface {
 	// As GetBookCoverResource, scoped to the owner's Book.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
 	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
+	GetAnalysisCorpusIDByRun(ctx context.Context, arg GetAnalysisCorpusIDByRunParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
 	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
@@ -602,6 +606,16 @@ type Querier interface {
 	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
 	// Starts a fresh attempt for a queued run, returning the new attempt number.
 	IncrementAnalysisRunAttempt(ctx context.Context, runID string) (int, error)
+	InsertAnalysisCompletedCorpus(ctx context.Context, arg InsertAnalysisCompletedCorpusParams) (string, error)
+	InsertAnalysisCorpusMultiwordTokens(ctx context.Context, arg []InsertAnalysisCorpusMultiwordTokensParams) (int64, error)
+	InsertAnalysisCorpusNamedEntitiesUnnest(ctx context.Context, arg InsertAnalysisCorpusNamedEntitiesUnnestParams) error
+	// Corpus writes for one analysis run (ADR 0185). Analysis hands persistence the
+	// normalized sentences and their tokens, and persistence owns the statements.
+	// Measurements chose COPY for the plain bulk inserts and array parameters with
+	// unnest for the ones that need conflict handling; see the PR for the numbers.
+	InsertAnalysisCorpusSentences(ctx context.Context, arg []InsertAnalysisCorpusSentencesParams) (int64, error)
+	InsertAnalysisCorpusTokens(ctx context.Context, arg []InsertAnalysisCorpusTokensParams) (int64, error)
+	InsertAnalysisCorpusUnprintedSyntaxNodes(ctx context.Context, arg []InsertAnalysisCorpusUnprintedSyntaxNodesParams) (int64, error)
 	// Records one queued attempt tied to the River job that will run it.
 	InsertAnalysisRunAttempt(ctx context.Context, arg InsertAnalysisRunAttemptParams) error
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
@@ -1564,6 +1578,13 @@ type Querier interface {
 	// holds it, and the job reads the analysis and the links they would change as
 	// they stand until it commits. A Book that is gone locks nothing (no rows).
 	LockBookShared(ctx context.Context, arg LockBookSharedParams) error
+	LockClassicalGeneration(ctx context.Context, arg LockClassicalGenerationParams) error
+	// Classical submission statements (ADR 0010). Each runs in the caller's
+	// transaction: the ensure-once locks serialize a submission, and the Reading
+	// unit check decides whether publication queues a device file at all. The
+	// caller supplies the lock key text and salt; the salt constants live beside
+	// the persistence methods.
+	LockClassicalPreparation(ctx context.Context, arg LockClassicalPreparationParams) error
 	// Waits for a resolution job holding the digest's Highlights, so an unlink
 	// clears after it and its result cannot overwrite the clear.
 	LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error
@@ -1783,6 +1804,7 @@ type Querier interface {
 	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
+	UpsertAnalysisSharedLemmas(ctx context.Context, arg UpsertAnalysisSharedLemmasParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
 	// A pushed cover replaces the Book's earlier one.
 	UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error

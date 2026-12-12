@@ -14,12 +14,14 @@ import (
 type analysisStore interface {
 	idiomCountStore
 	analysisUpdateStore
+	classicalSubmissionStore
 	analysisRunStore
 	decisionCarryOverStore
 	sourceStructureStore
 	publicationStore
 	analysisAdmissionStore
 	browseCountStore
+	corpusWriteStore
 
 	// Begin opens the transaction in which analysis writes run state and
 	// enqueues its River jobs (ADR 0010).
