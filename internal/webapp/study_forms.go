@@ -44,8 +44,8 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 // have a forms line: nouns in German, Italian, Modern Greek, French and
 // Ancient Greek, German and Italian verbs, Ancient Greek verbs and adjectives.
 // Every other language and part of speech has none.
-func studyFormsApply(language, upos string) bool {
-	upos = strings.ToUpper(strings.TrimSpace(upos))
+func studyFormsApply(language string, upos domain.UPOS) bool {
+	upos = domain.UPOS(strings.ToUpper(strings.TrimSpace(string(upos))))
 	switch canonicalization.NormalizeLanguage(language) {
 	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
@@ -62,12 +62,12 @@ func studyFormsApply(language, upos string) bool {
 // from the word's dictionary entry: a noun's article and plural ("der Krieg,
 // die Kriege"), or a German verb's principal parts in the dictionary's order.
 // A missing field is left out, and it is empty when nothing is left.
-func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEntry) string {
+func studyFormsLine(language string, upos domain.UPOS, headword string, entry enrichment.LexicalEntry) string {
 	if !studyFormsApply(language, upos) {
 		return ""
 	}
 	language = canonicalization.NormalizeLanguage(language)
-	if strings.EqualFold(strings.TrimSpace(upos), "VERB") {
+	if strings.EqualFold(strings.TrimSpace(string(upos)), "VERB") {
 		switch language {
 		case "grc":
 			return ancientGreekVerbForms(strings.TrimSpace(headword), entry)
@@ -76,7 +76,7 @@ func studyFormsLine(language, upos, headword string, entry enrichment.LexicalEnt
 		}
 		return germanPrincipalParts(entry.PrincipalParts)
 	}
-	if language == "grc" && strings.EqualFold(strings.TrimSpace(upos), "ADJ") {
+	if language == "grc" && strings.EqualFold(strings.TrimSpace(string(upos)), "ADJ") {
 		return ancientGreekAdjectiveForms(strings.TrimSpace(headword), entry)
 	}
 	switch language {

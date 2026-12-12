@@ -67,7 +67,7 @@ func resolvedLookupWords(ctx context.Context, q *sqlcgen.Queries, structure doma
 	if row.MultiwordFirstWord < 0 {
 		identity := lookupIdentity(structure, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency,
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
 			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 		})
@@ -88,7 +88,7 @@ func resolvedLookupWords(ctx context.Context, q *sqlcgen.Queries, structure doma
 	for _, word := range words {
 		identity := lookupIdentity(structure, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: word.TokenStart, TokenEnd: word.TokenEnd,
-			Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: word.Upos, Dependency: word.Dependency,
+			Language: word.Language, CanonicalLemma: word.CanonicalLemma, UPOS: domain.UPOS(word.Upos), Dependency: word.Dependency,
 			LexicalDiscriminator: word.LexicalDiscriminator, Headword: word.Headword, CorrectedLemma: word.CorrectedLemma,
 			Excluded: word.Excluded, InPersonEntity: word.InPersonEntity,
 		})

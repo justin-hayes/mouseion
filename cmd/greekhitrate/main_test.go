@@ -39,7 +39,7 @@ func (f *fakeIndex) Lookup(_ context.Context, request enrichment.LexicalLookupRe
 	if f.lookupErr != nil {
 		return enrichment.LexicalEntry{}, false, f.lookupErr
 	}
-	return enrichment.LexicalEntry{}, f.entries[request.CanonicalLemma+"|"+request.UPOS], nil
+	return enrichment.LexicalEntry{}, f.entries[request.CanonicalLemma+"|"+string(request.UPOS)], nil
 }
 
 func (f *fakeIndex) AncientGreekAvailable() bool { return f.available }

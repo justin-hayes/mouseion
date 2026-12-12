@@ -3826,7 +3826,7 @@ func sentenceStudyImportedTokenEvidence(language string, token domain.SentenceSt
 
 // vocabularyConcordanceURL links a Browse identity to its exact effective
 // lemma/POS lookup; it never goes through lemma-or-form recognition.
-func vocabularyConcordanceURL(language, lemma, upos string) string {
+func vocabularyConcordanceURL(language, lemma string, upos domain.UPOS) string {
 	return vocabularyConcordancePageURL(1, domain.ConcordanceLookup{
 		Language: language, Term: lemma, Match: domain.ConcordanceMatchLemma, UPOS: upos,
 	})
@@ -3890,7 +3890,7 @@ func concordanceResultPartOfSpeech(lookup domain.ConcordanceLookup, result domai
 	if !dedicatedProfileLanguage(lookup.Language) {
 		return ""
 	}
-	upos := ""
+	var upos domain.UPOS
 	for _, occurrence := range result.Occurrences {
 		if occurrence.UPOS == "" {
 			return ""
@@ -3921,11 +3921,11 @@ var concordancePartOfSpeechNames = map[string]string{
 	"PART": "particle", "INTJ": "interjection", "PUNCT": "punctuation", "SYM": "symbol", "X": "other",
 }
 
-func concordancePartOfSpeechName(upos string) string {
-	if name, ok := concordancePartOfSpeechNames[upos]; ok {
+func concordancePartOfSpeechName(upos domain.UPOS) string {
+	if name, ok := concordancePartOfSpeechNames[string(upos)]; ok {
 		return name
 	}
-	return strings.ToLower(upos)
+	return strings.ToLower(string(upos))
 }
 
 // concordanceEncounterLine is one matched identity's reading history: the term

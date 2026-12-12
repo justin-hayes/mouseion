@@ -53,7 +53,7 @@ func TestVocabularyBrowseCarriesCitationHeadwordsAndBareLemmaNotesPerScope(t *te
 		require.NoError(t, err)
 		rows := make(map[string]browseHeadwordRow, len(page.Rows))
 		for _, row := range page.Rows {
-			rows[row.CanonicalLemma+"|"+row.UPOS+"|"+row.LexicalDiscriminator] = browseHeadwordRow{
+			rows[row.CanonicalLemma+"|"+string(row.UPOS)+"|"+row.LexicalDiscriminator] = browseHeadwordRow{
 				headword: row.Headword, bare: row.BareLemmaWithNumberedSibling,
 				occurrences: row.OccurrenceCount, acrossBooks: row.AcrossBooksOccurrenceCount, books: row.BookCount,
 			}

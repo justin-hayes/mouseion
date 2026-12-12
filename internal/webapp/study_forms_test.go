@@ -19,9 +19,10 @@ import (
 func TestStudyFormsLine(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name, language, upos, headword string
-		entry                          enrichment.LexicalEntry
-		want                           string
+		name, language, headword string
+		upos                     domain.UPOS
+		entry                    enrichment.LexicalEntry
+		want                     string
 	}{
 		{name: "German noun with article and plural", language: "de", upos: "NOUN", headword: "Krieg", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "der", Plural: "Kriege"}, want: "der Krieg, die Kriege"},
 		{name: "German feminine noun's plural article is die", language: "de", upos: "NOUN", headword: "Frau", entry: enrichment.LexicalEntry{Gender: "Fem", Article: "die", Plural: "Frauen"}, want: "die Frau, die Frauen"},

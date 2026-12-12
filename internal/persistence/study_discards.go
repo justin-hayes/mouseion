@@ -53,7 +53,7 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 	}
 	params := sqlcgen.InsertStudyDiscardParams{
 		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
-		Upos: progress.UPOS, LexicalDiscriminator: progress.LexicalDiscriminator, DiscardedAt: record.DiscardedAt.UTC(),
+		Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator, DiscardedAt: record.DiscardedAt.UTC(),
 	}
 	if progress.Memory.Reps == 0 {
 		removed, err := q.DeleteUnreviewedStudyProgress(ctx, sqlcgen.DeleteUnreviewedStudyProgressParams{Owner: owner, ID: record.ProgressID})
@@ -155,7 +155,7 @@ func moveRestoredStudyDue(ctx context.Context, q *sqlcgen.Queries, owner string,
 func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
 	discard := domain.StudyDiscard{
 		ID: row.ID, OwnerID: row.OwnerID,
-		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), LexicalDiscriminator: row.LexicalDiscriminator,
 		DiscardedAt: row.DiscardedAt,
 	}
 	if row.ProgressMaterialID.Valid {

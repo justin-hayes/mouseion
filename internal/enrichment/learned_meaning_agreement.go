@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
@@ -68,7 +69,7 @@ func (c *TranslationCodec) LearnedMeaningAgreementPromptContract() string {
 }
 
 func (c *TranslationCodec) encodeLearnedMeaningAgreementRequest(input TranslationRequest) ([]byte, error) {
-	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" ||
+	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(string(input.UPOS)) == "" ||
 		strings.TrimSpace(input.TargetWord) == "" || strings.TrimSpace(input.ExampleSentence) == "" || strings.TrimSpace(input.LearnedMeaning) == "" {
 		return nil, errors.New("encode learned-meaning agreement input: lemma, part of speech, word, sentence and learned meaning are required")
 	}
@@ -81,7 +82,7 @@ func (c *TranslationCodec) encodeLearnedMeaningAgreementRequest(input Translatio
 		TargetWord      string `json:"target_word"`
 		ExampleSentence string `json:"example_sentence"`
 		LearnedMeaning  string `json:"learned_meaning"`
-	}{LearnedMeaningAgreementItemHandle, input.Language, translationTargetLanguage(input), input.CanonicalLemma, input.UPOS, input.TargetWord, input.ExampleSentence, input.LearnedMeaning})
+	}{LearnedMeaningAgreementItemHandle, input.Language, translationTargetLanguage(input), input.CanonicalLemma, string(input.UPOS), input.TargetWord, input.ExampleSentence, input.LearnedMeaning})
 	if err != nil {
 		return nil, fmt.Errorf("encode learned-meaning agreement input: %w", err)
 	}
@@ -177,7 +178,7 @@ func (s *Service) EnrichLearnedMeaningAgreement(ctx context.Context, c Candidate
 		return LearnedMeaningAgreement{}, ErrExternalNotConfigured
 	}
 	request := TranslationRequest{
-		Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: strings.ToUpper(c.UPOS),
+		Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: domain.UPOS(strings.ToUpper(string(c.UPOS))),
 		TargetWord: textmatch.CleanLexicalSurface(c.TargetWord), ExampleSentence: c.ExampleSentence,
 		LearnedMeaning: learnedMeaning, RequireLearnedMeaningAgreement: true,
 	}
@@ -236,7 +237,7 @@ func (c *TranslationCodec) LearnedMeaningAgreementSourceEvidencePromptContract()
 }
 
 func (c *TranslationCodec) encodeSourceEvidenceLearnedMeaningAgreementRequest(input TranslationRequest) ([]byte, error) {
-	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" ||
+	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(string(input.UPOS)) == "" ||
 		strings.TrimSpace(input.TargetWord) == "" || strings.TrimSpace(input.ExampleSentence) == "" || strings.TrimSpace(input.LearnedMeaning) == "" ||
 		len(input.ContextSenses) == 0 {
 		return nil, errors.New("encode learned-meaning agreement input: lemma, part of speech, word, sentence, learned meaning and the occurrence's cited sense definitions are required")
@@ -252,7 +253,7 @@ func (c *TranslationCodec) encodeSourceEvidenceLearnedMeaningAgreementRequest(in
 		LearnedMeaning  string   `json:"learned_meaning"`
 		LearnedSenses   []string `json:"learned_senses"`
 		ContextSenses   []string `json:"context_senses"`
-	}{LearnedMeaningAgreementItemHandle, input.Language, translationTargetLanguage(input), input.CanonicalLemma, input.UPOS, input.TargetWord, input.ExampleSentence, input.LearnedMeaning, append([]string{}, input.LearnedSenses...), input.ContextSenses})
+	}{LearnedMeaningAgreementItemHandle, input.Language, translationTargetLanguage(input), input.CanonicalLemma, string(input.UPOS), input.TargetWord, input.ExampleSentence, input.LearnedMeaning, append([]string{}, input.LearnedSenses...), input.ContextSenses})
 	if err != nil {
 		return nil, fmt.Errorf("encode learned-meaning agreement input: %w", err)
 	}
@@ -288,7 +289,7 @@ func (s *Service) EnrichSourceEvidenceLearnedMeaningAgreement(ctx context.Contex
 		return LearnedMeaningAgreement{}, ErrExternalNotConfigured
 	}
 	request := TranslationRequest{
-		Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: strings.ToUpper(c.UPOS),
+		Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: domain.UPOS(strings.ToUpper(string(c.UPOS))),
 		TargetWord: textmatch.CleanLexicalSurface(c.TargetWord), ExampleSentence: c.ExampleSentence,
 		LearnedMeaning: learnedMeaning, RequireSourceEvidenceLearnedMeaningAgreement: true,
 		LearnedSenses: slices.Clone(learned), ContextSenses: slices.Clone(occurrence),

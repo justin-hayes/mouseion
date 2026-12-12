@@ -309,7 +309,7 @@ func quote(text string) string {
 func oldEntityCount(sentence analyzer.Sentence) int {
 	count := 0
 	for _, token := range sentence.Tokens {
-		if strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
+		if strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PROPN") {
 			count++
 		}
 	}
@@ -325,7 +325,7 @@ func newEntityCount(sentence analyzer.Sentence) int {
 		}
 	}
 	for ordinal, token := range sentence.Tokens {
-		if !strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
+		if !strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PROPN") {
 			continue
 		}
 		if _, inside := spanned[ordinal]; inside {

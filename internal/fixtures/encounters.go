@@ -24,8 +24,10 @@ type fixtureEncounter struct {
 
 // SeededEncounter is one identity's canned Encounter history in a Book.
 type SeededEncounter struct {
-	CanonicalLemma, UPOS, LexicalDiscriminator string
-	Count                                      int64
+	CanonicalLemma       string
+	UPOS                 domain.UPOS
+	LexicalDiscriminator string
+	Count                int64
 	// First and Last are when the Book's reading first and last met the word,
 	// zero when the scenario only needs the count.
 	First, Last time.Time
@@ -45,8 +47,9 @@ type SeededEncounterOccurrence struct {
 // effective vocabulary identity, which the Concordance summary shows beside the
 // Encounters.
 type SeededLookupTotal struct {
-	CanonicalLemma, UPOS string
-	Count                int64
+	CanonicalLemma string
+	UPOS           domain.UPOS
+	Count          int64
 }
 
 // fixtureConcordanceLookup is one identity's seeded Lookup total.

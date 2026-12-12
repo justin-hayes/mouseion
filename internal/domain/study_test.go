@@ -45,7 +45,7 @@ func TestOrderStudyStream(t *testing.T) {
 			ordered := OrderStudyStream(input, StudyReadingSignals{}).Candidates
 			got := make([]string, 0, len(ordered))
 			for _, candidate := range ordered {
-				got = append(got, candidate.CanonicalLemma+"/"+candidate.UPOS+"/"+candidate.LexicalDiscriminator)
+				got = append(got, candidate.CanonicalLemma+"/"+string(candidate.UPOS)+"/"+candidate.LexicalDiscriminator)
 			}
 			assert.Equal(t, test.want, got)
 			assert.Equal(t, test.input, input, "the input slice is not reordered")

@@ -4,7 +4,11 @@
 // detectors read only the Tree, so a further scheme needs no redesign.
 package syntax
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
 
 // Category is the closed, scheme-independent role of a node.
 type Category int
@@ -43,8 +47,9 @@ type Node struct {
 	// SourceID is the source's id of an unprinted node.
 	SourceID string
 
-	Surface, Lemma, UPOS string
-	Morphology           map[string]string
+	Surface, Lemma string
+	UPOS           domain.UPOS
+	Morphology     map[string]string
 
 	// Relation is the raw source relation string.
 	Relation string

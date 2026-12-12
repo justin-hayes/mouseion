@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"golang.org/x/text/unicode/norm"
 )
@@ -62,7 +63,7 @@ func ParametersForLanguage(language string) Parameters {
 type Entry struct {
 	Language     string
 	Headword     string
-	UPOS         string
+	UPOS         domain.UPOS
 	Words        []string
 	Placeholders []int
 	Senses       []enrichment.LexicalSense
@@ -98,7 +99,7 @@ type Token struct {
 	Ordinal        int
 	Surface        string
 	CanonicalLemma string
-	UPOS           string
+	UPOS           domain.UPOS
 	Dependency     string
 	Head           uint32
 }
@@ -185,10 +186,10 @@ func poolEntries(entries []Entry) []Entry {
 			parts := make([]string, 0, len(group))
 			var senses []enrichment.LexicalSense
 			for _, member := range group {
-				parts = append(parts, member.UPOS)
+				parts = append(parts, string(member.UPOS))
 				senses = append(senses, member.Senses...)
 			}
-			entry.UPOS = strings.Join(parts, "+")
+			entry.UPOS = domain.UPOS(strings.Join(parts, "+"))
 			entry.Senses = senses
 		}
 		pooled = append(pooled, entry)
@@ -240,7 +241,7 @@ func matchVerbDependents(tokens []Token, words []string) []int {
 	}
 	verbWord := words[len(words)-1]
 	for verbPosition, token := range tokens {
-		if token.UPOS != "VERB" && token.UPOS != "AUX" {
+		if token.UPOS != domain.UPOSVerb && token.UPOS != domain.UPOSAuxiliaryVerb {
 			continue
 		}
 		if !tokenMatches(verbWord, token) {
@@ -307,7 +308,7 @@ func headReachesVerb(tokens []Token, positions map[int]int, start, verbPosition 
 		if excludedToken(tokens[current]) {
 			return false
 		}
-		if (tokens[current].UPOS == "VERB" || tokens[current].UPOS == "AUX") && headsClause(tokens[current].Dependency) {
+		if (tokens[current].UPOS == domain.UPOSVerb || tokens[current].UPOS == domain.UPOSAuxiliaryVerb) && headsClause(tokens[current].Dependency) {
 			return false
 		}
 	}
@@ -336,8 +337,8 @@ func headsClause(dependency string) bool {
 
 // verbEntry reports whether a headword's (possibly pooled) part of speech
 // includes VERB, whose last word is the entry's verb.
-func verbEntry(upos string) bool {
-	return slices.Contains(strings.Split(upos, "+"), "VERB")
+func verbEntry(upos domain.UPOS) bool {
+	return slices.Contains(strings.Split(string(upos), "+"), "VERB")
 }
 
 // searchWords finds the earliest token sequence that matches every headword

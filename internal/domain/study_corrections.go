@@ -73,7 +73,7 @@ type StudySentenceEvidence struct {
 // lemma is the item's, and its part of speech matches. An Idiom's occurrence is
 // one of the words in its headword, never the headword itself, so only the
 // exclusion applies to it.
-func StudyOccurrenceIdentifies(item StudyItem, excluded bool, effectiveLemma, upos string) bool {
+func StudyOccurrenceIdentifies(item StudyItem, excluded bool, effectiveLemma string, upos UPOS) bool {
 	if excluded {
 		return false
 	}

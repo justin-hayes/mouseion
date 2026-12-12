@@ -52,7 +52,7 @@ func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testi
 	require.True(t, ok)
 	assert.Equal(t, int64(0), moved.Current.TokenOrdinal, "the shared span resolves to its first token")
 	assert.Equal(t, "zu", moved.EffectiveLemma)
-	assert.Equal(t, "APPR", moved.UPOS)
+	assert.Equal(t, "APPR", string(moved.UPOS))
 }
 
 func TestStudyMaterialRefreshShapeIsEnforcedByTheDatabase(t *testing.T) {

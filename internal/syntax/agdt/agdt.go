@@ -9,14 +9,16 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/syntax"
 )
 
 // Token is one stored printed token.
 type Token struct {
-	Ordinal              int64
-	Surface, Lemma, UPOS string
-	Morphology           map[string]string
+	Ordinal        int64
+	Surface, Lemma string
+	UPOS           domain.UPOS
+	Morphology     map[string]string
 	// Relation is the stored AGDT relation (corpus_tokens.dependency).
 	Relation string
 	// Head is the stored head ordinal. A token that is its own head is a root,

@@ -13,7 +13,7 @@ import (
 )
 
 // studyWord builds one analyzed word at a code-point span, offset by start.
-func studyWord(ordinal, start, end int64, surface, upos string, morphology map[string]string) domain.SentenceStudyToken {
+func studyWord(ordinal, start, end int64, surface string, upos domain.UPOS, morphology map[string]string) domain.SentenceStudyToken {
 	return domain.SentenceStudyToken{
 		Surface: surface, RawLemma: surface, EffectiveLemma: surface, UPOS: upos,
 		Dependency: "dep", Ordinal: ordinal, StartOffset: start, EndOffset: end, Morphology: morphology,
@@ -69,7 +69,7 @@ func studyPlainSegments(line sentenceStudyLine) []string {
 func TestSentenceStudyTokenIsWordOnlyHidesPunctuationAndSymbols(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
-		upos string
+		upos domain.UPOS
 		want bool
 	}{
 		"PUNCT": {"PUNCT", false},

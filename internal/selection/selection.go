@@ -24,7 +24,11 @@ var (
 // The discriminator is empty for modern-language vocabulary and distinguishes
 // source homographs such as morpheus:2. Comparison is exact on all four fields.
 type (
-	Identity          struct{ Language, CanonicalLemma, UPOS, LexicalDiscriminator string }
+	Identity struct {
+		Language, CanonicalLemma string
+		UPOS                     domain.UPOS
+		LexicalDiscriminator     string
+	}
 	SentenceReference struct {
 		SentenceIndex int                     `json:"sentence_index"`
 		Text          string                  `json:"text"`
@@ -339,7 +343,11 @@ func insidePersonEntity(entities []analyzer.NamedEntity, ordinal int) bool {
 // OccurrenceFact is the analyzer evidence for one analyzed token, the inputs
 // Effective reads alongside a learner decision. LexicalDiscriminator is empty
 // for modern-language tokens.
-type OccurrenceFact struct{ Lemma, UPOS, Dependency, LexicalDiscriminator string }
+type OccurrenceFact struct {
+	Lemma                            string
+	UPOS                             domain.UPOS
+	Dependency, LexicalDiscriminator string
+}
 
 // Effective is the one per-occurrence step that decides an analyzed token's
 // effective vocabulary identity (ADR 0081, ADR 0087). The learner decision, when
@@ -360,7 +368,10 @@ func Effective(language string, fact OccurrenceFact, decision *OccurrenceDecisio
 		}
 		lemma = decision.Lemma
 	}
-	id := Identity{language, strings.TrimSpace(lemma), strings.ToUpper(strings.TrimSpace(fact.UPOS)), strings.TrimSpace(discriminator)}
+	id := Identity{
+		Language: language, CanonicalLemma: strings.TrimSpace(lemma),
+		UPOS: domain.UPOS(strings.ToUpper(strings.TrimSpace(string(fact.UPOS)))), LexicalDiscriminator: strings.TrimSpace(discriminator),
+	}
 	return id, domain.OccurrenceEligible(language, lemma, fact.UPOS, fact.Dependency)
 }
 

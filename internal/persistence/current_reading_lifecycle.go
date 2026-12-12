@@ -13,7 +13,7 @@ import (
 
 type currentReadingVocabularyIdentity struct {
 	lemma         string
-	upos          string
+	upos          domain.UPOS
 	discriminator string
 }
 
@@ -34,7 +34,7 @@ func currentAcrossBookCounts(ctx context.Context, q interface {
 	lemmas, upos := make([]string, 0, len(identities)), make([]string, 0, len(identities))
 	discriminators := make([]string, 0, len(identities))
 	for _, identity := range identities {
-		lemmas, upos = append(lemmas, identity.lemma), append(upos, identity.upos)
+		lemmas, upos = append(lemmas, identity.lemma), append(upos, string(identity.upos))
 		discriminators = append(discriminators, identity.discriminator)
 	}
 	rows, err := q.Query(ctx, `
@@ -94,7 +94,7 @@ LEFT JOIN counts c ON c.canonical_lemma=i.lemma AND c.upos=i.upos AND c.lexical_
 			rows.Close()
 			return nil, err
 		}
-		acrossBooks[currentReadingVocabularyIdentity{lemma: lemma, upos: pos, discriminator: discriminator}] = count
+		acrossBooks[currentReadingVocabularyIdentity{lemma: lemma, upos: domain.UPOS(pos), discriminator: discriminator}] = count
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()

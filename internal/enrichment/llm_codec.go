@@ -286,7 +286,7 @@ func TranslationItemID(input TranslationRequest) string {
 	// Hashing the sentence keeps distinct contextual items distinct without
 	// placing the sentence itself in provider-visible identity.
 	sentenceDigest := sha256.Sum256([]byte(input.ExampleSentence))
-	canonical := strings.Join([]string{input.Language, translationTargetLanguage(input), input.CanonicalLemma, input.UPOS, input.TargetWord, hex.EncodeToString(sentenceDigest[:])}, "\x00")
+	canonical := strings.Join([]string{input.Language, translationTargetLanguage(input), input.CanonicalLemma, string(input.UPOS), input.TargetWord, hex.EncodeToString(sentenceDigest[:])}, "\x00")
 	digest := sha256.Sum256([]byte(canonical))
 	return "translation-item-" + hex.EncodeToString(digest[:16])
 }
@@ -328,7 +328,7 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 		ExampleSentence string         `json:"example_sentence,omitempty"`
 		PassageContext  string         `json:"passage_context,omitempty"`
 		CandidateSenses []LexicalSense `json:"candidate_senses,omitempty"`
-	}{itemID, input.Language, translationTargetLanguage(input), input.CanonicalLemma, input.UPOS, input.TargetWord, input.ExampleSentence, input.PassageContext, candidateSenses})
+	}{itemID, input.Language, translationTargetLanguage(input), input.CanonicalLemma, string(input.UPOS), input.TargetWord, input.ExampleSentence, input.PassageContext, candidateSenses})
 	if err != nil {
 		return nil, fmt.Errorf("encode LLM translation input: %w", err)
 	}
@@ -379,7 +379,7 @@ func (c *TranslationCodec) encodeSpecializedContract(input TranslationRequest) (
 
 // validateEncodeIdentity checks the fields the generic payload names.
 func validateEncodeIdentity(input TranslationRequest, itemID string) error {
-	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" || strings.TrimSpace(itemID) == "" {
+	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(string(input.UPOS)) == "" || strings.TrimSpace(itemID) == "" {
 		return errors.New("encode LLM translation input: required identity or language field is empty")
 	}
 	return nil

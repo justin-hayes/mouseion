@@ -34,7 +34,7 @@ type browseCountReadiness struct {
 
 type browseCountIdentity struct {
 	lemma         string
-	upos          string
+	upos          domain.UPOS
 	discriminator string
 }
 
@@ -105,15 +105,15 @@ func applyVocabularyBrowseDecisionDeltasTx(ctx context.Context, tx pgx.Tx, ready
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 			ON CONFLICT(owner_id,book_id,analysis_run_id,canonical_lemma,upos,lexical_discriminator)
 			DO UPDATE SET occurrence_count=excluded.occurrence_count,corrected=excluded.corrected`,
-			ready.owner, ready.book, ready.language, ready.run, ready.corpus, identity.lemma, identity.upos, count.occurrences, count.corrected, identity.discriminator); err != nil {
+			ready.owner, ready.book, ready.language, ready.run, ready.corpus, identity.lemma, string(identity.upos), count.occurrences, count.corrected, identity.discriminator); err != nil {
 			return fmt.Errorf("write effective Browse count: %w", err)
 		}
 	}
 	return nil
 }
 
-func normalizedBrowseCountIdentity(lemma, upos string) browseCountIdentity {
-	return browseCountIdentity{lemma: strings.TrimSpace(lemma), upos: strings.ToUpper(strings.TrimSpace(upos))}
+func normalizedBrowseCountIdentity(lemma string, upos domain.UPOS) browseCountIdentity {
+	return browseCountIdentity{lemma: strings.TrimSpace(lemma), upos: domain.UPOS(strings.ToUpper(strings.TrimSpace(string(upos))))}
 }
 
 type proposedOccurrence struct {
@@ -352,7 +352,7 @@ func appendBrowseCountFact(analysis *analyzer.Result, sentenceOrdinals *[]int64,
 	(*tokenOrdinals)[len(*tokenOrdinals)-1] = append((*tokenOrdinals)[len(*tokenOrdinals)-1], tokenOrdinal)
 	location := analyzer.SourceLocation{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
 	last := &analysis.Sentences[len(analysis.Sentences)-1]
-	last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: fact.upos, Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
+	last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: domain.UPOS(fact.upos), Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
 	return selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}, nil
 }
 
@@ -447,7 +447,7 @@ func BuildVocabularyBrowseCountsTx(ctx context.Context, tx pgx.Tx, owner, book, 
 	discriminators := make([]string, 0, len(projected))
 	counts, flags := make([]int64, 0, len(projected)), make([]bool, 0, len(projected))
 	for identity, value := range projected {
-		lemmas, uposes = append(lemmas, identity.lemma), append(uposes, identity.upos)
+		lemmas, uposes = append(lemmas, identity.lemma), append(uposes, string(identity.upos))
 		discriminators = append(discriminators, identity.discriminator)
 		counts, flags = append(counts, value.occurrences), append(flags, value.corrected)
 	}

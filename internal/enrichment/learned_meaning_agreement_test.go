@@ -160,7 +160,7 @@ func TestEnrichLearnedMeaningAgreement(t *testing.T) {
 		require.Len(t, provider.requests, 1)
 		assert.True(t, provider.requests[0].RequireLearnedMeaningAgreement)
 		assert.Equal(t, "to go", provider.requests[0].LearnedMeaning)
-		assert.Equal(t, "VERB", provider.requests[0].UPOS)
+		assert.Equal(t, "VERB", string(provider.requests[0].UPOS))
 	})
 	t.Run("a disagreement is an answer with a reason, not an error", func(t *testing.T) {
 		provider := &contextualProvider{enabled: true, response: TranslationResponse{LearnedMeaningReason: LearnedMeaningReasonNotThisLemma, Gloss: "to work", SentenceTranslation: "It works.", SentenceTranslationTargets: []string{"works"}}}

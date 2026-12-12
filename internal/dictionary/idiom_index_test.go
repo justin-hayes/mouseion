@@ -83,7 +83,7 @@ func TestIndexIdiomEntriesFindsInGambaFromEitherWord(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, entries, 1)
 			assert.Equal(t, "in gamba", entries[0].Headword)
-			assert.Equal(t, "ADJ", entries[0].UPOS)
+			assert.Equal(t, "ADJ", string(entries[0].UPOS))
 			assert.Equal(t, []string{"in", "gamba"}, entries[0].Words)
 			require.Len(t, entries[0].Senses, 1)
 			assert.Equal(t, "capable, on the ball", entries[0].Senses[0].Gloss)
@@ -232,7 +232,7 @@ func TestIndexIdiomEntriesGiveEverySenseAStableEvidenceID(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, first, 2)
 	noun, verb := first[0], first[1]
-	require.Equal(t, "VERB", verb.UPOS)
+	require.Equal(t, "VERB", string(verb.UPOS))
 
 	t.Run("a sense that repeats an evidence identity is dropped", func(t *testing.T) {
 		glosses := make([]string, 0, len(verb.Senses))

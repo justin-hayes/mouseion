@@ -480,7 +480,7 @@ func (s *interpretState) buildToken(token sourceToken, profile canonicalization.
 		Surface:        token.surface,
 		RawLemma:       token.lemma,
 		CanonicalLemma: canonical,
-		UPOS:           string(upos),
+		UPOS:           upos,
 		// The source relation is stored verbatim; the run's syntax state
 		// (native_agdt) says it is AGDT, never UD. buildToken's caller sets
 		// the head, which needs the whole sentence.

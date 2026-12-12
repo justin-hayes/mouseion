@@ -138,7 +138,7 @@ type Token struct {
 	Surface              string            `json:"Surface"`
 	RawLemma             string            `json:"RawLemma"`
 	CanonicalLemma       string            `json:"CanonicalLemma"`
-	UPOS                 string            `json:"UPOS"`
+	UPOS                 domain.UPOS       `json:"UPOS"`
 	Dependency           string            `json:"Dependency"`
 	Head                 uint32            `json:"Head"`
 	Morphology           map[string]string `json:"Morphology"`
@@ -167,7 +167,7 @@ func isSeparableParticle(tokens []Token, index int, withDependents map[int]bool)
 	if token.Dependency == "compound:prt" {
 		return true
 	}
-	if token.Dependency != "advmod" || domain.UPOS(token.UPOS) != domain.UPOSAdverb {
+	if token.Dependency != "advmod" || token.UPOS != domain.UPOSAdverb {
 		return false
 	}
 	headIndex := int(token.Head)
@@ -180,7 +180,7 @@ func isSeparableParticle(tokens []Token, index int, withDependents map[int]bool)
 		return false
 	}
 	head := tokens[headIndex]
-	if domain.UPOS(head.UPOS) != domain.UPOSVerb {
+	if head.UPOS != domain.UPOSVerb {
 		return false
 	}
 	particle := strings.ToLower(strings.TrimSpace(token.Surface))

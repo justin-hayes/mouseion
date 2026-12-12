@@ -1683,7 +1683,7 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 			if err != nil {
 				return nil, fmt.Errorf("marshal morphology for %s/%s: %w", token.CanonicalLemma, token.UPOS, err)
 			}
-			key := token.CanonicalLemma + "\x00" + token.UPOS + "\x00" + string(raw)
+			key := token.CanonicalLemma + "\x00" + string(token.UPOS) + "\x00" + string(raw)
 			e := values[key]
 			e.lemma = token
 			e.count++

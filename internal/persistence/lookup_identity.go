@@ -15,10 +15,12 @@ import (
 // resolved to, in the unit at the token's offsets, with the learner's decision on
 // it: a corrected lemma or an exclusion.
 type lookupOccurrence struct {
-	Unit                                                                                       string
-	TokenStart, TokenEnd                                                                       int64
-	Language, CanonicalLemma, UPOS, Dependency, LexicalDiscriminator, Headword, CorrectedLemma string
-	Excluded                                                                                   bool
+	Unit                                                       string
+	TokenStart, TokenEnd                                       int64
+	Language, CanonicalLemma                                   string
+	UPOS                                                       domain.UPOS
+	Dependency, LexicalDiscriminator, Headword, CorrectedLemma string
+	Excluded                                                   bool
 	// InPersonEntity marks a word inside a person entity, which is not
 	// vocabulary evidence unless a Lemma correction names it (ADR 0148).
 	InPersonEntity bool
@@ -72,7 +74,7 @@ func lookupMultiwordWords(ctx context.Context, q *sqlcgen.Queries, structure dom
 	for i, token := range tokens {
 		words[i] = domain.LookupWord{Surface: token.Surface, Identity: lookupIdentity(structure, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: token.TokenStart, TokenEnd: token.TokenEnd,
-			Language: token.Language, CanonicalLemma: token.CanonicalLemma, UPOS: token.Upos, Dependency: token.Dependency,
+			Language: token.Language, CanonicalLemma: token.CanonicalLemma, UPOS: domain.UPOS(token.Upos), Dependency: token.Dependency,
 			LexicalDiscriminator: token.LexicalDiscriminator, Headword: token.Headword, CorrectedLemma: token.CorrectedLemma, Excluded: token.Excluded, InPersonEntity: token.InPersonEntity,
 		})}
 	}

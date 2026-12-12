@@ -61,9 +61,9 @@ func FunctionWordLemmas(language string) []string {
 // and ADV pas, and the Ancient Greek and Latin ADV function words. Every other
 // language is unaffected, and so is a homograph with another part of speech,
 // such as French NOUN pas.
-func IsVocabularyStopword(language, lemma, upos string) bool {
+func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
 	set := functionWordSets[canonicalization.NormalizeLanguage(language)]
-	if set == nil || strings.ToUpper(strings.TrimSpace(upos)) != "ADV" {
+	if set == nil || strings.ToUpper(strings.TrimSpace(string(upos))) != "ADV" {
 		return false
 	}
 	_, stop := set[strings.TrimSpace(lemma)]

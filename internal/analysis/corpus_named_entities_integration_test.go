@@ -35,7 +35,7 @@ func TestAnalysisPersistsNamedEntitiesWithoutAddingVocabulary(t *testing.T) {
 	at := func(start, end uint64) analyzer.SourceLocation {
 		return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 	}
-	word := func(surface, lemma, upos string, start, end uint64) analyzer.Token {
+	word := func(surface, lemma string, upos domain.UPOS, start, end uint64) analyzer.Token {
 		return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: "dep", Head: 1, Location: at(start, end)}
 	}
 	fake := &analyzertest.Fake{AnalyzeFunc: func(_ context.Context, req analyzer.AnalyzeRequest) (analyzer.Result, error) {

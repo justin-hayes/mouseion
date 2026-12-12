@@ -9,6 +9,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -66,7 +67,7 @@ func analyzeDirglieloBook(t *testing.T, s *lookupsSetup, suffix string) analyzed
 		at := func(start, end uint64) analyzer.SourceLocation {
 			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 		}
-		word := func(surface, lemma, upos, dependency string, start, end uint64) analyzer.Token {
+		word := func(surface, lemma string, upos domain.UPOS, dependency string, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: 0, Location: at(start, end)}
 		}
 		sentence := analyzer.Sentence{Text: dirglieloText, Location: at(0, uint64(len([]rune(dirglieloText))))}

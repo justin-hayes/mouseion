@@ -172,9 +172,9 @@ func TestFromProtoKeepsOutOfSetUPOSTagsRawAndReportsThemOnce(t *testing.T) {
 	require.Len(t, got.Sentences, 1)
 	require.Len(t, got.Sentences[0].Tokens, 4)
 
-	assert.Equal(t, "SPACE", got.Sentences[0].Tokens[0].UPOS)
-	assert.Equal(t, "SPACE", got.Sentences[0].Tokens[1].UPOS)
-	assert.Equal(t, "noun", got.Sentences[0].Tokens[2].UPOS, "a wrong-case tag is kept raw, not normalised")
+	assert.Equal(t, "SPACE", string(got.Sentences[0].Tokens[0].UPOS))
+	assert.Equal(t, "SPACE", string(got.Sentences[0].Tokens[1].UPOS))
+	assert.Equal(t, "noun", string(got.Sentences[0].Tokens[2].UPOS), "a wrong-case tag is kept raw, not normalised")
 	assert.Empty(t, got.Sentences[0].Tokens[3].UPOS)
 
 	reported := logged.String()
@@ -200,7 +200,7 @@ func TestFromProtoDoesNotTreatOutOfSetUPOSTagsAsConstants(t *testing.T) {
 	require.NoError(t, err)
 
 	tokens := corpus.Sentences[0].Tokens
-	assert.Equal(t, "adv", tokens[1].UPOS)
+	assert.Equal(t, "adv", string(tokens[1].UPOS))
 	assert.Equal(t, "advmod", tokens[1].Dependency)
 }
 

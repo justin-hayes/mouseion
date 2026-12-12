@@ -103,7 +103,7 @@ func constructionSentences(tokenRows []sqlcgen.ListConstructionTokensRow, nodeRo
 		}
 		s := sentence(row.SentenceOrdinal)
 		s.tokens = append(s.tokens, agdt.Token{
-			Ordinal: row.TokenOrdinal, Surface: row.Surface, Lemma: row.RawLemma, UPOS: row.Upos,
+			Ordinal: row.TokenOrdinal, Surface: row.Surface, Lemma: row.RawLemma, UPOS: domain.UPOS(row.Upos),
 			Morphology: morphology, Relation: row.Dependency, Head: row.Head, HeadUnprintedNode: row.HeadUnprintedNode,
 		})
 	}

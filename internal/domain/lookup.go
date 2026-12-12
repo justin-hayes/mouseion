@@ -84,7 +84,9 @@ type LookupSentence struct {
 // LookupIdentity is the vocabulary identity of the occurrence a Lookup resolved
 // to, as the Book's current decisions give it.
 type LookupIdentity struct {
-	Language, CanonicalLemma, UPOS, LexicalDiscriminator string
+	Language, CanonicalLemma string
+	UPOS                     UPOS
+	LexicalDiscriminator     string
 	// Headword is the imported source's citation form, empty for a modern
 	// language and for an identity a learner's correction moved.
 	Headword string

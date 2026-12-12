@@ -64,7 +64,7 @@ func baselineOfUnit(unit PreparedUnit) spanBaselineUnit {
 			built.Tokens = append(built.Tokens, spanBaselineToken{
 				Ordinal: tokenOrdinal, Surface: token.Surface, RawLemma: token.RawLemma, CanonicalLemma: token.CanonicalLemma,
 				Headword: token.Headword, Discriminator: token.LexicalDiscriminator, SearchKey: token.SearchKey,
-				UPOS: token.UPOS, Start: token.Location.StartOffset, End: token.Location.EndOffset,
+				UPOS: string(token.UPOS), Start: token.Location.StartOffset, End: token.Location.EndOffset,
 			})
 		}
 		out.Sentences = append(out.Sentences, built)

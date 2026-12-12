@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +39,7 @@ type CoNLLULine struct {
 	ID     string
 	Form   string
 	Lemma  string
-	UPOS   string
+	UPOS   domain.UPOS
 	XPOS   string
 	Feats  string
 	Head   int
@@ -144,7 +145,7 @@ func parseCoNLLULine(t *testing.T, number int, row string) CoNLLULine {
 			"line %d column %d %q contains whitespace", number, index+1, columns[index])
 	}
 	line := CoNLLULine{
-		ID: columns[0], Form: columns[1], Lemma: columns[2], UPOS: columns[3], XPOS: columns[4],
+		ID: columns[0], Form: columns[1], Lemma: columns[2], UPOS: domain.UPOS(columns[3]), XPOS: columns[4],
 		Feats: columns[5], Head: -1, DepRel: columns[7], Deps: columns[8], Misc: map[string]string{},
 	}
 	switch {

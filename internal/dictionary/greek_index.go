@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -105,10 +106,10 @@ func (i *Index) SkippedGreekHeadwords() int {
 // match. The lexical discriminator is never used: a request without one still
 // gets every matching entry. A source entry with no mapped part of speech is
 // weaker lemma-only evidence, as for the modern languages.
-func (i *Index) ancientGreekRows(lemma, upos string) (exactSenses, weakSenses []enrichment.LexicalSense, foundExact bool) {
+func (i *Index) ancientGreekRows(lemma string, upos domain.UPOS) (exactSenses, weakSenses []enrichment.LexicalSense, foundExact bool) {
 	for _, candidate := range i.greekEntries[lemma] {
 		switch {
-		case upos != "" && candidate.upos == upos:
+		case upos != "" && candidate.upos == string(upos):
 			foundExact = true
 			exactSenses = append(exactSenses, enrichment.CloneLexicalSenses(candidate.senses)...)
 		case candidate.upos == "":

@@ -8,9 +8,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-func (s *PostgresStore) PutCuratedSentence(ctx context.Context, owner, example, lang, lemma, upos, notes string) (v domain.CuratedSentence, err error) {
+func (s *PostgresStore) PutCuratedSentence(ctx context.Context, owner, example, lang, lemma string, upos domain.UPOS, notes string) (v domain.CuratedSentence, err error) {
 	row, err := s.queries().PutCuratedSentence(ctx, sqlcgen.PutCuratedSentenceParams{
-		OwnerID: owner, ExampleSentenceID: example, Language: lang, CanonicalLemma: lemma, Upos: upos, Notes: notes,
+		OwnerID: owner, ExampleSentenceID: example, Language: lang, CanonicalLemma: lemma, Upos: string(upos), Notes: notes,
 	})
 	if err != nil {
 		return v, err
@@ -21,9 +21,9 @@ func (s *PostgresStore) PutCuratedSentence(ctx context.Context, owner, example, 
 // ListReviewSentences returns the persisted sentence choices for an owner's
 // vocabulary identity. The initially selected sentence is first, followed by
 // alternatives in deterministic rank order.
-func (s *PostgresStore) ListReviewSentences(ctx context.Context, owner, lang, lemma, upos string) ([]domain.ExampleSentence, error) {
+func (s *PostgresStore) ListReviewSentences(ctx context.Context, owner, lang, lemma string, upos domain.UPOS) ([]domain.ExampleSentence, error) {
 	rows, err := s.queries().ListReviewSentences(ctx, sqlcgen.ListReviewSentencesParams{
-		Owner: owner, Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(upos),
+		Owner: owner, Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos)),
 	})
 	if err != nil {
 		return nil, err
@@ -37,10 +37,10 @@ func (s *PostgresStore) ListReviewSentences(ctx context.Context, owner, lang, le
 
 // ListReviewSentencesForBook binds curation to the source material currently
 // being reviewed, even when the same vocabulary identity occurs in other books.
-func (s *PostgresStore) ListReviewSentencesForBook(ctx context.Context, owner, bookID, lang, lemma, upos string) ([]domain.ExampleSentence, error) {
+func (s *PostgresStore) ListReviewSentencesForBook(ctx context.Context, owner, bookID, lang, lemma string, upos domain.UPOS) ([]domain.ExampleSentence, error) {
 	rows, err := s.queries().ListReviewSentencesForBook(ctx, sqlcgen.ListReviewSentencesForBookParams{
 		Owner: owner, Book: bookID,
-		Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(upos),
+		Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos)),
 	})
 	if err != nil {
 		return nil, err
@@ -54,11 +54,11 @@ func (s *PostgresStore) ListReviewSentencesForBook(ctx context.Context, owner, b
 
 // CurateReviewSentence atomically applies an optional owner-scoped text edit,
 // records the curated choice, and appends its audit provenance.
-func (s *PostgresStore) CurateReviewSentence(ctx context.Context, owner, exampleID, lang, lemma, upos, editedText, notes string, history domain.ProcessingHistory) (v domain.CuratedSentence, err error) {
+func (s *PostgresStore) CurateReviewSentence(ctx context.Context, owner, exampleID, lang, lemma string, upos domain.UPOS, editedText, notes string, history domain.ProcessingHistory) (v domain.CuratedSentence, err error) {
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		exists, err := q.CuratedSentenceExists(ctx, sqlcgen.CuratedSentenceExistsParams{
-			OwnerID: owner, ID: exampleID, Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(upos),
+			OwnerID: owner, ID: exampleID, Language: textArg(lang), CanonicalLemma: textArg(lemma), Upos: textArg(string(upos)),
 		})
 		if err != nil {
 			return err
@@ -72,7 +72,7 @@ func (s *PostgresStore) CurateReviewSentence(ctx context.Context, owner, example
 			}
 		}
 		row, err := q.UpsertCuratedSentence(ctx, sqlcgen.UpsertCuratedSentenceParams{
-			OwnerID: owner, ExampleSentenceID: exampleID, Language: lang, CanonicalLemma: lemma, Upos: upos, Notes: notes,
+			OwnerID: owner, ExampleSentenceID: exampleID, Language: lang, CanonicalLemma: lemma, Upos: string(upos), Notes: notes,
 		})
 		if err != nil {
 			return err

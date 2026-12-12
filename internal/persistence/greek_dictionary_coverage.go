@@ -3,6 +3,8 @@ package persistence
 import (
 	"context"
 	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // AncientGreekVocabularyIdentity is one effective Ancient Greek vocabulary
@@ -11,7 +13,7 @@ import (
 // match, because the dictionary is keyed by lemma and part of speech.
 type AncientGreekVocabularyIdentity struct {
 	CanonicalLemma string
-	UPOS           string
+	UPOS           domain.UPOS
 	Discriminator  string
 }
 

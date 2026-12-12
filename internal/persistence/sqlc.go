@@ -161,7 +161,7 @@ func analysisJobFinishedAt(lifecycle domain.JobLifecycleState, attemptFinalizedA
 func curatedSentenceFromFields(id, ownerID, exampleSentenceID, language, canonicalLemma, upos, notes string, createdAt time.Time) domain.CuratedSentence {
 	return domain.CuratedSentence{
 		ID: id, OwnerID: ownerID, ExampleSentenceID: exampleSentenceID, Language: language,
-		CanonicalLemma: canonicalLemma, UPOS: upos, Notes: notes, CreatedAt: createdAt,
+		CanonicalLemma: canonicalLemma, UPOS: domain.UPOS(upos), Notes: notes, CreatedAt: createdAt,
 	}
 }
 
@@ -429,7 +429,7 @@ func exampleSentenceFromFields(
 		Text:             sentenceText,
 		Language:         pgText(language),
 		CanonicalLemma:   pgText(canonicalLemma),
-		UPOS:             pgText(upos),
+		UPOS:             domain.UPOS(pgText(upos)),
 		SourceLocation:   sourceLocation,
 		SelectionReasons: selectionReasons,
 		SelectionRank:    pgInt4(selectionRank),

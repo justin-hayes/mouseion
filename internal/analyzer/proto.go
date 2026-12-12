@@ -80,7 +80,7 @@ func sentenceFromProto(sentence *mouseionv1.Sentence, reportUnknownUPOS func(str
 			Surface:        token.GetSurface(),
 			RawLemma:       token.GetRawLemma(),
 			CanonicalLemma: token.GetCanonicalLemma(),
-			UPOS:           string(upos),
+			UPOS:           upos,
 			Dependency:     token.GetDependency(),
 			Head:           token.GetHead(),
 			Morphology:     cloneMap(token.GetMorphology()),

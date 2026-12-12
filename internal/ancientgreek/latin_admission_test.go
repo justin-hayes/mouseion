@@ -63,7 +63,7 @@ func TestLatinAdmissionKeepsTokensButAdmitsOnlyLatinWords(t *testing.T) {
 	for _, candidate := range candidates {
 		identity := candidate.Identity
 		assert.Empty(t, identity.LexicalDiscriminator)
-		identities[identity.CanonicalLemma+"|"+identity.UPOS] += candidate.OccurrenceCount
+		identities[identity.CanonicalLemma+"|"+string(identity.UPOS)] += candidate.OccurrenceCount
 	}
 	assert.NotContains(t, identities, "m.|NOUN", "an abbreviation is never an identity")
 	assert.NotContains(t, identities, "m.|PROPN")

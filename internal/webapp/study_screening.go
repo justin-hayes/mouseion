@@ -195,7 +195,7 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 func screeningWordValue(item domain.StudyItem) string {
 	values := url.Values{
 		"lemma":         {item.CanonicalLemma},
-		"upos":          {item.UPOS},
+		"upos":          {string(item.UPOS)},
 		"discriminator": {item.LexicalDiscriminator},
 	}
 	return base64.RawURLEncoding.EncodeToString([]byte(values.Encode()))
@@ -219,7 +219,7 @@ func parseScreeningWords(values []string, language string) ([]domain.StudyItem, 
 		if err != nil || form.Get("lemma") == "" || form.Get("upos") == "" {
 			return nil, errScreeningWord
 		}
-		item := domain.WordItem(language, form.Get("lemma"), form.Get("upos"), form.Get("discriminator"))
+		item := domain.WordItem(language, form.Get("lemma"), domain.UPOS(form.Get("upos")), form.Get("discriminator"))
 		if seen[item] {
 			return nil, errScreeningWord
 		}

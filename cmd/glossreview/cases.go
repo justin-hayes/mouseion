@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -46,7 +47,7 @@ type reviewCase struct {
 	ID                   string                    `json:"id"`
 	Language             string                    `json:"language"`
 	Lemma                string                    `json:"lemma"`
-	UPOS                 string                    `json:"upos"`
+	UPOS                 domain.UPOS               `json:"upos"`
 	TargetForm           string                    `json:"target_form"`
 	Sentence             string                    `json:"sentence"`
 	Evidence             []enrichment.LexicalSense `json:"evidence"`
@@ -160,7 +161,7 @@ func (c reviewCase) validate() error {
 	if strings.TrimSpace(c.Lemma) == "" {
 		return fmt.Errorf("case %q: lemma is required", c.ID)
 	}
-	if strings.TrimSpace(c.UPOS) == "" {
+	if strings.TrimSpace(string(c.UPOS)) == "" {
 		return fmt.Errorf("case %q: upos is required", c.ID)
 	}
 	if strings.TrimSpace(c.TargetForm) == "" {

@@ -13,10 +13,11 @@ import (
 // LexicalLookupRequest contains the lexical context needed to resolve one
 // candidate. Sentence tokens are optional for providers without NLP context.
 type LexicalLookupRequest struct {
-	Language, CanonicalLemma, UPOS string
-	TargetWord                     string
-	RepresentativeSentence         string
-	SentenceTokens                 []analyzer.Token
+	Language, CanonicalLemma string
+	UPOS                     domain.UPOS
+	TargetWord               string
+	RepresentativeSentence   string
+	SentenceTokens           []analyzer.Token
 	// SyntaxState is the syntax state of the analysis run the sentence tokens
 	// come from: "ud", "native_agdt" or "absent". Empty means "ud", the state
 	// of every run that predates the field. Only a ud run's Dependency is a
@@ -296,8 +297,8 @@ func senseWords(sense LexicalSense) map[string]bool {
 	return words
 }
 
-func contentPOS(pos string) bool {
-	switch strings.ToUpper(strings.TrimSpace(pos)) {
+func contentPOS(pos domain.UPOS) bool {
+	switch strings.ToUpper(strings.TrimSpace(string(pos))) {
 	case "", "PUNCT", "SYM", "SPACE", "X", "DET", "AUX", "PRON":
 		return false
 	default:

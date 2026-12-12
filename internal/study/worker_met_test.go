@@ -15,7 +15,7 @@ import (
 // LemmaEncounters serves the Encounters the fake's occurrences of the lemma
 // declare with a LastMet, as the store derives them from Read spans, plus
 // metExtra keys that no current-analysis occurrence matches.
-func (s *fakeStore) LemmaEncounters(_ context.Context, _, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+func (s *fakeStore) LemmaEncounters(_ context.Context, _, language, term string, upos domain.UPOS) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	s.lemmaEncounterReads++
 	stats := map[domain.LookupIdentity]domain.EncounterStats{}
 	for _, occurrence := range s.occurrences {

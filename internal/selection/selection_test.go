@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func tok(surface, lemma, upos string) analyzer.Token {
+func tok(surface, lemma string, upos domain.UPOS) analyzer.Token {
 	return analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos}
 }
 
@@ -142,7 +142,7 @@ func TestProjectAppliesASpanDecisionToTheSpansFirstWord(t *testing.T) {
 	at := func(start, end uint64) analyzer.SourceLocation {
 		return analyzer.SourceLocation{SourceDocumentID: "book", StartOffset: start, EndOffset: end}
 	}
-	word := func(surface, lemma, upos string, start, end uint64) analyzer.Token {
+	word := func(surface, lemma string, upos domain.UPOS, start, end uint64) analyzer.Token {
 		return analyzer.Token{Surface: surface, CanonicalLemma: lemma, UPOS: upos, Location: at(start, end)}
 	}
 	span := func(start, end uint64) OccurrenceIdentity {
@@ -373,7 +373,7 @@ func TestFrenchFixtureFiltersAndAggregatesVocabulary(t *testing.T) {
 	upos := map[string]string{}
 	for _, candidate := range got {
 		counts[candidate.Identity.CanonicalLemma] = candidate.OccurrenceCount
-		upos[candidate.Identity.CanonicalLemma] = candidate.Identity.UPOS
+		upos[candidate.Identity.CanonicalLemma] = string(candidate.Identity.UPOS)
 	}
 	assert.Equal(t, map[string]int{
 		"accord": 1, "aller": 1, "habiller": 1, "homme": 1,
@@ -560,7 +560,7 @@ func selectedCounts(t *testing.T, corpus analyzer.Result) map[string]int {
 	require.NoError(t, err)
 	counts := map[string]int{}
 	for _, candidate := range got {
-		counts[candidate.Identity.CanonicalLemma+"/"+candidate.Identity.UPOS] = candidate.OccurrenceCount
+		counts[candidate.Identity.CanonicalLemma+"/"+string(candidate.Identity.UPOS)] = candidate.OccurrenceCount
 	}
 	return counts
 }

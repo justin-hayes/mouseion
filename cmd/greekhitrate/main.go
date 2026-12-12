@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
+
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -109,7 +111,7 @@ type hitRateReport struct {
 }
 
 type uposHitRate struct {
-	UPOS      string
+	UPOS      domain.UPOS
 	Total     int
 	WithEntry int
 }
@@ -149,11 +151,11 @@ func summarize(ctx context.Context, identities []persistence.AncientGreekVocabul
 
 // recordHit adds one identity to its part-of-speech bucket, counting whether it
 // resolved an entry.
-func recordHit(buckets map[string]*uposHitRate, upos string, hit bool) {
-	bucket, ok := buckets[upos]
+func recordHit(buckets map[string]*uposHitRate, upos domain.UPOS, hit bool) {
+	bucket, ok := buckets[string(upos)]
 	if !ok {
 		bucket = &uposHitRate{UPOS: upos}
-		buckets[upos] = bucket
+		buckets[string(upos)] = bucket
 	}
 	bucket.Total++
 	if hit {

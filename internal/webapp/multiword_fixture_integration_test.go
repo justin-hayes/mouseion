@@ -94,7 +94,7 @@ func analyzeZumBook(t *testing.T, s *lookupsSetup, suffix string, form zumForm) 
 		at := func(start, end uint64) analyzer.SourceLocation {
 			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 		}
-		word := func(surface, lemma, upos, dependency string, head uint32, morphology map[string]string, start, end uint64) analyzer.Token {
+		word := func(surface, lemma string, upos domain.UPOS, dependency string, head uint32, morphology map[string]string, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: head, Morphology: morphology, Location: at(start, end)}
 		}
 		sentence := analyzer.Sentence{Text: text, Location: at(0, uint64(len([]rune(text))))}

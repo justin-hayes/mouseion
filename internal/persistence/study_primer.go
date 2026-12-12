@@ -232,7 +232,7 @@ func insertStudyPrimerCards(ctx context.Context, q *sqlcgen.Queries, owner, lang
 		}
 		if _, err := q.InsertStudyPrimerCard(ctx, sqlcgen.InsertStudyPrimerCardParams{
 			Owner: owner, Batch: batchID, Language: language,
-			CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS, LexicalDiscriminator: word.LexicalDiscriminator,
+			CanonicalLemma: word.CanonicalLemma, Upos: string(word.UPOS), LexicalDiscriminator: word.LexicalDiscriminator,
 			Material: word.MaterialID, Position: position,
 		}); err != nil {
 			return fmt.Errorf("insert study primer card: %w", err)
@@ -323,7 +323,7 @@ func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, l
 	records := make([]domain.StudyPrimerCardRecord, 0, len(rows))
 	for _, row := range rows {
 		record := domain.StudyPrimerCardRecord{
-			StudyItem: domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+			StudyItem: domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator),
 			StudyDay:  row.StudyDay.Time.Format(time.DateOnly),
 		}
 		if row.FirstAnswer.Valid {
@@ -383,7 +383,7 @@ func studyPrimerBatchFromRow(row sqlcgen.StudyPrimerBatch) domain.StudyPrimerBat
 func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard {
 	card := domain.StudyPrimerCard{
 		ID: row.ID, OwnerID: row.OwnerID, BatchID: row.BatchID,
-		StudyItem:  domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+		StudyItem:  domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator),
 		MaterialID: row.MaterialID, Position: row.Position,
 	}
 	if row.FirstAnswer.Valid {

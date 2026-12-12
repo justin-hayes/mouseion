@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -349,7 +350,7 @@ func TestIndexLookupDoesNotFallBackBetweenOtherPartsOfSpeech(t *testing.T) {
 		{name: "Ancient Greek adverb asks for a preposition", language: "grc", lemma: "δέω", upos: "ADV"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			result, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: test.language, CanonicalLemma: test.lemma, UPOS: test.upos})
+			result, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: test.language, CanonicalLemma: test.lemma, UPOS: domain.UPOS(test.upos)})
 			require.NoError(t, err)
 			require.False(t, found)
 			require.Empty(t, result.Senses)

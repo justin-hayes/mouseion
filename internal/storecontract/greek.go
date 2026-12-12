@@ -12,7 +12,7 @@ import (
 // greekIdentity is one imported classical identity: a canonical lemma, part of
 // speech, scheme-qualified discriminator, and the citation headword the source
 // froze. The headword is display-only evidence and never part of the identity.
-func greekIdentity(lemma, upos, discriminator, headword string) domain.SnapshotIdentity {
+func greekIdentity(lemma string, upos domain.UPOS, discriminator, headword string) domain.SnapshotIdentity {
 	return domain.SnapshotIdentity{Language: GreekLanguage, CanonicalLemma: lemma, UPOS: upos, LexicalDiscriminator: discriminator, Headword: headword}
 }
 

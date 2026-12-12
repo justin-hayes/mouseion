@@ -141,7 +141,7 @@ func studySourceTokenResolves(row sqlcgen.ListStudySourceTokensRow, identity dom
 	if row.DecisionLemma.Valid {
 		effective = row.DecisionLemma.String
 	}
-	return !row.DecisionExcluded && effective == term && (identity.UPOS == "" || row.Upos == identity.UPOS)
+	return !row.DecisionExcluded && effective == term && (identity.UPOS == "" || row.Upos == string(identity.UPOS))
 }
 
 // studySourceOccurrenceOf projects a token row the way the concordance does,
@@ -164,7 +164,7 @@ func (s *PostgresStore) studySourceOccurrenceOf(ctx context.Context, owner strin
 		StudyUnavailable: speakerLabelOverlap(structure, row.UnitID, row.SentenceUnitStartOffset, row.SentenceUnitEndOffset),
 	}
 	occurrence.ConcordanceOccurrence = domain.ConcordanceOccurrence{
-		Surface: row.Surface, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos,
+		Surface: row.Surface, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos),
 		SentenceText: row.SentenceText, BookStartOffset: row.BookStartOffset, BookEndOffset: row.BookEndOffset,
 		BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID, UnitID: row.UnitID,
 		SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
@@ -230,7 +230,7 @@ type StudyMaterialSentence struct {
 	CurrentBookStartOffset int64
 	CurrentSentence        string
 	EffectiveLemma         string
-	UPOS                   string
+	UPOS                   domain.UPOS
 	Excluded               bool
 }
 
@@ -260,7 +260,7 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 			CurrentBookStartOffset: row.CurrentBookStartOffset,
 			CurrentSentence:        row.CurrentSentenceText,
 			EffectiveLemma:         row.EffectiveLemma,
-			UPOS:                   row.Upos,
+			UPOS:                   domain.UPOS(row.Upos),
 			Excluded:               row.Excluded,
 		}
 	}
@@ -350,7 +350,7 @@ func (s *PostgresStore) RestoreStudyMaterial(ctx context.Context, owner string, 
 // visible and superseded (#3143).
 func makeStudyMaterialCurrent(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem, materialID string) error {
 	if _, err := q.SupersedeOtherCurrentStudyMaterialOfWord(ctx, sqlcgen.SupersedeOtherCurrentStudyMaterialOfWordParams{
-		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
 		LexicalDiscriminator: item.LexicalDiscriminator, Keep: materialID,
 	}); err != nil {
 		return fmt.Errorf("supersede replacement material: %w", err)

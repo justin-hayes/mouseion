@@ -7,6 +7,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/checked"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // CorpusWord is one vocabulary identity seeded into a corpus's analysis
@@ -15,7 +16,7 @@ import (
 // which the sentence-quality gate rejects.
 type CorpusWord struct {
 	Lemma                string
-	UPOS                 string
+	UPOS                 domain.UPOS
 	LexicalDiscriminator string
 	Headword             string
 	Fragment             bool
@@ -83,10 +84,11 @@ func fragmentSentence(word CorpusWord) SeededSentence {
 // templatePart is one word of a seeded sentence before the target is
 // substituted. Exactly one part per template is the target.
 type templatePart struct {
-	target                    bool
-	surface, upos, dependency string
-	head                      int
-	morphology                map[string]string
+	target              bool
+	surface, dependency string
+	upos                domain.UPOS
+	head                int
+	morphology          map[string]string
 }
 
 // sentenceTemplate is the per-language word order. Every non-target token takes

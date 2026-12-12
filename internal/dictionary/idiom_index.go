@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 )
@@ -59,7 +60,7 @@ func (i *Index) HasIdiomEntries() bool {
 // provider defaults a lemma sense gets at lookup, with the headword standing in
 // for the lemma. The derived index stores idiom senses without evidence IDs,
 // and the idiom prompt can confirm only a sense it can cite.
-func finalizeIdiomSenses(senses []enrichment.LexicalSense, language, headword, upos, source, version string) ([]enrichment.LexicalSense, error) {
+func finalizeIdiomSenses(senses []enrichment.LexicalSense, language, headword string, upos domain.UPOS, source, version string) ([]enrichment.LexicalSense, error) {
 	for index := range senses {
 		if senses[index].Source == "" {
 			senses[index].Source = source
@@ -124,13 +125,13 @@ func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idi
 	if err != nil {
 		return idiom.Entry{}, err
 	}
-	if senses, err = finalizeIdiomSenses(senses, language, headword, upos, source, version); err != nil {
+	if senses, err = finalizeIdiomSenses(senses, language, headword, domain.UPOS(upos), source, version); err != nil {
 		return idiom.Entry{}, err
 	}
 	return idiom.Entry{
 		Language:     language,
 		Headword:     headword,
-		UPOS:         upos,
+		UPOS:         domain.UPOS(upos),
 		Words:        words,
 		Placeholders: placeholders,
 		Senses:       senses,
