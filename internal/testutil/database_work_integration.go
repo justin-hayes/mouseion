@@ -58,7 +58,8 @@ func (s StatementWork) Work() int64 {
 // the plan and the pages a call scans depend on whether autovacuum has reached
 // a table yet, which on a busy test server is a matter of timing: one Today
 // render measured about 9,000 blocks before autovacuum analyzed its tables
-// and 4,500 after. A measurement that pg_stat_statements evicted statements
+// and 4,500 after. The vacuum freezes, so a page pinned by a checkpoint is
+// waited for rather than left unvacuumed. A measurement that pg_stat_statements evicted statements
 // during fails rather than under-count.
 func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call func()) DatabaseWork {
 	t.Helper()
@@ -159,7 +160,12 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 	if err := checkNestedTracking(ctx, pool); err != nil {
 		return DatabaseWork{}, err
 	}
-	if _, err := pool.Exec(ctx, `VACUUM (ANALYZE)`); err != nil {
+	// FREEZE makes the vacuum aggressive, so it waits for a page another
+	// process has pinned (the checkpointer writing it, on a busy test server)
+	// instead of skipping it. A skipped page keeps its dead rows, which stop
+	// the table being truncated past it, so the same query would scan more
+	// pages whenever the vacuum happened to meet a checkpoint.
+	if _, err := pool.Exec(ctx, `VACUUM (FREEZE, ANALYZE)`); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
 	}
 	// Every test database leaves its statements behind when it is dropped;
