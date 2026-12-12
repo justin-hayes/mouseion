@@ -22,7 +22,10 @@ templ DevicesDocuments(view DevicesView, csrf string) {
 		</div>
 		<nav class="documents-tabs" aria-label="Document state">
 			for _, t := range documentsTabs {
-				<a class={ documentsTabClass(t.Key, tab) } href={ templ.SafeURL(documentsTabURL(t.Key)) } data-documents-tab={ t.Key }
+				<a
+					class={ documentsTabClass(t.Key, tab) }
+					href={ templ.SafeURL(documentsTabURL(t.Key)) }
+					data-documents-tab={ t.Key }
 					if t.Key == tab {
 						aria-current="page"
 					}
@@ -72,8 +75,7 @@ templ documentsEmpty(text string) {
 // always shown.
 templ documentToggle(title string) {
 	<details class="doc-row__toggle" data-doc-toggle>
-		<summary aria-label={ "Show actions for " + title }>
-		</summary>
+		<summary aria-label={ "Show actions for " + title }></summary>
 	</details>
 }
 
