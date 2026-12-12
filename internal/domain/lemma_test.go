@@ -30,7 +30,17 @@ func TestIsVocabularyStopword(t *testing.T) {
 		{"French ADV là stays eligible", "fr", "là", "ADV", false},
 		{"French ADV où stays eligible", "fr", "où", "ADV", false},
 		{"German ADV pas is unaffected", "de", "pas", "ADV", false},
-		{"Italian ADV ne is unaffected", "it", "ne", "ADV", false},
+		{"Italian ADV non", "it", "non", "ADV", true},
+		{"Italian ADV mica", "it", "mica", "ADV", true},
+		{"Italian ADV eccetera", "it", "eccetera", "ADV", true},
+		{"Italian ADV eccetera lower-case upos", "it-IT", "eccetera", "adv", true},
+		{"Italian CCONJ né", "it", "né", "CCONJ", true},
+		{"Italian ADV né, the pinned treebank's tag", "it", "né", "ADV", true},
+		{"Italian NOUN non stays eligible", "it", "non", "NOUN", false},
+		{"Italian content ADJ pure", "it", "pure", "ADJ", false},
+		{"Italian content NOUN caffè", "it", "caffè", "NOUN", false},
+		{"German ADV non is unaffected", "de", "non", "ADV", false},
+		{"Italian ADV ne is not a French stopword", "it", "ne", "ADV", false},
 		{"Greek ADV conjunction δέ", "grc", "δέ", "ADV", true},
 		{"Greek ADV καί", "grc", "καί", "ADV", true},
 		{"Greek ADV negation οὐ", "grc", "οὐ", "ADV", true},
@@ -65,6 +75,19 @@ func TestIsVocabularyStopword(t *testing.T) {
 			assert.Equal(t, tc.want, IsVocabularyStopword(tc.language, tc.lemma, UPOS(tc.upos)))
 		})
 	}
+}
+
+func TestFunctionWordLemmas(t *testing.T) {
+	// The accessor spans every part of speech a language lists, so context
+	// stopwords see the conjunction né the eligibility list carries too.
+	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it"))
+	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it-IT"))
+	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"))
+	assert.Nil(t, FunctionWordLemmas("de"), "a language without a list has none")
+
+	got := FunctionWordLemmas("fr")
+	got[0] = "casa"
+	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"), "the accessor returns a copy")
 }
 
 func TestIsAdmissibleLemma(t *testing.T) {

@@ -144,9 +144,25 @@ func TestIsContextWordUsesTheFrenchStopwordSet(t *testing.T) {
 	for _, word := range []string{"maison", "homme", "près", "là"} {
 		assert.True(t, isContextWord("fr", word), word)
 	}
-	// The French set is language-scoped: German and Italian are unchanged.
+	// The French set is language-scoped: German is unchanged, and Italian has
+	// its own set below.
 	assert.True(t, isContextWord("de", "ne"), "German ne is not a French stopword")
 	assert.True(t, isContextWord("it", "pas"), "Italian pas is not a French stopword")
+}
+
+func TestIsContextWordUsesTheItalianFunctionWordSet(t *testing.T) {
+	// The words that leave vocabulary eligibility (#3876) are not Lesk signal
+	// either; the set derives from domain.FunctionWordLemmas.
+	for _, word := range []string{"non", "mica", "né", "eccetera"} {
+		assert.False(t, isContextWord("it", word), word)
+		assert.False(t, isContextWord("it-IT", word), word)
+	}
+	for _, word := range []string{"casa", "puro", "pure"} {
+		assert.True(t, isContextWord("it", word), word)
+	}
+	// The Italian set is language-scoped.
+	assert.True(t, isContextWord("de", "mica"), "German mica is not an Italian stopword")
+	assert.True(t, isContextWord("fr", "eccetera"), "French eccetera is not an Italian stopword")
 }
 
 func TestIsContextWordUsesTheClassicalFunctionWordSets(t *testing.T) {
