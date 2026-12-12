@@ -163,11 +163,18 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err != nil {
 		return false, err
 	}
-	offer, open, err := h.studyKeepGoingReady(r, owner, view.Language, status, progress, now)
+	offer, open, err := h.studyKeepGoingReady(r, h.services.Store.Study, owner, view.Language, status, progress, now)
 	if err != nil || !open {
 		return open, err
 	}
 	return h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, now)
+}
+
+// studyKeepGoingReadyStore is what deciding whether Keep going may open reads:
+// the New-word batch offer and the Primer read that can hold Today open.
+type studyKeepGoingReadyStore interface {
+	studyBatchOfferStore
+	primerReadStore
 }
 
 // studyKeepGoingReady reports whether the learner may be in Keep going now: the
@@ -179,8 +186,8 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 // Keep going just introduced; that form carries the Keep going marker, so the
 // request is served rather than sent back to Today, while a taken batch's card
 // (whose Today form carries no marker) still is.
-func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
-	offer, err := h.studyBatchOffer(r, h.services.Store.Study, owner, language, status, progress, now)
+func (h *Handler) studyKeepGoingReady(r *http.Request, store studyKeepGoingReadyStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
+	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now)
 	if err != nil {
 		return offer, false, err
 	}
@@ -189,7 +196,7 @@ func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, s
 	}
 	// A Primer batch on hand, or a taken batch's cards, is Today's work before
 	// Keep going: Keep going never serves a Primer card (ADR 0178 §4).
-	primer, err := h.primerToday(r.Context(), h.services.Store.Study, newPrimerDay(owner, language, now), status, progress)
+	primer, err := h.primerToday(r.Context(), store, newPrimerDay(owner, language, now), status, progress)
 	if err != nil {
 		return offer, false, err
 	}
@@ -229,7 +236,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		return false, err
 	}
 	h.planStudyKeepGoingReviewContexts(r, owner, view.Language, progress, readyContexts, reading, now)
-	production, productionProgress, err := h.studyKeepGoingProduction(ctx, owner, view.Language, progress, selection.Contexts, selection.ReadText)
+	production, productionProgress, err := h.studyKeepGoingProduction(ctx, h.services.Store.Study, owner, view.Language, progress, selection.Contexts, selection.ReadText)
 	if err != nil {
 		return false, err
 	}
@@ -241,7 +248,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		return true, nil
 	}
 	if choice.Production != nil {
-		return h.showStudyProductionCard(r, owner, view, *choice.Production, reading, now)
+		return h.showStudyProductionCard(r, h.services.Store.Study, owner, view, *choice.Production, reading, now)
 	}
 	card, progress, shown, err := h.keepGoingCard(r, store, owner, view.Language, choice, progress, now)
 	if err != nil {
@@ -264,7 +271,7 @@ func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore
 		return false, nil
 	}
 	if studyProductionReveals(r) {
-		return h.showStudyProductionReveal(r, owner, view, progress, readyContexts, selection, now)
+		return h.showStudyProductionReveal(r, h.services.Store.Study, owner, view, progress, readyContexts, selection, now)
 	}
 	card, ok, err := h.keepGoingRevealCard(r, store, owner, progress, readyContexts, now)
 	if err != nil || !ok {

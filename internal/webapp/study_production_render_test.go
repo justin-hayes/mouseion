@@ -189,10 +189,9 @@ func TestStudyProductionCardShowsTheReviewContextSentence(t *testing.T) {
 }
 
 // productionSentenceStore answers the corpus read a Production card's separable
-// marking makes and leaves every other Study method to the embedded interface,
-// so an unexpected read fails loudly.
+// marking makes: it is the sentence seam, so an unexpected read fails to
+// compile.
 type productionSentenceStore struct {
-	StudyStore
 	sentences map[int64]analyzer.Sentence
 }
 
@@ -245,7 +244,7 @@ func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
 	store := &productionSentenceStore{sentences: map[int64]analyzer.Sentence{
 		sentence.SentenceOrdinal: {Tokens: separableProductionTokens()},
 	}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	h := &Handler{}
 	candidate := domain.StudyProductionCandidate{
 		Progress: progress, Production: domain.ProductionProgress{ID: "production-1", ProgressID: progress.ID},
 	}
@@ -253,7 +252,7 @@ func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
 	view := studyPageView{Language: "de", KeepGoing: true}
-	ok, err := h.presentStudyProductionCard(request, "owner", &view, candidate, sentence, false, domain.KeepGoingReading{}, now)
+	ok, err := h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, false, domain.KeepGoingReading{}, now)
 	require.NoError(t, err)
 	require.True(t, ok)
 	front := renderProductionView(t, view)
@@ -267,7 +266,7 @@ func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
 	assert.Contains(t, beforeAnswer, `<mark class="study-card__target" data-study-answer hidden>auf</mark>`, "the particle is present but hidden")
 
 	view = studyPageView{Language: "de", KeepGoing: true}
-	ok, err = h.presentStudyProductionCard(request, "owner", &view, candidate, sentence, true, domain.KeepGoingReading{}, now)
+	ok, err = h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, true, domain.KeepGoingReading{}, now)
 	require.NoError(t, err)
 	require.True(t, ok)
 	revealed := renderProductionView(t, view)

@@ -54,11 +54,10 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 // day's first-attempt cap counts them, including the rows of words that are no
 // longer candidates. Only a Mature word can produce, so a page with none reads
 // nothing here.
-func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language string, progress []domain.StudyProgress, contexts []domain.ReviewContext, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
+func (h *Handler) studyKeepGoingProduction(ctx context.Context, store studyKeepGoingProductionStore, owner, language string, progress []domain.StudyProgress, contexts []domain.ReviewContext, readText []domain.StudyBookReadText) ([]domain.StudyProductionCandidate, []domain.ProductionProgress, error) {
 	if !keepGoingHasMatureWord(progress) {
 		return nil, nil, nil
 	}
-	store := h.services.Store.Study
 	production, err := store.ListStudyProduction(ctx, owner, language)
 	if err != nil {
 		return nil, nil, err
@@ -85,17 +84,48 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, owner, language 
 	return candidates, production, nil
 }
 
+// studyProductionReadStore is the language's Production progress a grade's
+// memory is read from.
+type studyProductionReadStore interface {
+	ListStudyProduction(ctx context.Context, owner, language string) ([]domain.ProductionProgress, error)
+}
+
+// studyProductionUsesStore is a Production card's sentence rotation: each
+// progress's sentences and when the card last showed each.
+type studyProductionUsesStore interface {
+	ListStudyProductionSentenceUses(ctx context.Context, owner, language string) (map[string][]domain.StudyProductionSentenceUse, error)
+}
+
+// studyKeepGoingProductionStore is what choosing Production candidates reads:
+// the language's Production progress, its current Study material and the
+// material's place in its Book, and each progress's sentence uses.
+type studyKeepGoingProductionStore interface {
+	studyProductionReadStore
+	studyProductionUsesStore
+	studyCurrentMaterialStore
+	StudyMaterialPlacementStore
+}
+
+// studyProductionRevealStore is what one Production card's Show answer reads:
+// the candidates, the reading weight, and the Corpus sentence its marking
+// needs.
+type studyProductionRevealStore interface {
+	studyKeepGoingProductionStore
+	keepGoingReadingStore
+	studySentencesStore
+}
+
 // studyProductionPositions is where each current Study material's introducing
 // occurrence sits in its Book now. The set-based read is always made: a
 // material whose sentence the current analysis no longer holds has no position,
 // so the domain refuses it (CONTEXT.md, Read text).
-func (h *Handler) studyProductionPositions(ctx context.Context, store StudyStore, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
+func (h *Handler) studyProductionPositions(ctx context.Context, store StudyMaterialPlacementStore, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	return store.ListStudyMaterialPositions(ctx, owner, language)
 }
 
 // studyProductionUses is each Production progress's sentences and their last
 // production use, read only when the language has Production progress.
-func (h *Handler) studyProductionUses(ctx context.Context, store StudyStore, owner, language string, production []domain.ProductionProgress) (map[string][]domain.StudyProductionSentenceUse, error) {
+func (h *Handler) studyProductionUses(ctx context.Context, store studyProductionUsesStore, owner, language string, production []domain.ProductionProgress) (map[string][]domain.StudyProductionSentenceUse, error) {
 	if len(production) == 0 {
 		return map[string][]domain.StudyProductionSentenceUse{}, nil
 	}
@@ -178,7 +208,7 @@ func keepGoingHasMatureWord(progress []domain.StudyProgress) bool {
 // sentence the rotation chose and its answer side, the reason Keep going offered
 // it, and the forms line the answer shows. A sentence holding a Multiword token
 // or a separable verb blanks every span the recognition card marks.
-func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
+func (h *Handler) showStudyProductionCard(r *http.Request, store studySentencesStore, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	logs, err := h.services.Store.Study.ListStudyReviewLog(r.Context(), owner, candidate.Progress.ID)
 	if err != nil {
 		return false, err
@@ -192,17 +222,17 @@ func (h *Handler) showStudyProductionCard(r *http.Request, owner string, view *s
 		return false, nil
 	}
 	showAnswer := r.URL.Query().Get("answer") == "1"
-	return h.presentStudyProductionCard(r, owner, view, candidate, sentence, showAnswer, reading, now)
+	return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer, reading, now)
 }
 
 // presentStudyProductionCard builds one Production card, marks the sentence the
 // way the recognition card does and loads why it was offered.
-func (h *Handler) presentStudyProductionCard(r *http.Request, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool, reading domain.KeepGoingReading, now time.Time) (bool, error) {
+func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentencesStore, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool, reading domain.KeepGoingReading, now time.Time) (bool, error) {
 	view.Production = newStudyProductionCardView(view.Language, candidate, sentence, showAnswer)
-	if err := h.markMultiwordCard(r.Context(), h.services.Store.Study, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
+	if err := h.markMultiwordCard(r.Context(), store, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
 		return false, err
 	}
-	if err := h.markSeparableCard(r.Context(), h.services.Store.Study, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
+	if err := h.markSeparableCard(r.Context(), store, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
 		return false, err
 	}
 	h.loadCardForms(r.Context(), view.Language, candidate.Progress, &view.Production.cardFace)
@@ -234,7 +264,7 @@ func studyProductionReveals(r *http.Request) bool {
 // still usable. The caller has checked that the request is a Keep going Show
 // answer. ok is false when the named sentence is gone, so the selector picks the
 // next card.
-func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
+func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProductionRevealStore, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
 	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
 	if id == "" {
 		return false, nil
@@ -244,7 +274,7 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view 
 		kind = domain.ReviewContextIntroducing
 	}
 	contextID := strings.TrimSpace(r.URL.Query().Get("context_id"))
-	candidates, _, err := h.studyKeepGoingProduction(r.Context(), owner, view.Language, progress, selection.Contexts, selection.ReadText)
+	candidates, _, err := h.studyKeepGoingProduction(r.Context(), store, owner, view.Language, progress, selection.Contexts, selection.ReadText)
 	if err != nil {
 		return false, err
 	}
@@ -256,11 +286,11 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, owner string, view 
 		if !ok {
 			return false, nil
 		}
-		reading, err := h.loadStudyKeepGoingReading(r.Context(), h.services.Store.Study, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+		reading, err := h.loadStudyKeepGoingReading(r.Context(), store, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
 		if err != nil {
 			return false, err
 		}
-		return h.presentStudyProductionCard(r, owner, view, candidate, sentence, true, reading, now)
+		return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, true, reading, now)
 	}
 	return false, nil
 }
@@ -370,7 +400,7 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 // productionMemoryForGrade is the production memory the grade schedules from: the
 // word's stored one, or a new memory for a first attempt. ok is false when the
 // card was shown with another rep count, so a repeated tap grades once.
-func productionMemoryForGrade(ctx context.Context, store StudyStore, owner, language, progressID string, reps int64, now time.Time) (domain.StudyMemory, bool, error) {
+func productionMemoryForGrade(ctx context.Context, store studyProductionReadStore, owner, language, progressID string, reps int64, now time.Time) (domain.StudyMemory, bool, error) {
 	production, err := store.ListStudyProduction(ctx, owner, language)
 	if err != nil {
 		return domain.StudyMemory{}, false, err

@@ -232,10 +232,8 @@ func overviewRowsFromPage(t *testing.T, page string) (languages []string, rows m
 
 var studyOverviewPageRowPattern = regexp.MustCompile(`(?s)<li class="study-overview__row" id="[^"]*" data-language="([^"]+)">(.*?)</li>`)
 
-// discardListFailure is a Study store whose Discarded list read fails.
-type discardListFailure struct {
-	StudyStore
-}
+// discardListFailure is the overview's Discarded list read failing.
+type discardListFailure struct{}
 
 func (discardListFailure) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
 	return nil, errors.New("discarded list unavailable")
@@ -243,12 +241,10 @@ func (discardListFailure) ListStudyDiscards(context.Context, string, string) ([]
 
 func TestStudyOverviewDiscardedCountIsUnavailableWhenTheListCannotBeRead(t *testing.T) {
 	t.Parallel()
-	h, _, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = discardListFailure{StudyStore: services.Store.Study}
-	})
+	h := &Handler{}
 	row := studyOverviewRow{Language: "de"}
 
-	requireHandler(t, h).studyOverviewDiscarded(t.Context(), fixtures.OwnerID, &row)
+	h.studyOverviewDiscarded(t.Context(), discardListFailure{}, fixtures.OwnerID, &row)
 
 	require.True(t, row.DiscardsUnavailable)
 	require.Zero(t, row.Discarded)
