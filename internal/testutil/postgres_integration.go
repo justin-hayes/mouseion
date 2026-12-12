@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -16,8 +17,10 @@ import (
 	"regexp"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -39,6 +42,11 @@ const integrationLockKey = 90420009
 var serverURL struct {
 	sync.Mutex
 	url string
+	// containerOwned reports whether url is this harness's own Testcontainers
+	// container (started or reused), not an external server or the localhost
+	// fallback. Only an owned container dies with the run, which is what
+	// disposable-container mode relies on.
+	containerOwned bool
 }
 
 // Postgres returns a private database for t, cloned from a template database
@@ -76,6 +84,10 @@ func PostgresAt(t *testing.T, ctx context.Context, key string, migrate func(stri
 	return postgresWithKey(t, ctx, explicit, migrate)
 }
 
+// explicitKeyPrefix marks a caller-stated key in a template's identity, as
+// opposed to a named migrate function.
+const explicitKeyPrefix = "key:"
+
 // explicitMigrateKey returns the template key for a caller-stated key, and an
 // error, telling the caller how to fix the call, for an empty one.
 func explicitMigrateKey(key string) (string, error) {
@@ -83,7 +95,7 @@ func explicitMigrateKey(key string) (string, error) {
 		return "", errors.New("testutil.PostgresAt needs a non-empty key that states the schema state, " +
 			`for example "application before migration 000125"`)
 	}
-	return "key:" + key, nil
+	return explicitKeyPrefix + key, nil
 }
 
 // closureName matches the runtime name of an anonymous function, such as
@@ -106,26 +118,33 @@ func namedMigrateKey(migrate func(string) error) (string, error) {
 func postgresWithKey(t *testing.T, ctx context.Context, key string, migrate func(string) error) (string, *pgxpool.Pool) {
 	t.Helper()
 	adminURL := integrationServerURL(t, ctx)
-	name := testDatabasePrefix + randomHex(t)
-	if err := createDatabase(ctx, adminURL, name, key, migrate); err != nil {
-		t.Fatalf("create integration database: %v", err)
-	}
-	// A finished test hands its clone to the background drop queue instead of
-	// waiting for PostgreSQL 19's forced checkpoint. The queue drops only names
-	// this process created. Anything a process exits with still queued is reaped
-	// by the age-based cleanup on the next run.
-	//
-	// A disposable container is removed with the run, so dropping its clones
-	// only buys checkpoints for databases about to disappear. The mode is
-	// opt-in because the named container is reused locally.
-	if !disposableTestContainer() {
-		t.Cleanup(func() { drops.enqueue(backgroundDrop{adminURL: adminURL, name: name}) })
-	}
-
+	name := cloneName()
 	databaseURL, err := withDatabase(adminURL, name)
 	if err != nil {
 		t.Fatalf("integration database URL: %v", err)
 	}
+	if err := createDatabase(ctx, adminURL, name, key, migrate); err != nil {
+		t.Fatalf("create integration database: %v", err)
+	}
+	// A finished test hands its clone to the background queue instead of
+	// waiting for PostgreSQL 19's forced checkpoint. The queue works only on
+	// names this process created. Anything a process exits with still queued is
+	// reaped by the age-based cleanup on the next run.
+	//
+	// A disposable container is removed with the run, so dropping its clones
+	// only buys checkpoints for databases about to disappear. The mode is
+	// opt-in, and it only applies to the container this harness owns: an
+	// external server outlives the run, so its clones must still be dropped.
+	// A clone the run keeps also keeps its statements, so its cleanup forgets
+	// them instead: pg_stat_statements is bounded, and a measurement late in
+	// the run must not see another test's statements evicted.
+	forgetClone := disposableTestContainer() && ownsContainer()
+	t.Cleanup(func() {
+		backgroundDropQueue.enqueue(backgroundDrop{
+			adminURL: adminURL, databaseURL: databaseURL, name: name, forgetStatements: forgetClone,
+		})
+	})
+
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		t.Fatalf("open integration database: %v", err)
@@ -196,10 +215,19 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 			if err != nil {
 				t.Fatalf("get PostgreSQL container connection string: %v", err)
 			}
+			serverURL.containerOwned = true
 		}
 	}
 	serverURL.url = databaseURL
 	return databaseURL
+}
+
+// ownsContainer reports whether the resolved server is this harness's own
+// Testcontainers container, which dies with the run.
+func ownsContainer() bool {
+	serverURL.Lock()
+	defer serverURL.Unlock()
+	return serverURL.containerOwned
 }
 
 // createDatabase clones name from the template database for migrate.
@@ -276,6 +304,13 @@ func cleanupOnOwnConnection(ctx context.Context, adminURL string, policy cleanup
 	}
 	defer func() { _ = conn.Close(context.Background()) }() //nolint:errcheck // best-effort housekeeping
 	_ = cleanupDatabases(ctx, conn, policy)                 //nolint:errcheck // a database it cannot drop is retried by the next run
+	if ownsContainer() {
+		orphanCleanupOnce.Do(func() {
+			// A clone a killed process left behind has no open session and an
+			// owner that is gone, so it need not wait for the age threshold.
+			_ = cleanupOrphanedClones(ctx, conn) //nolint:errcheck // a database it cannot drop is retried by the next run
+		})
+	}
 }
 
 // Name prefixes of the databases this harness creates. Cleanup touches
@@ -520,8 +555,23 @@ func installDatabaseWorkExtension(ctx context.Context, templateURL string) (err 
 // key, the embedded migrations, and the migration library versions (River's
 // schema comes from its module version).
 func templateDatabaseName(key string) string {
+	return templateDatabaseNameForBuild(key, testBinaryDigest())
+}
+
+// templateDatabaseNameForBuild is templateDatabaseName for a stated build. An
+// explicit key (PostgresAt) may name a fixture that test code seeds, and no
+// migration records the seeding, so the template also covers the running test
+// binary's build: changed test code gets a fresh template instead of a stale
+// fixture, and an unchanged build keeps the same name across runs. A named
+// migrate function (Postgres) builds application schema only, which the
+// migrations below define, so its template is shared across packages and
+// builds.
+func templateDatabaseNameForBuild(key, build string) string {
 	h := sha256.New()
 	h.Write([]byte(key + "\n"))
+	if strings.HasPrefix(key, explicitKeyPrefix) {
+		h.Write([]byte("build:" + build + "\n"))
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, dep := range info.Deps {
 			if strings.HasPrefix(dep.Path, "github.com/riverqueue/") || strings.HasPrefix(dep.Path, "github.com/golang-migrate/") {
@@ -545,6 +595,139 @@ func templateDatabaseName(key string) string {
 	return templateDatabasePrefix + hex.EncodeToString(h.Sum(nil))[:16]
 }
 
+var (
+	testBinaryDigestOnce  sync.Once
+	testBinaryDigestValue string
+)
+
+// testBinaryDigest hashes the running test binary once. Go builds are
+// reproducible, so unchanged test code keeps the same digest and its templates
+// are reused across runs; changed test code gets a fresh template instead of a
+// fixture seeded by old code. A binary that cannot be read contributes
+// nothing, leaving the key and migrations to identify the template.
+func testBinaryDigest() string {
+	testBinaryDigestOnce.Do(func() {
+		path, err := os.Executable()
+		if err != nil {
+			return
+		}
+		file, err := os.Open(path) //nolint:gosec // the running test binary's own path
+		if err != nil {
+			return
+		}
+		defer func() { _ = file.Close() }() //nolint:errcheck // read-only, and a close error changes nothing
+		h := sha256.New()
+		if _, err := io.Copy(h, file); err != nil {
+			return
+		}
+		testBinaryDigestValue = hex.EncodeToString(h.Sum(nil))[:16]
+	})
+	return testBinaryDigestValue
+}
+
+var (
+	bootIDOnce  sync.Once
+	bootIDValue string
+)
+
+// bootID is an 8-hex-character identity of this machine's current boot, or
+// empty where the platform has none. A clone records it with its owner's
+// process, so a clone from another boot (or another host) is known to have no
+// live owner.
+func bootID() string {
+	bootIDOnce.Do(func() {
+		id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+		if err != nil {
+			return
+		}
+		sum := sha256.Sum256(id)
+		bootIDValue = hex.EncodeToString(sum[:])[:8]
+	})
+	return bootIDValue
+}
+
+// cloneName is a test database clone's name. It encodes the creating process
+// and boot so a later run can tell that a killed run's clone has no owner;
+// the random suffix keeps names unique within a run.
+func cloneName() string {
+	return fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, os.Getpid(), bootID(), randomSuffix())
+}
+
+// cloneOwner reads the process and boot a clone name records. It reports false
+// for a name without them, such as one an earlier harness made, which only the
+// age-based cleanup may drop.
+func cloneOwner(name string) (pid int, boot string, ok bool) {
+	rest, found := strings.CutPrefix(name, testDatabasePrefix)
+	if !found {
+		return 0, "", false
+	}
+	parts := strings.Split(rest, "_")
+	if len(parts) != 3 {
+		return 0, "", false
+	}
+	pid, err := strconv.Atoi(parts[0])
+	if err != nil || pid <= 0 {
+		return 0, "", false
+	}
+	if len(parts[1]) != 8 || len(parts[2]) != 16 {
+		return 0, "", false
+	}
+	if _, err := hex.DecodeString(parts[1] + parts[2]); err != nil {
+		return 0, "", false
+	}
+	return pid, parts[1], true
+}
+
+// cloneOwnerAlive reports whether the process that made a clone may still be
+// running it: the clone is from this boot and its process exists. A pid reused
+// by another process keeps the clone until the age-based cleanup, which is the
+// safe direction.
+func cloneOwnerAlive(pid int, boot string) bool {
+	if boot != bootID() {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// cleanupOrphanedClones drops clones whose creating process is gone and that no
+// session uses, so a killed run does not wait for the age threshold to release
+// its databases. It never drops a clone whose process may still be running.
+func cleanupOrphanedClones(ctx context.Context, admin *pgx.Conn) error {
+	rows, err := admin.Query(ctx, `
+SELECT d.datname
+FROM pg_database d
+WHERE starts_with(d.datname, $1)
+  AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)`,
+		testDatabasePrefix)
+	if err != nil {
+		return fmt.Errorf("list orphaned clones: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+		var name string
+		err := row.Scan(&name)
+		return name, err
+	})
+	if err != nil {
+		return fmt.Errorf("list orphaned clones: %w", err)
+	}
+	var errs []error
+	for _, name := range names {
+		pid, boot, ok := cloneOwner(name)
+		if !ok || cloneOwnerAlive(pid, boot) {
+			continue
+		}
+		if _, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)); err != nil {
+			errs = append(errs, fmt.Errorf("drop orphaned clone %s: %w", name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// orphanCleanupOnce runs orphaned-clone cleanup once per process, alongside the
+// first template's age-based cleanup.
+var orphanCleanupOnce sync.Once
+
 func dropDatabase(ctx context.Context, adminURL, name string) (err error) {
 	admin, err := pgx.Connect(ctx, adminURL)
 	if err != nil {
@@ -552,6 +735,25 @@ func dropDatabase(ctx context.Context, adminURL, name string) (err error) {
 	}
 	defer func() { err = errors.Join(err, admin.Close(context.Background())) }()
 	_, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdent(name)+" WITH (FORCE)")
+	return err
+}
+
+// forgetCloneStatements removes a finished clone's pg_stat_statements entries
+// without dropping it, so a disposable container that keeps about a run's
+// clones does not cross the statement limit and evict a later measurement's
+// entries. The reset is scoped to the clone's database and takes no
+// checkpoint. It runs against the clone, whose template installs the
+// extension; an external server need not have it in the maintenance database.
+func forgetCloneStatements(ctx context.Context, databaseURL string) (err error) {
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close(context.Background())) }()
+	_, err = conn.Exec(ctx, `
+SELECT pg_stat_statements_reset(0, d.oid, 0)
+FROM pg_database d
+WHERE d.datname = current_database()`)
 	return err
 }
 
@@ -567,18 +769,22 @@ const dropWorkers = 12
 // a clone that is not dropped in time is left to the age-based cleanup.
 const dropTimeout = time.Minute
 
-// dropDrainTimeout bounds waiting for this process's queued drops at exit.
+// dropDrainTimeout bounds one drain: a package's TestMain drains at process
+// exit, and tests drain to observe a finished clone's drop.
 const dropDrainTimeout = 2 * time.Minute
 
-// backgroundDrop is a clone this process has finished with.
+// backgroundDrop is a clone this process has finished with. forgetStatements
+// instead of a drop keeps the clone for a disposable container but removes its
+// pg_stat_statements entries, so they cannot evict a later measurement's.
 type backgroundDrop struct {
-	adminURL, name string
+	adminURL, databaseURL, name string
+	forgetStatements            bool
 }
 
 // backgroundDrops queues the clones this process created for the workers that
-// drop them. It holds only names postgresWithKey made, so it never drops
-// another process's database, and draining it waits only for this process's
-// queue: it never looks at the server.
+// drop them or forget their statements. It holds only names postgresWithKey
+// made, so it never drops another process's database, and draining it waits
+// only for this process's queue: it never looks at the server.
 //
 // It is a queue rather than a bounded channel so enqueuing from a test's
 // cleanup never blocks; a long run's drops cannot back up behind the workers
@@ -590,7 +796,7 @@ type backgroundDrops struct {
 	running int
 }
 
-var drops = startBackgroundDrops(dropWorkers)
+var backgroundDropQueue = startBackgroundDrops(dropWorkers)
 
 func startBackgroundDrops(workers int) *backgroundDrops {
 	q := &backgroundDrops{}
@@ -620,8 +826,13 @@ func (q *backgroundDrops) work() {
 		q.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), dropTimeout)
-		// A clone that cannot be dropped stays until the age-based cleanup.
-		_ = dropDatabase(ctx, job.adminURL, job.name) //nolint:errcheck // reaped by the age-based cleanup
+		if job.forgetStatements {
+			// A clone whose statements stay is reaped by the container.
+			_ = forgetCloneStatements(ctx, job.databaseURL) //nolint:errcheck // a later measurement is still correct, only less likely to be evicted
+		} else {
+			// A clone that cannot be dropped stays until the age-based cleanup.
+			_ = dropDatabase(ctx, job.adminURL, job.name) //nolint:errcheck // reaped by the age-based cleanup
+		}
 		cancel()
 
 		q.mu.Lock()
@@ -633,14 +844,11 @@ func (q *backgroundDrops) work() {
 
 // drain waits until this process's queue is empty, so every clone queued so
 // far, and any queued by another test while it waits, has been dropped; ctx
-// bounds the wait. It never looks at the server, so it cannot drain another
-// process's clones.
+// bounds the wait. A package's TestMain calls it at process exit, and tests
+// call it to observe a finished clone's drop. It never looks at the server, so
+// it cannot drain another process's clones.
 func (q *backgroundDrops) drain(ctx context.Context) {
-	stop := context.AfterFunc(ctx, func() {
-		q.mu.Lock()
-		q.idle.Broadcast()
-		q.mu.Unlock()
-	})
+	stop := context.AfterFunc(ctx, q.wake)
 	defer stop()
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -650,6 +858,13 @@ func (q *backgroundDrops) drain(ctx context.Context) {
 		}
 		q.idle.Wait()
 	}
+}
+
+// wake ends a drain's wait so it can observe a cancelled context.
+func (q *backgroundDrops) wake() {
+	q.mu.Lock()
+	q.idle.Broadcast()
+	q.mu.Unlock()
 }
 
 func withDatabase(rawURL, name string) (string, error) {

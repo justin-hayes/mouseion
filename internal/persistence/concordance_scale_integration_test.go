@@ -29,10 +29,10 @@ var documentationScaleLibrary = scaleLibrary{books: 12, units: 20, sentencesPerU
 // library. The template creates it, and each clone finds it by name.
 const scaleLibraryOwner = "scale-library"
 
-// documentationScaleLibraryKey identifies the template that holds
-// documentationScaleLibrary, seeded once per run. Tests naming the same key
-// clone one database. Change the key whenever seedScaleBook changes, because
-// a completed template outlives the run that built it.
+// documentationScaleLibraryKey states the fixture a template holds, seeded
+// once per run. Tests naming the same key clone one database. A template's
+// identity also covers the running test binary's build, so changed seeding
+// code rebuilds it instead of cloning a stale fixture.
 const documentationScaleLibraryKey = "study scale library, 552k tokens"
 
 // documentationScaleDatabase returns a database cloned from the template
@@ -45,8 +45,8 @@ func documentationScaleDatabase(t *testing.T, ctx context.Context) (databaseURL,
 // scaleLibraryDatabase returns a database cloned from the template that key
 // names, seeded with library under scaleLibraryOwner, and the ID of the
 // library's owner. The preparation migrates and seeds once per run; the key
-// must name the fixture and change with the seeding code, because tests naming
-// the same key share a template that outlives the run that built it.
+// names the fixture, and the template identity also covers the running test
+// binary's build, so changed seeding code rebuilds it.
 func scaleLibraryDatabase(t *testing.T, ctx context.Context, key string, library scaleLibrary) (databaseURL, owner string) {
 	t.Helper()
 	databaseURL, pool := testutil.PostgresAt(t, ctx, key, func(url string) error {

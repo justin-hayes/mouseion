@@ -184,9 +184,13 @@ build tag is not analysed.
   `MOUSEION_TEST_DATABASE_URL` to a PostgreSQL role with `CREATEDB`. Where the
   test container is removed with the job (CI), set
   `MOUSEION_TEST_DISPOSABLE_CONTAINER=1`; the harness then skips the per-test
-  drops described below and relies on the container's removal. Leave it unset
-  locally, where the named container is reused and skipped drops would
-  accumulate `mouseion_t_*` databases until the 6-hour cleanup. Remove the
+  drops described below and relies on the container's removal. It skips them
+  only when it started or reused its own container, since an external server
+  outlives the run, and it still forgets each finished clone's
+  `pg_stat_statements` entries, because a run's clones stay live and a late
+  measurement must not see another test's statements evicted. Leave it unset locally, where the named container is reused
+  and skipped drops would accumulate `mouseion_t_*` databases until the 6-hour
+  cleanup. Remove the
   reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
   major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
   container, which tested against PostgreSQL 16.
@@ -195,7 +199,9 @@ build tag is not analysed.
   open connection and are older than 6 hours (abandoned by a killed test
   process), and `mouseion_tmpl_*` templates other than the requested one that
   are older than 24 hours (superseded by a migration change or another
-  worktree). Age is the database's creation time on disk
+  worktree). A clone's name records its creating process and boot, so on a
+  container the harness owns it also drops a clone whose process is gone as
+  soon as it sees it, without waiting the 6 hours. Age is the database's creation time on disk
   (`pg_stat_file`). Each template is built under its own advisory lock (builds of
   different templates run concurrently, and one wanted by several processes is
   built once), under a scratch name that is renamed when complete. A process
@@ -221,8 +227,11 @@ build tag is not analysed.
   schema completely and `migrate` must not depend on a variable the key does
   not name. The template's identity also hashes the embedded migrations and the
   River and golang-migrate versions, so changing either builds a fresh
-  template. In `internal/persistence`, `postgresBefore` and `postgresAt` build
-  the key from a migration version.
+  template. An explicit key additionally hashes the running test binary's
+  build, because a key may name a seeded fixture that no migration records;
+  changed test code then rebuilds the fixture instead of cloning stale data.
+  In `internal/persistence`, `postgresBefore` and `postgresAt` build the key
+  from a migration version.
   CI's "Integration tests" job runs the suite under the race detector with
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
@@ -243,10 +252,7 @@ build tag is not analysed.
   race detector, which would distort the measurements. It derives the packages
   and the `-run` pattern from the files carrying the `budget` build constraint,
   so only the budget tests run, and a new budget test cannot be left out.
-  Alongside the page and query budgets, this suite runs `testutil`'s exhaustive
-  harness checks: the statement-measurement test and the concurrency matrix for
-  template builds and cleanup. Pull-request CI runs only the harness's
-  correctness tests. Each
+  Each
   repeatable timed operation runs once by default; set
   `MOUSEION_TEST_BUDGET_REPETITIONS` to a positive whole number to run it that
   many times after its warm-up and judge the fastest, which separates a real
@@ -269,6 +275,10 @@ build tag is not analysed.
   issue is closed by hand. When a run fails before the budget tests report,
   including a setup failure, the issue says that instead of naming budget
   failures.
+- **Harness checks** — alongside the page and query budgets, `make test-budget`
+  runs `testutil`'s exhaustive harness checks: the statement-measurement test
+  and the concurrency matrix for template builds and cleanup. Pull-request CI
+  runs only the harness's correctness tests.
 - **Database-work tests** — an integration test can hold a page request or
   store call to a database-block budget instead of an elapsed-time budget.
   `testutil.MeasureDatabaseWork` resets `pg_stat_statements` for the test's own

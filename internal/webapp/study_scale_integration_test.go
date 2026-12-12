@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"testing"
 
@@ -18,26 +17,6 @@ import (
 // learner's Book: about a deployed library's inventory (a 552,000-token library
 // holds well over a hundred thousand identities across its Books).
 const studyScaleIdentities = 250000
-
-// studyScaleLibrary returns a database cloned from the template that holds a
-// learner with the twelve prepared words and a Book inflated with identities
-// vocabulary identities, seeded once per run. The key names the fixture, so
-// tests that want the same fixture share one build.
-func studyScaleLibrary(t *testing.T, ctx context.Context, identities int) string {
-	t.Helper()
-	return studyScaleTemplate(t, ctx,
-		fmt.Sprintf("Study scale library with twelve prepared words, %d vocabulary identities", identities),
-		identities, (*studyHarness).preparedTwelve)
-}
-
-// studyReportsScaleLibrary is studyScaleLibrary for the Study reports tests,
-// whose fixture holds two prepared words instead of twelve.
-func studyReportsScaleLibrary(t *testing.T, ctx context.Context, identities int) string {
-	t.Helper()
-	return studyScaleTemplate(t, ctx,
-		fmt.Sprintf("Study reports scale library with two prepared words, %d vocabulary identities", identities),
-		identities, (*studyHarness).prepared)
-}
 
 // studyScaleTemplate builds a migrated database, seeds it through prepare, and
 // inflates its Library to identities vocabulary identities, then returns a

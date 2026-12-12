@@ -150,14 +150,6 @@ BEGIN
   RETURN NEW;
 END $$;`)
 			require.NoError(t, err)
-			t.Cleanup(func() {
-				if _, err := store.Pool().Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_baum_write ON `+tc.table); err != nil {
-					t.Logf("drop the test trigger: %v", err)
-				}
-				if _, err := store.Pool().Exec(context.Background(), `DROP FUNCTION IF EXISTS reject_baum_write()`); err != nil {
-					t.Logf("drop the test trigger function: %v", err)
-				}
-			})
 			_, err = store.Pool().Exec(ctx,
 				`CREATE TRIGGER reject_baum_write BEFORE INSERT ON `+tc.table+` FOR EACH ROW EXECUTE FUNCTION reject_baum_write();`)
 			require.NoError(t, err)
