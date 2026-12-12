@@ -158,7 +158,12 @@ in reading order, with its title, the share of its text read and when it was
 last read, plus the Book's total share over the selected units. A unit's share
 is the union of the placed pieces of its Read spans of at least 5 seconds in the
 Book's current analysis, as a whole percentage rounded down, so overlapping and
-repeated reading count once and never push a unit past 100%. A unit the learner
+repeated reading count once and never push a unit past 100%. Whitespace that
+lies only between read pieces, or between a read piece and an end of the unit,
+counts as read: a page that ends at a paragraph or sentence boundary stops just
+before the separator the next page starts just after, and those few characters
+must not hold a fully read unit at 99%. A gap holding any other character, such
+as a skipped page, still counts as unread. A unit the learner
 skipped shows 0%, and the Book total is the covered share of all selected units'
 text, so a long skipped unit weighs more than a short one. The last read time is
 the latest such span that showed part of the unit, in the Reading position's age

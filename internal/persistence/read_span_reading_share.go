@@ -11,7 +11,8 @@ import (
 
 // BookReadingShare is what Book detail's "What you've read" shows: for each
 // selected unit of the Book's main text, in reading order, the share of its text
-// covered by the union of the counting Read spans' placed pieces and when it was
+// covered by the union of the counting Read spans' placed pieces (with the
+// whitespace-only gaps between them bridged, domain.CoveredShare) and when it was
 // last read, plus the Book's total share over the selected units. A counting
 // span is one placed against the Book's current analysis that held the screen
 // for at least 5 seconds. The result is empty when no counting span is placed in
@@ -62,14 +63,14 @@ func bookReadingShare(ctx context.Context, db sqlcgen.DBTX, owner, bookID string
 	share := domain.BookReadingShare{}
 	measured := make([]domain.ReadingShareUnit, 0, len(units))
 	for _, unit := range units {
-		measured = append(measured, domain.ReadingShareUnit{TextLength: unit.TextLength, Selected: unit.Selected, Pieces: counted[unit.UnitID]})
+		measured = append(measured, domain.ReadingShareUnit{Text: unit.Text, Selected: unit.Selected, Pieces: counted[unit.UnitID]})
 		if !unit.Selected {
 			continue
 		}
 		share.Units = append(share.Units, domain.BookReadingShareUnit{
 			UnitID:   unit.UnitID,
 			Title:    domain.UnitDisplayTitle(unit.Title, unit.TitleSource, unit.ManifestID, int(unit.UnitOrder)+1),
-			Share:    domain.CoveredShare(unit.TextLength, counted[unit.UnitID]),
+			Share:    domain.CoveredShare(unit.Text, counted[unit.UnitID]),
 			LastRead: lastRead[unit.UnitID],
 		})
 	}
