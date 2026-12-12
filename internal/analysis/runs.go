@@ -18,8 +18,6 @@ type analysisRunStore interface { //nolint:interfacebloat // one seam over the r
 	// uses across its several statements.
 	BeginReadOnly(ctx context.Context) (pgx.Tx, error)
 
-	LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error
-	AdmitBookForAnalysisTx(ctx context.Context, tx pgx.Tx, owner, bookID string) error
 	AnalysisSubmissionInputsTx(ctx context.Context, tx pgx.Tx, owner, sourceID string) (persistence.AnalysisSubmissionInputs, error)
 	AnalysisRunForSubmissionTx(ctx context.Context, tx pgx.Tx, owner string, identity persistence.NewAnalysisRun) (persistence.AnalysisRunMatch, error)
 	AnalysisRunHandleTx(ctx context.Context, tx pgx.Tx, owner, runID string) (persistence.AnalysisRunHandle, error)

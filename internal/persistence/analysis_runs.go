@@ -122,30 +122,6 @@ func (s *PostgresStore) BeginReadOnly(ctx context.Context) (pgx.Tx, error) {
 	return s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 }
 
-// LockOwnerAnalysisTx serializes analysis submissions, retries, cancellations
-// and publication for one learner with a transaction-scoped advisory lock on
-// the caller's transaction (ADR 0010). The lock key is the owner namespace the
-// analysis service has always used.
-func (s *PostgresStore) LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner)
-	return err
-}
-
-// AdmitBookForAnalysisTx locks the optional Book of a submission and reports
-// domain.ErrAnalysisJobNotFound when it does not exist. The Book row lock is
-// shared with current-reading transitions, so admission and the run write
-// linearize with a concurrent start.
-func (s *PostgresStore) AdmitBookForAnalysisTx(ctx context.Context, tx pgx.Tx, owner, bookID string) error {
-	_, err := sqlcgen.New(tx).LockAnalysisBook(ctx, sqlcgen.LockAnalysisBookParams{OwnerID: owner, BookID: bookID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrAnalysisJobNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("lock Book in Reading for analysis: %w", err)
-	}
-	return nil
-}
-
 // AnalysisSubmissionInputsTx loads the immutable source fields a submission
 // turns into River job arguments. A missing source is
 // domain.ErrAnalysisJobNotFound.

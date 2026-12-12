@@ -29,9 +29,13 @@ func TestAnalysisRunSubmissionRoundTrip(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	require.NoError(t, store.LockOwnerAnalysisTx(ctx, tx, owner.ID))
-	require.NoError(t, store.AdmitBookForAnalysisTx(ctx, tx, owner.ID, book.ID))
-	require.ErrorIs(t, store.AdmitBookForAnalysisTx(ctx, tx, owner.ID, uuid.NewString()), domain.ErrAnalysisJobNotFound)
+	require.NoError(t, store.LockAnalysisOwnerTx(ctx, tx, owner.ID))
+	admitted, err := store.LockBookForAnalysisAdmissionTx(ctx, tx, owner.ID, book.ID)
+	require.NoError(t, err)
+	require.True(t, admitted)
+	admitted, err = store.LockBookForAnalysisAdmissionTx(ctx, tx, owner.ID, uuid.NewString())
+	require.NoError(t, err)
+	require.False(t, admitted)
 
 	inputs, err := store.AnalysisSubmissionInputsTx(ctx, tx, owner.ID, source.ID)
 	require.NoError(t, err)
@@ -280,8 +284,9 @@ func TestAnalysisRunStoreReportsCancelledContext(t *testing.T) {
 
 	_, err = store.BeginReadOnly(cancelled)
 	require.Error(t, err)
-	require.Error(t, store.LockOwnerAnalysisTx(cancelled, tx, owner.ID))
-	require.Error(t, store.AdmitBookForAnalysisTx(cancelled, tx, owner.ID, book.ID))
+	require.Error(t, store.LockAnalysisOwnerTx(cancelled, tx, owner.ID))
+	_, err = store.LockBookForAnalysisAdmissionTx(cancelled, tx, owner.ID, book.ID)
+	require.Error(t, err)
 	_, err = store.AnalysisSubmissionInputsTx(cancelled, tx, owner.ID, source.ID)
 	require.Error(t, err)
 	_, err = store.AnalysisRunForSubmissionTx(cancelled, tx, owner.ID, NewAnalysisRun{})
