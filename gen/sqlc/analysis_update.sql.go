@@ -177,6 +177,7 @@ func (q *Queries) ListClassicalAnalysisUpdates(ctx context.Context, arg ListClas
 }
 
 const listPublishedAnalysisUpdates = `-- name: ListPublishedAnalysisUpdates :many
+
 SELECT cai.source_material_id,s.language,cai.analysis_run_id,
 	r.analyzer_name,r.analyzer_version,r.config_identity,r.snapshot_id,r.content_revision_id,
 	a.normalization_profile,a.normalization_version,
@@ -211,6 +212,10 @@ type ListPublishedAnalysisUpdatesRow struct {
 	Count_2              int64
 }
 
+// Analysis update: the offers compared against the published EPUB analysis or
+// the classical prepared-definition record, and the confirmation revalidated
+// under the owner's analysis lock (ADR 0107, ADR 0116). The lock itself is in
+// analysis_owner_lock.sql, shared with the other analysis workflows.
 // The published EPUB analyses of the sources an offer lookup asked about. The
 // normalization identity comes from the artifact, so runs created before ADR
 // 0107 are judged without a backfill.
@@ -245,20 +250,4 @@ func (q *Queries) ListPublishedAnalysisUpdates(ctx context.Context, arg ListPubl
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockOwnerAnalysis = `-- name: LockOwnerAnalysis :exec
-
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 191))
-`
-
-// Analysis update: the offers compared against the published EPUB analysis or
-// the classical prepared-definition record, the confirmation revalidated under
-// lock, and the advisory lock that serializes updates (ADR 0107, ADR 0116).
-// Serialize Analysis submissions and updates for one learner on the caller's
-// transaction, so a confirmation revalidates against the analysis a concurrent
-// update left behind.
-func (q *Queries) LockOwnerAnalysis(ctx context.Context, ownerID string) error {
-	_, err := q.db.Exec(ctx, lockOwnerAnalysis, ownerID)
-	return err
 }

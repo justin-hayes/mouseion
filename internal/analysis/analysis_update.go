@@ -226,10 +226,10 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 	if err = s.store.LockOwnerAnalysisTx(ctx, tx, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis update: %w", err)
 	}
-	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
+	if err := admitToReadBookAnalysis(ctx, s.store, tx, owner, bookID); err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := s.loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}

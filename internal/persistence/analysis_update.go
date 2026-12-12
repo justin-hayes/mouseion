@@ -156,10 +156,3 @@ func (s *PostgresStore) CompletedAnalysisRunMatchesTx(ctx context.Context, tx pg
 	}
 	return matches, nil
 }
-
-// LockOwnerAnalysisTx serializes Analysis submissions and updates for one
-// learner on the caller's transaction, so a confirmation revalidates against
-// the analysis a concurrent update left behind (ADR 0010).
-func (s *PostgresStore) LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error {
-	return sqlcgen.New(tx).LockOwnerAnalysis(ctx, owner)
-}

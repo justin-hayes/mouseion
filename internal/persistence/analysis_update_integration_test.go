@@ -112,49 +112,6 @@ func TestCompletedAnalysisRunMatchesTxComparesTheArtifactIdentity(t *testing.T) 
 	require.NoError(t, tx.Rollback(ctx))
 }
 
-// The analysis update lock is taken on the caller's transaction and released
-// with it, on the owner key Analysis submissions and updates share (ADR 0010).
-func TestLockOwnerAnalysisHoldsTheOwnerKeyUntilTheTransactionEnds(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "analysis-update-lock")
-	require.NoError(t, err)
-
-	tx, err := store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	require.NoError(t, store.LockOwnerAnalysisTx(ctx, tx, owner.ID))
-
-	contender, err := store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	var locked bool
-	require.NoError(t, contender.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 191))`, owner.ID).Scan(&locked))
-	assert.False(t, locked, "the update transaction holds the owner key until it ends")
-	require.NoError(t, contender.Rollback(ctx))
-
-	require.NoError(t, tx.Rollback(ctx))
-
-	after, err := store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	require.NoError(t, after.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 191))`, owner.ID).Scan(&locked))
-	assert.True(t, locked, "the lock releases with the transaction that took it")
-	require.NoError(t, after.Rollback(ctx))
-}
-
-// A database failure taking the lock is reported, never mistaken for a lock
-// taken.
-func TestLockOwnerAnalysisReportsADatabaseError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	tx, err := store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	require.Error(t, store.LockOwnerAnalysisTx(cancelled, tx, uuid.NewString()))
-	require.NoError(t, tx.Rollback(ctx))
-}
-
 // A database failure reading the classical update identities is reported, never
 // mistaken for no offers.
 func TestListClassicalAnalysisUpdatesReportsADatabaseError(t *testing.T) {

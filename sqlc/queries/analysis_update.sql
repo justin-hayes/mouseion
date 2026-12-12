@@ -1,12 +1,7 @@
 -- Analysis update: the offers compared against the published EPUB analysis or
--- the classical prepared-definition record, the confirmation revalidated under
--- lock, and the advisory lock that serializes updates (ADR 0107, ADR 0116).
-
--- name: LockOwnerAnalysis :exec
--- Serialize Analysis submissions and updates for one learner on the caller's
--- transaction, so a confirmation revalidates against the analysis a concurrent
--- update left behind.
-SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(owner_id)::text, 191));
+-- the classical prepared-definition record, and the confirmation revalidated
+-- under the owner's analysis lock (ADR 0107, ADR 0116). The lock itself is in
+-- analysis_owner_lock.sql, shared with the other analysis workflows.
 
 -- name: ListPublishedAnalysisUpdates :many
 -- The published EPUB analyses of the sources an offer lookup asked about. The

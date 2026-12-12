@@ -20,30 +20,17 @@ import (
 // changed after the learner was shown it. Nothing is adopted or queued.
 var ErrSourceStructureUpdateChanged = errors.New("source structure update offer changed")
 
-const sourceStructureUpdateOffersSelect = `
-SELECT structure_check.source_material_id::text, structure_check.content_revision_id::text, structure_check.snapshot_id::text,
-       structure_check.target_contract_version, structure_check.structure_convention_set, structure_check.result_identity
-FROM source_structure_checks structure_check
-JOIN source_materials source
-  ON source.owner_id = structure_check.owner_id AND source.id = structure_check.source_material_id
-WHERE structure_check.owner_id = $1
-  AND structure_check.source_material_id = ANY($2::uuid[])
-  AND structure_check.outcome = 'update_available'
-  AND source.current_content_revision_id = structure_check.content_revision_id
-  AND source.current_snapshot_id = structure_check.snapshot_id
-  AND structure_check.target_contract_version = $3
-  AND structure_check.structure_convention_set = $4`
-
-const sourceStructureDecisionCountsSelect = `
-SELECT cai.source_material_id::text,
-       (SELECT count(*) FROM occurrence_lemma_corrections o
-         WHERE o.owner_id = cai.owner_id AND o.book_id = cai.book_id
-           AND o.analysis_run_id = cai.analysis_run_id AND NOT o.excluded),
-       (SELECT count(*) FROM occurrence_lemma_corrections o
-         WHERE o.owner_id = cai.owner_id AND o.book_id = cai.book_id
-           AND o.analysis_run_id = cai.analysis_run_id AND o.excluded)
-FROM current_analysis_identity cai
-WHERE cai.owner_id = $1 AND cai.source_material_id = ANY($2::uuid[])`
+// sourceStructureStore is the persistence the source structure update needs:
+// the advisory offer and decision reads, the confirmation's exact source and
+// durable check reads, and the owner analysis lock it takes in its adoption
+// transaction.
+type sourceStructureStore interface {
+	SourceStructureUpdateOffers(ctx context.Context, owner string, sourceIDs []string, targetContractVersion int, conventionSet string) ([]persistence.SourceStructureUpdateOffer, error)
+	SourceStructureDecisionCounts(ctx context.Context, owner string, sourceIDs []string) ([]persistence.SourceStructureDecisionCount, error)
+	SourceStructureAdoptionSource(ctx context.Context, owner, sourceID string) (persistence.SourceStructureAdoptionSource, error)
+	GetSourceStructureCheck(ctx context.Context, key domain.SourceStructureCheckKey) (domain.SourceStructureCheck, bool, error)
+	LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error
+}
 
 // SourceStructureUpdateCandidates returns, by source ID, the Books whose
 // current evidence has a successful update-available structure check for the
@@ -54,24 +41,26 @@ func (s *Service) SourceStructureUpdateCandidates(ctx context.Context, owner str
 	candidates := map[string]domain.SourceStructureUpdateCandidate{}
 	ids := validSourceIDs(sourceIDs)
 	target := sourcecheck.ConfiguredTarget()
-	if s == nil || s.pool == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 || target.Validate() != nil {
+	configuredTarget := target.Validate() == nil
+	if s == nil {
 		return candidates, nil
 	}
-	rows, err := s.pool.Query(ctx, sourceStructureUpdateOffersSelect, owner, ids, target.ContractVersion, target.ConventionSet)
+	store := s.analysisPersistence()
+	if store == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 || !configuredTarget {
+		return candidates, nil
+	}
+	offers, err := store.SourceStructureUpdateOffers(ctx, owner, ids, target.ContractVersion, target.ConventionSet)
 	if err != nil {
-		return nil, fmt.Errorf("load source structure update offers: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var sourceID string
-		var candidate domain.SourceStructureUpdateCandidate
-		if err := rows.Scan(&sourceID, &candidate.ContentRevisionID, &candidate.SnapshotID, &candidate.TargetContractVersion, &candidate.ConventionSet, &candidate.ResultIdentity); err != nil {
-			return nil, fmt.Errorf("read source structure update offer: %w", err)
+	for _, offer := range offers {
+		candidates[offer.SourceMaterialID] = domain.SourceStructureUpdateCandidate{
+			ContentRevisionID:     offer.ContentRevisionID,
+			SnapshotID:            offer.SnapshotID,
+			TargetContractVersion: offer.TargetContractVersion,
+			ConventionSet:         offer.ConventionSet,
+			ResultIdentity:        offer.ResultIdentity,
 		}
-		candidates[sourceID] = candidate
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read source structure update offers: %w", err)
 	}
 	if len(candidates) == 0 {
 		return candidates, nil
@@ -86,25 +75,16 @@ func (s *Service) SourceStructureUpdateCandidates(ctx context.Context, owner str
 // attachStructureDecisionCounts adds the confirmed decisions on each Book's
 // published analysis to the offered updates.
 func (s *Service) attachStructureDecisionCounts(ctx context.Context, owner string, candidates map[string]domain.SourceStructureUpdateCandidate, sourceIDs []string) (map[string]domain.SourceStructureUpdateCandidate, error) {
-	counts, err := s.pool.Query(ctx, sourceStructureDecisionCountsSelect, owner, sourceIDs)
+	counts, err := s.analysisPersistence().SourceStructureDecisionCounts(ctx, owner, sourceIDs)
 	if err != nil {
-		return nil, fmt.Errorf("load source structure decision counts: %w", err)
+		return nil, err
 	}
-	defer counts.Close()
-	for counts.Next() {
-		var sourceID string
-		var candidate domain.SourceStructureUpdateCandidate
-		if err := counts.Scan(&sourceID, &candidate.LemmaCorrections, &candidate.OccurrenceExclusions); err != nil {
-			return nil, fmt.Errorf("read source structure decision counts: %w", err)
+	for _, count := range counts {
+		if existing, ok := candidates[count.SourceMaterialID]; ok {
+			existing.LemmaCorrections = count.LemmaCorrections
+			existing.OccurrenceExclusions = count.OccurrenceExclusions
+			candidates[count.SourceMaterialID] = existing
 		}
-		if existing, ok := candidates[sourceID]; ok {
-			existing.LemmaCorrections = candidate.LemmaCorrections
-			existing.OccurrenceExclusions = candidate.OccurrenceExclusions
-			candidates[sourceID] = existing
-		}
-	}
-	if err := counts.Err(); err != nil {
-		return nil, fmt.Errorf("read source structure decision counts: %w", err)
 	}
 	return candidates, nil
 }
@@ -127,49 +107,22 @@ func validSourceIDs(sourceIDs []string) []string {
 	return ids
 }
 
-// adoptionSource is the exact source evidence a confirmation reads before it
-// re-extracts retained bytes. It is read outside the adopting transaction and
-// revalidated under the source lock.
-type adoptionSource struct {
-	source       domain.SourceMaterial
-	bookID       string
-	revisionID   string
-	snapshotID   string
-	retainedData []byte
-}
-
-const adoptionSourceSelect = `
-SELECT s.owner_id::text, s.id::text, s.language, s.source_identifier, s.title, s.media_type,
-       COALESCE(s.book_id::text,''), COALESCE(s.current_content_revision_id::text,''),
-       COALESCE(s.current_snapshot_id::text,''), COALESCE(r.content, s.content)
-FROM source_materials s
-LEFT JOIN source_content_revisions r
-  ON r.owner_id = s.owner_id AND r.source_material_id = s.id
- AND r.revision_id = s.current_content_revision_id
-WHERE s.owner_id = $1 AND s.id = $2`
-
-func (s *Service) loadAdoptionSource(ctx context.Context, owner, sourceID string) (adoptionSource, error) {
-	var value adoptionSource
-	err := s.pool.QueryRow(ctx, adoptionSourceSelect, owner, sourceID).Scan(
-		&value.source.OwnerID, &value.source.ID, &value.source.Language, &value.source.SourceIdentifier,
-		&value.source.Title, &value.source.MediaType, &value.bookID, &value.revisionID, &value.snapshotID,
-		&value.retainedData,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return adoptionSource{}, domain.ErrAnalysisJobNotFound
+// loadAdoptionSource is the exact evidence a confirmation reads outside the
+// adopting transaction and revalidates under the source lock.
+func (s *Service) loadAdoptionSource(ctx context.Context, owner, sourceID string) (persistence.SourceStructureAdoptionSource, error) {
+	store := s.analysisPersistence()
+	if store == nil {
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrAnalysisJobNotFound
+	}
+	source, err := store.SourceStructureAdoptionSource(ctx, owner, sourceID)
+	if errors.Is(err, persistence.ErrNotFound) {
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
 	if err != nil {
-		return adoptionSource{}, fmt.Errorf("load source for structure adoption: %w", err)
+		return persistence.SourceStructureAdoptionSource{}, err
 	}
-	return value, nil
+	return source, nil
 }
-
-const sourceStructureCheckSelect = `
-SELECT outcome, result_identity
-FROM source_structure_checks
-WHERE owner_id = $1 AND source_material_id = $2 AND content_revision_id = $3
-  AND snapshot_id = $4 AND target_contract_version = $5
-  AND structure_convention_set = $6`
 
 // SubmitSourceStructureUpdate adopts the checked extraction of a Book's
 // retained bytes and atomically queues its one snapshot-bound analysis. The
@@ -178,19 +131,23 @@ WHERE owner_id = $1 AND source_material_id = $2 AND content_revision_id = $3
 // adopts nothing. An active Reading is allowed: its published analysis and
 // confirmed decisions stay until the new run publishes.
 func (s *Service) SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (result domain.AnalysisJobHandle, err error) {
-	if s == nil || s.pool == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
+	if s == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
+		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
+	}
+	store := s.analysisPersistence()
+	if store == nil {
 		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
 	}
 	extracted, err := s.checkedStructureExtraction(ctx, owner, bookID, sourceID, expected)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("begin source structure adoption: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+	if err = store.LockOwnerAnalysisTx(ctx, tx, owner); err != nil {
 		return domain.AnalysisJobHandle{}, fmt.Errorf("lock source structure adoption: %w", err)
 	}
 	result, err = s.adoptAndQueueStructure(ctx, tx, owner, bookID, sourceID, expected, extracted)
@@ -211,19 +168,18 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 	if err != nil {
 		return domain.ExtractedSnapshot{}, err
 	}
-	var outcome domain.SourceStructureOutcome
-	var resultIdentity string
-	err = s.pool.QueryRow(ctx, sourceStructureCheckSelect, owner, sourceID, expected.ContentRevisionID, expected.SnapshotID, expected.TargetContractVersion, expected.ConventionSet).Scan(&outcome, &resultIdentity)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ExtractedSnapshot{}, ErrSourceStructureUpdateChanged
-	}
+	check, found, err := s.analysisPersistence().GetSourceStructureCheck(ctx, domain.SourceStructureCheckKey{
+		OwnerID: owner, SourceMaterialID: sourceID, ContentRevisionID: expected.ContentRevisionID,
+		SnapshotID: expected.SnapshotID, TargetContractVersion: expected.TargetContractVersion,
+		ConventionSet: expected.ConventionSet,
+	})
 	if err != nil {
 		return domain.ExtractedSnapshot{}, fmt.Errorf("load source structure check: %w", err)
 	}
-	if outcome != domain.SourceStructureUpdateAvailable || resultIdentity != expected.ResultIdentity {
+	if !found || check.Outcome != domain.SourceStructureUpdateAvailable || check.ResultIdentity != expected.ResultIdentity {
 		return domain.ExtractedSnapshot{}, ErrSourceStructureUpdateChanged
 	}
-	extraction, err := epub.ExtractV2(source.retainedData)
+	extraction, err := epub.ExtractV2(source.RetainedData)
 	if err != nil {
 		return domain.ExtractedSnapshot{}, fmt.Errorf("re-extract retained source for structure adoption: %w", err)
 	}
@@ -244,23 +200,23 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 // loadCheckedStructureSource resolves the Book's current EPUB source and
 // verifies that it still matches the confirmed revision and target. It never
 // extracts or writes.
-func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (adoptionSource, error) {
+func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (persistence.SourceStructureAdoptionSource, error) {
 	target := sourcecheck.Target{ContractVersion: expected.TargetContractVersion, ConventionSet: expected.ConventionSet}
 	if err := target.Validate(); err != nil || target != sourcecheck.ConfiguredTarget() {
-		return adoptionSource{}, ErrSourceStructureUpdateChanged
+		return persistence.SourceStructureAdoptionSource{}, ErrSourceStructureUpdateChanged
 	}
 	source, err := s.loadAdoptionSource(ctx, owner, sourceID)
 	if err != nil {
-		return adoptionSource{}, err
+		return persistence.SourceStructureAdoptionSource{}, err
 	}
-	if bookID != "" && source.bookID != bookID {
-		return adoptionSource{}, domain.ErrAnalysisJobNotFound
+	if bookID != "" && source.BookID != bookID {
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
-	if source.source.MediaType != epub.MediaType() {
-		return adoptionSource{}, ErrEPUBRequired
+	if source.Source.MediaType != epub.MediaType() {
+		return persistence.SourceStructureAdoptionSource{}, ErrEPUBRequired
 	}
-	if source.revisionID != expected.ContentRevisionID || len(source.retainedData) == 0 {
-		return adoptionSource{}, ErrSourceStructureUpdateChanged
+	if source.ContentRevisionID != expected.ContentRevisionID || len(source.RetainedData) == 0 {
+		return persistence.SourceStructureAdoptionSource{}, ErrSourceStructureUpdateChanged
 	}
 	return source, nil
 }
@@ -279,7 +235,7 @@ func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, 
 		}
 		return domain.AnalysisJobHandle{}, err
 	}
-	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
+	args, err := s.loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
 	}

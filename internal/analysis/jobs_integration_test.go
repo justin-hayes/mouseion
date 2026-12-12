@@ -148,7 +148,9 @@ func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool {
 		var waiting int
-		queryErr := store.Pool().QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT id::text FROM books%'`).Scan(&waiting)
+		// The Book admission is a sqlc query, whose statement text carries the
+		// generated query's leading comment, so match the statement anywhere.
+		queryErr := store.Pool().QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%SELECT id::text FROM books%'`).Scan(&waiting)
 		return queryErr == nil && waiting > 0
 	}, 5*time.Second, 10*time.Millisecond, "guarded submission should wait for the concurrent current-reading transition")
 	require.NoError(t, transition.Commit(ctx))
