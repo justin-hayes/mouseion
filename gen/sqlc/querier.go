@@ -304,6 +304,7 @@ type Querier interface {
 	// As GetBookCoverResource, scoped to the owner's Book.
 	GetActiveBookCoverResource(ctx context.Context, arg GetActiveBookCoverResourceParams) (GetActiveBookCoverResourceRow, error)
 	GetAliasBookForUpdate(ctx context.Context, arg GetAliasBookForUpdateParams) (string, error)
+	GetAnalysisCorpusIDByRun(ctx context.Context, arg GetAnalysisCorpusIDByRunParams) (string, error)
 	GetBook(ctx context.Context, arg GetBookParams) (GetBookRow, error)
 	GetBookByAlias(ctx context.Context, arg GetBookByAliasParams) (GetBookByAliasRow, error)
 	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
@@ -553,6 +554,16 @@ type Querier interface {
 	// publishes in the transaction that built the counts and rolls back when this is
 	// false, so a new analysis is never overwritten by a rebuild that raced it.
 	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
+	InsertAnalysisCompletedCorpus(ctx context.Context, arg InsertAnalysisCompletedCorpusParams) (string, error)
+	InsertAnalysisCorpusMultiwordTokens(ctx context.Context, arg []InsertAnalysisCorpusMultiwordTokensParams) (int64, error)
+	InsertAnalysisCorpusNamedEntitiesUnnest(ctx context.Context, arg InsertAnalysisCorpusNamedEntitiesUnnestParams) error
+	// Corpus writes for one analysis run (ADR 0185). Analysis hands persistence the
+	// normalized sentences and their tokens, and persistence owns the statements.
+	// Measurements chose COPY for the plain bulk inserts and array parameters with
+	// unnest for the ones that need conflict handling; see the PR for the numbers.
+	InsertAnalysisCorpusSentences(ctx context.Context, arg []InsertAnalysisCorpusSentencesParams) (int64, error)
+	InsertAnalysisCorpusTokens(ctx context.Context, arg []InsertAnalysisCorpusTokensParams) (int64, error)
+	InsertAnalysisCorpusUnprintedSyntaxNodes(ctx context.Context, arg []InsertAnalysisCorpusUnprintedSyntaxNodesParams) (int64, error)
 	InsertBook(ctx context.Context, arg InsertBookParams) (InsertBookRow, error)
 	InsertBookAlias(ctx context.Context, arg InsertBookAliasParams) (string, error)
 	InsertBookReadingUnit(ctx context.Context, arg InsertBookReadingUnitParams) error
@@ -1687,6 +1698,7 @@ type Querier interface {
 	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error
+	UpsertAnalysisSharedLemmas(ctx context.Context, arg UpsertAnalysisSharedLemmasParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
 	// A pushed cover replaces the Book's earlier one.
 	UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error

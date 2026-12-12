@@ -1490,7 +1490,8 @@ func (w *Worker) analyzeDocumentChunks(ctx context.Context, a JobArgs, input sna
 // false when the run was cancelled or completed concurrently, so the caller
 // must not finalize it.
 func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapshotPlan, analyzed snapshotAnalysis) (proceed bool, err error) {
-	tx, err := w.Pool.Begin(ctx)
+	store := w.analysisStore()
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -1502,17 +1503,28 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if runState == "cancelled" || runState == "completed" {
 		return false, nil
 	}
-	if err := insertCorpusArtifact(ctx, tx, analyzed.artifact); err != nil {
+	if err := store.InsertCorpusArtifactTx(ctx, tx, analyzed.artifact); err != nil {
 		return false, err
 	}
-	if err := insertSharedLemmas(ctx, tx, analyzed.lemmas); err != nil {
+	if err := store.UpsertSharedLemmasTx(ctx, tx, analyzed.lemmas); err != nil {
 		return false, err
 	}
-	corpusID, err := insertCompletedCorpus(ctx, tx, a, analyzed)
+	corpusID, err := store.InsertCompletedCorpusTx(ctx, tx, persistence.CompletedCorpus{
+		OwnerID:              a.OwnerID,
+		SourceMaterialID:     a.SourceMaterialID,
+		ArtifactHash:         analyzed.artifact.ContentHash,
+		AnalysisRunID:        a.RunID,
+		AnalyzableTokenCount: analyzed.statistics.AnalyzableTokenCount,
+		DistinctLemmaCount:   analyzed.statistics.DistinctLemmaCount,
+		TextProfile:          *analyzed.statistics.TextProfile,
+	})
 	if err != nil {
 		return false, err
 	}
-	if err := persistNormalizedCorpus(ctx, tx, a.OwnerID, analyzed.result.Language, a.RunID, corpusID, analyzed.result); err != nil {
+	target := persistence.CorpusWriteTarget{
+		OwnerID: a.OwnerID, AnalysisRunID: a.RunID, CorpusID: corpusID, Language: analyzed.result.Language,
+	}
+	if err := persistNormalizedCorpus(ctx, store, tx, target, analyzed.result); err != nil {
 		return false, err
 	}
 	if err := completeSnapshotRun(ctx, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
@@ -1522,41 +1534,6 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 		return false, err
 	}
 	return true, nil
-}
-
-// insertCorpusArtifact records the normalized artifact identity, ignoring an
-// artifact that already has the same content hash.
-func insertCorpusArtifact(ctx context.Context, tx pgx.Tx, artifact domain.NormalizedArtifact) error {
-	_, err := tx.Exec(ctx, `INSERT INTO normalized_corpus_artifacts(content_hash,language,schema_version,normalization_profile,normalization_version,analyzer_name,analyzer_version) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(content_hash) DO NOTHING`, artifact.ContentHash, artifact.Language, artifact.SchemaVersion, artifact.NormalizationProfile, artifact.NormalizationVersion, artifact.AnalyzerName, artifact.AnalyzerVersion)
-	return err
-}
-
-// insertSharedLemmas upserts the analyzed shared lemmas.
-func insertSharedLemmas(ctx context.Context, tx pgx.Tx, lemmas []domain.SharedLemma) error {
-	for _, lemma := range lemmas {
-		if _, err := tx.Exec(ctx, `INSERT INTO shared_lemmas(content_hash,language,canonical_lemma,upos,morphology,frequency) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(content_hash,canonical_lemma,upos,morphology) DO UPDATE SET frequency=excluded.frequency`, lemma.ContentHash, lemma.Language, lemma.CanonicalLemma, lemma.UPOS, lemma.Morphology, lemma.Frequency); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// insertCompletedCorpus inserts the completed corpus row, or loads the existing
-// one when this run already persisted it.
-func insertCompletedCorpus(ctx context.Context, tx pgx.Tx, a JobArgs, analyzed snapshotAnalysis) (string, error) {
-	profile := analyzed.statistics.TextProfile
-	var corpusID string
-	err := tx.QueryRow(ctx, `INSERT INTO corpora(owner_id,source_material_id,artifact_hash,analysis_run_id,status,analyzable_token_count,distinct_lemma_count,sentence_count,normalized_token_count,empty_sentence_count,median_sentence_token_count,p90_sentence_token_count,long_sentence_count)
-		VALUES($1,$2,$3,$4::uuid,'complete',$5,$6,$7,$8,$9,$10,$11,$12)
-		ON CONFLICT(owner_id,analysis_run_id) WHERE analysis_run_id IS NOT NULL DO NOTHING RETURNING id::text`, a.OwnerID, a.SourceMaterialID, analyzed.artifact.ContentHash, a.RunID, analyzed.statistics.AnalyzableTokenCount, analyzed.statistics.DistinctLemmaCount, profile.SentenceCount, profile.NormalizedTokenCount, profile.EmptySentenceCount, profile.MedianSentenceTokenCount, profile.P90SentenceTokenCount, profile.LongSentenceCount).Scan(&corpusID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err := tx.QueryRow(ctx, `SELECT id::text FROM corpora WHERE owner_id=$1 AND analysis_run_id=$2`, a.OwnerID, a.RunID).Scan(&corpusID); err != nil {
-			return "", err
-		}
-	} else if err != nil {
-		return "", err
-	}
-	return corpusID, nil
 }
 
 // completeSnapshotRun records the completion history, completes the run and job,
@@ -1670,311 +1647,6 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		return err
 	}
 	return tx.Commit(ctx)
-}
-
-const (
-	// corpusTokenParameterCount is the number of bind parameters in one
-	// corpus-token INSERT row. The token batch below derives from it so the
-	// batch stays under PostgreSQL's 65,535-parameter protocol limit.
-	corpusTokenParameterCount               = 20
-	normalizedCorpusSentenceInsertBatchSize = 500
-	// unprintedNodeInsertBatchSize keeps one node INSERT (8 parameters a row)
-	// under the protocol limit.
-	unprintedNodeInsertBatchSize         = 65535 / 8 / 2
-	normalizedCorpusTokenInsertBatchSize = 65535 / corpusTokenParameterCount
-	// multiwordTokenInsertBatchSize keeps one Multiword token INSERT (9
-	// parameters a row) under the protocol limit.
-	multiwordTokenInsertBatchSize = 65535 / 9 / 2
-	// namedEntityInsertBatchSize keeps one Named entity INSERT (7 parameters a
-	// row) under the protocol limit.
-	namedEntityInsertBatchSize = 65535 / 7 / 2
-)
-
-// persistNormalizedCorpus writes the normalized sentences and then the tokens
-// they contain, in the caller's transaction, and refreshes their planner
-// statistics.
-func persistNormalizedCorpus(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, result analyzer.Result) error {
-	if err := insertCorpusSentences(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	// Unprinted syntax nodes go first: a token whose head is one references it.
-	if err := insertCorpusUnprintedNodes(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusTokens(ctx, tx, ownerID, language, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusMultiwordTokens(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	if err := insertCorpusNamedEntities(ctx, tx, ownerID, runID, corpusID, result.Sentences); err != nil {
-		return err
-	}
-	return refreshCorpusStatistics(ctx, tx)
-}
-
-// refreshCorpusStatistics analyzes the corpus tables so queries over a corpus
-// that was just written see its rows. Until autoanalyze catches up, the planner
-// estimates a new run (or a first-seen language) at about one row, and the
-// Browse projection read during publication can then pick a plan that runs for
-// tens of minutes instead of well under a second. ANALYZE samples the caller's
-// uncommitted rows, so running it inside the writing transaction is enough.
-func refreshCorpusStatistics(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities`); err != nil {
-		return fmt.Errorf("refresh corpus planner statistics: %w", err)
-	}
-	return nil
-}
-
-func insertCorpusSentences(ctx context.Context, tx pgx.Tx, ownerID, runID, corpusID string, sentences []analyzer.Sentence) error {
-	for start := 0; start < len(sentences); start += normalizedCorpusSentenceInsertBatchSize {
-		end := min(start+normalizedCorpusSentenceInsertBatchSize, len(sentences))
-		query, args, err := corpusSentenceInsert(sentences, start, end, ownerID, runID, corpusID)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, query, args...); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// corpusSentenceInsert builds one batched corpus-sentence INSERT for the
-// sentences in [start, end), including each sentence's cited sections.
-func corpusSentenceInsert(sentences []analyzer.Sentence, start, end int, ownerID, runID, corpusID string) (string, []any, error) {
-	var query strings.Builder
-	query.WriteString(`INSERT INTO corpus_sentences(owner_id,analysis_run_id,corpus_id,unit_id,sentence_ordinal,sentence_text,start_offset,end_offset,citations) VALUES `)
-	args := make([]any, 0, (end-start)*9)
-	for ordinal := start; ordinal < end; ordinal++ {
-		if ordinal > start {
-			query.WriteString(",")
-		}
-		sentence := sentences[ordinal]
-		startOffset, offsetErr := checked.Int64FromUint64(sentence.Location.StartOffset)
-		if offsetErr != nil {
-			return "", nil, fmt.Errorf("persist normalized corpus sentence %d: start offset overflows bigint: %w", ordinal, offsetErr)
-		}
-		endOffset, offsetErr := checked.Int64FromUint64(sentence.Location.EndOffset)
-		if offsetErr != nil {
-			return "", nil, fmt.Errorf("persist normalized corpus sentence %d: end offset overflows bigint: %w", ordinal, offsetErr)
-		}
-		citations := sentence.Citations
-		if citations == nil {
-			citations = []string{}
-		}
-		arg := len(args) + 1
-		fmt.Fprintf(&query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", arg, arg+1, arg+2, arg+3, arg+4, arg+5, arg+6, arg+7, arg+8)
-		args = append(args, ownerID, runID, corpusID, sentence.Location.SourceDocumentID, int64(ordinal), sentence.Text, startOffset, endOffset, citations)
-	}
-	return query.String(), args, nil
-}
-
-// corpusTokenInserter accumulates one batched corpus-token INSERT, flushing it
-// when it reaches the batch size and at the end.
-type corpusTokenInserter struct {
-	query strings.Builder
-	args  []any
-	count int
-}
-
-// add validates one analyzed token and appends its row, flushing a full batch
-// first.
-func (b *corpusTokenInserter) add(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, sentenceOrdinal, tokenOrdinal, tokenTotal int, token analyzer.Token, nodes map[string]struct{}) error {
-	if err := validateCorpusToken(sentenceOrdinal, tokenOrdinal, tokenTotal, token, nodes); err != nil {
-		return err
-	}
-	if b.count == normalizedCorpusTokenInsertBatchSize {
-		if err := b.flush(ctx, tx); err != nil {
-			return err
-		}
-	}
-	if b.count == 0 {
-		b.query.WriteString(`INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword,search_key,native_tag,head_unprinted_node) VALUES `)
-	} else {
-		b.query.WriteString(",")
-	}
-	tuple, rowArgs, err := corpusTokenRow(ownerID, language, runID, corpusID, sentenceOrdinal, tokenOrdinal, len(b.args)+1, token)
-	if err != nil {
-		return err
-	}
-	b.query.WriteString(tuple)
-	b.args = append(b.args, rowArgs...)
-	b.count++
-	return nil
-}
-
-// flush writes the accumulated tokens, if any.
-func (b *corpusTokenInserter) flush(ctx context.Context, tx pgx.Tx) error {
-	if b.count == 0 {
-		return nil
-	}
-	if _, err := tx.Exec(ctx, b.query.String(), b.args...); err != nil {
-		return err
-	}
-	b.query.Reset()
-	b.args = b.args[:0]
-	b.count = 0
-	return nil
-}
-
-func insertCorpusTokens(ctx context.Context, tx pgx.Tx, ownerID, language, runID, corpusID string, sentences []analyzer.Sentence) error {
-	var batch corpusTokenInserter
-	for sentenceOrdinal, sentence := range sentences {
-		nodes, err := validateUnprintedNodes(sentenceOrdinal, len(sentence.Tokens), sentence.UnprintedNodes)
-		if err != nil {
-			return err
-		}
-		for tokenOrdinal, token := range sentence.Tokens {
-			if err := batch.add(ctx, tx, ownerID, language, runID, corpusID, sentenceOrdinal, tokenOrdinal, len(sentence.Tokens), token, nodes); err != nil {
-				return err
-			}
-		}
-	}
-	return batch.flush(ctx, tx)
-}
-
-// validateCorpusToken rejects an analyzed token whose dependency or head cannot
-// describe the sentence it belongs to. nodes holds the source ids of the
-// sentence's unprinted syntax nodes.
-func validateCorpusToken(sentenceOrdinal, tokenOrdinal, tokenTotal int, token analyzer.Token, nodes map[string]struct{}) error {
-	if token.Dependency == "" {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: dependency is required", tokenOrdinal, sentenceOrdinal)
-	}
-	if int64(token.Head) >= int64(tokenTotal) {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: head ordinal %d is out of range", tokenOrdinal, sentenceOrdinal, token.Head)
-	}
-	if token.Dependency == "root" && int64(token.Head) != int64(tokenOrdinal) {
-		return fmt.Errorf("persist normalized corpus token %d in sentence %d: root must be self-headed", tokenOrdinal, sentenceOrdinal)
-	}
-	if token.HeadUnprintedNode != "" {
-		if int64(token.Head) != int64(tokenOrdinal) {
-			return fmt.Errorf("persist normalized corpus token %d in sentence %d: a token headed by an unprinted node must be self-headed", tokenOrdinal, sentenceOrdinal)
-		}
-		if _, ok := nodes[token.HeadUnprintedNode]; !ok {
-			return fmt.Errorf("persist normalized corpus token %d in sentence %d: head names no unprinted node", tokenOrdinal, sentenceOrdinal)
-		}
-	}
-	return nil
-}
-
-// validateUnprintedNodes checks one sentence's unprinted syntax nodes and
-// returns their source ids. A node needs a source id and a relation, at most one
-// head, a printed head inside the sentence and an unprinted head that is one of
-// the sentence's nodes.
-func validateUnprintedNodes(sentenceOrdinal, tokenTotal int, nodes []analyzer.UnprintedSyntaxNode) (map[string]struct{}, error) {
-	ids := make(map[string]struct{}, len(nodes))
-	for _, node := range nodes {
-		if node.SourceID == "" {
-			return nil, fmt.Errorf("persist unprinted syntax node in sentence %d: source id is required", sentenceOrdinal)
-		}
-		if _, duplicate := ids[node.SourceID]; duplicate {
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: duplicate source id", node.SourceID, sentenceOrdinal)
-		}
-		ids[node.SourceID] = struct{}{}
-	}
-	for _, node := range nodes {
-		switch {
-		case node.Dependency == "":
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: dependency is required", node.SourceID, sentenceOrdinal)
-		case node.HeadTokenOrdinal != nil && node.HeadUnprintedNode != "":
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: node has both a printed and an unprinted head", node.SourceID, sentenceOrdinal)
-		case node.HeadTokenOrdinal != nil && int64(*node.HeadTokenOrdinal) >= int64(tokenTotal):
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: head ordinal %d is out of range", node.SourceID, sentenceOrdinal, *node.HeadTokenOrdinal)
-		}
-		if _, ok := ids[node.HeadUnprintedNode]; node.HeadUnprintedNode != "" && !ok {
-			return nil, fmt.Errorf("persist unprinted syntax node %q in sentence %d: head names no unprinted node", node.SourceID, sentenceOrdinal)
-		}
-	}
-	return ids, nil
-}
-
-// insertCorpusUnprintedNodes writes every sentence's unprinted syntax nodes in
-// batches. It writes nothing for a run without any.
-func insertCorpusUnprintedNodes(ctx context.Context, tx pgx.Tx, ownerID, runID, corpusID string, sentences []analyzer.Sentence) error {
-	var batch unprintedNodeBatch
-	for sentenceOrdinal, sentence := range sentences {
-		for _, node := range sentence.UnprintedNodes {
-			batch.add(ownerID, runID, corpusID, sentenceOrdinal, node)
-			if batch.rows == unprintedNodeInsertBatchSize {
-				if err := batch.flush(ctx, tx); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return batch.flush(ctx, tx)
-}
-
-// unprintedNodeBatch accumulates one batched unprinted-node INSERT.
-type unprintedNodeBatch struct {
-	query strings.Builder
-	args  []any
-	rows  int
-}
-
-// add appends one node's row. A head the node does not have is a NULL.
-func (b *unprintedNodeBatch) add(ownerID, runID, corpusID string, sentenceOrdinal int, node analyzer.UnprintedSyntaxNode) {
-	if b.rows > 0 {
-		b.query.WriteString(",")
-	}
-	arg := len(b.args) + 1
-	fmt.Fprintf(&b.query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", arg, arg+1, arg+2, arg+3, arg+4, arg+5, arg+6, arg+7)
-	var headToken, headNode any
-	if node.HeadTokenOrdinal != nil {
-		headToken = int64(*node.HeadTokenOrdinal)
-	}
-	if node.HeadUnprintedNode != "" {
-		headNode = node.HeadUnprintedNode
-	}
-	b.args = append(b.args, ownerID, runID, corpusID, int64(sentenceOrdinal), node.SourceID, node.Dependency, headToken, headNode)
-	b.rows++
-}
-
-// flush writes the accumulated rows, if any, and clears the batch.
-func (b *unprintedNodeBatch) flush(ctx context.Context, tx pgx.Tx) error {
-	if b.rows == 0 {
-		return nil
-	}
-	statement := `INSERT INTO corpus_unprinted_syntax_nodes(owner_id,analysis_run_id,corpus_id,sentence_ordinal,source_id,dependency,head_token_ordinal,head_unprinted_node) VALUES ` + b.query.String()
-	if _, err := tx.Exec(ctx, statement, b.args...); err != nil {
-		return err
-	}
-	b.query.Reset()
-	b.args = b.args[:0]
-	b.rows = 0
-	return nil
-}
-
-// corpusTokenRow builds the INSERT value tuple and arguments for one analyzed
-// token's row: its identity and morphology, and its checked offsets. firstArg is
-// the one-based parameter index the tuple starts at.
-func corpusTokenRow(ownerID, language, runID, corpusID string, sentenceOrdinal, tokenOrdinal, firstArg int, token analyzer.Token) (string, []any, error) {
-	morphology := token.Morphology
-	if morphology == nil {
-		morphology = map[string]string{}
-	}
-	morphologyJSON, err := json.Marshal(morphology)
-	if err != nil {
-		return "", nil, err
-	}
-	startOffset, offsetErr := checked.Int64FromUint64(token.Location.StartOffset)
-	if offsetErr != nil {
-		return "", nil, fmt.Errorf("persist normalized corpus token %d in sentence %d: start offset overflows bigint: %w", tokenOrdinal, sentenceOrdinal, offsetErr)
-	}
-	endOffset, offsetErr := checked.Int64FromUint64(token.Location.EndOffset)
-	if offsetErr != nil {
-		return "", nil, fmt.Errorf("persist normalized corpus token %d in sentence %d: end offset overflows bigint: %w", tokenOrdinal, sentenceOrdinal, offsetErr)
-	}
-	// A token headed by a printed token or the root stores NULL, not ''.
-	var headUnprintedNode any
-	if token.HeadUnprintedNode != "" {
-		headUnprintedNode = token.HeadUnprintedNode
-	}
-	var tuple strings.Builder
-	fmt.Fprintf(&tuple, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10, firstArg+11, firstArg+12, firstArg+13, firstArg+14, firstArg+15, firstArg+16, firstArg+17, firstArg+18, firstArg+19)
-	args := []any{ownerID, language, runID, corpusID, int64(sentenceOrdinal), int64(tokenOrdinal), token.Surface, token.RawLemma, token.CanonicalLemma, token.UPOS, token.Dependency, int64(token.Head), morphologyJSON, startOffset, endOffset, token.LexicalDiscriminator, token.Headword, token.SearchKey, nullText(token.NativeTag), headUnprintedNode}
-	return tuple.String(), args, nil
 }
 
 // analysisFailureCode classifies a worker error as one of the stable analysis

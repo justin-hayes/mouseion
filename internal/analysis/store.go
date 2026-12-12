@@ -16,6 +16,7 @@ type analysisStore interface {
 	publicationStore
 	analysisAdmissionStore
 	browseCountStore
+	corpusWriteStore
 
 	// Begin opens the transaction in which analysis writes run state and
 	// enqueues its River jobs (ADR 0010).
