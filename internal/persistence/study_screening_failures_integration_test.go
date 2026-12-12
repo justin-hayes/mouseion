@@ -288,7 +288,7 @@ func TestScreeningCandidatesAmongReadsOnlyTheAskedWords(t *testing.T) {
 		_, err := store.Pool().Exec(ctx, `DROP TABLE study_screening_not_yet CASCADE`)
 		require.NoError(t, err)
 		_, err = store.screeningCandidatesAmong(ctx, owner, "de", screeningFailureWords)
-		require.ErrorContains(t, err, "list the submitted Screening identities in Read text")
+		require.ErrorContains(t, err, "list Screening identities in Read text")
 	})
 	t.Run("the Read span read fails", func(t *testing.T) {
 		t.Parallel()

@@ -1238,11 +1238,20 @@ type Querier interface {
 	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
 	// Screening (ADR 0179): the words a Screening page may offer.
-	// The effective vocabulary identities with at least one occurrence inside the
-	// given Book-absolute Read text ranges, so Screening offers only words the
-	// learner has met (ADR 0179 §3, ADR 0159). The ranges are the ones
-	// domain.StudyReadTextOf returns, as parallel arrays: a Book id and the
-	// half-open start and end of each range in its current analysis.
+	// The effective vocabulary identities with at least one occurrence in Read
+	// text, so Screening offers only words the learner has met (ADR 0179 §3,
+	// ADR 0159). A sentence is Read text when it lies inside one of the given
+	// pieces: each Book's counting Read spans merged per unit
+	// (domain.StudyReadPieces, the per-sentence test of domain.StudyReadTextOf),
+	// as parallel arrays of a Book id, a unit and the half-open offsets in it.
+	//
+	// With only_identities false it reads every token of those sentences: the
+	// whole candidate list behind a page. With only_identities true it reads only
+	// the given identities' tokens, found through the run-and-lemma index and the
+	// learner corrections naming their lemmas, so confirming a page costs that
+	// page's words and not the learner's Read text (#3828); the caller keeps the
+	// identities it asked for, since a token found under its stored lemma may be
+	// read under its correction's.
 	//
 	// The eligibility is ListStudyCandidates': a Book in the study language whose
 	// Browse counts are ready at the builder version this file reads. The same
@@ -1253,18 +1262,6 @@ type Querier interface {
 	// discriminator is cleared as selection.Effective clears it. A word the learner
 	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
 	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
-	// ListStudyScreeningIdentities for the given identities only, so confirming a
-	// Screening page re-checks the words it submitted without reading every word
-	// or sentence met in Read text (#3828). A token is in Read text when its
-	// sentence lies inside one of the given pieces: each Book's counting Read
-	// spans merged per unit (domain.StudyReadPieces), the per-sentence test of the
-	// rule ListStudyScreeningIdentities' ranges come from. The Books and
-	// vocabulary rules are ListStudyScreeningIdentities', but the tokens are found
-	// through the run-and-lemma index from the given identities and the learner
-	// corrections naming their lemmas, so the cost follows those words'
-	// occurrences. The caller keeps the identities it asked for, since a token
-	// found under its stored lemma may be read under its correction's.
-	ListStudyScreeningIdentitiesAmong(ctx context.Context, arg ListStudyScreeningIdentitiesAmongParams) ([]ListStudyScreeningIdentitiesAmongRow, error)
 	// Each given lemma's Personal analyzed-Book occurrences under every part of
 	// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books
 	// are ListStudyScreeningIdentities': in the study language, current analysis,
@@ -1272,15 +1269,13 @@ type Querier interface {
 	// never offers and occurrences that are not Eligible occurrences; only an
 	// excluded occurrence decision removes one, and a corrected token is read under
 	// its decision's lemma, as the Screening identities read it.
+	//
+	// With lookup false it counts in one scan of the library, which stays fast for
+	// a whole candidate list's thousands of lemmas. With lookup true it finds the
+	// tokens through the run-and-lemma index from the lemmas and the learner
+	// corrections naming them, so one page's few lemmas cost their occurrences and
+	// not the library's (#3828).
 	ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error)
-	// ListStudyScreeningLemmaOccurrences for the few lemmas of one confirmed
-	// Screening page (#3828). The tokens are found through the run-and-lemma index
-	// from the given lemmas and the learner corrections naming them, so the read
-	// costs those lemmas' occurrences and not the library's. The whole candidate
-	// list keeps ListStudyScreeningLemmaOccurrences: its one scan of the library
-	// stays fast for thousands of lemmas, where a cached generic plan of this
-	// lookup does not.
-	ListStudyScreeningLemmaOccurrencesAmong(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesAmongParams) ([]ListStudyScreeningLemmaOccurrencesAmongRow, error)
 	// The screened first reviews already scheduled on each Study day, and how many
 	// of them have had that review, so a confirmed page keeps every day under
 	// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
