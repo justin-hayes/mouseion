@@ -371,6 +371,9 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 	// A Read span batch or a Document link queues the Book's placement the same
 	// way; the job re-reads the EPUB on River, never in the request.
 	store.SetReadSpanPlacementEnqueuer(analysis.EnqueueReadSpanPlacementsTx)
+	// A word withdrawn from Study queues the check of the learner's withdrawn
+	// words the same way, so its return never waits on a Study page request.
+	store.SetStudyWithdrawalReviewEnqueuer(study.EnqueueWithdrawnReviewTx)
 	return store, nil
 }
 
@@ -463,6 +466,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyWorkers.plan.Planner = studyService
 	studyWorkers.rollover.Planner = studyService
+	studyWorkers.withdrawn.Reviewer = studyService
 	// The day rollover is the one trigger no request can supply: it queues the
 	// day's Review-context preparation even when Today is never opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
@@ -587,6 +591,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	study.AddMaterialWorker(workers, store, enricher, evidence, idioms, evidence.Lexical)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
+	withdrawnWorker := study.AddWithdrawnReviewWorker(workers)
 	// Review contexts use the agreement payload; a Mature review rotates to
 	// another sentence where the word has its Learned meaning (ADR 0157 §3). A
 	// source-evidence language's context runs the pass per occurrence and then
@@ -596,14 +601,15 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.LearnedMeaningAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
-	return studyWorkers{plan: planWorker, rollover: rolloverWorker}
+	return studyWorkers{plan: planWorker, rollover: rolloverWorker, withdrawn: withdrawnWorker}
 }
 
 // studyWorkers are the Study workers whose dependencies are attached once the
 // River client and the Study service exist.
 type studyWorkers struct {
-	plan     *study.PlanWorker
-	rollover *study.DayRolloverWorker
+	plan      *study.PlanWorker
+	rollover  *study.DayRolloverWorker
+	withdrawn *study.WithdrawnReviewWorker
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker

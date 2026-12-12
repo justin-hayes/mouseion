@@ -70,9 +70,10 @@ func (studyDayRolloverSchedule) Next(current time.Time) time.Time {
 	return domain.NextStudyDayStart(current)
 }
 
-// PlanDayRollover queues one coalesced plan for every learner and Study
-// language with progress, in every Study status. A plan already waiting for a
-// language absorbs the rollover, so a burst still queues one job.
+// PlanDayRollover queues one coalesced plan and one coalesced check of the
+// withdrawn words for every learner and Study language with progress, in every
+// Study status. A job already waiting for a language absorbs the rollover, so a
+// burst still queues one of each.
 func (s *Service) PlanDayRollover(ctx context.Context) error {
 	targets, err := s.store.ListStudyPlanningTargets(ctx)
 	if err != nil {
@@ -80,6 +81,9 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 	}
 	for _, target := range targets {
 		if err := s.enqueueCoalescedPlan(ctx, target.Owner, target.Language); err != nil {
+			return err
+		}
+		if err := s.EnqueueWithdrawnReview(ctx, target.Owner, target.Language); err != nil {
 			return err
 		}
 	}
