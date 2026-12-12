@@ -17,6 +17,7 @@ import (
 
 // GreekImportStore is the persistence the Greek import writes through.
 type GreekImportStore interface {
+	corpusWriteStore
 	publicationCarryOverStore
 	PutImportedSourceMaterial(ctx context.Context, v domain.SourceMaterial, units domain.ExtractedUnits, bookID string) (domain.SourceMaterial, error)
 	WriteImportedAnalysis(ctx context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error)
@@ -82,10 +83,7 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 // writeImportedCorpus writes the corpus, its sentences and tokens in the
 // import's transaction and returns the corpus id.
 func writeImportedCorpus(ctx context.Context, writer *GreekImportWriter, tx pgx.Tx, in ancientgreek.ImportWriteRequest, args JobArgs, analyzed snapshotAnalysis) (string, error) {
-	store, ok := writer.store.(corpusWriteStore)
-	if !ok {
-		return "", errors.New("analysis: Greek import writer store cannot write a corpus")
-	}
+	store := writer.store
 	if err := store.InsertCorpusArtifactTx(ctx, tx, analyzed.artifact); err != nil {
 		return "", err
 	}

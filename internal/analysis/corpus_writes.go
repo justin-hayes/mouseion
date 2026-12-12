@@ -3,7 +3,6 @@ package analysis
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -152,7 +151,11 @@ func validateMultiwordTokens(sentenceOrdinal, tokenTotal int, multiwords []analy
 	next := uint32(0)
 	ordered := make([]analyzer.MultiwordToken, len(multiwords))
 	copy(ordered, multiwords)
-	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].FirstWord < ordered[j].FirstWord })
+	for i := 1; i < len(ordered); i++ {
+		for j := i; j > 0 && ordered[j].FirstWord < ordered[j-1].FirstWord; j-- {
+			ordered[j], ordered[j-1] = ordered[j-1], ordered[j]
+		}
+	}
 	for index, multiword := range ordered {
 		switch {
 		case strings.TrimSpace(multiword.WrittenForm) == "":

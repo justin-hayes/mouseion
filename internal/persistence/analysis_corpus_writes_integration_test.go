@@ -4,6 +4,7 @@ package persistence
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/google/uuid"
@@ -52,11 +53,17 @@ func newCorpusWriteFixture(t *testing.T, ctx context.Context) corpusWriteFixture
 	}
 	sentences := []analyzer.Sentence{{
 		Text: "Das Haus steht zum Verkauf.", Location: at(0, 27),
-		Citations:       []string{"1.1"},
-		Tokens:          []analyzer.Token{word("Das", "der", 0, 3), word("Haus", "haus", 4, 8), word("steht", "stehen", 9, 14), word("zum", "zu", 15, 18), word("Verkauf", "verkauf", 19, 26)},
+		Citations: []string{"1.1"},
+		Tokens: []analyzer.Token{
+			word("Das", "der", 0, 3), word("Haus", "haus", 4, 8), word("steht", "stehen", 9, 14), word("zum", "zu", 15, 18), word("Verkauf", "verkauf", 19, 26),
+			{Surface: "x", RawLemma: "x", CanonicalLemma: "x", UPOS: "X", Dependency: "dep", Head: 5, HeadUnprintedNode: "n1", Location: at(27, 28)},
+		},
 		MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 3, WrittenForm: "zum", Location: at(15, 18)}},
 		Entities:        []analyzer.NamedEntity{{FirstWord: 1, LastWord: 1, Type: analyzer.NamedEntityPlace}},
 		UnprintedNodes:  []analyzer.UnprintedSyntaxNode{{SourceID: "n1", Dependency: "PRED"}},
+	}, {
+		// A sentence with no citations stores an empty array, never NULL.
+		Text: "Zweiter Satz.", Location: at(28, 40),
 	}}
 	return corpusWriteFixture{
 		store: store, owner: owner.ID, source: source, runID: runID,
@@ -86,8 +93,8 @@ func TestCorpusWritesPersistTheNormalizedCorpus(t *testing.T) {
 	require.NoError(t, f.store.UpsertSharedLemmasTx(ctx, tx, lemmas))
 	corpus := CompletedCorpus{
 		OwnerID: f.owner, SourceMaterialID: f.source.ID, ArtifactHash: fx.ContentHash, AnalysisRunID: f.runID,
-		AnalyzableTokenCount: 5, DistinctLemmaCount: 2,
-		TextProfile: domain.TextProfile{SentenceCount: 1, NormalizedTokenCount: 5, P90SentenceTokenCount: 5, LongSentenceCount: 0},
+		AnalyzableTokenCount: 6, DistinctLemmaCount: 2,
+		TextProfile: domain.TextProfile{SentenceCount: 2, NormalizedTokenCount: 6, P90SentenceTokenCount: 5, LongSentenceCount: 0},
 	}
 	corpusID, err := f.store.InsertCompletedCorpusTx(ctx, tx, corpus)
 	require.NoError(t, err)
@@ -113,14 +120,21 @@ func TestCorpusWritesPersistTheNormalizedCorpus(t *testing.T) {
 		`SELECT status, sentence_count, normalized_token_count FROM corpora WHERE owner_id=$1 AND id=$2`,
 		f.owner, corpusID).Scan(&status, &sentenceCount, &normalizedTokenCount))
 	assert.Equal(t, "complete", status)
-	assert.Equal(t, int64(1), sentenceCount)
-	assert.Equal(t, int64(5), normalizedTokenCount)
+	assert.Equal(t, int64(2), sentenceCount)
+	assert.Equal(t, int64(6), normalizedTokenCount)
 
 	var citations []string
+	var citationsNull bool
 	require.NoError(t, f.store.Pool().QueryRow(ctx,
-		`SELECT citations FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0`,
-		f.owner, corpusID).Scan(&citations))
+		`SELECT citations, citations IS NULL FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0`,
+		f.owner, corpusID).Scan(&citations, &citationsNull))
 	assert.Equal(t, []string{"1.1"}, citations)
+	assert.False(t, citationsNull)
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`SELECT citations, citations IS NULL FROM corpus_sentences WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=1`,
+		f.owner, corpusID).Scan(&citations, &citationsNull))
+	assert.Empty(t, citations, "an absent citation list is stored empty, never NULL")
+	assert.False(t, citationsNull)
 
 	var storedLemmas int
 	require.NoError(t, f.store.Pool().QueryRow(ctx,
@@ -134,6 +148,16 @@ func TestCorpusWritesPersistTheNormalizedCorpus(t *testing.T) {
 		f.owner, corpusID).Scan(&surface, &nativeTag))
 	assert.Equal(t, "Haus", surface)
 	assert.Nil(t, nativeTag, "a token without a Native tag stores NULL")
+	var headNode, plainHeadNode *string
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`SELECT head_unprinted_node FROM corpus_tokens WHERE owner_id=$1 AND corpus_id=$2 AND token_ordinal=5`,
+		f.owner, corpusID).Scan(&headNode))
+	require.NoError(t, f.store.Pool().QueryRow(ctx,
+		`SELECT head_unprinted_node FROM corpus_tokens WHERE owner_id=$1 AND corpus_id=$2 AND token_ordinal=1`,
+		f.owner, corpusID).Scan(&plainHeadNode))
+	require.NotNil(t, headNode)
+	assert.Equal(t, "n1", *headNode, "a token headed by an unprinted node stores its source id")
+	assert.Nil(t, plainHeadNode, "a token headed by a printed token stores NULL")
 
 	var writtenForm string
 	var firstWord, lastWord int64
@@ -152,7 +176,7 @@ func TestCorpusWritesPersistTheNormalizedCorpus(t *testing.T) {
 	var analyzedTokens float64
 	require.NoError(t, f.store.Pool().QueryRow(ctx,
 		`SELECT reltuples FROM pg_class WHERE oid='corpus_tokens'::regclass`).Scan(&analyzedTokens))
-	assert.InDelta(t, 5, analyzedTokens, 0, "the write refreshes corpus_tokens planner statistics")
+	assert.InDelta(t, 6, analyzedTokens, 0, "the write refreshes corpus_tokens planner statistics")
 }
 
 // TestCorpusWritesPersistUnprintedNodes writes a native-AGDT sentence's
@@ -197,6 +221,35 @@ func TestCorpusWritesPersistUnprintedNodes(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"n1>", "n2>n1"}, got)
+}
+
+// TestCorpusWritesRejectOverflowingOffsets checks an offset that cannot fit the
+// stored bigint column fails the write instead of truncating.
+func TestCorpusWritesRejectOverflowingOffsets(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCorpusWriteFixture(t, ctx)
+	tx, err := f.store.Begin(ctx)
+	require.NoError(t, err)
+	defer rollbackIntegrationTx(t, ctx, tx)
+	target := CorpusWriteTarget{OwnerID: f.owner, AnalysisRunID: f.runID, CorpusID: uuid.NewString(), Language: "de"}
+	tooLarge := analyzer.SourceLocation{StartOffset: math.MaxUint64, EndOffset: math.MaxUint64}
+	sentence := analyzer.Sentence{Text: "x", Location: tooLarge}
+	require.ErrorContains(t, f.store.InsertCorpusSentencesTx(ctx, tx, target, []analyzer.Sentence{sentence}), "start offset overflows bigint")
+	require.ErrorContains(t, f.store.InsertCorpusTokensTx(ctx, tx, target, []analyzer.Sentence{{
+		Location: analyzer.SourceLocation{}, Tokens: []analyzer.Token{{Dependency: "dep", Location: tooLarge}},
+	}}), "start offset overflows bigint")
+	require.ErrorContains(t, f.store.InsertCorpusMultiwordTokensTx(ctx, tx, target, []analyzer.Sentence{{
+		Location: analyzer.SourceLocation{}, MultiwordTokens: []analyzer.MultiwordToken{{WrittenForm: "zum", Location: tooLarge}},
+	}}), "start offset overflows bigint")
+	endOnly := analyzer.SourceLocation{EndOffset: math.MaxUint64}
+	require.ErrorContains(t, f.store.InsertCorpusSentencesTx(ctx, tx, target, []analyzer.Sentence{{Text: "x", Location: endOnly}}), "end offset overflows bigint")
+	require.ErrorContains(t, f.store.InsertCorpusTokensTx(ctx, tx, target, []analyzer.Sentence{{
+		Location: analyzer.SourceLocation{}, Tokens: []analyzer.Token{{Dependency: "dep", Location: endOnly}},
+	}}), "end offset overflows bigint")
+	require.ErrorContains(t, f.store.InsertCorpusMultiwordTokensTx(ctx, tx, target, []analyzer.Sentence{{
+		Location: analyzer.SourceLocation{}, MultiwordTokens: []analyzer.MultiwordToken{{WrittenForm: "zum", Location: endOnly}},
+	}}), "end offset overflows bigint")
 }
 
 // TestCorpusWritesReportACancelledContext checks every method surfaces the
