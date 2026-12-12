@@ -105,3 +105,28 @@ func TestFinishFixturePreparationPublishesTheRunningAnalysis(t *testing.T) {
 	assert.False(t, state.Group.Preparing(), "the Book is no longer preparing")
 	assert.False(t, state.NeedsAction())
 }
+
+func TestFixtureAnalysisJobHandlesAreFixed(t *testing.T) {
+	ctx := context.Background()
+	analysis := Analysis{Store: NewStore()}
+
+	submitted, err := analysis.SubmitReadingBookAnalysis(ctx, OwnerID, SourceID, ResultRunID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, submitted)
+
+	retried, err := analysis.Retry(ctx, OwnerID, 42)
+	require.NoError(t, err)
+	assert.Equal(t, domain.Handle{ID: 43, DisplayNumber: 2}, retried)
+
+	generation, err := analysis.RetryClassicalGeneration(ctx, OwnerID, SourceID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.ClassicalGenerationHandle{}, generation)
+
+	completed, err := analysis.GetCompletedAnalysis(ctx, OwnerID, SourceID, ResultRunID)
+	require.NoError(t, err)
+	assert.Equal(t, ResultRunID, completed.RunID)
+	assert.Equal(t, SourceID, completed.Source.ID)
+
+	_, err = analysis.Cancel(ctx, OwnerID, 42)
+	assert.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
+}
