@@ -68,8 +68,12 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("GET /study/run/continue", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
 	h.mux.Handle("GET /study/run/done", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
 	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(h.setStudyPriority)))
-	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.takeStudyBatch)))
-	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.declineStudyBatch)))
+	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.takeStudyBatch(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.declineStudyBatch(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/primer/batches/take", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.takePrimerBatch(h.services.Store.Study, w, r)
 	})))
@@ -82,9 +86,13 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.discardStudyPrimerCard(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(h.gradeStudyCard)))
+	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.gradeStudyCard(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/production/grades", h.user(http.HandlerFunc(h.gradeStudyProductionCard)))
-	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(h.alreadyKnownStudyCard)))
+	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.alreadyKnownStudyCard(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/screening", h.user(http.HandlerFunc(h.confirmStudyScreening)))
 	h.mux.Handle("POST /study/reports", h.user(http.HandlerFunc(h.reportStudyCard)))
 	h.mux.Handle("POST /study/reports/{id}/dismiss", h.user(http.HandlerFunc(h.dismissStudyReport)))

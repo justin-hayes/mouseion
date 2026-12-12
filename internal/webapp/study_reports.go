@@ -180,7 +180,7 @@ func (h *Handler) studyCardState(r *http.Request, owner, language, progressID st
 		return studyCardUnknown, err
 	}
 	keepGoing := studyKeepGoingOf(r.Form)
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, owner, language, progress, keepGoing)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, h.services.Store.Study, owner, language, progress, keepGoing)
 	if err != nil {
 		return studyCardUnknown, err
 	}

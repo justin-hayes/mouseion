@@ -81,7 +81,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, language, progress)
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
 	if err != nil {
 		fail(w, err)
 		return

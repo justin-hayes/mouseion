@@ -71,7 +71,7 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
-	view.SourceNotices = h.pageSourceNotices(r.Context(), owner, view)
+	view.SourceNotices = h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, view)
 	render(w, r, StudyKeepGoingPage(user(r), h.csrf(w, r), view))
 }
 
@@ -83,7 +83,7 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 // Review contexts for the leading Mature candidates; nothing waits for it.
 func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *studyPageView) (open bool, err error) {
 	ctx, store, now := r.Context(), h.services.Store.Study, h.now()
-	status, err := h.studyStatus(ctx, owner, view.Language)
+	status, err := h.studyStatus(ctx, store, owner, view.Language)
 	if err != nil {
 		return false, err
 	}
@@ -111,7 +111,7 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 	if err != nil {
 		return false, err
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(ctx, owner, view.Language, progress)
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(ctx, store, owner, view.Language, progress)
 	if err != nil {
 		return false, err
 	}
@@ -132,7 +132,7 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *st
 // request is served rather than sent back to Today, while a taken batch's card
 // (whose Today form carries no marker) still is.
 func (h *Handler) studyKeepGoingReady(r *http.Request, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
-	offer, err := h.studyBatchOffer(r, owner, language, status, progress, now)
+	offer, err := h.studyBatchOffer(r, h.services.Store.Study, owner, language, status, progress, now)
 	if err != nil {
 		return offer, false, err
 	}
@@ -266,7 +266,7 @@ func (h *Handler) showStudyKeepGoingCard(r *http.Request, owner string, view *st
 	if reviewContext, ok := readyContexts[card.Progress.ID]; ok {
 		card.Context = &reviewContext
 	}
-	if err := h.loadStudyCard(r, owner, card, progress, now, view); err != nil {
+	if err := h.loadStudyCard(r, h.services.Store.Study, owner, card, progress, now, view); err != nil {
 		return false, err
 	}
 	// An Early review says why it was offered, from the same signals read that
@@ -295,7 +295,7 @@ func (h *Handler) keepGoingNewWords(r *http.Request, owner, language string, sta
 	if len(offer.Batch) > 0 {
 		return offer.Batch, nil
 	}
-	return h.nextStudyBatch(r, owner, language, progress, now)
+	return h.nextStudyBatch(r, h.services.Store.Study, owner, language, progress, now)
 }
 
 // keepGoingCard is the card Keep going serves: the chosen review, or the chosen
@@ -337,7 +337,7 @@ type studyReviewSelectionInput struct {
 // studyKeepGoingReviewData reads the Review contexts, Read text and shown forms
 // the selector needs, but only when a Mature word may rotate: an ordinary Early
 // review pays for none of them.
-func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store StudyStore, owner, language string, progress []domain.StudyProgress) (studyReviewSelectionInput, error) {
+func (h *Handler) studyKeepGoingReviewData(ctx context.Context, store studyReviewRotationStore, owner, language string, progress []domain.StudyProgress) (studyReviewSelectionInput, error) {
 	for _, item := range progress {
 		if !domain.StudyReviewRotates(item) {
 			continue

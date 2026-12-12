@@ -105,7 +105,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPri
 	if err != nil {
 		return false, err
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), owner, l.Language, progress)
+	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), h.services.Store.Study, owner, l.Language, progress)
 	if err != nil {
 		return false, err
 	}
@@ -114,7 +114,7 @@ func (h *Handler) studyWorkLeft(r *http.Request, owner string, l domain.StudyPri
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return true, nil
 	}
-	offer, err := h.studyBatchOffer(r, owner, l.Language, l.Status, progress, now)
+	offer, err := h.studyBatchOffer(r, h.services.Store.Study, owner, l.Language, l.Status, progress, now)
 	if err != nil {
 		return false, err
 	}
