@@ -63,46 +63,6 @@ UPDATE analysis_jobs
 SET progress=sqlc.arg(progress)::smallint, updated_at=now()
 WHERE owner_id=sqlc.arg(owner_id)::uuid AND analysis_run_id=sqlc.arg(run_id)::uuid;
 
--- name: LockAnalysisRunState :one
-SELECT state
-FROM analysis_runs
-WHERE owner_id=sqlc.arg(owner_id)::uuid AND id=sqlc.arg(run_id)::uuid
-FOR UPDATE;
-
--- name: FailOrphanedAnalysisRun :exec
-UPDATE analysis_runs
-SET state='failed', failure_code=sqlc.arg(failure_code)::text, updated_at=now(), completed_at=now()
-WHERE owner_id=sqlc.arg(owner_id)::uuid AND id=sqlc.arg(run_id)::uuid;
-
--- name: LockAnalysisRunStateByID :one
--- ensureAttemptTx locks the run by id alone because the caller may not yet know
--- its owner.
-SELECT state
-FROM analysis_runs
-WHERE id=sqlc.arg(run_id)::uuid
-FOR UPDATE;
-
--- name: FailRunningAnalysisRun :exec
-UPDATE analysis_runs
-SET state='failed', failure_code=sqlc.arg(failure_code)::text, updated_at=now(), completed_at=now()
-WHERE id=sqlc.arg(run_id)::uuid AND state='running';
-
--- name: FailOpenAnalysisRunAttempts :exec
-UPDATE analysis_run_attempts
-SET state='failed', failure_code=sqlc.arg(failure_code)::text, finalized_at=now()
-WHERE run_id=sqlc.arg(run_id)::uuid AND state IN ('queued','running');
-
--- name: IncrementAnalysisRunAttempt :one
-UPDATE analysis_runs
-SET attempt_count=attempt_count+1, updated_at=now()
-WHERE id=sqlc.arg(run_id)::uuid
-RETURNING attempt_count;
-
--- name: InsertAnalysisRunAttempt :exec
-INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
-VALUES(sqlc.arg(run_id)::uuid, sqlc.arg(owner_id)::uuid, sqlc.arg(source_material_id)::uuid,
-       sqlc.arg(attempt_number)::int, sqlc.arg(river_job_id)::bigint, 'queued');
-
 -- name: InsertAnalysisCompleteHistory :exec
 INSERT INTO processing_history(owner_id, corpus_id, operation, status, details, completed_at)
 VALUES(sqlc.arg(owner_id)::uuid, sqlc.arg(corpus_id)::uuid, 'analysis', 'complete', sqlc.arg(details)::jsonb, now());
@@ -117,15 +77,6 @@ WHERE owner_id=sqlc.arg(owner_id)::uuid AND id=sqlc.arg(run_id)::uuid AND state<
 UPDATE analysis_jobs
 SET corpus_id=sqlc.arg(corpus_id)::uuid, progress=100, updated_at=now()
 WHERE owner_id=sqlc.arg(owner_id)::uuid AND analysis_run_id=sqlc.arg(run_id)::uuid;
-
--- name: LockAnalysisPublicationBook :one
--- Serializes replacement of one Book's current-analysis pointer. A source not
--- linked to a Book locks nothing.
-SELECT b.id::text
-FROM books b
-JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=sqlc.arg(owner_id)::uuid AND s.id=sqlc.arg(source_material_id)::uuid
-WHERE b.owner_id=sqlc.arg(owner_id)::uuid
-FOR UPDATE OF b;
 
 -- name: ListSnapshotUnits :many
 -- The units of the exact snapshot and content revision the analyzer runs on.

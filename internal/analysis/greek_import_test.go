@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -12,6 +13,8 @@ import (
 )
 
 type fakeGreekImportStore struct {
+	publicationStore // the fake never publishes an imported run
+	corpusWriteStore // the fake never writes a corpus
 	putErr, writeErr error
 	stored           domain.SourceMaterial
 	result           persistence.ImportedAnalysisResult
@@ -31,6 +34,10 @@ func (f *fakeGreekImportStore) PutImportedSourceMaterial(_ context.Context, v do
 func (f *fakeGreekImportStore) WriteImportedAnalysis(_ context.Context, in persistence.ImportedAnalysisWrite, steps persistence.ImportedAnalysisSteps) (persistence.ImportedAnalysisResult, error) {
 	f.writeCalled, f.gotWrite, f.gotSteps = true, in, steps
 	return f.result, f.writeErr
+}
+
+func (f *fakeGreekImportStore) CarryDecisionsOntoIdenticalTokensTx(context.Context, pgx.Tx, string, string, string, string, int64) error {
+	return nil
 }
 
 func greekImportRequest() ancientgreek.ImportWriteRequest {

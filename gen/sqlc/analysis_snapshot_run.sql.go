@@ -94,55 +94,6 @@ func (q *Queries) CompleteAnalysisRun(ctx context.Context, arg CompleteAnalysisR
 	return err
 }
 
-const failOpenAnalysisRunAttempts = `-- name: FailOpenAnalysisRunAttempts :exec
-UPDATE analysis_run_attempts
-SET state='failed', failure_code=$1::text, finalized_at=now()
-WHERE run_id=$2::uuid AND state IN ('queued','running')
-`
-
-type FailOpenAnalysisRunAttemptsParams struct {
-	FailureCode string
-	RunID       string
-}
-
-func (q *Queries) FailOpenAnalysisRunAttempts(ctx context.Context, arg FailOpenAnalysisRunAttemptsParams) error {
-	_, err := q.db.Exec(ctx, failOpenAnalysisRunAttempts, arg.FailureCode, arg.RunID)
-	return err
-}
-
-const failOrphanedAnalysisRun = `-- name: FailOrphanedAnalysisRun :exec
-UPDATE analysis_runs
-SET state='failed', failure_code=$1::text, updated_at=now(), completed_at=now()
-WHERE owner_id=$2::uuid AND id=$3::uuid
-`
-
-type FailOrphanedAnalysisRunParams struct {
-	FailureCode string
-	OwnerID     string
-	RunID       string
-}
-
-func (q *Queries) FailOrphanedAnalysisRun(ctx context.Context, arg FailOrphanedAnalysisRunParams) error {
-	_, err := q.db.Exec(ctx, failOrphanedAnalysisRun, arg.FailureCode, arg.OwnerID, arg.RunID)
-	return err
-}
-
-const failRunningAnalysisRun = `-- name: FailRunningAnalysisRun :exec
-UPDATE analysis_runs
-SET state='failed', failure_code=$1::text, updated_at=now(), completed_at=now()
-WHERE id=$2::uuid AND state='running'
-`
-
-type FailRunningAnalysisRunParams struct {
-	FailureCode string
-	RunID       string
-}
-
-func (q *Queries) FailRunningAnalysisRun(ctx context.Context, arg FailRunningAnalysisRunParams) error {
-	_, err := q.db.Exec(ctx, failRunningAnalysisRun, arg.FailureCode, arg.RunID)
-	return err
-}
-
 const getAnalysisRunState = `-- name: GetAnalysisRunState :one
 SELECT state
 FROM analysis_runs
@@ -159,20 +110,6 @@ func (q *Queries) GetAnalysisRunState(ctx context.Context, arg GetAnalysisRunSta
 	var state string
 	err := row.Scan(&state)
 	return state, err
-}
-
-const incrementAnalysisRunAttempt = `-- name: IncrementAnalysisRunAttempt :one
-UPDATE analysis_runs
-SET attempt_count=attempt_count+1, updated_at=now()
-WHERE id=$1::uuid
-RETURNING attempt_count
-`
-
-func (q *Queries) IncrementAnalysisRunAttempt(ctx context.Context, runID string) (int, error) {
-	row := q.db.QueryRow(ctx, incrementAnalysisRunAttempt, runID)
-	var attempt_count int
-	err := row.Scan(&attempt_count)
-	return attempt_count, err
 }
 
 const insertAnalysisCompleteHistory = `-- name: InsertAnalysisCompleteHistory :exec
@@ -203,31 +140,6 @@ type InsertAnalysisFailureHistoryParams struct {
 
 func (q *Queries) InsertAnalysisFailureHistory(ctx context.Context, arg InsertAnalysisFailureHistoryParams) error {
 	_, err := q.db.Exec(ctx, insertAnalysisFailureHistory, arg.OwnerID, arg.Details)
-	return err
-}
-
-const insertAnalysisRunAttempt = `-- name: InsertAnalysisRunAttempt :exec
-INSERT INTO analysis_run_attempts(run_id, owner_id, source_material_id, attempt_number, river_job_id, state)
-VALUES($1::uuid, $2::uuid, $3::uuid,
-       $4::int, $5::bigint, 'queued')
-`
-
-type InsertAnalysisRunAttemptParams struct {
-	RunID            string
-	OwnerID          string
-	SourceMaterialID string
-	AttemptNumber    int
-	RiverJobID       int64
-}
-
-func (q *Queries) InsertAnalysisRunAttempt(ctx context.Context, arg InsertAnalysisRunAttemptParams) error {
-	_, err := q.db.Exec(ctx, insertAnalysisRunAttempt,
-		arg.RunID,
-		arg.OwnerID,
-		arg.SourceMaterialID,
-		arg.AttemptNumber,
-		arg.RiverJobID,
-	)
 	return err
 }
 
@@ -376,63 +288,6 @@ func (q *Queries) ListSnapshotUnitsWithoutText(ctx context.Context, arg ListSnap
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockAnalysisPublicationBook = `-- name: LockAnalysisPublicationBook :one
-SELECT b.id::text
-FROM books b
-JOIN source_materials s ON s.owner_id=b.owner_id AND s.book_id=b.id AND s.owner_id=$1::uuid AND s.id=$2::uuid
-WHERE b.owner_id=$1::uuid
-FOR UPDATE OF b
-`
-
-type LockAnalysisPublicationBookParams struct {
-	OwnerID          string
-	SourceMaterialID string
-}
-
-// Serializes replacement of one Book's current-analysis pointer. A source not
-// linked to a Book locks nothing.
-func (q *Queries) LockAnalysisPublicationBook(ctx context.Context, arg LockAnalysisPublicationBookParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockAnalysisPublicationBook, arg.OwnerID, arg.SourceMaterialID)
-	var b_id string
-	err := row.Scan(&b_id)
-	return b_id, err
-}
-
-const lockAnalysisRunState = `-- name: LockAnalysisRunState :one
-SELECT state
-FROM analysis_runs
-WHERE owner_id=$1::uuid AND id=$2::uuid
-FOR UPDATE
-`
-
-type LockAnalysisRunStateParams struct {
-	OwnerID string
-	RunID   string
-}
-
-func (q *Queries) LockAnalysisRunState(ctx context.Context, arg LockAnalysisRunStateParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockAnalysisRunState, arg.OwnerID, arg.RunID)
-	var state string
-	err := row.Scan(&state)
-	return state, err
-}
-
-const lockAnalysisRunStateByID = `-- name: LockAnalysisRunStateByID :one
-SELECT state
-FROM analysis_runs
-WHERE id=$1::uuid
-FOR UPDATE
-`
-
-// ensureAttemptTx locks the run by id alone because the caller may not yet know
-// its owner.
-func (q *Queries) LockAnalysisRunStateByID(ctx context.Context, runID string) (string, error) {
-	row := q.db.QueryRow(ctx, lockAnalysisRunStateByID, runID)
-	var state string
-	err := row.Scan(&state)
-	return state, err
 }
 
 const markAnalysisRunAttemptRunning = `-- name: MarkAnalysisRunAttemptRunning :exec

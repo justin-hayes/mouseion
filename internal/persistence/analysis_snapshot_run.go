@@ -3,7 +3,6 @@ package persistence
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -97,89 +96,6 @@ func (s *PostgresStore) SetAnalysisJobProgress(ctx context.Context, owner, runID
 	return nil
 }
 
-// LockAnalysisRunStateTx locks a run and reports its state, so corpus
-// persistence can refuse a cancelled or completed run.
-func (s *PostgresStore) LockAnalysisRunStateTx(ctx context.Context, tx pgx.Tx, owner, runID string) (string, error) {
-	state, err := sqlcgen.New(tx).LockAnalysisRunState(ctx, sqlcgen.LockAnalysisRunStateParams{OwnerID: owner, RunID: runID})
-	if err != nil {
-		return "", fmt.Errorf("lock analysis run: %w", err)
-	}
-	return state, nil
-}
-
-// FailOrphanedAnalysisRunTx marks a running run without viable River work as
-// failed.
-func (s *PostgresStore) FailOrphanedAnalysisRunTx(ctx context.Context, tx pgx.Tx, owner, runID, failureCode string) error {
-	if err := sqlcgen.New(tx).FailOrphanedAnalysisRun(ctx, sqlcgen.FailOrphanedAnalysisRunParams{OwnerID: owner, RunID: runID, FailureCode: failureCode}); err != nil {
-		return fmt.Errorf("fail orphaned analysis run: %w", err)
-	}
-	return nil
-}
-
-// LockAnalysisRunStateByIDTx locks a run by id alone, for resubmission before
-// the caller has resolved its owner.
-func (s *PostgresStore) LockAnalysisRunStateByIDTx(ctx context.Context, tx pgx.Tx, runID string) (string, error) {
-	state, err := sqlcgen.New(tx).LockAnalysisRunStateByID(ctx, runID)
-	if err != nil {
-		return "", fmt.Errorf("lock analysis run: %w", err)
-	}
-	return state, nil
-}
-
-// FailRunningAnalysisRunTx fails a run that was running when it was resubmitted
-// and lost its River work.
-func (s *PostgresStore) FailRunningAnalysisRunTx(ctx context.Context, tx pgx.Tx, runID, failureCode string) error {
-	if err := sqlcgen.New(tx).FailRunningAnalysisRun(ctx, sqlcgen.FailRunningAnalysisRunParams{RunID: runID, FailureCode: failureCode}); err != nil {
-		return fmt.Errorf("fail interrupted analysis run: %w", err)
-	}
-	return nil
-}
-
-// FailOpenAnalysisRunAttemptsTx fails every open or running attempt of a run.
-func (s *PostgresStore) FailOpenAnalysisRunAttemptsTx(ctx context.Context, tx pgx.Tx, runID, failureCode string) error {
-	if err := sqlcgen.New(tx).FailOpenAnalysisRunAttempts(ctx, sqlcgen.FailOpenAnalysisRunAttemptsParams{RunID: runID, FailureCode: failureCode}); err != nil {
-		return fmt.Errorf("fail analysis run attempts: %w", err)
-	}
-	return nil
-}
-
-// IncrementAnalysisRunAttemptTx opens the next attempt of a run and reports its
-// number.
-func (s *PostgresStore) IncrementAnalysisRunAttemptTx(ctx context.Context, tx pgx.Tx, runID string) (int, error) {
-	attempt, err := sqlcgen.New(tx).IncrementAnalysisRunAttempt(ctx, runID)
-	if err != nil {
-		return 0, fmt.Errorf("open next analysis attempt: %w", err)
-	}
-	return attempt, nil
-}
-
-// InsertAnalysisRunAttemptTx records the queued attempt of a River job.
-func (s *PostgresStore) InsertAnalysisRunAttemptTx(ctx context.Context, tx pgx.Tx, runID, owner, sourceID string, attempt int, riverJobID int64) error {
-	if err := sqlcgen.New(tx).InsertAnalysisRunAttempt(ctx, sqlcgen.InsertAnalysisRunAttemptParams{
-		RunID: runID, OwnerID: owner, SourceMaterialID: sourceID,
-		AttemptNumber: attempt, RiverJobID: riverJobID,
-	}); err != nil {
-		return fmt.Errorf("record analysis run attempt: %w", err)
-	}
-	return nil
-}
-
-// LiveAnalysisAttemptJobIDTx finds the live River job an open attempt of the
-// run still names. River owns river_job's schema, so the migration files sqlc
-// reads do not contain the table and this statement is hand-written; sqlc
-// cannot check it.
-func (s *PostgresStore) LiveAnalysisAttemptJobIDTx(ctx context.Context, tx pgx.Tx, kind, runID string) (int64, bool, error) {
-	var riverJobID int64
-	err := tx.QueryRow(ctx, `SELECT job.id FROM river_job job JOIN analysis_run_attempts attempt ON attempt.river_job_id=job.id AND attempt.run_id=$2::uuid AND attempt.state IN ('queued','running') WHERE job.kind=$1 AND job.args->>'run_id'=$2::text AND job.state IN ('available','pending','running','retryable','scheduled') ORDER BY job.id DESC LIMIT 1`, kind, runID).Scan(&riverJobID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, fmt.Errorf("find live analysis attempt job: %w", err)
-	}
-	return riverJobID, true, nil
-}
-
 // InsertAnalysisCompleteHistoryTx records one completed analysis in processing
 // history.
 func (s *PostgresStore) InsertAnalysisCompleteHistoryTx(ctx context.Context, tx pgx.Tx, owner, corpusID string, details []byte) error {
@@ -212,21 +128,6 @@ func (s *PostgresStore) CompleteAnalysisJobTx(ctx context.Context, tx pgx.Tx, ow
 		return fmt.Errorf("complete analysis job: %w", err)
 	}
 	return nil
-}
-
-// LockAnalysisPublicationBookTx locks the Book that owns a publication's source
-// and reports found=false when the source is not linked to a Book. Both the
-// snapshot completion and the publication lock the Book before replacing its
-// current-analysis pointer.
-func (s *PostgresStore) LockAnalysisPublicationBookTx(ctx context.Context, tx pgx.Tx, owner, sourceID string) (string, bool, error) {
-	bookID, err := sqlcgen.New(tx).LockAnalysisPublicationBook(ctx, sqlcgen.LockAnalysisPublicationBookParams{OwnerID: owner, SourceMaterialID: sourceID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("lock Book for analysis publication: %w", err)
-	}
-	return bookID, true, nil
 }
 
 // ListSnapshotUnits loads the units of the exact snapshot and content revision

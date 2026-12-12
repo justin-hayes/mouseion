@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/require"
@@ -107,7 +108,7 @@ func TestAnalysisSnapshotRunLifecycle(t *testing.T) {
 	require.NoError(t, store.InsertAnalysisCompleteHistoryTx(ctx, tx, f.owner, f.corpusID, []byte(`{"run_id":"complete"}`)))
 	require.NoError(t, store.CompleteAnalysisRunTx(ctx, tx, f.owner, f.runID, f.corpusID, "universal-dependencies-v2", []string{"ORG", "PERSON"}))
 	require.NoError(t, store.CompleteAnalysisJobTx(ctx, tx, f.owner, f.runID, f.corpusID))
-	bookID, found, err := store.LockAnalysisPublicationBookTx(ctx, tx, f.owner, f.sourceID)
+	bookID, found, err := store.LockBookForAnalysisPublicationTx(ctx, tx, f.owner, f.sourceID)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, f.bookID, bookID)
@@ -193,8 +194,8 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
-	require.NoError(t, store.FailOrphanedAnalysisRunTx(ctx, tx, f.owner, f.runID, code))
-	require.NoError(t, store.FailOpenAnalysisRunAttemptsTx(ctx, tx, f.runID, code))
+	require.NoError(t, store.FailAnalysisRunTx(ctx, tx, f.owner, f.runID, code))
+	require.NoError(t, store.FailOpenAnalysisAttemptsTx(ctx, tx, f.runID, code))
 	require.NoError(t, tx.Commit(ctx))
 	require.Equal(t, "failed", f.runState(t, ctx, store))
 
@@ -202,11 +203,10 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 	tx, err = store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
-	_, live, err := store.LiveAnalysisAttemptJobIDTx(ctx, tx, "analyze_corpus", f.runID)
-	require.NoError(t, err)
-	require.False(t, live)
+	_, err = store.LiveAttemptJobTx(ctx, tx, "analyze_corpus", f.runID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
 
-	state, err := store.LockAnalysisRunStateByIDTx(ctx, tx, f.runID)
+	state, err := store.LockAnalysisRunStateTx(ctx, tx, f.owner, f.runID)
 	require.NoError(t, err)
 	require.Equal(t, "failed", state)
 	attempt, err := store.IncrementAnalysisRunAttemptTx(ctx, tx, f.runID)
@@ -217,10 +217,9 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 		INSERT INTO river_job(kind, args, state, queue, max_attempts, priority, attempt)
 		VALUES('analyze_corpus', jsonb_build_object('owner_id', $1::text, 'run_id', $2::text),
 		       'running', 'analysis', 1, 1, 0) RETURNING id`, f.owner, f.runID).Scan(&nextJobID))
-	require.NoError(t, store.InsertAnalysisRunAttemptTx(ctx, tx, f.runID, f.owner, f.sourceID, attempt, nextJobID))
-	liveID, live, err := store.LiveAnalysisAttemptJobIDTx(ctx, tx, "analyze_corpus", f.runID)
+	require.NoError(t, store.InsertAnalysisRunAttemptTx(ctx, tx, AnalysisAttempt{RunID: f.runID, OwnerID: f.owner, SourceMaterialID: f.sourceID, AttemptNumber: attempt, RiverJobID: nextJobID}))
+	liveID, err := store.LiveAttemptJobTx(ctx, tx, "analyze_corpus", f.runID)
 	require.NoError(t, err)
-	require.True(t, live)
 	require.Equal(t, nextJobID, liveID)
 	require.NoError(t, tx.Rollback(ctx))
 
@@ -230,7 +229,7 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 	tx, err = store.Pool().Begin(ctx)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
-	require.NoError(t, store.FailRunningAnalysisRunTx(ctx, tx, running.runID, code))
+	require.NoError(t, store.FailAnalysisRunTx(ctx, tx, running.owner, running.runID, code))
 	require.NoError(t, tx.Commit(ctx))
 	require.Equal(t, "failed", running.runState(t, ctx, store))
 }
@@ -261,20 +260,17 @@ func TestAnalysisSnapshotRunStoreReportsCancelledContext(t *testing.T) {
 	require.Error(t, store.SetAnalysisJobProgress(cancelled, f.owner, f.runID, 10))
 	_, err = store.LockAnalysisRunStateTx(cancelled, tx, f.owner, f.runID)
 	require.Error(t, err)
-	require.Error(t, store.FailOrphanedAnalysisRunTx(cancelled, tx, f.owner, f.runID, code))
-	_, err = store.LockAnalysisRunStateByIDTx(cancelled, tx, f.runID)
-	require.Error(t, err)
-	require.Error(t, store.FailRunningAnalysisRunTx(cancelled, tx, f.runID, code))
-	require.Error(t, store.FailOpenAnalysisRunAttemptsTx(cancelled, tx, f.runID, code))
+	require.Error(t, store.FailAnalysisRunTx(cancelled, tx, f.owner, f.runID, code))
+	require.Error(t, store.FailOpenAnalysisAttemptsTx(cancelled, tx, f.runID, code))
 	_, err = store.IncrementAnalysisRunAttemptTx(cancelled, tx, f.runID)
 	require.Error(t, err)
-	require.Error(t, store.InsertAnalysisRunAttemptTx(cancelled, tx, f.runID, f.owner, f.sourceID, 2, f.riverJobID))
-	_, _, err = store.LiveAnalysisAttemptJobIDTx(cancelled, tx, "analyze_corpus", f.runID)
+	require.Error(t, store.InsertAnalysisRunAttemptTx(cancelled, tx, AnalysisAttempt{RunID: f.runID, OwnerID: f.owner, SourceMaterialID: f.sourceID, AttemptNumber: 2, RiverJobID: f.riverJobID}))
+	_, err = store.LiveAttemptJobTx(cancelled, tx, "analyze_corpus", f.runID)
 	require.Error(t, err)
 	require.Error(t, store.InsertAnalysisCompleteHistoryTx(cancelled, tx, f.owner, f.corpusID, []byte(`{}`)))
 	require.Error(t, store.CompleteAnalysisRunTx(cancelled, tx, f.owner, f.runID, f.corpusID, "", nil))
 	require.Error(t, store.CompleteAnalysisJobTx(cancelled, tx, f.owner, f.runID, f.corpusID))
-	_, _, err = store.LockAnalysisPublicationBookTx(cancelled, tx, f.owner, f.sourceID)
+	_, _, err = store.LockBookForAnalysisPublicationTx(cancelled, tx, f.owner, f.sourceID)
 	require.Error(t, err)
 	_, err = store.ListSnapshotUnits(cancelled, f.owner, f.sourceID, f.contentRevisionID, f.snapshotID)
 	require.Error(t, err)
