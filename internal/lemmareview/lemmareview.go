@@ -12,7 +12,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
@@ -271,9 +270,9 @@ func changes(proposal domain.LemmaReviewProposal) []Change {
 // sentinels. Any other error is an infrastructure failure and passes through.
 func mapStoreError(err error) error {
 	switch {
-	case errors.Is(err, domain.ErrLemmaReviewPreviewStale), errors.Is(err, persistence.ErrNotFound):
+	case errors.Is(err, domain.ErrLemmaReviewPreviewStale), errors.Is(err, domain.ErrNotFound):
 		return domain.ErrLemmaReviewStale
-	case errors.Is(err, persistence.ErrVocabularyBrowseCountsPending), errors.Is(err, persistence.ErrVocabularyBrowseCountsUnavailable):
+	case errors.Is(err, domain.ErrVocabularyBrowseCountsPending), errors.Is(err, domain.ErrVocabularyBrowseCountsUnavailable):
 		return domain.ErrLemmaReviewCountsRefreshing
 	}
 	return err
