@@ -345,6 +345,37 @@ func TestStudyKeepGoingRevealsTheCardItNames(t *testing.T) {
 	assert.Contains(t, fallback.Body.String(), `name="progress" value="`+served+`"`, "the selector's card is revealed instead")
 }
 
+// keepGoingRevealStore answers the one Study material read a named reveal
+// makes.
+type keepGoingRevealStore struct {
+	StudyStore
+	material domain.StudyMaterial
+}
+
+func (s keepGoingRevealStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	return s.material, nil
+}
+
+// A named reveal carries the word's ready Review context, so the answer shows
+// the sentence the Early review was offered for.
+func TestStudyKeepGoingRevealCardCarriesItsReadyReviewContext(t *testing.T) {
+	t.Parallel()
+	now := keepGoingHandlerNow
+	item := keepGoingEarlyWord("anfang", now)
+	reviewContext := domain.ReviewContext{ID: "context-1", OwnerID: "owner", ProgressID: item.ID, Sentence: "Am Anfang war das Wort."}
+	readyContexts := map[string]domain.ReviewContext{item.ID: reviewContext}
+	h := &Handler{services: Services{Store: StoreDependencies{Study: keepGoingRevealStore{}}}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		"/de/study/keep-going?answer=1&keep-going=1&card="+url.QueryEscape(item.ID), nil)
+
+	card, ok, err := h.keepGoingRevealCard(request, "owner", []domain.StudyProgress{item}, readyContexts, now)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, card.Context)
+	assert.Equal(t, reviewContext, *card.Context)
+	assert.Equal(t, item.ID, card.Progress.ID)
+}
+
 // A pending repeat is served instead of stopping, and its grade is accepted. A
 // learning repeat comes from a word Keep going introduced: Again leaves it in a
 // learning step, and Today does not count it.

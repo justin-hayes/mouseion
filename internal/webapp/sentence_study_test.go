@@ -306,6 +306,16 @@ func TestSentenceStudyCoreLabelsOrderAndFusion(t *testing.T) {
 	assert.Equal(t, []string{"3SG", "F", "NOM", "PRS", "IPFV", "IND", "active", "finite"}, rendered)
 }
 
+// Alternative numbers keep person and number apart, so a person label and a
+// slash-joined number label follow each other.
+func TestSentenceStudyPersonAndNumberStaySeparateWhenTheyCannotFuse(t *testing.T) {
+	t.Parallel()
+	labels := sentenceStudyCoreLabels(map[string]string{"Person": "3", "Number": "Sing,Plur"})
+	require.Len(t, labels, 2)
+	assert.Equal(t, "3", studyLabelText(labels[0]))
+	assert.Equal(t, "SG/PL", studyLabelText(labels[1]))
+}
+
 // studyLabelText renders a single label the same way the view does, so the
 // tests do not reimplement the slash join.
 func studyLabelText(label sentenceStudyLabel) string {
