@@ -16,4 +16,4 @@
 {"format":"ancient-greek-normalization/1","case":"resolve-grc-locale","call":{"fn":"For","language":"grc-x-example"},"expect":{"profile":"ancient-greek/1"},"note":"a locale resolves through its base grc tag"}
 {"format":"ancient-greek-normalization/1","case":"lookup-grc-v1","call":{"fn":"Lookup","language":"grc","version":"1"},"expect":{"profile":"ancient-greek/1"}}
 {"format":"ancient-greek-normalization/1","case":"lookup-grc-casefold-version","call":{"fn":"Lookup","language":"grc","version":"1.2.0"},"expect":{"rejected":"profile_not_found"},"note":"version lookup for grc never returns the casefold fallback"}
-{"format":"ancient-greek-normalization/1","case":"resolve-other-language-fallback","call":{"fn":"For","language":"it"},"expect":{"profile":"unicode-casefold/1.2.0"},"note":"unregistered languages other than grc keep the casefold fallback"}
+{"format":"ancient-greek-normalization/1","case":"resolve-other-language-fallback","call":{"fn":"For","language":"es"},"expect":{"profile":"unicode-casefold/1.2.0"},"note":"unregistered languages other than grc keep the casefold fallback"}
