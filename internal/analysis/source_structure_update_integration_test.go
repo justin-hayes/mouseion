@@ -537,4 +537,13 @@ func TestSourceStructureUpdateSurfacesOperationalFailures(t *testing.T) {
 		_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
 		require.ErrorContains(t, err, "simulated structure commit failure")
 	})
+
+	t.Run("existing handle failure", func(t *testing.T) {
+		first, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.NoError(t, err)
+		_, err = h.pool.Exec(ctx, `DELETE FROM analysis_jobs WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner.ID, first.RunID)
+		require.NoError(t, err)
+		_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.ErrorContains(t, err, "load existing analysis handle")
+	})
 }
