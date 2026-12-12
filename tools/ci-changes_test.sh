@@ -200,10 +200,16 @@ fi
 
 # The ci job shellchecks every tools script; build tooling classifies as build,
 # so a change to a gate script cannot merge unchecked.
-if grep -Eq '^ +run: make check-shellcheck$' "$workflow"; then
-  echo "ok   ci job runs make check-shellcheck"
+shellcheck_step=$(awk '
+  /^      - name: Shellcheck tools$/ { inside = 1 }
+  inside && /^      - name:/ && !/Shellcheck tools/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $shellcheck_step == *"run: make check-shellcheck"* ]] && \
+  [[ $shellcheck_step == *"if: needs.changes.outputs.build == 'true'"* ]]; then
+  echo "ok   ci job runs make check-shellcheck on build changes"
 else
-  echo "FAIL ci job does not run make check-shellcheck"
+  echo "FAIL ci job does not run make check-shellcheck on build changes"
   failures=$((failures + 1))
 fi
 
