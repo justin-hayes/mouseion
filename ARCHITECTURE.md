@@ -561,6 +561,7 @@ flowchart TB
         gdex[gdex]
         idiom[idiom]
         syntax[syntax]
+        agdt[syntax/agdt]
         constructions[constructions]
         dictionary[dictionary]
         enrichment[enrichment]
@@ -571,6 +572,12 @@ flowchart TB
         persistence[persistence]
         libraryfile[libraryfile]
         classical[classical<br/>catalog manifest]
+        sqlcgen[gen/sqlc<br/>generated queries]
+    end
+    subgraph shared[Shared helpers]
+        checked[checked]
+        txcleanup[txcleanup]
+        reqtiming[reqtiming]
     end
     server --> webapp & webauth & calibrepush & readingfeed
     server --> analysis & study & sourcecheck
@@ -579,7 +586,6 @@ flowchart TB
     webapp --> readingintent & analysis & study & classical
     server --> persistence & libraryfile
     calibrepush --> readingintent & libraryfile & epub
-    readingfeed --> persistence
     readingintent --> analysis & classical & domain
     analysis --> epub & analyzer & selection & persistence & classical & study
     sourcecheck --> epub & domain
@@ -587,13 +593,19 @@ flowchart TB
     sentencequality --> gdex
     constructions --> syntax
     analyzer --> canonicalization
-    persistence --> domain & classical
+    persistence --> domain & classical & analyzer & auth & canonicalization & checked
+    persistence --> constructions & idiom & reqtiming & selection & agdt & txcleanup & sqlcgen
 ```
+
+`persistence` also hosts the projection logic behind derived state it owns:
+Corpus Idiom candidate counts, Browse counts, and each Lookup's effective
+vocabulary identity. That is why it depends on `analyzer`, `canonicalization`,
+`idiom` and `selection` rather than only on `domain` and `classical`.
 
 | Package | Responsibility |
 | --- | --- |
 | [`domain`](internal/domain) | Core models: corpus, Book, Book state and jobs, reading state projection, Device signals, Study, and occurrence eligibility |
-| [`persistence`](internal/persistence) | PostgreSQL repositories with explicit ownership boundaries |
+| [`persistence`](internal/persistence) | PostgreSQL repositories with explicit ownership boundaries, including the projection logic for derived state |
 | [`libraryfile`](internal/libraryfile) | Library files kept on the configured directory ([ADR 0144](doc/adr/0144-push-from-calibre-and-serve-a-reading-feed.md)) |
 | [`classical`](internal/classical) | Embedded Classical catalog manifest: Reading-unit definitions, pinned source layers, and translation pins ([ADR 0116](doc/adr/0116-classical-catalog.md)) |
 | [`classicalmanifest`](internal/classicalmanifest) | Generation and verification of that manifest, used by `cmd/classicalmanifest` |
@@ -623,7 +635,7 @@ flowchart TB
 | [`bookcover`](internal/bookcover) | Cover normalization for pushed covers |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions, Device and Calibre library credentials, and the kosync, KOReader and Calibre endpoints |
 | [`webapp`](internal/webapp) | Handlers, templ views, styles, and static assets |
-| [`jobstop`](internal/jobstop), [`txcleanup`](internal/txcleanup), [`checked`](internal/checked) | Shared helpers: shutdown-cancelled jobs, transaction rollback, integer conversions |
+| [`jobstop`](internal/jobstop), [`txcleanup`](internal/txcleanup), [`reqtiming`](internal/reqtiming), [`checked`](internal/checked) | Shared helpers: shutdown-cancelled jobs, transaction rollback, request timing, integer conversions |
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |
 | [`storecontract`](internal/storecontract), [`testutil`](internal/testutil), [`testwrite`](internal/testwrite) | Test support: store contract scenarios run against both the PostgreSQL store and the fixtures, and shared test helpers |
 
