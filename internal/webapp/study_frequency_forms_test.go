@@ -61,9 +61,9 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		h, store := newHandler()
 		ctx := withStudyFormsRead(t.Context(), fixtures.OwnerID, "de")
 
-		first, err := h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{haus, hund})
+		first, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus, hund})
 		require.NoError(t, err)
-		second, err := h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{hund, katze})
+		second, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{hund, katze})
 		require.NoError(t, err)
 
 		require.Equal(t, [][]domain.StudyItem{{haus, hund}, {katze}}, store.reads)
@@ -78,7 +78,7 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		h, store := newHandler()
 
 		for range 2 {
-			_, err := h.studyFrequencyForms(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err := h.studyFrequencyForms(t.Context(), h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
 		}
 
@@ -92,9 +92,9 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 			withStudyFormsRead(t.Context(), "another-owner", "de"),
 			withStudyFormsRead(t.Context(), fixtures.OwnerID, "it"),
 		} {
-			_, err := h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
-			_, err = h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+			_, err = h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 			require.NoError(t, err)
 		}
 
@@ -106,10 +106,10 @@ func TestStudyFrequencyFormsReadsEachWordOnceWhenShared(t *testing.T) {
 		ctx := withStudyFormsRead(t.Context(), fixtures.OwnerID, "de")
 		store.err = errors.New("database down")
 
-		_, err := h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+		_, err := h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 		require.EqualError(t, err, "database down")
 		store.err = nil
-		_, err = h.studyFrequencyForms(ctx, fixtures.OwnerID, "de", []domain.StudyItem{haus})
+		_, err = h.studyFrequencyForms(ctx, h.services.Store.Study, fixtures.OwnerID, "de", []domain.StudyItem{haus})
 		require.NoError(t, err)
 
 		assert.Equal(t, 2, store.timesRead()[haus], "the word is read again after the failure")

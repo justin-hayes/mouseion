@@ -527,7 +527,7 @@ func (h *Handler) loadStudyView(r *http.Request, owner string, view *studyPageVi
 	// Primer batches come after the reviews and before new words (ADR 0178
 	// §4). A card of a taken batch comes first, then a batch on offer; while
 	// either holds the page, Today is not Done.
-	if served, err := h.loadStudyPrimer(r, owner, view, progress, now); err != nil {
+	if served, err := h.loadStudyPrimer(r, h.services.Store.Study, owner, view, progress, now); err != nil {
 		return err
 	} else if served {
 		return nil
@@ -613,7 +613,7 @@ func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID st
 // only: today's frequency-order word shows none. Tier 1 combines the Current
 // reading's upcoming count with the language-wide Lookup count.
 func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
-	reason, ok, err := h.studyWordReason(ctx, owner, language, progress.StudyItem)
+	reason, ok, err := h.studyWordReason(ctx, h.services.Store.Study, owner, language, progress.StudyItem)
 	if err != nil {
 		return err
 	}
@@ -623,16 +623,21 @@ func (h *Handler) loadNewWordReason(ctx context.Context, owner, language string,
 	return nil
 }
 
+// studyReasonStore is the placement read behind a word's New-word reason.
+type studyReasonStore interface {
+	StudyPlacement(ctx context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error)
+}
+
 // studyWordReason is why Study offered a word before the answer, from current
 // evidence and stored nowhere: a reading tier's count and the Book that
 // placed it, or a Lookup count. ok is false when no reading explains the word.
 // A Primer card reads it too, so its front says why the word is coming up
 // (ADR 0178 §5).
-func (h *Handler) studyWordReason(ctx context.Context, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
+func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
 	if item.IsIdiom() {
 		return studyCardReason{}, false, nil
 	}
-	placement, err := h.services.Store.Study.StudyPlacement(ctx, owner, item)
+	placement, err := store.StudyPlacement(ctx, owner, item)
 	if err != nil {
 		return studyCardReason{}, false, err
 	}
@@ -975,7 +980,7 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
 	lookup := domain.StudyBatchLookup(material, progress, held)
-	lookup, err = h.aboveStudyFrequencyFloorItems(r.Context(), owner, language, lookup)
+	lookup, err = h.aboveStudyFrequencyFloorItems(r.Context(), h.services.Store.Study, owner, language, lookup)
 	if err != nil {
 		return nil, err
 	}
@@ -1004,19 +1009,26 @@ func (h *Handler) nextStudyBatch(r *http.Request, owner, language string, progre
 // by an open Wrong-word report, or discarded. Both are few, and only their
 // identities are read.
 func (h *Handler) studyUnoffered(ctx context.Context, owner, language string) ([]domain.StudyItem, error) {
-	held, discarded, err := h.studyHolds(ctx, owner, language)
+	held, discarded, err := h.studyHolds(ctx, h.services.Store.Study, owner, language)
 	if err != nil {
 		return nil, err
 	}
 	return append(held, discarded...), nil
 }
 
+// studyHoldsStore names the items a New-word batch passes over without a Study
+// progress: the words an open Wrong-word report holds and the items the learner
+// discarded.
+type studyHoldsStore interface {
+	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+}
+
 // studyHolds names the items a New-word batch passes over without a Study
 // progress to say so: the words an open Wrong-word report holds and the items
 // the learner discarded. Primer selection keeps the two rules apart (ADR 0178
 // §3), so they are returned separately.
-func (h *Handler) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
-	store := h.services.Store.Study
+func (h *Handler) studyHolds(ctx context.Context, store studyHoldsStore, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, nil, err
@@ -1031,12 +1043,12 @@ func (h *Handler) studyHolds(ctx context.Context, owner, language string) (held,
 // aboveStudyFrequencyFloorItems drops the identities too rare to study
 // (ADR 0160), reading only their Corpus forms. A language without frequency
 // data keeps every identity, and an Idiom has no floor.
-func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyItem, error) {
-	table := h.studyFrequencyTable(language)
+func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, store studyFrequencyStore, owner, language string, identities []domain.StudyItem) ([]domain.StudyItem, error) {
+	table := h.studyFrequencyTable(store, language)
 	if table == nil || len(identities) == 0 {
 		return identities, nil
 	}
-	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, store, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
@@ -1053,11 +1065,11 @@ func (h *Handler) aboveStudyFrequencyFloorItems(ctx context.Context, owner, lang
 // studyFrequencyTable is the language's frequency table from the store's
 // source, which the server reads from the embedded tables and a test from its
 // own small one (ADR 0160, spec #3375 Testing Decisions).
-func (h *Handler) studyFrequencyTable(language string) domain.StudyFrequencyTable {
-	if h.services.Store.Study == nil {
+func (h *Handler) studyFrequencyTable(store studyFrequencyStore, language string) domain.StudyFrequencyTable {
+	if store == nil {
 		return nil
 	}
-	return h.services.Store.Study.StudyFrequencyTable(language)
+	return store.StudyFrequencyTable(language)
 }
 
 // unintroducedAboveStudyFrequencyFloor drops every taken-but-not-introduced word
@@ -1067,7 +1079,8 @@ func (h *Handler) studyFrequencyTable(language string) domain.StudyFrequencyTabl
 // returns to Today if current evidence ever lifts it over the floor. It reads
 // only those words' forms, and a language without frequency data keeps them all.
 func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyProgress, error) {
-	table := h.studyFrequencyTable(language)
+	store := h.services.Store.Study
+	table := h.studyFrequencyTable(store, language)
 	if table == nil || len(progress) == 0 {
 		return progress, nil
 	}
@@ -1080,7 +1093,7 @@ func (h *Handler) unintroducedAboveStudyFrequencyFloor(ctx context.Context, owne
 	if len(identities) == 0 {
 		return progress, nil
 	}
-	forms, err := h.studyFrequencyForms(ctx, owner, language, identities)
+	forms, err := h.studyFrequencyForms(ctx, store, owner, language, identities)
 	if err != nil {
 		return nil, err
 	}
@@ -1141,7 +1154,7 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, owner, language string,
 	for i, item := range candidates {
 		identities[i] = item.StudyItem
 	}
-	above, err := h.aboveStudyFrequencyFloorItems(ctx, owner, language, identities)
+	above, err := h.aboveStudyFrequencyFloorItems(ctx, h.services.Store.Study, owner, language, identities)
 	if err != nil {
 		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}

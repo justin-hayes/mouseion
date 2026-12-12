@@ -74,7 +74,7 @@ func (h *Handler) studyScreeningOffered(language string, status domain.StudyStat
 	if !h.services.StudyAvailable(language) {
 		return false
 	}
-	return status == domain.StudyStatusAcquiring && h.studyFrequencyTable(language) != nil
+	return status == domain.StudyStatusAcquiring && h.studyFrequencyTable(h.services.Store.Study, language) != nil
 }
 
 // studyScreeningCandidates is the language's eligible words in Screening order.
@@ -93,7 +93,7 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 	if err != nil {
 		return nil, err
 	}
-	held, discarded, err := h.studyHolds(ctx, owner, language)
+	held, discarded, err := h.studyHolds(ctx, store, owner, language)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 	inStudy := screeningItemSet(progressItems)
 	heldSet := screeningItemSet(held)
 	discardedSet := screeningItemSet(discarded)
-	table := h.studyFrequencyTable(language)
+	table := h.studyFrequencyTable(store, language)
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		candidate.InStudy = inStudy[candidate.StudyItem]
