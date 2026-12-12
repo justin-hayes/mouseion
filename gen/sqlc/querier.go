@@ -1420,6 +1420,13 @@ type Querier interface {
 	// holds it, and the job reads the analysis and the links they would change as
 	// they stand until it commits. A Book that is gone locks nothing (no rows).
 	LockBookShared(ctx context.Context, arg LockBookSharedParams) error
+	LockClassicalGeneration(ctx context.Context, arg LockClassicalGenerationParams) error
+	// Classical submission locks (ADR 0010). Each serializes the ensure-once
+	// submission of one learner's Book through a transaction-scoped advisory lock,
+	// so a concurrent submission of either kind waits rather than enqueuing twice.
+	// The caller supplies the key text and salt; the salt constants live beside
+	// the persistence methods.
+	LockClassicalPreparation(ctx context.Context, arg LockClassicalPreparationParams) error
 	// Waits for a resolution job holding the digest's Highlights, so an unlink
 	// clears after it and its result cannot overwrite the clear.
 	LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error

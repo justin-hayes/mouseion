@@ -158,13 +158,14 @@ func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID 
 		return handle, nil
 	}
 
-	tx, err := s.pool.Begin(ctx)
+	store := s.storeFor()
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical preparation submission: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 471))`, owner+":"+bookID); err != nil {
-		return result, fmt.Errorf("lock classical preparation submission: %w", err)
+	if err := store.LockClassicalPreparationTx(ctx, tx, owner, bookID); err != nil {
+		return result, err
 	}
 	// Re-check under the lock so two To Read requests cannot both enqueue.
 	submission, err = s.classicalPreparationSubmissionState(ctx, owner, bookID, target)

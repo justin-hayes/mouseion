@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 )
 
 // analysisStore is the persistence analysis reaches: one narrow interface per
@@ -12,10 +13,21 @@ import (
 // takes the transaction and carries the Tx suffix.
 type analysisStore interface {
 	idiomCountStore
+	classicalSubmissionLockStore
 
 	// Begin opens the transaction in which analysis writes run state and
 	// enqueues its River jobs (ADR 0010).
 	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// storeFor returns the store the service uses: the one the composition root
+// supplied, or one over the service's own pool when a test constructs the
+// service directly.
+func (s *Service) storeFor() analysisStore {
+	if s.store != nil {
+		return s.store
+	}
+	return persistence.NewStore(s.pool)
 }
 
 // WithStore supplies the Postgres store the service reads through. NewService

@@ -114,13 +114,14 @@ func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID 
 // insertClassicalGeneration re-checks eligibility under the per-Book lock and
 // inserts the job in the same transaction, keyed to the current analysis run.
 func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
-	tx, err := s.pool.Begin(ctx)
+	store := s.storeFor()
+	tx, err := store.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical generation submission: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 472))`, owner+":"+bookID); err != nil {
-		return result, fmt.Errorf("lock classical generation submission: %w", err)
+	if err := store.LockClassicalGenerationTx(ctx, tx, owner, bookID); err != nil {
+		return result, err
 	}
 	// Re-check under the lock so two submissions cannot both enqueue, and so a
 	// publication that landed meanwhile is the one the job is keyed to.
