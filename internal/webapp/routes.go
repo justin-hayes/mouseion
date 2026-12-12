@@ -5,6 +5,7 @@ import "net/http"
 // registerRoutes attaches every route to the handler's mux. The groups follow
 // the surfaces they serve, so a new route lands beside its siblings.
 func (h *Handler) registerRoutes() {
+	h.registerShellRoutes()
 	h.registerAccountRoutes()
 	h.registerReadingRoutes()
 	h.registerStudyRoutes()
@@ -14,20 +15,24 @@ func (h *Handler) registerRoutes() {
 	h.registerLanguageRoutes()
 }
 
-// registerAccountRoutes serves sign-in, onboarding, the shell root, and the
-// learner's account settings.
+// registerShellRoutes serves the addresses owned by the app shell: the root
+// and the retired settings address both redirect into Reading.
+func (h *Handler) registerShellRoutes() {
+	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.redirectRootToReading)))
+	h.mux.Handle("GET /settings", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirect(w, r, "/reading")
+	})))
+}
+
+// registerAccountRoutes serves sign-in, onboarding, appearance, and logout.
 func (h *Handler) registerAccountRoutes() {
 	h.mux.HandleFunc("GET /login", h.loginPage)
 	h.mux.HandleFunc("POST /login", h.login)
 	h.mux.HandleFunc("POST /onboarding", h.onboard)
 	h.mux.Handle("POST /onboarding/ereader/skip", h.user(http.HandlerFunc(h.skipOnboardingEreader)))
 	h.mux.Handle("POST /logout-all", h.user(http.HandlerFunc(h.logoutAll)))
-	h.mux.Handle("GET /{$}", h.user(http.HandlerFunc(h.redirectRootToReading)))
 	h.mux.Handle("POST /appearance", h.user(http.HandlerFunc(h.setAppearance)))
 	h.mux.Handle("POST /logout", h.user(http.HandlerFunc(h.logout)))
-	h.mux.Handle("GET /settings", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		redirect(w, r, "/reading")
-	})))
 }
 
 // registerReadingRoutes serves the reading page, book detail, and the book
