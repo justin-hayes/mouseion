@@ -119,17 +119,21 @@ func (f *readSpanFixture) pending(t *testing.T) int {
 	return n
 }
 
+// placementTriggerClock stamps the Study planner trigger a placement queues; the
+// tests do not inspect it, so a fixed time is enough.
+func placementTriggerClock() time.Time { return time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC) }
+
 func (f *readSpanFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store, Clock: placementTriggerClock}).Work(f.h.ctx, job))
 }
 
 // workRetryTooCoarse runs the job the one-time refusal catch-up queues.
 func (f *readSpanFixture) workRetryTooCoarse(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book, RetryTooCoarse: true}}
-	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store, Clock: placementTriggerClock}).Work(f.h.ctx, job))
 }
 
 // runRefusalCatchUp runs the one-time refusal catch-up worker, as River does.

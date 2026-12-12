@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -430,7 +431,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 			seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "ghost", "NOUN", true)
 		}
 	}
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, aliceBook))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, aliceBook, time.Now()))
 	aliceToReadBook, aliceToReadSource := createConcordanceBook(t, ctx, store, alice.ID, "Browse To Read", "browse-to-read", []domain.ExtractedUnit{
 		concordanceUnit(0, "browse-to-read", "Haus", 0, 4),
 	})
@@ -447,7 +448,7 @@ func TestVocabularyBrowseUsesCurrentOwnerScopedEvidence(t *testing.T) {
 		UnitID: "epub-unit-v1:0:browse-old", Ordinal: 0, Text: "Haus", Start: 0, End: 4,
 		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}},
 	}})
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, staleBook.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, alice.ID, staleBook.ID, time.Now()))
 	_, err = store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Italian", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "it"})
 	require.NoError(t, err)
 	var corpusID, analysisRunID string

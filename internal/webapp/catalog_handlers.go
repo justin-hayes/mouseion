@@ -236,7 +236,7 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 	if r.PostFormValue("return") == classicalAddReturnIndex {
 		target = catalogReturnTarget(r)
 	}
-	read, err := h.services.Store.CatalogueRead.MarkClassicalReadingUnitPreviouslyRead(r.Context(), user(r).ID, key)
+	read, err := h.services.Store.CatalogueRead.MarkClassicalReadingUnitPreviouslyRead(r.Context(), user(r).ID, key, h.now())
 	if errors.Is(err, classical.ErrLegacyRows) {
 		log.Printf("mouseion: classical catalog previously read refused code=%s", string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 		redirect(w, r, withQuery(target, url.Values{"error": {classical.LegacyRowsReason}}))

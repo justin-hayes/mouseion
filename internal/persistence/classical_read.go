@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -11,11 +12,11 @@ import (
 )
 
 // MarkClassicalReadingUnitPreviouslyRead creates the learner's Book for one
-// current Reading unit as Read, or records the completion on the existing Book.
-// It records one Previously read assertion in the same transaction. Preparation
-// is submitted for the Book by the reading-intent route after the write
-// (ADR 0153), whatever its bucket.
-func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Context, owner, readingUnitKey string) (result domain.CatalogueReadResult, err error) {
+// current Reading unit as Read at the caller's completion time, or records the
+// completion on the existing Book. It records one Previously read assertion in
+// the same transaction. Preparation is submitted for the Book by the
+// reading-intent route after the write (ADR 0153), whatever its bucket.
+func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Context, owner, readingUnitKey string, at time.Time) (result domain.CatalogueReadResult, err error) {
 	if owner == "" || readingUnitKey == "" {
 		return domain.CatalogueReadResult{}, errors.New("persistence: classical previously read identity is incomplete")
 	}
@@ -47,11 +48,11 @@ func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Conte
 	bookID, err := q.GetRegisteredBookID(ctx, sqlcgen.GetRegisteredBookIDParams{OwnerID: owner, ReadingUnitID: unit.ID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		result, err = createReadClassicalBookTx(ctx, q, owner, unit, language)
+		result, err = createReadClassicalBookTx(ctx, q, owner, unit, language, at)
 	case err != nil:
 		return domain.CatalogueReadResult{}, err
 	default:
-		result, err = recordReadClassicalBookTx(ctx, q, owner, bookID)
+		result, err = recordReadClassicalBookTx(ctx, q, owner, bookID, at)
 	}
 	if err != nil {
 		return domain.CatalogueReadResult{}, err
@@ -64,7 +65,7 @@ func (s *PostgresStore) MarkClassicalReadingUnitPreviouslyRead(ctx context.Conte
 
 // createReadClassicalBookTx creates the metadata-only Book linked to the
 // Reading unit and records it as Read in one transaction.
-func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner string, unit sqlcgen.GetCurrentClassicalUnitByKeyRow, language string) (domain.CatalogueReadResult, error) {
+func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner string, unit sqlcgen.GetCurrentClassicalUnitByKeyRow, language string, at time.Time) (domain.CatalogueReadResult, error) {
 	book, err := q.InsertBook(ctx, sqlcgen.InsertBookParams{
 		OwnerID:            owner,
 		Title:              unit.WorkTitle,
@@ -78,7 +79,7 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 	if err := q.InsertBookReadingUnit(ctx, sqlcgen.InsertBookReadingUnitParams{OwnerID: owner, BookID: book.ID, ReadingUnitID: unit.ID}); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
-	if _, err := insertPreviouslyReadTx(ctx, q, owner, book.ID); err != nil {
+	if _, err := insertPreviouslyReadTx(ctx, q, owner, book.ID, at); err != nil {
 		return domain.CatalogueReadResult{}, err
 	}
 	return domain.CatalogueReadResult{Book: domain.Book(book), Created: true, Changed: true}, nil
@@ -86,12 +87,12 @@ func createReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner st
 
 // recordReadClassicalBookTx records the existing Book as Read. Its Reading
 // unit, analysis, corrections and reading history stay untouched.
-func recordReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string) (domain.CatalogueReadResult, error) {
+func recordReadClassicalBookTx(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, at time.Time) (domain.CatalogueReadResult, error) {
 	book, err := q.GetBook(ctx, sqlcgen.GetBookParams{OwnerID: owner, ID: bookID})
 	if err != nil {
 		return domain.CatalogueReadResult{}, missing(err)
 	}
-	recorded, err := insertPreviouslyReadTx(ctx, q, owner, bookID)
+	recorded, err := insertPreviouslyReadTx(ctx, q, owner, bookID, at)
 	if err != nil {
 		return domain.CatalogueReadResult{}, err
 	}

@@ -114,11 +114,11 @@ func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissio
 	require.NoError(t, layers.Validate())
 	config := analysis.ClassicalPreparationConfig{Layers: layers, Definitions: definitions, HTTPClient: httpServer.Client(), TempDir: t.TempDir()}
 	workers := river.NewWorkers()
-	analysis.AddClassicalPreparationWorker(workers, store, config)
+	analysis.AddClassicalPreparationWorker(workers, store, config, time.Now)
 	unusedAnalyzer := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("the Classical catalog never calls the NLP service")
 	}}
-	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
+	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, time.Now, workers)
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "latin admission client", client.Stop)
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)

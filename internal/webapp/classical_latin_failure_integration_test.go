@@ -81,7 +81,7 @@ func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerB
 	}
 	workers := river.NewWorkers()
 	require.NoError(t, river.AddWorkerSafely(workers, &analysis.ClassicalPreparationWorker{
-		Store: store, Writer: analysis.NewGreekImportWriter(store), Config: config,
+		Store: store, Writer: analysis.NewGreekImportWriter(store, fixedTriggerClock), Config: config,
 	}))
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},

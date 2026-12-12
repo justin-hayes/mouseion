@@ -219,12 +219,12 @@ func newClassicalLoopHarness(t *testing.T) *classicalLoopHarness {
 	}}}
 	config := analysis.ClassicalPreparationConfig{Layers: layers, HTTPClient: server.Client(), TempDir: t.TempDir()}
 	workers := river.NewWorkers()
-	preparationWorker := analysis.AddClassicalPreparationWorker(workers, store, config)
+	preparationWorker := analysis.AddClassicalPreparationWorker(workers, store, config, time.Now)
 	analysis.AddClassicalTranslationWorker(workers, store, config)
 	unusedAnalyzer := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("the Classical catalog never calls the NLP service")
 	}}
-	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, workers)
+	client, err := analysis.NewClient(pool, store, unusedAnalyzer, analyzertest.CapabilityProvider{}, time.Now, workers)
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "classical complete loop client", client.Stop)
 	preparationWorker.Client = client
@@ -355,7 +355,7 @@ func seedLoopPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persis
 	require.NoError(t, err)
 	unit, err := parsed.CutUnit(readingDefinition)
 	require.NoError(t, err)
-	written, err := analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := analysis.NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner.ID, BookID: registration.BookID, Definition: readingDefinition,
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
 		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,

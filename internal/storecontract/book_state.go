@@ -153,8 +153,17 @@ func bucketScenarios() []Scenario {
 func seedReadBook(t *testing.T, h Harness) string {
 	t.Helper()
 	bookID := seedBook(t, h, BookSeed{})
-	require.NoError(t, h.BookState().MarkBookPreviouslyRead(h.Seeds().Owner(), bookID))
+	require.NoError(t, h.BookState().MarkBookPreviouslyRead(h.Seeds().Owner(), bookID, previouslyReadCompletedAt(t)))
 	return bookID
+}
+
+// previouslyReadCompletedAt is the completion time the previously-read
+// scenarios pass in: whole seconds, so PostgreSQL round-trips it exactly.
+func previouslyReadCompletedAt(t *testing.T) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, "2026-02-03T04:05:06Z")
+	require.NoError(t, err)
+	return at
 }
 
 func importScenarios() []Scenario {
@@ -163,20 +172,22 @@ func importScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			completion, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			at := previouslyReadCompletedAt(t)
+			completion, err := h.BookState().ImportPreviouslyRead(owner, bookID, at)
 			require.NoError(t, err)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, completion.Source)
 			assert.Equal(t, bookID, completion.BookID)
 			assert.Equal(t, Language, completion.Language)
+			assert.True(t, completion.CompletedAt.Equal(at), "completed at %v, want the time passed in, %v", completion.CompletedAt, at)
 		},
 	}, {
 		Name: "previously-read import replays the same completion",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			first, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			first, err := h.BookState().ImportPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t))
 			require.NoError(t, err)
-			second, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			second, err := h.BookState().ImportPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t).Add(time.Hour))
 			require.NoError(t, err)
 			assert.True(t, second.CompletedAt.Equal(first.CompletedAt))
 			assert.Equal(t, first.Source, second.Source)
@@ -186,13 +197,13 @@ func importScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID))
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t)))
 			detail := requireDetail(t, h, owner, bookID)
 			assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket())
 			assert.Equal(t, 1, detail.CompletionCount)
 			assert.Equal(t, domain.ReadingCompletionPreviouslyRead, detail.LatestCompletionSource)
 
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), domain.ErrPreviouslyReadIneligible, "only a To Read Book is accepted")
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t)), domain.ErrPreviouslyReadIneligible, "only a To Read Book is accepted")
 			assert.Equal(t, 1, requireDetail(t, h, owner, bookID).CompletionCount, "a refused replay adds no second history row")
 		},
 	}, {
@@ -202,21 +213,21 @@ func importScenarios() []Scenario {
 			started, device := linkedReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started, previouslyReadCompletedAt(t)), domain.ErrPreviouslyReadIneligible)
 			assert.Zero(t, requireDetail(t, h, owner, started).CompletionCount, "a refused assertion records no history")
 
 			finished := at.Add(time.Hour)
 			recordBookStatuses(t, h, owner, device, bookStatusBatchOf(kosyncDigest, completeBookStatus(bookStatusDate, finished, false)), finished)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started, previouslyReadCompletedAt(t)), domain.ErrPreviouslyReadIneligible)
 		},
 	}, {
 		Name: "marking a re-read To Read Book previously read is refused",
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			bookID := seedBook(t, h, BookSeed{})
-			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			_, err := h.BookState().ImportPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t))
 			require.NoError(t, err)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID), domain.ErrPreviouslyReadIneligible, "a Book with history was already read")
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t)), domain.ErrPreviouslyReadIneligible, "a Book with history was already read")
 			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, bookID).WorkflowBucket(), "the refusal leaves the re-read Book Read")
 		},
 	}, {
@@ -226,14 +237,14 @@ func importScenarios() []Scenario {
 			bookID, device := linkedReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(completeBookStatus(bookStatusDate, at, false)), at)
-			_, err := h.BookState().ImportPreviouslyRead(owner, bookID)
+			_, err := h.BookState().ImportPreviouslyRead(owner, bookID, previouslyReadCompletedAt(t))
 			require.ErrorIs(t, err, domain.ErrNotFound)
 		},
 	}, {
 		Name: "previously-read import is owner-scoped",
 		Run: func(t *testing.T, h Harness) {
 			bookID := seedBook(t, h, BookSeed{})
-			_, err := h.BookState().ImportPreviouslyRead(h.Seeds().OtherOwner(), bookID)
+			_, err := h.BookState().ImportPreviouslyRead(h.Seeds().OtherOwner(), bookID, previouslyReadCompletedAt(t))
 			require.ErrorIs(t, err, domain.ErrNotFound)
 		},
 	}}

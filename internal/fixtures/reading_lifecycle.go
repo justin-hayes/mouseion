@@ -11,14 +11,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string) (domain.ReadingCompletion, error) {
+func (s *Store) ImportPreviouslyRead(_ context.Context, owner, bookID string, at time.Time) (domain.ReadingCompletion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := fixtureBookKey(owner, bookID)
 	if completion, ok := s.importedHistory[key]; ok {
 		return completion, nil
 	}
-	changed, err := s.markFixturePreviouslyReadLocked(owner, bookID)
+	changed, err := s.markFixturePreviouslyReadLocked(owner, bookID, at)
 	if err != nil {
 		return domain.ReadingCompletion{}, err
 	}

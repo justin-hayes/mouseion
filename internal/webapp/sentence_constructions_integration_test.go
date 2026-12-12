@@ -59,7 +59,7 @@ func TestAncientGreekSentenceStudyShowsConstructions(t *testing.T) {
 	definition, sourcePath := fixtureImportFrom(t, "oga-src-constructions.conllu")
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: learner.ID, BookID: registration.BookID, SourcePath: sourcePath, Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "grc"))
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
@@ -159,7 +159,7 @@ func TestImportedAbsentRunGetsNoConstructions(t *testing.T) {
 	registration, err := registerGreekDefinition(t, ctx, store, learner.ID, greekTestDefinition())
 	require.NoError(t, err)
 	definition, sourcePath := fixtureImportFrom(t, "oga-src-constructions.conllu")
-	legacy := &legacyGreekWriter{next: analysis.NewGreekImportWriter(store)}
+	legacy := &legacyGreekWriter{next: analysis.NewGreekImportWriter(store, fixedTriggerClock)}
 	legacy.legacy.Store(true)
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: learner.ID, BookID: registration.BookID, SourcePath: sourcePath, Definition: definition,

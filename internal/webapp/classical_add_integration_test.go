@@ -54,7 +54,7 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	workers := river.NewWorkers()
 	analysis.AddClassicalPreparationWorker(workers, store, analysis.ClassicalPreparationConfig{
 		HTTPClient: &http.Client{Transport: countingTransport{count: &layerRequests}},
-	})
+	}, time.Now)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,

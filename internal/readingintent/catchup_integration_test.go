@@ -306,7 +306,7 @@ func seedCatchUpClassicalBook(t *testing.T, ctx context.Context, store *persiste
 	require.NoError(t, err)
 	unit, err := parsed.CutUnit(definition)
 	require.NoError(t, err)
-	written, err := analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := analysis.NewGreekImportWriter(store, func() time.Time { return time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC) }).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner, BookID: registration.BookID, Definition: definition,
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
 		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,

@@ -145,7 +145,7 @@ func preparationHarnessForSource(t *testing.T, source preparationSource, transla
 	}}}
 	config := analysis.ClassicalPreparationConfig{Layers: layers, HTTPClient: layer.Client(), TempDir: t.TempDir()}
 	workers := river.NewWorkers()
-	preparationWorker := analysis.AddClassicalPreparationWorker(workers, store, config)
+	preparationWorker := analysis.AddClassicalPreparationWorker(workers, store, config, time.Now)
 	if source.wrapWriter != nil {
 		preparationWorker.Writer = source.wrapWriter(preparationWorker.Writer)
 	}

@@ -846,9 +846,11 @@ func classicalSourceURL(baseURL, fileName string) (string, error) {
 
 // AddClassicalPreparationWorker registers the serial worker on a River worker
 // set and returns it, so main can attach the River client used to enqueue the
-// separate translation import.
-func AddClassicalPreparationWorker(workers *river.Workers, store ClassicalPreparationRegistrationStore, config ClassicalPreparationConfig) *ClassicalPreparationWorker {
-	worker := &ClassicalPreparationWorker{Store: store, Writer: NewGreekImportWriter(store), Config: config}
+// separate translation import. clock stamps the Study planner trigger a
+// publication queues: the server passes the wall clock, and a test may fix it.
+func AddClassicalPreparationWorker(workers *river.Workers, store ClassicalPreparationRegistrationStore, config ClassicalPreparationConfig, clock func() time.Time) *ClassicalPreparationWorker {
+	writer := NewGreekImportWriter(store, clock)
+	worker := &ClassicalPreparationWorker{Store: store, Writer: writer, Config: config}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register classical preparation worker: %v", err)
 	}

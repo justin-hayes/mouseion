@@ -129,7 +129,7 @@ func seedGenerationBookFrom(t *testing.T, ctx context.Context, store *persistenc
 // publishSeed writes the analysis the generation job compares against.
 func publishSeed(t *testing.T, ctx context.Context, store *persistence.PostgresStore, seed generationSeed) {
 	t.Helper()
-	written, err := NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: seed.ownerID, BookID: seed.bookID, Definition: seed.definition,
 		SourceBytes: seed.data, FullText: seed.unit.FullText, UnitID: seed.unit.UnitID, UnitTitle: seed.definition.WorkTitle,
 		Result: seed.unit.Result, SyntaxState: seed.unit.SyntaxState, NativeTagScheme: seed.unit.NativeTagScheme,
@@ -164,7 +164,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	files := libraryfile.NewDir(t.TempDir())
 	workers := river.NewWorkers()
 	config := generationConfig()
-	preparation := AddClassicalPreparationWorker(workers, store, config)
+	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
 	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},

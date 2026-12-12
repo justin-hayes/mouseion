@@ -294,7 +294,7 @@ func TestIdiomCountsAreQueuedByPublishAndDecisions(t *testing.T) {
 	require.NoError(t, err)
 	var source string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT source_material_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, f.owner, f.run).Scan(&source))
-	require.NoError(t, (&Worker{store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
+	require.NoError(t, (&Worker{Clock: fixedTriggerClock, store: f.store}).publishCompletedRun(f.ctx, JobArgs{OwnerID: f.owner, SourceMaterialID: source, RunID: f.run, Language: "de"}, 0))
 	require.Equal(t, 1, f.jobs(t), "publishing queues the Book's Idiom counts")
 	f.rebuild(t, spoon, "v1")
 	require.Equal(t, map[string]int64{"den Löffel abgeben": 1}, f.corpusCounts(t))

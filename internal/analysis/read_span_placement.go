@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -61,6 +62,9 @@ type ReadSpanPlacementWorker struct {
 	river.WorkerDefaults[ReadSpanPlacementArgs]
 	Store readSpanPlacementStore
 	Files libraryfile.Dir
+	// Clock stamps the Study planner trigger the placement queues. The server
+	// sets it to the wall clock; a test may fix it.
+	Clock func() time.Time
 }
 
 // readSpanPlacementStore is the persistence Read span placement needs: the
@@ -76,7 +80,7 @@ type readSpanPlacementStore interface {
 
 func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadSpanPlacementArgs]) error {
 	enqueue := func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language)
+		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.Clock)
 	}
 	return w.Store.ResolveBookReadSpansWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, job.Args.RetryTooCoarse, w.locators(), enqueue)
 }
@@ -106,10 +110,10 @@ func locateClassicalReadSpanEnd(data []byte, spineIndex uint64, xpointer, sliceT
 }
 
 // AddReadSpanPlacementWorker registers the Read span placement worker with the
-// Library file volume a generated classical file's bytes are read from, and
-// returns it.
-func AddReadSpanPlacementWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir) *ReadSpanPlacementWorker {
-	worker := &ReadSpanPlacementWorker{Store: store, Files: files}
+// Library file volume a generated classical file's bytes are read from and the
+// clock its planner trigger reads, and returns it.
+func AddReadSpanPlacementWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *ReadSpanPlacementWorker {
+	worker := &ReadSpanPlacementWorker{Store: store, Files: files, Clock: clock}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register Read span placement worker: %v", err)
 	}

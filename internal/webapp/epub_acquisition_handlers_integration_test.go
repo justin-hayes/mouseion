@@ -221,7 +221,7 @@ func TestEPUBAcquisitionRetryEnqueuesOneLiveJob(t *testing.T) {
 	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Retry")
-	require.NoError(t, fixture.store.MarkBookPreviouslyRead(context.Background(), fixture.owner.ID, book.ID))
+	require.NoError(t, fixture.store.MarkBookPreviouslyRead(context.Background(), fixture.owner.ID, book.ID, time.Now()))
 	state, err := fixture.store.GetBookDetail(context.Background(), fixture.owner.ID, book.ID)
 	require.NoError(t, err)
 	require.Equal(t, domain.MyBookBucketRead, state.WorkflowBucket(), "Retry prepares a Read Book in Reading")

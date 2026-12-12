@@ -202,16 +202,16 @@ func TestPublishEligibleAnalysisStopsBeforeWrites(t *testing.T) {
 
 	t.Run("an eligibility read failure is returned", func(t *testing.T) {
 		t.Parallel()
-		err := publishEligibleAnalysis(ctx, &branchStoreStub{eligibilityErr: boom}, &branchStoreStub{}, nil, a, "book", 0)
+		err := publishEligibleAnalysis(ctx, &branchStoreStub{eligibilityErr: boom}, &branchStoreStub{}, nil, a, "book", 0, nil)
 		require.ErrorIs(t, err, boom)
 	})
 	t.Run("an ineligible run publishes nothing", func(t *testing.T) {
 		t.Parallel()
-		require.NoError(t, publishEligibleAnalysis(ctx, &branchStoreStub{}, &branchStoreStub{}, nil, a, "book", 0))
+		require.NoError(t, publishEligibleAnalysis(ctx, &branchStoreStub{}, &branchStoreStub{}, nil, a, "book", 0, nil))
 	})
 	t.Run("a corpus read failure is returned", func(t *testing.T) {
 		t.Parallel()
-		err := publishEligibleAnalysis(ctx, &branchStoreStub{eligibility: true, publicationCorpusErr: boom}, &branchStoreStub{}, nil, a, "book", 0)
+		err := publishEligibleAnalysis(ctx, &branchStoreStub{eligibility: true, publicationCorpusErr: boom}, &branchStoreStub{}, nil, a, "book", 0, nil)
 		require.ErrorIs(t, err, boom)
 	})
 }
@@ -226,7 +226,7 @@ func TestPublishEligibleAnalysisReportsABrowseProjectionFailure(t *testing.T) {
 	store.analysisStore = nil
 	// A publication corpus read and decision carry-over succeed; the Browse
 	// projection's transaction statement fails.
-	err := publishEligibleAnalysis(ctx, store, &branchStoreStub{}, failingQueryTx{}, a, "book", 0)
+	err := publishEligibleAnalysis(ctx, store, &branchStoreStub{}, failingQueryTx{}, a, "book", 0, nil)
 	require.Error(t, err)
 }
 
@@ -246,7 +246,7 @@ func (failingRow) Scan(...any) error { return errors.New("transaction unavailabl
 func TestPublishCompletedRunReportsTheOwnerLockFailure(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("database unavailable")
-	worker := &Worker{store: &branchStoreStub{lockOwnerErr: boom}}
+	worker := &Worker{Clock: fixedTriggerClock, store: &branchStoreStub{lockOwnerErr: boom}}
 	err := worker.publishCompletedRun(context.Background(), JobArgs{OwnerID: "owner", RunID: "run", SourceMaterialID: "source"}, 1)
 	require.ErrorIs(t, err, boom)
 }
@@ -298,7 +298,7 @@ func TestBrowseRebuildSchedulingReportsStoreErrors(t *testing.T) {
 func TestBrowseRebuildWorkerReportsTheAnalysisRead(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("database unavailable")
-	worker := &BrowseCountsRebuildWorker{store: &browseCountWorkerStub{err: boom}}
+	worker := &BrowseCountsRebuildWorker{clock: fixedTriggerClock, store: &browseCountWorkerStub{err: boom}}
 	err := worker.Work(context.Background(), &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: "owner", BookID: "book", RunID: "run"}})
 	require.ErrorIs(t, err, boom)
 }

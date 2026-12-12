@@ -145,13 +145,13 @@ func lifecycleScenarios() []Scenario {
 		Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			toRead := seedToRead(t, h, defaultVocabulary)
-			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, toRead))
+			require.NoError(t, h.BookState().MarkBookPreviouslyRead(owner, toRead, previouslyReadCompletedAt(t)))
 			assert.Equal(t, domain.MyBookBucketRead, requireDetail(t, h, owner, toRead).WorkflowBucket())
 
 			started, device := linkedReadingBook(t, h)
 			at := bookStatusObservedAt(t)
 			recordBookStatuses(t, h, owner, device, bookStatusBatch(bookStatusReport(domain.BookStatusReading, bookStatusDate, at, false)), at)
-			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started), domain.ErrPreviouslyReadIneligible)
+			require.ErrorIs(t, h.BookState().MarkBookPreviouslyRead(owner, started, previouslyReadCompletedAt(t)), domain.ErrPreviouslyReadIneligible)
 		},
 	}}
 }

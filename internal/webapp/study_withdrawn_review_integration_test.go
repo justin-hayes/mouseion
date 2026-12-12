@@ -5,7 +5,10 @@ package webapp
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -61,6 +64,23 @@ SELECT id, attempt, args, kind, state::text, priority, scheduled_at, max_attempt
 	}
 }
 
+// TestWithdrawnReviewTriggerIsStampedWithTheServiceClock checks that a check
+// the service queues carries a trigger derived from the clock WithClock sets,
+// so the harness's fixed time reaches the identifier (spec #3723).
+func TestWithdrawnReviewTriggerIsStampedWithTheServiceClock(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+
+	require.NoError(t, s.planner.EnqueueWithdrawnReview(s.ctx, s.owner.ID, "de"))
+
+	var trigger string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT args->>'trigger' FROM river_job
+		WHERE kind=$1 AND args->>'owner_id'=$2`,
+		(study.WithdrawnReviewArgs{}).Kind(), s.owner.ID).Scan(&trigger))
+	stamp := strconv.FormatInt(s.clock.Now().UnixNano(), 10) + "-"
+	assert.True(t, strings.HasPrefix(trigger, stamp), "the trigger is stamped with the service clock")
+}
+
 // TestWithdrawnWordReturnsWhenALemmaDecisionBringsItsEvidenceBack holds that
 // the background check, not a Study page request, returns a withdrawn word
 // whose evidence reappeared, and leaves one with no valid occurrence withdrawn
@@ -70,7 +90,7 @@ func TestWithdrawnWordReturnsWhenALemmaDecisionBringsItsEvidenceBack(t *testing.
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.store.SetStudyWithdrawalReviewEnqueuer(func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-		return study.EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language)
+		return study.EnqueueWithdrawnReviewTx(ctx, s.store, tx, owner, language, time.Now)
 	})
 	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
 	s.introduceAllGotIt()
@@ -154,7 +174,7 @@ func TestUnpreparableWithdrawnWordIsReintroducedByTheBackgroundCheck(t *testing.
 	s.seedBook("screening-evidence", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, s.store, tx, s.owner.ID, "de"))
+	require.NoError(t, study.EnqueueWithdrawnReviewTx(s.ctx, s.store, tx, s.owner.ID, "de", time.Now))
 	require.NoError(t, tx.Commit(s.ctx))
 	s.clearPlanJobs()
 

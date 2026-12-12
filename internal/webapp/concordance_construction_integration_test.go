@@ -88,7 +88,7 @@ func importConstructionBook(t *testing.T, ctx context.Context, store *persistenc
 	}
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: owner, BookID: registration.BookID, SourcePath: path, Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 }
 

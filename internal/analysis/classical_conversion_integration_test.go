@@ -86,7 +86,7 @@ func seedPreUpgradeAnabasis(t *testing.T, ctx context.Context, store *persistenc
 		SourceFileSHA256: definition.Source.SHA256, InterpretationVersion: definition.InterpretationVersion,
 	})
 	require.NoError(t, err)
-	written, err := NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner.ID, BookID: registration.BookID, Definition: domain.ReadingUnitDefinition{
 			Key: definition.Key, Language: definition.Language, WorkTitle: definition.WorkTitle,
 			WorkAuthor: definition.WorkAuthor, EditionLabel: definition.EditionLabel,
@@ -444,7 +444,7 @@ func TestConvertLegacyUnpublishedBookLetsOrdinaryPreparationPublish(t *testing.T
 	target, err := store.LoadClassicalPreparationTarget(ctx, seed.ownerID, seed.bookID)
 	require.NoError(t, err)
 	require.False(t, target.Withdrawn)
-	worker := &ClassicalPreparationWorker{Store: store, Writer: NewGreekImportWriter(store)}
+	worker := &ClassicalPreparationWorker{Store: store, Writer: NewGreekImportWriter(store, fixedTriggerClock)}
 	require.NoError(t, worker.Work(ctx, preparationJob(target)))
 	complete, err := store.ClassicalPreparationComplete(ctx, target)
 	require.NoError(t, err)
@@ -662,7 +662,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 		Size: updated.Source.Size, Content: sourceBytes,
 	}))
 	workers := river.NewWorkers()
-	preparationWorker := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{})
+	preparationWorker := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{}, time.Now)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,

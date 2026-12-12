@@ -105,7 +105,7 @@ func (s *Service) enqueueCoalescedPlan(ctx context.Context, owner, language stri
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := insertCoalescedPlan(ctx, s.material, tx, owner, language); err != nil {
+	if err := insertCoalescedPlan(ctx, s.material, tx, owner, language, s.now); err != nil {
 		return fmt.Errorf("enqueue study day rollover planning: %w", err)
 	}
 	return tx.Commit(ctx)

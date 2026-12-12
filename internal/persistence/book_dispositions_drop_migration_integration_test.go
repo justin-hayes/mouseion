@@ -5,6 +5,7 @@ package persistence
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/migrations"
@@ -28,7 +29,7 @@ func TestBookDispositionAndPrimaryGoalDropMigration(t *testing.T) {
 		LanguageTag: "de",
 	})
 	require.NoError(t, err)
-	completion, err := store.ImportPreviouslyRead(ctx, owner.ID, book.ID)
+	completion, err := store.ImportPreviouslyRead(ctx, owner.ID, book.ID, time.Now())
 	require.NoError(t, err)
 	device, err := store.CreateDevice(ctx, owner.ID, "Retained Device", "disposition-drop-device", "disposition-drop-key")
 	require.NoError(t, err)

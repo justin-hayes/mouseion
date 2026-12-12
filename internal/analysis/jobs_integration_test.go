@@ -109,7 +109,7 @@ func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: true,
 	}}}}
-	client, err := NewClient(store.Pool(), store, &analyzertest.Fake{}, capabilities)
+	client, err := NewClient(store.Pool(), store, &analyzertest.Fake{}, capabilities, time.Now)
 	require.NoError(t, err)
 	service := NewService(store.Pool(), client)
 	accepted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -190,7 +190,7 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 	capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma"}, Ready: true,
 	}}}}
-	client, err := NewClient(store.Pool(), store, fake, capabilities)
+	client, err := NewClient(store.Pool(), store, fake, capabilities, time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -247,7 +247,7 @@ func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *te
 			capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 				Language: "de", SupportedFeatures: test.features, Ready: true,
 			}}}}
-			client, err := NewClient(store.Pool(), store, countingTagAnalyzer(&calls), capabilities)
+			client, err := NewClient(store.Pool(), store, countingTagAnalyzer(&calls), capabilities, time.Now)
 			require.NoError(t, err)
 			require.NoError(t, client.Start(ctx))
 			testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -310,7 +310,7 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "6"},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +451,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 			}},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -553,7 +553,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 
 	calls := 0
 	fake := countingTagAnalyzer(&calls)
-	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -601,11 +601,11 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 	var corpusCount int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM corpora WHERE owner_id=$1 AND analysis_run_id=$2`, owner.ID, handle.RunID).Scan(&corpusCount))
 	assert.Equal(t, 1, corpusCount, "publication replay does not duplicate corpus evidence")
-	require.NoError(t, (&Worker{store: store}).publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: handle.RunID, Language: "de"}, retry.JobID))
+	require.NoError(t, (&Worker{Clock: fixedTriggerClock, store: store}).publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: handle.RunID, Language: "de"}, retry.JobID))
 
 	_, err = putAnalysisSource(ctx, store, owner.ID, "current-retry-guard", book.Title, "Changed source.", "sha256:publication-retry-changed")
 	require.NoError(t, err)
-	require.NoError(t, (&Worker{store: store}).publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: handle.RunID, Language: "de"}, retry.JobID))
+	require.NoError(t, (&Worker{Clock: fixedTriggerClock, store: store}).publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: handle.RunID, Language: "de"}, retry.JobID))
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, owner.ID, book.ID, handle.RunID).Scan(&currentCount))
 	assert.Zero(t, currentCount, "a replay after a source revision change cannot keep stale analysis current")
 }
@@ -628,7 +628,7 @@ func TestBrowseCountsRebuildWorkerRebuildsCurrentBookDurably(t *testing.T) {
 	_, err = pool.Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 	require.NoError(t, err)
 
-	worker := &BrowseCountsRebuildWorker{store: store}
+	worker := &BrowseCountsRebuildWorker{clock: fixedTriggerClock, store: store}
 	require.NoError(t, worker.Work(ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: owner.ID, BookID: book.ID, RunID: runID}}))
 	var readyRun string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&readyRun))
@@ -693,7 +693,7 @@ func TestBrowseCountsDiscardedRebuildIsReportedAsUnavailable(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, retried.BrowseCountsUnavailable)
 	assert.True(t, retried.BrowseCountsUpdating, "an active replacement attempt takes precedence over a discarded prior attempt")
-	require.NoError(t, (&BrowseCountsRebuildWorker{store: store}).Work(ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: owner.ID, BookID: book.ID, RunID: runID}}))
+	require.NoError(t, (&BrowseCountsRebuildWorker{clock: fixedTriggerClock, store: store}).Work(ctx, &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: owner.ID, BookID: book.ID, RunID: runID}}))
 	completedRetry, err := store.ListVocabularyBrowsePage(ctx, owner.ID, "de", domain.VocabularyBrowseQuery{CurrentBookID: book.ID, Page: 1})
 	require.NoError(t, err)
 	assert.False(t, completedRetry.BrowseCountsUpdating)
@@ -715,7 +715,7 @@ func TestEmptyAnalysisPublicationAtomicallyPublishesReadyBrowseCounts(t *testing
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID))
 	_, err = pool.Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 	require.NoError(t, err)
-	worker := &Worker{store: store}
+	worker := &Worker{Clock: fixedTriggerClock, store: store}
 	require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: runID, Language: "de"}, 0))
 	var readyRun string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&readyRun))
@@ -761,7 +761,7 @@ func TestCompletedAnalysisPublicationDoesNotPromoteSupersededRun(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO analysis_jobs(river_job_id,owner_id,source_material_id,content_hash,progress,display_number,analysis_run_id) VALUES($1,$2,$3,$4,0,$5,$6)`, newJobID, owner.ID, source.ID, source.ContentHash, newDisplay, newerRunID)
 	require.NoError(t, err)
 
-	worker := &Worker{store: store}
+	worker := &Worker{Clock: fixedTriggerClock, store: store}
 	require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: oldRunID}, 0))
 	var currentRunID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&currentRunID))
@@ -793,7 +793,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 
 	calls := 0
 	fake := countingTagAnalyzer(&calls)
-	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -833,7 +833,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-cancel", book.Title, "Guten Tag.", "sha256:finalization-cancel")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -894,7 +894,7 @@ func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-discarded", "Finalization discarded", "Guten Tag.", "sha256:finalization-discarded")
 	require.NoError(t, err)
-	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -934,7 +934,7 @@ func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "analysis-list-finalization")
 	require.NoError(t, err)
-	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	service := NewService(pool, client)
 
@@ -989,7 +989,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-pending", "Finalization pending", "Guten Tag.", "sha256:finalization-pending")
 	require.NoError(t, err)
-	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -1050,7 +1050,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 		}
 		return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language, Analysis: analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"}, NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"}, Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: uint64(len([]rune(req.Document.Text)))}, Tokens: []analyzer.Token{{Surface: "Häuser", RawLemma: "Häuser", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "root", Head: 0, Morphology: map[string]string{"Number": "Plur"}, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 6}}}}}}, nil
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -1198,7 +1198,7 @@ func TestAnalysisCancellationKeepsDurableStateWhenRiverCleanupFails(t *testing.T
 	testutil.Cleanup(t, "analysis store", store.Close)
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &Worker{store: store})
+	river.AddWorker(workers, &Worker{Clock: fixedTriggerClock, store: store})
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{Queue: {MaxWorkers: 1}},
 		Workers: workers,
@@ -1279,7 +1279,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 		}
 		return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language, Analysis: analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"}, NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"}, Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: uint64(len([]rune(req.Document.Text)))}, Tokens: []analyzer.Token{{Surface: "Haus", RawLemma: "Haus", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "root", Head: 0, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 4}}}}}}, nil
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -1328,7 +1328,7 @@ func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
 	fake := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("Analyze should not be called")
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	service := NewService(store.Pool(), client)
 
@@ -1369,7 +1369,7 @@ func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) 
 	fake := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, analyzerErr
 	}}
-	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider(), time.Now)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -1516,7 +1516,7 @@ func TestSubmitReadingBookAnalysisPreparesAReadBookInReading(t *testing.T) {
 	source, err := putAnalysisSource(ctx, store, owner.ID, "read-book", book.Title, "Guten Tag.", "sha256:read-book")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID))
+	require.NoError(t, store.MarkBookPreviouslyRead(ctx, owner.ID, book.ID, time.Now()))
 	detail, err := store.GetBookDetail(ctx, owner.ID, book.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketRead, detail.WorkflowBucket(), "a Read Book is not To Read")
@@ -2119,7 +2119,7 @@ func TestWorkerRejectsMalformedCorpusTokens(t *testing.T) {
 					}},
 				}, nil
 			}}
-			worker := &Worker{store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
+			worker := &Worker{Clock: fixedTriggerClock, store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
 			job := &river.Job[JobArgs]{JobRow: &rivertype.JobRow{ID: handle.JobID}, Args: args}
 			workErr := worker.Work(ctx, job)
 			require.ErrorContains(t, workErr, test.wantErr)
@@ -2160,7 +2160,7 @@ func TestWorkerPersistsTokenlessCorpus(t *testing.T) {
 			}},
 		}, nil
 	}}
-	worker := &Worker{store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
+	worker := &Worker{Clock: fixedTriggerClock, store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	args, err := snapshotArgsTx(ctx, pool, owner.ID, handle.RunID)
@@ -2305,7 +2305,7 @@ func TestWorkerSnapshotPersistenceSurfacesOperationalFailures(t *testing.T) {
 				}},
 			}, nil
 		}}
-		worker := &Worker{store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
+		worker := &Worker{Clock: fixedTriggerClock, store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider()}
 		return &river.Job[JobArgs]{JobRow: &rivertype.JobRow{ID: handle.JobID}, Args: args}, worker
 	}
 	rejectWrite := func(t *testing.T, name, action, table, message string) {
@@ -2552,7 +2552,7 @@ func TestAnalysisPublicationQueuesStudyPlanningInAMaintainingLanguage(t *testing
 	_, err = pool.Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.SetStudyLanguageStatus(ctx, owner.ID, "de", domain.StudyStatusMaintaining, time.Now()))
-	worker := &Worker{store: store}
+	worker := &Worker{Clock: fixedTriggerClock, store: store}
 	require.NoError(t, worker.publishCompletedRun(ctx, JobArgs{OwnerID: owner.ID, SourceMaterialID: source.ID, RunID: runID, Language: "de"}, 0))
 	assert.Equal(t, 1, studyPlanJobs(t, ctx, pool, owner.ID, "de"))
 }
@@ -2572,7 +2572,7 @@ func TestAnalysisPublicationQueuesOneWithdrawnWordCheck(t *testing.T) {
 	book, source := makeCurrentAnalyzedBook(t, ctx, store, owner.ID)
 	var runID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID))
-	worker := &Worker{store: store}
+	worker := &Worker{Clock: fixedTriggerClock, store: store}
 	for range 2 {
 		_, err = pool.Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 		require.NoError(t, err)
