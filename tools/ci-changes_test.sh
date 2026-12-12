@@ -184,6 +184,13 @@ else
   failures=$((failures + 1))
 fi
 
+if grep -Eq '^ +run: make actionlint$' "$workflow"; then
+  echo "ok   changes job runs make actionlint"
+else
+  echo "FAIL changes job does not run make actionlint"
+  failures=$((failures + 1))
+fi
+
 for stale in tools/ci-changes_test.sh tools/budget-report_test.sh; do
   if grep -q "run: $stale" "$workflow"; then
     echo "FAIL changes job still runs $stale directly, so it runs twice"
@@ -315,15 +322,28 @@ else
   failures=$((failures + 1))
 fi
 
+# Assert that actionlint accepts ci.yml. CI's changes job sets up Go, so the
+# tool resolves through go.mod; fail there rather than skip if it cannot. A
+# local checkout without Go may skip. -shellcheck= matches `make actionlint`,
+# so installed ShellCheck cannot change this result.
+actionlint_cmd=()
 if command -v actionlint >/dev/null 2>&1; then
-  if actionlint "$workflow"; then
+  actionlint_cmd=(actionlint)
+elif command -v go >/dev/null 2>&1 && go tool actionlint -version >/dev/null 2>&1; then
+  actionlint_cmd=(go tool actionlint)
+fi
+if ((${#actionlint_cmd[@]} > 0)); then
+  if "${actionlint_cmd[@]}" -shellcheck= "$workflow"; then
     echo "ok   actionlint accepts $workflow"
   else
     echo "FAIL actionlint rejects $workflow"
     failures=$((failures + 1))
   fi
+elif [[ -n ${CI:-} ]]; then
+  echo "FAIL actionlint is not available in CI"
+  failures=$((failures + 1))
 else
-  echo "skip actionlint not on PATH"
+  echo "skip actionlint not installed (run make actionlint)"
 fi
 
 echo "== browser smoke gate"
