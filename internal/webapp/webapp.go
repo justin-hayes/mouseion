@@ -345,6 +345,11 @@ func NewWithError(s Services) (*Handler, error) {
 	return h, nil
 }
 
+// loadClassicalCatalog loads the release's embedded Classical catalog. A test
+// replaces it to reach the constructor's failed-load path, which the embedded
+// manifest never takes.
+var loadClassicalCatalog = classical.LoadCatalog
+
 // withDefaults fills the services a handler cannot run without: the clocks,
 // Study availability, the Early review service, and the Classical catalog
 // loaded from the embedded manifest.
@@ -362,7 +367,7 @@ func withDefaults(s Services) (Services, error) {
 		s.LemmaReview = lemmareview.New(lemmareview.Config{Store: s.Store.Reading, BrowseCounts: s.Analysis})
 	}
 	if s.Classical == nil {
-		catalog, err := classical.LoadCatalog(classical.ManifestJSONL)
+		catalog, err := loadClassicalCatalog(classical.ManifestJSONL)
 		if err != nil {
 			return Services{}, fmt.Errorf("webapp: load Classical catalog manifest: %w", err)
 		}
