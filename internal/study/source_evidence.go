@@ -109,7 +109,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 	if !passAnswerUsable(meaning, cited, validCitations) {
 		return w.unpreparableFor(ctx, owner, material, seen, domain.StudyOmissionMeaning, "")
 	}
-	return w.Store.RecordStudyMaterialReady(ctx, owner, material.ID, domain.StudyMaterialReadyContent{
+	return w.Settle.RecordStudyMaterialReady(ctx, owner, material.ID, domain.StudyMaterialReadyContent{
 		BookID: choice.occurrence.BookID, AnalysisRunID: choice.occurrence.AnalysisRunID, CorpusID: choice.occurrence.CorpusID,
 		SentenceOrdinal: choice.occurrence.SentenceOrdinal, TokenOrdinal: choice.occurrence.TokenOrdinal,
 		Sentence: choice.sentence, TargetWord: choice.target,
