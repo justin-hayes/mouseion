@@ -23,7 +23,7 @@ const indexFormatWithAncientGreek = 2
 // greekEntry is one source Ancient Greek dictionary entry, keyed in memory by
 // its computed canonical lemma.
 type greekEntry struct {
-	upos   string
+	upos   domain.UPOS
 	senses []enrichment.LexicalSense
 }
 
@@ -60,7 +60,7 @@ func (i *Index) loadGreekEntries(ctx context.Context) error {
 		if err = json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
 			return fmt.Errorf("%w: ancient greek senses: %w", ErrInvalidIndex, err)
 		}
-		entries[key] = append(entries[key], greekEntry{upos: strings.ToUpper(strings.TrimSpace(upos)), senses: senses})
+		entries[key] = append(entries[key], greekEntry{upos: domain.UPOS(strings.ToUpper(strings.TrimSpace(upos))), senses: senses})
 	}
 	if err = rows.Err(); err != nil {
 		return fmt.Errorf("%w: ancient greek rows: %w", ErrInvalidIndex, err)
@@ -109,7 +109,7 @@ func (i *Index) SkippedGreekHeadwords() int {
 func (i *Index) ancientGreekRows(lemma string, upos domain.UPOS) (exactSenses, weakSenses []enrichment.LexicalSense, foundExact bool) {
 	for _, candidate := range i.greekEntries[lemma] {
 		switch {
-		case upos != "" && candidate.upos == string(upos):
+		case upos != "" && candidate.upos == upos:
 			foundExact = true
 			exactSenses = append(exactSenses, enrichment.CloneLexicalSenses(candidate.senses)...)
 		case candidate.upos == "":

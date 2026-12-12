@@ -277,7 +277,8 @@ type browseCountFact struct {
 	sentence      int64
 	tokenOrdinal  int64
 	unit          string
-	lemma, upos   string
+	lemma         string
+	upos          domain.UPOS
 	dependency    string
 	start, end    int64
 	correction    *string
@@ -289,9 +290,11 @@ type browseCountFact struct {
 // same message the scan used to report.
 func scanBrowseCountFact(rows pgx.Rows) (browseCountFact, error) {
 	var fact browseCountFact
-	if err := rows.Scan(&fact.sentence, &fact.tokenOrdinal, &fact.unit, &fact.lemma, &fact.upos, &fact.dependency, &fact.start, &fact.end, &fact.correction, &fact.excluded, &fact.discriminator); err != nil {
+	var upos string
+	if err := rows.Scan(&fact.sentence, &fact.tokenOrdinal, &fact.unit, &fact.lemma, &upos, &fact.dependency, &fact.start, &fact.end, &fact.correction, &fact.excluded, &fact.discriminator); err != nil {
 		return browseCountFact{}, fmt.Errorf("scan Browse count facts: %w", err)
 	}
+	fact.upos = domain.UPOS(upos)
 	return fact, nil
 }
 
@@ -352,7 +355,7 @@ func appendBrowseCountFact(analysis *analyzer.Result, sentenceOrdinals *[]int64,
 	(*tokenOrdinals)[len(*tokenOrdinals)-1] = append((*tokenOrdinals)[len(*tokenOrdinals)-1], tokenOrdinal)
 	location := analyzer.SourceLocation{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}
 	last := &analysis.Sentences[len(analysis.Sentences)-1]
-	last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: domain.UPOS(fact.upos), Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
+	last.Tokens = append(last.Tokens, analyzer.Token{CanonicalLemma: fact.lemma, UPOS: fact.upos, Dependency: fact.dependency, Location: location, LexicalDiscriminator: fact.discriminator})
 	return selection.OccurrenceIdentity{SourceDocumentID: fact.unit, StartOffset: startOffset, EndOffset: endOffset}, nil
 }
 

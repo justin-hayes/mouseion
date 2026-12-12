@@ -10,7 +10,7 @@ import (
 	"io"
 	"log"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -122,8 +122,8 @@ type uposHitRate struct {
 // share whatever evidence the lemma and part of speech carry.
 func summarize(ctx context.Context, identities []persistence.AncientGreekVocabularyIdentity, index dictionaryIndex) (hitRateReport, error) {
 	report := hitRateReport{}
-	buckets := make(map[string]*uposHitRate)
-	lsjBuckets := make(map[string]*uposHitRate)
+	buckets := make(map[domain.UPOS]*uposHitRate)
+	lsjBuckets := make(map[domain.UPOS]*uposHitRate)
 	lsjAvailable := index.AncientGreekLSJAvailable()
 	for _, identity := range identities {
 		_, found, err := index.Lookup(ctx, enrichment.LexicalLookupRequest{Language: "grc", CanonicalLemma: identity.CanonicalLemma, UPOS: identity.UPOS})
@@ -151,11 +151,11 @@ func summarize(ctx context.Context, identities []persistence.AncientGreekVocabul
 
 // recordHit adds one identity to its part-of-speech bucket, counting whether it
 // resolved an entry.
-func recordHit(buckets map[string]*uposHitRate, upos domain.UPOS, hit bool) {
-	bucket, ok := buckets[string(upos)]
+func recordHit(buckets map[domain.UPOS]*uposHitRate, upos domain.UPOS, hit bool) {
+	bucket, ok := buckets[upos]
 	if !ok {
 		bucket = &uposHitRate{UPOS: upos}
-		buckets[string(upos)] = bucket
+		buckets[upos] = bucket
 	}
 	bucket.Total++
 	if hit {
@@ -164,12 +164,12 @@ func recordHit(buckets map[string]*uposHitRate, upos domain.UPOS, hit bool) {
 }
 
 // orderedUPOSHitRates returns the per-part-of-speech counts in a stable order.
-func orderedUPOSHitRates(buckets map[string]*uposHitRate) []uposHitRate {
-	ordered := make([]string, 0, len(buckets))
+func orderedUPOSHitRates(buckets map[domain.UPOS]*uposHitRate) []uposHitRate {
+	ordered := make([]domain.UPOS, 0, len(buckets))
 	for upos := range buckets {
 		ordered = append(ordered, upos)
 	}
-	sort.Strings(ordered)
+	slices.Sort(ordered)
 	result := make([]uposHitRate, 0, len(ordered))
 	for _, upos := range ordered {
 		result = append(result, *buckets[upos])
