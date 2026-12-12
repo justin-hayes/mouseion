@@ -41,6 +41,20 @@ jobs:
           # The pull request's base and head commits must be present to diff them.
           fetch-depth: 0
 
+      # Go provides the go.mod-pinned tools this job's checks run: actionlint
+      # below and, through tools/ci-changes_test.sh, the classifier's own
+      # actionlint assertion.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Workflows mark every change class, so this job runs on any workflow
+      # change. It also fails before classification, so a broken gate cannot be
+      # reported as a pass.
+      - name: Lint workflows
+        run: make actionlint
+
       # One target runs every tools/*_test.sh: a gate script with a failing
       # test cannot merge, and a new test file runs with no workflow edit. It
       # also runs the two coverage-preview tests, which no other job runs.
