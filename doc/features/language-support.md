@@ -47,6 +47,31 @@ contract where a live model or database is unavailable:
    the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
     Goal's prepared artifact and historical provenance.
 
+Italian is also guarded by the spec #3872 proof tiers:
+
+- **Deterministic fixture in default CI.** A Go companion test in
+  `internal/sentencequality` reads the committed corpus and asserts every
+  target's vocabulary decision, Go/Python canonical parity and card anchoring,
+  so the Go path cannot drift without a model or database.
+- **Pinned-model golden check, opt-in.** The committed corpus is
+  `nlp/tests/testdata/italian_golden_corpus.json`: the #3872 probe's 90
+  reviewed sentences in 13 categories, with the probe's corpus fixes applied
+  (nominalised infinitives and *Fui* take the UD UPOS, *poveri* is ADJ, *po'*
+  and *Monte* are eligible under ADR 0148, *usati* maps to *usare*). Each target
+  records its surface, expected canonical lemma, UPOS, vocabulary decision and
+  document-absolute span; targets that wait on the #3873 identity policy are
+  marked `pending_policy` and expected at today's UD base form. The check
+  replays the corpus through the exact pinned Stanza 1.15.1 combined package
+  and asserts the reviewed sentence boundaries, tokens, lemmas, parts of speech
+  and target spans. Run it with
+  `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make italian-golden`;
+  the [operations guide](../operations.md) has the provisioning steps.
+- **Shrinking allowlist.** The gate and companion share an allowlist of today's
+  failing targets and unrepaired sentence boundaries, each with its defect
+  class; an accepted model limit names its reason. A check fails when an
+  allowlisted target starts passing, so every repair ticket deletes its own
+  entries and the allowlist can only shrink.
+
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;
 the persistence schema contains no German-only constraint, so Italian requires
