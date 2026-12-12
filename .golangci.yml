@@ -319,6 +319,21 @@ linters:
           deny:
             - pkg: github.com/justin-hayes/mouseion/internal/webapp
               desc: "ADR 0184 §6: internal/webapp may be imported only by cmd/ and internal/webapp. To add a package, amend ADR 0184."
+        # §2: only the command binaries, the packages that hold a pgx.Tx for
+        # River's transactional enqueue (analysis and study) and persistence
+        # itself import persistence in non-test code. Test files may import it
+        # to build integration fixtures.
+        persistence-importers:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "!**/cmd/**"
+            - "!**/internal/persistence/**"
+            - "!**/internal/analysis/**"
+            - "!**/internal/study/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/internal/persistence
+              desc: "ADR 0184 §2: internal/persistence may be imported in non-test code only by cmd/, internal/analysis, internal/study and internal/persistence. To add a package, amend ADR 0184."
     # Services declare the narrow store interface they read, and transactions
     # go through store methods (#3658), so no non-test code under internal/
     # outside internal/persistence names the concrete Postgres store or opens
