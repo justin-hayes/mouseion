@@ -26,6 +26,12 @@ func TestUnavailableAnalysisReportsItself(t *testing.T) {
 	require.ErrorIs(t, err, errReadingIntentAnalysisUnavailable)
 }
 
+func TestUnavailableEPUBAcquisitionReportsItself(t *testing.T) {
+	t.Parallel()
+	_, err := (unavailableEPUBAcquisition{}).SubmitEPUBAcquisition(context.Background(), "owner", "book-1")
+	require.ErrorIs(t, err, readingintent.ErrAcquisitionUnavailable)
+}
+
 // noopPreparation stands in for the seam when preparation is not the point.
 type noopPreparation struct{}
 
