@@ -66,6 +66,31 @@ func studyPlainSegments(line sentenceStudyLine) []string {
 	return texts
 }
 
+func TestSentenceStudyTokenIsWordOnlyHidesPunctuationAndSymbols(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		upos string
+		want bool
+	}{
+		"PUNCT": {"PUNCT", false},
+		"SYM":   {"SYM", false},
+		"NOUN":  {"NOUN", true},
+		// An empty tag is a word.
+		"": {"", true},
+		// Out-of-set tags keep today's exact-match rule: neither is PUNCT or
+		// SYM, so both stay a word.
+		"SPACE": {"SPACE", true},
+		"punct": {"punct", true},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			token := studyWord(0, 0, 1, "x", tc.upos, nil)
+			assert.Equal(t, tc.want, sentenceStudyTokenIsWord(token))
+		})
+	}
+}
+
 func TestSentenceStudyLineAlignsOneToOne(t *testing.T) {
 	t.Parallel()
 	study := studySentence("Das Haus steht.", 15,

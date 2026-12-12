@@ -115,9 +115,10 @@ func bookCoverLabel(cover domain.BookCover) string {
 		return "Cover pending"
 	case domain.BookCoverUnavailable:
 		return "Cover unavailable"
-	default:
+	case domain.BookCoverNone, domain.BookCoverAvailable:
 		return "No cover available"
 	}
+	return "No cover available"
 }
 
 // titlePlate is the text a Title plate composes when a text has no cover

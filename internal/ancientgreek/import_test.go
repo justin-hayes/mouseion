@@ -346,7 +346,7 @@ func TestCheckUnitCoverageRefusesUnassignedAndAmbiguousSentences(t *testing.T) {
 	for name, test := range map[string]struct {
 		citation string
 		units    []UnitRange
-		code     string
+		code     domain.BookPreparationCode
 	}{
 		"unassigned": {citation: "1.3.1", units: units, code: CodeSentenceUnassigned},
 		"ambiguous":  {citation: "1.1.5", units: overlapping, code: CodeSentenceAmbiguous},
@@ -574,11 +574,22 @@ func TestMapFeatures(t *testing.T) {
 	assert.Equal(t, []FeatureValueCount{{Feature: "Tense", Value: "x"}}, unmapped, "an unknown Tense is reported once, not again as Aspect")
 }
 
+func TestCountPrintedWordsExcludesOnlyPunctuation(t *testing.T) {
+	result := analyzer.Result{Sentences: []analyzer.Sentence{{Tokens: []analyzer.Token{
+		{UPOS: "PUNCT"},
+		{UPOS: "SYM"},
+		{UPOS: "SPACE"},
+		{UPOS: ""},
+		{UPOS: "VERB"},
+	}}}}
+	assert.Equal(t, 4, countPrintedWords(result), "an out-of-set tag is not punctuation and stays a word")
+}
+
 func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	cases := []struct {
 		pos      string
 		relation string
-		want     string
+		want     domain.UPOS
 	}{
 		{"n", "", "NOUN"},
 		{"v", "", "VERB"},
@@ -602,7 +613,7 @@ func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	}
 	upos, err := mapUPOS("n", "SBJ", true)
 	require.NoError(t, err)
-	assert.Equal(t, "PROPN", upos)
+	assert.Equal(t, domain.UPOSProperNoun, upos)
 	_, err = mapUPOS("z", "", false)
 	assertImportCode(t, err, CodeUnknownPOS)
 }
@@ -656,7 +667,7 @@ func TestValidateRejectsBrokenSpans(t *testing.T) {
 	}
 }
 
-func assertImportCode(t *testing.T, err error, code string) {
+func assertImportCode(t *testing.T, err error, code domain.BookPreparationCode) {
 	t.Helper()
 	require.Error(t, err)
 	var importErr *ImportError

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/syntax"
 )
 
@@ -53,7 +54,7 @@ func (r reader) category(i int) syntax.Category { return r.node(i).Category }
 // them.
 func (r reader) verb(i int, moods ...string) bool {
 	n := r.node(i)
-	if !n.Printed || n.UPOS != "VERB" {
+	if !n.Printed || domain.UPOS(n.UPOS) != domain.UPOSVerb {
 		return false
 	}
 	// A printed verb whose mood is unknown is still a verb.
@@ -154,7 +155,7 @@ func detectConditional(r reader, n int) (SubtypeID, bool) {
 }
 
 func isNeuterSingularArticle(r reader, i int) bool {
-	return r.node(i).Printed && r.node(i).UPOS == "DET" && r.feature(i, "Gender") == "Neut" && r.feature(i, "Number") == "Sing"
+	return r.node(i).Printed && domain.UPOS(r.node(i).UPOS) == domain.UPOSDeterminer && r.feature(i, "Gender") == "Neut" && r.feature(i, "Number") == "Sing"
 }
 
 var articleCaseSubtypes = map[string]SubtypeID{

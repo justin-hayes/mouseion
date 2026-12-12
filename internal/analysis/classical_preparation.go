@@ -318,15 +318,15 @@ func classicalPreparationFailureCode(err error) domain.BookPreparationCode {
 	}
 	if importErr, ok := errors.AsType[*classical.PreparationError](err); ok {
 		switch importErr.Code {
-		case classical.CodeSourceDownloadFailed,
-			classical.CodePinMismatch,
-			classical.CodeOversize,
-			classical.CodeSourceLayerUnknown:
-			return domain.BookPreparationCode(importErr.Code)
-		case classical.CodeUnknownSourceFormat,
-			classical.CodeMalformed, classical.CodeUnknownPOS,
-			classical.CodeUnknownInterpret, classical.CodeSentenceUnassigned,
-			classical.CodeSentenceAmbiguous, classical.CodeEmptyCitationRange:
+		case domain.BookPreparationCodeSourceDownloadFailed,
+			domain.BookPreparationCodeSourcePinMismatch,
+			domain.BookPreparationCodeSourceOversize,
+			domain.BookPreparationCodeSourceLayerUnknown:
+			return importErr.Code
+		case domain.BookPreparationCodeSourceFormatUnknown,
+			domain.BookPreparationCodeSourceMalformed, domain.BookPreparationCodeSourceUnknownPOS,
+			domain.BookPreparationCodeInterpretationUnknown, domain.BookPreparationCodeSentenceUnassigned,
+			domain.BookPreparationCodeSentenceAmbiguous, domain.BookPreparationCodeCitationRangeEmpty:
 			return domain.BookPreparationCodeSourceAdapterRefused
 		default:
 			return domain.BookPreparationCodeClassicalFailed
@@ -585,18 +585,18 @@ func (w *ClassicalPreparationWorker) sourceBytes(ctx context.Context, target dom
 func (c ClassicalPreparationConfig) fetchPinnedSource(ctx context.Context, layerKey, fileName string, size int64, digest string, timeout time.Duration) (data []byte, err error) {
 	layer, ok := c.Layers.Layer(layerKey)
 	if !ok {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceLayerUnknown}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceLayerUnknown}
 	}
 	if size > maxClassicalSourceBytes {
-		return nil, &classical.PreparationError{Code: classical.CodeOversize}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceOversize}
 	}
 	sourceURL, err := classicalSourceURL(layer.BaseURL, fileName)
 	if err != nil {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceLayerUnknown}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceLayerUnknown}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, http.NoBody)
 	if err != nil {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceDownloadFailed}
 	}
 	client := c.HTTPClient
 	if client == nil {
@@ -625,7 +625,7 @@ func (c ClassicalPreparationConfig) fetchPinnedSource(ctx context.Context, layer
 	}()
 	data, err = os.ReadFile(staged.Path)
 	if err != nil {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceDownloadFailed}
 	}
 	return data, nil
 }
@@ -640,11 +640,11 @@ var errArchiveRange = errors.New("analysis: archive server did not return the re
 func (c ClassicalPreparationConfig) fetchArchiveMembers(ctx context.Context, target domain.ClassicalPreparationTarget, timeout time.Duration) ([][]byte, error) {
 	layer, ok := c.Layers.Layer(target.SourceLayer)
 	if !ok || layer.FetchKind != classical.FetchKindArchiveRange {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceLayerUnknown}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceLayerUnknown}
 	}
 	pin, ok := c.sourcePin(target)
 	if !ok {
-		return nil, &classical.PreparationError{Code: classical.CodePinMismatch}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 	}
 	members := make([][]byte, 0, len(pin.Members))
 	for _, member := range pin.Members {
@@ -673,7 +673,7 @@ func (c ClassicalPreparationConfig) sourcePin(target domain.ClassicalPreparation
 // then inflates and verifies the member.
 func (c ClassicalPreparationConfig) fetchArchiveMember(ctx context.Context, layer classical.Layer, member classical.ArchiveMember, timeout time.Duration) (data []byte, err error) {
 	if member.Size > maxClassicalSourceBytes {
-		return nil, &classical.PreparationError{Code: classical.CodeOversize}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceOversize}
 	}
 	start, end, err := olaarchive.Window(member, layer.ArchiveSize)
 	if err != nil {
@@ -681,7 +681,7 @@ func (c ClassicalPreparationConfig) fetchArchiveMember(ctx context.Context, laye
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, layer.ArchiveURL, http.NoBody)
 	if err != nil {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceDownloadFailed}
 	}
 	request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	// Identity encoding keeps the byte offsets of the archive itself.
@@ -707,7 +707,7 @@ func (c ClassicalPreparationConfig) fetchArchiveMember(ctx context.Context, laye
 		if errors.Is(err, download.ErrTooLarge) {
 			// A 206 body longer than the window asked for is not the pinned
 			// archive, so it is a pin failure, not an oversize file (#2679).
-			return nil, &classical.PreparationError{Code: classical.CodePinMismatch}
+			return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 		}
 		return nil, classicalDownloadError(err)
 	}
@@ -718,10 +718,10 @@ func (c ClassicalPreparationConfig) fetchArchiveMember(ctx context.Context, laye
 	}()
 	window, err := os.ReadFile(staged.Path)
 	if err != nil {
-		return nil, &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceDownloadFailed}
 	}
 	if int64(len(window)) != end-start+1 {
-		return nil, &classical.PreparationError{Code: classical.CodePinMismatch}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 	}
 	return olaarchive.Extract(window, member)
 }
@@ -738,11 +738,11 @@ func (c ClassicalPreparationConfig) sourceIdleTimeout() time.Duration {
 func classicalDownloadError(err error) error {
 	switch {
 	case errors.Is(err, download.ErrTooLarge):
-		return &classical.PreparationError{Code: classical.CodeOversize}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourceOversize}
 	case errors.Is(err, download.ErrMismatch), errors.Is(err, errArchiveRange):
-		return &classical.PreparationError{Code: classical.CodePinMismatch}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 	default:
-		return &classical.PreparationError{Code: classical.CodeSourceDownloadFailed}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourceDownloadFailed}
 	}
 }
 
@@ -771,7 +771,7 @@ func parseClassicalSource(format string, data []byte) (*ancientgreek.ParsedWork,
 	case classical.SourceFormatOGACoNLLU:
 		return ancientgreek.ParseOgaSource(data)
 	default:
-		return nil, &classical.PreparationError{Code: classical.CodeUnknownSourceFormat}
+		return nil, &classical.PreparationError{Code: domain.BookPreparationCodeSourceFormatUnknown}
 	}
 }
 
@@ -808,14 +808,14 @@ func targetLanguage(target domain.ClassicalPreparationTarget) string {
 // reviewed pin.
 func verifyClassicalSource(data []byte, size int64, digest string) error {
 	if int64(len(data)) > size {
-		return &classical.PreparationError{Code: classical.CodeOversize}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourceOversize}
 	}
 	if int64(len(data)) != size {
-		return &classical.PreparationError{Code: classical.CodePinMismatch}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != digest {
-		return &classical.PreparationError{Code: classical.CodePinMismatch}
+		return &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch}
 	}
 	return nil
 }

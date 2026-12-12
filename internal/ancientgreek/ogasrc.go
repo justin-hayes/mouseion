@@ -284,9 +284,6 @@ func (i interpretation) opening() string {
 	return ""
 }
 
-// uposProperName is the one mapped part of speech the report counts.
-const uposProperName = "PROPN"
-
 // interpret cuts the source to the definition's citation range and turns it into
 // one source-neutral candidate. The proper-name rule is computed per lemma over
 // the whole parsed document; every other rule applies to the included tokens.
@@ -424,7 +421,7 @@ func (s *interpretState) addSentence(sentenceIndex int, selected includedSentenc
 		if err != nil {
 			return err
 		}
-		if mappedUPOS == uposProperName {
+		if mappedUPOS == domain.UPOSProperNoun {
 			properNames++
 		}
 		//nolint:gosec // sentenceStart and the relative spans are non-negative by construction.
@@ -461,7 +458,7 @@ func (s *interpretState) addSentence(sentenceIndex int, selected includedSentenc
 
 // buildToken maps one source token to a source-neutral token and records its
 // lemma-identity statistics.
-func (s *interpretState) buildToken(token sourceToken, profile canonicalization.Profile, names map[string]nameStat) (analyzer.Token, string, error) {
+func (s *interpretState) buildToken(token sourceToken, profile canonicalization.Profile, names map[string]nameStat) (analyzer.Token, domain.UPOS, error) {
 	headword, discriminator := s.dialect.decodeLemma(token.lemma)
 	canonical := profile.Canonical(headword)
 	key := canonical + "\x00" + discriminator
@@ -483,7 +480,7 @@ func (s *interpretState) buildToken(token sourceToken, profile canonicalization.
 		Surface:        token.surface,
 		RawLemma:       token.lemma,
 		CanonicalLemma: canonical,
-		UPOS:           upos,
+		UPOS:           string(upos),
 		// The source relation is stored verbatim; the run's syntax state
 		// (native_agdt) says it is AGDT, never UD. buildToken's caller sets
 		// the head, which needs the whole sentence.
@@ -699,47 +696,47 @@ func validateNativePOS(doc *sourceDocument) error {
 	return nil
 }
 
-// mapUPOS applies oga-agdt-upos/5: the native AGDT part of speech becomes a UD
-// part of speech. An unlisted native value stops the import.
-func mapUPOS(pos, relation string, properName bool) (string, error) {
+// mapUPOS applies oga-agdt-upos/5: the native AGDT part of speech becomes a
+// typed UD part of speech. An unlisted native value stops the import.
+func mapUPOS(pos, relation string, properName bool) (domain.UPOS, error) {
 	switch pos {
 	case "n":
 		if properName {
-			return uposProperName, nil
+			return domain.UPOSProperNoun, nil
 		}
-		return "NOUN", nil
+		return domain.UPOSNoun, nil
 	case "v":
-		return "VERB", nil
+		return domain.UPOSVerb, nil
 	case "a":
-		return "ADJ", nil
+		return domain.UPOSAdjective, nil
 	case "d":
-		return "ADV", nil
+		return domain.UPOSAdverb, nil
 	case "l":
-		return "DET", nil
+		return domain.UPOSDeterminer, nil
 	case "g":
-		return "PART", nil
+		return domain.UPOSParticle, nil
 	case "c":
 		if relation == "AuxC" {
-			return "SCONJ", nil
+			return domain.UPOSSubordinatingConjunction, nil
 		}
-		return "CCONJ", nil
+		return domain.UPOSCoordinatingConjunction, nil
 	case "r":
-		return "ADP", nil
+		return domain.UPOSAdposition, nil
 	case "p":
-		return "PRON", nil
+		return domain.UPOSPronoun, nil
 	case "m":
-		return "NUM", nil
+		return domain.UPOSNumeral, nil
 	case "i":
-		return "INTJ", nil
+		return domain.UPOSInterjection, nil
 	case "u":
-		return "PUNCT", nil
+		return domain.UPOSPunctuation, nil
 	case "e":
 		// Latin AGDT marks an exclamation with e.
-		return "INTJ", nil
+		return domain.UPOSInterjection, nil
 	case "x":
 		// x marks a real token (for example a numeral), not an ellipsis; it is
 		// kept and maps to UD X, which the eligible-POS set excludes.
-		return "X", nil
+		return domain.UPOSOther, nil
 	default:
 		return "", &ImportError{Code: CodeUnknownPOS, Detail: asciiValue(pos)}
 	}

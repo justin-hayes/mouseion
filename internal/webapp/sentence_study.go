@@ -699,7 +699,19 @@ func sentenceStudyLemmaEvidence(language string, token domain.SentenceStudyToken
 // sentenceStudyTokenIsWord reports whether an analyzed token should appear as a
 // labelled interlinear unit. Punctuation and symbols stay as source text.
 func sentenceStudyTokenIsWord(token domain.SentenceStudyToken) bool {
-	return token.UPOS != "PUNCT" && token.UPOS != "SYM"
+	upos, _ := domain.ParseUPOS(token.UPOS)
+	switch upos {
+	case domain.UPOSPunctuation, domain.UPOSSymbol:
+		return false
+	case domain.UPOSAdjective, domain.UPOSAdposition, domain.UPOSAdverb, domain.UPOSAuxiliaryVerb,
+		domain.UPOSCoordinatingConjunction, domain.UPOSDeterminer, domain.UPOSInterjection,
+		domain.UPOSNoun, domain.UPOSNumeral, domain.UPOSParticle, domain.UPOSPronoun,
+		domain.UPOSProperNoun, domain.UPOSSubordinatingConjunction, domain.UPOSVerb, domain.UPOSOther:
+		return true
+	}
+	// An empty tag and an out-of-set tag keep today's exact-match rule: neither
+	// is PUNCT or SYM, so both stay a word.
+	return true
 }
 
 // sentenceStudyCoreLabels renders the curated core features the analyzer

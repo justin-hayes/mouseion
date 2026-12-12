@@ -55,7 +55,7 @@ func (s *ManifestSource) LatinEvidence() (LatinWorkEvidence, error) {
 				return LatinWorkEvidence{}, err
 			}
 			evidence.Occurrences = append(evidence.Occurrences, LatinOccurrence{
-				CanonicalLemma: canonical, Headword: headword, UPOS: upos, Dependency: repairRelation(token.relation),
+				CanonicalLemma: canonical, Headword: headword, UPOS: string(upos), Dependency: repairRelation(token.relation),
 			})
 		}
 	}

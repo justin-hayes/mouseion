@@ -6,6 +6,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // Analyzer performs one coarse-grained analysis operation for an entire
@@ -165,7 +167,7 @@ func isSeparableParticle(tokens []Token, index int, withDependents map[int]bool)
 	if token.Dependency == "compound:prt" {
 		return true
 	}
-	if token.Dependency != "advmod" || token.UPOS != "ADV" {
+	if token.Dependency != "advmod" || domain.UPOS(token.UPOS) != domain.UPOSAdverb {
 		return false
 	}
 	headIndex := int(token.Head)
@@ -178,7 +180,7 @@ func isSeparableParticle(tokens []Token, index int, withDependents map[int]bool)
 		return false
 	}
 	head := tokens[headIndex]
-	if head.UPOS != "VERB" {
+	if domain.UPOS(head.UPOS) != domain.UPOSVerb {
 		return false
 	}
 	particle := strings.ToLower(strings.TrimSpace(token.Surface))
