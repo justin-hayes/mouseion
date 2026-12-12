@@ -78,8 +78,8 @@ type withdrawnReviewStore struct {
 }
 
 // newWithdrawnReviewer builds the Service over the seams the withdrawn check
-// reads. The Primer, Review-context and rollover seams stay nil, so reaching
-// one panics.
+// reads. The Primer, Review-context, rollover and Idiom-review seams stay nil,
+// so reaching one panics.
 func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
 	return &Service{
 		planning: store, reports: store, material: store,
