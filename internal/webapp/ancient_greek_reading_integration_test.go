@@ -59,6 +59,6 @@ func importGreekFixtureWithDefinition(t *testing.T, ctx context.Context, store *
 	require.NoError(t, os.WriteFile(path, data, 0o600)) //nolint:gosec // path is inside t.TempDir().
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: ownerID, BookID: bookID, SourcePath: path, Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 }

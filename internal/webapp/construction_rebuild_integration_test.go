@@ -45,7 +45,7 @@ func TestConstructionRebuildRepairsRunsBehindTheDetectorVersion(t *testing.T) {
 	definition, sourcePath := fixtureImportFrom(t, "oga-src-constructions.conllu")
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: learner.ID, BookID: registration.BookID, SourcePath: sourcePath, Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, learner.ID, "grc"))
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
@@ -168,7 +168,7 @@ func TestConstructionRebuildRepairsRunsBehindTheDetectorVersion(t *testing.T) {
 		newer.InterpretationVersion += "-next"
 		_, err := importGreekSource(ctx, greekImportRequest{
 			OwnerID: learner.ID, BookID: registration.BookID, SourcePath: sourcePath, Definition: newer,
-		}, analysis.NewGreekImportWriter(store))
+		}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 		require.NoError(t, err)
 		var current string
 		require.NoError(t, pool.QueryRow(ctx, `SELECT analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, learner.ID, registration.BookID).Scan(&current))

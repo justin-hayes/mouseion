@@ -36,7 +36,7 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 		BookID:     registration.BookID,
 		SourcePath: sourcePath,
 		Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	assert.Equal(t, 2, report.Sentences)
 	assert.Equal(t, 10, report.Tokens)
@@ -97,7 +97,7 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 		BookID:     registration.BookID,
 		SourcePath: sourcePath,
 		Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	assert.True(t, again.Reimported)
 	var runs, corpora int
@@ -114,7 +114,7 @@ func TestAncientGreekImportPreparesBook(t *testing.T) {
 		BookID:     registration.BookID,
 		SourcePath: sourcePath,
 		Definition: versioned,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	assert.False(t, fresh.Reimported)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, learner.ID).Scan(&runs))
@@ -139,7 +139,7 @@ func TestAncientGreekImportRefusesAnUnregisteredBook(t *testing.T) {
 		BookID:     uuid.NewString(),
 		SourcePath: sourcePath,
 		Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.Error(t, err)
 	var runs int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM analysis_runs WHERE owner_id=$1`, learner.ID).Scan(&runs))

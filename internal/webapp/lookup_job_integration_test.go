@@ -23,7 +23,7 @@ func (s *resolutionSetup) runLookupResolutionJobs(t *testing.T) {
 	t.Helper()
 	s.store.SetLookupResolutionEnqueuer(analysis.EnqueueLookupResolutionTx)
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &analysis.LookupResolutionWorker{Store: s.store})
+	river.AddWorker(workers, &analysis.LookupResolutionWorker{Clock: fixedTriggerClock, Store: s.store})
 	client, err := river.NewClient(riverpgxv5.New(s.store.Pool()), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.LookupResolutionQueue: {MaxWorkers: 2}},
 		Workers: workers,

@@ -39,7 +39,7 @@ func TestAncientGreekConcordanceAndSentenceStudy(t *testing.T) {
 		BookID:     registration.BookID,
 		SourcePath: sourcePath,
 		Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 	require.Equal(t, 2, report.Sentences)
 	require.Equal(t, 9, report.Tokens)

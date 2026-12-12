@@ -66,7 +66,7 @@ func TestGreekImportWriterPassesTheImportToTheStore(t *testing.T) {
 		result: persistence.ImportedAnalysisResult{RunID: "run-1"},
 	}
 
-	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
+	got, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.NoError(t, err)
 	require.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1"}, got)
@@ -85,7 +85,7 @@ func TestGreekImportWriterReportsAReimport(t *testing.T) {
 	t.Parallel()
 	store := &fakeGreekImportStore{result: persistence.ImportedAnalysisResult{RunID: "run-1", Reimported: true}}
 
-	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
+	got, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.NoError(t, err)
 	require.Equal(t, ancientgreek.ImportWriteResult{RunID: "run-1", Reimported: true}, got)
@@ -96,7 +96,7 @@ func TestGreekImportWriterStopsWhenTheSourceWriteFails(t *testing.T) {
 	boom := errors.New("put failed")
 	store := &fakeGreekImportStore{putErr: boom}
 
-	_, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
+	_, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.ErrorIs(t, err, boom)
 	require.ErrorContains(t, err, "store imported source material")
@@ -108,7 +108,7 @@ func TestGreekImportWriterPropagatesStoreWriteErrors(t *testing.T) {
 	boom := persistence.ErrImportedBookNotFound
 	store := &fakeGreekImportStore{writeErr: boom}
 
-	got, err := NewGreekImportWriter(store).WriteImportedAnalysis(context.Background(), greekImportRequest())
+	got, err := NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(context.Background(), greekImportRequest())
 
 	require.ErrorIs(t, err, boom)
 	require.Equal(t, ancientgreek.ImportWriteResult{}, got)
@@ -116,7 +116,7 @@ func TestGreekImportWriterPropagatesStoreWriteErrors(t *testing.T) {
 
 func TestGreekImportWriterRequiresAStore(t *testing.T) {
 	t.Parallel()
-	_, err := NewGreekImportWriter(nil).WriteImportedAnalysis(context.Background(), greekImportRequest())
+	_, err := NewGreekImportWriter(nil, fixedTriggerClock).WriteImportedAnalysis(context.Background(), greekImportRequest())
 	require.Error(t, err)
 
 	var nilWriter *GreekImportWriter

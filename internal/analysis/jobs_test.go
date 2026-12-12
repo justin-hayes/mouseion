@@ -416,7 +416,7 @@ var errSnapshotStateRead = errors.New("snapshot state read failed")
 
 func TestBeginSnapshotRunReportsAStateReadFailure(t *testing.T) {
 	t.Parallel()
-	worker := &Worker{store: beginRunStoreStub{}}
+	worker := &Worker{Clock: fixedTriggerClock, store: beginRunStoreStub{}}
 	_, err := worker.beginSnapshotRun(context.Background(), JobArgs{OwnerID: "owner", RunID: "run"}, 1)
 	require.ErrorIs(t, err, errSnapshotStateRead)
 }
@@ -445,7 +445,7 @@ func (snapshotLockStoreStub) LockAnalysisRunStateTx(context.Context, pgx.Tx, str
 
 func TestPersistSnapshotWorkReportsAStateLockFailure(t *testing.T) {
 	t.Parallel()
-	worker := &Worker{store: snapshotLockStoreStub{}}
+	worker := &Worker{Clock: fixedTriggerClock, store: snapshotLockStoreStub{}}
 	_, err := worker.persistSnapshotWork(context.Background(), JobArgs{OwnerID: "owner", RunID: "run"}, snapshotPlan{}, snapshotAnalysis{})
 	require.ErrorIs(t, err, errSnapshotStateRead)
 }
