@@ -202,7 +202,7 @@ func (s *Service) callTranslationWithRetry(ctx context.Context, req TranslationR
 		if metrics.Attempts > 1 {
 			metrics.Retries++
 		}
-		started := time.Now()
+		started := time.Now() //nolint:forbidigo // elapsed-time measurement; provider latency reads the monotonic clock.
 		response, err := s.translation.Translate(ctx, req)
 		metrics.ProviderLatency += time.Since(started)
 		if err == nil {
