@@ -849,8 +849,7 @@ func classicalSourceURL(baseURL, fileName string) (string, error) {
 // separate translation import. clock stamps the Study planner trigger a
 // publication queues: the server passes the wall clock, and a test may fix it.
 func AddClassicalPreparationWorker(workers *river.Workers, store ClassicalPreparationRegistrationStore, config ClassicalPreparationConfig, clock func() time.Time) *ClassicalPreparationWorker {
-	writer := NewGreekImportWriter(store)
-	writer.Clock = clock
+	writer := NewGreekImportWriter(store, clock)
 	worker := &ClassicalPreparationWorker{Store: store, Writer: writer, Config: config}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register classical preparation worker: %v", err)

@@ -246,7 +246,7 @@ func (failingRow) Scan(...any) error { return errors.New("transaction unavailabl
 func TestPublishCompletedRunReportsTheOwnerLockFailure(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("database unavailable")
-	worker := &Worker{store: &branchStoreStub{lockOwnerErr: boom}}
+	worker := &Worker{Clock: fixedTriggerClock, store: &branchStoreStub{lockOwnerErr: boom}}
 	err := worker.publishCompletedRun(context.Background(), JobArgs{OwnerID: "owner", RunID: "run", SourceMaterialID: "source"}, 1)
 	require.ErrorIs(t, err, boom)
 }
@@ -298,7 +298,7 @@ func TestBrowseRebuildSchedulingReportsStoreErrors(t *testing.T) {
 func TestBrowseRebuildWorkerReportsTheAnalysisRead(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("database unavailable")
-	worker := &BrowseCountsRebuildWorker{store: &browseCountWorkerStub{err: boom}}
+	worker := &BrowseCountsRebuildWorker{clock: fixedTriggerClock, store: &browseCountWorkerStub{err: boom}}
 	err := worker.Work(context.Background(), &river.Job[BrowseCountsRebuildArgs]{Args: BrowseCountsRebuildArgs{OwnerID: "owner", BookID: "book", RunID: "run"}})
 	require.ErrorIs(t, err, boom)
 }

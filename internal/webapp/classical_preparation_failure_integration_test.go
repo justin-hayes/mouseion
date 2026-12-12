@@ -138,7 +138,7 @@ func newClassicalFailureHarness(t *testing.T, opts classicalFailureOptions) *cla
 	config := analysis.ClassicalPreparationConfig{Layers: layers, HTTPClient: server.Client(), TempDir: t.TempDir()}
 	writer := opts.writer
 	if writer == nil {
-		writer = analysis.NewGreekImportWriter(store)
+		writer = analysis.NewGreekImportWriter(store, fixedTriggerClock)
 	}
 	workers := river.NewWorkers()
 	require.NoError(t, river.AddWorkerSafely(workers, &analysis.ClassicalPreparationWorker{Store: store, Writer: writer, Config: config}))

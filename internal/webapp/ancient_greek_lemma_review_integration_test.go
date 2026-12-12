@@ -90,7 +90,7 @@ func TestAncientGreekLemmaReviewCorrectsAndExcludesHomographs(t *testing.T) {
 	definition.InterpretationVersion = "oga-agdt-upos/6"
 	_, err = importGreekSource(ctx, greekImportRequest{
 		OwnerID: learner.ID, BookID: registration.BookID, SourcePath: sourcePath, Definition: definition,
-	}, analysis.NewGreekImportWriter(store))
+	}, analysis.NewGreekImportWriter(store, fixedTriggerClock))
 	require.NoError(t, err)
 
 	fresh, err := store.ListLemmaReviewOccurrences(ctx, learner.ID, registration.BookID, "δέω")

@@ -88,7 +88,7 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	require.NoError(t, err)
 	unit, err := parsed.CutUnit(definition)
 	require.NoError(t, err)
-	written, err := analysis.NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+	written, err := analysis.NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 		OwnerID: owner.ID, BookID: registration.BookID, Definition: definition,
 		SourceBytes: data, FullText: unit.FullText, UnitID: unit.UnitID, UnitTitle: definition.WorkTitle,
 		Result: unit.Result, SyntaxState: unit.SyntaxState, NativeTagScheme: unit.NativeTagScheme,

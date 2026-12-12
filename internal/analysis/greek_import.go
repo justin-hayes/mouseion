@@ -30,13 +30,15 @@ type GreekImportStore interface {
 // enqueues a River job.
 type GreekImportWriter struct {
 	store GreekImportStore
-	// Clock stamps the Study planner trigger the publication queues. The server
-	// sets it to the wall clock; a test may fix it.
-	Clock func() time.Time
+	// clock stamps the Study planner trigger the publication queues.
+	clock func() time.Time
 }
 
-func NewGreekImportWriter(store GreekImportStore) *GreekImportWriter {
-	return &GreekImportWriter{store: store}
+// NewGreekImportWriter returns a writer over the store whose publications stamp
+// their Study planner trigger with clock: the server passes the wall clock, and
+// a test may fix it.
+func NewGreekImportWriter(store GreekImportStore, clock func() time.Time) *GreekImportWriter {
+	return &GreekImportWriter{store: store, clock: clock}
 }
 
 // WriteImportedAnalysis stores the imported source material and its analysis and
@@ -75,7 +77,7 @@ func (w *GreekImportWriter) WriteImportedAnalysis(ctx context.Context, in ancien
 			return writeImportedCorpus(ctx, w, tx, in, args, analyzed)
 		},
 		Publish: func(ctx context.Context, tx pgx.Tx, run persistence.ImportedRun) error {
-			return publishImportedRun(ctx, w.store, w.store, tx, in, args, run.BookID, w.Clock)
+			return publishImportedRun(ctx, w.store, w.store, tx, in, args, run.BookID, w.clock)
 		},
 	}
 	written, err := w.store.WriteImportedAnalysis(ctx, write, steps)

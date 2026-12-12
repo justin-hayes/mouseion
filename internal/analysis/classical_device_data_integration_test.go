@@ -1039,7 +1039,7 @@ func TestTheStartupCatchUpPlacesAClassicalReadSpanRecordedBeforeSlicing(t *testi
 	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.ctx))
 	require.Equal(t, 1, f.readSpanPlacementJobs(t), "the startup catch-up queues the Book once")
 
-	worker := &ReadSpanPlacementWorker{Store: f.store, Files: f.files}
+	worker := &ReadSpanPlacementWorker{Clock: fixedTriggerClock, Store: f.store, Files: f.files}
 	require.NoError(t, worker.Work(f.ctx, &river.Job[ReadSpanPlacementArgs]{
 		Args: ReadSpanPlacementArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID, CatchUp: true},
 	}))

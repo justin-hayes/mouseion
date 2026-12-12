@@ -36,7 +36,7 @@ func TestGreekImportWriterFailsWhenAnyCorpusWriteFails(t *testing.T) {
 			_, err = pool.Exec(ctx, breakSQL)
 			require.NoError(t, err)
 
-			_, err = NewGreekImportWriter(store).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
+			_, err = NewGreekImportWriter(store, fixedTriggerClock).WriteImportedAnalysis(ctx, ancientgreek.ImportWriteRequest{
 				OwnerID: seed.ownerID, BookID: seed.bookID, Definition: seed.definition,
 				SourceBytes: seed.data, FullText: seed.unit.FullText, UnitID: seed.unit.UnitID, UnitTitle: seed.definition.WorkTitle,
 				Result: seed.unit.Result, SyntaxState: seed.unit.SyntaxState, NativeTagScheme: seed.unit.NativeTagScheme,
