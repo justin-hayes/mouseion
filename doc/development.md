@@ -91,6 +91,7 @@ Split a function it flags rather than suppressing it.
 | `make check-dockerfile-go` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive; CI runs it on Go changes |
 | `make check-go-mod-tidy` | Fail when `go mod tidy` would change `go.mod` or `go.sum`, printing the diff; CI runs it on Go changes |
 | `make check-tools` | Run every `tools/*_test.sh`, failing if any fails. CI's `changes` job runs it on every pull request, so a new tool test runs with no workflow edit |
+| `make check-migrations` | Fail when a shipped migration was edited, deleted or renamed, the baseline included, and name each offending file; add a new migration instead. Compares with `main` locally, or with the pull request's base commit in CI, which runs it on Go changes |
 | `make actionlint` | Lint every workflow in `.github/workflows/` with the pinned actionlint. CI's `changes` job runs it on every pull request (workflows mark every change class), so a workflow change cannot break a gate on an expression or syntax error |
 | `make check-shellcheck` | Run the pinned ShellCheck 0.11.0 over every `tools/*.sh`; the release is downloaded and checksum-verified under `.tmp/shellcheck/`. CI's "Build and test" job runs it on build changes, which includes every tools change |
 | `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
@@ -776,7 +777,12 @@ baseline; new migrations resume at `000002` and are immutable once shipped
 ([ADR 0070](adr/0070-migration-and-documentation-reboot.md)). Settle
 consequential schema shape in an accepted feature document or ADR before
 writing SQL, and keep data-only backfills separate from structural DDL
-([ADR 0038](adr/0038-schema-change-governance.md)).
+([ADR 0038](adr/0038-schema-change-governance.md)). `make check-migrations`
+compares migrations with the merge base and fails when an existing migration was
+edited, deleted or renamed, so change the schema by adding a new migration. It
+also requires every migration to be named `<six-digit version>_<snake_case
+name>.up.sql` or `.down.sql`, with each version appearing once and having both
+directions.
 
 ## Continuous integration
 
@@ -848,6 +854,9 @@ stylesheet check. Before classifying a pull request, the `changes` job runs
 picked up with no workflow edit and a change to any tool is tested on that same
 run. It then checks the ADR files themselves with `tools/adr.sh check doc/adr`,
 lints the workflows with `make actionlint`, and runs `make check-codeowners`.
+After classifying, it runs `tools/migration-guard.sh` on Go changes against the
+pull request's base commit, failing when a shipped migration was edited,
+deleted or renamed.
 
 | Change | Build and test | Go lint, vulnerability, and integration | Browser smoke |
 | --- | --- | --- | --- |
