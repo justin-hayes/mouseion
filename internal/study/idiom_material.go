@@ -93,14 +93,15 @@ func (w *MaterialWorker) workIdiom(ctx context.Context, owner string, material d
 		return w.recordReadingEvidence(ctx, owner, material, confirmation.reading)
 	case IdiomNoUsableSentence:
 		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
-	default:
-		// A provider failure is returned with its error above. Every other
-		// outcome is either a confirmed card or a provider omission reason.
-		if confirmation.Reason != "" {
-			return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
-		}
-		return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
+	case IdiomConfirmed, IdiomLiteralUse, IdiomAmbiguous, IdiomUnresolved,
+		IdiomInvalidResponse, IdiomProviderError:
 	}
+	// A provider failure is returned with its error above. Every other
+	// outcome is either a confirmed card or a provider omission reason.
+	if confirmation.Reason != "" {
+		return w.unpreparable(ctx, owner, material.ID, material.StudyItem, confirmation.Reason)
+	}
+	return w.recordIdiomReady(ctx, owner, material.ID, confirmation.choice, confirmation.Meaning)
 }
 
 // workIdiomRefresh prepares an Idiom's replacement from the sentence its pinned

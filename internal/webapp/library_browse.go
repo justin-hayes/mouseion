@@ -502,9 +502,9 @@ func myBookBucketURL(book domain.MyBook) string {
 		return readingPath() + "#reading-to-read"
 	case domain.MyBookBucketRead:
 		return readingPath() + "#reading-read"
-	default:
-		return readingPath()
+	case domain.MyBookBucketNone:
 	}
+	return readingPath()
 }
 
 // myBookMetaReadSeparator puts the row's Last read on its meta line after the

@@ -246,12 +246,16 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	}
 	if language == ancientGreekLanguage {
 		switch upos {
-		case "NOUN":
+		case domain.UPOSNoun:
 			i.attachGreekNounForms(&result, lemma)
-		case "ADJ":
+		case domain.UPOSAdjective:
 			i.attachGreekAdjectiveForms(&result, lemma)
-		case "VERB":
+		case domain.UPOSVerb:
 			i.attachGreekVerbForms(&result, lemma)
+		case domain.UPOSAdposition, domain.UPOSAdverb, domain.UPOSAuxiliaryVerb,
+			domain.UPOSCoordinatingConjunction, domain.UPOSDeterminer, domain.UPOSInterjection,
+			domain.UPOSNumeral, domain.UPOSParticle, domain.UPOSPronoun, domain.UPOSProperNoun,
+			domain.UPOSPunctuation, domain.UPOSSubordinatingConjunction, domain.UPOSSymbol, domain.UPOSOther:
 		default:
 		}
 	}

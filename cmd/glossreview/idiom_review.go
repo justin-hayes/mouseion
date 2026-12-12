@@ -126,6 +126,10 @@ func reviewIdiom(ctx context.Context, options idiomReviewOptions) idiomReviewRep
 			result.Outcome = idiomOutcomeLemmaCardControl
 		case idiomCaseCrossClause:
 			result.Outcome = idiomOutcomeCrossClause
+		case idiomCasePositive, idiomCaseLiteralUse, idiomCaseAmbiguous:
+			result.Request = testCase.request()
+			result.Response, result.Err = options.Client.Translate(ctx, result.Request)
+			result.Outcome = classifyIdiomOutcome(result)
 		default:
 			result.Request = testCase.request()
 			result.Response, result.Err = options.Client.Translate(ctx, result.Request)
@@ -168,9 +172,9 @@ func classifyIdiomOutcome(result idiomCaseResult) idiomOutcomeKind {
 		return idiomOutcomeLiteralUse
 	case enrichment.ContextualGlossUnresolvedAmbiguous:
 		return idiomOutcomeAmbiguous
-	default:
-		return idiomOutcomeUnresolved
+	case enrichment.ContextualGlossUnresolvedLemmaMismatch:
 	}
+	return idiomOutcomeUnresolved
 }
 
 // idiomCaseCheck compares the expected review class with the observed outcome.

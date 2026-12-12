@@ -307,6 +307,8 @@ func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []st
 			active = append(active, row)
 		case domain.StudyPriorityPaused:
 			paused = append(paused, row)
+		case domain.StudyPriorityUnserved:
+			unserved = append(unserved, row)
 		default:
 			unserved = append(unserved, row)
 		}
@@ -453,9 +455,9 @@ func studyOverviewMeaning(status domain.StudyStatus) string {
 		return "Today offers its reviews and finishes; no new words."
 	case domain.StudyStatusPaused:
 		return "No new words, and left out of the counts across languages. Its reviews still fall due."
-	default:
-		return "Today offers New-word batches after the reviews."
+	case domain.StudyStatusAcquiring:
 	}
+	return "Today offers New-word batches after the reviews."
 }
 
 // studyOverviewAllDone is whether nothing is left to study in any language

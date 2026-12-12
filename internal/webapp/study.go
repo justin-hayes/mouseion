@@ -805,6 +805,8 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 	}
 	switch placement.Tier {
 	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
+	case domain.StudyTierFrequency:
+		return studyCardReason{}, false, nil
 	default:
 		return studyCardReason{}, false, nil
 	}

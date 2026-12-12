@@ -92,9 +92,20 @@ func waitStatePill(condition domain.BookCondition) bookStatePill {
 		return bookStatePill{"Queued", PillBlue}
 	case domain.ConditionNotStarted:
 		return bookStatePill{"Waiting to start", PillBlue}
-	default:
-		return bookStatePill{"Analysing text", PillBlue}
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionRunning, domain.ConditionPublishing, domain.ConditionReanalysing,
+		domain.ConditionTakingLong, domain.ConditionOrphaned, domain.ConditionInterrupted,
+		domain.ConditionPublicationFailed, domain.ConditionDownloadFailed,
+		domain.ConditionAnalysisFailed, domain.ConditionReanalysisFailed,
+		domain.ConditionContentUnavailable, domain.ConditionUnusableFile,
+		domain.ConditionOversizeFile, domain.ConditionPushedFileMissing,
+		domain.ConditionNotOnServer, domain.ConditionLanguageUnsupported,
+		domain.ConditionAwaitingCatalogUpdate, domain.ConditionCatalogUnavailable,
+		domain.ConditionCancelled, domain.ConditionReanalysisCancelled,
+		domain.ConditionAnalysisUpdate, domain.ConditionMainTextUpdate,
+		domain.ConditionOutOfDate, domain.ConditionWithdrawn:
 	}
+	return bookStatePill{"Analysing text", PillBlue}
 }
 
 // attentionStatePill is the short group pill an attention row leads with.
@@ -129,9 +140,18 @@ func bookStateNeedsNewFile(condition domain.BookCondition) bool {
 	case domain.ConditionUnusableFile, domain.ConditionOversizeFile,
 		domain.ConditionPushedFileMissing, domain.ConditionNotOnServer:
 		return true
-	default:
-		return false
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionTakingLong,
+		domain.ConditionOrphaned, domain.ConditionInterrupted, domain.ConditionPublicationFailed,
+		domain.ConditionDownloadFailed, domain.ConditionAnalysisFailed,
+		domain.ConditionReanalysisFailed, domain.ConditionContentUnavailable,
+		domain.ConditionLanguageUnsupported, domain.ConditionAwaitingCatalogUpdate,
+		domain.ConditionCatalogUnavailable, domain.ConditionCancelled,
+		domain.ConditionReanalysisCancelled, domain.ConditionAnalysisUpdate,
+		domain.ConditionMainTextUpdate, domain.ConditionOutOfDate, domain.ConditionWithdrawn:
 	}
+	return false
 }
 
 // bookStatePhrase names an attention row's state after its title, in lower
@@ -168,9 +188,12 @@ func bookStatePhrase(condition domain.BookCondition) string {
 		return "Classical catalog unavailable"
 	case domain.ConditionCancelled, domain.ConditionReanalysisCancelled:
 		return "analysis cancelled"
-	default:
-		return ""
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionAnalysisUpdate,
+		domain.ConditionMainTextUpdate, domain.ConditionOutOfDate, domain.ConditionWithdrawn:
 	}
+	return ""
 }
 
 // bookStateStatusLine is the Book detail status line for a state that needs
@@ -203,14 +226,19 @@ func bookStateStatusLine(condition domain.BookCondition) string {
 		return "Analysis out of date."
 	case domain.ConditionWithdrawn:
 		return classicalWithdrawnLabel + "."
-	default:
-		// Dead ends name what blocks the Book, as the Reading row does.
-		phrase := bookStatePhrase(condition)
-		if phrase == "" {
-			return ""
-		}
-		return strings.ToUpper(phrase[:1]) + phrase[1:] + "."
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionUnusableFile,
+		domain.ConditionOversizeFile, domain.ConditionPushedFileMissing,
+		domain.ConditionNotOnServer, domain.ConditionAwaitingCatalogUpdate,
+		domain.ConditionCatalogUnavailable:
 	}
+	// Dead ends name what blocks the Book, as the Reading row does.
+	phrase := bookStatePhrase(condition)
+	if phrase == "" {
+		return ""
+	}
+	return strings.ToUpper(phrase[:1]) + phrase[1:] + "."
 }
 
 // bookLanguageUnsupportedMessage replaces the dependency-parsing failure with
@@ -223,9 +251,20 @@ func bookStateMessage(stated myBooksStatedBook, now time.Time) string {
 	switch stated.State.Condition {
 	case domain.ConditionLanguageUnsupported:
 		return bookLanguageUnsupportedMessage
-	default:
-		return myBookEvidenceMargin(stated.Book, now).Evidence
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionTakingLong,
+		domain.ConditionOrphaned, domain.ConditionInterrupted, domain.ConditionPublicationFailed,
+		domain.ConditionDownloadFailed, domain.ConditionAnalysisFailed,
+		domain.ConditionReanalysisFailed, domain.ConditionContentUnavailable,
+		domain.ConditionUnusableFile, domain.ConditionOversizeFile,
+		domain.ConditionPushedFileMissing, domain.ConditionNotOnServer,
+		domain.ConditionAwaitingCatalogUpdate, domain.ConditionCatalogUnavailable,
+		domain.ConditionCancelled, domain.ConditionReanalysisCancelled,
+		domain.ConditionAnalysisUpdate, domain.ConditionMainTextUpdate,
+		domain.ConditionOutOfDate, domain.ConditionWithdrawn:
 	}
+	return myBookEvidenceMargin(stated.Book, now).Evidence
 }
 
 // bookStateOffersRecovery reports an attention row whose main action is the
@@ -312,9 +351,19 @@ func updateMention(stated myBooksStatedBook) string {
 		return "a new analysis for " + title
 	case domain.ConditionWithdrawn:
 		return title + " withdrawn from the Classical catalog"
-	default:
-		return title
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionTakingLong,
+		domain.ConditionOrphaned, domain.ConditionInterrupted, domain.ConditionPublicationFailed,
+		domain.ConditionDownloadFailed, domain.ConditionAnalysisFailed,
+		domain.ConditionReanalysisFailed, domain.ConditionContentUnavailable,
+		domain.ConditionUnusableFile, domain.ConditionOversizeFile,
+		domain.ConditionPushedFileMissing, domain.ConditionNotOnServer,
+		domain.ConditionLanguageUnsupported, domain.ConditionAwaitingCatalogUpdate,
+		domain.ConditionCatalogUnavailable, domain.ConditionCancelled,
+		domain.ConditionReanalysisCancelled:
 	}
+	return title
 }
 
 // updatesNoticeLead is the notice's bold lead: "1 update available:".
@@ -349,9 +398,19 @@ func unavailableMention(stated myBooksStatedBook) string {
 		return title + " is waiting for a catalog update"
 	case domain.ConditionCatalogUnavailable:
 		return title + " is blocked by the Classical catalog"
-	default:
-		return title
+	case domain.ConditionReadable, domain.ConditionCoverMissing, domain.ConditionCoverageUnavailable,
+		domain.ConditionQueued, domain.ConditionRunning, domain.ConditionPublishing,
+		domain.ConditionReanalysing, domain.ConditionNotStarted, domain.ConditionTakingLong,
+		domain.ConditionOrphaned, domain.ConditionInterrupted, domain.ConditionPublicationFailed,
+		domain.ConditionDownloadFailed, domain.ConditionAnalysisFailed,
+		domain.ConditionReanalysisFailed, domain.ConditionContentUnavailable,
+		domain.ConditionUnusableFile, domain.ConditionOversizeFile,
+		domain.ConditionPushedFileMissing, domain.ConditionNotOnServer,
+		domain.ConditionCancelled, domain.ConditionReanalysisCancelled,
+		domain.ConditionAnalysisUpdate, domain.ConditionMainTextUpdate,
+		domain.ConditionOutOfDate, domain.ConditionWithdrawn:
 	}
+	return title
 }
 
 // unavailableNoticeLead is the notice's bold lead: "1 book can't be prepared:".

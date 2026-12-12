@@ -91,9 +91,23 @@ func analysisFailureSentence(code domain.BookPreparationCode) string {
 		return "Analysis failed because dependency parsing is unavailable."
 	case domain.BookPreparationCodeAnalysisInterrupted:
 		return "The analysis was interrupted."
-	default:
-		return "Analysis failed."
+	case domain.BookPreparationCodeNone, domain.BookPreparationCodeCatalogEntryMissing,
+		domain.BookPreparationCodeSourceDownloadFailed, domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationCodeSourceOversize, domain.BookPreparationCodeSourceLayerUnknown,
+		domain.BookPreparationCodeSourceFormatUnknown, domain.BookPreparationCodeSourceAdapterRefused,
+		domain.BookPreparationCodeSourceReadFailed, domain.BookPreparationCodeSourceMalformed,
+		domain.BookPreparationCodeSourceUnknownPOS, domain.BookPreparationCodeInterpretationUnknown,
+		domain.BookPreparationCodeSentenceUnassigned, domain.BookPreparationCodeSentenceAmbiguous,
+		domain.BookPreparationCodeCitationRangeEmpty, domain.BookPreparationCodeOpeningMissing,
+		domain.BookPreparationCodeLibraryFileMissing, domain.BookPreparationCodeEPUBImportFailed,
+		domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationCodeClassicalCatalogLegacyRows,
+		domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationCodeClassicalGenerationMismatch,
+		domain.BookPreparationCodeClassicalGenerationFailed,
+		domain.BookPreparationCodeDefinitionWithdrawn, domain.BookPreparationCodeAnalysisFailed:
 	}
+	return "Analysis failed."
 }
 
 // analysisFailureReason is the one-sentence reason a code adds after a status
@@ -104,9 +118,23 @@ func analysisFailureReason(code domain.BookPreparationCode) string {
 		return "Dependency parsing is unavailable."
 	case domain.BookPreparationCodeAnalysisInterrupted:
 		return "The analysis was interrupted."
-	default:
-		return ""
+	case domain.BookPreparationCodeNone, domain.BookPreparationCodeCatalogEntryMissing,
+		domain.BookPreparationCodeSourceDownloadFailed, domain.BookPreparationCodeSourcePinMismatch,
+		domain.BookPreparationCodeSourceOversize, domain.BookPreparationCodeSourceLayerUnknown,
+		domain.BookPreparationCodeSourceFormatUnknown, domain.BookPreparationCodeSourceAdapterRefused,
+		domain.BookPreparationCodeSourceReadFailed, domain.BookPreparationCodeSourceMalformed,
+		domain.BookPreparationCodeSourceUnknownPOS, domain.BookPreparationCodeInterpretationUnknown,
+		domain.BookPreparationCodeSentenceUnassigned, domain.BookPreparationCodeSentenceAmbiguous,
+		domain.BookPreparationCodeCitationRangeEmpty, domain.BookPreparationCodeOpeningMissing,
+		domain.BookPreparationCodeLibraryFileMissing, domain.BookPreparationCodeEPUBImportFailed,
+		domain.BookPreparationCodeClassicalWithdrawn,
+		domain.BookPreparationCodeClassicalCatalogLegacyRows,
+		domain.BookPreparationCodeClassicalFailed,
+		domain.BookPreparationCodeClassicalGenerationMismatch,
+		domain.BookPreparationCodeClassicalGenerationFailed,
+		domain.BookPreparationCodeDefinitionWithdrawn, domain.BookPreparationCodeAnalysisFailed:
 	}
+	return ""
 }
 
 // bookPreparationFailureReason is the learner-readable reason a failed row
@@ -130,6 +158,8 @@ func bookPreparationFailureReason(job domain.BookPreparationJob) string {
 		signals.EPUBAcquisition = &domain.EPUBAcquisitionStatus{Stage: job.Stage, Code: job.Code}
 	case domain.BookPreparationKindAnalysis:
 		return analysisFailureSentence(job.Code)
+	case domain.BookPreparationKindClassicalGeneration:
+		return ""
 	default:
 		return ""
 	}

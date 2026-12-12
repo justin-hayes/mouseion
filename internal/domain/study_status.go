@@ -34,9 +34,9 @@ func (s StudyStatus) Label() string {
 		return "Maintaining"
 	case StudyStatusPaused:
 		return "Paused"
-	default:
-		return "Acquiring"
+	case StudyStatusAcquiring:
 	}
+	return "Acquiring"
 }
 
 // StudyStatusOf is the language's status: its chosen one, or Acquiring when the

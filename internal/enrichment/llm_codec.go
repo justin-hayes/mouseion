@@ -977,16 +977,16 @@ func validateContextualUnresolvedKind(input TranslationRequest, kind ContextualG
 		switch kind {
 		case "", ContextualGlossUnresolvedAmbiguous, ContextualGlossUnresolvedLiteralUse:
 			return nil
-		default:
-			return errors.New("decode LLM translation: invalid unresolved kind")
+		case ContextualGlossUnresolvedLemmaMismatch:
 		}
+		return errors.New("decode LLM translation: invalid unresolved kind")
 	}
 	switch kind {
 	case "", ContextualGlossUnresolvedAmbiguous, ContextualGlossUnresolvedLemmaMismatch:
 		return nil
-	default:
-		return errors.New("decode LLM translation: invalid unresolved kind")
+	case ContextualGlossUnresolvedLiteralUse:
 	}
+	return errors.New("decode LLM translation: invalid unresolved kind")
 }
 
 // validateContextualGloss caps the free-text gloss and rejects markup.

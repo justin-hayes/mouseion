@@ -48,9 +48,10 @@ func currentReadingHeroStatusFor(item readingBookView) (currentReadingHeroStatus
 		return currentReadingHeroStatus{Label: analysisStoppedLabel + ".", Description: analysisStoppedReason}, true
 	case analysisAttentionStale:
 		return currentReadingHeroStatus{Label: "Analysis out of date.", Description: "The content no longer matches this analysis."}, true
-	default: // analysisAttentionReAnalysisFailed, the last state analysisAttentionFor reports.
-		return currentReadingHeroStatus{Label: "Re-analysis failed.", Description: "The current analysis stays in effect."}, true
+	case analysisAttentionReAnalysisFailed:
 	}
+	// An unrecognised state reports the re-analysis failure.
+	return currentReadingHeroStatus{Label: "Re-analysis failed.", Description: "The current analysis stays in effect."}, true
 }
 
 // currentReadingHeroTitle is the Work title for a classical Book, which stays

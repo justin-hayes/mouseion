@@ -226,7 +226,7 @@ func idiomSampleReason(result idiomSampleResult) string {
 		return "the provider response failed the evidence or translation contract"
 	case study.IdiomProviderError:
 		return "the provider call failed"
-	default:
-		return ""
+	case study.IdiomConfirmed, study.IdiomLiteralUse, study.IdiomAmbiguous, study.IdiomUnresolved:
 	}
+	return ""
 }

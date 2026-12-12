@@ -200,9 +200,9 @@ func lookupUnresolvedText(reason domain.LookupUnresolvedReason) string {
 		return "Not linked to a Book"
 	case domain.LookupAmbiguous:
 		return "Matches more than once in the Book's text"
-	default:
-		return "Not found in the Book's text"
+	case domain.LookupNotFound:
 	}
+	return "Not found in the Book's text"
 }
 
 // lookupWordText is the resolved word as the word list shows it: an imported
