@@ -86,7 +86,7 @@ func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheLibrary(t *testi
 	require.Equal(t, smallReported, largeReported, "both libraries report the same prepared words")
 	require.Positive(t, small.Total)
 	factor := float64(large.Total) / float64(small.Total)
-	// measured 1,236-1,237 blocks on both 10,000 and 50,000 identities: factor
+	// measured 1,236-1,247 blocks on both 10,000 and 50,000 identities: factor
 	// 1.00. A reconciliation that scans the candidates per report measured
 	// 11,726 blocks on 50,000 identities, factor 8.18 on the nightly sweep.
 	t.Logf("Today with every word reported: %d blocks on %d identities and %d blocks on %d identities: factor %.2f",
@@ -123,7 +123,7 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	// measured request's own jobs cannot run during it.
 	s.settle()
 
-	// measured 1,236-1,237 blocks on 10,000, 50,000 and 250,000 identities;
+	// measured 1,236-1,247 blocks on 10,000, 50,000 and 250,000 identities;
 	// the per-report candidate scan measured 11,726 blocks on 50,000, so
 	// three times headroom
 	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700)

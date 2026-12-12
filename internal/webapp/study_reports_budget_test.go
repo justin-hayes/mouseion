@@ -40,9 +40,9 @@ func TestStudyReportReconciliationWorkGrowsWithOpenReportsNotTheDeployedLibrary(
 	require.Equal(t, smallReported, largeReported, "both libraries report the same prepared words")
 	require.Positive(t, small.Total)
 	factor := float64(large.Total) / float64(small.Total)
-	// measured 1,175-1,222 blocks on 50,000 identities and 1,125-1,135 on
-	// 250,000: factor 0.93-0.96. A reconciliation that scans the candidates
-	// per report measured 11,726 and 95,901 blocks here, factor 8.18.
+	// measured 1,237-1,245 blocks on both 50,000 and 250,000 identities: factor 1.00.
+	// A reconciliation that scans the candidates per report measured 11,726
+	// and 95,901 blocks here, factor 8.18.
 	t.Logf("Today with every word reported: %d blocks on %d identities and %d blocks on %d identities: factor %.2f",
 		small.Total, studyScaleIdentities/5, large.Total, studyScaleIdentities, factor)
 	require.LessOrEqual(t, factor, 2.0, "Today touched %d blocks on %d identities and %d blocks on %d identities, %.2f times as much on the larger library",
