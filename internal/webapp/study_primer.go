@@ -75,21 +75,23 @@ type primerReadingStore interface {
 }
 
 // primerDiscardStore is a Primer card's discard (ADR 0146 §4, ADR 0178 §5):
-// the learner's answer that Study never offers the word, and the language's
-// discards it reads to take a discarded word out of the rest of its batch.
-// DiscardStudyPrimerCard is keyed by vocabulary identity: priming writes no
-// Study progress, so the discard removes none and Undo only lifts it.
+// the learner's answer that Study never offers the word. It is keyed by
+// vocabulary identity: priming writes no Study progress, so the discard removes
+// none and Undo only lifts it. Reading the language's discards, which take a
+// discarded word out of the rest of its batch, is a read of its own
+// (primerDayCardsStore).
 type primerDiscardStore interface {
 	DiscardStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyDiscard, error)
-	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 }
 
-// primerStore is the Study store the Primer handlers read (ADR 0178): the day's
-// batch ledger and its offer, take and decline; the batch's cards and card
-// records; answering or discarding a card; and the reading evidence selection
-// reads. It is built from narrower seams so no interface grows past ten
-// entries, and the Study store embeds it, so wiring still passes one value
-// (ADR 0088).
+// primerStore is the aggregate the Primer handler group holds (ADR 0178): the
+// day's batch ledger and its offer, take and decline; the batch's cards and
+// card records; answering or discarding a card; and the reading evidence
+// selection reads. Helpers take only the seam they call — the shared
+// primerToday reads through primerReadStore, for example, and answerPrimerCard
+// writes through primerAnswerStore — and the Study store embeds the aggregate,
+// so wiring still passes one value (ADR 0088). No interface grows past ten
+// entries.
 type primerStore interface {
 	primerBatchStore
 	primerCardStore
@@ -188,11 +190,19 @@ func (h *Handler) loadStudyPrimer(r *http.Request, store primerStore, owner stri
 	return true, nil
 }
 
+// primerDayCardsStore is what reading a day's Primer cards takes: the day's
+// cards and the language's discards, which take a discarded word out of the
+// rest of its batch (ADR 0146 §4, ADR 0178 §5).
+type primerDayCardsStore interface {
+	ListStudyPrimerCards(ctx context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+}
+
 // loadStudyPrimerCards reads the day's Primer cards without the words the
 // learner discarded: a discard takes the word out of the rest of its batch, and
 // nothing replaces it (ADR 0146 §4, ADR 0178 §5). Undo deletes the discard, and
 // the card returns where it was.
-func (h *Handler) loadStudyPrimerCards(ctx context.Context, store primerStore, day primerDay) ([]domain.StudyPrimerCard, error) {
+func (h *Handler) loadStudyPrimerCards(ctx context.Context, store primerDayCardsStore, day primerDay) ([]domain.StudyPrimerCard, error) {
 	cards, err := store.ListStudyPrimerCards(ctx, day.Owner, day.Language, day.Day)
 	if err != nil {
 		return nil, err
@@ -207,10 +217,17 @@ func (h *Handler) loadStudyPrimerCards(ctx context.Context, store primerStore, d
 	return domain.StudyPrimerCardsWithoutDiscards(cards, discards), nil
 }
 
+// primerCardViewStore is what a Primer card's Gloss-only view reads: the Study
+// material its Gloss comes from and the New-word reason (ADR 0178 §5).
+type primerCardViewStore interface {
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	studyReasonStore
+}
+
 // loadStudyPrimerCard fills a Primer card's Gloss-only view. It reads the Study
 // material for its Gloss and the dictionary index for the article and forms; it
 // never reads the material's sentence, translation, alignment or Book.
-func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerStore, owner string, view *studyPageView, card domain.StudyPrimerCard) error {
+func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore, owner string, view *studyPageView, card domain.StudyPrimerCard) error {
 	ctx := r.Context()
 	material, err := store.GetStudyMaterial(ctx, owner, card.MaterialID)
 	if err != nil {
@@ -276,11 +293,32 @@ func (h *Handler) studyCitationHeadword(ctx context.Context, language string, it
 	return headword, entry, true
 }
 
+// primerSelectionStore is the reading evidence Primer selection reads: the
+// learner's encounters and Lookup counts, the candidate occurrence counts, the
+// card records, the words a report holds or the learner discarded, and the
+// frequency floor (ADR 0160, ADR 0178 §3).
+type primerSelectionStore interface {
+	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
+	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
+	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
+	studyHoldsStore
+	studyFrequencyStore
+}
+
+// primerOfferStore is what choosing an offer takes: the horizon it ranks and
+// the language's current material, read through the selection facts.
+type primerOfferStore interface {
+	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
+	primerSelectionStore
+}
+
 // primerOfferBatch is the Primer batch Today would offer now: the ranked Primer
 // words whose Study material is ready, up to PrimerBatchSize. It reads no
 // stored state but the facts the store returns. A language with no Primer source
 // Book, no ready word, or every word filtered out offers nothing.
-func (h *Handler) primerOfferBatch(ctx context.Context, store primerStore, day primerDay, progress []domain.StudyProgress) ([]domain.StudyBatchItem, error) {
+func (h *Handler) primerOfferBatch(ctx context.Context, store primerOfferStore, day primerDay, progress []domain.StudyProgress) ([]domain.StudyBatchItem, error) {
 	signals, err := store.StudyPrimerSignals(ctx, day.Owner, day.Language)
 	if err != nil {
 		return nil, err
@@ -300,7 +338,7 @@ func (h *Handler) primerOfferBatch(ctx context.Context, store primerStore, day p
 }
 
 // primerFacts builds the facts Primer selection reads for one language.
-func (h *Handler) primerFacts(ctx context.Context, store primerStore, day primerDay, progress []domain.StudyProgress, signals domain.StudyPrimerSignals, material []domain.StudyMaterial) (domain.StudyPrimerFacts, error) {
+func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, day primerDay, progress []domain.StudyProgress, signals domain.StudyPrimerSignals, material []domain.StudyMaterial) (domain.StudyPrimerFacts, error) {
 	identities := make([]domain.StudyItem, 0, len(signals.Words))
 	for item := range signals.Words {
 		identities = append(identities, item)
@@ -398,10 +436,20 @@ func primerMaterialStates(material []domain.StudyMaterial) map[domain.StudyItem]
 	return states
 }
 
+// primerReadStore is the read-only Primer state Today's work-left answer needs:
+// the day's ledger and cards and the offer's selection reads. A caller that
+// only asks whether Primer work is left, from this family or another, takes
+// none of the family's writes.
+type primerReadStore interface {
+	StudyPrimerBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
+	primerDayCardsStore
+	primerOfferStore
+}
+
 // primerToday is what the day's Primer step holds for Today, read without
 // recording an offer, so the Study overview's work-left rule can include it. A
 // day at its cap, or a language with no ready Primer word left, holds nothing.
-func (h *Handler) primerToday(ctx context.Context, store primerStore, day primerDay, status domain.StudyStatus, progress []domain.StudyProgress) (domain.StudyPrimerToday, error) {
+func (h *Handler) primerToday(ctx context.Context, store primerReadStore, day primerDay, status domain.StudyStatus, progress []domain.StudyProgress) (domain.StudyPrimerToday, error) {
 	if !studyPrimerLanguageEligible(day.Language) {
 		return domain.StudyPrimerToday{}, nil
 	}
@@ -426,10 +474,18 @@ func (h *Handler) primerToday(ctx context.Context, store primerStore, day primer
 	return domain.StudyPrimerToday{OfferOnHand: len(batch) > 0}, nil
 }
 
+// primerTakeStore is what taking a batch takes: the learner's progress, the
+// offer's selection reads, and the write that marks it taken.
+type primerTakeStore interface {
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	TakeStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	primerOfferStore
+}
+
 // takePrimerBatch takes Today's Primer batch: it marks the offer taken and
 // writes the batch's cards from the words selected now. It introduces nothing
 // into study.
-func (h *Handler) takePrimerBatch(store primerStore, w http.ResponseWriter, r *http.Request) {
+func (h *Handler) takePrimerBatch(store primerTakeStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return
@@ -458,10 +514,15 @@ func (h *Handler) takePrimerBatch(store primerStore, w http.ResponseWriter, r *h
 	primerFormOutcome(w, r, back, err)
 }
 
+// primerDeclineStore is the one write declining a batch makes.
+type primerDeclineStore interface {
+	DeclineStudyPrimerBatch(ctx context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error
+}
+
 // declinePrimerBatch declines Today's Primer batch. It writes no card. The
 // batch used one of the day's places, so Today offers the next batch while the
 // day has one left, and is Done once its offers are exhausted (ADR 0178 §4, §7).
-func (h *Handler) declinePrimerBatch(store primerStore, w http.ResponseWriter, r *http.Request) {
+func (h *Handler) declinePrimerBatch(store primerDeclineStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return
@@ -495,7 +556,7 @@ func primerFormOutcome(w http.ResponseWriter, r *http.Request, back string, err 
 // next card offers Undo, which lifts the discard and returns the card to the
 // batch. A card answered or no longer the learner's changes nothing more than a
 // stale grade does.
-func (h *Handler) discardStudyPrimerCard(store primerStore, w http.ResponseWriter, r *http.Request) {
+func (h *Handler) discardStudyPrimerCard(store primerDiscardStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return
@@ -516,10 +577,15 @@ func (h *Handler) discardStudyPrimerCard(store primerStore, w http.ResponseWrite
 	}
 }
 
+// primerAnswerStore is the one write answering a Primer card makes.
+type primerAnswerStore interface {
+	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+}
+
 // answerPrimerCard records the learner's answer to a Primer card: Again shows
 // it later in its batch, Got it completes it. It touches no Study progress; the
 // stored card decides whether the answer is the first, so no form flag says.
-func (h *Handler) answerPrimerCard(store primerStore, w http.ResponseWriter, r *http.Request) {
+func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return
