@@ -115,7 +115,7 @@ func (f *readSpanFixture) placementJobs(t *testing.T) int {
 func (f *readSpanFixture) work(t *testing.T) {
 	t.Helper()
 	job := &river.Job[ReadSpanPlacementArgs]{Args: ReadSpanPlacementArgs{OwnerID: f.owner, BookID: f.book}}
-	require.NoError(t, (&ReadSpanPlacementWorker{Pool: f.pool}).Work(f.ctx, job))
+	require.NoError(t, (&ReadSpanPlacementWorker{Store: f.store}).Work(f.ctx, job))
 }
 
 // forgetJobs drops the Book's queued placements, as a worker finishing them

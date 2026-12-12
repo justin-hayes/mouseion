@@ -53,7 +53,7 @@ func TestImportedMainTextFixtureAnalysisExcludesAncillaryText(t *testing.T) {
 			}},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -134,7 +134,7 @@ func TestImportedGutenbergFixtureAnalysisExcludesDistributorText(t *testing.T) {
 	assert.Contains(t, imported.Book.FullText, "Project Gutenberg licence text.")
 
 	var analyzed []string
-	client, err := NewClient(store.Pool(), paragraphAnalyzer(&analyzed), analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, paragraphAnalyzer(&analyzed), analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

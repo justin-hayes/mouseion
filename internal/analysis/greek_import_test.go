@@ -41,6 +41,14 @@ func (f *fakeGreekImportStore) CarryDecisionsOntoIdenticalTokensTx(context.Conte
 	return nil
 }
 
+func (f *fakeGreekImportStore) LockStudyPlannerTriggerTx(context.Context, pgx.Tx, string, string) error {
+	return nil
+}
+
+func (f *fakeGreekImportStore) WaitingStudyJobTx(context.Context, pgx.Tx, string, []string, string, string) (bool, error) {
+	return false, nil
+}
+
 func greekImportRequest() ancientgreek.ImportWriteRequest {
 	return ancientgreek.ImportWriteRequest{
 		OwnerID: "owner-1", BookID: "book-1",

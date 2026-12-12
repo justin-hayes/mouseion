@@ -712,7 +712,7 @@ func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {
 	assert.Zero(t, s.planJobs())
 	tx, err = s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueCoalescedPlanningTx(s.ctx, tx, s.owner.ID, ""))
+	require.NoError(t, study.EnqueueCoalescedPlanningTx(s.ctx, s.store, tx, s.owner.ID, ""))
 	require.NoError(t, tx.Commit(s.ctx))
 	assert.Zero(t, s.planJobs(), "a coalesced Device trigger ignores an unserved language")
 	tx, err = s.store.Pool().Begin(s.ctx)

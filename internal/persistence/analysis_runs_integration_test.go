@@ -29,6 +29,7 @@ func TestAnalysisRunSubmissionRoundTrip(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.LockAnalysisOwnerTx(ctx, tx, owner.ID))
 	admitted, err := store.LockBookForAnalysisAdmissionTx(ctx, tx, owner.ID, book.ID)
 	require.NoError(t, err)
@@ -39,14 +40,16 @@ func TestAnalysisRunSubmissionRoundTrip(t *testing.T) {
 
 	inputs, err := store.AnalysisSubmissionInputsTx(ctx, tx, owner.ID, source.ID)
 	require.NoError(t, err)
-	assert.Equal(t, owner.ID, inputs.OwnerID)
-	assert.Equal(t, source.ID, inputs.SourceMaterialID)
-	assert.Equal(t, "de", inputs.Language)
-	assert.Equal(t, "application/epub+zip", inputs.MediaType)
-	assert.Equal(t, book.ID, inputs.BookID)
-	assert.NotEmpty(t, inputs.ContentRevisionID)
-	assert.NotEmpty(t, inputs.SnapshotID)
-	assert.NotEmpty(t, inputs.ContentHash)
+	t.Run("submission inputs name the source, Book and identity", func(t *testing.T) {
+		require.Equal(t, owner.ID, inputs.OwnerID)
+		require.Equal(t, source.ID, inputs.SourceMaterialID)
+		require.Equal(t, "de", inputs.Language)
+		require.Equal(t, "application/epub+zip", inputs.MediaType)
+		require.Equal(t, book.ID, inputs.BookID)
+		require.NotEmpty(t, inputs.ContentRevisionID)
+		require.NotEmpty(t, inputs.SnapshotID)
+		require.NotEmpty(t, inputs.ContentHash)
+	})
 	_, err = store.AnalysisSubmissionInputsTx(ctx, tx, owner.ID, uuid.NewString())
 	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 
@@ -78,19 +81,23 @@ func TestAnalysisRunSubmissionRoundTrip(t *testing.T) {
 
 	handle, err := store.AnalysisRunHandleTx(ctx, tx, owner.ID, runID)
 	require.NoError(t, err)
-	assert.Equal(t, AnalysisRunHandle{RiverJobID: riverJobID, DisplayNumber: display}, handle)
+	t.Run("the run handle reports its River job and display number", func(t *testing.T) {
+		require.Equal(t, AnalysisRunHandle{RiverJobID: riverJobID, DisplayNumber: display}, handle)
+	})
 
 	require.NoError(t, store.InsertAnalysisRunAttemptTx(ctx, tx, AnalysisAttempt{
 		RunID: runID, OwnerID: owner.ID, SourceMaterialID: source.ID, AttemptNumber: 1, RiverJobID: riverJobID,
 	}))
 	state, err := store.AnalysisRunStateTx(ctx, tx, owner.ID, runID)
 	require.NoError(t, err)
-	assert.Equal(t, "queued", state.State)
-	assert.Equal(t, 1, state.AttemptCount, "the first attempt is counted when the run is created")
-	require.NotNil(t, state.Attempt)
-	assert.Equal(t, 1, state.Attempt.Number)
-	assert.Equal(t, riverJobID, state.Attempt.RiverJobID)
-	assert.Equal(t, "queued", state.Attempt.State)
+	t.Run("the run state reports its queued attempt", func(t *testing.T) {
+		require.Equal(t, "queued", state.State)
+		require.Equal(t, 1, state.AttemptCount, "the first attempt is counted when the run is created")
+		require.NotNil(t, state.Attempt)
+		require.Equal(t, 1, state.Attempt.Number)
+		require.Equal(t, riverJobID, state.Attempt.RiverJobID)
+		require.Equal(t, "queued", state.Attempt.State)
+	})
 
 	locked, err := store.LockAnalysisRunStateTx(ctx, tx, owner.ID, runID)
 	require.NoError(t, err)
@@ -102,13 +109,15 @@ func TestAnalysisRunSubmissionRoundTrip(t *testing.T) {
 
 	arguments, err := store.AnalysisRunArgumentsTx(ctx, tx, owner.ID, runID)
 	require.NoError(t, err)
-	assert.Equal(t, runID, arguments.RunID)
-	assert.Equal(t, owner.ID, arguments.OwnerID)
-	assert.Equal(t, source.ID, arguments.SourceMaterialID)
-	assert.Equal(t, inputs.ContentRevisionID, arguments.ContentRevisionID)
-	assert.Equal(t, inputs.SnapshotID, arguments.SnapshotID)
-	assert.Equal(t, inputs.ContentHash, arguments.ContentHash)
-	assert.Equal(t, "submission", arguments.ConfigIdentity)
+	t.Run("the run arguments carry the immutable submission identity", func(t *testing.T) {
+		require.Equal(t, runID, arguments.RunID)
+		require.Equal(t, owner.ID, arguments.OwnerID)
+		require.Equal(t, source.ID, arguments.SourceMaterialID)
+		require.Equal(t, inputs.ContentRevisionID, arguments.ContentRevisionID)
+		require.Equal(t, inputs.SnapshotID, arguments.SnapshotID)
+		require.Equal(t, inputs.ContentHash, arguments.ContentHash)
+		require.Equal(t, "submission", arguments.ConfigIdentity)
+	})
 
 	statusRow, err := store.AnalysisJobStatusRowTx(ctx, tx, owner.ID, riverJobID)
 	require.NoError(t, err)
@@ -146,6 +155,7 @@ func TestAnalysisRunControlMovesTheRunAndItsAttempts(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	inputs, err := store.AnalysisSubmissionInputsTx(ctx, tx, owner.ID, source.ID)
 	require.NoError(t, err)
 	runID, err := store.CreateAnalysisRunTx(ctx, tx, NewAnalysisRun{
@@ -279,6 +289,7 @@ func TestAnalysisRunStoreReportsCancelledContext(t *testing.T) {
 	runID := uuid.NewString()
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 

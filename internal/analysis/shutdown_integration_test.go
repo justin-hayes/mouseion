@@ -80,7 +80,7 @@ func TestAnalysisJobStoppedByShutdownRunsAgainAndCompletes(t *testing.T) {
 		// error, not context.Canceled.
 		return analyzer.Result{}, fmt.Errorf("call NLP analyzer: %w", status.Error(codes.Canceled, "context canceled"))
 	}}
-	first, err := NewClient(f.pool, blocking, analyzertest.ReadyDepparseCapabilityProvider())
+	first, err := NewClient(f.pool, persistence.NewStore(f.pool), blocking, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, first.Start(ctx))
 	handle, err := NewService(f.pool, first).SubmitAnalysis(ctx, f.owner.ID, f.source.ID)
@@ -123,7 +123,7 @@ func TestAnalysisJobStoppedByShutdownRunsAgainAndCompletes(t *testing.T) {
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "6"},
 		}, nil
 	}}
-	second, err := NewClient(f.pool, resumed, analyzertest.ReadyDepparseCapabilityProvider())
+	second, err := NewClient(f.pool, persistence.NewStore(f.pool), resumed, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, second.Start(ctx))
 	testutil.StopOnCleanup(t, "resumed analysis client", second.Stop)
@@ -168,7 +168,7 @@ func TestSharedClientRefundsAnyJobKindStoppedByShutdown(t *testing.T) {
 	worker := &interruptedDownloadWorker{started: make(chan struct{})}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, worker)
-	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	inserted, err := client.Insert(ctx, singleAttemptArgs{}, nil)
@@ -268,7 +268,7 @@ func TestAnalysisCancelledByUserStillRecordsFailure(t *testing.T) {
 		<-ctx.Done()
 		return analyzer.Result{}, ctx.Err()
 	}}
-	client, err := NewClient(pool, blocking, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), blocking, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

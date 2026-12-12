@@ -64,6 +64,7 @@ func TestGetPublishedAnalysisUpdateTxReadsTheBookOrReportsNoRow(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	published, err := store.GetPublishedAnalysisUpdateTx(ctx, tx, owner.ID, book.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, runID, published.RunID)
@@ -95,6 +96,7 @@ func TestCompletedAnalysisRunMatchesTxComparesTheArtifactIdentity(t *testing.T) 
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	target := domain.AnalysisPipelineIdentity{NormalizationProfile: "de", NormalizationVersion: "1"}
 	matches, err := store.CompletedAnalysisRunMatchesTx(ctx, tx, owner.ID, runID, target)
 	require.NoError(t, err)
@@ -121,6 +123,18 @@ func TestListClassicalAnalysisUpdatesReportsADatabaseError(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err := store.ListClassicalAnalysisUpdates(cancelled, uuid.NewString(), []string{uuid.NewString()}, domain.ImportedSourceMediaType)
+	require.Error(t, err)
+}
+
+// A database failure reading the published EPUB analysis identities is
+// reported, never mistaken for no offers.
+func TestListPublishedAnalysisUpdatesReportsADatabaseError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := store.ListPublishedAnalysisUpdates(cancelled, uuid.NewString(), []string{uuid.NewString()})
 	require.Error(t, err)
 }
 

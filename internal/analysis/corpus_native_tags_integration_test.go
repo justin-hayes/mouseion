@@ -62,7 +62,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	provider := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true, NativeTagScheme: "stts",
 	}}}}
-	client, err := NewClient(store.Pool(), fake, provider)
+	client, err := NewClient(store.Pool(), store, fake, provider)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

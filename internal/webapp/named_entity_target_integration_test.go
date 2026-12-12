@@ -72,7 +72,7 @@ func analyzedEntityTargetBook(t *testing.T, s *studyHarness, suffix string) doma
 		}, nil
 	}}
 	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := analysis.NewClient(pool, s.store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)

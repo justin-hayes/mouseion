@@ -126,7 +126,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	pipeline := &pipelineFixture{reported: "1", produced: "1"}
-	client, err := NewClient(pool, &analyzertest.Fake{AnalyzeFunc: pipeline.analyze}, pipeline)
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{AnalyzeFunc: pipeline.analyze}, pipeline)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

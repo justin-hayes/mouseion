@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,6 +22,7 @@ func classicalLockHeld(t *testing.T, h *postgresHarness, key string, salt int64)
 	ctx := context.Background()
 	contender, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), contender) })
 	var locked bool
 	require.NoError(t, contender.QueryRow(ctx,
 		`SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, $2::bigint))`, key, salt).Scan(&locked))
@@ -38,6 +41,7 @@ func TestClassicalPreparationLockHoldsTheOwnerAndBookKey(t *testing.T) {
 
 	tx, err := h.store.Pool().Begin(h.ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
 	require.NoError(t, h.store.LockClassicalPreparationTx(h.ctx, tx, h.owner, book))
 	assert.False(t, classicalLockHeld(t, h, key, 471), "the submitting transaction holds the key until it ends")
 	assert.True(t, classicalLockHeld(t, h, h.owner+":"+uuid.NewString(), 471), "another Book's submission is not serialized by this one")
@@ -57,6 +61,7 @@ func TestClassicalGenerationLockHoldsTheOwnerAndBookKey(t *testing.T) {
 
 	tx, err := h.store.Pool().Begin(h.ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
 	require.NoError(t, h.store.LockClassicalGenerationTx(h.ctx, tx, h.owner, book))
 	assert.False(t, classicalLockHeld(t, h, key, 472), "the submitting transaction holds the key until it ends")
 	assert.True(t, classicalLockHeld(t, h, h.owner+":"+uuid.NewString(), 472), "another Book's submission is not serialized by this one")
@@ -76,11 +81,13 @@ func TestClassicalSubmissionLocksReportADatabaseError(t *testing.T) {
 
 	preparationTx, err := h.store.Pool().Begin(context.Background())
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), preparationTx) })
 	require.Error(t, h.store.LockClassicalPreparationTx(cancelled, preparationTx, h.owner, uuid.NewString()))
 	require.NoError(t, preparationTx.Rollback(context.Background()))
 
 	generationTx, err := h.store.Pool().Begin(context.Background())
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), generationTx) })
 	require.Error(t, h.store.LockClassicalGenerationTx(cancelled, generationTx, h.owner, uuid.NewString()))
 	require.NoError(t, generationTx.Rollback(context.Background()))
 }
@@ -109,6 +116,7 @@ func TestClassicalGenerationBookHasReadingUnit(t *testing.T) {
 
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
 	hasUnit, err := h.store.ClassicalGenerationBookHasReadingUnitTx(ctx, tx, h.owner, registration.BookID)
 	require.NoError(t, err)
 	assert.True(t, hasUnit, "a Book with a Reading unit has a cut to generate from")
@@ -124,6 +132,7 @@ func TestClassicalGenerationBookHasReadingUnit(t *testing.T) {
 
 	errorTx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), errorTx) })
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err = h.store.ClassicalGenerationBookHasReadingUnitTx(cancelled, errorTx, h.owner, registration.BookID)

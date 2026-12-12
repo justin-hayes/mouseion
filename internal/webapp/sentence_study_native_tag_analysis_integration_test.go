@@ -74,7 +74,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 		Language: "de", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true, NativeTagScheme: "stts",
 	}}}}
 	pool := s.store.Pool()
-	client, err := analysis.NewClient(pool, fake, provider)
+	client, err := analysis.NewClient(pool, s.store, fake, provider)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	service := analysis.NewService(pool, client)

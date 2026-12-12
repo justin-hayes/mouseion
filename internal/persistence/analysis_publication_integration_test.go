@@ -30,6 +30,7 @@ func TestAnalysisPublicationPromotesTheCompletedRun(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.LockAnalysisOwnerTx(ctx, tx, owner.ID))
 
 	state, err := store.LockAnalysisRunForPublicationTx(ctx, tx, owner.ID, run)
@@ -96,6 +97,7 @@ func TestAnalysisPublicationCompletesTheAttemptAndProgress(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	state, found, err := store.LockAnalysisAttemptForPublicationTx(ctx, tx, run, riverJobID)
 	require.NoError(t, err)
 	require.True(t, found)
@@ -133,6 +135,7 @@ func TestAnalysisPublicationReportsMissingRows(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	_, found, err := store.LockBookForAnalysisPublicationTx(ctx, tx, owner.ID, uuid.NewString())
 	require.NoError(t, err)
 	require.False(t, found, "a source that is not linked to a Book locks no Book")
@@ -152,5 +155,16 @@ func TestAnalysisPublicationReportsMissingRows(t *testing.T) {
 	require.Error(t, err)
 	_, err = store.LockBookForAnalysisAdmissionTx(cancelled, tx, owner.ID, book.ID)
 	require.Error(t, err)
+	_, err = store.LockAnalysisRunForPublicationTx(cancelled, tx, owner.ID, uuid.NewString())
+	require.Error(t, err)
+	_, _, err = store.LockAnalysisAttemptForPublicationTx(cancelled, tx, uuid.NewString(), 1)
+	require.Error(t, err)
+	_, err = store.AnalysisRunIsPublicationEligibleTx(cancelled, tx, owner.ID, uuid.NewString(), book.ID)
+	require.Error(t, err)
+	_, err = store.AnalysisPublicationCorpusIDTx(cancelled, tx, owner.ID, uuid.NewString())
+	require.Error(t, err)
+	require.Error(t, store.PromoteBookCurrentAnalysisTx(cancelled, tx, owner.ID, book.ID, uuid.NewString(), uuid.NewString()))
+	require.Error(t, store.CompleteAnalysisPublicationAttemptTx(cancelled, tx, uuid.NewString(), 1))
+	require.Error(t, store.CompleteAnalysisPublicationProgressTx(cancelled, tx, owner.ID, uuid.NewString()))
 	require.NoError(t, tx.Rollback(ctx))
 }
