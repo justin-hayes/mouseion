@@ -392,11 +392,14 @@ func (s *PostgresStore) CreateAnalysisJobTx(ctx context.Context, tx pgx.Tx, job 
 	return display, nil
 }
 
-// LiveAnalysisJobIDTx returns the newest live River job for a run. River owns
+// liveAnalysisJobQuery finds the newest live River job for a run. River owns
 // river_job's schema, so sqlc cannot check this statement.
+const liveAnalysisJobQuery = `SELECT id FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled') ORDER BY id DESC LIMIT 1`
+
+// LiveAnalysisJobIDTx returns the newest live River job for a run.
 func (s *PostgresStore) LiveAnalysisJobIDTx(ctx context.Context, tx pgx.Tx, kind, owner, runID string) (int64, error) {
 	var id int64
-	err := tx.QueryRow(ctx, `SELECT id FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled') ORDER BY id DESC LIMIT 1`, kind, owner, runID).Scan(&id)
+	err := tx.QueryRow(ctx, liveAnalysisJobQuery, kind, owner, runID).Scan(&id)
 	return id, err
 }
 
@@ -404,7 +407,7 @@ func (s *PostgresStore) LiveAnalysisJobIDTx(ctx context.Context, tx pgx.Tx, kind
 // best-effort River cleanup that runs after the durable cancellation commits.
 func (s *PostgresStore) LiveAnalysisJobID(ctx context.Context, kind, owner, runID string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `SELECT id FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled') ORDER BY id DESC LIMIT 1`, kind, owner, runID).Scan(&id)
+	err := s.pool.QueryRow(ctx, liveAnalysisJobQuery, kind, owner, runID).Scan(&id)
 	return id, err
 }
 

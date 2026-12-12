@@ -2,14 +2,6 @@
 -- owns the transaction and the River enqueue; persistence owns every statement
 -- that writes or reads the run, its attempts and its processing history.
 
--- name: LockAnalysisBook :one
--- The submission's optional Book row lock, shared with current-reading
--- transitions, so admission and the run write linearize with a concurrent
--- start.
-SELECT id::text FROM books
-WHERE owner_id = sqlc.arg(owner_id)::uuid AND id = sqlc.arg(book_id)::uuid
-FOR UPDATE;
-
 -- name: AnalysisSubmissionInputs :one
 -- The immutable source fields a submission turns into River job arguments,
 -- including the digest the run is identified by.
