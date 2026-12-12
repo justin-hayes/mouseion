@@ -47,6 +47,14 @@ contract where a live model or database is unavailable:
    the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
     Goal's prepared artifact and historical provenance.
 
+Italian Idioms use the ordered matcher (ADR 0158). When the Dictionary index is
+built, each Italian headword word is normalised to the analyzer's token forms:
+articulated prepositions expand (*al* → *a il*, *del* → *di il*), elisions
+split (*d'accordo* → *d' accordo*), and consonant apocopes take the full word
+(*voler* → *volere*, *amor* → *amore*). The source headword stays the display
+form, so *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and
+*voler dire* reach Study as Idiom candidates.
+
 Italian is also guarded by the spec #3872 proof tiers:
 
 - **Deterministic fixture in default CI.** A Go companion test in
