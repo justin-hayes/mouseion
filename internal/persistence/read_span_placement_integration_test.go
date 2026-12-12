@@ -99,7 +99,7 @@ func (f *readSpanFixture) pending(t *testing.T) int {
 func (f *readSpanFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, job))
+	require.NoError(t, (&analysis.ReadSpanPlacementWorker{Store: f.h.store}).Work(f.h.ctx, job))
 }
 
 type readSpanPlacementRow struct {

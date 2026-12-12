@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -57,8 +56,18 @@ func (PositionAnchorArgs) InsertOpts() river.InsertOpts {
 // repeats only what was not stored.
 type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
-	Pool  *pgxpool.Pool
+	Store positionAnchorStore
 	Files libraryfile.Dir
+}
+
+// positionAnchorStore is the persistence Position anchoring needs: the
+// anchoring on the worker's pool transaction and the reconciliation read that
+// schedules it.
+type positionAnchorStore interface {
+	planningTriggerStore
+
+	ResolveBookPositionAnchorsWithPlanning(ctx context.Context, owner, book string, catchUp bool, now time.Time, locators persistence.PositionAnchoringLocators, enqueue persistence.StudyPlanningEnqueuer) error
+	ListBooksWithReportsToAnchor(ctx context.Context) ([]persistence.PositionAnchorTarget, error)
 }
 
 func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[PositionAnchorArgs]) error {
@@ -66,9 +75,11 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 	if job.Args.PlanStudy {
 		// The plan is inserted after the anchors, in the same transaction, so it
 		// never runs before the position it must read (spec #3261).
-		enqueue = study.EnqueueCoalescedPlanningTx
+		enqueue = func(ctx context.Context, tx pgx.Tx, owner, language string) error {
+			return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language)
+		}
 	}
-	return persistence.ResolveBookPositionAnchorsWithPlanning(ctx, w.Pool, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, time.Now(), w.locators(), enqueue)
+	return w.Store.ResolveBookPositionAnchorsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, time.Now(), w.locators(), enqueue)
 }
 
 // locators are how the job reads a report's file: the EPUB locator, the
@@ -86,8 +97,8 @@ func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators 
 // AddPositionAnchorWorker registers the Position anchoring worker with the
 // Library file volume a generated classical file's bytes are read from, and
 // returns it.
-func AddPositionAnchorWorker(workers *river.Workers, pool *pgxpool.Pool, files libraryfile.Dir) *PositionAnchorWorker {
-	worker := &PositionAnchorWorker{Pool: pool, Files: files}
+func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir) *PositionAnchorWorker {
+	worker := &PositionAnchorWorker{Store: store, Files: files}
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register position anchor worker: %v", err)
 	}
@@ -125,10 +136,10 @@ func EnqueuePositionAnchorsTx(ctx context.Context, tx pgx.Tx, owner, book string
 // lost to a crash, reports that arrived before the Book was analysed, and a file
 // whose bytes were missing when the report was anchored. Repeating it is safe.
 func (s *Service) EnqueueMissingPositionAnchors(ctx context.Context) error {
-	if s == nil || s.pool == nil || s.client == nil {
+	if s == nil || s.store == nil || s.client == nil {
 		return errors.New("analysis: position anchor service is not configured")
 	}
-	targets, err := persistence.ListBooksWithReportsToAnchor(ctx, s.pool)
+	targets, err := s.store.ListBooksWithReportsToAnchor(ctx)
 	if err != nil {
 		return err
 	}

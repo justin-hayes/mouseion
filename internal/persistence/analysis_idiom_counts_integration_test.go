@@ -38,6 +38,7 @@ func TestIdiomCountIdentityIsCurrentFollowsTheCurrentAnalysis(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	current, err := store.IdiomCountIdentityIsCurrentTx(ctx, tx, owner.ID, book.ID)
 	require.NoError(t, err)
 	require.False(t, current, "a Book with no stored readiness is not current")
@@ -87,6 +88,7 @@ func TestListIdiomCountRebuildTargetsListsStaleBooks(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	targets, err := store.ListIdiomCountRebuildTargetsTx(ctx, tx, 1, "v1")
 	require.NoError(t, err)
 	require.Equal(t, []IdiomCountRebuildTarget{{OwnerID: owner.ID, BookID: staleBook.ID, AnalysisRunID: staleRun}}, targets)
@@ -115,6 +117,7 @@ func TestAnalysisIdiomCountStoreReportsADatabaseError(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err = store.IdiomCountIdentityIsCurrentTx(cancelled, tx, uuid.NewString(), uuid.NewString())

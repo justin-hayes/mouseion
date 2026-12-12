@@ -410,3 +410,9 @@ func queueDigestBooks(ctx context.Context, tx pgx.Tx, owner string, digests []st
 func (s *PostgresStore) IsSentenceHighlighted(ctx context.Context, owner, bookID, unit string, sentenceOrdinal int64) (bool, error) {
 	return s.queries().IsSentenceHighlighted(ctx, sqlcgen.IsSentenceHighlightedParams{Owner: owner, Book: bookID, Unit: unit, SentenceOrdinal: sentenceOrdinal})
 }
+
+// ListBooksWithHighlightsToResolve lists the Books with Highlights to resolve
+// on the store's pool, so analysis reaches it through the store (ADR 0185 §3).
+func (s *PostgresStore) ListBooksWithHighlightsToResolve(ctx context.Context) ([]HighlightResolutionTarget, error) {
+	return ListBooksWithHighlightsToResolve(ctx, s.pool)
+}

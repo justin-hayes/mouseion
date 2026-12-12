@@ -19,10 +19,40 @@ import (
 )
 
 // sqlStatementText matches a string literal that is a SQL statement: the
-// keyword must open the trimmed literal, so prose that merely mentions
-// "select" or "update" does not match. The ADR 0185 §1 forms are SELECT … FROM,
-// INSERT INTO, UPDATE … SET, DELETE FROM and WITH … AS (.
-var sqlStatementText = regexp.MustCompile(`(?is)^\s*(?:SELECT\b.*\bFROM\b|INSERT\s+INTO\b|UPDATE\b.*\bSET\b|DELETE\s+FROM\b|WITH\b.*\bAS\s*\()`)
+// keyword must open the literal after any leading SQL comments are skipped, so
+// prose that merely mentions "select" or "update" does not match. The ADR 0185
+// §1 forms are SELECT … FROM, INSERT INTO, UPDATE … SET, DELETE FROM and
+// WITH … AS (, plus a function-call SELECT such as
+// SELECT pg_advisory_xact_lock($1).
+// The keyword match is case-sensitive: the repository writes SQL keywords in
+// upper case, and a plain sentence such as "Select a book from the list" must
+// stay prose.
+var sqlStatementText = regexp.MustCompile(`(?s)^(?:SELECT\b.*\bFROM\b|SELECT\s+[A-Za-z_][A-Za-z0-9_.]*\s*\(|INSERT\s+INTO\b|UPDATE\b.*\bSET\b|DELETE\s+FROM\b|WITH\b.*\bAS\s*\()`)
+
+// sqlTextBody strips leading whitespace and SQL comments from a literal, so an
+// advisory lock or a statement documented with a leading comment is still
+// recognized.
+func sqlTextBody(value string) string {
+	body := strings.TrimSpace(value)
+	for {
+		switch {
+		case strings.HasPrefix(body, "--"):
+			nextLine := strings.IndexByte(body, '\n')
+			if nextLine < 0 {
+				return ""
+			}
+			body = strings.TrimSpace(body[nextLine+1:])
+		case strings.HasPrefix(body, "/*"):
+			end := strings.Index(body, "*/")
+			if end < 0 {
+				return ""
+			}
+			body = strings.TrimSpace(body[end+2:])
+		default:
+			return body
+		}
+	}
+}
 
 // sqlFinding is one SQL statement literal found in a source file.
 type sqlFinding struct {
@@ -86,14 +116,14 @@ func sqlStatementFindings(filename string, src []byte) ([]sqlFinding, error) {
 			if expr.Kind != token.STRING {
 				return true
 			}
-			if value, ok := unquote(expr.Value); ok && sqlStatementText.MatchString(value) {
+			if value, ok := unquote(expr.Value); ok && sqlStatementText.MatchString(sqlTextBody(value)) {
 				findings = append(findings, sqlFinding{file: filename, line: fset.Position(expr.Pos()).Line})
 			}
 		case *ast.BinaryExpr:
 			if expr.Op != token.ADD {
 				return true
 			}
-			if value, ok := concatenatedText(expr); ok && sqlStatementText.MatchString(value) {
+			if value, ok := concatenatedText(expr); ok && sqlStatementText.MatchString(sqlTextBody(value)) {
 				findings = append(findings, sqlFinding{file: filename, line: fset.Position(expr.Pos()).Line})
 			}
 		}
@@ -229,6 +259,29 @@ func TestSQLStatementMatcher(t *testing.T) {
 			name:     "prose containing select passes",
 			filename: "internal/analysis/jobs.go",
 			source:   "package analysis\nconst note = \"Use select to choose a row from the list.\"\n",
+		},
+		{
+			name:     "prose opening with select passes",
+			filename: "internal/analysis/jobs.go",
+			source:   "package analysis\nconst note = \"Select a book from the list.\"\n",
+		},
+		{
+			name:      "a leading line comment does not hide SELECT",
+			filename:  "internal/analysis/jobs.go",
+			source:    "package analysis\nconst query = `-- the owner lock\nSELECT id, owner_id FROM books`\n",
+			wantCount: 1,
+		},
+		{
+			name:      "a leading block comment does not hide SELECT",
+			filename:  "internal/analysis/jobs.go",
+			source:    "package analysis\nconst query = `/* lock the owner */\nSELECT id, owner_id FROM books`\n",
+			wantCount: 1,
+		},
+		{
+			name:      "a function-call SELECT fails",
+			filename:  "internal/study/study.go",
+			source:    "package study\nconst query = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`\n",
+			wantCount: 1,
 		},
 		{
 			name:     "the dictionary SQLite exemption holds",

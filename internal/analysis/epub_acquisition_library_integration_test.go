@@ -675,7 +675,7 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 		(PositionAnchorArgs{}).Kind()).Scan(&rawArgs))
 	var anchorArgs PositionAnchorArgs
 	require.NoError(t, json.Unmarshal(rawArgs, &anchorArgs))
-	require.NoError(t, (&PositionAnchorWorker{Pool: h.store.Pool()}).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
+	require.NoError(t, (&PositionAnchorWorker{Store: h.store}).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
 
 	t.Run("the Book keeps its content revision, snapshot and published analysis", func(t *testing.T) {
 		require.Equal(t, revisionID, after.Acquired.Source.ContentRevisionID, "the Book keeps its content revision")

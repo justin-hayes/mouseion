@@ -6,8 +6,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,10 +28,12 @@ func TestStudyPlannerLockHoldsTheLearnerAndLanguageKey(t *testing.T) {
 
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	require.NoError(t, persistence.LockStudyPlannerTriggerTx(ctx, tx, kind, key))
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
+	require.NoError(t, h.store.LockStudyPlannerTriggerTx(ctx, tx, kind, key))
 
 	contender, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), contender) })
 	var locked bool
 	require.NoError(t, contender.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0))`, key).Scan(&locked))
 	assert.False(t, locked, "the planner's transaction holds the key until it ends")
@@ -40,6 +43,7 @@ func TestStudyPlannerLockHoldsTheLearnerAndLanguageKey(t *testing.T) {
 
 	after, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), after) })
 	require.NoError(t, after.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0))`, key).Scan(&locked))
 	assert.True(t, locked, "the lock releases with the transaction that took it")
 	require.NoError(t, after.Rollback(ctx))
@@ -56,20 +60,22 @@ func TestWaitingStudyJobSeesOnlyAPlanThatHasNotStarted(t *testing.T) {
 
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueCoalescedPlanningTx(ctx, tx, h.owner, "de"))
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
+	require.NoError(t, study.EnqueueCoalescedPlanningTx(ctx, h.store, tx, h.owner, "de"))
 	require.NoError(t, tx.Commit(ctx))
 
 	check, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	waiting, err := persistence.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.owner, "de")
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), check) })
+	waiting, err := h.store.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.owner, "de")
 	require.NoError(t, err)
 	assert.True(t, waiting, "a plan that has not started is waiting")
 
-	waiting, err = persistence.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.other, "de")
+	waiting, err = h.store.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.other, "de")
 	require.NoError(t, err)
 	assert.False(t, waiting, "another learner's plan does not absorb this learner's trigger")
 
-	waiting, err = persistence.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.owner, "it")
+	waiting, err = h.store.WaitingStudyJobTx(ctx, check, kind, waitingStudyStates, h.owner, "it")
 	require.NoError(t, err)
 	assert.False(t, waiting, "another language's plan does not absorb this language's trigger")
 	require.NoError(t, check.Rollback(ctx))
@@ -80,7 +86,8 @@ func TestWaitingStudyJobSeesOnlyAPlanThatHasNotStarted(t *testing.T) {
 
 	started, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	waiting, err = persistence.WaitingStudyJobTx(ctx, started, kind, waitingStudyStates, h.owner, "de")
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), started) })
+	waiting, err = h.store.WaitingStudyJobTx(ctx, started, kind, waitingStudyStates, h.owner, "de")
 	require.NoError(t, err)
 	assert.False(t, waiting, "a plan that has started has already read the stream")
 	require.NoError(t, started.Rollback(ctx))
@@ -94,9 +101,10 @@ func TestStudyPlannerLockReportsADatabaseError(t *testing.T) {
 	h := newDirectPostgresHarness(t)
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	require.Error(t, persistence.LockStudyPlannerTriggerTx(cancelled, tx, "study_plan", "key"))
+	require.Error(t, h.store.LockStudyPlannerTriggerTx(cancelled, tx, "study_plan", "key"))
 	require.NoError(t, tx.Rollback(ctx))
 }
 
@@ -108,9 +116,10 @@ func TestWaitingStudyJobReportsADatabaseError(t *testing.T) {
 	h := newDirectPostgresHarness(t)
 	tx, err := h.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction rollback", func() error { return txcleanup.Rollback(context.Background(), tx) })
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	_, err = persistence.WaitingStudyJobTx(cancelled, tx, "study_plan", waitingStudyStates, h.owner, "de")
+	_, err = h.store.WaitingStudyJobTx(cancelled, tx, "study_plan", waitingStudyStates, h.owner, "de")
 	require.Error(t, err)
 	require.NoError(t, tx.Rollback(ctx))
 }

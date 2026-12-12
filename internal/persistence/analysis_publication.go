@@ -14,7 +14,7 @@ import (
 // a concurrent submission, publication, cancellation or update cannot
 // interleave with the state they read (ADR 0010).
 func (s *PostgresStore) LockAnalysisOwnerTx(ctx context.Context, tx pgx.Tx, owner string) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
+	if err := sqlcgen.New(tx).LockOwnerAnalysis(ctx, owner); err != nil {
 		return fmt.Errorf("lock analysis for owner: %w", err)
 	}
 	return nil

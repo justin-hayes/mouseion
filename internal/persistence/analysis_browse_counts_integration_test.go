@@ -46,6 +46,7 @@ func TestLoadBrowseCountAnalysisReadsTheCurrentAnalysis(t *testing.T) {
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	analysis, err := f.store.LoadBrowseCountAnalysisTx(ctx, tx, f.owner, f.book.ID, f.run)
 	require.NoError(t, err)
 	require.Equal(t, BrowseCountAnalysis{
@@ -64,6 +65,7 @@ func TestBrowseCountIdentityIsCurrentOnlyForTheCurrentAnalysis(t *testing.T) {
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	current, err := f.store.BrowseCountIdentityIsCurrentTx(ctx, tx, f.owner, f.book.ID, f.run, f.corpus)
 	require.NoError(t, err)
 	require.True(t, current)
@@ -90,6 +92,7 @@ func TestListBrowseCountRebuildTargetsListsBooksWithoutReadyCounts(t *testing.T)
 
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	targets, err := f.store.ListBrowseCountRebuildTargetsTx(ctx, tx)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []BrowseCountRebuildTarget{
@@ -123,6 +126,7 @@ func TestBrowseCountCurrentRunReadsTheCurrentAnalysis(t *testing.T) {
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	run, err := f.store.BrowseCountCurrentRunTx(ctx, tx, f.owner, f.book.ID)
 	require.NoError(t, err)
 	require.Equal(t, f.run, run)
@@ -140,6 +144,7 @@ func TestBrowseCountReadinessFollowsStoredReadiness(t *testing.T) {
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cases := []struct {
 		name           string
 		ready          func(context.Context, pgx.Tx, string, string) (bool, error)
@@ -194,6 +199,7 @@ func TestAnalysisBrowseCountStoreReportsADatabaseError(t *testing.T) {
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err = f.store.LoadBrowseCountAnalysisTx(cancelled, tx, f.owner, f.book.ID, f.run)

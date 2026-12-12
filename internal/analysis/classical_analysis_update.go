@@ -35,7 +35,7 @@ func classicalUpdateTarget(interpretationVersion, sourceFileSHA256 string, revis
 // pin gives no offer (ADR 0116).
 func (s *Service) classicalUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.AnalysisUpdateCandidate, error) {
 	candidates := map[string]domain.AnalysisUpdateCandidate{}
-	if s == nil || s.pool == nil || len(sourceIDs) == 0 {
+	if s == nil || s.store == nil || len(sourceIDs) == 0 {
 		return candidates, nil
 	}
 	rows, err := s.store.ListClassicalAnalysisUpdates(ctx, owner, sourceIDs, domain.ImportedSourceMediaType)

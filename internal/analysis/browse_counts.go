@@ -34,12 +34,12 @@ func (BrowseCountsRebuildArgs) InsertOpts() river.InsertOpts {
 
 type BrowseCountsRebuildWorker struct {
 	river.WorkerDefaults[BrowseCountsRebuildArgs]
-	store analysisStore
+	store browseCountStore
 }
 
 // AddBrowseCountsWorker registers the Browse count rebuild worker over the
 // store the composition root opened.
-func AddBrowseCountsWorker(workers *river.Workers, store analysisStore) *BrowseCountsRebuildWorker {
+func AddBrowseCountsWorker(workers *river.Workers, store browseCountStore) *BrowseCountsRebuildWorker {
 	worker := &BrowseCountsRebuildWorker{store: store}
 	river.AddWorker(workers, worker)
 	return worker
@@ -50,6 +50,8 @@ func AddBrowseCountsWorker(workers *river.Workers, store analysisStore) *BrowseC
 // schedule a rebuild. The worker still begins, commits and rolls back its own
 // transaction.
 type browseCountStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+
 	LoadBrowseCountAnalysisTx(ctx context.Context, tx pgx.Tx, owner, book, run string) (persistence.BrowseCountAnalysis, error)
 	BrowseCountIdentityIsCurrentTx(ctx context.Context, tx pgx.Tx, owner, book, run, corpus string) (bool, error)
 	ListBrowseCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx) ([]persistence.BrowseCountRebuildTarget, error)

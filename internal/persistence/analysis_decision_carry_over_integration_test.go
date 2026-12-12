@@ -93,6 +93,7 @@ func TestCarryDecisionsOntoIdenticalTokensCopiesTheCorrection(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.CarryDecisionsOntoIdenticalTokensTx(ctx, tx, source.OwnerID, book.ID, next.RunID, next.CorpusID, 0))
 	require.NoError(t, tx.Commit(ctx))
 
@@ -127,6 +128,7 @@ func TestCarryDecisionsOntoIdenticalTokensCountsAnAbsorbedCorrection(t *testing.
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.CarryDecisionsOntoIdenticalTokensTx(ctx, tx, source.OwnerID, book.ID, next.RunID, next.CorpusID, 0))
 	require.NoError(t, tx.Commit(ctx))
 
@@ -153,6 +155,7 @@ func TestCarryDecisionsOntoIdenticalTokensRecordsZeroOfZero(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.CarryDecisionsOntoIdenticalTokensTx(ctx, tx, source.OwnerID, book.ID, next.RunID, next.CorpusID, 0))
 	require.NoError(t, tx.Commit(ctx))
 
@@ -173,6 +176,7 @@ func TestCarryDecisionsOntoIdenticalTokensDoesNothingWithoutAPreviousRun(t *test
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.CarryDecisionsOntoIdenticalTokensTx(ctx, tx, source.OwnerID, book.ID, next.RunID, next.CorpusID, 7))
 	require.NoError(t, tx.Commit(ctx))
 
@@ -194,6 +198,7 @@ func TestCarryDecisionsOntoIdenticalTokensRecordsThePublishingJob(t *testing.T) 
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.CarryDecisionsOntoIdenticalTokensTx(ctx, tx, source.OwnerID, book.ID, next.RunID, next.CorpusID, 42))
 	require.NoError(t, tx.Commit(ctx))
 
@@ -212,6 +217,7 @@ func TestCarryDecisionsOntoIdenticalTokensReportsADatabaseError(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	err = store.CarryDecisionsOntoIdenticalTokensTx(cancelled, tx, uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), 0)

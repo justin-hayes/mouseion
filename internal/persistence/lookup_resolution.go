@@ -282,3 +282,16 @@ func lookupSentence(row sqlcgen.ListBookLookupsRow) domain.LookupSentence {
 	}
 	return domain.LookupSentence{Before: string(runes[:start]), Surface: string(runes[start:end]), After: string(runes[end:])}
 }
+
+// ResolveBookLookupsWithPlanning runs the Book's Lookup resolution on the
+// store's pool, so analysis reaches it through the store instead of holding a
+// pool (ADR 0185 §3).
+func (s *PostgresStore) ResolveBookLookupsWithPlanning(ctx context.Context, owner, bookID string, enqueue StudyPlanningEnqueuer) error {
+	return ResolveBookLookupsWithPlanning(ctx, s.pool, owner, bookID, enqueue)
+}
+
+// ListBooksWithLookupsToResolve lists the Books with Lookups to resolve on the
+// store's pool, so analysis reaches it through the store (ADR 0185 §3).
+func (s *PostgresStore) ListBooksWithLookupsToResolve(ctx context.Context) ([]LookupResolutionTarget, error) {
+	return ListBooksWithLookupsToResolve(ctx, s.pool)
+}

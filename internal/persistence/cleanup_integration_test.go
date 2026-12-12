@@ -26,3 +26,11 @@ func rollbackIntegrationTx(t *testing.T, ctx context.Context, tx pgx.Tx) {
 		t.Errorf("rollback transaction: %v", err)
 	}
 }
+
+// cleanupIntegrationTx registers a checked rollback that runs even when an
+// early require fails. tx is passed by value so a later reassignment of the
+// caller's variable cannot change which transaction is rolled back.
+func cleanupIntegrationTx(t *testing.T, tx pgx.Tx) {
+	t.Helper()
+	t.Cleanup(func() { rollbackIntegrationTx(t, context.Background(), tx) })
+}

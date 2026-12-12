@@ -14,6 +14,45 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+const (
+	// corpusSentenceInsertBatchSize matches the pre-copyfrom writer's bounded
+	// batch, so a whole corpus is never held as rows at once.
+	corpusSentenceInsertBatchSize = 500
+	// The remaining sizes match the pre-copyfrom writer's protocol-limit
+	// batches, keeping the same peak memory per statement.
+	corpusUnprintedNodeInsertBatchSize  = 65535 / 8 / 2
+	corpusTokenInsertBatchSize          = 65535 / 20
+	corpusMultiwordTokenInsertBatchSize = 65535 / 9 / 2
+	corpusNamedEntityInsertBatchSize    = 65535 / 7 / 2
+)
+
+// corpusBatch collects one bulk insert's rows up to the pre-copyfrom batch size
+// and writes each full batch, so a whole corpus is never held in memory.
+type corpusBatch[T any] struct {
+	rows  []T
+	size  int
+	flush func([]T) error
+}
+
+func (b *corpusBatch[T]) add(row T) error {
+	b.rows = append(b.rows, row)
+	if len(b.rows) < b.size {
+		return nil
+	}
+	return b.flushRows()
+}
+
+func (b *corpusBatch[T]) flushRows() error {
+	if len(b.rows) == 0 {
+		return nil
+	}
+	if err := b.flush(b.rows); err != nil {
+		return err
+	}
+	b.rows = b.rows[:0]
+	return nil
+}
+
 // CorpusWriteTarget names the analysis run and corpus a normalized corpus is
 // written into, and its language. Every bulk row carries all four.
 type CorpusWriteTarget struct {
@@ -110,7 +149,15 @@ func (s *PostgresStore) InsertCorpusSentencesTx(ctx context.Context, tx pgx.Tx, 
 	if len(sentences) == 0 {
 		return nil
 	}
-	rows := make([]sqlcgen.InsertAnalysisCorpusSentencesParams, len(sentences))
+	batch := corpusBatch[sqlcgen.InsertAnalysisCorpusSentencesParams]{
+		size: corpusSentenceInsertBatchSize,
+		flush: func(rows []sqlcgen.InsertAnalysisCorpusSentencesParams) error {
+			if _, err := sqlcgen.New(tx).InsertAnalysisCorpusSentences(ctx, rows); err != nil {
+				return fmt.Errorf("persist normalized corpus sentences: %w", err)
+			}
+			return nil
+		},
+	}
 	for i, sentence := range sentences {
 		startOffset, err := checked.Int64FromUint64(sentence.Location.StartOffset)
 		if err != nil {
@@ -124,21 +171,28 @@ func (s *PostgresStore) InsertCorpusSentencesTx(ctx context.Context, tx pgx.Tx, 
 		if citations == nil {
 			citations = []string{}
 		}
-		rows[i] = sqlcgen.InsertAnalysisCorpusSentencesParams{
+		if err := batch.add(sqlcgen.InsertAnalysisCorpusSentencesParams{
 			OwnerID: target.OwnerID, AnalysisRunID: target.AnalysisRunID, CorpusID: target.CorpusID,
 			UnitID: sentence.Location.SourceDocumentID, SentenceOrdinal: int64(i), SentenceText: sentence.Text,
 			StartOffset: startOffset, EndOffset: endOffset, Citations: citations,
+		}); err != nil {
+			return err
 		}
 	}
-	if _, err := sqlcgen.New(tx).InsertAnalysisCorpusSentences(ctx, rows); err != nil {
-		return fmt.Errorf("persist normalized corpus sentences: %w", err)
-	}
-	return nil
+	return batch.flushRows()
 }
 
 // InsertCorpusUnprintedNodesTx writes every sentence's unprinted syntax nodes.
 func (s *PostgresStore) InsertCorpusUnprintedNodesTx(ctx context.Context, tx pgx.Tx, target CorpusWriteTarget, sentences []analyzer.Sentence) error {
-	var rows []sqlcgen.InsertAnalysisCorpusUnprintedSyntaxNodesParams
+	batch := corpusBatch[sqlcgen.InsertAnalysisCorpusUnprintedSyntaxNodesParams]{
+		size: corpusUnprintedNodeInsertBatchSize,
+		flush: func(rows []sqlcgen.InsertAnalysisCorpusUnprintedSyntaxNodesParams) error {
+			if _, err := sqlcgen.New(tx).InsertAnalysisCorpusUnprintedSyntaxNodes(ctx, rows); err != nil {
+				return fmt.Errorf("persist unprinted syntax nodes: %w", err)
+			}
+			return nil
+		},
+	}
 	for sentenceOrdinal, sentence := range sentences {
 		for _, node := range sentence.UnprintedNodes {
 			var headToken pgtype.Int8
@@ -149,42 +203,42 @@ func (s *PostgresStore) InsertCorpusUnprintedNodesTx(ctx context.Context, tx pgx
 			if node.HeadUnprintedNode != "" {
 				headNode = pgtype.Text{String: node.HeadUnprintedNode, Valid: true}
 			}
-			rows = append(rows, sqlcgen.InsertAnalysisCorpusUnprintedSyntaxNodesParams{
+			if err := batch.add(sqlcgen.InsertAnalysisCorpusUnprintedSyntaxNodesParams{
 				OwnerID: target.OwnerID, AnalysisRunID: target.AnalysisRunID, CorpusID: target.CorpusID,
 				SentenceOrdinal: int64(sentenceOrdinal), SourceID: node.SourceID, Dependency: node.Dependency,
 				HeadTokenOrdinal: headToken, HeadUnprintedNode: headNode,
-			})
+			}); err != nil {
+				return err
+			}
 		}
 	}
-	if len(rows) == 0 {
-		return nil
-	}
-	if _, err := sqlcgen.New(tx).InsertAnalysisCorpusUnprintedSyntaxNodes(ctx, rows); err != nil {
-		return fmt.Errorf("persist unprinted syntax nodes: %w", err)
-	}
-	return nil
+	return batch.flushRows()
 }
 
 // InsertCorpusTokensTx writes every sentence's analyzed tokens. COPY streams the
 // rows so the old twenty-placeholder INSERT and its argument list are gone.
 func (s *PostgresStore) InsertCorpusTokensTx(ctx context.Context, tx pgx.Tx, target CorpusWriteTarget, sentences []analyzer.Sentence) error {
-	var rows []sqlcgen.InsertAnalysisCorpusTokensParams
+	batch := corpusBatch[sqlcgen.InsertAnalysisCorpusTokensParams]{
+		size: corpusTokenInsertBatchSize,
+		flush: func(rows []sqlcgen.InsertAnalysisCorpusTokensParams) error {
+			if _, err := sqlcgen.New(tx).InsertAnalysisCorpusTokens(ctx, rows); err != nil {
+				return fmt.Errorf("persist normalized corpus tokens: %w", err)
+			}
+			return nil
+		},
+	}
 	for sentenceOrdinal, sentence := range sentences {
 		for tokenOrdinal, token := range sentence.Tokens {
 			row, err := corpusTokenRow(target, sentenceOrdinal, tokenOrdinal, token)
 			if err != nil {
 				return err
 			}
-			rows = append(rows, row)
+			if err := batch.add(row); err != nil {
+				return err
+			}
 		}
 	}
-	if len(rows) == 0 {
-		return nil
-	}
-	if _, err := sqlcgen.New(tx).InsertAnalysisCorpusTokens(ctx, rows); err != nil {
-		return fmt.Errorf("persist normalized corpus tokens: %w", err)
-	}
-	return nil
+	return batch.flushRows()
 }
 
 // corpusTokenRow converts one analyzed token into its stored row: its identity
@@ -227,7 +281,15 @@ func corpusTokenRow(target CorpusWriteTarget, sentenceOrdinal, tokenOrdinal int,
 
 // InsertCorpusMultiwordTokensTx writes every sentence's Multiword tokens.
 func (s *PostgresStore) InsertCorpusMultiwordTokensTx(ctx context.Context, tx pgx.Tx, target CorpusWriteTarget, sentences []analyzer.Sentence) error {
-	var rows []sqlcgen.InsertAnalysisCorpusMultiwordTokensParams
+	batch := corpusBatch[sqlcgen.InsertAnalysisCorpusMultiwordTokensParams]{
+		size: corpusMultiwordTokenInsertBatchSize,
+		flush: func(rows []sqlcgen.InsertAnalysisCorpusMultiwordTokensParams) error {
+			if _, err := sqlcgen.New(tx).InsertAnalysisCorpusMultiwordTokens(ctx, rows); err != nil {
+				return fmt.Errorf("persist corpus Multiword tokens: %w", err)
+			}
+			return nil
+		},
+	}
 	for sentenceOrdinal, sentence := range sentences {
 		for _, multiword := range sentence.MultiwordTokens {
 			startOffset, err := checked.Int64FromUint64(multiword.Location.StartOffset)
@@ -238,68 +300,53 @@ func (s *PostgresStore) InsertCorpusMultiwordTokensTx(ctx context.Context, tx pg
 			if err != nil {
 				return fmt.Errorf("persist multiword token %q in sentence %d: end offset overflows bigint: %w", multiword.WrittenForm, sentenceOrdinal, err)
 			}
-			rows = append(rows, sqlcgen.InsertAnalysisCorpusMultiwordTokensParams{
+			if err := batch.add(sqlcgen.InsertAnalysisCorpusMultiwordTokensParams{
 				OwnerID: target.OwnerID, AnalysisRunID: target.AnalysisRunID, CorpusID: target.CorpusID,
 				SentenceOrdinal: int64(sentenceOrdinal), FirstWordOrdinal: int64(multiword.FirstWord),
 				LastWordOrdinal: int64(multiword.LastWord), WrittenForm: multiword.WrittenForm,
 				StartOffset: startOffset, EndOffset: endOffset,
-			})
+			}); err != nil {
+				return err
+			}
 		}
 	}
-	if len(rows) == 0 {
-		return nil
-	}
-	if _, err := sqlcgen.New(tx).InsertAnalysisCorpusMultiwordTokens(ctx, rows); err != nil {
-		return fmt.Errorf("persist corpus Multiword tokens: %w", err)
-	}
-	return nil
+	return batch.flushRows()
 }
 
-// InsertCorpusNamedEntitiesTx writes every sentence's Named entities. A small
-// row set measured faster as parallel arrays zipped by unnest than as COPY.
+// InsertCorpusNamedEntitiesTx writes every sentence's Named entities in bounded
+// batches. COPY streams the rows, so no bind-parameter limit applies.
 func (s *PostgresStore) InsertCorpusNamedEntitiesTx(ctx context.Context, tx pgx.Tx, target CorpusWriteTarget, sentences []analyzer.Sentence) error {
-	var count int
-	for _, sentence := range sentences {
-		count += len(sentence.Entities)
-	}
-	if count == 0 {
-		return nil
-	}
-	params := sqlcgen.InsertAnalysisCorpusNamedEntitiesUnnestParams{
-		OwnerIds:          make([]string, 0, count),
-		AnalysisRunIds:    make([]string, 0, count),
-		CorpusIds:         make([]string, 0, count),
-		SentenceOrdinals:  make([]int64, 0, count),
-		FirstWordOrdinals: make([]int64, 0, count),
-		LastWordOrdinals:  make([]int64, 0, count),
-		Types:             make([]string, 0, count),
+	batch := corpusBatch[sqlcgen.InsertAnalysisCorpusNamedEntitiesParams]{
+		size: corpusNamedEntityInsertBatchSize,
+		flush: func(rows []sqlcgen.InsertAnalysisCorpusNamedEntitiesParams) error {
+			if _, err := sqlcgen.New(tx).InsertAnalysisCorpusNamedEntities(ctx, rows); err != nil {
+				return fmt.Errorf("persist corpus Named entities: %w", err)
+			}
+			return nil
+		},
 	}
 	for sentenceOrdinal, sentence := range sentences {
 		for _, entity := range sentence.Entities {
-			params.OwnerIds = append(params.OwnerIds, target.OwnerID)
-			params.AnalysisRunIds = append(params.AnalysisRunIds, target.AnalysisRunID)
-			params.CorpusIds = append(params.CorpusIds, target.CorpusID)
-			params.SentenceOrdinals = append(params.SentenceOrdinals, int64(sentenceOrdinal))
-			params.FirstWordOrdinals = append(params.FirstWordOrdinals, int64(entity.FirstWord))
-			params.LastWordOrdinals = append(params.LastWordOrdinals, int64(entity.LastWord))
-			params.Types = append(params.Types, entity.Type)
+			if err := batch.add(sqlcgen.InsertAnalysisCorpusNamedEntitiesParams{
+				OwnerID: target.OwnerID, AnalysisRunID: target.AnalysisRunID, CorpusID: target.CorpusID,
+				SentenceOrdinal: int64(sentenceOrdinal), FirstWordOrdinal: int64(entity.FirstWord),
+				LastWordOrdinal: int64(entity.LastWord), Type: entity.Type,
+			}); err != nil {
+				return err
+			}
 		}
 	}
-	if err := sqlcgen.New(tx).InsertAnalysisCorpusNamedEntitiesUnnest(ctx, params); err != nil {
-		return fmt.Errorf("persist corpus Named entities: %w", err)
-	}
-	return nil
+	return batch.flushRows()
 }
 
 // RefreshCorpusStatisticsTx analyzes the corpus tables so queries over a corpus
-// that was just written see its rows. ANALYZE is a utility statement sqlc cannot
-// type, so it stays hand-written here. Until autoanalyze catches up, the planner
+// that was just written see its rows. Until autoanalyze catches up, the planner
 // estimates a new run (or a first-seen language) at about one row, and the
 // Browse projection read during publication can then pick a plan that runs for
 // tens of minutes instead of well under a second. ANALYZE samples the caller's
 // uncommitted rows, so running it inside the writing transaction is enough.
 func (s *PostgresStore) RefreshCorpusStatisticsTx(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities`); err != nil {
+	if err := sqlcgen.New(tx).RefreshAnalysisCorpusStatistics(ctx); err != nil {
 		return fmt.Errorf("refresh corpus planner statistics: %w", err)
 	}
 	return nil

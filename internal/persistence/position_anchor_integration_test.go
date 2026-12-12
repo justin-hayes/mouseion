@@ -59,7 +59,7 @@ func (f *anchorFixture) jobs(t *testing.T) int {
 func (f *anchorFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, (&analysis.PositionAnchorWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, job))
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store}).Work(f.h.ctx, job))
 }
 
 func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
@@ -336,9 +336,9 @@ func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] 
 	t.Helper()
 	workers := river.NewWorkers()
 	files := libraryfile.NewDir(t.TempDir())
-	analysis.AddPositionAnchorWorker(workers, h.store.Pool(), files)
-	analysis.AddReadSpanPlacementWorker(workers, h.store.Pool(), files)
-	client, err := analysis.NewClient(h.store.Pool(), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
+	analysis.AddPositionAnchorWorker(workers, h.store, files)
+	analysis.AddReadSpanPlacementWorker(workers, h.store, files)
+	client, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), workers)
 	require.NoError(t, err)
 	return client
 }

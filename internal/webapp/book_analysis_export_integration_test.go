@@ -125,7 +125,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	client, err := analysis.NewClient(store.Pool(), exportAnalyzer(), analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := analysis.NewClient(store.Pool(), store, exportAnalyzer(), analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

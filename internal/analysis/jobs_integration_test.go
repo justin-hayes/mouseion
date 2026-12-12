@@ -109,7 +109,7 @@ func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: true,
 	}}}}
-	client, err := NewClient(store.Pool(), &analyzertest.Fake{}, capabilities)
+	client, err := NewClient(store.Pool(), store, &analyzertest.Fake{}, capabilities)
 	require.NoError(t, err)
 	service := NewService(store.Pool(), client)
 	accepted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -190,7 +190,7 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 	capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma"}, Ready: true,
 	}}}}
-	client, err := NewClient(store.Pool(), fake, capabilities)
+	client, err := NewClient(store.Pool(), store, fake, capabilities)
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -247,7 +247,7 @@ func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *te
 			capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
 				Language: "de", SupportedFeatures: test.features, Ready: true,
 			}}}}
-			client, err := NewClient(store.Pool(), countingTagAnalyzer(&calls), capabilities)
+			client, err := NewClient(store.Pool(), store, countingTagAnalyzer(&calls), capabilities)
 			require.NoError(t, err)
 			require.NoError(t, client.Start(ctx))
 			testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -310,7 +310,7 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 			NormalizationProfile: analyzer.NormalizationProfile{Name: "german-standard-post-1996", Version: "6"},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +451,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 			}},
 		}, nil
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -553,7 +553,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 
 	calls := 0
 	fake := countingTagAnalyzer(&calls)
-	client, err := NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -793,7 +793,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 
 	calls := 0
 	fake := countingTagAnalyzer(&calls)
-	client, err := NewClient(pool, fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -833,7 +833,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-cancel", book.Title, "Guten Tag.", "sha256:finalization-cancel")
 	require.NoError(t, err)
 	require.NoError(t, store.LinkSourceToBook(ctx, owner.ID, book.ID, source.ID))
-	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -894,7 +894,7 @@ func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-discarded", "Finalization discarded", "Guten Tag.", "sha256:finalization-discarded")
 	require.NoError(t, err)
-	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -934,7 +934,7 @@ func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "analysis-list-finalization")
 	require.NoError(t, err)
-	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(pool, client)
 
@@ -989,7 +989,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 	require.NoError(t, err)
 	source, err := putAnalysisSource(ctx, store, owner.ID, "finalization-pending", "Finalization pending", "Guten Tag.", "sha256:finalization-pending")
 	require.NoError(t, err)
-	client, err := NewClient(pool, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(pool, persistence.NewStore(pool), &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(pool, client)
 	handle, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
@@ -1050,7 +1050,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 		}
 		return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language, Analysis: analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"}, NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"}, Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: uint64(len([]rune(req.Document.Text)))}, Tokens: []analyzer.Token{{Surface: "Häuser", RawLemma: "Häuser", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "root", Head: 0, Morphology: map[string]string{"Number": "Plur"}, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 6}}}}}}, nil
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -1279,7 +1279,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 		}
 		return analyzer.Result{SchemaVersion: "1.0.0", Language: req.Language, Analysis: analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"}, NormalizationProfile: analyzer.NormalizationProfile{Name: "casefold", Version: "1"}, Sentences: []analyzer.Sentence{{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: uint64(len([]rune(req.Document.Text)))}, Tokens: []analyzer.Token{{Surface: "Haus", RawLemma: "Haus", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "root", Head: 0, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: 4}}}}}}, nil
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
@@ -1328,7 +1328,7 @@ func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
 	fake := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, errors.New("Analyze should not be called")
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	service := NewService(store.Pool(), client)
 
@@ -1369,7 +1369,7 @@ func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) 
 	fake := &analyzertest.Fake{AnalyzeFunc: func(context.Context, analyzer.AnalyzeRequest) (analyzer.Result, error) {
 		return analyzer.Result{}, analyzerErr
 	}}
-	client, err := NewClient(store.Pool(), fake, analyzertest.ReadyDepparseCapabilityProvider())
+	client, err := NewClient(store.Pool(), store, fake, analyzertest.ReadyDepparseCapabilityProvider())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)

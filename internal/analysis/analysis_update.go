@@ -116,7 +116,7 @@ func (p publishedAnalysis) candidate(target domain.AnalysisUpdateTarget) domain.
 func (s *Service) AnalysisUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.AnalysisUpdateCandidate, error) {
 	candidates := map[string]domain.AnalysisUpdateCandidate{}
 	ids := analysisUpdateSourceIDs(sourceIDs)
-	if s == nil || s.pool == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 {
+	if s == nil || s.store == nil || strings.TrimSpace(owner) == "" || len(ids) == 0 {
 		return candidates, nil
 	}
 	classical, err := s.classicalUpdateCandidates(ctx, owner, ids)

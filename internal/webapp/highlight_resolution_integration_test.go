@@ -23,7 +23,7 @@ func (s *resolutionSetup) runHighlightResolutionJobs(t *testing.T) {
 	t.Helper()
 	s.store.SetHighlightResolutionEnqueuer(analysis.EnqueueHighlightResolutionTx)
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &analysis.HighlightResolutionWorker{Pool: s.store.Pool()})
+	river.AddWorker(workers, &analysis.HighlightResolutionWorker{Store: s.store})
 	client, err := river.NewClient(riverpgxv5.New(s.store.Pool()), &river.Config{
 		Queues:  map[string]river.QueueConfig{analysis.HighlightResolutionQueue: {MaxWorkers: 2}},
 		Workers: workers,

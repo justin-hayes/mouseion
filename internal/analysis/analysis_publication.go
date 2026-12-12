@@ -33,20 +33,13 @@ type publicationStore interface {
 type publicationCarryOverStore interface {
 	publicationStore
 	decisionCarryOverStore
+	planningTriggerStore
 }
 
 // analysisAdmissionStore is the persistence that admits the Book a submission
 // or update names: the row lock it shares with current-reading transitions.
 type analysisAdmissionStore interface {
 	LockBookForAnalysisAdmissionTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error)
-}
-
-func analysisNeedsPublication(ctx context.Context, store publicationStore, tx pgx.Tx, ownerID, runID string) (bool, error) {
-	return store.AnalysisNeedsPublicationTx(ctx, tx, ownerID, runID)
-}
-
-func completePublicationAttempt(ctx context.Context, store publicationStore, tx pgx.Tx, runID string, riverJobID int64) error {
-	return store.CompleteAnalysisPublicationAttemptTx(ctx, tx, runID, riverJobID)
 }
 
 // admitToReadBookAnalysis locks the optional Book and rejects the submission
@@ -146,7 +139,7 @@ func publishEligibleAnalysis(ctx context.Context, store publicationCarryOverStor
 	}
 	// The learner's withdrawn words are checked against the new analysis by
 	// their own durable job: one whose evidence reappeared returns.
-	if err := study.EnqueueWithdrawnReviewTx(ctx, tx, a.OwnerID, a.Language); err != nil {
+	if err := study.EnqueueWithdrawnReviewTx(ctx, store, tx, a.OwnerID, a.Language); err != nil {
 		return err
 	}
 	// Study material is prepared as soon as the analysis is published, so the

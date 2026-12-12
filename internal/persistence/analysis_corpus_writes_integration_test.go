@@ -89,6 +89,7 @@ func TestCorpusWritesPersistTheNormalizedCorpus(t *testing.T) {
 	}
 	tx, err := f.store.Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, f.store.InsertCorpusArtifactTx(ctx, tx, fx))
 	require.NoError(t, f.store.UpsertSharedLemmasTx(ctx, tx, lemmas))
 	corpus := CompletedCorpus{
@@ -187,6 +188,7 @@ func TestCorpusWritesPersistUnprintedNodes(t *testing.T) {
 	f := newCorpusWriteFixture(t, ctx)
 	tx, err := f.store.Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, f.store.InsertCorpusArtifactTx(ctx, tx, f.artifact))
 	corpusID, err := f.store.InsertCompletedCorpusTx(ctx, tx, CompletedCorpus{
 		OwnerID: f.owner, SourceMaterialID: f.source.ID, ArtifactHash: f.artifact.ContentHash, AnalysisRunID: f.runID,
@@ -231,6 +233,7 @@ func TestCorpusWritesRejectOverflowingOffsets(t *testing.T) {
 	f := newCorpusWriteFixture(t, ctx)
 	tx, err := f.store.Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer rollbackIntegrationTx(t, ctx, tx)
 	target := CorpusWriteTarget{OwnerID: f.owner, AnalysisRunID: f.runID, CorpusID: uuid.NewString(), Language: "de"}
 	tooLarge := analyzer.SourceLocation{StartOffset: math.MaxUint64, EndOffset: math.MaxUint64}
@@ -260,6 +263,7 @@ func TestCorpusWritesReportACancelledContext(t *testing.T) {
 	f := newCorpusWriteFixture(t, ctx)
 	tx, err := f.store.Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer rollbackIntegrationTx(t, ctx, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

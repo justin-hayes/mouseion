@@ -22,6 +22,7 @@ func TestConstructionRebuildVersionReadsTheMarkerUnderLock(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 
 	version, eligible, err := store.ConstructionRebuildVersionTx(ctx, tx, owner.ID, run)
 	require.NoError(t, err)
@@ -73,6 +74,7 @@ func TestListConstructionRebuildTargetsListsStaleRuns(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	targets, err := store.ListConstructionRebuildTargetsTx(ctx, tx, constructions.AGDTDetectorVersion)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []ConstructionRebuildTarget{
@@ -91,6 +93,7 @@ func TestAnalysisConstructionRebuildStoreReportsADatabaseError(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, _, err = store.ConstructionRebuildVersionTx(cancelled, tx, uuid.NewString(), uuid.NewString())

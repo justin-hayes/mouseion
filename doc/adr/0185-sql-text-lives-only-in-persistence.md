@@ -69,6 +69,19 @@ persistence `...Tx` method too, so the rule has no silent hole. If one cannot
 move without breaking the lock's scope, it stays a named exemption in the
 architecture test, commented with the reason and this ADR's citation.
 
+Two kinds of statement are explicit exceptions to the named-query requirement.
+They still live in `internal/persistence` as methods on `*persistence.PostgresStore`
+with a comment citing this section, but their text is hand-written:
+
+- **Statements on a table River owns.** River's own migrator creates
+  `river_job`, so the migration files sqlc reads do not contain the table and
+  sqlc cannot type a query against it. Wrapping the statement in a persistence
+  method still gives the job package a store seam and keeps the SQL in one
+  place.
+- **Maintenance statements sqlc cannot parse.** A statement such as `ANALYZE`
+  that sqlc's parser rejects stays hand-written rather than being dropped;
+  where sqlc can parse it, it is an ordinary named query like any other.
+
 **Why.** A query in `internal/persistence` is checked against the migrated
 schema by sqlc, and its parameters and rows are generated, typed structs. A
 query in a job package is checked by nothing until an integration test executes

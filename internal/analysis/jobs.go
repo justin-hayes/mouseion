@@ -151,7 +151,7 @@ func (s *Service) failOrphanedAnalysisAttempt(ctx context.Context, tx pgx.Tx, ow
 }
 
 func (s *Service) retryCompletedPublicationTx(ctx context.Context, tx pgx.Tx, args JobArgs, ownerID, runID string, id, display int64) (domain.AnalysisJobHandle, bool, error) {
-	needsPublication, err := analysisNeedsPublication(ctx, s.store, tx, ownerID, runID)
+	needsPublication, err := s.store.AnalysisNeedsPublicationTx(ctx, tx, ownerID, runID)
 	if err != nil {
 		return domain.AnalysisJobHandle{}, false, err
 	}
@@ -1017,10 +1017,24 @@ func (s *Service) Wait(ctx context.Context, owner string, id int64) (domain.Anal
 
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
-	store         analysisStore
+	store         snapshotWorkerStore
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
+}
+
+// snapshotWorkerStore is the persistence one analysis run's worker needs: its
+// transaction, the run lifecycle, the corpus it writes, and the publication
+// that follows. It composes the narrow seams rather than holding the service's
+// aggregate.
+type snapshotWorkerStore interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	snapshotRunStore
+	corpusWriteStore
+	publicationCarryOverStore
+	classicalGenerationEligibilityStore
+	planningTriggerStore
+	LockAnalysisRunStateTx(ctx context.Context, tx pgx.Tx, owner, runID string) (string, error)
 }
 
 // snapshotUnit is one unit of the extracted snapshot the analyzer runs on. Its
@@ -1457,7 +1471,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, store analysisStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, store snapshotWorkerStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
 	labels := append([]string{}, namedEntityLabels...)
 	slices.Sort(labels)
 	labels = slices.Compact(labels)
@@ -1550,7 +1564,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		return err
 	}
 	if !found {
-		if err := completePublicationAttempt(ctx, store, tx, a.RunID, riverJobID); err != nil {
+		if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -1558,7 +1572,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0); err != nil {
 		return err
 	}
-	if err := completePublicationAttempt(ctx, store, tx, a.RunID, riverJobID); err != nil {
+	if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
 		return err
 	}
 	if err := store.CompleteAnalysisPublicationProgressTx(ctx, tx, a.OwnerID, a.RunID); err != nil {
@@ -1659,13 +1673,14 @@ func aggregateLemmas(hash string, result analyzer.Result) ([]domain.SharedLemma,
 }
 
 // NewClient builds the analysis client over the default worker set, or over
-// workerSets when one is given. Workers that need configuration beyond the pool
-// are registered on the set first, as AddPositionAnchorWorker,
+// workerSets when one is given. The pool drives River, and the store is what
+// every worker reads and writes through. Workers that need configuration beyond
+// the store are registered on the set first, as AddPositionAnchorWorker,
 // AddReadSpanPlacementWorker, AddIdiomCountsWorker and
 // AddConstructionRebuildWorker are.
-func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
-	if pool == nil || a == nil || capabilities == nil {
-		return nil, errors.New("analysis client requires pool, analyzer, and capabilities")
+func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, capabilities analyzer.CapabilityProvider, workerSets ...*river.Workers) (*river.Client[pgx.Tx], error) {
+	if pool == nil || store == nil || a == nil || capabilities == nil {
+		return nil, errors.New("analysis client requires pool, store, analyzer, and capabilities")
 	}
 	jobTimeout, err := configuredJobTimeout()
 	if err != nil {
@@ -1675,10 +1690,10 @@ func NewClient(pool *pgxpool.Pool, a analyzer.Analyzer, capabilities analyzer.Ca
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{store: persistence.NewStore(pool), Analyzer: a, Capabilities: capabilities})
-	AddBrowseCountsWorker(workers, persistence.NewStore(pool))
-	river.AddWorker(workers, &LookupResolutionWorker{Pool: pool})
-	river.AddWorker(workers, &HighlightResolutionWorker{Pool: pool})
+	river.AddWorker(workers, &Worker{store: store, Analyzer: a, Capabilities: capabilities})
+	AddBrowseCountsWorker(workers, store)
+	river.AddWorker(workers, &LookupResolutionWorker{Store: store})
+	river.AddWorker(workers, &HighlightResolutionWorker{Store: store})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a

@@ -101,6 +101,7 @@ func TestAnalysisSnapshotRunLifecycle(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	locked, err := store.LockAnalysisRunStateTx(ctx, tx, f.owner, f.runID)
 	require.NoError(t, err)
@@ -146,6 +147,7 @@ func TestAnalysisSnapshotRunLifecycle(t *testing.T) {
 
 	tx, err = store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	txUnits, err := store.ListSnapshotUnitsTx(ctx, tx, f.owner, f.sourceID, f.contentRevisionID, f.snapshotID)
 	require.NoError(t, err)
 	require.Len(t, txUnits, 2)
@@ -193,6 +195,7 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	require.NoError(t, store.FailAnalysisRunTx(ctx, tx, f.owner, f.runID, code))
 	require.NoError(t, store.FailOpenAnalysisAttemptsTx(ctx, tx, f.runID, code))
@@ -202,6 +205,7 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 	// With every attempt failed, no live River work belongs to the run.
 	tx, err = store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	_, err = store.LiveAttemptJobTx(ctx, tx, "analyze_corpus", f.runID)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
@@ -228,6 +232,7 @@ func TestAnalysisSnapshotRunFailsOrphanedAndOpensAttempt(t *testing.T) {
 	running := newSnapshotRunFixture(t, ctx, store, "running")
 	tx, err = store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	require.NoError(t, store.FailAnalysisRunTx(ctx, tx, running.owner, running.runID, code))
 	require.NoError(t, tx.Commit(ctx))
@@ -243,6 +248,7 @@ func TestAnalysisSnapshotRunStoreReportsCancelledContext(t *testing.T) {
 	f := newSnapshotRunFixture(t, ctx, store, "queued")
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	defer func() { require.NoError(t, txcleanup.Rollback(ctx, tx)) }()
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

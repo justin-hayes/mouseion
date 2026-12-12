@@ -122,7 +122,7 @@ func (f *studyPlanningFixture) enqueuePlanning(t *testing.T, language string) {
 	t.Helper()
 	tx, err := f.h.store.Pool().Begin(f.h.ctx)
 	require.NoError(t, err)
-	require.NoError(t, study.EnqueueCoalescedPlanningTx(f.h.ctx, tx, f.owner, language))
+	require.NoError(t, study.EnqueueCoalescedPlanningTx(f.h.ctx, f.h.store, tx, f.owner, language))
 	require.NoError(t, tx.Commit(f.h.ctx))
 }
 
@@ -255,7 +255,7 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	require.Equal(t, 1, receipt.Accepted)
 
 	f.push(t, anchorStop, f.at)
-	require.NoError(t, (&analysis.PositionAnchorWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book, PlanStudy: true},
 	}))
 	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
@@ -264,7 +264,7 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	// A push at the stored position asks the anchoring for no plan, and its job
 	// leaves the plan count alone.
 	f.push(t, anchorStop, f.at.Add(time.Minute))
-	require.NoError(t, (&analysis.PositionAnchorWorker{Pool: f.h.store.Pool()}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store}).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book},
 	}))
 	assert.Equal(t, 1, planJobsFor(t, f.h, "de"), "an unmoved position plans nothing more")

@@ -162,10 +162,12 @@ func TestLockOwnerAnalysisTxHoldsTheOwnerUntilTheTransactionEnds(t *testing.T) {
 
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	require.NoError(t, store.LockOwnerAnalysisTx(ctx, tx, owner.ID))
 
 	contender, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, contender)
 	var locked bool
 	require.NoError(t, contender.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 191))`, owner.ID).Scan(&locked))
 	assert.False(t, locked, "the adopting transaction holds the owner's key until it ends")
@@ -175,6 +177,7 @@ func TestLockOwnerAnalysisTxHoldsTheOwnerUntilTheTransactionEnds(t *testing.T) {
 
 	after, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, after)
 	require.NoError(t, after.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 191))`, owner.ID).Scan(&locked))
 	assert.True(t, locked, "the lock releases with the transaction that took it")
 	require.NoError(t, after.Rollback(ctx))
@@ -190,6 +193,7 @@ func TestAnalysisSourceStructureStoreReportsADatabaseError(t *testing.T) {
 	require.NoError(t, err)
 	tx, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
+	cleanupIntegrationTx(t, tx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err = store.SourceStructureUpdateOffers(cancelled, owner.ID, []string{uuid.NewString()}, domain.ExtractedUnitsSchemaVersionV2, domain.StructureConventionSet)
