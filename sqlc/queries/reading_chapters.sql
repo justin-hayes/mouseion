@@ -9,7 +9,7 @@ WHERE owner_id = sqlc.arg('owner') AND revision_id = sqlc.arg('revision')
 ORDER BY document_digest;
 
 -- name: ListChapterUnitsForSnapshot :many
-SELECT unit_id, unit_order, spine_index, title, title_source
+SELECT unit_id, unit_order, spine_index, title, title_source, manifest_id
 FROM source_material_units
 WHERE owner_id = sqlc.arg('owner') AND snapshot_id = sqlc.arg('snapshot')
 ORDER BY unit_order;

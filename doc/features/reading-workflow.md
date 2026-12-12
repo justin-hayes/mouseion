@@ -162,7 +162,9 @@ repeated reading count once and never push a unit past 100%. A unit the learner
 skipped shows 0%, and the Book total is the covered share of all selected units'
 text, so a long skipped unit weighs more than a short one. The last read time is
 the latest such span that showed part of the unit, in the Reading position's age
-wording.
+wording. A unit whose title fell back to its EPUB manifest ID has no readable
+title, so it is shown by its place in reading order, "Section N", in every
+learner-facing place that names it.
 
 The section is absent when the Book has no placed Read span of at least 5
 seconds in its current analysis, so a Book the learner has not read on their
@@ -222,9 +224,9 @@ defined in [`CONTEXT.md`](../../CONTEXT.md).
   (`/body/DocFragment[N]/…`, N counted from 1) that has a unit in that
   analysis's text. Navigation, non-linear, non-XHTML and empty spine items have
   no unit, so a position in one shows no chapter. A front or back matter unit
-  still anchors. A unit titled only by its manifest ID reads "section N of M",
-  N being its place among the analysis's units in reading order and M their
-  number. A report for another file than the analysed one, a
+  still anchors. A unit titled only by its manifest ID reads "Section N", N
+  being its place among the analysis's units in reading order. A report for
+  another file than the analysed one, a
   Book with text but no analysis and a position outside the text add nothing.
 - **Current reading.** The Current reading hero at the top of Reading shows the
   full position (or **No position yet**) with its chapter and source. It records

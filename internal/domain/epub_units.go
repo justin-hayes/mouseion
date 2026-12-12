@@ -29,6 +29,25 @@ const (
 	UnitTitleManifestID = "manifest_id"
 )
 
+// UnitDisplayTitle is how a unit's title is shown to a learner. A unit whose
+// title fell back to its EPUB manifest ID is named by its place in reading
+// order, "Section N", so a raw id never reaches the page. ordinal is that place
+// from 1. A heading is shown unchanged, and so is a title a source supplies
+// under the manifest title that is not the id itself, such as a Classical
+// Work's title.
+func UnitDisplayTitle(title, titleSource, manifestID string, ordinal int) string {
+	if strings.TrimSpace(title) == "" || (titleSource == UnitTitleManifestID && title == manifestID) {
+		return SectionTitle(ordinal)
+	}
+	return title
+}
+
+// SectionTitle is a unit's learner-facing title when it has no heading of its
+// own: "Section N", N being its place in reading order from 1.
+func SectionTitle(ordinal int) string {
+	return "Section " + strconv.Itoa(ordinal)
+}
+
 type ExtractedUnits struct {
 	SchemaVersion int             `json:"schema_version"`
 	Units         []ExtractedUnit `json:"units"`

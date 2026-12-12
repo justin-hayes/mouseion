@@ -11,7 +11,8 @@ import (
 
 const listBookReadingShareUnits = `-- name: ListBookReadingShareUnits :many
 
-SELECT unit_id::text AS unit_id, title, selected, char_length(text)::bigint AS text_length
+SELECT unit_id::text AS unit_id, unit_order, title, title_source, manifest_id, selected,
+       char_length(text)::bigint AS text_length
   FROM source_material_units
  WHERE owner_id = $1::uuid AND source_material_id = $2::uuid
    AND snapshot_id = $3::uuid
@@ -25,19 +26,23 @@ type ListBookReadingShareUnitsParams struct {
 }
 
 type ListBookReadingShareUnitsRow struct {
-	UnitID     string
-	Title      string
-	Selected   bool
-	TextLength int64
+	UnitID      string
+	UnitOrder   int64
+	Title       string
+	TitleSource string
+	ManifestID  string
+	Selected    bool
+	TextLength  int64
 }
 
 // Reading share (#3104, spec #3101, ADR 0152): what Book detail says about how
 // much of a Book's text the learner read, worked out from the placed pieces of
 // its linked Read spans. Every query is scoped to the owner.
-// The units of the Book's current analysis's snapshot with their title, whether
-// Study selected them and the code-point length of their stored text, in reading
-// order. The length is the denominator of a unit's share; the text itself is
-// never sent.
+// The units of the Book's current analysis's snapshot with their title, title
+// source, manifest id, whether Study selected them and the code-point length of
+// their stored text, in reading order. The length is the denominator of a
+// unit's share; the text itself is never sent. The title source and manifest id
+// let the caller name a unit that has no heading of its own by its place.
 func (q *Queries) ListBookReadingShareUnits(ctx context.Context, arg ListBookReadingShareUnitsParams) ([]ListBookReadingShareUnitsRow, error) {
 	rows, err := q.db.Query(ctx, listBookReadingShareUnits, arg.Owner, arg.Source, arg.Snapshot)
 	if err != nil {
@@ -49,7 +54,10 @@ func (q *Queries) ListBookReadingShareUnits(ctx context.Context, arg ListBookRea
 		var i ListBookReadingShareUnitsRow
 		if err := rows.Scan(
 			&i.UnitID,
+			&i.UnitOrder,
 			&i.Title,
+			&i.TitleSource,
+			&i.ManifestID,
 			&i.Selected,
 			&i.TextLength,
 		); err != nil {

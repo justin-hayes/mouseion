@@ -132,7 +132,7 @@ func TestBookDetailShowsTheChapterOfAKosyncPosition(t *testing.T) {
 	})
 	t.Run("an untitled unit shows its place in the text", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[3]/body/p[1]")
-		require.Contains(t, s.alicePage(t), "in <span data-reading-chapter>section 2 of 3</span>")
+		require.Contains(t, s.alicePage(t), "in <span data-reading-chapter>Section 2</span>")
 	})
 	t.Run("a position outside the text still shows the position", func(t *testing.T) {
 		s.pushAs(t, s.aliceDevice, kosyncDocument, "/body/DocFragment[2]/body/p[1]")

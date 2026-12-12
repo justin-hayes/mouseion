@@ -169,8 +169,9 @@ func constructionOccurrence(ctx context.Context, queries *sqlcgen.Queries, owner
 		extent[i] = int(ordinal)
 	}
 	anchor := int(row.TokenOrdinal)
+	chapterTitle := domain.UnitDisplayTitle(row.ChapterTitle, row.TitleSource, row.ManifestID, int(row.UnitOrder)+1)
 	study := domain.SentenceStudy{
-		BookID: row.BookID, BookTitle: row.BookTitle, ChapterTitle: row.ChapterTitle, Citations: row.SentenceCitations, SentenceText: row.SentenceText,
+		BookID: row.BookID, BookTitle: row.BookTitle, ChapterTitle: chapterTitle, Citations: row.SentenceCitations, SentenceText: row.SentenceText,
 		UnitText: row.UnitText, SentenceStartOffset: row.SentenceUnitStartOffset, SentenceEndOffset: row.SentenceUnitEndOffset,
 		SentenceOrdinal: row.SentenceOrdinal, TargetOrdinal: -1, SyntaxState: syntaxStateNativeAGDT,
 		Constructions: []domain.SentenceStudyConstruction{{
@@ -189,7 +190,7 @@ func constructionOccurrence(ctx context.Context, queries *sqlcgen.Queries, owner
 			row.SentenceStartOffset, row.SentenceEndOffset, row.UnitStartOffset,
 			row.UnitEndOffset, row.BookStartOffset, row.BookEndOffset,
 			row.BookID, row.BookTitle, row.SourceMaterialID, row.AnalysisRunID,
-			row.CorpusID, row.UnitID, row.ChapterTitle, row.UnitOrder,
+			row.CorpusID, row.UnitID, chapterTitle, row.UnitOrder,
 			row.SentenceOrdinal, row.TokenOrdinal, row.SentenceCitations,
 		),
 		EffectiveLemma: row.CanonicalLemma,

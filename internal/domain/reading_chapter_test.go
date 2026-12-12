@@ -46,9 +46,9 @@ func TestParseDocFragment(t *testing.T) {
 // unit: a navigation page and an empty one.
 func chapterUnits() []ExtractedUnit {
 	return []ExtractedUnit{
-		{ID: "u0", Order: 0, SpineIndex: 0, Title: "Vorwort", TitleSource: UnitTitleHeading},
-		{ID: "u2", Order: 1, SpineIndex: 2, Title: "chap-02", TitleSource: UnitTitleManifestID},
-		{ID: "u4", Order: 2, SpineIndex: 4, Title: "Zweites Kapitel", TitleSource: UnitTitleHeading},
+		{ID: "u0", Order: 0, SpineIndex: 0, Title: "Vorwort", TitleSource: UnitTitleHeading, ManifestID: "chap-01"},
+		{ID: "u2", Order: 1, SpineIndex: 2, Title: "chap-02", TitleSource: UnitTitleManifestID, ManifestID: "chap-02"},
+		{ID: "u4", Order: 2, SpineIndex: 4, Title: "Zweites Kapitel", TitleSource: UnitTitleHeading, ManifestID: "chap-03"},
 	}
 }
 
@@ -76,6 +76,7 @@ func TestAnchorChapter(t *testing.T) {
 		{"the first fragment", deviceReport("/body/DocFragment[1]/body/p[1]"), text, ChapterAnchor{UnitID: "u0", Title: "Vorwort", Ordinal: 1, UnitCount: 3}, ""},
 		{"the last fragment", deviceReport("/body/DocFragment[5]/body/p[1]"), text, ChapterAnchor{UnitID: "u4", Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}, ""},
 		{"a manifest-ID title", deviceReport("/body/DocFragment[3]"), text, ChapterAnchor{UnitID: "u2", Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, ""},
+		{"a manifest title that is not the id", deviceReport("/body/DocFragment[3]"), &ChapterText{Analysed: true, DocumentDigests: []string{chapterDigest}, Units: []ExtractedUnit{{ID: "u2", Order: 0, SpineIndex: 2, Title: "Anabasis", TitleSource: UnitTitleManifestID, ManifestID: "xen-anab-b1"}}}, ChapterAnchor{UnitID: "u2", Title: "Anabasis", Ordinal: 1, UnitCount: 1}, ""},
 		{"a navigation or non-linear spine item has no unit", deviceReport("/body/DocFragment[2]"), text, ChapterAnchor{}, ErrChapterOutsideText},
 		{"an empty spine item has no unit", deviceReport("/body/DocFragment[4]"), text, ChapterAnchor{}, ErrChapterOutsideText},
 		{"a fragment past the spine", deviceReport("/body/DocFragment[9]"), text, ChapterAnchor{}, ErrChapterOutsideText},
@@ -113,8 +114,8 @@ func TestChapterAnchorLabel(t *testing.T) {
 		want   string
 	}{
 		{"a heading is the title", ChapterAnchor{Title: "Zweites Kapitel", Ordinal: 3, UnitCount: 3}, "Zweites Kapitel"},
-		{"a manifest ID reads as a section", ChapterAnchor{Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, "section 2 of 3"},
-		{"no title reads as a section", ChapterAnchor{Ordinal: 1, UnitCount: 4}, "section 1 of 4"},
+		{"a manifest ID reads as a section", ChapterAnchor{Title: "chap-02", FromManifestID: true, Ordinal: 2, UnitCount: 3}, "Section 2"},
+		{"no title reads as a section", ChapterAnchor{Ordinal: 1, UnitCount: 4}, "Section 1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

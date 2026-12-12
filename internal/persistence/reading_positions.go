@@ -87,7 +87,7 @@ func chapterUnits(rows []sqlcgen.ListChapterUnitsForSnapshotRow) ([]domain.Extra
 		if err := errors.Join(orderErr, spineErr); err != nil {
 			return nil, fmt.Errorf("invalid unit position: %w", err)
 		}
-		units = append(units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource})
+		units = append(units, domain.ExtractedUnit{ID: row.UnitID, Order: order, SpineIndex: spine, Title: row.Title, TitleSource: row.TitleSource, ManifestID: row.ManifestID})
 	}
 	return units, nil
 }
