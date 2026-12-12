@@ -16,7 +16,7 @@ import (
 // It changes no status, progress or material. A language Study does not serve,
 // or that is not one of the learner's study languages, is refused as setStudyStatus
 // does; a move past either end of its group changes nothing and says so.
-func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) setStudyPriority(store studyStatusStore, w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
 	}
@@ -36,12 +36,12 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	statuses, err := h.services.Store.Study.StudyLanguageStatuses(r.Context(), owner)
+	statuses, err := store.StudyLanguageStatuses(r.Context(), owner)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	positions, err := h.services.Store.Study.StudyLanguagePriorities(r.Context(), owner)
+	positions, err := store.StudyLanguagePriorities(r.Context(), owner)
 	if err != nil {
 		fail(w, err)
 		return
@@ -62,7 +62,7 @@ func (h *Handler) setStudyPriority(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	default:
-		if err := h.services.Store.Study.SetStudyLanguagePriorities(r.Context(), owner, result.Positions, h.now()); err != nil {
+		if err := store.SetStudyLanguagePriorities(r.Context(), owner, result.Positions, h.now()); err != nil {
 			fail(w, err)
 			return
 		}

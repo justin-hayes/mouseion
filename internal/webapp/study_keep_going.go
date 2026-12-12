@@ -83,7 +83,7 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 // Review contexts for the leading Mature candidates; nothing waits for it.
 func (h *Handler) loadStudyKeepGoingView(r *http.Request, owner string, view *studyPageView) (open bool, err error) {
 	ctx, store, now := r.Context(), h.services.Store.Study, h.now()
-	status, err := h.studyStatus(ctx, owner, view.Language)
+	status, err := h.studyStatus(ctx, store, owner, view.Language)
 	if err != nil {
 		return false, err
 	}
