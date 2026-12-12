@@ -197,7 +197,7 @@ func TestNoSQLTextOutsidePersistence(t *testing.T) {
 	})
 	require.NoError(t, err)
 	for _, finding := range findings {
-		t.Errorf("%s:%d contains SQL statement text (ADR 0185 §1). SQL belongs in a persistence sqlc query: add it under sqlc/queries/, wrap it with a method on *persistence.PostgresStore, and run make sqlc. A legitimate second database or a lock that cannot move needs a commented exemption in this test, as internal/dictionary's SQLite store has (ADR 0185 §2).",
+		t.Errorf("%s:%d contains SQL statement text (ADR 0185 §1). SQL belongs in a persistence sqlc query: add it under sqlc/queries/, wrap it with a method on *persistence.PostgresStore, and run make sqlc. A lock that cannot move may be a commented exemption here with its reason (ADR 0185 §1); a second database needs an amendment to ADR 0185 (§2).",
 			finding.file, finding.line)
 	}
 }
