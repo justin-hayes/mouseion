@@ -139,7 +139,7 @@ func TestSubmitReadingBookAnalysisPreparesTheCurrentBook(t *testing.T) {
 	})
 	var lockedBook string
 	require.NoError(t, transition.QueryRow(ctx, `SELECT id::text FROM books WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner.ID, book.ID).Scan(&lockedBook))
-	racedSubmission := make(chan domain.Handle, 1)
+	racedSubmission := make(chan domain.AnalysisJobHandle, 1)
 	racedErr := make(chan error, 1)
 	go func() {
 		racedHandle, submitErr := service.SubmitReadingBookAnalysis(ctx, owner.ID, book.ID, source.ID)
@@ -198,7 +198,7 @@ func TestRiverAnalysisFailsFastWhenDependencyParsingIsUnavailable(t *testing.T) 
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateDiscarded, status.State)
+	assert.Equal(t, domain.AnalysisJobStateDiscarded, status.State)
 	assert.Equal(t, domain.BookPreparationCodeDependencyParsingUnavailable, status.FailureCode)
 	assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
 	assert.Empty(t, status.Error, "the learner-facing sentence is derived from the code")
@@ -255,7 +255,7 @@ func TestRiverAnalysisAcceptsLanguagesWithAndWithoutNamedEntityRecognition(t *te
 			require.NoError(t, err)
 			status, err := service.Wait(ctx, owner.ID, handle.ID)
 			require.NoError(t, err)
-			assert.Equal(t, domain.JobStateCompleted, status.State)
+			assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 			assert.Equal(t, 1, calls, "the analyzer ran for the accepted language")
 		})
 	}
@@ -322,7 +322,7 @@ func TestRiverAnalysisPersistsNormalizedCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.State != domain.JobStateCompleted {
+	if status.State != domain.AnalysisJobStateCompleted {
 		t.Fatalf("status = %+v", status)
 	}
 	corpus, err := service.Result(ctx, owner.ID, handle.ID)
@@ -456,7 +456,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, status.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	assert.Equal(t, []string{"Kapitel Inhalt."}, analyzed)
 
 	var configIdentity string
@@ -500,7 +500,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	wholeStatus, err := service.Wait(ctx, owner.ID, wholeHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, wholeStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, wholeStatus.State)
 	assert.Equal(t, []string{"Kapitel Inhalt.", "Erster Inhalt.", "Zweiter Inhalt."}, analyzed)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT config_identity FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, wholeHandle.RunID).Scan(&configIdentity))
 	assert.Equal(t, snapshotConfigIdentity, configIdentity)
@@ -522,7 +522,7 @@ func TestRiverAnalysisSelectsMainTextAndVersionsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	noOpStatus, err := service.Wait(ctx, owner.ID, noOpHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, noOpStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, noOpStatus.State)
 	assert.Equal(t, []string{"Kapitel Inhalt.", "Erster Inhalt.", "Zweiter Inhalt.", "Main Inhalt.", "Weiterer Inhalt."}, analyzed)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT config_identity FROM analysis_runs WHERE owner_id=$1 AND id=$2`, owner.ID, noOpHandle.RunID).Scan(&configIdentity))
 	assert.Equal(t, snapshotConfigIdentity, configIdentity)
@@ -561,7 +561,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 	require.NoError(t, err)
 	first, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateDiscarded, first.State)
+	assert.Equal(t, domain.AnalysisJobStateDiscarded, first.State)
 	assert.Equal(t, domain.JobLifecycleFailed, first.Lifecycle)
 	assert.Equal(t, domain.BookPreparationStageFinalize, first.Stage)
 	assert.Equal(t, 1, calls, "initial analyzer execution")
@@ -582,7 +582,7 @@ func TestCompletedCorpusPublicationCanRetryWithoutRerunningNLP(t *testing.T) {
 	assert.Equal(t, handle.RunID, retry.RunID, "publication retry reuses the completed run")
 	status, err := service.Wait(ctx, owner.ID, retry.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, status.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	assert.Equal(t, 1, calls, "publication retry must not rerun NLP")
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3`, owner.ID, book.ID, handle.RunID).Scan(&currentCount))
 	assert.Equal(t, 1, currentCount, "retry promotes exactly the completed analysis")
@@ -800,7 +800,7 @@ func TestAnalysisPublishesWithoutGeneratingCandidates(t *testing.T) {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, status.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	assert.Equal(t, 1, calls)
 	var corpusID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2 AND state='completed'`, owner.ID, handle.RunID).Scan(&corpusID))
@@ -845,7 +845,7 @@ func TestQueuedPublicationCanBeCancelledAndRetriedWithoutDiscardingCorpus(t *tes
 
 	cancelled, err := service.Cancel(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.AnalysisJobStateCancelled, cancelled.State)
 	assert.Equal(t, domain.JobLifecycleCancelled, cancelled.Lifecycle)
 	assert.Equal(t, domain.BookPreparationStageFinalize, cancelled.Stage)
 	var corpusStatus string
@@ -903,7 +903,7 @@ func TestAnalysisStatusReportsDiscardedFinalizationAsFailed(t *testing.T) {
 	status, err := service.Get(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
 	t.Run("reports the run as discarded", func(t *testing.T) {
-		require.Equal(t, domain.JobStateDiscarded, status.State)
+		require.Equal(t, domain.AnalysisJobStateDiscarded, status.State)
 	})
 	t.Run("reports the failed finalization lifecycle at the finalize stage", func(t *testing.T) {
 		require.Equal(t, domain.JobLifecycleFailed, status.Lifecycle)
@@ -939,7 +939,7 @@ func TestAnalysisJobListReconcilesFinalizationWithRiver(t *testing.T) {
 		want       domain.JobLifecycleState
 	}{
 		{name: "discarded", riverState: string(rivertype.JobStateDiscarded), want: domain.JobLifecycleFailed},
-		{name: "cancelled", riverState: string(domain.JobStateCancelled), want: domain.JobLifecycleCancelled},
+		{name: "cancelled", riverState: string(domain.AnalysisJobStateCancelled), want: domain.JobLifecycleCancelled},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -997,7 +997,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		require.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		require.Equal(t, domain.JobStateAvailable, status.State)
+		require.Equal(t, domain.AnalysisJobStateAvailable, status.State)
 	})
 
 	_, err = pool.Exec(ctx, `UPDATE analysis_run_attempts SET state='running',started_at=now() WHERE run_id=$1`, handle.RunID)
@@ -1007,7 +1007,7 @@ func TestAnalysisStatusReportsCompletedRunAsFinalizing(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		require.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		require.Equal(t, domain.JobStateRunning, status.State)
+		require.Equal(t, domain.AnalysisJobStateRunning, status.State)
 	})
 }
 
@@ -1073,7 +1073,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	})
 	status, err := service.Wait(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, status.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	assert.Equal(t, 100, status.Progress)
 	analyzedChunksMu.Lock()
 	require.Len(t, analyzedChunks, 2, "Analyze() call count = %d, want 2", len(analyzedChunks))
@@ -1095,7 +1095,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.InDelta(t, float64(1), corpus.Statistics.TextProfile.MedianSentenceTokenCount, 1e-9)
 	completedStatus, err := service.Cancel(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, completedStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, completedStatus.State)
 	assert.Equal(t, domain.JobLifecycleCompleted, completedStatus.Lifecycle)
 	_, err = service.Result(ctx, bob.ID, handle.ID)
 	t.Run("cross-owner result is not found", func(t *testing.T) {
@@ -1108,7 +1108,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	legacyStatus, err := service.Wait(ctx, alice.ID, legacyHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, legacyStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, legacyStatus.State)
 	legacyCorpus, err := service.Result(ctx, alice.ID, legacyHandle.ID)
 	require.NoError(t, err, "legacy EPUB corpus = %+v, %v", legacyCorpus, err)
 
@@ -1118,7 +1118,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	failure, err := service.Wait(ctx, alice.ID, failureHandle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateDiscarded, failure.State)
+	assert.Equal(t, domain.AnalysisJobStateDiscarded, failure.State)
 	assert.Equal(t, domain.BookPreparationCodeAnalysisFailed, failure.FailureCode)
 	failureRetry, err := service.SubmitAnalysis(ctx, alice.ID, failing.ID)
 	require.NoError(t, err)
@@ -1126,7 +1126,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.NotEqual(t, failureHandle.JobID, failureRetry.JobID)
 	failureRetried, err := service.Wait(ctx, alice.ID, failureRetry.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateDiscarded, failureRetried.State)
+	assert.Equal(t, domain.AnalysisJobStateDiscarded, failureRetried.State)
 	assert.Equal(t, 2, failureRetried.AttemptCount)
 
 	cancelSource, err := putAnalysisSource(ctx, store, alice.ID, "job-cancel", "Cancel", "cancel", "sha256:job-cancel")
@@ -1135,11 +1135,11 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	cancelled, err := service.Cancel(ctx, alice.ID, cancelHandle.ID)
 	require.NoError(t, err)
-	if cancelled.State != domain.JobStateCancelled {
+	if cancelled.State != domain.AnalysisJobStateCancelled {
 		cancelled, err = service.Wait(ctx, alice.ID, cancelHandle.ID)
 		require.NoError(t, err)
 	}
-	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.AnalysisJobStateCancelled, cancelled.State)
 	cancelRetry, err := service.SubmitAnalysis(ctx, alice.ID, cancelSource.ID)
 	require.NoError(t, err)
 	assert.Equal(t, cancelHandle.ID, cancelRetry.ID)
@@ -1161,7 +1161,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.Equal(t, handle.ID, current.ID, "current analysis did not reuse snapshot run")
 	currentStatus, err := service.Wait(ctx, alice.ID, current.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, currentStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, currentStatus.State)
 	updated, err := putAnalysisSource(ctx, store, alice.ID, "job-source", "Job updated", "updated text", "sha256:job-success-updated")
 	require.NoError(t, err)
 	assert.Equal(t, source.ID, updated.ID)
@@ -1171,7 +1171,7 @@ func TestRiverAnalysisLifecycleDedupAndOwnership(t *testing.T) {
 	assert.NotEqual(t, handle.ID, changed.ID, "content revision reused completed analysis handle %d", handle.ID)
 	changedStatus, err := service.Wait(ctx, alice.ID, changed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, changedStatus.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, changedStatus.State)
 }
 
 type failingAnalysisCancellationClient struct {
@@ -1235,7 +1235,7 @@ func TestAnalysisCancellationKeepsDurableStateWhenRiverCleanupFails(t *testing.T
 
 			status, cancelErr := service.Cancel(ctx, owner.ID, handle.ID)
 			require.NoError(t, cancelErr)
-			assert.Equal(t, domain.JobStateCancelled, status.State)
+			assert.Equal(t, domain.AnalysisJobStateCancelled, status.State)
 			assert.Equal(t, domain.JobLifecycleCancelled, status.Lifecycle)
 
 			var runState, attemptState string
@@ -1296,7 +1296,7 @@ func TestAnalysisRunSurvivesDispositionChanges(t *testing.T) {
 	releaseOnce.Do(func() { close(release) })
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCompleted, status.State)
+	assert.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	reusedCompleted, err := service.SubmitAnalysis(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, handle.ID, reusedCompleted.ID)
@@ -1338,7 +1338,7 @@ func TestRiverAnalysisFailsWhenSourceRevisionIsNoLongerCurrent(t *testing.T) {
 
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateDiscarded, status.State)
+	assert.Equal(t, domain.AnalysisJobStateDiscarded, status.State)
 	assert.Equal(t, domain.BookPreparationCodeAnalysisFailed, status.FailureCode)
 	assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
 	assert.Empty(t, status.Error, "the learner-facing sentence is derived from the code")
@@ -1374,7 +1374,7 @@ func TestRiverAnalysisRecordsFailureAcrossRunAttemptJobAndHistory(t *testing.T) 
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, owner.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.JobStateDiscarded, status.State)
+	require.Equal(t, domain.AnalysisJobStateDiscarded, status.State)
 
 	t.Run("run and attempt carry the failure code", func(t *testing.T) {
 		var runState, runCode, attemptState, attemptCode string
@@ -1442,34 +1442,36 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		submit   func() (domain.Handle, error)
+		submit   func() (domain.AnalysisJobHandle, error)
 		wantErr  error
 		wantText string
 	}{
-		{name: "missing owner", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, " ", linkedSource.ID) }, wantText: "analysis owner and source are required"},
-		{name: "missing source identifier", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, " ") }, wantText: "analysis owner and source are required"},
-		{name: "missing book identifier", submit: func() (domain.Handle, error) {
+		{name: "missing owner", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, " ", linkedSource.ID) }, wantText: "analysis owner and source are required"},
+		{name: "missing source identifier", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, " ") }, wantText: "analysis owner and source are required"},
+		{name: "missing book identifier", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, "  ", linkedSource.ID)
 		}, wantText: "analysis Book is required"},
-		{name: "malformed book identifier", submit: func() (domain.Handle, error) {
+		{name: "malformed book identifier", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, "not-a-uuid", linkedSource.ID)
 		}, wantText: "lock Book in Reading for analysis"},
-		{name: "missing book", submit: func() (domain.Handle, error) {
+		{name: "missing book", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, absentUUID, linkedSource.ID)
 		}, wantErr: domain.ErrAnalysisJobNotFound},
-		{name: "unknown source", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: domain.ErrAnalysisJobNotFound},
-		{name: "source belongs to another book", submit: func() (domain.Handle, error) {
+		{name: "unknown source", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, absentUUID) }, wantErr: domain.ErrAnalysisJobNotFound},
+		{name: "source belongs to another book", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, otherBook.ID, linkedSource.ID)
 		}, wantErr: domain.ErrAnalysisJobNotFound},
-		{name: "non-EPUB source", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
-		{name: "EPUB without current revision", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
-		{name: "EPUB without extracted units", submit: func() (domain.Handle, error) { return service.SubmitAnalysis(ctx, owner.ID, missingUnits.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable, wantText: "load extracted EPUB units"},
+		{name: "non-EPUB source", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
+		{name: "EPUB without current revision", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
+		{name: "EPUB without extracted units", submit: func() (domain.AnalysisJobHandle, error) {
+			return service.SubmitAnalysis(ctx, owner.ID, missingUnits.ID)
+		}, wantErr: domain.ErrExtractedUnitsUnavailable, wantText: "load extracted EPUB units"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			handle, submitErr := test.submit()
 			require.Error(t, submitErr)
-			assert.Equal(t, domain.Handle{}, handle)
+			assert.Equal(t, domain.AnalysisJobHandle{}, handle)
 			if test.wantErr != nil {
 				require.ErrorIs(t, submitErr, test.wantErr)
 			}
@@ -1710,7 +1712,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, sourceErr)
 		return source
 	}
-	submit := func(t *testing.T, identifier string) domain.Handle {
+	submit := func(t *testing.T, identifier string) domain.AnalysisJobHandle {
 		t.Helper()
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, newSource(t, identifier).ID)
 		require.NoError(t, submitErr)
@@ -1730,7 +1732,7 @@ func TestAnalysisRetryTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, json.Unmarshal(details, &recorded))
 		assert.Equal(t, from, recorded["from"])
 	}
-	detachLiveWork := func(t *testing.T, handle domain.Handle) {
+	detachLiveWork := func(t *testing.T, handle domain.AnalysisJobHandle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `DELETE FROM analysis_run_attempts WHERE run_id=$1`, handle.RunID)
 		require.NoError(t, execErr)
@@ -1897,7 +1899,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) domain.Handle {
+	submit := func(t *testing.T, identifier string) domain.AnalysisJobHandle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)
@@ -1923,7 +1925,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 AND args->>'run_id'=$3 AND state IN ('available','pending','running','retryable','scheduled')`, (JobArgs{}).Kind(), owner.ID, runID).Scan(&count))
 		return count
 	}
-	detachLiveWork := func(t *testing.T, handle domain.Handle) {
+	detachLiveWork := func(t *testing.T, handle domain.AnalysisJobHandle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `DELETE FROM river_job WHERE id=$1`, handle.JobID)
 		require.NoError(t, execErr)
@@ -1936,7 +1938,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "queued", runState(t, handle.RunID))
 		assert.Equal(t, 1, attemptCount(t, handle.RunID))
 		assert.Equal(t, 1, liveJobCount(t, handle.RunID))
-		assert.Equal(t, domain.JobStateAvailable, status.State)
+		assert.Equal(t, domain.AnalysisJobStateAvailable, status.State)
 	})
 
 	t.Run("queued run without live work re-enqueues", func(t *testing.T) {
@@ -1947,7 +1949,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "queued", runState(t, handle.RunID))
 		assert.Equal(t, 2, attemptCount(t, handle.RunID))
 		assert.Equal(t, 1, liveJobCount(t, handle.RunID))
-		assert.Equal(t, domain.JobStateAvailable, status.State)
+		assert.Equal(t, domain.AnalysisJobStateAvailable, status.State)
 	})
 
 	t.Run("running run without live work is failed", func(t *testing.T) {
@@ -1965,7 +1967,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, string(domain.BookPreparationCodeAnalysisInterrupted), attemptCode)
 		assert.Equal(t, domain.BookPreparationCodeAnalysisInterrupted, status.FailureCode)
 		assert.Equal(t, domain.BookPreparationStageAnalysis, status.Stage)
-		assert.Equal(t, domain.JobStateDiscarded, status.State)
+		assert.Equal(t, domain.AnalysisJobStateDiscarded, status.State)
 	})
 
 	t.Run("running run with live work stays running", func(t *testing.T) {
@@ -1975,7 +1977,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		status, reconcileErr := service.Reconcile(ctx, owner.ID, handle.ID)
 		require.NoError(t, reconcileErr)
 		assert.Equal(t, "running", runState(t, handle.RunID))
-		assert.Equal(t, domain.JobStateRunning, status.State)
+		assert.Equal(t, domain.AnalysisJobStateRunning, status.State)
 	})
 
 	t.Run("settled run is reported unchanged", func(t *testing.T) {
@@ -1987,7 +1989,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		assert.Equal(t, "completed", runState(t, handle.RunID))
 		assert.Equal(t, domain.JobLifecycleRunning, status.Lifecycle)
 		assert.Equal(t, domain.BookPreparationStageFinalize, status.Stage)
-		assert.Equal(t, domain.JobStateAvailable, status.State)
+		assert.Equal(t, domain.AnalysisJobStateAvailable, status.State)
 	})
 
 	t.Run("legacy handle is reported unchanged", func(t *testing.T) {
@@ -2000,7 +2002,7 @@ func TestAnalysisReconcileTransitionsSnapshotRuns(t *testing.T) {
 		status, reconcileErr := service.Reconcile(ctx, owner.ID, job.Job.ID)
 		require.NoError(t, reconcileErr)
 		assert.Empty(t, status.RunID)
-		assert.Equal(t, domain.JobStateAvailable, status.State)
+		assert.Equal(t, domain.AnalysisJobStateAvailable, status.State)
 	})
 
 	t.Run("unknown handle is not found", func(t *testing.T) {
@@ -2034,7 +2036,7 @@ func TestAnalysisCancelLegacyJobFollowsRiverLifecycle(t *testing.T) {
 
 	cancelled, err := service.Cancel(ctx, owner.ID, job.Job.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.JobStateCancelled, cancelled.State)
+	assert.Equal(t, domain.AnalysisJobStateCancelled, cancelled.State)
 	assert.Empty(t, cancelled.RunID)
 }
 
@@ -2187,7 +2189,7 @@ func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) domain.Handle {
+	submit := func(t *testing.T, identifier string) domain.AnalysisJobHandle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)
@@ -2195,7 +2197,7 @@ func TestAnalysisReconcileSurfacesOperationalFailures(t *testing.T) {
 		require.NoError(t, submitErr)
 		return handle
 	}
-	runningOrphan := func(t *testing.T, handle domain.Handle) {
+	runningOrphan := func(t *testing.T, handle domain.AnalysisJobHandle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='running',started_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
 		require.NoError(t, execErr)
@@ -2358,13 +2360,13 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		require.NoError(t, sourceErr)
 		return source
 	}
-	submit := func(t *testing.T, identifier string) domain.Handle {
+	submit := func(t *testing.T, identifier string) domain.AnalysisJobHandle {
 		t.Helper()
 		handle, submitErr := service.SubmitAnalysis(ctx, owner.ID, putSource(t, identifier).ID)
 		require.NoError(t, submitErr)
 		return handle
 	}
-	completeRun := func(t *testing.T, handle domain.Handle) {
+	completeRun := func(t *testing.T, handle domain.AnalysisJobHandle) {
 		t.Helper()
 		_, execErr := pool.Exec(ctx, `UPDATE analysis_runs SET state='completed',completed_at=now() WHERE owner_id=$1 AND id=$2`, owner.ID, handle.RunID)
 		require.NoError(t, execErr)
@@ -2404,7 +2406,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		failing := NewService(pool, &failingAnalysisCancellationClient{Client: riverClient, err: errors.New("River cancellation unavailable")})
 		cancelled, cancelErr := failing.Cancel(ctx, owner.ID, handle.ID)
 		require.NoError(t, cancelErr)
-		assert.Equal(t, domain.JobStateCancelled, cancelled.State)
+		assert.Equal(t, domain.AnalysisJobStateCancelled, cancelled.State)
 		assert.Equal(t, domain.JobLifecycleCancelled, cancelled.Lifecycle)
 		assert.Equal(t, domain.BookPreparationStageFinalize, cancelled.Stage)
 	})
@@ -2429,7 +2431,7 @@ func TestAnalysisCancelAndRetrySurfaceOperationalFailures(t *testing.T) {
 		require.NoError(t, execErr)
 		settled, cancelErr := service.Cancel(ctx, owner.ID, handle.ID)
 		require.NoError(t, cancelErr)
-		assert.Equal(t, domain.JobStateCancelled, settled.State)
+		assert.Equal(t, domain.AnalysisJobStateCancelled, settled.State)
 	})
 
 	t.Run("orphaned running retry surfaces run write failure", func(t *testing.T) {
@@ -2495,7 +2497,7 @@ func TestAnalysisRetrySurfacesSnapshotArgsFailure(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(pool, riverClient)
 
-	submit := func(t *testing.T, identifier string) domain.Handle {
+	submit := func(t *testing.T, identifier string) domain.AnalysisJobHandle {
 		t.Helper()
 		source, sourceErr := putAnalysisSource(ctx, store, owner.ID, identifier, identifier, "Guten Tag.", "sha256:"+identifier)
 		require.NoError(t, sourceErr)

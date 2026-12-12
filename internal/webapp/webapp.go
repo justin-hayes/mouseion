@@ -201,13 +201,13 @@ type BookAnalysisExportStore interface {
 type (
 	csrfFailureContextKey struct{}
 	Analysis              interface {
-		SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error)
-		Get(context.Context, string, int64) (domain.Status, error)
-		Reconcile(context.Context, string, int64) (domain.Status, error)
-		Retry(context.Context, string, int64) (domain.Handle, error)
+		SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error)
+		Get(context.Context, string, int64) (domain.AnalysisJobStatus, error)
+		Reconcile(context.Context, string, int64) (domain.AnalysisJobStatus, error)
+		Retry(context.Context, string, int64) (domain.AnalysisJobHandle, error)
 		// RetryClassicalGeneration re-enqueues a failed device-file generation.
 		RetryClassicalGeneration(context.Context, string, string) (domain.ClassicalGenerationHandle, error)
-		Cancel(context.Context, string, int64) (domain.Status, error)
+		Cancel(context.Context, string, int64) (domain.AnalysisJobStatus, error)
 		EnqueueBrowseCountRebuild(context.Context, string, string) error
 		GetCompletedAnalysis(context.Context, string, string, string) (domain.CompletedAnalysis, error)
 	}
@@ -230,14 +230,14 @@ type EPUBAcquisition interface {
 // pipeline identity is unknown.
 type AnalysisUpdates interface {
 	AnalysisUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.AnalysisUpdateCandidate, error)
-	SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (domain.Handle, error)
+	SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (domain.AnalysisJobHandle, error)
 }
 
 // SourceStructureUpdates offers and submits learner-confirmed Source structure
 // updates (ADR 0103). A nil seam offers nothing.
 type SourceStructureUpdates interface {
 	SourceStructureUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.SourceStructureUpdateCandidate, error)
-	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (domain.Handle, error)
+	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (domain.AnalysisJobHandle, error)
 }
 
 type AnalysisInsights interface {

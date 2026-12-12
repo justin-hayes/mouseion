@@ -112,11 +112,11 @@ func TestFixtureAnalysisJobHandlesAreFixed(t *testing.T) {
 
 	submitted, err := analysis.SubmitReadingBookAnalysis(ctx, OwnerID, SourceID, ResultRunID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, submitted)
+	assert.Equal(t, domain.AnalysisJobHandle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, submitted)
 
 	retried, err := analysis.Retry(ctx, OwnerID, 42)
 	require.NoError(t, err)
-	assert.Equal(t, domain.Handle{ID: 43, DisplayNumber: 2}, retried)
+	assert.Equal(t, domain.AnalysisJobHandle{ID: 43, DisplayNumber: 2}, retried)
 
 	generation, err := analysis.RetryClassicalGeneration(ctx, OwnerID, SourceID)
 	require.NoError(t, err)

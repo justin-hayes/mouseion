@@ -50,17 +50,17 @@ func createAccount(t *testing.T, ctx context.Context, store *persistence.Postgre
 	return u
 }
 
-func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (domain.Handle, error) {
+func (r *recordingAnalysis) SubmitReadingBookAnalysis(_ context.Context, owner, _, source string) (domain.AnalysisJobHandle, error) {
 	r.owner, r.source, r.scope = owner, source, ""
 	r.calls++
-	return domain.Handle{ID: 42, DisplayNumber: 1}, nil
+	return domain.AnalysisJobHandle{ID: 42, DisplayNumber: 1}, nil
 }
 
-func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (domain.Status, error) {
+func (r *recordingAnalysis) Get(_ context.Context, owner string, id int64) (domain.AnalysisJobStatus, error) {
 	if owner != r.owner || id != 42 {
-		return domain.Status{}, domain.ErrAnalysisJobNotFound
+		return domain.AnalysisJobStatus{}, domain.ErrAnalysisJobNotFound
 	}
-	return domain.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
+	return domain.AnalysisJobStatus{ID: 42, DisplayNumber: 1, State: domain.AnalysisJobStateCompleted, Progress: 100, CorpusID: "corpus-result", Attempt: 1}, nil
 }
 
 func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {

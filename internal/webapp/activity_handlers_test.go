@@ -285,11 +285,11 @@ func TestJobsAddressesRedirectToActivity(t *testing.T) {
 // analysisLookup overrides the fixture analysis Get.
 type analysisLookup struct {
 	fixtures.Analysis
-	status domain.Status
+	status domain.AnalysisJobStatus
 	err    error
 }
 
-func (a analysisLookup) Get(context.Context, string, int64) (domain.Status, error) {
+func (a analysisLookup) Get(context.Context, string, int64) (domain.AnalysisJobStatus, error) {
 	return a.status, a.err
 }
 
@@ -322,12 +322,12 @@ func TestJobRedirectResolvesTheJobsBook(t *testing.T) {
 	})
 	t.Run("a job whose Book is gone lands on Activity", func(t *testing.T) {
 		t.Parallel()
-		h, cookies := session(t, analysisLookup{status: domain.Status{SourceMaterialID: "no-such-source"}}, nil)
+		h, cookies := session(t, analysisLookup{status: domain.AnalysisJobStatus{SourceMaterialID: "no-such-source"}}, nil)
 		assert.Equal(t, "/activity", activityGet(t, h, cookies, "/jobs/7").Header().Get("Location"))
 	})
 	t.Run("a failed Book read fails", func(t *testing.T) {
 		t.Parallel()
-		h, cookies := session(t, analysisLookup{status: domain.Status{SourceMaterialID: "fixture-running"}}, func(services *Services) {
+		h, cookies := session(t, analysisLookup{status: domain.AnalysisJobStatus{SourceMaterialID: "fixture-running"}}, func(services *Services) {
 			services.Store.Reading = failingBooksReadingStore{services.Store.Reading}
 		})
 		assert.Equal(t, http.StatusInternalServerError, activityGet(t, h, cookies, "/jobs/7").Code)
@@ -363,12 +363,12 @@ func TestJobActionsReturnToActivity(t *testing.T) {
 // refusingJobActions refuses every Cancel and Retry.
 type refusingJobActions struct{ fixtures.Analysis }
 
-func (refusingJobActions) Cancel(context.Context, string, int64) (domain.Status, error) {
-	return domain.Status{}, errors.New("not running")
+func (refusingJobActions) Cancel(context.Context, string, int64) (domain.AnalysisJobStatus, error) {
+	return domain.AnalysisJobStatus{}, errors.New("not running")
 }
 
-func (refusingJobActions) Retry(context.Context, string, int64) (domain.Handle, error) {
-	return domain.Handle{}, errors.New("not retryable")
+func (refusingJobActions) Retry(context.Context, string, int64) (domain.AnalysisJobHandle, error) {
+	return domain.AnalysisJobHandle{}, errors.New("not retryable")
 }
 
 func TestBookActionsFromActivityReturnThere(t *testing.T) {

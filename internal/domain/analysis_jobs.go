@@ -5,39 +5,41 @@ import (
 	"time"
 )
 
-// JobState is River's job-state vocabulary expressed without River, so the
-// analysis value types below can live in domain (ADR 0091 §1). Analysis
+// AnalysisJobState is River's job-state vocabulary expressed without River, so
+// the analysis value types below can live in domain (ADR 0091 §1). Analysis
 // converts between this type and River's job state at its boundary.
-type JobState string
+type AnalysisJobState string
 
 const (
-	JobStateAvailable JobState = "available"
-	JobStateCancelled JobState = "cancelled"
-	JobStateCompleted JobState = "completed"
-	JobStateDiscarded JobState = "discarded"
-	JobStatePending   JobState = "pending"
-	JobStateRetryable JobState = "retryable"
-	JobStateRunning   JobState = "running"
-	JobStateScheduled JobState = "scheduled"
+	AnalysisJobStateAvailable AnalysisJobState = "available"
+	AnalysisJobStateCancelled AnalysisJobState = "cancelled"
+	AnalysisJobStateCompleted AnalysisJobState = "completed"
+	AnalysisJobStateDiscarded AnalysisJobState = "discarded"
+	AnalysisJobStatePending   AnalysisJobState = "pending"
+	AnalysisJobStateRetryable AnalysisJobState = "retryable"
+	AnalysisJobStateRunning   AnalysisJobState = "running"
+	AnalysisJobStateScheduled AnalysisJobState = "scheduled"
 )
 
 // ErrAnalysisJobNotFound refuses a status read for an analysis job the owner
-// does not have.
+// does not have. It is also returned when a submission's Book or source is
+// missing (admitToReadBookAnalysis and loadSubmissionInputs in
+// internal/analysis).
 var ErrAnalysisJobNotFound = errors.New("analysis job: not found")
 
-// Handle identifies one analysis job submission.
-type Handle struct {
+// AnalysisJobHandle identifies one analysis job submission.
+type AnalysisJobHandle struct {
 	ID, DisplayNumber int64
 	RunID             string
 	JobID             int64
 }
 
-// Status is the live projection of one analysis job.
-type Status struct {
+// AnalysisJobStatus is the live projection of one analysis job.
+type AnalysisJobStatus struct {
 	ID               int64
 	DisplayNumber    int64
 	SourceMaterialID string
-	State            JobState
+	State            AnalysisJobState
 	Progress         int
 	Error            string
 	FailureCode      BookPreparationCode

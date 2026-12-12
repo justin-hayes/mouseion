@@ -33,7 +33,7 @@ type ClassicalGeneration interface {
 
 // Analysis submits the analysis job an EPUB Book needs.
 type Analysis interface {
-	SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error)
+	SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error)
 }
 
 // EPUBAcquisition enqueues the durable acquisition job a Book without a current

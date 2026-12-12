@@ -291,8 +291,8 @@ func (unavailableEPUBAcquisition) SubmitEPUBAcquisition(context.Context, string,
 // unavailableAnalysis stands in for a deployment with no analysis seam.
 type unavailableAnalysis struct{}
 
-func (unavailableAnalysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error) {
-	return domain.Handle{}, errReadingIntentAnalysisUnavailable
+func (unavailableAnalysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error) {
+	return domain.AnalysisJobHandle{}, errReadingIntentAnalysisUnavailable
 }
 
 // readingIntentModule returns the module the server composed. A handler without

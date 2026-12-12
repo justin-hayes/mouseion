@@ -405,13 +405,13 @@ func TestPreparationUnavailableIsNotLoggedAsFailure(t *testing.T) {
 
 // fakeAnalysis records the analysis submission the EPUB implementation makes.
 type fakeAnalysis struct {
-	handle   domain.Handle
+	handle   domain.AnalysisJobHandle
 	err      error
 	calls    int
 	sourceID string
 }
 
-func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, sourceID string) (domain.Handle, error) {
+func (f *fakeAnalysis) SubmitReadingBookAnalysis(_ context.Context, _, _, sourceID string) (domain.AnalysisJobHandle, error) {
 	f.calls++
 	f.sourceID = sourceID
 	return f.handle, f.err
@@ -453,7 +453,7 @@ func TestEPUBPreparationEnqueuesAcquisitionForAMissingSource(t *testing.T) {
 func TestEPUBPreparationSubmitsAnalysisForABookThatAlreadyHasItsEPUB(t *testing.T) {
 	t.Parallel()
 	acquisition := &fakeEPUBAcquisition{}
-	analysisSubmission := &fakeAnalysis{handle: domain.Handle{ID: 4, DisplayNumber: 12, RunID: "run-1"}}
+	analysisSubmission := &fakeAnalysis{handle: domain.AnalysisJobHandle{ID: 4, DisplayNumber: 12, RunID: "run-1"}}
 	preparation := epubPreparation{analysis: analysisSubmission, acquisition: acquisition}
 
 	got := preparation.Prepare(context.Background(), "owner", epubBook("source-1"))

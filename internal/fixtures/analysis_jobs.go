@@ -219,22 +219,22 @@ func fixtureJobs() []domain.AnalysisJob {
 // in fixtureCancellableJobID changes state, and only in Store memory.
 type Analysis struct{ Store *Store }
 
-func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.Handle, error) {
-	return domain.Handle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, nil
+func (Analysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error) {
+	return domain.AnalysisJobHandle{ID: 42, DisplayNumber: 1, RunID: ResultRunID}, nil
 }
 
-func (a Analysis) Get(_ context.Context, _ string, id int64) (domain.Status, error) {
+func (a Analysis) Get(_ context.Context, _ string, id int64) (domain.AnalysisJobStatus, error) {
 	if state, ok := a.cancellableJobState(id); ok {
-		return domain.Status{ID: id, DisplayNumber: 19, State: domain.JobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
+		return domain.AnalysisJobStatus{ID: id, DisplayNumber: 19, State: domain.AnalysisJobState(state), Progress: 35, SourceMaterialID: fixtureRunningSourceID, RunID: "fixture-cancellable-run", Lifecycle: domain.JobLifecycleForRiverState(state), Stage: domain.BookPreparationStageAnalysis}, nil
 	}
 	if id == 43 {
-		return domain.Status{ID: 43, DisplayNumber: 2, State: domain.JobStateDiscarded, SourceMaterialID: "fixture-failed", FailureCode: domain.BookPreparationCodeAnalysisFailed, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, Progress: 42}, nil
+		return domain.AnalysisJobStatus{ID: 43, DisplayNumber: 2, State: domain.AnalysisJobStateDiscarded, SourceMaterialID: "fixture-failed", FailureCode: domain.BookPreparationCodeAnalysisFailed, Lifecycle: domain.JobLifecycleFailed, Stage: domain.BookPreparationStageAnalysis, Progress: 42}, nil
 	}
-	return domain.Status{ID: 42, DisplayNumber: 1, State: domain.JobStateCompleted, Progress: 100, SourceMaterialID: SourceID, CorpusID: "fixture-corpus", RunID: ResultRunID, Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize}, nil
+	return domain.AnalysisJobStatus{ID: 42, DisplayNumber: 1, State: domain.AnalysisJobStateCompleted, Progress: 100, SourceMaterialID: SourceID, CorpusID: "fixture-corpus", RunID: ResultRunID, Lifecycle: domain.JobLifecycleCompleted, Stage: domain.BookPreparationStageFinalize}, nil
 }
 
-func (Analysis) Retry(context.Context, string, int64) (domain.Handle, error) {
-	return domain.Handle{ID: 43, DisplayNumber: 2}, nil
+func (Analysis) Retry(context.Context, string, int64) (domain.AnalysisJobHandle, error) {
+	return domain.AnalysisJobHandle{ID: 43, DisplayNumber: 2}, nil
 }
 
 // RetryClassicalGeneration is a deliberate no-op: the fixture binds no River
@@ -244,15 +244,15 @@ func (Analysis) RetryClassicalGeneration(context.Context, string, string) (domai
 }
 
 // Reconcile has nothing to reconcile without River; it reports the fixed status.
-func (a Analysis) Reconcile(ctx context.Context, owner string, id int64) (domain.Status, error) {
+func (a Analysis) Reconcile(ctx context.Context, owner string, id int64) (domain.AnalysisJobStatus, error) {
 	return a.Get(ctx, owner, id)
 }
 
 // Cancel moves the running fixture job to cancelled in memory. Nothing is queued
 // or stopped, and every other fixture job stays in its fixed state.
-func (a Analysis) Cancel(ctx context.Context, owner string, id int64) (domain.Status, error) {
+func (a Analysis) Cancel(ctx context.Context, owner string, id int64) (domain.AnalysisJobStatus, error) {
 	if a.Store == nil || !a.Store.cancelFixtureAnalysisJob(id) {
-		return domain.Status{}, domain.ErrAnalysisJobNotFound
+		return domain.AnalysisJobStatus{}, domain.ErrAnalysisJobNotFound
 	}
 	return a.Get(ctx, owner, id)
 }
