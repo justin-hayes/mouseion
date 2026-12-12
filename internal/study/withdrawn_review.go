@@ -63,12 +63,14 @@ func (w *WithdrawnReviewWorker) Work(ctx context.Context, job *river.Job[Withdra
 }
 
 // ReviewWithdrawnWords checks every withdrawn word of the learner's language
-// against current evidence and applies what it requires, as the Study page's
-// check does (ADR 0134 §6): a word whose evidence reappeared returns, and is
-// re-introduced when it needs new Study material; a word with no valid
-// occurrence stays withdrawn with its progress kept. A word another request
-// changed meanwhile is skipped. When any word changed, or replan is set, a
-// coalesced plan is queued so a returned word's new material is prepared.
+// against current evidence and applies what it requires (ADR 0134 §6). It is
+// the only check of withdrawn words: opening Study verifies only the next due
+// word, so its cost does not grow with them. A word whose evidence reappeared
+// returns, and is re-introduced when it needs new Study material; a word with
+// no valid occurrence stays withdrawn with its progress kept. A word another
+// request changed meanwhile is skipped. When any word changed, or replan is
+// set, a coalesced plan is queued so a returned word's new material is
+// prepared.
 func (s *Service) ReviewWithdrawnWords(ctx context.Context, owner, language string, replan bool) error {
 	progress, err := s.store.ListStudyProgress(ctx, owner, language)
 	if err != nil {

@@ -739,7 +739,10 @@ checks that its introducing occurrence still resolves to the word's identity.
   re-anchored to the new sentence, and the learner's Study progress is kept.
 - **If the identity has no valid occurrence left in the library,** the word is
   **withdrawn by a correction**. It stops coming up for review and is shown as
-  such, its progress is kept, and it returns if evidence reappears.
+  such, its progress is kept, and it returns if evidence reappears. Opening
+  Study does not check withdrawn words: a background check does, after an
+  Analysis update, a confirmed correction or exclusion, a withdrawal, and at
+  the Study-day rollover, so a word returns when that check runs.
 - The identity a correction points to is never put into study automatically.
   Corrections never create reviews.
 

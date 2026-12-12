@@ -492,10 +492,15 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 	assert.Contains(t, page, `id="study-waiting-sentence"`)
 	assert.Contains(t, page, "Buch")
 
-	// A new Book gives the word a sentence that passes the gate, so it returns
-	// and is prepared as its first material.
+	// A new Book gives the word a sentence that passes the gate, so the
+	// background check returns it and it is prepared as its first material.
+	// Opening Study does not check it (ADR 0134 §6). Seeding the Book publishes
+	// no Analysis update, so the check that update queues is queued here.
 	s.seedBook("screening-evidence", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	s.page()
+	require.True(t, s.word("buch").Withdrawn, "opening Study does not check a withdrawn word")
+	require.NoError(t, s.planner.EnqueueWithdrawnReview(s.ctx, s.owner.ID, "de"))
+	require.Equal(t, 1, s.reviewWithdrawn())
 	require.False(t, s.word("buch").Withdrawn, "new evidence returns the word")
 	s.prepare("de")
 	page = s.page()
