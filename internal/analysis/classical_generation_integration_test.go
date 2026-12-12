@@ -269,7 +269,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	var coverState string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT state FROM book_cover_states WHERE owner_id = $1 AND book_id = $2`,
 		seed.ownerID, seed.bookID).Scan(&coverState))
-	assert.Equal(t, domain.BookCoverNone, coverState, "the generated cover is not stored as the Book's cover")
+	assert.Equal(t, string(domain.BookCoverNone), coverState, "the generated cover is not stored as the Book's cover")
 
 	file := get("/opds/books/" + seed.bookID + "/file")
 	require.Equal(t, http.StatusOK, file.Code)

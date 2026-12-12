@@ -57,7 +57,7 @@ func (f *coverStoreFixture) pushed(bookID string) {
 	require.NoError(f.t, err)
 }
 
-func (f *coverStoreFixture) state(bookID string) string {
+func (f *coverStoreFixture) state(bookID string) domain.BookCoverState {
 	f.t.Helper()
 	cover, err := f.store.GetBookCover(f.ctx, f.owner, bookID)
 	require.NoError(f.t, err)
@@ -93,13 +93,13 @@ func TestAPushedBookShowsItsOwnCover(t *testing.T) {
 	t.Parallel()
 	f := newCoverStoreFixture(t, "pushed-after-cover-owner")
 	book := f.bookWithCover("Own cover", "own-image")
-	require.Equal(t, "available", f.state(book))
+	require.Equal(t, domain.BookCoverAvailable, f.state(book))
 	f.pushed(book)
 
-	assert.Equal(t, "available", f.state(book), "push provenance does not hide the Book's own cover")
+	assert.Equal(t, domain.BookCoverAvailable, f.state(book), "push provenance does not hide the Book's own cover")
 	assert.Equal(t, "own-image", f.bytes(book))
 
 	require.NoError(t, savePushedCover(f.ctx, f.store.queries(), f.owner, book, &domain.PushedCover{MediaType: "image/png", ContentHash: "h", Bytes: []byte("pushed"), Width: 2, Height: 3}))
-	assert.Equal(t, "available", f.state(book))
+	assert.Equal(t, domain.BookCoverAvailable, f.state(book))
 	assert.Equal(t, "pushed", f.bytes(book))
 }
