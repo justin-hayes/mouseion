@@ -651,7 +651,7 @@ func TestListCorpusSentencesReturnsBatchedTokenDependencyData(t *testing.T) {
 	assert.Equal(t, "Haus", sentence.Tokens[1].Surface)
 	assert.Equal(t, "haus", sentence.Tokens[1].RawLemma)
 	assert.Equal(t, "haus", sentence.Tokens[1].CanonicalLemma)
-	assert.Equal(t, "NOUN", sentence.Tokens[1].UPOS)
+	assert.Equal(t, "NOUN", string(sentence.Tokens[1].UPOS))
 	assert.Equal(t, "nsubj", sentence.Tokens[1].Dependency)
 	assert.Equal(t, uint32(2), sentence.Tokens[1].Head)
 	assert.Equal(t, map[string]string{"Case": "Nom", "Number": "Sing"}, sentence.Tokens[1].Morphology)

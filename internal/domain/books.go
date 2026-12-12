@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -26,10 +27,6 @@ const (
 	// acquisition. The stored value predates the Classical catalog and is kept
 	// for existing rows.
 	MetadataProvenanceOperatorRegistration = "operator_registration"
-	BookCoverNone                          = "none"
-	BookCoverPending                       = "pending"
-	BookCoverAvailable                     = "available"
-	BookCoverUnavailable                   = "unavailable"
 )
 
 type BookEvidenceState string
@@ -73,9 +70,32 @@ type BookAlias struct {
 	CreatedAt                                        time.Time
 }
 
+// BookCoverState is a Book's cover presentation state. The values are the
+// states the Book cover projection reports; they are stored and never
+// translated.
+type BookCoverState string
+
+const (
+	BookCoverNone        BookCoverState = "none"
+	BookCoverPending     BookCoverState = "pending"
+	BookCoverAvailable   BookCoverState = "available"
+	BookCoverUnavailable BookCoverState = "unavailable"
+)
+
+// ParseBookCoverState reads a stored cover state. An unrecognised value is an
+// error: the cover tables admit only these four states.
+func ParseBookCoverState(value string) (BookCoverState, error) {
+	switch state := BookCoverState(value); state {
+	case BookCoverNone, BookCoverPending, BookCoverAvailable, BookCoverUnavailable:
+		return state, nil
+	default:
+		return "", fmt.Errorf("unknown book cover state %q", value)
+	}
+}
+
 // BookCover is the byte-free cover projection used by collection views.
 type BookCover struct {
-	State  string
+	State  BookCoverState
 	Width  int
 	Height int
 }

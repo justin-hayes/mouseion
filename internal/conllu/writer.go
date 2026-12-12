@@ -187,7 +187,7 @@ func (w *Writer) tokenColumns(text []rune, textStart int64, index int, token dom
 		xpos = spaceFree(token.NativeTag)
 	}
 	return []string{
-		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), spaceFree(token.UPOS), xpos,
+		strconv.Itoa(index + 1), field(token.Surface), field(canonicalization.PrimaryAnalyzerLemma(token.RawLemma)), spaceFree(string(token.UPOS)), xpos,
 		feats(token.Morphology), headColumn, deprel, graph.wordDeps(token, index), strings.Join(misc, "|"),
 	}
 }

@@ -36,7 +36,7 @@ func (s *PostgresStore) ListStudyCandidates(ctx context.Context, owner, language
 // studyCandidateFromRow maps one ListStudyCandidates row to a candidate.
 func studyCandidateFromRow(language string, row sqlcgen.ListStudyCandidatesRow) domain.StudyCandidate {
 	return domain.StudyCandidate{
-		StudyItem:   domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator),
+		StudyItem:   domain.WordItem(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator),
 		Occurrences: row.Occurrences,
 	}
 }
@@ -119,7 +119,7 @@ func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, lang
 		}
 		wanted[identity] = true
 		lemmas = append(lemmas, identity.CanonicalLemma)
-		uposes = append(uposes, identity.UPOS)
+		uposes = append(uposes, string(identity.UPOS))
 		discriminators = append(discriminators, identity.LexicalDiscriminator)
 	}
 	forms := make(map[domain.StudyItem][]string, len(wanted))
@@ -133,11 +133,11 @@ func (s *PostgresStore) ListStudyFrequencyForms(ctx context.Context, owner, lang
 		return nil, fmt.Errorf("list study frequency forms: %w", err)
 	}
 	for _, row := range rows {
-		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		identity := domain.WordItem(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)
 		if !wanted[identity] {
 			continue
 		}
-		if !domain.OccurrenceEligible(language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.Dependency) {
 			continue // not vocabulary evidence: a separable particle or a function word
 		}
 		forms[identity] = append(forms[identity], row.Surface)
@@ -187,7 +187,7 @@ func (s *PostgresStore) ListCurrentStudyMaterial(ctx context.Context, owner, lan
 	}
 	material := make([]domain.StudyMaterial, 0, len(rows))
 	for _, row := range rows {
-		item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator, row.State, row.OmissionReason,
+		item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator, row.State, row.OmissionReason,
 			row.BookID, row.AnalysisRunID, row.CorpusID, row.SentenceOrdinal, row.TokenOrdinal, row.Sentence, row.TargetWord, row.Gloss, row.SentenceTranslation, row.SentenceTranslationTargets)
 		if err != nil {
 			return nil, err
@@ -217,7 +217,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	if err != nil {
 		return domain.StudyMaterial{}, fmt.Errorf("get study material: %w", err)
 	}
-	item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator, row.State, row.OmissionReason,
+	item, err := studyMaterialFromRow(row.ID, row.ItemKind, row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator, row.State, row.OmissionReason,
 		row.BookID, row.AnalysisRunID, row.CorpusID, row.SentenceOrdinal, row.TokenOrdinal, row.Sentence, row.TargetWord, row.Gloss, row.SentenceTranslation, row.SentenceTranslationTargets)
 	if err != nil {
 		return domain.StudyMaterial{}, err
@@ -232,7 +232,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	return item, nil
 }
 
-func studyMaterialFromRow(id, itemKind, language, lemma, upos, discriminator, state, reason, bookID, runID, corpusID string, sentenceOrdinal, tokenOrdinal int64, sentence, target, gloss, translation string, targets []byte) (domain.StudyMaterial, error) {
+func studyMaterialFromRow(id, itemKind, language, lemma string, upos domain.UPOS, discriminator, state, reason, bookID, runID, corpusID string, sentenceOrdinal, tokenOrdinal int64, sentence, target, gloss, translation string, targets []byte) (domain.StudyMaterial, error) {
 	item := domain.StudyMaterial{
 		ID:       id,
 		ItemKind: studyItemKind(itemKind), Language: language, CanonicalLemma: lemma, UPOS: upos, LexicalDiscriminator: discriminator,
@@ -306,7 +306,7 @@ func reserveStudyMaterial(ctx context.Context, q *sqlcgen.Queries, owner string,
 		return "", false, fmt.Errorf("reserve study material: %w", domain.ErrInvalidStudyMaterial)
 	}
 	id, err := q.ReserveStudyMaterial(ctx, sqlcgen.ReserveStudyMaterialParams{
-		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
+		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS), LexicalDiscriminator: identity.LexicalDiscriminator,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
@@ -343,7 +343,7 @@ func reserveStudyRefresh(ctx context.Context, q *sqlcgen.Queries, owner string, 
 	}
 	id, err := q.ReserveStudyRefresh(ctx, sqlcgen.ReserveStudyRefreshParams{
 		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
-		Upos: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator, RefreshOf: refreshOf,
+		Upos: string(identity.UPOS), LexicalDiscriminator: identity.LexicalDiscriminator, RefreshOf: refreshOf,
 		Book: ref.BookID, AnalysisRun: ref.AnalysisRunID, Corpus: ref.CorpusID,
 		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
 	})
@@ -363,7 +363,7 @@ func (s *PostgresStore) StudyItemHeld(ctx context.Context, owner string, identit
 	identity = normalizedStudyIdentity(identity)
 	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
 		Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
-		Upos: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
+		Upos: string(identity.UPOS), LexicalDiscriminator: identity.LexicalDiscriminator,
 	})
 	if err != nil {
 		return false, fmt.Errorf("check study hold: %w", err)
@@ -458,7 +458,7 @@ func studyItemKind(text string) domain.StudyItemKind {
 func normalizedStudyIdentity(identity domain.StudyItem) domain.StudyItem {
 	identity.Language = canonicalization.NormalizeLanguage(identity.Language)
 	identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
-	identity.UPOS = strings.ToUpper(strings.TrimSpace(identity.UPOS))
+	identity.UPOS = domain.UPOS(strings.ToUpper(strings.TrimSpace(string(identity.UPOS))))
 	identity.LexicalDiscriminator = strings.TrimSpace(identity.LexicalDiscriminator)
 	return identity
 }

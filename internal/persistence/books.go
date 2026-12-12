@@ -77,7 +77,11 @@ func (s *PostgresStore) ListStudyLanguages(ctx context.Context, owner string) ([
 func (s *PostgresStore) ListMyBooksWithEvidence(ctx context.Context, owner string) ([]domain.MyBook, error) {
 	var books []domain.MyBook
 	err := s.forEachMyBooksBrowseRow(ctx, owner, "", func(row sqlcgen.BrowseMyBooksEvidenceRow) error {
-		books = append(books, myBookFromBrowseRow(row))
+		book, err := myBookFromBrowseRow(row)
+		if err != nil {
+			return err
+		}
+		books = append(books, book)
 		return nil
 	})
 	if err != nil {
@@ -218,7 +222,10 @@ type myBooksBrowseAccumulator struct {
 // workflow buckets and keep the Book for search, filter and paging once the
 // whole projection is known.
 func (a *myBooksBrowseAccumulator) visit(row sqlcgen.BrowseMyBooksEvidenceRow) error {
-	book := myBookFromBrowseRow(row)
+	book, err := myBookFromBrowseRow(row)
+	if err != nil {
+		return err
+	}
 	bucket, projected := a.buckets[book.Book.ID]
 	if !projected {
 		// Every Book in Reading projects to one bucket. A row without one is
@@ -436,7 +443,10 @@ func (s *PostgresStore) bookDetailInProjection(ctx context.Context, owner, id st
 // bookDetailFromRow completes the detail read model around the row.
 func (s *PostgresStore) bookDetailFromRow(ctx context.Context, owner string, row sqlcgen.GetMyBookDetailRow, projection domain.ReadingProjection) (domain.MyBook, error) {
 	var err error
-	book := myBookFromEvidence(row.MyBooksEvidence, "")
+	book, err := myBookFromEvidence(row.MyBooksEvidence, "")
+	if err != nil {
+		return domain.MyBook{}, err
+	}
 	attachReadingPosition(&book, row)
 	if book.DocumentLinks, err = s.bookDocumentLinks(ctx, owner, book.Book.ID); err != nil {
 		return domain.MyBook{}, err

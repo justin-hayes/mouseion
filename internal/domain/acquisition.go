@@ -93,6 +93,19 @@ func classifyEPUBAcquisition(status *EPUBAcquisitionStatus) acquisitionEvidence 
 			state = AcquisitionSourceOversize
 		case BookPreparationCodeSourceFormatUnknown:
 			state = AcquisitionSourceFormatUnknown
+		case BookPreparationCodeNone, BookPreparationCodeCatalogEntryMissing,
+			BookPreparationCodeSourceDownloadFailed, BookPreparationCodeSourcePinMismatch,
+			BookPreparationCodeSourceLayerUnknown, BookPreparationCodeSourceAdapterRefused,
+			BookPreparationCodeSourceReadFailed, BookPreparationCodeSourceMalformed,
+			BookPreparationCodeSourceUnknownPOS, BookPreparationCodeInterpretationUnknown,
+			BookPreparationCodeSentenceUnassigned, BookPreparationCodeSentenceAmbiguous,
+			BookPreparationCodeCitationRangeEmpty, BookPreparationCodeOpeningMissing,
+			BookPreparationCodeLibraryFileMissing, BookPreparationCodeEPUBImportFailed,
+			BookPreparationCodeClassicalWithdrawn, BookPreparationCodeClassicalCatalogLegacyRows,
+			BookPreparationCodeClassicalFailed, BookPreparationCodeClassicalGenerationMismatch,
+			BookPreparationCodeClassicalGenerationFailed, BookPreparationCodeDefinitionWithdrawn,
+			BookPreparationCodeAnalysisFailed, BookPreparationCodeDependencyParsingUnavailable,
+			BookPreparationCodeAnalysisInterrupted:
 		default:
 			// Every other source-stage code stays a refused source.
 		}

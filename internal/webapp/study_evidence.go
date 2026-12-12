@@ -132,9 +132,9 @@ func studyEvidenceContextLabel(row domain.StudyEvidenceContextRow) string {
 	switch row {
 	case domain.StudyEvidenceContextReview:
 		return "With a Review context"
-	default:
-		return "With the introducing sentence"
+	case domain.StudyEvidenceContextIntroducing:
 	}
+	return "With the introducing sentence"
 }
 
 // studyEvidenceAgainRate is the row's Again share as a percentage, or a dash

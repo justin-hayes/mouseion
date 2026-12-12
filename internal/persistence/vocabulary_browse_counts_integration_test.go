@@ -375,7 +375,7 @@ func TestVocabularyBrowseCountsMatchSelectionProjection(t *testing.T) {
 		require.NoError(t, projectErr)
 		want := map[string]int64{}
 		for _, c := range candidates {
-			want[c.Identity.CanonicalLemma+"/"+c.Identity.UPOS] = int64(c.OccurrenceCount)
+			want[c.Identity.CanonicalLemma+"/"+string(c.Identity.UPOS)] = int64(c.OccurrenceCount)
 		}
 		return want
 	}

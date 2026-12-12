@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 var contextualGlossSystemPrompt = "Translate the supplied lemma and complete representative sentence. Return exactly one JSON object using only these eleven fields: item_id, source_language, target_language, translation, sentence_translation, sentence_translation_targets, gloss, evidence_ids, context_only, unresolved_kind, unresolved_reason. sentence_translation_targets is an ordered array of exact plain-text excerpt(s) from sentence_translation that identify only the English words that render the target itself, never its subject, object, complements or modifiers; use one excerpt for a contiguous phrase, multiple excerpts only for a confident discontinuous correspondence, and an empty array when no reliable alignment exists. Where the English renders the target with a function word (for example \"with\" for a participle meaning \"having\"), only that word is highlighted. Do not include the whole sentence or unrelated words. Gloss is the English equivalent of the supplied lemma in the sense the representative sentence uses, in citation form: verbs as \"to …\", nouns singular without an article, adjectives in base form. Gloss must equal translation unless the sentence clearly uses a different or narrower sense. Never return a definition-style paraphrase when a short equivalent exists, and never carry the sentence's inflection, number or arguments. Keep the Gloss to one to three words; close comma-separated synonyms are allowed when one word would mislead, and a longer phrase for a function word or idiom is allowed where a short cue would mislead. evidence_ids must contain only the exact short evidence_id handles (for example e1 or e2) shown in candidate_senses that support the gloss. Before glossing, check the whole clause for evidence that the target belongs to a different lexeme than the supplied lemma, such as a stranded separable particle: when the clause splits a separable verb and the supplied lemma names only its base verb, return lemma_mismatch. This clause-level check has limits: a genuine adverbial particle homograph, where the particle-looking word functions as an adverb, and a correctly analysed separable verb whose particle the supplied lemma already includes, are not mismatches; gloss those normally. If the representative sentence evidently uses a different lexeme than the supplied lemma, return an empty gloss, empty evidence_ids, context_only=true, unresolved_kind=lemma_mismatch, and a brief unresolved_reason explaining why. If no defensible contextual meaning can otherwise be given, return an empty gloss, empty evidence_ids, context_only=true, unresolved_kind=ambiguous, and a brief unresolved_reason explaining why. Otherwise return a non-empty gloss, supporting evidence_ids when any frozen evidence applies (or an empty list and context_only=true when none applies), and unresolved_kind and unresolved_reason as empty strings. Never invent IDs. Echo item_id and languages exactly. Do not return HTML or markup."
@@ -286,7 +287,7 @@ func TranslationItemID(input TranslationRequest) string {
 	// Hashing the sentence keeps distinct contextual items distinct without
 	// placing the sentence itself in provider-visible identity.
 	sentenceDigest := sha256.Sum256([]byte(input.ExampleSentence))
-	canonical := strings.Join([]string{input.Language, translationTargetLanguage(input), input.CanonicalLemma, input.UPOS, input.TargetWord, hex.EncodeToString(sentenceDigest[:])}, "\x00")
+	canonical := strings.Join([]string{input.Language, translationTargetLanguage(input), input.CanonicalLemma, string(input.UPOS), input.TargetWord, hex.EncodeToString(sentenceDigest[:])}, "\x00")
 	digest := sha256.Sum256([]byte(canonical))
 	return "translation-item-" + hex.EncodeToString(digest[:16])
 }
@@ -323,7 +324,7 @@ func (c *TranslationCodec) encodeRequest(input TranslationRequest, itemID string
 		Language        string         `json:"language"`
 		TargetLanguage  string         `json:"target_language"`
 		CanonicalLemma  string         `json:"canonical_lemma"`
-		UPOS            string         `json:"upos"`
+		UPOS            domain.UPOS    `json:"upos"`
 		TargetWord      string         `json:"target_word,omitempty"`
 		ExampleSentence string         `json:"example_sentence,omitempty"`
 		PassageContext  string         `json:"passage_context,omitempty"`
@@ -379,7 +380,7 @@ func (c *TranslationCodec) encodeSpecializedContract(input TranslationRequest) (
 
 // validateEncodeIdentity checks the fields the generic payload names.
 func validateEncodeIdentity(input TranslationRequest, itemID string) error {
-	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(input.UPOS) == "" || strings.TrimSpace(itemID) == "" {
+	if strings.TrimSpace(input.Language) == "" || strings.TrimSpace(translationTargetLanguage(input)) == "" || strings.TrimSpace(input.CanonicalLemma) == "" || strings.TrimSpace(string(input.UPOS)) == "" || strings.TrimSpace(itemID) == "" {
 		return errors.New("encode LLM translation input: required identity or language field is empty")
 	}
 	return nil
@@ -977,16 +978,16 @@ func validateContextualUnresolvedKind(input TranslationRequest, kind ContextualG
 		switch kind {
 		case "", ContextualGlossUnresolvedAmbiguous, ContextualGlossUnresolvedLiteralUse:
 			return nil
-		default:
-			return errors.New("decode LLM translation: invalid unresolved kind")
+		case ContextualGlossUnresolvedLemmaMismatch:
 		}
+		return errors.New("decode LLM translation: invalid unresolved kind")
 	}
 	switch kind {
 	case "", ContextualGlossUnresolvedAmbiguous, ContextualGlossUnresolvedLemmaMismatch:
 		return nil
-	default:
-		return errors.New("decode LLM translation: invalid unresolved kind")
+	case ContextualGlossUnresolvedLiteralUse:
 	}
+	return errors.New("decode LLM translation: invalid unresolved kind")
 }
 
 // validateContextualGloss caps the free-text gloss and rejects markup.

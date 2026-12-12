@@ -69,7 +69,7 @@ func (s *branchStoreStub) LockAnalysisOwnerTx(context.Context, pgx.Tx, string) e
 }
 
 func (s *branchStoreStub) LockAnalysisRunForPublicationTx(context.Context, pgx.Tx, string, string) (string, error) {
-	return "", s.lockRunForPublicationErr
+	return "completed", s.lockRunForPublicationErr
 }
 
 func (s *branchStoreStub) LockAnalysisAttemptForPublicationTx(context.Context, pgx.Tx, string, int64) (string, bool, error) {

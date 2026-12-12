@@ -91,7 +91,7 @@ func TestParseOlaSourceCutsALatinUnitWithNativeSyntax(t *testing.T) {
 
 	gallia := first.Tokens[0]
 	assert.Equal(t, "gallia", gallia.CanonicalLemma)
-	assert.Equal(t, "PROPN", gallia.UPOS, "a capitalised noun lemma is a proper name")
+	assert.Equal(t, "PROPN", string(gallia.UPOS), "a capitalised noun lemma is a proper name")
 	assert.Equal(t, "n-s---fn-", gallia.NativeTag, "the rebuilt AGDT postag is the Native tag")
 	assert.NotEqual(t, "n", first.Tokens[0].NativeTag, "the source's native POS column is not what is stored")
 	assert.NotEqual(t, "n--------", first.Tokens[0].NativeTag, "the Native tag carries the source's features")
@@ -498,7 +498,7 @@ func TestOlaSourceRefusesBadInput(t *testing.T) {
 			_, err := ParseOlaSource(input.conllu, input.paula)
 			var refusal *classical.PreparationError
 			require.ErrorAs(t, err, &refusal)
-			assert.Equal(t, classical.CodeMalformed, refusal.Code)
+			assert.Equal(t, domain.BookPreparationCodeSourceMalformed, refusal.Code)
 		})
 	}
 }
@@ -512,7 +512,7 @@ func TestOlaSourceRefusesUnknownPartOfSpeech(t *testing.T) {
 	_, err = parsed.CutUnit(latinDefinition("1.pr.1"))
 	var refusal *classical.PreparationError
 	require.ErrorAs(t, err, &refusal)
-	assert.Equal(t, classical.CodeUnknownPOS, refusal.Code)
+	assert.Equal(t, domain.BookPreparationCodeSourceUnknownPOS, refusal.Code)
 }
 
 func TestOlaDocumentRefusesAGreekDefinition(t *testing.T) {
@@ -585,7 +585,7 @@ func TestOlaSourceRefusesMalformedUnderscoredCitations(t *testing.T) {
 			_, err := ParseOlaSource(conllu, []byte(strings.Replace(string(paula), `value="1_pr_1"`, `value="`+value+`"`, 1)))
 			var refusal *classical.PreparationError
 			require.ErrorAs(t, err, &refusal)
-			assert.Equal(t, classical.CodeMalformed, refusal.Code)
+			assert.Equal(t, domain.BookPreparationCodeSourceMalformed, refusal.Code)
 		})
 	}
 }

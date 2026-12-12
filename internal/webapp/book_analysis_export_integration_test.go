@@ -87,7 +87,7 @@ func exportAnalyzer() *analyzertest.Fake {
 					head = uint32(index)
 				}
 				sentence.Tokens = append(sentence.Tokens, analyzer.Token{
-					Surface: word.surface, RawLemma: word.lemma, CanonicalLemma: word.canonical, UPOS: word.upos,
+					Surface: word.surface, RawLemma: word.lemma, CanonicalLemma: word.canonical, UPOS: domain.UPOS(word.upos),
 					Dependency: word.deprel, Head: head, Morphology: word.morphology,
 					Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: uint64(from), EndOffset: uint64(to)},
 				})
@@ -251,7 +251,7 @@ func exportedRows(t *testing.T, document testutil.CoNLLUDocument) []exportedRow 
 			_, noSpace := word.Misc["SpaceAfter"]
 			rows = append(rows, exportedRow{
 				Unit: unit, SentenceText: text, SourceRange: sourceRange, ID: id, Form: word.Form, Lemma: word.Lemma,
-				Canonical: word.Misc["CanonicalLemma"], UPOS: word.UPOS, Feats: word.Feats, DepRel: word.DepRel,
+				Canonical: word.Misc["CanonicalLemma"], UPOS: string(word.UPOS), Feats: word.Feats, DepRel: word.DepRel,
 				TokenRange: word.Misc["TokenRange"], Head: word.Head, SpaceAfterNo: noSpace,
 			})
 		}

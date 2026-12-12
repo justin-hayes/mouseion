@@ -93,12 +93,12 @@ func (a StudyEvidenceAt) Row() StudyEvidenceRow {
 		default:
 			return StudyEvidenceRowMatureOtherNotShown
 		}
-	default:
-		if a.Primed {
-			return StudyEvidenceRowNotInStudyPrimed
-		}
-		return StudyEvidenceRowNotInStudyNotPrimed
+	case StudyEvidenceNotInStudy:
 	}
+	if a.Primed {
+		return StudyEvidenceRowNotInStudyPrimed
+	}
+	return StudyEvidenceRowNotInStudyNotPrimed
 }
 
 // StudyEvidenceReview is one graded review in a word's history: when it was

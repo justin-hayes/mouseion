@@ -16,7 +16,7 @@ func screeningTable(values map[string]float64) StudyFrequencyTable {
 
 // screeningCandidate is a word the learner has met in Read text, with no Study
 // state to exclude it unless the test says otherwise.
-func screeningCandidate(lemma, upos string, occurrences int64, forms ...string) StudyScreeningCandidate {
+func screeningCandidate(lemma string, upos UPOS, occurrences int64, forms ...string) StudyScreeningCandidate {
 	return StudyScreeningCandidate{
 		StudyItem:   WordItem("de", lemma, upos, ""),
 		Occurrences: occurrences,
@@ -195,9 +195,9 @@ func TestOrderStudyScreeningRanksByFrequencyThenOccurrencesThenKey(t *testing.T)
 	require.Len(t, ordered, 5)
 	assert.Equal(t, "hund", ordered[0].CanonicalLemma, "the highest lemma frequency leads, ranked by occurrences")
 	assert.Equal(t, "haus", ordered[1].CanonicalLemma, "an equal frequency and occurrence count falls to the key")
-	assert.Equal(t, "NOUN", ordered[1].UPOS)
+	assert.Equal(t, "NOUN", string(ordered[1].UPOS))
 	assert.Equal(t, "haus", ordered[2].CanonicalLemma)
-	assert.Equal(t, "VERB", ordered[2].UPOS)
+	assert.Equal(t, "VERB", string(ordered[2].UPOS))
 	assert.Equal(t, "tisch", ordered[3].CanonicalLemma)
 	assert.Equal(t, "fenster", ordered[4].CanonicalLemma, "occurrences never outrank a higher frequency")
 }

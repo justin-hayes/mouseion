@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,7 +17,7 @@ import (
 // an ADP is no word, a NOUN is one (dem is a NOUN too, as in the other
 // Multiword fixtures, so its identity can be seen), so the tests can have the first word with
 // and without an identity.
-func multiwordLookupSetup(t *testing.T, suffix, firstUPOS string, lookups ...lookupJSON) *resolutionSetup {
+func multiwordLookupSetup(t *testing.T, suffix string, firstUPOS domain.UPOS, lookups ...lookupJSON) *resolutionSetup {
 	t.Helper()
 	const text = "Er geht zum Haus."
 	s := newLookupsSetup(t)
@@ -24,7 +25,7 @@ func multiwordLookupSetup(t *testing.T, suffix, firstUPOS string, lookups ...loo
 		at := func(start, end uint64) analyzer.SourceLocation {
 			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
 		}
-		word := func(surface, lemma, upos, dependency string, start, end uint64) analyzer.Token {
+		word := func(surface, lemma string, upos domain.UPOS, dependency string, start, end uint64) analyzer.Token {
 			return analyzer.Token{Surface: surface, RawLemma: lemma, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Head: 1, Location: at(start, end)}
 		}
 		return analyzer.Result{

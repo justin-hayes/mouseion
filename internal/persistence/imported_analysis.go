@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // ErrImportedBookNotFound reports an import whose Book does not exist for the
@@ -152,7 +153,7 @@ func existingImportedRun(ctx context.Context, tx pgx.Tx, in ImportedAnalysisWrit
 	if err != nil {
 		return "", false, fmt.Errorf("check existing imported analysis: %w", err)
 	}
-	if state != "completed" {
+	if domain.JobLifecycleState(state) != domain.JobLifecycleCompleted {
 		return "", false, fmt.Errorf("persistence: existing imported run is %s", state)
 	}
 	return runID, true, nil

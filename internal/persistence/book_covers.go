@@ -23,7 +23,11 @@ func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) 
 	if err != nil {
 		return domain.BookCover{}, err
 	}
-	return domain.BookCover{State: row.State, Width: row.Width, Height: row.Height}, nil
+	state, err := domain.ParseBookCoverState(row.State)
+	if err != nil {
+		return domain.BookCover{}, err
+	}
+	return domain.BookCover{State: state, Width: row.Width, Height: row.Height}, nil
 }
 
 // GetBookCoverResource reads retained bytes for internal persistence checks.

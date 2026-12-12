@@ -45,7 +45,7 @@ func (s *PostgresStore) IdentityEncounters(ctx context.Context, owner string, id
 // Headword. upos, when given, keeps only that part of speech. A caller passes
 // it to ListVocabularyConcordance as the lookup's Encounters, so reading many
 // pages of the lookup reads the history once (#3441). It never changes Study.
-func (s *PostgresStore) LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error) {
+func (s *PostgresStore) LemmaEncounters(ctx context.Context, owner, language, term string, upos domain.UPOS) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	lemma, err := LemmaLookupKey(language, term)
 	if err != nil {
@@ -119,7 +119,7 @@ func bookEncounterCounts(ctx context.Context, db sqlcgen.DBTX, owner, language, 
 	for _, row := range rows {
 		occurrences = appendIdentityEncounterOccurrence(occurrences, bookID, row.UnitID, row.TokenStart, row.TokenEnd, row.Surface, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency,
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
 			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 		}, structure, func(identity domain.LookupIdentity) bool { return identity.Language == language })
@@ -164,9 +164,9 @@ func identityEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner string, 
 // therefore about the whole lookup, not only the identities on one page. upos,
 // when given, keeps only that part of speech. The returned order is stable and
 // occurrenceKeys is the exact key set the Read by you page filter uses.
-func lemmaEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner, language, lemma, upos string) (map[domain.LookupIdentity]domain.EncounterStats, []domain.LookupIdentity, map[domain.LookupIdentity]string, []string, error) {
+func lemmaEncounterStats(ctx context.Context, db sqlcgen.DBTX, owner, language, lemma string, upos domain.UPOS) (map[domain.LookupIdentity]domain.EncounterStats, []domain.LookupIdentity, map[domain.LookupIdentity]string, []string, error) {
 	lemma = strings.TrimSpace(lemma)
-	upos = strings.TrimSpace(upos)
+	upos = domain.UPOS(strings.TrimSpace(string(upos)))
 	if lemma == "" {
 		return map[domain.LookupIdentity]domain.EncounterStats{}, nil, nil, nil, nil
 	}
@@ -320,7 +320,7 @@ func encounterOccurrencesForBook(ctx context.Context, db sqlcgen.DBTX, owner, bo
 	for _, row := range rows {
 		occurrences = appendIdentityEncounterOccurrence(occurrences, row.BookID, row.UnitID, row.TokenStart, row.TokenEnd, row.Surface, lookupOccurrence{
 			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency,
 			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
 			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
 		}, structure, func(identity domain.LookupIdentity) bool {
@@ -356,7 +356,7 @@ func sortedEncounterIdentities(stats map[domain.LookupIdentity]domain.EncounterS
 		if c := strings.Compare(a.CanonicalLemma, b.CanonicalLemma); c != 0 {
 			return c
 		}
-		if c := strings.Compare(a.UPOS, b.UPOS); c != 0 {
+		if c := strings.Compare(string(a.UPOS), string(b.UPOS)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.LexicalDiscriminator, b.LexicalDiscriminator)
@@ -421,7 +421,7 @@ func requestedEncounterIdentities(identities []domain.LookupIdentity) (map[domai
 		original := identity
 		identity.Language = strings.TrimSpace(identity.Language)
 		identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
-		identity.UPOS = strings.TrimSpace(identity.UPOS)
+		identity.UPOS = domain.UPOS(strings.TrimSpace(string(identity.UPOS)))
 		identity.LexicalDiscriminator = strings.TrimSpace(identity.LexicalDiscriminator)
 		identity.Headword = ""
 		if identity.CanonicalLemma == "" || identity.Language == "" {

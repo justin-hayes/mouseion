@@ -103,17 +103,17 @@ func TestImportInterpretsFixture(t *testing.T) {
 	assert.Equal(t, "morpheus:1", first.Tokens[0].LexicalDiscriminator)
 	assert.Equal(t, "λέγω", first.Tokens[0].Headword)
 	assert.Equal(t, "λέγει", first.Tokens[0].SearchKey)
-	assert.Equal(t, "VERB", first.Tokens[0].UPOS)
+	assert.Equal(t, "VERB", string(first.Tokens[0].UPOS))
 	assert.Equal(t, "v3spia---", first.Tokens[0].NativeTag, "the source postag is the token's Native tag, verbatim")
-	assert.Equal(t, "PROPN", first.Tokens[1].UPOS)
+	assert.Equal(t, "PROPN", string(first.Tokens[1].UPOS))
 	assert.Equal(t, "n-s---mn-", first.Tokens[1].NativeTag)
 	assert.Equal(t, "κῦροσ", first.Tokens[1].CanonicalLemma)
 	assert.Equal(t, "κῦρος", first.Tokens[1].Headword)
 	assert.Equal(t, "κῦροσ", first.Tokens[1].SearchKey, "the form search key lowercases and folds final sigma")
-	assert.Equal(t, "PUNCT", first.Tokens[2].UPOS)
-	assert.Equal(t, "CCONJ", first.Tokens[3].UPOS)
+	assert.Equal(t, "PUNCT", string(first.Tokens[2].UPOS))
+	assert.Equal(t, "CCONJ", string(first.Tokens[3].UPOS))
 	assert.Equal(t, "morpheus:2", first.Tokens[4].LexicalDiscriminator)
-	assert.Equal(t, "PUNCT", first.Tokens[5].UPOS)
+	assert.Equal(t, "PUNCT", string(first.Tokens[5].UPOS))
 	assert.Equal(t, "PRED", first.Tokens[0].Dependency)
 	assert.Zero(t, first.Tokens[0].Head, "an AGDT root is its own head")
 	assert.Equal(t, "SBJ", first.Tokens[1].Dependency)
@@ -246,7 +246,7 @@ func TestImportComputesProperNamesOverTheWholeWork(t *testing.T) {
 	unit, err := cutFixture(data, definitionForBytes(data))
 	require.NoError(t, err)
 	require.Len(t, unit.Result.Sentences, 1, "only the Book 1 sentence is imported")
-	assert.Equal(t, "PROPN", unit.Result.Sentences[0].Tokens[1].UPOS, "the whole-work capitalization makes the in-range noun a proper name")
+	assert.Equal(t, "PROPN", string(unit.Result.Sentences[0].Tokens[1].UPOS), "the whole-work capitalization makes the in-range noun a proper name")
 }
 
 func TestImportAcceptsRepeatedIdenticalSourceHeaders(t *testing.T) {
@@ -299,7 +299,7 @@ func TestImportKeepsXTokensAndMapsThemToX(t *testing.T) {
 	tokens := unit.Result.Sentences[0].Tokens
 	require.Len(t, tokens, 2)
 	assert.Equal(t, "1", tokens[1].Surface)
-	assert.Equal(t, "X", tokens[1].UPOS)
+	assert.Equal(t, "X", string(tokens[1].UPOS))
 	assert.Equal(t, "λέγει 1", unit.Result.Sentences[0].Text)
 }
 
@@ -346,7 +346,7 @@ func TestCheckUnitCoverageRefusesUnassignedAndAmbiguousSentences(t *testing.T) {
 	for name, test := range map[string]struct {
 		citation string
 		units    []UnitRange
-		code     string
+		code     domain.BookPreparationCode
 	}{
 		"unassigned": {citation: "1.3.1", units: units, code: CodeSentenceUnassigned},
 		"ambiguous":  {citation: "1.1.5", units: overlapping, code: CodeSentenceAmbiguous},
@@ -574,11 +574,22 @@ func TestMapFeatures(t *testing.T) {
 	assert.Equal(t, []FeatureValueCount{{Feature: "Tense", Value: "x"}}, unmapped, "an unknown Tense is reported once, not again as Aspect")
 }
 
+func TestCountPrintedWordsExcludesOnlyPunctuation(t *testing.T) {
+	result := analyzer.Result{Sentences: []analyzer.Sentence{{Tokens: []analyzer.Token{
+		{UPOS: "PUNCT"},
+		{UPOS: "SYM"},
+		{UPOS: "SPACE"},
+		{UPOS: ""},
+		{UPOS: "VERB"},
+	}}}}
+	assert.Equal(t, 4, countPrintedWords(result), "an out-of-set tag is not punctuation and stays a word")
+}
+
 func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	cases := []struct {
 		pos      string
 		relation string
-		want     string
+		want     domain.UPOS
 	}{
 		{"n", "", "NOUN"},
 		{"v", "", "VERB"},
@@ -592,6 +603,7 @@ func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 		{"p", "", "PRON"},
 		{"m", "", "NUM"},
 		{"i", "", "INTJ"},
+		{"e", "", "INTJ"},
 		{"u", "", "PUNCT"},
 		{"x", "", "X"},
 	}
@@ -602,7 +614,7 @@ func TestMapUPOSMapsEveryNativeValue(t *testing.T) {
 	}
 	upos, err := mapUPOS("n", "SBJ", true)
 	require.NoError(t, err)
-	assert.Equal(t, "PROPN", upos)
+	assert.Equal(t, domain.UPOSProperNoun, upos)
 	_, err = mapUPOS("z", "", false)
 	assertImportCode(t, err, CodeUnknownPOS)
 }
@@ -656,7 +668,7 @@ func TestValidateRejectsBrokenSpans(t *testing.T) {
 	}
 }
 
-func assertImportCode(t *testing.T, err error, code string) {
+func assertImportCode(t *testing.T, err error, code domain.BookPreparationCode) {
 	t.Helper()
 	require.Error(t, err)
 	var importErr *ImportError

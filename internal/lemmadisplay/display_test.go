@@ -3,12 +3,14 @@ package lemmadisplay
 import (
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestFormat(t *testing.T) {
 	tests := []struct {
-		name, language, lemma, upos, want string
+		name, language, lemma, want string
+		upos                        domain.UPOS
 	}{
 		{name: "German noun", language: "de", lemma: "haus", upos: "NOUN", want: "Haus"},
 		{name: "German noun locale", language: "de-DE", lemma: "überraschung", upos: "NOUN", want: "Überraschung"},

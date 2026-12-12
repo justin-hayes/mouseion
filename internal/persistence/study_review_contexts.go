@@ -202,7 +202,7 @@ type studyReviewContextSentence struct {
 	// excluded are the current token's identity under current decisions.
 	item           domain.StudyItem
 	effectiveLemma string
-	upos           string
+	upos           domain.UPOS
 	excluded       bool
 }
 
@@ -269,10 +269,10 @@ func (s *PostgresStore) studyReviewContextSentences(ctx context.Context, owner, 
 			currentSentence:        row.CurrentSentenceText,
 			currentBookStartOffset: row.CurrentBookStartOffset,
 			item: domain.StudyItem{
-				ItemKind: studyItemKind(row.ItemKind), CanonicalLemma: row.ItemLemma, UPOS: row.ItemUpos,
+				ItemKind: studyItemKind(row.ItemKind), CanonicalLemma: row.ItemLemma, UPOS: domain.UPOS(row.ItemUpos),
 			},
 			effectiveLemma: row.EffectiveLemma,
-			upos:           row.CurrentUpos,
+			upos:           domain.UPOS(row.CurrentUpos),
 			excluded:       row.Excluded,
 		}
 	}

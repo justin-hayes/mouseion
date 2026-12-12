@@ -17,10 +17,10 @@ func TestVocabularyPartsOfSpeechIsTheFixedSortedSet(t *testing.T) {
 
 func TestOccurrenceEligibleAdmitsVocabularyPartsOfSpeech(t *testing.T) {
 	for _, upos := range []string{"NOUN", "VERB", "ADJ", "ADV", " noun ", "verb"} {
-		assert.True(t, OccurrenceEligible("de", "Haus", upos, "root"), upos)
+		assert.True(t, OccurrenceEligible("de", "Haus", UPOS(upos), "root"), upos)
 	}
 	for _, upos := range []string{"", "DET", "PRON", "PROPN", "CCONJ", "ADP", "SCONJ", "PUNCT"} {
-		assert.False(t, OccurrenceEligible("de", "Haus", upos, "root"), upos)
+		assert.False(t, OccurrenceEligible("de", "Haus", UPOS(upos), "root"), upos)
 	}
 }
 

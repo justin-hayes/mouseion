@@ -5,6 +5,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // LatinOccurrence is one printed token of a Latin Work as the dictionary-match
@@ -15,7 +16,7 @@ type LatinOccurrence struct {
 	CanonicalLemma string
 	// Headword is the source lemma without its artefact digits.
 	Headword   string
-	UPOS       string
+	UPOS       domain.UPOS
 	Dependency string
 }
 

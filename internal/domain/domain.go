@@ -54,7 +54,7 @@ const (
 // word list and display only.
 type VocabularyBrowseRow struct {
 	CanonicalLemma             string
-	UPOS                       string
+	UPOS                       UPOS
 	LexicalDiscriminator       string
 	Headword                   string
 	OccurrenceCount            int64
@@ -243,7 +243,8 @@ type AnalysisCorpusVocabulary struct {
 }
 
 type LemmaOccurrence struct {
-	Language, CanonicalLemma, UPOS string
+	Language, CanonicalLemma string
+	UPOS                     UPOS
 	// LexicalDiscriminator completes the effective vocabulary identity; it is
 	// empty when the identity has none.
 	LexicalDiscriminator string
@@ -257,7 +258,8 @@ type LemmaReviewOccurrence struct {
 	SourceDocumentID                         string
 	StartOffset, EndOffset                   int64
 	SentenceOrdinal, TokenOrdinal            int64
-	Surface, RawLemma, CanonicalLemma, UPOS  string
+	Surface, RawLemma, CanonicalLemma        string
+	UPOS                                     UPOS
 	LexicalDiscriminator                     string
 	Dependency                               string
 	SentenceText, CorrectedLemma             string
@@ -321,7 +323,8 @@ type AnalysisCoverage struct {
 // analysis. Sentence and unit offsets are relative to their respective
 // containers; book offsets and chapter identity are derived from unit metadata.
 type ConcordanceOccurrence struct {
-	Surface, CanonicalLemma, UPOS string
+	Surface, CanonicalLemma string
+	UPOS                    UPOS
 	// Headword is the imported source's learner-facing citation form, empty for
 	// modern-language occurrences. A learner-facing summary shows it instead of
 	// the stored canonical key.
@@ -385,7 +388,7 @@ type ConcordanceLookup struct {
 	Match string
 	// UPOS restricts a lemma lookup to one exact part of speech. Only a
 	// supported Browse identity link supplies it.
-	UPOS string
+	UPOS UPOS
 	// Priority is the Book captured when the lookup was applied: a Book ID, or
 	// ConcordancePriorityNone for the explicit absence of a current reading.
 	// Empty means no priority has been captured yet (a fresh lookup).
@@ -610,7 +613,9 @@ type SentenceStudy struct {
 }
 
 type SentenceStudyToken struct {
-	Surface, RawLemma, EffectiveLemma, UPOS, Dependency, HeadSurface string
+	Surface, RawLemma, EffectiveLemma string
+	UPOS                              UPOS
+	Dependency, HeadSurface           string
 	// Headword is the imported source's learner-facing citation form, empty for
 	// modern-language tokens. A learner-facing view shows it instead of the
 	// stored canonical key.
@@ -719,21 +724,25 @@ type NormalizedArtifact struct {
 	CreatedAt                                                                                                       time.Time
 }
 type SharedLemma struct {
-	ContentHash, Language, CanonicalLemma, UPOS string
-	Morphology                                  []byte
-	Frequency                                   int64
+	ContentHash, Language, CanonicalLemma string
+	UPOS                                  UPOS
+	Morphology                            []byte
+	Frequency                             int64
 }
 type ExampleSentence struct {
 	ID, OwnerID, CorpusID, SentenceKey, Text string
-	Language, CanonicalLemma, UPOS           string
+	Language, CanonicalLemma                 string
+	UPOS                                     UPOS
 	SourceLocation, SelectionReasons         []byte
 	SelectionRank, SelectionScore            int
 	Chosen                                   bool
 	CreatedAt                                time.Time
 }
 type CuratedSentence struct {
-	ID, OwnerID, ExampleSentenceID, Language, CanonicalLemma, UPOS, Notes string
-	CreatedAt                                                             time.Time
+	ID, OwnerID, ExampleSentenceID, Language, CanonicalLemma string
+	UPOS                                                     UPOS
+	Notes                                                    string
+	CreatedAt                                                time.Time
 }
 type ProcessingHistory struct {
 	ID, OwnerID, CorpusID, Operation, Status string

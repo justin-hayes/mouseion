@@ -238,7 +238,7 @@ func (h *Handler) markClassicalUnitPreviouslyRead(w http.ResponseWriter, r *http
 	}
 	read, err := h.services.Store.CatalogueRead.MarkClassicalReadingUnitPreviouslyRead(r.Context(), user(r).ID, key)
 	if errors.Is(err, classical.ErrLegacyRows) {
-		log.Printf("mouseion: classical catalog previously read refused code=%s", classical.LegacyRowsCode)
+		log.Printf("mouseion: classical catalog previously read refused code=%s", string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 		redirect(w, r, withQuery(target, url.Values{"error": {classical.LegacyRowsReason}}))
 		return
 	}
@@ -329,9 +329,11 @@ func classicalAddPreparationFor(outcome readingintent.Outcome) classicalAddPrepa
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalWithdrawnRefusal}
 	case readingintent.OutcomeSourceRefused:
 		return classicalAddPreparation{CouldNotStart: 1, Refusal: classicalSourceMismatchRefusal}
-	default:
-		return classicalAddPreparation{CouldNotStart: 1}
+	case readingintent.OutcomeNotFound, readingintent.OutcomePreparationUnavailable,
+		readingintent.OutcomeLegacyRows, readingintent.OutcomeCouldNotStart,
+		readingintent.OutcomeNoUsableEPUBUnits:
 	}
+	return classicalAddPreparation{CouldNotStart: 1}
 }
 
 const (
@@ -454,7 +456,7 @@ func activeLanguageOf(r *http.Request) string {
 // operator and the learner sees a recovery action, never the raw error.
 func (h *Handler) redirectClassicalAddFailure(w http.ResponseWriter, r *http.Request, target string, err error) {
 	if errors.Is(err, classical.ErrLegacyRows) {
-		log.Printf("mouseion: classical catalog add refused code=%s", classical.LegacyRowsCode)
+		log.Printf("mouseion: classical catalog add refused code=%s", string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 		redirect(w, r, withQuery(target, url.Values{"error": {classical.LegacyRowsReason}}))
 		return
 	}

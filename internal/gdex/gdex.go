@@ -102,7 +102,7 @@ func namedEntityCount(sentence analyzer.Sentence) int {
 		}
 	}
 	for ordinal, token := range sentence.Tokens {
-		if !strings.EqualFold(strings.TrimSpace(token.UPOS), "PROPN") {
+		if !strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PROPN") {
 			continue
 		}
 		if _, inside := spanned[ordinal]; inside {
@@ -156,7 +156,7 @@ func hasSubject(tokens []analyzer.Token, head int) bool {
 }
 
 func isFiniteVerb(token analyzer.Token) bool {
-	upos := strings.ToUpper(strings.TrimSpace(token.UPOS))
+	upos := strings.ToUpper(strings.TrimSpace(string(token.UPOS)))
 	if upos != "AUX" && upos != "VERB" {
 		return false
 	}
@@ -232,12 +232,12 @@ var germanPersonalDeixis = map[string]struct{}{
 }
 
 func isGermanDeixis(index int, token analyzer.Token) bool {
-	if strings.EqualFold(strings.TrimSpace(token.UPOS), "PRON") {
+	if strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PRON") {
 		if _, ok := germanPersonalDeixis[strings.ToLower(strings.TrimSpace(token.Morphology["PronType"]))]; ok {
 			return true
 		}
 	}
-	if strings.EqualFold(strings.TrimSpace(token.UPOS), "SCONJ") {
+	if strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "SCONJ") {
 		return false
 	}
 	surface := strings.ToLower(strings.TrimSpace(token.Surface))

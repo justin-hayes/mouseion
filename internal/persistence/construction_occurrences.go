@@ -85,6 +85,7 @@ type constructionSentence struct {
 // constructionSentences groups a run's stored tokens and unprinted nodes by
 // sentence, in sentence order. A sentence with no tokens has nothing to detect.
 func constructionSentences(tokenRows []sqlcgen.ListConstructionTokensRow, nodeRows []sqlcgen.ListConstructionUnprintedNodesRow) []constructionSentence {
+	reported := make(map[string]bool)
 	bySentence := map[int64]*constructionSentence{}
 	sentence := func(ordinal int64) *constructionSentence {
 		if bySentence[ordinal] == nil {
@@ -103,7 +104,7 @@ func constructionSentences(tokenRows []sqlcgen.ListConstructionTokensRow, nodeRo
 		}
 		s := sentence(row.SentenceOrdinal)
 		s.tokens = append(s.tokens, agdt.Token{
-			Ordinal: row.TokenOrdinal, Surface: row.Surface, Lemma: row.RawLemma, UPOS: row.Upos,
+			Ordinal: row.TokenOrdinal, Surface: row.Surface, Lemma: row.RawLemma, UPOS: parseStoredUPOS(row.Upos, "construction-occurrences", reported),
 			Morphology: morphology, Relation: row.Dependency, Head: row.Head, HeadUnprintedNode: row.HeadUnprintedNode,
 		})
 	}

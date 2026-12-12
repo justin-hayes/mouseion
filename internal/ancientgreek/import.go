@@ -9,23 +9,23 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// Import codes are the classical package's stable preparation codes, kept under
-// their Greek import names.
+// Import codes are the domain's stable preparation codes, kept under their
+// Greek import names.
 const (
-	CodeReadFailed           = classical.CodeReadFailed
-	CodeOversize             = classical.CodeOversize
-	CodePinMismatch          = classical.CodePinMismatch
-	CodeMalformed            = classical.CodeMalformed
-	CodeUnknownPOS           = classical.CodeUnknownPOS
-	CodeUnknownInterpret     = classical.CodeUnknownInterpret
-	CodeSentenceUnassigned   = classical.CodeSentenceUnassigned
-	CodeSentenceAmbiguous    = classical.CodeSentenceAmbiguous
-	CodeEmptyCitationRange   = classical.CodeEmptyCitationRange
-	CodeOpeningMissing       = classical.CodeOpeningMissing
-	CodeUnknownSourceFormat  = classical.CodeUnknownSourceFormat
-	CodeSourceLayerUnknown   = classical.CodeSourceLayerUnknown
-	CodeSourceDownloadFailed = classical.CodeSourceDownloadFailed
-	CodeAdapterRefused       = classical.CodeAdapterRefused
+	CodeReadFailed           = domain.BookPreparationCodeSourceReadFailed
+	CodeOversize             = domain.BookPreparationCodeSourceOversize
+	CodePinMismatch          = domain.BookPreparationCodeSourcePinMismatch
+	CodeMalformed            = domain.BookPreparationCodeSourceMalformed
+	CodeUnknownPOS           = domain.BookPreparationCodeSourceUnknownPOS
+	CodeUnknownInterpret     = domain.BookPreparationCodeInterpretationUnknown
+	CodeSentenceUnassigned   = domain.BookPreparationCodeSentenceUnassigned
+	CodeSentenceAmbiguous    = domain.BookPreparationCodeSentenceAmbiguous
+	CodeEmptyCitationRange   = domain.BookPreparationCodeCitationRangeEmpty
+	CodeOpeningMissing       = domain.BookPreparationCodeOpeningMissing
+	CodeUnknownSourceFormat  = domain.BookPreparationCodeSourceFormatUnknown
+	CodeSourceLayerUnknown   = domain.BookPreparationCodeSourceLayerUnknown
+	CodeSourceDownloadFailed = domain.BookPreparationCodeSourceDownloadFailed
+	CodeAdapterRefused       = domain.BookPreparationCodeSourceAdapterRefused
 )
 
 // ImportError is a refused import: the neutral classical preparation error.

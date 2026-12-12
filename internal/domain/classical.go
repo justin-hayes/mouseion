@@ -453,7 +453,7 @@ type ClassicalPublishedToken struct {
 	Surface              string
 	RawLemma             string
 	CanonicalLemma       string
-	UPOS                 string
+	UPOS                 UPOS
 	Headword             string
 	LexicalDiscriminator string
 }

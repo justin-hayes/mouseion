@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func german(lemma, upos string) domain.SnapshotIdentity {
+func german(lemma string, upos domain.UPOS) domain.SnapshotIdentity {
 	return domain.SnapshotIdentity{Language: Language, CanonicalLemma: lemma, UPOS: upos}
 }
 

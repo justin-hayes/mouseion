@@ -77,7 +77,7 @@ type materialEncounterStore interface {
 	// word's lemma lookup, so its Representative sentence prefers a sentence the
 	// learner has met (#3270). The search reads it once and hands it to every
 	// concordance page it reads (#3441).
-	LemmaEncounters(ctx context.Context, owner, language, term, upos string) (map[domain.LookupIdentity]domain.EncounterStats, error)
+	LemmaEncounters(ctx context.Context, owner, language, term string, upos domain.UPOS) (map[domain.LookupIdentity]domain.EncounterStats, error)
 	// IdentityEncounters reads what the learner's reading gave one word. The
 	// met scan reads it only for a word stored under a spelling the lemma
 	// lookup canonicalizes differently, whose own Encounters the lookup's

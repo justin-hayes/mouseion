@@ -174,6 +174,10 @@ func TestResult(t *testing.T) {
 				w{"", "ADV", 1, ""}, w{"λέγω", "PRED", -1, indic}),
 		},
 		{
+			name: "a wrong-case UPOS is out of set and falls through", id: Result, hit: false,
+			tree: build(w{"ὥστε", "AuxC", 2, ""}, w{"ἔχω", "ADV", 0, inf + ",UPOS=verb"}, w{"λέγω", "PRED", -1, indic}),
+		},
+		{
 			name: "participle child", id: Result, hit: false,
 			tree: build(w{"ὥστε", "AuxC", 2, ""}, w{"ἔχω", "ADV", 0, part}, w{"λέγω", "PRED", -1, indic}),
 		},

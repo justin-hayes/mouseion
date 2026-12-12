@@ -281,7 +281,7 @@ func (h *contractHarness) SeedClassicalPreparationFailure(t *testing.T, owner, b
 	require.NotNil(t, detail.ReadingUnit, "a classical failure needs a Reading unit")
 	status := &domain.ClassicalPreparationStatus{
 		Stage:           stage,
-		Code:            domain.BookPreparationCode("contract_" + string(stage)),
+		Code:            storecontract.ClassicalPreparationCodeForStage(t, stage),
 		FailureRevision: detail.ReadingUnit.Revision,
 		CurrentRevision: detail.ReadingUnit.Revision,
 		Withdrawn:       stage == domain.BookPreparationStageWithdrawn,

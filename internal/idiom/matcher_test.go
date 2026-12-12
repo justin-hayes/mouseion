@@ -3,6 +3,7 @@ package idiom
 import (
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ type tokenSyntax struct {
 func testToken(ordinal int, surface, lemma string, syntax ...tokenSyntax) Token {
 	token := Token{Ordinal: ordinal, Surface: surface, CanonicalLemma: lemma}
 	if len(syntax) > 0 {
-		token.UPOS = syntax[0].upos
+		token.UPOS = domain.UPOS(syntax[0].upos)
 		token.Dependency = syntax[0].dependency
 		token.Head = syntax[0].head
 	}

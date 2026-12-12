@@ -285,7 +285,7 @@ func (h *Handler) studyCitationHeadword(ctx context.Context, language string, it
 	if !found {
 		return headword, enrichment.LexicalEntry{}, false
 	}
-	if strings.EqualFold(strings.TrimSpace(item.UPOS), "NOUN") {
+	if strings.EqualFold(strings.TrimSpace(string(item.UPOS)), "NOUN") {
 		if article := strings.TrimSpace(entry.Article); article != "" {
 			headword = withArticle(article, headword)
 		}

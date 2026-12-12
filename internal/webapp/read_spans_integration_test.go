@@ -68,17 +68,21 @@ func (s *readSpansSetup) place(t *testing.T, spanID string, reason domain.ReadSp
 INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, span_start, span_end, start_precision, end_precision)
 VALUES ($1, $2, $3, $4, 0, 1, 'exact', 'exact')`, spanID, s.runID, s.corpusID, s.unitID)
 		require.NoError(t, err)
+		return
 	case domain.ReadSpanAnotherFile:
 		_, err := pool.Exec(t.Context(), `
 INSERT INTO read_span_placements (read_span_id, analysis_run_id, reason)
 VALUES ($1, $2, $3)`, spanID, s.runID, reason)
 		require.NoError(t, err)
-	default:
-		_, err := pool.Exec(t.Context(), `
+		return
+	case domain.ReadSpanClassicalFile, domain.ReadSpanNoAnalysis,
+		domain.ReadSpanOutsideAnalysedText, domain.ReadSpanTooCoarse,
+		domain.ReadSpanEndsOutOfOrder:
+	}
+	_, err := pool.Exec(t.Context(), `
 INSERT INTO read_span_placements (read_span_id, analysis_run_id, corpus_id, unit_id, reason)
 VALUES ($1, $2, $3, $4, $5)`, spanID, s.runID, s.corpusID, s.unitID, reason)
-		require.NoError(t, err)
-	}
+	require.NoError(t, err)
 }
 
 func (s *readSpansSetup) detail(t *testing.T) string {

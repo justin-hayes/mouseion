@@ -168,7 +168,7 @@ func TestFixtureConcordanceAppliesSuppliedAndFormInterpretations(t *testing.T) {
 		assert.Equal(t, domain.ConcordanceMatchForm, supplied.Match)
 		require.NotEmpty(t, supplied.Occurrences)
 		for _, occurrence := range supplied.Occurrences {
-			assert.Equal(t, "NOUN", occurrence.UPOS)
+			assert.Equal(t, "NOUN", string(occurrence.UPOS))
 		}
 	})
 

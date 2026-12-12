@@ -1,5 +1,7 @@
 package domain
 
+import "fmt"
+
 // JobLifecycleState is the one learner-facing lifecycle shared by every durable
 // job on /jobs. Analysis and Classical preparation describe
 // themselves with these five values and no other state vocabulary.
@@ -12,6 +14,18 @@ const (
 	JobLifecycleFailed    JobLifecycleState = "failed"
 	JobLifecycleCancelled JobLifecycleState = "cancelled"
 )
+
+// ParseJobLifecycleState parses one of the five stored lifecycle values. It
+// rejects any other value with an error naming it, so a row the schema's check
+// constraint cannot explain is reported rather than silently mapped.
+func ParseJobLifecycleState(value string) (JobLifecycleState, error) {
+	state := JobLifecycleState(value)
+	switch state {
+	case JobLifecycleQueued, JobLifecycleRunning, JobLifecycleCompleted, JobLifecycleFailed, JobLifecycleCancelled:
+		return state, nil
+	}
+	return "", fmt.Errorf("unknown job lifecycle state %q", value)
+}
 
 // JobLifecycleForRiverState maps a job state onto the one lifecycle state.
 // River's JobState is an open upstream enumeration, so an unrecognised value is

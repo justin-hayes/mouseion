@@ -223,7 +223,7 @@ func (s *Store) resolvedStudyIdentityLocked(owner, bookID, language string, occu
 	if s.lemmaExclusions[key] {
 		return domain.StudyItem{}, false
 	}
-	identity := domain.StudyItem{Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: strings.ToUpper(occurrence.UPOS), LexicalDiscriminator: occurrence.LexicalDiscriminator}
+	identity := domain.StudyItem{Language: language, CanonicalLemma: occurrence.CanonicalLemma, UPOS: domain.UPOS(strings.ToUpper(string(occurrence.UPOS))), LexicalDiscriminator: occurrence.LexicalDiscriminator}
 	if corrected := s.lemmaCorrections[key]; corrected != "" {
 		identity.CanonicalLemma, identity.LexicalDiscriminator = corrected, ""
 	}
@@ -371,7 +371,7 @@ func (s *Store) CountOfferableStudyMaterial(_ context.Context, owner, language s
 // when the word already has current material.
 func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity domain.StudyItem) (string, bool, error) {
 	identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
-	identity.UPOS = strings.ToUpper(strings.TrimSpace(identity.UPOS))
+	identity.UPOS = domain.UPOS(strings.ToUpper(strings.TrimSpace(string(identity.UPOS))))
 	identity.LexicalDiscriminator = strings.TrimSpace(identity.LexicalDiscriminator)
 	identity.Language = strings.ToLower(strings.TrimSpace(identity.Language))
 	if identity.Language == "" || identity.CanonicalLemma == "" || (identity.UPOS == "") != identity.IsIdiom() || (identity.IsIdiom() && identity.LexicalDiscriminator != "") {
@@ -395,7 +395,7 @@ func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity d
 // ADR 0146 §5).
 func (s *Store) ReserveStudyRefresh(_ context.Context, owner string, identity domain.StudyItem, refreshOf string, ref domain.StudyOccurrenceRef) (string, bool, error) {
 	identity.CanonicalLemma = strings.TrimSpace(identity.CanonicalLemma)
-	identity.UPOS = strings.ToUpper(strings.TrimSpace(identity.UPOS))
+	identity.UPOS = domain.UPOS(strings.ToUpper(strings.TrimSpace(string(identity.UPOS))))
 	identity.LexicalDiscriminator = strings.TrimSpace(identity.LexicalDiscriminator)
 	identity.Language = strings.ToLower(strings.TrimSpace(identity.Language))
 	if identity.Language == "" || identity.CanonicalLemma == "" || (identity.UPOS == "") != identity.IsIdiom() || (identity.IsIdiom() && identity.LexicalDiscriminator != "") {

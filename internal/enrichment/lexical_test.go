@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -230,4 +231,35 @@ func TestOrderSensesGreekUDRunStillUsesTheRelation(t *testing.T) {
 
 	assert.Equal(t, "relation-only", ud[0].Gloss, "a Stanza grc run is ud, so its relations are context")
 	assert.Equal(t, "first", native[0].Gloss)
+}
+
+// TestContentPOSKeepsItsNormalizationAndSPACEExclusion pins the typed switch:
+// the trim and upper-case stay, Stanza's SPACE and the empty tag are not
+// content, and an out-of-set value keeps today's fall-through (content).
+func TestContentPOSKeepsItsNormalizationAndSPACEExclusion(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		tag  string
+		want bool
+	}{
+		{tag: "", want: false},
+		{tag: "   ", want: false},
+		{tag: " punct ", want: false},
+		{tag: "SPACE", want: false},
+		{tag: "space", want: false},
+		{tag: "X", want: false},
+		{tag: "det", want: false},
+		{tag: "AUX", want: false},
+		{tag: "PRON", want: false},
+		{tag: "NOUN", want: true},
+		{tag: "verb", want: true},
+		{tag: "ADP", want: true},
+		{tag: "INTJ", want: true},
+		{tag: "NOUN+VERB", want: true},
+	} {
+		t.Run(tt.tag, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tt.want, contentPOS(domain.UPOS(tt.tag)))
+		})
+	}
 }

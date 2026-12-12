@@ -63,7 +63,7 @@ func TestLemmaReviewScopeFollowsSelectionEligibility(t *testing.T) {
 
 	forged := func(token concordanceToken) domain.LemmaReviewOccurrence {
 		occurrence := padded[0]
-		occurrence.Surface, occurrence.RawLemma, occurrence.CanonicalLemma, occurrence.UPOS = token.Surface, token.Lemma, token.Lemma, token.Upos
+		occurrence.Surface, occurrence.RawLemma, occurrence.CanonicalLemma, occurrence.UPOS = token.Surface, token.Lemma, token.Lemma, domain.UPOS(token.Upos)
 		occurrence.StartOffset, occurrence.EndOffset = token.Start, token.End
 		occurrence.CorrectedLemma, occurrence.Excluded = "", false
 		return occurrence

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // Browse origin query keys. An origin is the Reading Browse excursion a
@@ -131,8 +133,8 @@ func (o browseOrigin) ReturnURL() string {
 // browseRowKey identifies a Browse row by its effective identity. The lexical
 // discriminator is appended only when present, so modern-language rows keep the
 // key and the links they already have.
-func browseRowKey(upos, lemma, discriminator string) string {
-	key := upos + ":" + lemma
+func browseRowKey(upos domain.UPOS, lemma, discriminator string) string {
+	key := string(upos) + ":" + lemma
 	if discriminator != "" {
 		key += ":" + discriminator
 	}

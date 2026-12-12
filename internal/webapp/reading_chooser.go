@@ -56,6 +56,10 @@ func (h *Handler) reanalyzeToReadBook(w http.ResponseWriter, r *http.Request) {
 	case readingintent.OutcomeNotFound:
 		http.NotFound(w, r)
 		return
+	case readingintent.OutcomePreparationUnavailable, readingintent.OutcomeAlreadyCurrent,
+		readingintent.OutcomeJobQueued, readingintent.OutcomeLegacyRows,
+		readingintent.OutcomeWithdrawnDefinition, readingintent.OutcomeSourceRefused,
+		readingintent.OutcomeCouldNotStart, readingintent.OutcomeNoUsableEPUBUnits:
 	default:
 	}
 	message, isError := retryMessage(outcome)
@@ -101,8 +105,8 @@ func retryMessage(outcome readingintent.Outcome) (message string, isError bool) 
 		return analysisCouldNotStartMessage, true
 	case readingintent.OutcomeNoUsableEPUBUnits:
 		return "The current source has no usable EPUB units. The To Read choice is retained; analysis is unavailable.", true
-	default:
-		// Retry returns only the kinds above; a new kind must be mapped here.
-		return analysisCouldNotStartMessage, true
+	case readingintent.OutcomeNotFound:
 	}
+	// Retry returns only the kinds above; a new kind must be mapped here.
+	return analysisCouldNotStartMessage, true
 }

@@ -141,7 +141,7 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			want := before[book]
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
-			require.Equal(t, want.state, cover.State)
+			require.Equal(t, want.state, string(cover.State))
 			require.Equal(t, want.width, cover.Width)
 			require.Equal(t, want.height, cover.Height)
 			resource, err := store.GetBookCoverResource(ctx, owner.ID, book)

@@ -410,7 +410,7 @@ func seedStudyCandidate(store *fixtures.Store, language, lemma string, rank int)
 
 // seedStudyCandidateAs is seedStudyCandidate for a word of the given part of
 // speech.
-func seedStudyCandidateAs(store *fixtures.Store, language, lemma, upos string, rank int) {
+func seedStudyCandidateAs(store *fixtures.Store, language, lemma string, upos domain.UPOS, rank int) {
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 		Language: language, CanonicalLemma: lemma, UPOS: upos,
 		Occurrences: int64(10 - rank),

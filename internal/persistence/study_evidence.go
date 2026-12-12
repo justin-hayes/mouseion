@@ -103,7 +103,7 @@ func (s *PostgresStore) addStudyEvidenceWaitingWords(ctx context.Context, facts 
 	for _, row := range rows {
 		waiting = append(waiting, domain.StudyMaterial{
 			ItemKind: studyItemKind(row.ItemKind), Language: row.Language,
-			CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos,
+			CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos),
 			LexicalDiscriminator:       row.LexicalDiscriminator,
 			State:                      domain.StudyMaterialPending,
 			ReadingEvidenceFingerprint: row.ReadingEvidenceFingerprint,
@@ -261,7 +261,7 @@ func studyEvidenceOccurrences(rows []sqlcgen.ListStudyEvidenceOccurrencesRow, bo
 		}
 		correctedLemma, excluded := decisions.correction(row)
 		key := studyEvidenceIdentityKey{
-			language: language, lemma: row.CanonicalLemma, upos: row.Upos, dependency: row.Dependency,
+			language: language, lemma: row.CanonicalLemma, upos: domain.UPOS(row.Upos), dependency: row.Dependency,
 			discriminator: row.LexicalDiscriminator, correctedLemma: correctedLemma, excluded: excluded,
 			person: decisions.inPersonEntity(row),
 		}
@@ -269,7 +269,7 @@ func studyEvidenceOccurrences(rows []sqlcgen.ListStudyEvidenceOccurrencesRow, bo
 		if !cached {
 			identity = lookupIdentity(domain.SnapshotStructure{}, lookupOccurrence{
 				Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
-				Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, Dependency: row.Dependency,
+				Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency,
 				LexicalDiscriminator: row.LexicalDiscriminator, CorrectedLemma: correctedLemma,
 				Excluded: excluded, InPersonEntity: key.person,
 			})
@@ -307,8 +307,10 @@ func placedEncounterUnits(rows []sqlcgen.ListReadSpanEncounterPiecesForBooksRow)
 // studyEvidenceIdentityKey is the input an effective vocabulary identity
 // depends on, so repeated occurrences resolve once.
 type studyEvidenceIdentityKey struct {
-	language, lemma, upos, dependency, discriminator, correctedLemma string
-	excluded, person                                                 bool
+	language, lemma                           string
+	upos                                      domain.UPOS
+	dependency, discriminator, correctedLemma string
+	excluded, person                          bool
 }
 
 // studyEvidenceCorrectionKey names a token in its Book's unit by its code-point
@@ -509,7 +511,7 @@ func (s *PostgresStore) addStudyEvidencePrimed(ctx context.Context, facts *domai
 		return fmt.Errorf("read the Primer cards' first answers: %w", err)
 	}
 	for _, row := range rows {
-		item := domain.WordItem(row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		item := domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)
 		facts.Primed.Add(item, row.FirstAnsweredAt.Time)
 	}
 	return nil
@@ -519,6 +521,6 @@ func (s *PostgresStore) addStudyEvidencePrimed(ctx context.Context, facts *domai
 func studyEvidenceItem(kind, language, canonicalLemma, upos, lexicalDiscriminator string) domain.StudyItem {
 	return domain.StudyItem{
 		ItemKind: studyItemKind(kind), Language: language, CanonicalLemma: canonicalLemma,
-		UPOS: upos, LexicalDiscriminator: lexicalDiscriminator,
+		UPOS: domain.UPOS(upos), LexicalDiscriminator: lexicalDiscriminator,
 	}
 }

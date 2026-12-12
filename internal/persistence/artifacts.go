@@ -21,7 +21,7 @@ func (s *PostgresStore) PutArtifact(ctx context.Context, a domain.NormalizedArti
 		for _, l := range lemmas {
 			if err := q.PutSharedLemma(ctx, sqlcgen.PutSharedLemmaParams{
 				ContentHash: a.ContentHash, Language: a.Language, CanonicalLemma: l.CanonicalLemma,
-				Upos: l.UPOS, Morphology: l.Morphology, Frequency: l.Frequency,
+				Upos: string(l.UPOS), Morphology: l.Morphology, Frequency: l.Frequency,
 			}); err != nil {
 				return err
 			}
@@ -48,7 +48,7 @@ func (s *PostgresStore) GetArtifact(ctx context.Context, hash string) (a domain.
 	for _, row := range rows {
 		ls = append(ls, domain.SharedLemma{
 			ContentHash: row.ContentHash, Language: row.Language, CanonicalLemma: row.CanonicalLemma,
-			UPOS: row.Upos, Morphology: row.Morphology, Frequency: row.Frequency,
+			UPOS: domain.UPOS(row.Upos), Morphology: row.Morphology, Frequency: row.Frequency,
 		})
 	}
 	return a, ls, nil

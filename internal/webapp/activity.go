@@ -781,7 +781,7 @@ func (h *Handler) classicalCatalogCode(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if len(legacy) > 0 {
-		return classical.LegacyRowsCode, nil
+		return string(domain.BookPreparationCodeClassicalCatalogLegacyRows), nil
 	}
 	return "", nil
 }

@@ -67,9 +67,12 @@ func bookFeedHintFor(book domain.MyBook) bookFeedHint {
 	switch acquisition.State {
 	case domain.AcquisitionNone, domain.AcquisitionInProgress:
 		return bookFeedHintPending
-	default:
-		return bookFeedHintNone
+	case domain.AcquisitionEntryMissing, domain.AcquisitionFetchFailed,
+		domain.AcquisitionLibraryFileMissing, domain.AcquisitionSourceOversize,
+		domain.AcquisitionSourceFormatUnknown, domain.AcquisitionSourceRefused,
+		domain.AcquisitionImportFailed:
 	}
+	return bookFeedHintNone
 }
 
 // bookLanguageName is the Book language's English name ("German"), or the

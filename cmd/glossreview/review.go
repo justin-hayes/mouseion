@@ -208,6 +208,8 @@ func summarize(cases []caseResult) reviewSummary {
 			summary.EqualsPass++
 		case checkFail:
 			summary.EqualsFail++
+		case checkInconclusive, checkNotApplicable:
+			summary.EqualsNotApplicable++
 		default:
 			summary.EqualsNotApplicable++
 		}

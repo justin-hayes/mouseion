@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 )
 
@@ -12,17 +13,23 @@ import (
 // exact-or-untagged row missed. It covers the two shapes where the analyzer's
 // part of speech differs from Wiktionary's: prepositional adverbs filed under
 // ADP, and participial adjectives lemmatized to the verb.
-func lookupFrenchCrossPOSFallback(ctx context.Context, db *sql.DB, lemma, targetWord, upos string, withHStatus bool) ([]enrichment.LexicalSense, error) {
+func lookupFrenchCrossPOSFallback(ctx context.Context, db *sql.DB, lemma, targetWord string, upos domain.UPOS, withHStatus bool) ([]enrichment.LexicalSense, error) {
 	switch upos {
-	case "ADV":
+	case domain.UPOSAdverb:
 		// Stanza analyses French prepositional adverbs as ADV while Wiktionary
 		// files them under ADP only.
 		_, weakSenses, _, _, err := readEntryRows(ctx, db, "fr", lemma, upos, "ADP", withHStatus)
 		return weakSenses, err
-	case "ADJ":
+	case domain.UPOSAdjective:
 		return frenchParticipialAdjectiveFallback(ctx, db, lemma, targetWord, withHStatus)
+	case domain.UPOSAdposition, domain.UPOSAuxiliaryVerb, domain.UPOSCoordinatingConjunction,
+		domain.UPOSDeterminer, domain.UPOSInterjection, domain.UPOSNoun, domain.UPOSNumeral,
+		domain.UPOSParticle, domain.UPOSPronoun, domain.UPOSProperNoun, domain.UPOSPunctuation,
+		domain.UPOSSubordinatingConjunction, domain.UPOSSymbol, domain.UPOSVerb, domain.UPOSOther:
+		return nil, nil
+	default:
+		return nil, nil
 	}
-	return nil, nil
 }
 
 // frenchParticipialAdjectiveFallback resolves weak evidence for a French ADJ

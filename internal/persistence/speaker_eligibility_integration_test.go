@@ -53,7 +53,7 @@ func seededSpeakerSentence(t *testing.T, start int64, seeded testutil.SeededSent
 		tokenEnd, err := checked.Int64FromUint64(token.Location.EndOffset)
 		require.NoError(t, err)
 		tokens = append(tokens, concordanceToken{
-			Surface: token.Surface, Lemma: token.CanonicalLemma, Upos: token.UPOS, Dependency: token.Dependency,
+			Surface: token.Surface, Lemma: token.CanonicalLemma, Upos: string(token.UPOS), Dependency: token.Dependency,
 			Head: int64(token.Head), Morphology: token.Morphology,
 			Start: start + tokenStart, End: start + tokenEnd,
 		})
@@ -185,7 +185,7 @@ func TestSpeakerLabelsAreStructuralNonVocabularyAcrossCountConsumers(t *testing.
 	assert.False(t, page.BrowseCountsUpdating)
 	browse := make(map[string]int64, len(page.Rows))
 	for _, row := range page.Rows {
-		browse[row.CanonicalLemma+"/"+row.UPOS] = row.OccurrenceCount
+		browse[row.CanonicalLemma+"/"+string(row.UPOS)] = row.OccurrenceCount
 	}
 	assert.Equal(t, want, browse, "Browse reads the same exclusion as the projection")
 

@@ -58,7 +58,7 @@ func (s *PostgresStore) screeningCandidatesAmong(ctx context.Context, owner, lan
 		}
 		wanted[identity] = true
 		params.Lemmas = append(params.Lemmas, identity.CanonicalLemma)
-		params.Uposes = append(params.Uposes, identity.UPOS)
+		params.Uposes = append(params.Uposes, string(identity.UPOS))
 		params.Discriminators = append(params.Discriminators, identity.LexicalDiscriminator)
 	}
 	if language == "" || len(wanted) == 0 {
@@ -129,10 +129,10 @@ func screeningMetIdentities(language string, rows []sqlcgen.ListStudyScreeningId
 	identities := make([]domain.StudyItem, 0, len(rows))
 	seen := make(map[domain.StudyItem]bool, len(rows))
 	for _, row := range rows {
-		if !domain.OccurrenceEligible(language, row.CanonicalLemma, row.Upos, row.Dependency) {
+		if !domain.OccurrenceEligible(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.Dependency) {
 			continue // not vocabulary evidence: a separable particle or a function word
 		}
-		identity := domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+		identity := domain.WordItem(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)
 		if seen[identity] {
 			continue
 		}
@@ -372,7 +372,7 @@ func screeningWriteWords(ctx context.Context, q *sqlcgen.Queries, owner, languag
 // (ADR 0179 §9).
 func screeningWriteNotYet(ctx context.Context, q *sqlcgen.Queries, owner, language string, item domain.StudyItem, answeredAt time.Time) error {
 	if err := q.InsertStudyScreeningNotYet(ctx, sqlcgen.InsertStudyScreeningNotYetParams{
-		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
 		LexicalDiscriminator: item.LexicalDiscriminator, AnsweredAt: answeredAt.UTC(),
 	}); err != nil {
 		return fmt.Errorf("insert Screening Not yet answer: %w", err)
@@ -385,7 +385,7 @@ func screeningWriteNotYet(ctx context.Context, q *sqlcgen.Queries, owner, langua
 func screeningWriteDiscard(ctx context.Context, q *sqlcgen.Queries, owner, language string, item domain.StudyItem, answeredAt time.Time) error {
 	if _, err := q.InsertStudyDiscard(ctx, sqlcgen.InsertStudyDiscardParams{
 		Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: language,
-		CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
+		CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
 		DiscardedAt: answeredAt.UTC(),
 	}); err != nil {
 		return fmt.Errorf("insert Screening discard: %w", err)
@@ -397,7 +397,7 @@ func screeningWriteDiscard(ctx context.Context, q *sqlcgen.Queries, owner, langu
 // progress at its spread due time, and its Already-known event (ADR 0179 §6-7).
 func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due, answeredAt time.Time) error {
 	materialID, err := q.InsertStudyScreeningMaterial(ctx, sqlcgen.InsertStudyScreeningMaterialParams{
-		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
 		LexicalDiscriminator: item.LexicalDiscriminator, AnsweredAt: answeredAt.UTC(),
 	})
 	if err != nil {
@@ -406,7 +406,7 @@ func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, 
 	memory := domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, answeredAt)
 	memory.Due = due
 	progressID, err := q.InsertStudyScreeningProgress(ctx, sqlcgen.InsertStudyScreeningProgressParams{
-		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS,
+		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
 		LexicalDiscriminator: item.LexicalDiscriminator, Material: materialID, AnsweredAt: answeredAt.UTC(),
 		LearnedMeaning: item.CanonicalLemma, State: string(memory.State), Due: memory.Due.UTC(),
 		Stability: memory.Stability, Difficulty: memory.Difficulty, ScheduledDays: memory.ScheduledDays,

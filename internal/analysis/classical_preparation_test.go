@@ -9,6 +9,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +54,7 @@ func TestVerifyClassicalSourceRefusesBadBytes(t *testing.T) {
 		data   []byte
 		size   int64
 		digest string
-		code   string
+		code   domain.BookPreparationCode
 	}{
 		"accepts the reviewed bytes": {data: data, size: int64(len(data)), digest: digest},
 		"refuses a size mismatch":    {data: data, size: int64(len(data)) + 1, digest: digest, code: ancientgreek.CodePinMismatch},

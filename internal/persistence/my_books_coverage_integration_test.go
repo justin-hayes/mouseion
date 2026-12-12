@@ -71,7 +71,7 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 		start := int64(i) * 10
 		sentence.Tokens = append(sentence.Tokens, concordanceToken{Surface: token.lemma, Lemma: token.lemma, Upos: token.upos, Dependency: token.dependency, Start: start, End: start + 5})
 		analysis.Sentences[0].Tokens = append(analysis.Sentences[0].Tokens, analyzer.Token{
-			Surface: token.lemma, CanonicalLemma: token.lemma, UPOS: token.upos, Dependency: token.dependency,
+			Surface: token.lemma, CanonicalLemma: token.lemma, UPOS: domain.UPOS(token.upos), Dependency: token.dependency,
 			Location: analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: offset(start), EndOffset: offset(start + 5)},
 		})
 		text.WriteString(strings.Repeat("x", 10))

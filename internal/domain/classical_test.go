@@ -57,17 +57,33 @@ func TestReadingUnitDefinitionValidate(t *testing.T) {
 func TestClassicalPreparationStageForCode(t *testing.T) {
 	t.Parallel()
 	cases := map[BookPreparationCode]BookPreparationStage{
-		"":                               BookPreparationStageNone,
-		"source_download_failed":         BookPreparationStageFetch,
-		"classical_definition_withdrawn": BookPreparationStageWithdrawn,
-		"classical_catalog_legacy_rows":  BookPreparationStageCatalog,
-		"source_pin_mismatch":            BookPreparationStageSource,
-		"source_oversize":                BookPreparationStageSource,
-		"source_layer_unknown":           BookPreparationStageSource,
-		"source_format_unknown":          BookPreparationStageSource,
-		"source_adapter_refused":         BookPreparationStageSource,
-		"classical_preparation_failed":   BookPreparationStageImport,
-		"an_unrecognised_failure_code":   BookPreparationStageImport,
+		BookPreparationCodeNone:                         BookPreparationStageNone,
+		BookPreparationCodeCatalogEntryMissing:          BookPreparationStageImport,
+		BookPreparationCodeSourceDownloadFailed:         BookPreparationStageFetch,
+		BookPreparationCodeSourcePinMismatch:            BookPreparationStageSource,
+		BookPreparationCodeSourceOversize:               BookPreparationStageSource,
+		BookPreparationCodeSourceLayerUnknown:           BookPreparationStageSource,
+		BookPreparationCodeSourceFormatUnknown:          BookPreparationStageSource,
+		BookPreparationCodeSourceAdapterRefused:         BookPreparationStageSource,
+		BookPreparationCodeLibraryFileMissing:           BookPreparationStageFetch,
+		BookPreparationCodeEPUBImportFailed:             BookPreparationStageImport,
+		BookPreparationCodeClassicalWithdrawn:           BookPreparationStageWithdrawn,
+		BookPreparationCodeClassicalCatalogLegacyRows:   BookPreparationStageCatalog,
+		BookPreparationCodeClassicalFailed:              BookPreparationStageImport,
+		BookPreparationCodeClassicalGenerationMismatch:  BookPreparationStageImport,
+		BookPreparationCodeClassicalGenerationFailed:    BookPreparationStageImport,
+		BookPreparationCodeDefinitionWithdrawn:          BookPreparationStageImport,
+		BookPreparationCodeSourceReadFailed:             BookPreparationStageImport,
+		BookPreparationCodeSourceMalformed:              BookPreparationStageImport,
+		BookPreparationCodeSourceUnknownPOS:             BookPreparationStageImport,
+		BookPreparationCodeInterpretationUnknown:        BookPreparationStageImport,
+		BookPreparationCodeSentenceUnassigned:           BookPreparationStageImport,
+		BookPreparationCodeSentenceAmbiguous:            BookPreparationStageImport,
+		BookPreparationCodeCitationRangeEmpty:           BookPreparationStageImport,
+		BookPreparationCodeOpeningMissing:               BookPreparationStageImport,
+		BookPreparationCodeAnalysisFailed:               BookPreparationStageImport,
+		BookPreparationCodeDependencyParsingUnavailable: BookPreparationStageImport,
+		BookPreparationCodeAnalysisInterrupted:          BookPreparationStageImport,
 	}
 	for code, want := range cases {
 		t.Run(string(code), func(t *testing.T) {
@@ -75,6 +91,8 @@ func TestClassicalPreparationStageForCode(t *testing.T) {
 			assert.Equal(t, want, ClassicalPreparationStageForCode(code), code)
 		})
 	}
+	assert.Equal(t, BookPreparationStageImport, ClassicalPreparationStageForCode("an_unrecognised_failure_code"),
+		"a code from durable data that this release does not know stays an import-stage failure")
 }
 
 func TestWithdrawnClassicalPreparationStatus(t *testing.T) {

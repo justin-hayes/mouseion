@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/olaarchive"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,7 +104,7 @@ func assertPinMismatch(t *testing.T, err error) {
 	t.Helper()
 	var refusal *classical.PreparationError
 	require.ErrorAs(t, err, &refusal)
-	assert.Equal(t, classical.CodePinMismatch, refusal.Code)
+	assert.Equal(t, domain.BookPreparationCodeSourcePinMismatch, refusal.Code)
 }
 
 func TestExtractRefusesMismatches(t *testing.T) {

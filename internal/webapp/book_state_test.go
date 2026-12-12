@@ -404,3 +404,20 @@ func TestReadingShowsADependencyParsingFailureAsRetryOnlyWhenItsLanguageIsReady(
 		require.Equal(t, 1, myBooksListedCount(myBooksSections(books, browse)))
 	})
 }
+
+// TestBookStateHelpersCoverTheirNeutralFallThroughs pins the shared case
+// groups: conditions with no action fall to no action, no phrase and the plain
+// title.
+func TestBookStateHelpersCoverTheirNeutralFallThroughs(t *testing.T) {
+	t.Parallel()
+	assert.True(t, bookStateNeedsNewFile(domain.ConditionUnusableFile))
+	assert.False(t, bookStateNeedsNewFile(domain.ConditionReadable))
+	assert.Empty(t, bookStateStatusLine(domain.ConditionReadable))
+
+	stated := func(title string, condition domain.BookCondition) myBooksStatedBook {
+		return myBooksStatedBook{Book: domain.MyBook{Book: domain.Book{Title: title}}, State: domain.BookState{Condition: condition}}
+	}
+	assert.Equal(t, "Tyll", updateMention(stated("Tyll", domain.ConditionReadable)))
+	assert.Equal(t, "Tyll", unavailableMention(stated("Tyll", domain.ConditionReadable)))
+	assert.Equal(t, "Tyll is blocked by the Classical catalog", unavailableMention(stated("Tyll", domain.ConditionCatalogUnavailable)))
+}

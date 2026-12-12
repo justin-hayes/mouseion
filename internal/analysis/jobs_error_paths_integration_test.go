@@ -403,8 +403,8 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 		require.ErrorContains(t, err, "simulated requeue commit failure")
 	})
 
-	t.Run("not retryable state", func(t *testing.T) {
-		handle := h.submit(t, "retry-not-retryable")
+	t.Run("unknown stored state is reported", func(t *testing.T) {
+		handle := h.submit(t, "retry-unknown-state")
 		_, err := h.pool.Exec(h.ctx, `ALTER TABLE analysis_runs DROP CONSTRAINT analysis_runs_state_check`)
 		require.NoError(t, err)
 		t.Cleanup(func() {
@@ -416,7 +416,7 @@ func TestAnalysisRetryErrorPaths(t *testing.T) {
 		_, err = h.pool.Exec(h.ctx, `UPDATE analysis_runs SET state='paused' WHERE owner_id=$1 AND id=$2`, h.owner, handle.RunID)
 		require.NoError(t, err)
 		_, err = h.service.Retry(h.ctx, h.owner, handle.ID)
-		require.ErrorContains(t, err, "not retryable from paused")
+		require.ErrorContains(t, err, `unknown job lifecycle state "paused"`)
 	})
 
 	t.Run("completed publication commit failure", func(t *testing.T) {

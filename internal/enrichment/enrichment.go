@@ -10,11 +10,15 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/justin-hayes/mouseion/internal/checked"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
 type (
-	Identity  struct{ Language, CanonicalLemma, UPOS string }
+	Identity struct {
+		Language, CanonicalLemma string
+		UPOS                     domain.UPOS
+	}
 	Candidate struct {
 		Identity
 		Morphology                map[string]string
@@ -30,7 +34,9 @@ type (
 // PassageContext carries only the pinned source translation of the cited
 // sections and identifies neither the learner nor the Book (ADR 0101).
 type TranslationRequest struct {
-	Language, TargetLanguage, CanonicalLemma, UPOS, TargetWord, ExampleSentence string
+	Language, TargetLanguage, CanonicalLemma string
+	UPOS                                     domain.UPOS
+	TargetWord, ExampleSentence              string
 	// PassageContext is the labelled English of the cited sections a
 	// representative sentence touches. It is sent only by the Ancient Greek
 	// evidence-assisted pass, which uses it as background; it is never an
@@ -175,7 +181,7 @@ func externalTranslationRequest(c Candidate, sentence string) TranslationRequest
 	if target == "" {
 		target = textmatch.CleanLexicalSurface(c.CanonicalLemma)
 	}
-	req := TranslationRequest{Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: strings.ToUpper(c.UPOS), CandidateSenses: CloneLexicalSenses(c.CandidateSenses)}
+	req := TranslationRequest{Language: c.Language, TargetLanguage: "en", CanonicalLemma: c.CanonicalLemma, UPOS: domain.UPOS(strings.ToUpper(string(c.UPOS))), CandidateSenses: CloneLexicalSenses(c.CandidateSenses)}
 	if sentence != "" {
 		req.TargetWord = target
 	}

@@ -214,5 +214,5 @@ func reachesThreshold(matureTokens, selectedTokens, analyzableTokens int64, targ
 }
 
 func occurrenceKey(value domain.LemmaOccurrence) string {
-	return value.Language + "\x00" + value.CanonicalLemma + "\x00" + value.UPOS + "\x00" + value.LexicalDiscriminator
+	return value.Language + "\x00" + value.CanonicalLemma + "\x00" + string(value.UPOS) + "\x00" + value.LexicalDiscriminator
 }

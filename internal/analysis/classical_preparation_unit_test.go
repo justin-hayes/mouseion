@@ -284,15 +284,15 @@ func TestClassicalPreparationFailureClassification(t *testing.T) {
 		code  domain.BookPreparationCode
 	}{
 		{name: "nil", err: nil, stage: domain.BookPreparationStageNone},
-		{name: "withdrawn", err: ErrWithdrawnClassicalDefinition, stage: domain.BookPreparationStageWithdrawn, code: classical.WithdrawnCode},
-		{name: "legacy", err: classical.ErrLegacyRows, stage: domain.BookPreparationStageCatalog, code: classical.LegacyRowsCode},
+		{name: "withdrawn", err: ErrWithdrawnClassicalDefinition, stage: domain.BookPreparationStageWithdrawn, code: domain.BookPreparationCodeClassicalWithdrawn},
+		{name: "legacy", err: classical.ErrLegacyRows, stage: domain.BookPreparationStageCatalog, code: domain.BookPreparationCodeClassicalCatalogLegacyRows},
 		{name: "download", err: &ancientgreek.ImportError{Code: ancientgreek.CodeSourceDownloadFailed}, stage: domain.BookPreparationStageFetch, code: ancientgreek.CodeSourceDownloadFailed},
 		{name: "pin mismatch", err: &ancientgreek.ImportError{Code: ancientgreek.CodePinMismatch}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodePinMismatch},
 		{name: "oversize", err: &ancientgreek.ImportError{Code: ancientgreek.CodeOversize}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeOversize},
 		{name: "layer", err: &ancientgreek.ImportError{Code: ancientgreek.CodeSourceLayerUnknown}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeSourceLayerUnknown},
 		{name: "adapter", err: &ancientgreek.ImportError{Code: ancientgreek.CodeMalformed}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeAdapterRefused},
-		{name: "unknown import code", err: &ancientgreek.ImportError{Code: ancientgreek.CodeReadFailed}, stage: domain.BookPreparationStageImport, code: classical.PreparationFailedCode},
-		{name: "generic", err: errors.New("write failed"), stage: domain.BookPreparationStageImport, code: classical.PreparationFailedCode},
+		{name: "unknown import code", err: &ancientgreek.ImportError{Code: ancientgreek.CodeReadFailed}, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeClassicalFailed},
+		{name: "generic", err: errors.New("write failed"), stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeClassicalFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,7 +313,7 @@ func TestClassicalPreparationSubmissionStateOutcomes(t *testing.T) {
 		terminal bool
 		wantErr  string
 	}{
-		"legacy rows":    {store: &preparationStoreStub{legacyRows: []domain.LegacyLanguageRows{{OwnerID: "owner-1"}}}, wantErr: classical.LegacyRowsCode},
+		"legacy rows":    {store: &preparationStoreStub{legacyRows: []domain.LegacyLanguageRows{{OwnerID: "owner-1"}}}, wantErr: string(domain.BookPreparationCodeClassicalCatalogLegacyRows)},
 		"legacy error":   {store: &preparationStoreStub{legacyErr: errors.New("legacy check failed")}, wantErr: "legacy check failed"},
 		"complete error": {store: &preparationStoreStub{completeErr: errors.New("complete failed")}, wantErr: "complete failed"},
 		"complete":       {store: &preparationStoreStub{complete: true}, complete: true},
@@ -451,7 +451,7 @@ func TestClassicalPreparationWorkerDownloadRefusals(t *testing.T) {
 	cases := map[string]struct {
 		target domain.ClassicalPreparationTarget
 		config ClassicalPreparationConfig
-		code   string
+		code   domain.BookPreparationCode
 	}{
 		"unknown layer": {target: target, config: ClassicalPreparationConfig{}},
 		"layer without url": {

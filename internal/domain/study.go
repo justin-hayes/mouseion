@@ -53,12 +53,14 @@ func ParseStudyItemKind(text string) (StudyItemKind, bool) {
 // different kinds are never equal, so a word and an Idiom with the same text
 // never collide in a map or a uniqueness rule.
 type StudyItem struct {
-	ItemKind                                             StudyItemKind
-	Language, CanonicalLemma, UPOS, LexicalDiscriminator string
+	ItemKind                 StudyItemKind
+	Language, CanonicalLemma string
+	UPOS                     UPOS
+	LexicalDiscriminator     string
 }
 
 // WordItem is the word item of a full vocabulary identity.
-func WordItem(language, canonicalLemma, upos, lexicalDiscriminator string) StudyItem {
+func WordItem(language, canonicalLemma string, upos UPOS, lexicalDiscriminator string) StudyItem {
 	return StudyItem{Language: language, CanonicalLemma: canonicalLemma, UPOS: upos, LexicalDiscriminator: lexicalDiscriminator}
 }
 

@@ -204,6 +204,27 @@ func TestBookCoverImageReplacesTitlePlate(t *testing.T) {
 	assert.NotContains(t, html, "title-plate")
 }
 
+func TestBookCoverPlaceholderLabelsEveryState(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		state domain.BookCoverState
+		want  string
+	}{
+		{"none", domain.BookCoverNone, "No cover available"},
+		{"pending", domain.BookCoverPending, "Cover pending"},
+		{"available without dimensions", domain.BookCoverAvailable, "No cover available"},
+		{"unavailable", domain.BookCoverUnavailable, "Cover unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			html := renderPattern(t, BookCoverMedia("book-1", newTitlePlate("T", "", "", "A"), domain.BookCover{State: tt.state}), "")
+			requireMarkup(t, html, `class="book-cover-media__label">`+tt.want+`</span>`)
+		})
+	}
+}
+
 func TestFeedbackPatterns(t *testing.T) {
 	t.Parallel()
 	errorHTML := renderPattern(t, Feedback(FeedbackError, "Scope not saved", "Review the selected units and try again."), "")

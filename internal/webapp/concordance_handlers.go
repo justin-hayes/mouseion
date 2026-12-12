@@ -246,10 +246,13 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 	// Only the literal "you" is a valid Read by you value: an empty but present
 	// key and a padded value are malformed links, so they are not trimmed.
 	read, readPresent := query.Get("read"), query.Has("read")
+	// A query tag is an input boundary; ParseUPOS keeps every value, known or
+	// not, so an out-of-set tag reaches the lookup exactly as before.
+	upos, _ := domain.ParseUPOS(strings.TrimSpace(query.Get("upos")))
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
-			UPOS: strings.TrimSpace(query.Get("upos")), Form: strings.TrimSpace(query.Get("form")), Page: 1,
+			UPOS: upos, Form: strings.TrimSpace(query.Get("form")), Page: 1,
 			Revision:  strings.TrimSpace(query.Get("rev")),
 			Priority:  strings.TrimSpace(query.Get("priority")),
 			ReadByYou: read == concordanceReadFilterValue,
@@ -505,7 +508,7 @@ func safeConcordanceReturnKeys(values url.Values) bool {
 // the priority and a complete origin occurrence.
 func safeConstructionReturn(values url.Values, language string) bool {
 	lookup := domain.ConcordanceLookup{
-		UPOS: values.Get("upos"), Term: values.Get("term"), Subtype: values.Get("subtype"), Priority: values.Get("priority"),
+		UPOS: domain.UPOS(values.Get("upos")), Term: values.Get("term"), Subtype: values.Get("subtype"), Priority: values.Get("priority"),
 		Origin: parseConstructionOrigin(values),
 	}
 	return !constructionRequestInvalid(lookup, language)
@@ -518,7 +521,7 @@ func vocabularyConcordancePageURL(page int, lookup domain.ConcordanceLookup) str
 		values.Set("as", lookup.Match)
 	}
 	if lookup.UPOS != "" {
-		values.Set("upos", lookup.UPOS)
+		values.Set("upos", string(lookup.UPOS))
 	}
 	if lookup.Form != "" && lookup.Match == domain.ConcordanceMatchLemma {
 		values.Set("form", lookup.Form)

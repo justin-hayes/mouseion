@@ -313,7 +313,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageFetch, record.Stage)
-		assert.Equal(t, ancientgreek.CodeSourceDownloadFailed, string(record.Code))
+		assert.Equal(t, ancientgreek.CodeSourceDownloadFailed, record.Code)
 		detail := h.detail(learner.ID, bookID)
 		require.NotNil(t, detail.ClassicalPreparation)
 		assert.Equal(t, domain.BookPreparationStageFetch, detail.ClassicalPreparation.Stage)
@@ -322,7 +322,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.Contains(t, page.Body.String(), classicalAssessmentUnavailable)
 		assert.Contains(t, page.Body.String(), classicalRetryAcquisitionLabel)
-		assert.Contains(t, h.jobsPage(cookies).Body.String(), ancientgreek.CodeSourceDownloadFailed)
+		assert.Contains(t, h.jobsPage(cookies).Body.String(), string(ancientgreek.CodeSourceDownloadFailed))
 
 		// Retry re-runs preparation, and the retry can succeed after the layer
 		// recovers.
@@ -343,7 +343,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageImport, record.Stage)
-		assert.Equal(t, classical.PreparationFailedCode, string(record.Code))
+		assert.Equal(t, domain.BookPreparationCodeClassicalFailed, record.Code)
 		detail := h.detail(learner.ID, bookID)
 		require.NotNil(t, detail.ClassicalPreparation)
 		assert.Equal(t, domain.BookPreparationStageImport, detail.ClassicalPreparation.Stage)
@@ -351,7 +351,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		page := perform(t, h.h, http.MethodGet, "/reading", nil, cookies)
 		assert.Contains(t, page.Body.String(), classicalAnalysisFailedLabel)
 		assert.Contains(t, page.Body.String(), classicalRetryAnalysisLabel)
-		assert.Contains(t, h.jobsPage(cookies).Body.String(), classical.PreparationFailedCode)
+		assert.Contains(t, h.jobsPage(cookies).Body.String(), string(domain.BookPreparationCodeClassicalFailed))
 
 		handle, err := h.submit(learner.ID, bookID)
 		require.NoError(t, err)
@@ -369,7 +369,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageSource, record.Stage)
-		assert.Equal(t, ancientgreek.CodePinMismatch, string(record.Code))
+		assert.Equal(t, ancientgreek.CodePinMismatch, record.Code)
 		detail := h.detail(learner.ID, bookID)
 		assert.Equal(t, domain.MyBookBucketToRead, detail.WorkflowBucket(), "a terminal failure leaves the Book To Read")
 		require.NotNil(t, detail.ClassicalPreparation)
@@ -379,7 +379,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.Contains(t, page.Body.String(), html.EscapeString(classicalSourceMismatchLabel))
 		assert.NotContains(t, page.Body.String(), classicalRetryAcquisitionLabel)
 		assert.NotContains(t, page.Body.String(), classicalRetryAnalysisLabel)
-		assert.Contains(t, h.jobsPage(cookies).Body.String(), ancientgreek.CodePinMismatch)
+		assert.Contains(t, h.jobsPage(cookies).Body.String(), string(ancientgreek.CodePinMismatch))
 
 		handle, err := h.submit(learner.ID, bookID)
 		require.NoError(t, err)
@@ -399,11 +399,11 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageSource, record.Stage)
-		assert.Equal(t, ancientgreek.CodeOversize, string(record.Code))
+		assert.Equal(t, ancientgreek.CodeOversize, record.Code)
 		page := perform(t, h.h, http.MethodGet, "/reading", nil, cookies)
 		assert.Contains(t, page.Body.String(), html.EscapeString(classicalSourceMismatchLabel))
 		assert.NotContains(t, page.Body.String(), classicalRetryAcquisitionLabel)
-		assert.Contains(t, h.jobsPage(cookies).Body.String(), ancientgreek.CodeOversize)
+		assert.Contains(t, h.jobsPage(cookies).Body.String(), string(ancientgreek.CodeOversize))
 	})
 
 	t.Run("adapter refusal is terminal with no retry", func(t *testing.T) {
@@ -417,12 +417,12 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageSource, record.Stage)
-		assert.Equal(t, ancientgreek.CodeAdapterRefused, string(record.Code))
+		assert.Equal(t, ancientgreek.CodeAdapterRefused, record.Code)
 		page := perform(t, h.h, http.MethodGet, "/reading", nil, cookies)
 		assert.Contains(t, page.Body.String(), html.EscapeString(classicalSourceMismatchLabel))
 		assert.NotContains(t, page.Body.String(), classicalRetryAcquisitionLabel)
 		assert.NotContains(t, page.Body.String(), classicalRetryAnalysisLabel)
-		assert.Contains(t, h.jobsPage(cookies).Body.String(), ancientgreek.CodeAdapterRefused)
+		assert.Contains(t, h.jobsPage(cookies).Body.String(), string(ancientgreek.CodeAdapterRefused))
 	})
 
 	t.Run("withdrawn unprepared Book cannot be prepared", func(t *testing.T) {
@@ -449,7 +449,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		_, err := h.submit(learner.ID, bookID)
 		require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
 		jobs := h.jobsPage(cookies).Body.String()
-		assert.Contains(t, jobs, classical.WithdrawnCode, "a refused withdrawn preparation still appears on the jobs surface")
+		assert.Contains(t, jobs, string(domain.BookPreparationCodeClassicalWithdrawn), "a refused withdrawn preparation still appears on the jobs surface")
 		assert.Contains(t, jobs, "<td>Classical preparation</td><td>Failed</td>", "an orphan failure row is presented as failed, not queued")
 	})
 
@@ -466,10 +466,10 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		h.startClient()
 		record := h.waitForFailure(learner.ID, bookID)
 		assert.Equal(t, domain.BookPreparationStageWithdrawn, record.Stage)
-		assert.Equal(t, classical.WithdrawnCode, string(record.Code))
+		assert.Equal(t, domain.BookPreparationCodeClassicalWithdrawn, record.Code)
 		page := h.jobsPage(cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-		assert.Contains(t, page.Body.String(), classical.WithdrawnCode)
+		assert.Contains(t, page.Body.String(), string(domain.BookPreparationCodeClassicalWithdrawn))
 	})
 }
 
@@ -486,7 +486,7 @@ func TestClassicalPreparationNewerRevisionClearsTerminalFailure(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, moved.Code)
 	h.startClient()
 	record := h.waitForFailure(learner.ID, bookID)
-	require.Equal(t, ancientgreek.CodePinMismatch, string(record.Code))
+	require.Equal(t, ancientgreek.CodePinMismatch, record.Code)
 	require.True(t, h.submitTerminal(learner.ID, bookID))
 
 	// A newer revision with the correct pin makes the recorded failure stale.
@@ -583,7 +583,7 @@ func TestClassicalPreparationJobsSurfaceShowsStableCodesAndNoGreek(t *testing.T)
 
 	page := h.jobsPage(cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-	assert.Contains(t, page.Body.String(), ancientgreek.CodeSourceDownloadFailed)
+	assert.Contains(t, page.Body.String(), string(ancientgreek.CodeSourceDownloadFailed))
 	// The header's wordmark carries the Greek sub-mark Μουσεῖον; the jobs
 	// surface itself is the main content.
 	_, main, found := strings.Cut(page.Body.String(), `<main`)
@@ -627,7 +627,7 @@ func TestClassicalPreparationLegacyRowsCodeAppearsOnJobsSurface(t *testing.T) {
 
 	page := h.jobsPage(cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-	assert.Contains(t, page.Body.String(), classical.LegacyRowsCode)
+	assert.Contains(t, page.Body.String(), string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 
 	_, err = h.submit(learner.ID, bookID)
 	require.ErrorIs(t, err, classical.ErrLegacyRows, "preparation is blocked while legacy rows exist")
@@ -651,6 +651,6 @@ func TestClassicalPreparationLogsCarryNoGreek(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previous) })
 	h.startClient()
 	h.waitForFailure(learner.ID, bookID)
-	assert.Contains(t, logs.String(), ancientgreek.CodePinMismatch)
+	assert.Contains(t, logs.String(), string(ancientgreek.CodePinMismatch))
 	assert.False(t, containsGreek(logs.String()), "operator logs must not print Greek")
 }

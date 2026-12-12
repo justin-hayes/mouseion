@@ -105,7 +105,7 @@ func writeIdiomCaseReport(builder *strings.Builder, result idiomCaseResult) {
 }
 
 func writeIdiomLemmaControl(builder *strings.Builder, testCase idiomReviewCase, result idiomCaseResult) {
-	writef(builder, "- Anchor: %s (%s)\n", codeSpan(testCase.AnchorLemma), codeSpan(testCase.AnchorUPOS))
+	writef(builder, "- Anchor: %s (%s)\n", codeSpan(testCase.AnchorLemma), codeSpan(string(testCase.AnchorUPOS)))
 	writef(builder, "- Idiom sentence: %s\n", codeSpan(testCase.IdiomSentence))
 	writef(builder, "- Expected lemma-card sentence: %s\n", codeSpan(testCase.LemmaCardSentence))
 	if check, ok := idiomCheck(result, checkNameIdiomLemmaCard); ok && check.Status == checkFail {
@@ -226,7 +226,7 @@ func idiomSampleReason(result idiomSampleResult) string {
 		return "the provider response failed the evidence or translation contract"
 	case study.IdiomProviderError:
 		return "the provider call failed"
-	default:
-		return ""
+	case study.IdiomConfirmed, study.IdiomLiteralUse, study.IdiomAmbiguous, study.IdiomUnresolved:
 	}
+	return ""
 }

@@ -50,7 +50,7 @@ func (s *PostgresStore) StudyWordsInStudy(ctx context.Context, owner, language s
 			continue
 		}
 		lemmas = append(lemmas, identity.CanonicalLemma)
-		uposes = append(uposes, identity.UPOS)
+		uposes = append(uposes, string(identity.UPOS))
 		discriminators = append(discriminators, identity.LexicalDiscriminator)
 	}
 	inStudy := make(map[domain.StudyItem]bool, len(lemmas))
@@ -64,7 +64,7 @@ func (s *PostgresStore) StudyWordsInStudy(ctx context.Context, owner, language s
 		return nil, fmt.Errorf("list study words in study: %w", err)
 	}
 	for _, row := range rows {
-		inStudy[domain.WordItem(language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)] = true
+		inStudy[domain.WordItem(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)] = true
 	}
 	return inStudy, nil
 }
@@ -414,7 +414,7 @@ func (s *PostgresStore) ListStudyAlreadyKnownEvents(ctx context.Context, owner, 
 			ProgressID: uuidString(row.ProgressID), MaterialID: uuidString(row.MaterialID),
 			Source: domain.StudyAlreadyKnownSource(row.Source), AnsweredAt: row.AnsweredAt, StudyDay: row.StudyDay.Time.Format(time.DateOnly),
 		}
-		event.ItemKind, event.Language, event.CanonicalLemma, event.UPOS, event.LexicalDiscriminator = studyItemKind(row.ItemKind), row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator
+		event.ItemKind, event.Language, event.CanonicalLemma, event.UPOS, event.LexicalDiscriminator = studyItemKind(row.ItemKind), row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator
 		events = append(events, event)
 	}
 	return events, nil
@@ -437,7 +437,7 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 		return domain.ErrStudyStale
 	}
 	held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
-		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: word.UPOS, LexicalDiscriminator: word.LexicalDiscriminator,
+		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: string(word.UPOS), LexicalDiscriminator: word.LexicalDiscriminator,
 	})
 	if err != nil {
 		return fmt.Errorf("check study hold: %w", err)
@@ -537,7 +537,7 @@ func studyProgressFromRow(row sqlcgen.StudyProgress) domain.StudyProgress {
 	return domain.StudyProgress{
 		CorrectedAt: corrected, MeaningRefreshedAt: meaningRefreshed,
 		ID: row.ID, OwnerID: row.OwnerID,
-		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), LexicalDiscriminator: row.LexicalDiscriminator,
 		MaterialID: row.MaterialID, IntroducedAt: row.IntroducedAt, LearnedMeaning: row.LearnedMeaning,
 		LearnedCitations: domain.StudyCitations{SenseIDs: row.LearnedSenseIds, EntryIDs: row.LearnedEntryIds, DictionaryPin: row.LearnedDictionaryPin},
 		Memory:           memory, Withdrawn: row.WithdrawnAt.Valid, WithdrawnReason: row.WithdrawnReason.String, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
@@ -561,7 +561,7 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 	// Held is read here so a material job queued before a discard or a
 	// Wrong-word report prepares nothing for the item (ADR 0146 §5).
 	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
-		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: item.UPOS, LexicalDiscriminator: item.LexicalDiscriminator,
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
 	})
 	if err != nil {
 		return domain.StudyProgress{}, fmt.Errorf("check study hold: %w", err)

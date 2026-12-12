@@ -251,7 +251,7 @@ func concordanceRowIdentity(language string, row sqlcgen.ListVocabularyConcordan
 	return domain.LookupIdentity{
 		Language:             language,
 		CanonicalLemma:       strings.TrimSpace(row.EffectiveLemma),
-		UPOS:                 strings.ToUpper(strings.TrimSpace(row.Upos)),
+		UPOS:                 domain.UPOS(strings.ToUpper(strings.TrimSpace(row.Upos))),
 		LexicalDiscriminator: discriminator,
 	}
 }
@@ -366,7 +366,7 @@ func concordanceRevision(ctx context.Context, tx pgx.Tx, owner, language string,
 // key rather than SQL case folding.
 type concordanceInterpretation struct {
 	match     string
-	upos      string
+	upos      domain.UPOS
 	term      string
 	formOnKey bool
 	// form is the key of the form a lemma lookup is narrowed to, or empty.
@@ -454,7 +454,7 @@ func loadConcordanceRows(ctx context.Context, queries *sqlcgen.Queries, owner, l
 		offset--
 	}
 	return queries.ListVocabularyConcordance(ctx, sqlcgen.ListVocabularyConcordanceParams{
-		Owner: owner, Language: language, Match: interpretation.match, Term: interpretation.term, Upos: interpretation.upos,
+		Owner: owner, Language: language, Match: interpretation.match, Term: interpretation.term, Upos: string(interpretation.upos),
 		PriorityBook: priorityBook, FormOnKey: interpretation.formOnKey, Offset: offset,
 		ReadByYou: readByYou, ReadOccurrences: occurrenceKeys, Form: interpretation.form,
 	})
@@ -512,7 +512,7 @@ func projectConcordanceOccurrences(rows []sqlcgen.ListVocabularyConcordanceRow, 
 		structure := structures[concordanceStructureKey{source: row.SourceMaterialID, snapshot: row.SnapshotID}]
 		occurrences = append(occurrences, domain.ConcordanceResultOccurrence{
 			ConcordanceOccurrence: concordanceOccurrenceFromFields(
-				row.Surface, row.CanonicalLemma, row.Upos, row.Headword, row.Dependency,
+				row.Surface, row.CanonicalLemma, domain.UPOS(row.Upos), row.Headword, row.Dependency,
 				row.HeadOrdinal, pgText(row.HeadSurface), row.SentenceText,
 				row.SentenceStartOffset, row.SentenceEndOffset, row.UnitStartOffset,
 				row.UnitEndOffset, row.BookStartOffset, row.BookEndOffset,
@@ -628,7 +628,7 @@ func (s *PostgresStore) GetVocabularySentenceStudy(ctx context.Context, owner, b
 		}
 		study.Tokens = append(study.Tokens, domain.SentenceStudyToken{
 			Surface:  row.Surface,
-			RawLemma: row.RawLemma, EffectiveLemma: row.CanonicalLemma, UPOS: row.Upos,
+			RawLemma: row.RawLemma, EffectiveLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos),
 			Dependency: row.Dependency, HeadSurface: row.HeadSurface,
 			Ordinal: row.TokenOrdinal, HeadOrdinal: row.Head,
 			StartOffset: row.StartOffset, EndOffset: row.EndOffset,
@@ -693,7 +693,7 @@ func attributeSentenceStudyDecisions(study *domain.SentenceStudy, decisions []sq
 }
 
 func concordanceOccurrenceFromFields(
-	surface, canonicalLemma, upos, headword, dependency string,
+	surface, canonicalLemma string, upos domain.UPOS, headword, dependency string,
 	headOrdinal int64, headSurface, sentenceText string,
 	sentenceStartOffset, sentenceEndOffset, unitStartOffset, unitEndOffset,
 	bookStartOffset, bookEndOffset int64,

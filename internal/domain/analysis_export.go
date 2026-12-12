@@ -88,7 +88,7 @@ type AnalysisExportToken struct {
 	Surface        string
 	RawLemma       string
 	CanonicalLemma string
-	UPOS           string
+	UPOS           UPOS
 	// NativeTag is the analyzer's language-specific part-of-speech tag,
 	// verbatim, empty when it gave none.
 	NativeTag         string

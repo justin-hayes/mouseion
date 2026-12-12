@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -349,7 +350,7 @@ func TestIndexLookupDoesNotFallBackBetweenOtherPartsOfSpeech(t *testing.T) {
 		{name: "Ancient Greek adverb asks for a preposition", language: "grc", lemma: "δέω", upos: "ADV"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			result, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: test.language, CanonicalLemma: test.lemma, UPOS: test.upos})
+			result, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: test.language, CanonicalLemma: test.lemma, UPOS: domain.UPOS(test.upos)})
 			require.NoError(t, err)
 			require.False(t, found)
 			require.Empty(t, result.Senses)
@@ -914,4 +915,24 @@ func TestIndexServesEveryLanguageOnCurrentDerivedFormats(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLookupGreekKeepsAnOutOfSetUPOSWithoutForms pins the Greek form switch's
+// fall-through: an out-of-set tag finds its row but attaches no Greek forms.
+func TestLookupGreekKeepsAnOutOfSetUPOSWithoutForms(t *testing.T) {
+	t.Parallel()
+	index := newGreekTestIndex(t, `INSERT INTO greek_entries VALUES ('λόγος', 'SPACE', '', '[]')`)
+
+	_, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{Language: "grc", CanonicalLemma: "λόγος", UPOS: "SPACE"})
+	require.NoError(t, err)
+	require.True(t, found)
+}
+
+// TestFrenchCrossPOSFallbackIgnoresAnOutOfSetUPOS pins the fallback's
+// fall-through: only ADV and ADJ have a cross-POS fallback.
+func TestFrenchCrossPOSFallbackIgnoresAnOutOfSetUPOS(t *testing.T) {
+	t.Parallel()
+	senses, err := lookupFrenchCrossPOSFallback(t.Context(), nil, "ici", "", "SPACE", false)
+	require.NoError(t, err)
+	assert.Empty(t, senses)
 }

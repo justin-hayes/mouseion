@@ -26,7 +26,7 @@ func TestStudyOccurrenceIdentifies(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, StudyOccurrenceIdentifies(test.item, test.excluded, test.effectiveLemma, test.upos))
+			assert.Equal(t, test.want, StudyOccurrenceIdentifies(test.item, test.excluded, test.effectiveLemma, UPOS(test.upos)))
 		})
 	}
 }

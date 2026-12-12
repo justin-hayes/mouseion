@@ -62,17 +62,25 @@ func admitToReadBookAnalysis(ctx context.Context, store analysisAdmissionStore, 
 
 // lockPublicationRun takes the run and attempt row locks publication needs and
 // reports their states. A missing attempt leaves its state empty.
-func lockPublicationRun(ctx context.Context, store publicationStore, tx pgx.Tx, a JobArgs, riverJobID int64) (runState, attemptState string, err error) {
-	runState, err = store.LockAnalysisRunForPublicationTx(ctx, tx, a.OwnerID, a.RunID)
+func lockPublicationRun(ctx context.Context, store publicationStore, tx pgx.Tx, a JobArgs, riverJobID int64) (runState, attemptState domain.JobLifecycleState, err error) {
+	stored, err := store.LockAnalysisRunForPublicationTx(ctx, tx, a.OwnerID, a.RunID)
 	if err != nil {
 		return "", "", err
 	}
-	attemptState, found, err := store.LockAnalysisAttemptForPublicationTx(ctx, tx, a.RunID, riverJobID)
+	runState, err = domain.ParseJobLifecycleState(stored)
+	if err != nil {
+		return "", "", err
+	}
+	storedAttempt, found, err := store.LockAnalysisAttemptForPublicationTx(ctx, tx, a.RunID, riverJobID)
 	if err != nil {
 		return "", "", err
 	}
 	if !found {
-		attemptState = ""
+		return runState, "", nil
+	}
+	attemptState, err = domain.ParseJobLifecycleState(storedAttempt)
+	if err != nil {
+		return "", "", err
 	}
 	return runState, attemptState, nil
 }

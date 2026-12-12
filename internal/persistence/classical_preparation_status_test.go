@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
-	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,14 +43,14 @@ func TestClassicalPreparationStatusResolution(t *testing.T) {
 			require.NotNil(t, status)
 			assert.Equal(t, domain.ClassicalPreparationRunning, status.State)
 		}},
-		{name: "failure current revision", unit: unit, row: classicalPreparationRow{jobState: "discarded", jobRevision: 2, stage: "source", code: ancientgreek.CodePinMismatch, failureRevision: 2}, want: func(t *testing.T, status *domain.ClassicalPreparationStatus) {
+		{name: "failure current revision", unit: unit, row: classicalPreparationRow{jobState: "discarded", jobRevision: 2, stage: "source", code: string(ancientgreek.CodePinMismatch), failureRevision: 2}, want: func(t *testing.T, status *domain.ClassicalPreparationStatus) {
 			t.Helper()
 			require.NotNil(t, status)
 			assert.Equal(t, domain.BookPreparationStageSource, status.Stage)
 			assert.Equal(t, domain.BookPreparationCodeSourcePinMismatch, status.Code)
 			assert.True(t, status.Failed())
 		}},
-		{name: "failure cleared by newer revision", unit: unit, row: classicalPreparationRow{jobState: "discarded", jobRevision: 1, stage: "source", code: ancientgreek.CodePinMismatch, failureRevision: 1}, want: func(t *testing.T, status *domain.ClassicalPreparationStatus) {
+		{name: "failure cleared by newer revision", unit: unit, row: classicalPreparationRow{jobState: "discarded", jobRevision: 1, stage: "source", code: string(ancientgreek.CodePinMismatch), failureRevision: 1}, want: func(t *testing.T, status *domain.ClassicalPreparationStatus) {
 			t.Helper()
 			require.NotNil(t, status)
 			assert.True(t, status.Cleared)
@@ -78,22 +77,22 @@ func TestClassicalPreparationStatusResolution(t *testing.T) {
 	}
 }
 
-// TestClassicalPreparationCodesMatchDomainTable locks the stable code values
-// the producing packages record to the domain's one code-to-stage table. ADR
-// 0091 keeps the domain free of those packages, so both sides spell the codes;
-// this test fails if either side drifts.
+// TestClassicalPreparationCodesMatchDomainTable locks the codes the producing
+// packages record to the domain's one code-to-stage table. The codes exist
+// once, in domain; this test fails if the mapping between them and the stages
+// persistence and the job surfaces expect drifts.
 func TestClassicalPreparationCodesMatchDomainTable(t *testing.T) {
 	t.Parallel()
 	cases := map[domain.BookPreparationCode]domain.BookPreparationStage{
-		ancientgreek.CodeSourceDownloadFailed: domain.BookPreparationStageFetch,
-		ancientgreek.CodePinMismatch:          domain.BookPreparationStageSource,
-		ancientgreek.CodeOversize:             domain.BookPreparationStageSource,
-		ancientgreek.CodeSourceLayerUnknown:   domain.BookPreparationStageSource,
-		ancientgreek.CodeUnknownSourceFormat:  domain.BookPreparationStageSource,
-		ancientgreek.CodeAdapterRefused:       domain.BookPreparationStageSource,
-		classical.WithdrawnCode:               domain.BookPreparationStageWithdrawn,
-		classical.LegacyRowsCode:              domain.BookPreparationStageCatalog,
-		classical.PreparationFailedCode:       domain.BookPreparationStageImport,
+		ancientgreek.CodeSourceDownloadFailed:                domain.BookPreparationStageFetch,
+		ancientgreek.CodePinMismatch:                         domain.BookPreparationStageSource,
+		ancientgreek.CodeOversize:                            domain.BookPreparationStageSource,
+		ancientgreek.CodeSourceLayerUnknown:                  domain.BookPreparationStageSource,
+		ancientgreek.CodeUnknownSourceFormat:                 domain.BookPreparationStageSource,
+		ancientgreek.CodeAdapterRefused:                      domain.BookPreparationStageSource,
+		domain.BookPreparationCodeClassicalWithdrawn:         domain.BookPreparationStageWithdrawn,
+		domain.BookPreparationCodeClassicalCatalogLegacyRows: domain.BookPreparationStageCatalog,
+		domain.BookPreparationCodeClassicalFailed:            domain.BookPreparationStageImport,
 	}
 	for code, want := range cases {
 		t.Run(string(code), func(t *testing.T) {
