@@ -99,6 +99,7 @@ Split a function it flags rather than suppressing it.
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
 | `make check-frontend-css` | Verify the Tailwind source boundary, rebuild the stylesheet, and fail if `static/app.css` differs from the committed file; CI runs it on frontend changes |
+| `make check-templ-fmt` | Fail when any `internal/webapp/*.templ` differs from the pinned templ formatter's output; `go tool templ fmt internal/webapp` formats them and `make templ` regenerates the Go. CI runs it on template changes |
 
 ## Dead code check
 
