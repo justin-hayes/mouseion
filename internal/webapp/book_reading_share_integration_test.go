@@ -183,6 +183,38 @@ func TestBookReadingShareCountsOverlappingAndRereadSpansOnce(t *testing.T) {
 	require.Contains(t, section, "data-reading-share-total>100%</strong>")
 }
 
+func TestBookReadingShareCountsWhitespaceBetweenPagesAsRead(t *testing.T) {
+	t.Parallel()
+	s := newReadSpansSetup(t)
+	deselectReadingShareUnit(t, s)
+	// Two pages break at a paragraph and at a sentence; neither separator is
+	// inside a piece. The second unit's middle page was skipped.
+	addReadingShareUnit(t, s, "share-one", "Kapitel Eins", strings.Repeat("a", 30)+"\n\n"+strings.Repeat("ä", 30)+" "+strings.Repeat("a", 37), true)
+	addReadingShareUnit(t, s, "share-two", "Kapitel Zwei", strings.Repeat("b", 48)+" b "+strings.Repeat("b", 49), true)
+
+	// Each page is its own span.
+	pages := []struct {
+		unitID     string
+		start, end int64
+	}{
+		{"share-one", 0, 30},
+		{"share-one", 32, 62},
+		{"share-one", 63, 100},
+		{"share-two", 0, 48},
+		{"share-two", 51, 100},
+	}
+	for i, page := range pages {
+		span := readingShareSpan(t, s, time.Now().Add(time.Duration(i-len(pages))*time.Minute), 30)
+		placeReadingSharePiece(t, s, span, page.unitID, page.start, page.end)
+	}
+
+	section := readingShareSection(t, s.detail(t))
+	require.NotEmpty(t, section)
+	require.Contains(t, section, "data-reading-share-unit-share>100%</span>", "the separators between read pages count as read")
+	require.Contains(t, section, "data-reading-share-unit-share>97%</span>", "a gap with a word in it is still unread")
+	require.Contains(t, section, "data-reading-share-total>98%</strong>")
+}
+
 func TestBookReadingShareLeavesOutUnselectedUnits(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
