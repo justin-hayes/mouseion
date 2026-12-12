@@ -514,6 +514,7 @@ func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *
 		return nil, err
 	}
 	analysis.AddIdiomCountsWorker(workers, store, dictionaryIndex, version)
+	analysis.AddConstructionRebuildWorker(workers, store)
 	analysis.AddPositionAnchorWorker(workers, store.Pool(), files)
 	analysis.AddReadSpanPlacementWorker(workers, store.Pool(), files)
 	return analysis.NewClient(store.Pool(), nlp, capabilities, workers)
