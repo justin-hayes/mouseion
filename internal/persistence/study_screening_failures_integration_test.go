@@ -186,17 +186,23 @@ END $$;`)
 	}
 }
 
-// TestScreeningEligibleCandidatesReportsStorageFailures holds each learner-state
+// screeningFailureWords is the words newScreeningFailureStore's Read text meets.
+var screeningFailureWords = []domain.StudyItem{
+	domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", ""),
+	domain.WordItem("de", "wiese", "NOUN", ""), domain.WordItem("de", "baum", "NOUN", ""),
+}
+
+// TestScreeningEligibleAmongReportsStorageFailures holds each learner-state
 // read the write's eligibility check makes: progress, open reports and
 // discards.
-func TestScreeningEligibleCandidatesReportsStorageFailures(t *testing.T) {
+func TestScreeningEligibleAmongReportsStorageFailures(t *testing.T) {
 	t.Parallel()
 	t.Run("the progress read fails", func(t *testing.T) {
 		t.Parallel()
 		ctx, store, owner := newScreeningFailureStore(t)
-		_, err := store.Pool().Exec(ctx, `DROP TABLE study_material CASCADE`)
+		_, err := store.Pool().Exec(ctx, `DROP TABLE study_progress CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleCandidates(ctx, owner, "de")
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
 		require.Error(t, err)
 	})
 	t.Run("the open-report read fails", func(t *testing.T) {
@@ -204,34 +210,85 @@ func TestScreeningEligibleCandidatesReportsStorageFailures(t *testing.T) {
 		ctx, store, owner := newScreeningFailureStore(t)
 		held, heldMaterial := overviewWord(t, ctx, store, owner, "de", "heldwort", string(domain.StudyStateReview), time.Now().UTC(), nil)
 		overviewReport(t, ctx, store, owner, held, heldMaterial, domain.StudyReportWrongWord, time.Now().UTC())
-		// ListStudyProgress reads only named study_report columns; SELECT *
-		// is what the report list needs, so dropping the id makes only that
-		// query fail.
+		// SELECT * is what the report list needs, so dropping the id makes
+		// only that query fail.
 		_, err := store.Pool().Exec(ctx, `ALTER TABLE study_report DROP COLUMN id CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleCandidates(ctx, owner, "de")
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
 		require.Error(t, err)
 	})
 	t.Run("the discard read fails", func(t *testing.T) {
 		t.Parallel()
 		ctx, store, owner := newScreeningFailureStore(t)
-		// ListStudyProgress reads study_discard's identity columns, never its
-		// id; the discard list orders by it.
+		// The discard list orders by the id, so dropping it makes only that
+		// query fail.
 		_, err := store.Pool().Exec(ctx, `ALTER TABLE study_discard DROP COLUMN id CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleCandidates(ctx, owner, "de")
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
 		require.Error(t, err)
 	})
 	t.Run("a held word is read", func(t *testing.T) {
 		t.Parallel()
 		ctx, store, owner := newScreeningFailureStore(t)
-		held, heldMaterial := overviewWord(t, ctx, store, owner, "de", "heldwort", string(domain.StudyStateReview), time.Now().UTC(), nil)
+		held, heldMaterial := overviewWord(t, ctx, store, owner, "de", "haus", string(domain.StudyStateReview), time.Now().UTC(), nil)
 		overviewReport(t, ctx, store, owner, held, heldMaterial, domain.StudyReportWrongWord, time.Now().UTC())
-		candidates, err := store.screeningEligibleCandidates(ctx, owner, "de")
+		candidates, err := store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
 		require.NoError(t, err)
+		eligible := make([]domain.StudyItem, 0, len(candidates))
 		for _, candidate := range candidates {
-			assert.NotEqual(t, "heldwort", candidate.CanonicalLemma, "a held word is not eligible")
+			eligible = append(eligible, candidate.StudyItem)
 		}
+		assert.Equal(t, screeningFailureWords[1:], eligible, "the held word is not eligible; the rest keep Screening order")
+	})
+}
+
+// TestScreeningCandidatesAmongReadsOnlyTheAskedWords holds the confirm step's
+// identity-scoped read (#3828): a word it was not asked for is absent, nothing
+// is read for an Idiom, another language or no language, and each read that
+// cannot run fails it.
+func TestScreeningCandidatesAmongReadsOnlyTheAskedWords(t *testing.T) {
+	t.Parallel()
+	t.Run("only the asked words are read", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		hund := screeningFailureWords[1]
+		asked := []domain.StudyItem{{Language: "DE", CanonicalLemma: " hund ", UPOS: "noun"}, hund}
+		candidates, err := store.screeningCandidatesAmong(ctx, owner, "de", asked)
+		require.NoError(t, err)
+		require.Len(t, candidates, 1, "a repeated or unnormalized identity is read once")
+		assert.Equal(t, hund, candidates[0].StudyItem)
+	})
+	t.Run("nothing is asked for", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		for name, asked := range map[string][]domain.StudyItem{
+			"an Idiom":         {domain.IdiomItem("de", "haus und hof")},
+			"another language": {domain.WordItem("it", "casa", "NOUN", "")},
+			"no word":          nil,
+		} {
+			candidates, err := store.screeningCandidatesAmong(ctx, owner, "de", asked)
+			require.NoError(t, err, name)
+			assert.Empty(t, candidates, name)
+		}
+		candidates, err := store.screeningCandidatesAmong(ctx, owner, "", screeningFailureWords)
+		require.NoError(t, err)
+		assert.Empty(t, candidates, "no language reads nothing")
+	})
+	t.Run("the occurrence query fails", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		_, err := store.Pool().Exec(ctx, `DROP TABLE study_screening_not_yet CASCADE`)
+		require.NoError(t, err)
+		_, err = store.screeningCandidatesAmong(ctx, owner, "de", screeningFailureWords)
+		require.ErrorContains(t, err, "list the submitted Screening identities' occurrences")
+	})
+	t.Run("the Read span read fails", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		_, err := store.Pool().Exec(ctx, `DROP TABLE read_span_placements CASCADE`)
+		require.NoError(t, err)
+		_, err = store.screeningCandidatesAmong(ctx, owner, "de", screeningFailureWords)
+		require.ErrorContains(t, err, "read the placed Read spans of the submitted words' Books")
 	})
 }
 

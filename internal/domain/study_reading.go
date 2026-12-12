@@ -83,6 +83,12 @@ type StudyBookReadText struct {
 	Ranges []StudyReadRange
 }
 
+// Covers reports whether the half-open Book-absolute range from start to end
+// lies inside the Book's Read text.
+func (r StudyBookReadText) Covers(start, end int64) bool {
+	return readTextCovers(r.Ranges, start, end)
+}
+
 // StudyReadSentence is one sentence of a Book's current analysis, in its unit's
 // code-point offsets, with the Book-absolute offset at which the unit starts.
 type StudyReadSentence struct {

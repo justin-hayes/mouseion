@@ -282,6 +282,156 @@ func (q *Queries) ListStudyScreeningIdentities(ctx context.Context, arg ListStud
 	return items, nil
 }
 
+const listStudyScreeningIdentitiesAmong = `-- name: ListStudyScreeningIdentitiesAmong :many
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id,
+         cai.source_material_id, cai.snapshot_id
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+     AND b.language_tag = $1::text
+    JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+     AND r.language = $1::text AND r.builder_version = 5
+   WHERE cai.owner_id = $2
+),
+wanted AS MATERIALIZED (
+  SELECT ($3::text[])[i]::text AS canonical_lemma,
+         ($4::text[])[i]::text AS upos,
+         ($5::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($3::text[], 1) AS i
+),
+found AS MATERIALIZED (
+  -- The given identities' tokens under their stored lemma.
+  SELECT e.book_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal
+    FROM wanted w
+    CROSS JOIN eligible e
+    JOIN corpus_tokens t ON t.owner_id = e.owner_id AND t.analysis_run_id = e.analysis_run_id
+     AND t.canonical_lemma = w.canonical_lemma AND t.upos = w.upos
+     AND t.lexical_discriminator = w.lexical_discriminator AND t.corpus_id = e.corpus_id
+  UNION
+  -- The tokens a learner correction reads under one of the given lemmas.
+  SELECT e.book_id, t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal
+    FROM eligible e
+    JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+     AND d.analysis_run_id = e.analysis_run_id AND d.corpus_id = e.corpus_id
+     AND d.canonical_lemma = ANY($3::text[]) AND NOT d.excluded
+    JOIN corpus_sentences s ON s.owner_id = d.owner_id AND s.analysis_run_id = d.analysis_run_id
+     AND s.corpus_id = d.corpus_id AND s.unit_id = d.source_document_id
+    JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+     AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+     AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
+)
+SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
+       t.upos::text AS upos,
+       CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
+            THEN ''::text ELSE t.lexical_discriminator::text END AS lexical_discriminator,
+       t.dependency::text AS dependency,
+       e.book_id::text AS book_id, s.unit_id, su.start_offset::bigint AS unit_start,
+       s.start_offset::bigint AS sentence_start, s.end_offset::bigint AS sentence_end
+  FROM found f
+  JOIN eligible e ON e.book_id = f.book_id
+  JOIN corpus_tokens t ON t.owner_id = e.owner_id AND t.corpus_id = f.corpus_id
+   AND t.analysis_run_id = f.analysis_run_id AND t.sentence_ordinal = f.sentence_ordinal
+   AND t.token_ordinal = f.token_ordinal
+  JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = t.analysis_run_id
+   AND s.corpus_id = t.corpus_id AND s.sentence_ordinal = t.sentence_ordinal
+  JOIN source_material_units su ON su.owner_id = e.owner_id AND su.source_material_id = e.source_material_id
+   AND su.snapshot_id = e.snapshot_id AND su.unit_id = s.unit_id
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+   AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
+   AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+       AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+       AND dw.token_ordinal < t.token_ordinal)
+ WHERE NOT COALESCE(d.excluded, false)
+   AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = t.canonical_lemma)
+     AND EXISTS (SELECT 1 FROM corpus_named_entities pe
+       WHERE pe.owner_id = e.owner_id AND pe.analysis_run_id = t.analysis_run_id
+         AND pe.corpus_id = t.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
+         AND pe.type = 'person'
+         AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal))
+   AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+     WHERE rs.owner_id = e.owner_id AND rs.source_material_id = e.source_material_id
+       AND rs.snapshot_id = e.snapshot_id AND rs.unit_id = s.unit_id AND rs.role = 'speaker'
+       AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
+   AND NOT EXISTS (SELECT 1 FROM study_screening_not_yet n
+     WHERE n.owner_id = e.owner_id AND n.item_kind = 'word'
+       AND n.language = $1::text
+       AND n.canonical_lemma = COALESCE(d.canonical_lemma, t.canonical_lemma)
+       AND n.upos = t.upos
+       AND n.lexical_discriminator = CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
+                                         THEN ''::text ELSE t.lexical_discriminator::text END)
+`
+
+type ListStudyScreeningIdentitiesAmongParams struct {
+	Language       string
+	Owner          string
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
+}
+
+type ListStudyScreeningIdentitiesAmongRow struct {
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Dependency           string
+	BookID               string
+	UnitID               string
+	UnitStart            int64
+	SentenceStart        int64
+	SentenceEnd          int64
+}
+
+// The vocabulary occurrences of the given identities, each with the sentence
+// that holds it, so confirming a Screening page re-checks the words it
+// submitted without reading every word or sentence met in Read text (#3828).
+// The caller decides which of the sentences are Read text with the same rule
+// ListStudyScreeningIdentities' ranges come from, given only these sentences.
+// The Books and vocabulary rules are ListStudyScreeningIdentities', but the
+// tokens are found through the run-and-lemma index from the given identities
+// and the learner corrections naming their lemmas, so the cost follows those
+// words' occurrences. One row per identity, dependency and sentence. The
+// caller keeps the identities it asked for, since a token found under its
+// stored lemma may be read under its correction's.
+func (q *Queries) ListStudyScreeningIdentitiesAmong(ctx context.Context, arg ListStudyScreeningIdentitiesAmongParams) ([]ListStudyScreeningIdentitiesAmongRow, error) {
+	rows, err := q.db.Query(ctx, listStudyScreeningIdentitiesAmong,
+		arg.Language,
+		arg.Owner,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyScreeningIdentitiesAmongRow{}
+	for rows.Next() {
+		var i ListStudyScreeningIdentitiesAmongRow
+		if err := rows.Scan(
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Dependency,
+			&i.BookID,
+			&i.UnitID,
+			&i.UnitStart,
+			&i.SentenceStart,
+			&i.SentenceEnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyScreeningLemmaOccurrences = `-- name: ListStudyScreeningLemmaOccurrences :many
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
@@ -340,6 +490,94 @@ func (q *Queries) ListStudyScreeningLemmaOccurrences(ctx context.Context, arg Li
 	items := []ListStudyScreeningLemmaOccurrencesRow{}
 	for rows.Next() {
 		var i ListStudyScreeningLemmaOccurrencesRow
+		if err := rows.Scan(&i.CanonicalLemma, &i.Occurrences); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyScreeningLemmaOccurrencesAmong = `-- name: ListStudyScreeningLemmaOccurrencesAmong :many
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
+    FROM current_analysis_identity cai
+   WHERE cai.owner_id = $2
+     AND EXISTS (SELECT 1 FROM books b
+                  WHERE b.owner_id = cai.owner_id AND b.id = cai.book_id AND b.language_tag = $3::text)
+     AND EXISTS (SELECT 1 FROM vocabulary_browse_count_readiness r
+                  WHERE r.owner_id = cai.owner_id AND r.book_id = cai.book_id
+                    AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
+                    AND r.language = $3::text AND r.builder_version = 5)
+),
+found AS MATERIALIZED (
+  -- The tokens stored under one of the given lemmas.
+  SELECT e.book_id, t.analysis_run_id, t.sentence_ordinal, t.token_ordinal
+    FROM eligible e
+    JOIN corpus_tokens t ON t.owner_id = e.owner_id AND t.analysis_run_id = e.analysis_run_id
+     AND t.canonical_lemma = ANY($1::text[]) AND t.corpus_id = e.corpus_id
+  UNION
+  -- The tokens a learner correction reads under one of the given lemmas.
+  SELECT e.book_id, t.analysis_run_id, t.sentence_ordinal, t.token_ordinal
+    FROM eligible e
+    JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+     AND d.analysis_run_id = e.analysis_run_id AND d.corpus_id = e.corpus_id
+     AND d.canonical_lemma = ANY($1::text[])
+    JOIN corpus_sentences s ON s.owner_id = d.owner_id AND s.analysis_run_id = d.analysis_run_id
+     AND s.corpus_id = d.corpus_id AND s.unit_id = d.source_document_id
+    JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+     AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+     AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
+)
+SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
+       count(*)::bigint AS occurrences
+  FROM found f
+  JOIN eligible e ON e.book_id = f.book_id
+  JOIN corpus_tokens t ON t.analysis_run_id = f.analysis_run_id AND t.sentence_ordinal = f.sentence_ordinal
+   AND t.token_ordinal = f.token_ordinal
+  JOIN corpus_sentences s ON s.analysis_run_id = t.analysis_run_id AND s.sentence_ordinal = t.sentence_ordinal
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = e.owner_id AND d.book_id = e.book_id
+   AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
+   AND d.source_document_id = s.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+   AND t.token_ordinal = (SELECT min(dw.token_ordinal) FROM corpus_tokens dw
+     WHERE dw.owner_id = e.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+       AND dw.sentence_ordinal = t.sentence_ordinal
+       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset)
+ WHERE NOT COALESCE(d.excluded, false)
+   AND COALESCE(d.canonical_lemma, t.canonical_lemma) = ANY($1::text[])
+ GROUP BY 1
+`
+
+type ListStudyScreeningLemmaOccurrencesAmongParams struct {
+	Lemmas   []string
+	Owner    string
+	Language string
+}
+
+type ListStudyScreeningLemmaOccurrencesAmongRow struct {
+	CanonicalLemma string
+	Occurrences    int64
+}
+
+// ListStudyScreeningLemmaOccurrences for the few lemmas of one confirmed
+// Screening page (#3828). The tokens are found through the run-and-lemma index
+// from the given lemmas and the learner corrections naming them, so the read
+// costs those lemmas' occurrences and not the library's. The whole candidate
+// list keeps ListStudyScreeningLemmaOccurrences: its one scan of the library
+// stays fast for thousands of lemmas, where a cached generic plan of this
+// lookup does not.
+func (q *Queries) ListStudyScreeningLemmaOccurrencesAmong(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesAmongParams) ([]ListStudyScreeningLemmaOccurrencesAmongRow, error) {
+	rows, err := q.db.Query(ctx, listStudyScreeningLemmaOccurrencesAmong, arg.Lemmas, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyScreeningLemmaOccurrencesAmongRow{}
+	for rows.Next() {
+		var i ListStudyScreeningLemmaOccurrencesAmongRow
 		if err := rows.Scan(&i.CanonicalLemma, &i.Occurrences); err != nil {
 			return nil, err
 		}
