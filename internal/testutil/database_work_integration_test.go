@@ -80,7 +80,7 @@ func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
 	// measurement sees the database gone as it did when cleanup dropped it.
 	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
 	defer cancel()
-	drops.drain(drainCtx)
+	backgroundDropQueue.drain(drainCtx)
 
 	MeasureDatabaseWork(t, ctx, pool, func() {})
 	var left int64

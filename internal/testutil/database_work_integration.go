@@ -168,10 +168,11 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 	if _, err := pool.Exec(ctx, `VACUUM (FREEZE, ANALYZE)`); err != nil {
 		return DatabaseWork{}, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
 	}
-	// Every test database leaves its statements behind when it is dropped;
-	// forgetting them keeps the live databases' statements under
-	// pg_stat_statements.max, so none is evicted mid-measurement. Only the
-	// database IDs are needed, so the query texts are not read.
+	// A finished test's statements are forgotten: its clone is dropped, or in
+	// disposable-container mode its entries are reset. That keeps the live
+	// databases' statements under pg_stat_statements.max, so none is evicted
+	// mid-measurement. Only the database IDs are needed, so the query texts
+	// are not read.
 	if _, err := pool.Exec(ctx, `
 		SELECT pg_stat_statements_reset(0, dropped.dbid, 0)
 		  FROM (SELECT DISTINCT dbid FROM pg_stat_statements(false)

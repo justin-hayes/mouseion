@@ -105,6 +105,31 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT p::text FROM study_progress p WHERE canonical_lemma='haus'`).Scan(&existingAfter))
 	assert.Equal(t, existingBefore, existingAfter, "existing progress is never touched")
 
+	// A second run at the same version changes nothing: the backfill is
+	// idempotent against the rows it already wrote.
+	progressBefore, materialBefore, eventsBefore := backfillSnapshot(t, ctx, store)
+	runKnownVocabularyBackfill(t, ctx, store)
+	progressAfter, materialAfter, eventsAfter := backfillSnapshot(t, ctx, store)
+	assert.Equal(t, progressBefore, progressAfter)
+	assert.Equal(t, materialBefore, materialAfter)
+	assert.Equal(t, eventsBefore, eventsAfter)
+
+	// The down migration removes exactly what the backfill wrote, and the
+	// backfill can then be run again. It runs here, at the version the
+	// backfill wrote against, so the test never steps down from the latest
+	// schema.
+	down, err := migrations.FS.ReadFile("000081_known_vocabulary_to_study.down.sql")
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, string(down))
+	require.NoError(t, err)
+	var remaining, placeholders int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT (SELECT count(*) FROM study_progress), (SELECT count(*) FROM study_material WHERE omission_reason='known_vocabulary_backfill')`).Scan(&remaining, &placeholders))
+	assert.Equal(t, 1, remaining, "only haus keeps its progress")
+	assert.Zero(t, placeholders)
+	runKnownVocabularyBackfill(t, ctx, store)
+	progressRerun, _, _ := backfillSnapshot(t, ctx, store)
+	assert.Len(t, progressRerun, len(progressAfter))
+
 	// The store reads the current schema, so the backfilled rows are checked
 	// through it after the later migrations have run on them.
 	migrateApplicationMigrationsToLatest(t, databaseURL)
@@ -188,31 +213,4 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		}
 	}
 
-	// A second run changes nothing. Migration 122 dropped Known vocabulary and
-	// its down migration recreates the table empty, so the rows are written
-	// again at the version the backfill ran against.
-	moveApplicationMigrationsTo(t, databaseURL, 121)
-	store = openIntegrationStore(t, ctx, databaseURL)
-	defaultRetiredBookLanguageState(t, ctx, store.Pool())
-	seedKnownVocabulary(t, ctx, store, alice.ID, bob.ID)
-	progressBefore, materialBefore, eventsBefore := backfillSnapshot(t, ctx, store)
-	runKnownVocabularyBackfill(t, ctx, store)
-	progressAfter, materialAfter, eventsAfter := backfillSnapshot(t, ctx, store)
-	assert.Equal(t, progressBefore, progressAfter)
-	assert.Equal(t, materialBefore, materialAfter)
-	assert.Equal(t, eventsBefore, eventsAfter)
-
-	// The down migration removes exactly what the backfill wrote, and the
-	// backfill can then be run again.
-	down, err := migrations.FS.ReadFile("000081_known_vocabulary_to_study.down.sql")
-	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, string(down))
-	require.NoError(t, err)
-	var remaining, placeholders int
-	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT (SELECT count(*) FROM study_progress), (SELECT count(*) FROM study_material WHERE omission_reason='known_vocabulary_backfill')`).Scan(&remaining, &placeholders))
-	assert.Equal(t, 1, remaining, "only haus keeps its progress")
-	assert.Zero(t, placeholders)
-	runKnownVocabularyBackfill(t, ctx, store)
-	progressRerun, _, _ := backfillSnapshot(t, ctx, store)
-	assert.Len(t, progressRerun, len(progressAfter))
 }

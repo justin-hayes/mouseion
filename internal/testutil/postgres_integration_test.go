@@ -5,9 +5,12 @@ package testutil
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,7 +26,7 @@ import (
 func TestMain(m *testing.M) {
 	code := m.Run()
 	ctx, cancel := context.WithTimeout(context.Background(), dropDrainTimeout)
-	drops.drain(ctx)
+	backgroundDropQueue.drain(ctx)
 	cancel()
 	os.Exit(code)
 }
@@ -332,34 +335,114 @@ func TestAFinishedTestLeavesNoCloneBehind(t *testing.T) {
 	// age-based cleanup.
 	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
 	defer cancel()
-	drops.drain(drainCtx)
+	backgroundDropQueue.drain(drainCtx)
 	require.False(t, databaseExists(t, admin, clone), "a finished test's clone is dropped once the queue drains")
 }
 
-// TestDisposableContainerLeavesClonesForTheContainer checks the drop path is
-// skipped end to end: the clone a test finishes with survives the queue
-// draining, so removing the container is what discards it.
-func TestDisposableContainerLeavesClonesForTheContainer(t *testing.T) {
-	// The variable is process-wide, so this test cannot run in parallel with
-	// the tests it would affect.
+// withContainerOwnership states whether the harness owns the container for a
+// test that changes the process-wide resolution, and restores it afterwards.
+func withContainerOwnership(t *testing.T, owned bool) {
+	t.Helper()
+	serverURL.Lock()
+	previous := serverURL.containerOwned
+	serverURL.containerOwned = owned
+	serverURL.Unlock()
+	t.Cleanup(func() {
+		serverURL.Lock()
+		serverURL.containerOwned = previous
+		serverURL.Unlock()
+	})
+}
+
+// drainBackgroundDrops waits for this process's queued drops to finish.
+func drainBackgroundDrops(t *testing.T, ctx context.Context) {
+	t.Helper()
+	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
+	defer cancel()
+	backgroundDropQueue.drain(drainCtx)
+}
+
+// TestDisposableModeLeavesClonesOnlyForItsContainer holds that the opt-in
+// skips drops only for a container the harness owns: the clone a test finishes
+// with survives the queue draining for the harness's own container, while an
+// external server outlives the run, so its clones must still be dropped.
+func TestDisposableModeLeavesClonesOnlyForItsContainer(t *testing.T) {
+	// The variable and the server ownership are process-wide, so this test
+	// cannot run in parallel with the tests it would affect.
 	t.Setenv(disposableTestContainerEnv, "1")
 	ctx := context.Background()
 	adminURL := integrationServerURL(t, ctx)
 	admin := connect(t, adminURL)
-	databaseURL, _ := Postgres(t, ctx, migrateFreshTemplate)
-	name := databaseName(t, databaseURL)
-	Cleanup(t, "clone left by disposable-container mode", func() error {
+	for _, tc := range []struct {
+		name        string
+		owned       bool
+		wantRemains bool
+	}{
+		{name: "the harness's container keeps the clone", owned: true, wantRemains: true},
+		{name: "an external server drops the clone", owned: false, wantRemains: false},
+	} {
+		var name string
+		t.Run(tc.name, func(t *testing.T) {
+			withContainerOwnership(t, tc.owned)
+			t.Run("a test uses a clone and finishes", func(t *testing.T) {
+				databaseURL, _ := Postgres(t, ctx, migrateFreshTemplate)
+				name = databaseName(t, databaseURL)
+			})
+		})
+		drainBackgroundDrops(t, ctx)
+		require.Equal(t, tc.wantRemains, databaseExists(t, admin, name), tc.name)
+		Cleanup(t, "disposable-mode clone", func() error {
+			return dropDatabase(context.Background(), adminURL, name)
+		})
+	}
+}
+
+// TestDisposableModeForgetsAFinishedClonesStatements holds that a run which
+// keeps its clones removes each finished clone's pg_stat_statements entries,
+// so the run's statements stay under the limit and a late measurement is not
+// evicted.
+func TestDisposableModeForgetsAFinishedClonesStatements(t *testing.T) {
+	// The variable and the server ownership are process-wide, so this test
+	// cannot run in parallel with the tests it would affect.
+	t.Setenv(disposableTestContainerEnv, "1")
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	withContainerOwnership(t, true)
+
+	var databaseURL, name, marker string
+	var dbid uint32
+	t.Run("a test uses a clone and finishes", func(t *testing.T) {
+		var pool *pgxpool.Pool
+		databaseURL, pool = Postgres(t, ctx, migrateFreshTemplate)
+		name = databaseName(t, databaseURL)
+		marker = "eviction_probe_" + randomHex(t)
+		_, err := pool.Exec(ctx, "CREATE TABLE "+quoteIdent(marker)+"(id bigint)")
+		require.NoError(t, err)
+		// The table's name makes the statement text unique, so the test can
+		// find the clone's entry.
+		var rows int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM "+quoteIdent(marker)).Scan(&rows))
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT oid FROM pg_database WHERE datname=current_database()`).Scan(&dbid))
+		var recorded int
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT count(*) FROM pg_stat_statements WHERE dbid=$1 AND query LIKE '%' || $2 || '%'`,
+			dbid, marker).Scan(&recorded))
+		require.NotZero(t, recorded, "the clone's statements were recorded")
+	})
+	Cleanup(t, "clone kept by disposable-container mode", func() error {
 		return dropDatabase(context.Background(), adminURL, name)
 	})
 
-	// Draining waits for every queued drop, including this clone's if one
-	// were queued. TestMain performs the same drain at process exit.
-	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
-	defer cancel()
-	drops.drain(drainCtx)
+	drainBackgroundDrops(t, ctx)
 
-	require.True(t, databaseExists(t, admin, name),
-		"disposable-container mode leaves the clone for the container's removal")
+	// The clone stays, but a statement it recorded no longer has an entry.
+	after := connect(t, databaseURL)
+	var left int
+	require.NoError(t, after.QueryRow(ctx,
+		`SELECT count(*) FROM pg_stat_statements WHERE dbid=$1 AND query LIKE '%' || $2 || '%'`,
+		dbid, marker).Scan(&left))
+	require.Zero(t, left, "a finished clone's statements are forgotten")
 }
 
 func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
@@ -391,7 +474,7 @@ func TestACloneStaysIsolatedWhileFinishedClonesAreDropped(t *testing.T) {
 
 	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
 	defer cancel()
-	drops.drain(drainCtx)
+	backgroundDropQueue.drain(drainCtx)
 	require.False(t, databaseExists(t, admin, finished), "the finished clone is dropped")
 	require.True(t, databaseExists(t, admin, laterName), "the later clone is still there")
 	require.NoError(t, later.Ping(ctx))
@@ -497,4 +580,113 @@ func TestTemplateDatabaseNameFollowsTheKeyNotTheFunction(t *testing.T) {
 	first := templateDatabaseName("key:a")
 	require.Equal(t, first, templateDatabaseName("key:"+"a"))
 	require.NotEqual(t, templateDatabaseName("key:a"), templateDatabaseName("key:b"))
+}
+
+// TestTemplateDatabaseNameCoversTheTestBuildForAnExplicitKey holds that a
+// fixture template is rebuilt when the test code that seeds it changes, while
+// a named migrate function's template stays shared across packages and builds.
+func TestTemplateDatabaseNameCoversTheTestBuildForAnExplicitKey(t *testing.T) {
+	t.Parallel()
+	named := templateDatabaseNameForBuild("func:example.migrate", "build-a")
+	require.Equal(t, named, templateDatabaseNameForBuild("func:example.migrate", "build-b"),
+		"a named migrate function builds schema from the migrations, so every build shares it")
+	fixture := templateDatabaseNameForBuild(explicitKeyPrefix+"scale fixture", "build-a")
+	require.NotEqual(t, fixture, templateDatabaseNameForBuild(explicitKeyPrefix+"scale fixture", "build-b"),
+		"changed test code must not clone a fixture seeded by the old code")
+	require.NotEmpty(t, testBinaryDigest(), "the running test binary identifies an explicit template")
+}
+
+func TestCloneNameRecordsItsOwner(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	pid, boot, ok := cloneOwner(cloneName())
+	require.True(t, ok)
+	require.Equal(t, os.Getpid(), pid)
+	require.Equal(t, bootID(), boot)
+
+	_, _, ok = cloneOwner(testDatabasePrefix + randomHex(t))
+	require.False(t, ok, "a clone from an earlier harness records no owner")
+}
+
+// deadPID returns a process id beyond the kernel's PID range, so no process
+// can own it.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	raw, err := os.ReadFile("/proc/sys/kernel/pid_max")
+	require.NoError(t, err, "this test needs /proc/sys/kernel/pid_max")
+	pidMax, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	require.NoError(t, err)
+	return pidMax
+}
+
+// TestCleanupDropsOnlyACloneWhoseProcessIsGone creates the four kinds of clone
+// the orphan cleanup must tell apart: one whose process is gone, one whose
+// process is gone but a session still uses it, one whose process is this test's,
+// and one from an earlier harness that records no owner.
+func TestCleanupDropsOnlyACloneWhoseProcessIsGone(t *testing.T) {
+	t.Parallel()
+	if bootID() == "" {
+		t.Skip("this platform has no boot identity")
+	}
+	ctx := context.Background()
+	adminURL := integrationServerURL(t, ctx)
+	admin := connect(t, adminURL)
+	live := cloneName()
+	gone := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	busy := fmt.Sprintf("%s%d_%s_%s", testDatabasePrefix, deadPID(t), bootID(), randomSuffix())
+	legacy := testDatabasePrefix + randomSuffix()
+	for _, name := range []string{live, gone, busy, legacy} {
+		_, err := admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name))
+		require.NoError(t, err)
+		Cleanup(t, "orphan cleanup fixture", func() error {
+			return dropDatabase(context.Background(), adminURL, name)
+		})
+	}
+	busyURL, err := withDatabase(adminURL, busy)
+	require.NoError(t, err)
+	busyConn, err := pgx.Connect(ctx, busyURL)
+	require.NoError(t, err)
+
+	require.NoError(t, cleanupOrphanedClones(ctx, admin))
+	t.Run("a gone process's clone is dropped", func(t *testing.T) {
+		require.False(t, databaseExists(t, admin, gone))
+	})
+	t.Run("a live process's clone is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, live))
+	})
+	t.Run("a clone an earlier harness made is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, legacy))
+	})
+	t.Run("a clone a session uses is kept", func(t *testing.T) {
+		require.True(t, databaseExists(t, admin, busy))
+	})
+
+	require.NoError(t, busyConn.Close(ctx))
+	require.NoError(t, cleanupOrphanedClones(ctx, admin))
+	require.False(t, databaseExists(t, admin, busy),
+		"once the session ends, a gone process's clone is dropped")
+}
+
+// TestDrainStopsWhenItsContextEnds holds that a drain whose deadline passes
+// returns with drops still queued, leaving them to the age-based cleanup,
+// instead of waiting forever.
+func TestDrainStopsWhenItsContextEnds(t *testing.T) {
+	t.Parallel()
+	q := &backgroundDrops{}
+	q.idle = sync.NewCond(&q.mu)
+	q.enqueue(backgroundDrop{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		q.drain(ctx)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a drain ignored its ended context")
+	}
 }

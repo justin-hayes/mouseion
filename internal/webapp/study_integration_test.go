@@ -5,6 +5,7 @@ package webapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -197,7 +198,11 @@ func newScaleLibraryStudyHarness(t *testing.T, identities int) *studyHarness {
 	t.Helper()
 	return newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: readyGerman(), deadline: scaleWorkDeadline,
-		scaleLibrary: func(ctx context.Context) string { return studyScaleLibrary(t, ctx, identities) },
+		scaleLibrary: func(ctx context.Context) string {
+			return studyScaleTemplate(t, ctx,
+				fmt.Sprintf("Study scale library with twelve prepared words, %d vocabulary identities", identities),
+				identities, (*studyHarness).preparedTwelve)
+		},
 	})
 }
 
@@ -207,7 +212,11 @@ func newScaleReportsStudyHarness(t *testing.T, identities int) *studyHarness {
 	t.Helper()
 	return newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: readyGerman(), deadline: scaleWorkDeadline,
-		scaleLibrary: func(ctx context.Context) string { return studyReportsScaleLibrary(t, ctx, identities) },
+		scaleLibrary: func(ctx context.Context) string {
+			return studyScaleTemplate(t, ctx,
+				fmt.Sprintf("Study reports scale library with two prepared words, %d vocabulary identities", identities),
+				identities, (*studyHarness).prepared)
+		},
 	})
 }
 
