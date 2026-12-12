@@ -131,62 +131,59 @@ func TestBrowseCountCurrentRunReadsTheCurrentAnalysis(t *testing.T) {
 	require.NoError(t, tx.Rollback(ctx))
 }
 
-// Readiness names the exact current analysis at the builder version.
-func TestBrowseCountsAreReadyFollowsStoredReadiness(t *testing.T) {
+// Browse and Idiom readiness each name the exact current analysis at their
+// builder version, so a Book whose readiness is missing or stale needs a
+// rebuild.
+func TestBrowseCountReadinessFollowsStoredReadiness(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newBrowseCountFixture(t, ctx)
 	tx, err := f.store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	ready, err := f.store.BrowseCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.False(t, ready, "a Book with no stored readiness is not ready")
+	cases := []struct {
+		name           string
+		ready          func(context.Context, pgx.Tx, string, string) (bool, error)
+		insert, update string
+		builderVersion int
+	}{
+		{
+			name:  "Browse counts",
+			ready: f.store.BrowseCountsAreReadyTx,
+			insert: `INSERT INTO vocabulary_browse_count_readiness
+				(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version)
+				VALUES ($1, $2, 'de', $3, $4, $5)`,
+			update:         `UPDATE vocabulary_browse_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
+			builderVersion: vocabularyBrowseCountBuilderVersion,
+		},
+		{
+			name:  "Idiom counts",
+			ready: f.store.BrowseCountIdiomCountsAreReadyTx,
+			insert: `INSERT INTO idiom_candidate_count_readiness
+				(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version, index_version)
+				VALUES ($1, $2, 'de', $3, $4, $5, 'v1')`,
+			update:         `UPDATE idiom_candidate_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
+			builderVersion: IdiomCountBuilderVersion,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ready, err := tc.ready(ctx, tx, f.owner, f.book.ID)
+			require.NoError(t, err)
+			require.False(t, ready, "a Book with no stored readiness is not ready")
 
-	_, err = tx.Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness
-		(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version)
-		VALUES ($1, $2, 'de', $3, $4, $5)`,
-		f.owner, f.book.ID, f.run, f.corpus, vocabularyBrowseCountBuilderVersion)
-	require.NoError(t, err)
-	ready, err = f.store.BrowseCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.True(t, ready, "readiness that names the current analysis is ready")
+			_, err = tx.Exec(ctx, tc.insert, f.owner, f.book.ID, f.run, f.corpus, tc.builderVersion)
+			require.NoError(t, err)
+			ready, err = tc.ready(ctx, tx, f.owner, f.book.ID)
+			require.NoError(t, err)
+			require.True(t, ready, "readiness that names the current analysis is ready")
 
-	_, err = tx.Exec(ctx, `UPDATE vocabulary_browse_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
-		f.owner, f.book.ID, vocabularyBrowseCountBuilderVersion-1)
-	require.NoError(t, err)
-	ready, err = f.store.BrowseCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.False(t, ready, "readiness at another builder version is stale")
-	require.NoError(t, tx.Rollback(ctx))
-}
-
-// The Idiom rebuild is queued whenever its counts do not name the current
-// analysis at the Idiom builder version.
-func TestBrowseCountIdiomCountsAreReadyFollowsStoredReadiness(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newBrowseCountFixture(t, ctx)
-	tx, err := f.store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	ready, err := f.store.BrowseCountIdiomCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.False(t, ready, "a Book with no stored Idiom readiness is not ready")
-
-	_, err = tx.Exec(ctx, `INSERT INTO idiom_candidate_count_readiness
-		(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version, index_version)
-		VALUES ($1, $2, 'de', $3, $4, $5, 'v1')`,
-		f.owner, f.book.ID, f.run, f.corpus, IdiomCountBuilderVersion)
-	require.NoError(t, err)
-	ready, err = f.store.BrowseCountIdiomCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.True(t, ready, "Idiom readiness that names the current analysis is ready")
-
-	_, err = tx.Exec(ctx, `UPDATE idiom_candidate_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
-		f.owner, f.book.ID, IdiomCountBuilderVersion+1)
-	require.NoError(t, err)
-	ready, err = f.store.BrowseCountIdiomCountsAreReadyTx(ctx, tx, f.owner, f.book.ID)
-	require.NoError(t, err)
-	require.False(t, ready, "Idiom readiness at another builder version is stale")
+			_, err = tx.Exec(ctx, tc.update, f.owner, f.book.ID, tc.builderVersion+1)
+			require.NoError(t, err)
+			ready, err = tc.ready(ctx, tx, f.owner, f.book.ID)
+			require.NoError(t, err)
+			require.False(t, ready, "readiness at another builder version is stale")
+		})
+	}
 	require.NoError(t, tx.Rollback(ctx))
 }
 
