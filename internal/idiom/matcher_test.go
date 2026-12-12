@@ -515,6 +515,103 @@ func TestMatchUnanchoredIgnoresEntriesOutsideTheTwoToFourWordBound(t *testing.T)
 	})
 }
 
+func TestMatchUnanchoredCountsHeadwordWordsNotAnalyzedTokens(t *testing.T) {
+	// An Italian contraction is one headword word but two analyzed tokens, so
+	// a four-word headword may carry a five-word token list (spec #3872).
+	t.Run("an expanded contraction stays inside the bound", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			headword string
+			words    []string
+			tokens   []Token
+			matched  []int
+		}{
+			{
+				name:     "in bocca al lupo",
+				headword: "in bocca al lupo",
+				words:    []string{"in", "bocca", "a", "il", "lupo"},
+				tokens: []Token{
+					testToken(0, "In", "in"),
+					testToken(1, "bocca", "bocca"),
+					testToken(2, "a", "a"),
+					testToken(3, "il", "il"),
+					testToken(4, "lupo", "lupo"),
+				},
+				matched: []int{0, 1, 2, 3, 4},
+			},
+			{
+				name:     "per amor del cielo",
+				headword: "per amor del cielo",
+				words:    []string{"per", "amore", "di", "il", "cielo"},
+				tokens: []Token{
+					testToken(0, "Per", "per"),
+					testToken(1, "amor", "amore"),
+					testToken(2, "di", "di"),
+					testToken(3, "il", "il"),
+					testToken(4, "cielo", "cielo"),
+				},
+				matched: []int{0, 1, 2, 3, 4},
+			},
+			{
+				name:     "voler dire",
+				headword: "voler dire",
+				words:    []string{"volere", "dire"},
+				tokens: []Token{
+					testToken(0, "Cosa", "cosa"),
+					testToken(1, "vuol", "volere"),
+					testToken(2, "dire", "dire"),
+				},
+				matched: []int{1, 2},
+			},
+			{
+				name:     "essere d'accordo",
+				headword: "essere d'accordo",
+				words:    []string{"essere", "d'", "accordo"},
+				tokens: []Token{
+					testToken(0, "Siamo", "essere"),
+					testToken(1, "d'", "di"),
+					testToken(2, "accordo", "accordo"),
+				},
+				matched: []int{0, 1, 2},
+			},
+		}
+		for _, testCase := range cases {
+			t.Run(testCase.name, func(t *testing.T) {
+				entry := Entry{
+					Language: "it",
+					Headword: testCase.headword,
+					UPOS:     "INTJ",
+					Words:    testCase.words,
+					Source:   "wiktionary",
+					Version:  "fixture-v1",
+				}
+
+				got := MatchUnanchored(ParametersForLanguage("it"), testCase.tokens, []Entry{entry})
+
+				require.Len(t, got, 1)
+				assert.Equal(t, testCase.matched, got[0].MatchedTokenOrdinals)
+			})
+		}
+	})
+
+	t.Run("a headword longer than four words is still too many", func(t *testing.T) {
+		tokens := []Token{
+			testToken(0, "a", "a"),
+			testToken(1, "b", "b"),
+		}
+		entry := Entry{
+			Language: "it",
+			Headword: "a b c d e",
+			UPOS:     "ADV",
+			Words:    []string{"a", "b", "c", "d", "e"},
+			Source:   "test",
+			Version:  "1",
+		}
+
+		assert.Empty(t, MatchUnanchored(ParametersForLanguage("it"), tokens, []Entry{entry}))
+	})
+}
+
 func TestMatchUnanchoredZeroParametersUseTheReviewedDefaults(t *testing.T) {
 	tokens := []Token{
 		testToken(0, "in", "in"),
