@@ -14,32 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// migrateDatabaseWorkProbe installs the table the work tests probe (an indexed
-// column and an unindexed one that forces a sequential scan), plus the River
-// tables a representative poll and maintenance statement touch. It stands in
-// for an application migration because testutil must not import the
-// persistence fixtures.
-func migrateDatabaseWorkProbe(databaseURL string) (err error) {
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, conn.Close(context.Background())) }()
-	_, err = conn.Exec(ctx, `
-		CREATE TABLE work_probe(id bigint PRIMARY KEY, body text NOT NULL);
-		INSERT INTO work_probe SELECT n, 'body ' || n FROM generate_series(1, 100000) AS n;
-		CREATE TABLE river_job(id bigint PRIMARY KEY, state text NOT NULL);
-		CREATE TABLE river_leader(id text PRIMARY KEY, leader_id text NOT NULL, elected_at timestamptz, expires_at timestamptz, name text);
-		INSERT INTO river_job VALUES (1, 'available');
-		INSERT INTO river_leader VALUES ('default', 'test')`)
-	return err
-}
-
 func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
+	// The test creates the table it measures, so any template will do; the
+	// small one keeps the measurement's vacuum cheap.
+	_, pool := Postgres(t, ctx, migrateFreshTemplate)
 	// Autovacuum is off for the table, so it keeps its dead rows and has no
 	// statistics until something vacuums it, as a busy test server leaves a
 	// table whose autovacuum has not come round yet.
@@ -63,28 +43,38 @@ func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 }
 
 func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
-	// The drop this test asserts happens only when the container is not
-	// disposable; CI sets the variable for the whole run. The variable is
-	// process-wide, so the test cannot run in parallel.
-	t.Setenv(disposableTestContainerEnv, "")
+	t.Parallel()
 	ctx := context.Background()
-	_, pool := Postgres(t, ctx, migrateDatabaseWorkProbe)
-	var dropped uint32
-	t.Run("a test database runs a statement and is dropped", func(t *testing.T) {
-		_, other := Postgres(t, ctx, migrateDatabaseWorkProbe)
-		require.NoError(t, other.QueryRow(ctx, `SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&dropped))
-		var count int64
-		require.NoError(t, other.QueryRow(ctx, `SELECT count(*) FROM work_probe WHERE id < 10`).Scan(&count))
+	_, pool := Postgres(t, ctx, migrateFreshTemplate)
+	adminURL := integrationServerURL(t, ctx)
+	admin := connect(t, adminURL)
+
+	// A database that runs a statement and is then dropped stands in for a
+	// finished test's clone, whose statements outlive it in pg_stat_statements.
+	name := testDatabasePrefix + randomHex(t)
+	_, err := admin.Exec(ctx, "CREATE DATABASE "+quoteIdent(name))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, dropDatabase(context.Background(), adminURL, name))
 	})
-	// The subtest's clone was queued for a background drop; wait for it, so the
-	// measurement sees the database gone as it did when cleanup dropped it.
-	drainCtx, cancel := context.WithTimeout(ctx, dropDrainTimeout)
-	defer cancel()
-	backgroundDropQueue.drain(drainCtx)
+	databaseURL, err := withDatabase(adminURL, name)
+	require.NoError(t, err)
+	dropped, err := pgx.Connect(ctx, databaseURL)
+	require.NoError(t, err)
+	var dbid uint32
+	require.NoError(t, dropped.QueryRow(ctx,
+		`SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&dbid))
+	var recorded int64
+	require.NoError(t, dropped.QueryRow(ctx, `SELECT count(*) FROM pg_namespace`).Scan(&recorded))
+	require.NoError(t, dropped.Close(ctx))
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT count(*) FROM pg_stat_statements WHERE dbid = $1`, dbid).Scan(&recorded))
+	require.NotZero(t, recorded, "the database's statements were recorded")
+	require.NoError(t, dropDatabase(ctx, adminURL, name))
 
 	MeasureDatabaseWork(t, ctx, pool, func() {})
 	var left int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_statements WHERE dbid = $1`, dropped).Scan(&left))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_statements WHERE dbid = $1`, dbid).Scan(&left))
 	require.Zero(t, left, "a dropped database's statements no longer take pg_stat_statements entries")
 }
 
