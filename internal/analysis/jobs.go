@@ -1447,7 +1447,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 	if err := persistNormalizedCorpus(ctx, store, tx, target, analyzed.result); err != nil {
 		return false, err
 	}
-	if err := completeSnapshotRun(ctx, w.analysisStore(), tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
+	if err := completeSnapshotRun(ctx, store, tx, a, plan, analyzed.result.NativeTagScheme, analyzed.result.Analysis.NamedEntityLabels, corpusID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1458,7 +1458,7 @@ func (w *Worker) persistSnapshotWork(ctx context.Context, a JobArgs, plan snapsh
 
 // completeSnapshotRun records the completion history, completes the run and job,
 // and takes the source Book lock before the caller commits.
-func completeSnapshotRun(ctx context.Context, store snapshotRunStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
+func completeSnapshotRun(ctx context.Context, store analysisStore, tx pgx.Tx, a JobArgs, plan snapshotPlan, nativeTagScheme string, namedEntityLabels []string, corpusID string) error {
 	labels := append([]string{}, namedEntityLabels...)
 	slices.Sort(labels)
 	labels = slices.Compact(labels)

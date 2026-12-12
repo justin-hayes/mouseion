@@ -31,13 +31,11 @@ type snapshotRunStateStore interface {
 	SetAnalysisJobProgress(ctx context.Context, owner, runID string, progress int) error
 }
 
-// snapshotRunCompletionStore completes a run and takes the publication Book
-// lock in the caller's transaction.
+// snapshotRunCompletionStore completes a run in the caller's transaction.
 type snapshotRunCompletionStore interface {
 	InsertAnalysisCompleteHistoryTx(ctx context.Context, tx pgx.Tx, owner, corpusID string, details []byte) error
 	CompleteAnalysisRunTx(ctx context.Context, tx pgx.Tx, owner, runID, corpusID, nativeTagScheme string, namedEntityLabels []string) error
 	CompleteAnalysisJobTx(ctx context.Context, tx pgx.Tx, owner, runID, corpusID string) error
-	LockBookForAnalysisPublicationTx(ctx context.Context, tx pgx.Tx, owner, sourceID string) (string, bool, error)
 }
 
 // snapshotUnitStore reads the units of the exact snapshot and content revision
