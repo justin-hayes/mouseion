@@ -166,10 +166,10 @@ type studyBatchDeclineStore interface {
 	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
 }
 
-// studyGradeStore is what grading a card takes: the learner's progress above
-// the floor, the Review-context readiness a Mature card needs, and the grade
-// write.
-type studyGradeStore interface {
+// studyCardGradeStore is what grading a card takes: the learner's progress
+// above the floor, the Review-context readiness a Mature card needs, and the
+// grade write.
+type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
 	keepGoingReviewStore
@@ -420,7 +420,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	language, label := activeStudyLanguageForContext(r.Context())
 	view := studyPageView{Language: language, LanguageLabel: label, Available: h.services.StudyAvailable(language)}
 	if view.Available {
-		if err := h.prepareStudyView(r, owner, &view); err != nil {
+		if err := h.prepareStudyView(r, h.services.Store.Study, owner, &view); err != nil {
 			fail(w, err)
 			return
 		}
@@ -484,7 +484,7 @@ func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 // prepareStudyView reconciles the learner's Study reports and corrections,
 // asks for material and Review contexts to be prepared ahead, and loads what
 // the page shows.
-func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPageView) error {
+func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) error {
 	language := view.Language
 	// Corrections are applied first, so a word whose sentence no longer
 	// belongs to it is prepared again in the same request.
@@ -507,7 +507,7 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	}
 	// The Undo offer of a report the learner has acted past is over: the report
 	// ends as retired (ADR 0135 §3).
-	if err := h.services.Store.Study.RetireClosedStudyReports(r.Context(), owner, language, h.now()); err != nil {
+	if err := store.RetireClosedStudyReports(r.Context(), owner, language, h.now()); err != nil {
 		return err
 	}
 	// The corrections are made, so the page's counts and batch offer can share
@@ -521,7 +521,7 @@ func (h *Handler) prepareStudyView(r *http.Request, owner string, view *studyPag
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
-	if err := h.loadStudyView(r, h.services.Store.Study, owner, view); err != nil {
+	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err
 	}
 	// Screening's count reads Read text, and a card page promises none while a
@@ -1603,7 +1603,7 @@ func (h *Handler) declineStudyBatch(store studyBatchDeclineStore, w http.Respons
 }
 
 // gradeStudyCard records the learner's grade for the card they were shown.
-func (h *Handler) gradeStudyCard(store studyGradeStore, w http.ResponseWriter, r *http.Request) {
+func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return

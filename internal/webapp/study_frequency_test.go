@@ -163,15 +163,15 @@ func TestAboveStudyFrequencyFloorItemsReturnsTheReadError(t *testing.T) {
 func TestUnintroducedAboveStudyFrequencyFloorReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
-	h := &Handler{services: Services{Store: StoreDependencies{Study: failingPageStudy{
-		StudyStore: store, floor: failingStudy{studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down")},
-	}}}}
+	h := &Handler{}
 	progress := []domain.StudyProgress{{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""),
 		Memory:    domain.StudyMemory{State: domain.StudyStateNew},
 	}}
 
-	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), h.services.Store.Study, fixtures.OwnerID, "de", progress)
+	kept, err := h.unintroducedAboveStudyFrequencyFloor(context.Background(), failingStudy{
+		studyFrequencyFormsStore: store, frequencyFormsErr: errors.New("database down"),
+	}, fixtures.OwnerID, "de", progress)
 
 	require.Error(t, err)
 	assert.Nil(t, kept)

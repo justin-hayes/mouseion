@@ -41,7 +41,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study page's store is
 	// material is no longer ready, or that is already in study, held or
 	// discarded, is domain.ErrNotFound.
 	IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
-	StudyGradeStore
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
