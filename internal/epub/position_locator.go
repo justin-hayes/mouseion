@@ -35,11 +35,15 @@ var unitLocation = PositionLocation{Precision: domain.PositionPrecisionUnit}
 //
 // A path that does not match exactly falls back in steps: without the
 // wrapper elements crengine adds (unwrapped), then to the start of the text of
-// the deepest element of the path the document has (element). Anything else is
-// unit precision with no error: a contract version it cannot reproduce, a
-// malformed xpointer, a path with no element below body in the document, a spine item with
-// no unit, or a re-walk that does not reproduce unitText. An error is returned
-// only when the revision cannot be read as an EPUB.
+// the deepest element of the path the document has (element). An element the
+// path names that holds no text of its own resolves to where the next text in
+// the unit begins, or to the end of the unit's text when none follows: a
+// Calibre-converted chapter often ends in empty padding paragraphs, and a
+// Device position on one is at the chapter's end, not nowhere in it. Anything
+// else is unit precision with no error: a contract version it cannot reproduce,
+// a malformed xpointer, a path with no element below body in the document, a
+// spine item with no unit, or a re-walk that does not reproduce unitText. An
+// error is returned only when the revision cannot be read as an EPUB.
 func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (PositionLocation, error) {
 	if contract != domain.ExtractedUnitsSchemaVersionV2 {
 		return unitLocation, nil
@@ -59,7 +63,7 @@ func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract in
 	if documentText(walk.groups) != unitText {
 		return unitLocation, nil
 	}
-	return walk.locate(steps), nil
+	return walk.locate(steps, len([]rune(unitText))), nil
 }
 
 // xpointerStep is one step of an xpointer path: an element with its 1-based
@@ -225,8 +229,12 @@ var crengineWrappers = map[string]bool{"autoboxing": true, "floatbox": true, "in
 // that matches: the exact path (exact); the path without crengine's wrapper
 // elements (unwrapped); the deepest element of the path that the document has,
 // at the start of its text (element). It is unit precision when none does.
-func (w spineWalk) locate(target xpointerPath) PositionLocation {
-	return w.locateWith(target, w.locateSteps, w.locateElement)
+// unitEnd is the unit text's length, where an element with no text and no text
+// after it places.
+func (w spineWalk) locate(target xpointerPath, unitEnd int) PositionLocation {
+	return w.locateWith(target, w.locateSteps, func(steps []xpointerStep) PositionLocation {
+		return w.locateElement(steps, unitEnd)
+	})
 }
 
 // locateWith is locate over the two locators a caller brings: steps places a
@@ -308,17 +316,41 @@ func (w spineWalk) elementChain(steps []xpointerStep) []*domNode {
 // locateElement is the start of the text of the deepest element of the path the
 // document has. An element's text starts at the first character any text node
 // below it emits, so a div whose first child is a paragraph starts where that
-// paragraph does; an element with no text at all gives way to its parent. The
-// html and body elements alone are no place: the start of the body is the
-// chapter's first sentence, which the position is not known to be in.
-func (w spineWalk) locateElement(steps []xpointerStep) PositionLocation {
+// paragraph does; an element with no text at all gives way to the text that
+// follows it, or to the end of the unit when none follows. The html and body
+// elements alone are no place: the start of the body is the chapter's first
+// sentence, which the position is not known to be in.
+func (w spineWalk) locateElement(steps []xpointerStep, unitEnd int) PositionLocation {
 	chain := w.elementChain(steps)
-	for i := len(chain) - 1; i >= 2; i-- {
-		if offset, ok := w.firstCharacter(chain[i]); ok {
-			return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
-		}
+	if len(chain) < 3 {
+		return unitLocation
 	}
-	return unitLocation
+	deepest := chain[len(chain)-1]
+	if offset, ok := w.firstCharacter(deepest); ok {
+		return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
+	}
+	if !endsWithElementStep(steps) {
+		// A text() step the document does not have keeps the old fallback: the
+		// nearest ancestor with text.
+		for index := len(chain) - 2; index >= 2; index-- {
+			if offset, ok := w.firstCharacter(chain[index]); ok {
+				return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
+			}
+		}
+		return unitLocation
+	}
+	// The path names an element with no text: where the next text begins, or
+	// the end of the unit when no text follows it.
+	if offset, ok := w.firstCharacterAfter(deepest); ok {
+		return PositionLocation{Offset: offset, Precision: domain.PositionPrecisionElement}
+	}
+	return PositionLocation{Offset: unitEnd, Precision: domain.PositionPrecisionElement}
+}
+
+// endsWithElementStep reports whether the path's last step names an element,
+// rather than a text node.
+func endsWithElementStep(steps []xpointerStep) bool {
+	return len(steps) > 0 && steps[len(steps)-1].name != "text()"
 }
 
 // firstCharacter is where the first text node below node that the extractor
@@ -337,6 +369,26 @@ func (w spineWalk) firstCharacter(node *domNode) (int, bool) {
 		if offset, ok := w.firstCharacter(kid); ok {
 			return offset, true
 		}
+	}
+	return 0, false
+}
+
+// firstCharacterAfter is where the first text after node in document order
+// begins, or false when no text follows it in the unit. It walks node's
+// following siblings at each level up, so an empty element that ends its parent
+// gives way to the text after the parent.
+func (w spineWalk) firstCharacterAfter(node *domNode) (int, bool) {
+	for parent := node.parent; parent != nil; parent = parent.parent {
+		index := indexOf(parent.children, node)
+		if index < 0 {
+			continue
+		}
+		for _, sibling := range parent.children[index+1:] {
+			if offset, ok := w.firstCharacter(sibling); ok {
+				return offset, true
+			}
+		}
+		node = parent
 	}
 	return 0, false
 }

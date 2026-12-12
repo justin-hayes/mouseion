@@ -125,8 +125,13 @@ SELECT s.id::text AS id, s.document_digest::text AS document_digest, s.start_xpo
    AND lf.state = 'current' AND lf.provenance = 'generated'
    AND lf.content_revision_id = cai.content_revision_id
    AND lf.document_digest = s.document_digest
+  LEFT JOIN read_span_placements refused
+    ON refused.read_span_id = s.id
+   AND refused.reason = 'too_coarse'
+   AND refused.analysis_run_id = cai.analysis_run_id
  WHERE k.owner_id = $1::uuid AND k.book_id = $2::uuid
-   AND (p.read_span_id IS NOT NULL OR ($3::boolean AND lf.id IS NOT NULL))
+   AND (p.read_span_id IS NOT NULL
+        OR ($3::boolean AND (lf.id IS NOT NULL OR refused.id IS NOT NULL)))
  ORDER BY s.started_at, s.id
 `
 
@@ -150,12 +155,14 @@ type ListBookReadSpansToPlaceRow struct {
 // read_spans_to_place view): none yet, a placement from an earlier analysis, or
 // one waiting for a link or an analysis that may have arrived; and, on the
 // ship-time catch-up only, every span of the Book's current generated Library
-// file, which is placed inside its spine file's slice of the unit (#3395). The
-// latter must be re-placed once because a placement recorded under the
-// whole-unit rule that shipped before slicing cannot be told from a sliced one
-// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
-// re-walks a Book's whole history. Placing an unchanged span stores the same
-// result.
+// file, which is placed inside its spine file's slice of the unit (#3395), and
+// every span refused as too_coarse in the current analysis, which the
+// empty-element rule may place now (#3840). The former must be re-placed once
+// because a placement recorded under the whole-unit rule that shipped before
+// slicing cannot be told from a sliced one once stored (#3417 catch-up). The
+// latter is recorded again when the new rule still refuses it; an ordinary job
+// leaves both alone, so it never re-walks a Book's whole history. Placing an
+// unchanged span stores the same result.
 func (q *Queries) ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error) {
 	rows, err := q.db.Query(ctx, listBookReadSpansToPlace, arg.Owner, arg.Book, arg.CatchUp)
 	if err != nil {
@@ -195,7 +202,11 @@ SELECT k.owner_id::text AS owner_id, k.book_id::text AS book_id,
    AND lf.state = 'current' AND lf.provenance = 'generated'
    AND lf.content_revision_id = cai.content_revision_id
    AND lf.document_digest = s.document_digest
- WHERE p.read_span_id IS NOT NULL OR lf.id IS NOT NULL
+  LEFT JOIN read_span_placements refused
+    ON refused.read_span_id = s.id
+   AND refused.reason = 'too_coarse'
+   AND refused.analysis_run_id = cai.analysis_run_id
+ WHERE p.read_span_id IS NOT NULL OR lf.id IS NOT NULL OR refused.id IS NOT NULL
  GROUP BY k.owner_id, k.book_id
  ORDER BY k.owner_id, k.book_id
 `
@@ -209,11 +220,14 @@ type ListBooksWithReadSpansToPlaceRow struct {
 }
 
 // The Books with a Read span the placement job places: the pending ones (the
-// read_spans_to_place view), and every Book with a Read span of its current
+// read_spans_to_place view), every Book with a Read span of its current
 // generated Library file, which is placed inside its spine file's slice (#3395)
-// and so is placed again at each start, like the generation sweep. It reports
-// how many spans there are and when the latest arrived: a revision that changes
-// when another span arrives or the Book's analysis changes.
+// and so is placed again at each start, like the generation sweep, and every
+// Book with a span refused as too_coarse in its current analysis, which the
+// empty-element rule may place now (#3840) and so is placed again at the next
+// start. It reports how many spans there are and when the latest arrived: a
+// revision that changes when another span arrives or the Book's analysis
+// changes.
 func (q *Queries) ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error) {
 	rows, err := q.db.Query(ctx, listBooksWithReadSpansToPlace)
 	if err != nil {

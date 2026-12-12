@@ -243,7 +243,10 @@ func TestClassicalFirstCharacterAfterAHeadingFallsToWhatFollows(t *testing.T) {
 	})
 }
 
-func TestClassicalElementPlacementFallsToTheUnitWithoutSentenceText(t *testing.T) {
+// TestClassicalElementPlacementAtAnEmptyElementUsesTheSliceEnd covers the new
+// rule at the classical locator: an element the path names with no slice text
+// and no text after it places at the slice's end, not the unit.
+func TestClassicalElementPlacementAtAnEmptyElementUsesTheSliceEnd(t *testing.T) {
 	t.Parallel()
 	document := &domNode{}
 	html := &domNode{name: "html", parent: document}
@@ -254,9 +257,9 @@ func TestClassicalElementPlacementFallsToTheUnitWithoutSentenceText(t *testing.T
 	body.children = []*domNode{div}
 	walk := spineWalk{root: document}
 
-	location := walk.locateClassicalElement([]xpointerStep{{name: "body"}, {name: "div"}}, classicalTrace{})
-	require.Equal(t, domain.PositionPrecisionUnit, location.Precision)
-	require.Zero(t, location.Offset)
+	location := walk.locateClassicalElement([]xpointerStep{{name: "body"}, {name: "div"}}, classicalTrace{end: 7})
+	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+	require.Equal(t, 7, location.Offset)
 }
 
 func TestIndexOfReportsANodeItsParentDoesNotHold(t *testing.T) {
@@ -306,6 +309,28 @@ func TestLocateClassicalPositionPlacesAHeadingAtTheTextThatFollows(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, domain.PositionPrecisionElement, location.Precision)
 	require.Equal(t, 0, location.Offset, "the heading holds no slice text, so the paragraph starts the text")
+}
+
+func TestLocateClassicalPositionPlacesAnEmptyElementAtTheNextSliceText(t *testing.T) {
+	t.Parallel()
+	data := classicalTestEPUB(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body>`+
+		`<p>Erster Absatz.</p><p/><p>Zweiter Absatz.</p><p/></body></html>`)
+	const sliceText = "Erster Absatz.\n\nZweiter Absatz."
+
+	t.Run("an empty element mid-slice places where the next text begins", func(t *testing.T) {
+		t.Parallel()
+		location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/p[2]", sliceText)
+		require.NoError(t, err)
+		require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+		require.Equal(t, len([]rune("Erster Absatz.\n\n")), location.Offset)
+	})
+	t.Run("a trailing empty element places at the slice end", func(t *testing.T) {
+		t.Parallel()
+		location, err := LocateClassicalPosition(data, 0, "/body/DocFragment[1]/body/p[4]", sliceText)
+		require.NoError(t, err)
+		require.Equal(t, domain.PositionPrecisionElement, location.Precision)
+		require.Equal(t, len([]rune(sliceText)), location.Offset)
+	})
 }
 
 func TestPlaceClassicalPositionKeepsTheUnitWhenItCannotPlace(t *testing.T) {

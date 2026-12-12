@@ -33,9 +33,10 @@ type ReadSpanPlacementArgs struct {
 	// may have listed its spans already, never absorbs it.
 	Revision string `json:"revision" river:"unique"`
 	// CatchUp re-places every span of the Book's current generated classical
-	// Library file, not only the pending ones, so the ship-time catch-up redoes
-	// what the whole-unit rule stored before slicing (#3417). Only the startup
-	// catch-up sets it.
+	// Library file and every span refused as too_coarse in its current analysis,
+	// not only the pending ones, so the ship-time catch-up redoes what the
+	// whole-unit rule stored before slicing (#3417) and retries the
+	// empty-element refusal once (#3840). Only the startup catch-up sets it.
 	CatchUp bool `json:"catch_up,omitempty" river:"unique"`
 }
 

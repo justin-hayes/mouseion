@@ -507,7 +507,11 @@ sentence that introduces a new word, because the learner has already met it
 
 A Read span is placed in the linked Book's current analysis: the unit, the
 half-open start and end offsets in the unit's stored text (code points), and how
-exactly each end was matched (exact, unwrapped or at an element). A screen whose
+exactly each end was matched (exact, unwrapped or at an element). A start or end
+that names an element with no text of its own is placed where the next text in
+the unit begins, or at the end of the unit's text when no text follows it, so an
+empty padding paragraph at the end of a Calibre-converted chapter still places
+the screen that ends on it. A screen whose
 ends fall in different units is placed in every unit it crosses in reading order:
 a piece from its start to the end of that unit, the whole text of each unit
 between, and a piece from the start of the end's unit to the end. A piece in a
@@ -524,8 +528,11 @@ once the job has run. A span whose Document digest the analysis's content
 revision does not accept is recorded as **another file**, one whose end could be
 placed only to its unit as **position too coarse**, one whose placed start is at
 or after its end as **ends out of order**, and one with no piece in the analysed
-text as **outside the analysed text**. A span with at least one placed piece is
-not unplaced, even when it also names a piece the analysis could not place.
+text as **outside the analysed text**. A span already recorded as position too
+coarse is placed again by the startup catch-up, so the empty-element rule gets
+one attempt at what it refused before; a refusal that still holds is recorded
+again. A span with at least one placed piece is not unplaced, even when it also
+names a piece the analysis could not place.
 
 Book detail says how many of the Book's linked spans its current analysis could
 not place, by reason, as one line such as "12 reading stretches couldn't be

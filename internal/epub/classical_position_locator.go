@@ -267,23 +267,56 @@ func (w spineWalk) locateClassicalSteps(steps []xpointerStep, offset int, trace 
 // locateClassicalElement is the start of the sentence text of the deepest
 // element of the path the document has, or of the text after a heading: a
 // heading holds no slice text, so a position in it is placed at the text that
-// follows. The html and body elements alone are no place, as in locateElement.
+// follows. An element the path names that holds no text resolves like
+// locateElement: to where the next slice text begins, or to the end of the
+// slice when none follows. The html and body elements alone are no place, as in
+// locateElement.
 func (w spineWalk) locateClassicalElement(steps []xpointerStep, trace classicalTrace) PositionLocation {
 	chain := w.elementChain(steps)
+	if len(chain) < 3 {
+		return unitLocation
+	}
+	deepest := chain[len(chain)-1]
+	if location, ok := w.classicalElementText(deepest, trace); ok {
+		return location
+	}
+	if endsWithElementStep(steps) && !isHeadingElement(deepest.name) {
+		if traced, ok := w.firstClassicalCharacterAfter(deepest, trace); ok {
+			if location, ok := classicalElementLocation(trace, traced); ok {
+				return location
+			}
+		}
+		return PositionLocation{Offset: trace.end, Precision: domain.PositionPrecisionElement}
+	}
 	for index := len(chain) - 1; index >= 2; index-- {
-		traced, ok := w.firstClassicalCharacter(chain[index], trace)
-		if !ok && isHeadingElement(chain[index].name) {
-			traced, ok = w.firstClassicalCharacterAfter(chain[index], trace)
-		}
-		if !ok {
-			continue
-		}
-		slice, ok := trace.sliceOffset(traced)
-		if ok {
-			return PositionLocation{Offset: slice, Precision: domain.PositionPrecisionElement}
+		if location, ok := w.classicalElementText(chain[index], trace); ok {
+			return location
 		}
 	}
 	return unitLocation
+}
+
+// classicalElementText is the start of a node's own sentence text, or the text
+// after a heading, mapped to the slice.
+func (w spineWalk) classicalElementText(node *domNode, trace classicalTrace) (PositionLocation, bool) {
+	traced, ok := w.firstClassicalCharacter(node, trace)
+	if !ok && isHeadingElement(node.name) {
+		traced, ok = w.firstClassicalCharacterAfter(node, trace)
+	}
+	if !ok {
+		return unitLocation, false
+	}
+	return classicalElementLocation(trace, traced)
+}
+
+// classicalElementLocation is where a traced character falls in the slice, at
+// element precision.
+func classicalElementLocation(trace classicalTrace, traced int) (PositionLocation, bool) {
+	slice, ok := trace.sliceOffset(traced)
+	if !ok {
+		return unitLocation, false
+	}
+	return PositionLocation{Offset: slice, Precision: domain.PositionPrecisionElement}, true
 }
 
 // firstClassicalCharacter is where the first sentence character below node

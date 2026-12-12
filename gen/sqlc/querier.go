@@ -837,12 +837,14 @@ type Querier interface {
 	// read_spans_to_place view): none yet, a placement from an earlier analysis, or
 	// one waiting for a link or an analysis that may have arrived; and, on the
 	// ship-time catch-up only, every span of the Book's current generated Library
-	// file, which is placed inside its spine file's slice of the unit (#3395). The
-	// latter must be re-placed once because a placement recorded under the
-	// whole-unit rule that shipped before slicing cannot be told from a sliced one
-	// once stored (#3417 catch-up). An ordinary job leaves those alone, so it never
-	// re-walks a Book's whole history. Placing an unchanged span stores the same
-	// result.
+	// file, which is placed inside its spine file's slice of the unit (#3395), and
+	// every span refused as too_coarse in the current analysis, which the
+	// empty-element rule may place now (#3840). The former must be re-placed once
+	// because a placement recorded under the whole-unit rule that shipped before
+	// slicing cannot be told from a sliced one once stored (#3417 catch-up). The
+	// latter is recorded again when the new rule still refuses it; an ordinary job
+	// leaves both alone, so it never re-walks a Book's whole history. Placing an
+	// unchanged span stores the same result.
 	ListBookReadSpansToPlace(ctx context.Context, arg ListBookReadSpansToPlaceParams) ([]ListBookReadSpansToPlaceRow, error)
 	// One page of the Book's Reading days, newest first, with each day's seconds.
 	ListBookReadingDays(ctx context.Context, arg ListBookReadingDaysParams) ([]ListBookReadingDaysRow, error)
@@ -885,11 +887,14 @@ type Querier interface {
 	// Lookup arrives or the Book's analysis changes.
 	ListBooksWithLookupsToResolve(ctx context.Context) ([]ListBooksWithLookupsToResolveRow, error)
 	// The Books with a Read span the placement job places: the pending ones (the
-	// read_spans_to_place view), and every Book with a Read span of its current
+	// read_spans_to_place view), every Book with a Read span of its current
 	// generated Library file, which is placed inside its spine file's slice (#3395)
-	// and so is placed again at each start, like the generation sweep. It reports
-	// how many spans there are and when the latest arrived: a revision that changes
-	// when another span arrives or the Book's analysis changes.
+	// and so is placed again at each start, like the generation sweep, and every
+	// Book with a span refused as too_coarse in its current analysis, which the
+	// empty-element rule may place now (#3840) and so is placed again at the next
+	// start. It reports how many spans there are and when the latest arrived: a
+	// revision that changes when another span arrives or the Book's analysis
+	// changes.
 	ListBooksWithReadSpansToPlace(ctx context.Context) ([]ListBooksWithReadSpansToPlaceRow, error)
 	// Every Book with reports awaiting an anchor, for the catch-up at startup. It
 	// also names a Book with a report from its current generated classical Library

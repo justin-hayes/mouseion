@@ -55,7 +55,9 @@ type ReadSpanPlacementLocators struct {
 // start at or after its end as ends out of order. catchUp also re-places every
 // span of the Book's current generated classical Library file, including ones
 // already placed, so the ship-time catch-up redoes what the whole-unit rule
-// stored; an ordinary job leaves them alone. A span whose digest the
+// stored; it also re-places every span refused as too_coarse in the current
+// analysis, so the empty-element rule gets one attempt at what it refused
+// before (#3840). An ordinary job leaves both alone. A span whose digest the
 // analysis's content revision does not accept is recorded as another file (ADR
 // 0149), and a Book with no analysis records no analysis. A span from the Book's
 // current generated classical Library file is placed inside the slice of the
