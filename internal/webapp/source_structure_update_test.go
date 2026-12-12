@@ -26,12 +26,12 @@ func (f *fakeSourceStructures) SourceStructureUpdateCandidates(context.Context, 
 	return f.offers, f.offersErr
 }
 
-func (f *fakeSourceStructures) SubmitSourceStructureUpdate(_ context.Context, _, _, _ string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error) {
+func (f *fakeSourceStructures) SubmitSourceStructureUpdate(_ context.Context, _, _, _ string, expected domain.SourceStructureUpdateExpectation) (domain.AnalysisJobHandle, error) {
 	f.submitted = append(f.submitted, expected)
 	if f.submitErr != nil {
-		return analysis.Handle{}, f.submitErr
+		return domain.AnalysisJobHandle{}, f.submitErr
 	}
-	return analysis.Handle{ID: 51, DisplayNumber: 9, RunID: "structure-run"}, nil
+	return domain.AnalysisJobHandle{ID: 51, DisplayNumber: 9, RunID: "structure-run"}, nil
 }
 
 func structureUpdateCandidate() domain.SourceStructureUpdateCandidate {
@@ -119,7 +119,7 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 		message string
 	}{
 		{"offer changed", analysis.ErrSourceStructureUpdateChanged, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
-		{"not found", analysis.ErrNotFound, http.StatusNotFound, ""},
+		{"not found", domain.ErrAnalysisJobNotFound, http.StatusNotFound, ""},
 		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
 		{"missing units", domain.ErrExtractedUnitsUnavailable, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},

@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
@@ -202,28 +201,28 @@ type BookAnalysisExportStore interface {
 type (
 	csrfFailureContextKey struct{}
 	Analysis              interface {
-		SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error)
-		Get(context.Context, string, int64) (analysis.Status, error)
-		Reconcile(context.Context, string, int64) (analysis.Status, error)
-		Retry(context.Context, string, int64) (analysis.Handle, error)
+		SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error)
+		Get(context.Context, string, int64) (domain.AnalysisJobStatus, error)
+		Reconcile(context.Context, string, int64) (domain.AnalysisJobStatus, error)
+		Retry(context.Context, string, int64) (domain.AnalysisJobHandle, error)
 		// RetryClassicalGeneration re-enqueues a failed device-file generation.
-		RetryClassicalGeneration(context.Context, string, string) (analysis.ClassicalGenerationHandle, error)
-		Cancel(context.Context, string, int64) (analysis.Status, error)
+		RetryClassicalGeneration(context.Context, string, string) (domain.ClassicalGenerationHandle, error)
+		Cancel(context.Context, string, int64) (domain.AnalysisJobStatus, error)
 		EnqueueBrowseCountRebuild(context.Context, string, string) error
-		GetCompletedAnalysis(context.Context, string, string, string) (analysis.CompletedAnalysis, error)
+		GetCompletedAnalysis(context.Context, string, string, string) (domain.CompletedAnalysis, error)
 	}
 )
 
 // ClassicalPreparation is the To Read preparation seam for a classical Book.
 // A nil seam leaves Reading changes working without a preparation job.
 type ClassicalPreparation interface {
-	SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error)
+	SubmitClassicalPreparation(context.Context, string, string) (domain.ClassicalPreparationHandle, error)
 }
 
 // EPUBAcquisition enqueues the durable acquisition job a Catalog Book needs
 // before its analysis can start.
 type EPUBAcquisition interface {
-	SubmitEPUBAcquisition(context.Context, string, string) (analysis.EPUBAcquisitionHandle, error)
+	SubmitEPUBAcquisition(context.Context, string, string) (domain.EPUBAcquisitionHandle, error)
 }
 
 // AnalysisUpdates offers and submits learner-confirmed Analysis updates
@@ -231,14 +230,14 @@ type EPUBAcquisition interface {
 // pipeline identity is unknown.
 type AnalysisUpdates interface {
 	AnalysisUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.AnalysisUpdateCandidate, error)
-	SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (analysis.Handle, error)
+	SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (domain.AnalysisJobHandle, error)
 }
 
 // SourceStructureUpdates offers and submits learner-confirmed Source structure
 // updates (ADR 0103). A nil seam offers nothing.
 type SourceStructureUpdates interface {
 	SourceStructureUpdateCandidates(ctx context.Context, owner string, sourceIDs []string) (map[string]domain.SourceStructureUpdateCandidate, error)
-	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (analysis.Handle, error)
+	SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (domain.AnalysisJobHandle, error)
 }
 
 type AnalysisInsights interface {

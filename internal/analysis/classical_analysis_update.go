@@ -95,23 +95,23 @@ func (s *Service) classicalUpdateCandidates(ctx context.Context, owner string, s
 // submitClassicalAnalysisUpdate revalidates one offered classical update and
 // enqueues the ordinary ensure-once preparation job. It reports handled=false
 // when the source is not an imported classical source.
-func (s *Service) submitClassicalAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result Handle, handled bool, err error) {
+func (s *Service) submitClassicalAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result domain.AnalysisJobHandle, handled bool, err error) {
 	candidates, err := s.classicalUpdateCandidates(ctx, owner, []string{sourceID})
 	if err != nil {
-		return Handle{}, false, err
+		return domain.AnalysisJobHandle{}, false, err
 	}
 	candidate, ok := candidates[sourceID]
 	if !ok {
 		// A Book without an offer may be an EPUB source, handled by the existing
 		// pipeline path below.
-		return Handle{}, false, nil
+		return domain.AnalysisJobHandle{}, false, nil
 	}
 	if candidate.PublishedRunID != expectedRunID || candidate.Target.Key() != expectedTarget {
-		return Handle{}, true, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, true, ErrAnalysisUpdateChanged
 	}
 	handle, err := s.SubmitClassicalPreparation(ctx, owner, bookID)
 	if err != nil {
-		return Handle{}, true, err
+		return domain.AnalysisJobHandle{}, true, err
 	}
-	return Handle{ID: handle.JobID, DisplayNumber: handle.JobID, JobID: handle.JobID}, true, nil
+	return domain.AnalysisJobHandle{ID: handle.JobID, DisplayNumber: handle.JobID, JobID: handle.JobID}, true, nil
 }

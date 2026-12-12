@@ -70,17 +70,6 @@ type ClassicalPreparationArgs struct {
 // Kind implements river.JobArgs.
 func (ClassicalPreparationArgs) Kind() string { return ClassicalPreparationQueue }
 
-// ClassicalPreparationHandle reports the outcome of one submission. Complete
-// means the published analysis already matches the current definition.
-type ClassicalPreparationHandle struct {
-	JobID    int64
-	Queued   bool
-	Complete bool
-	// Terminal reports a current source refusal that must not be retried until
-	// a newer definition revision arrives.
-	Terminal bool
-}
-
 // ClassicalPreparationStore is the persistence the preparation service and
 // worker need. *persistence.PostgresStore implements it.
 type ClassicalPreparationStore interface {
@@ -146,7 +135,7 @@ func (s *Service) WithClassicalGenerationStore(store ClassicalGenerationSubmissi
 // classical Book. A published analysis for the same definition revision,
 // source pin and interpretation version is a no-op. A live duplicate reuses its
 // job; a failed or interrupted run is submitted again and resumes.
-func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID string) (result ClassicalPreparationHandle, err error) {
+func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID string) (result domain.ClassicalPreparationHandle, err error) {
 	if s == nil || s.pool == nil || s.client == nil || s.classicalStore == nil {
 		return result, errors.New("analysis: classical preparation service is not configured")
 	}
@@ -210,7 +199,7 @@ func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID 
 	}
 	// A unique duplicate returns the existing live job so the learner sees one
 	// preparation, not two.
-	return ClassicalPreparationHandle{JobID: inserted.Job.ID, Queued: true}, nil
+	return domain.ClassicalPreparationHandle{JobID: inserted.Job.ID, Queued: true}, nil
 }
 
 // classicalPreparationSubmission is the outcome of the ensure-once and terminal
@@ -243,14 +232,14 @@ func (s *Service) recordRefusedPreparation(ctx context.Context, target domain.Cl
 
 // submissionHandle reports the settled outcome of a submission that must not
 // insert a job.
-func submissionHandle(submission classicalPreparationSubmission) (ClassicalPreparationHandle, bool) {
+func submissionHandle(submission classicalPreparationSubmission) (domain.ClassicalPreparationHandle, bool) {
 	switch {
 	case submission.Complete:
-		return ClassicalPreparationHandle{Complete: true}, true
+		return domain.ClassicalPreparationHandle{Complete: true}, true
 	case submission.Terminal:
-		return ClassicalPreparationHandle{Terminal: true}, true
+		return domain.ClassicalPreparationHandle{Terminal: true}, true
 	}
-	return ClassicalPreparationHandle{}, false
+	return domain.ClassicalPreparationHandle{}, false
 }
 
 // classicalPreparationSubmissionState applies the catalog precondition, the

@@ -54,18 +54,6 @@ func (ClassicalGenerationArgs) InsertOpts() river.InsertOpts {
 	}
 }
 
-// ClassicalGenerationHandle reports the outcome of one ensure-once generation
-// submission. Queued names the live job, including a duplicate the enqueue
-// reused. NotReady means preparation has not finished; Current means the
-// current content revision already has a generated file. Either way there is
-// nothing to queue.
-type ClassicalGenerationHandle struct {
-	JobID    int64
-	Queued   bool
-	NotReady bool
-	Current  bool
-}
-
 // ClassicalGenerationSubmissionStore is the persistence the ensure-once
 // generation submission needs: the preparation target, the prepared definition
 // behind the published analysis, and whether that revision already has a file.
@@ -80,7 +68,7 @@ type ClassicalGenerationSubmissionStore interface {
 // Library file. The startup catch-up uses it as both backfill and crash
 // recovery. A live duplicate reuses its job, so a queued or running generation
 // is never enqueued twice.
-func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
 	if s == nil || s.pool == nil || s.client == nil || s.classicalGenerationStore == nil {
 		return result, errors.New("analysis: classical generation service is not configured")
 	}
@@ -105,27 +93,27 @@ func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID s
 // current content revision already has a generated file. Eligibility reads the
 // published analysis, not the definition revision, so a translation-pin-only
 // revision still gets its missing file.
-func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID string) (ClassicalGenerationHandle, bool, error) {
+func (s *Service) classicalGenerationSettled(ctx context.Context, owner, bookID string) (domain.ClassicalGenerationHandle, bool, error) {
 	_, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return ClassicalGenerationHandle{NotReady: true}, true, nil
+		return domain.ClassicalGenerationHandle{NotReady: true}, true, nil
 	}
 	if err != nil {
-		return ClassicalGenerationHandle{}, false, err
+		return domain.ClassicalGenerationHandle{}, false, err
 	}
 	hasFile, err := s.classicalGenerationStore.HasCurrentGeneratedLibraryFile(ctx, owner, bookID)
 	if err != nil {
-		return ClassicalGenerationHandle{}, false, err
+		return domain.ClassicalGenerationHandle{}, false, err
 	}
 	if hasFile {
-		return ClassicalGenerationHandle{Current: true}, true, nil
+		return domain.ClassicalGenerationHandle{Current: true}, true, nil
 	}
-	return ClassicalGenerationHandle{}, false, nil
+	return domain.ClassicalGenerationHandle{}, false, nil
 }
 
 // insertClassicalGeneration re-checks eligibility under the per-Book lock and
 // inserts the job in the same transaction, keyed to the current analysis run.
-func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin classical generation submission: %w", err)
@@ -138,7 +126,7 @@ func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID s
 	// publication that landed meanwhile is the one the job is keyed to.
 	current, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return ClassicalGenerationHandle{NotReady: true}, nil
+		return domain.ClassicalGenerationHandle{NotReady: true}, nil
 	}
 	if err != nil {
 		return result, err
@@ -148,7 +136,7 @@ func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID s
 		return result, err
 	}
 	if hasFile {
-		return ClassicalGenerationHandle{Current: true}, nil
+		return domain.ClassicalGenerationHandle{Current: true}, nil
 	}
 	opts := (ClassicalGenerationArgs{}).InsertOpts()
 	inserted, err := s.client.InsertTx(ctx, tx, ClassicalGenerationArgs{
@@ -162,7 +150,7 @@ func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID s
 	if commitErr := tx.Commit(ctx); commitErr != nil {
 		return result, commitErr
 	}
-	return ClassicalGenerationHandle{JobID: inserted.Job.ID, Queued: true}, nil
+	return domain.ClassicalGenerationHandle{JobID: inserted.Job.ID, Queued: true}, nil
 }
 
 // ClassicalGenerationStore is the persistence the generation job needs: the
@@ -222,7 +210,7 @@ func enqueueClassicalGenerationTx(ctx context.Context, tx pgx.Tx, owner, book, r
 // definition is withdrawn: the caller reports the stable definition_withdrawn
 // code instead. A Book whose published analysis already has its current file
 // queues nothing, because only a confirmed Analysis update may replace a file.
-func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID string) (result ClassicalGenerationHandle, err error) {
+func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID string) (result domain.ClassicalGenerationHandle, err error) {
 	if s == nil || s.pool == nil || s.classicalGenerationStore == nil {
 		return result, errors.New("analysis: classical generation retry is not configured")
 	}
@@ -242,7 +230,7 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		return result, err
 	}
 	if hasFile {
-		return ClassicalGenerationHandle{Current: true}, nil
+		return domain.ClassicalGenerationHandle{Current: true}, nil
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -258,7 +246,7 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		// for. A queued job already waiting is left to run.
 		return result, tx.Commit(ctx)
 	}
-	return ClassicalGenerationHandle{JobID: jobID, Queued: true}, tx.Commit(ctx)
+	return domain.ClassicalGenerationHandle{JobID: jobID, Queued: true}, tx.Commit(ctx)
 }
 
 // ClassicalGenerationWorker generates and stores one classical Book's device

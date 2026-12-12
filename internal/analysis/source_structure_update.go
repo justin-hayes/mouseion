@@ -156,7 +156,7 @@ func (s *Service) loadAdoptionSource(ctx context.Context, owner, sourceID string
 		&value.retainedData,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return adoptionSource{}, ErrNotFound
+		return adoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
 	if err != nil {
 		return adoptionSource{}, fmt.Errorf("load source for structure adoption: %w", err)
@@ -177,28 +177,28 @@ WHERE owner_id = $1 AND source_material_id = $2 AND content_revision_id = $3
 // the owner and source locks, so a stale form or concurrent source change
 // adopts nothing. An active Reading is allowed: its published analysis and
 // confirmed decisions stay until the new run publishes.
-func (s *Service) SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (result Handle, err error) {
+func (s *Service) SubmitSourceStructureUpdate(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (result domain.AnalysisJobHandle, err error) {
 	if s == nil || s.pool == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(sourceID) == "" {
-		return Handle{}, errors.New("analysis owner and source are required")
+		return domain.AnalysisJobHandle{}, errors.New("analysis owner and source are required")
 	}
 	extracted, err := s.checkedStructureExtraction(ctx, owner, bookID, sourceID, expected)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return Handle{}, fmt.Errorf("begin source structure adoption: %w", err)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("begin source structure adoption: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
-		return Handle{}, fmt.Errorf("lock source structure adoption: %w", err)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("lock source structure adoption: %w", err)
 	}
 	result, err = s.adoptAndQueueStructure(ctx, tx, owner, bookID, sourceID, expected, extracted)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	return result, nil
 }
@@ -254,7 +254,7 @@ func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID,
 		return adoptionSource{}, err
 	}
 	if bookID != "" && source.bookID != bookID {
-		return adoptionSource{}, ErrNotFound
+		return adoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
 	if source.source.MediaType != epub.MediaType() {
 		return adoptionSource{}, ErrEPUBRequired
@@ -267,7 +267,7 @@ func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID,
 
 // adoptAndQueueStructure switches to the exact checked snapshot and queues its
 // analysis in the caller's transaction.
-func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation, extracted domain.ExtractedSnapshot) (Handle, error) {
+func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation, extracted domain.ExtractedSnapshot) (domain.AnalysisJobHandle, error) {
 	adoptedSnapshotID, err := persistence.AdoptExtractedSnapshot(ctx, tx, persistence.ExtractedSnapshotAdoption{
 		OwnerID: owner, SourceMaterialID: sourceID,
 		ContentRevisionID: expected.ContentRevisionID, ExpectedSnapshotID: expected.SnapshotID,
@@ -275,25 +275,25 @@ func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, 
 	})
 	if err != nil {
 		if errors.Is(err, persistence.ErrSourceEvidenceChanged) {
-			return Handle{}, ErrSourceStructureUpdateChanged
+			return domain.AnalysisJobHandle{}, ErrSourceStructureUpdateChanged
 		}
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	if args.SnapshotID != adoptedSnapshotID {
-		return Handle{}, fmt.Errorf("adopted snapshot %s does not match analysis submission %s", adoptedSnapshotID, args.SnapshotID)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("adopted snapshot %s does not match analysis submission %s", adoptedSnapshotID, args.SnapshotID)
 	}
 	result, handled, err := s.submitExistingRun(ctx, tx, owner, args, nil)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	if !handled {
 		result, err = s.createAnalysisRun(ctx, tx, owner, args)
 		if err != nil {
-			return Handle{}, err
+			return domain.AnalysisJobHandle{}, err
 		}
 	}
 	return result, nil

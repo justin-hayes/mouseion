@@ -39,15 +39,10 @@ type EPUBAcquisitionArgs struct {
 // Kind implements river.JobArgs.
 func (EPUBAcquisitionArgs) Kind() string { return EPUBAcquisitionQueue }
 
-// EPUBAcquisitionHandle reports the one live job a submission found or inserted.
-type EPUBAcquisitionHandle struct {
-	JobID int64
-}
-
 // SubmitEPUBAcquisition enqueues one acquisition job for a Book. A live job for
 // the same owner and Book is returned as the submission's handle rather than
 // duplicated.
-func (s *Service) SubmitEPUBAcquisition(ctx context.Context, owner, bookID string) (result EPUBAcquisitionHandle, err error) {
+func (s *Service) SubmitEPUBAcquisition(ctx context.Context, owner, bookID string) (result domain.EPUBAcquisitionHandle, err error) {
 	if s == nil || s.acquisitionInserter == nil {
 		return result, errors.New("analysis: EPUB acquisition service is not configured")
 	}
@@ -69,7 +64,7 @@ func (s *Service) SubmitEPUBAcquisition(ctx context.Context, owner, bookID strin
 	if inserted == nil || inserted.Job == nil {
 		return result, errors.New("enqueue EPUB acquisition: River returned no job")
 	}
-	return EPUBAcquisitionHandle{JobID: inserted.Job.ID}, nil
+	return domain.EPUBAcquisitionHandle{JobID: inserted.Job.ID}, nil
 }
 
 // EPUBAcquisitionStore is the persistence the acquisition worker needs.
@@ -133,7 +128,7 @@ type LibraryFileAcquisition struct {
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
 // acquired. A pushed Library file is analysed whatever the Book's bucket.
 type EPUBAcquisitionSubmission interface {
-	SubmitAnalysis(context.Context, string, string) (Handle, error)
+	SubmitAnalysis(context.Context, string, string) (domain.AnalysisJobHandle, error)
 }
 
 // EPUBAcquisitionWorker prepares one Book from its pushed Library file and then

@@ -24,7 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -50,18 +49,18 @@ const (
 // but not run job, as the reading-intent seam sees it.
 type recordedPreparation struct{ submitted [][2]string }
 
-func (r *recordedPreparation) SubmitEPUBAcquisition(_ context.Context, owner, bookID string) (analysis.EPUBAcquisitionHandle, error) {
+func (r *recordedPreparation) SubmitEPUBAcquisition(_ context.Context, owner, bookID string) (domain.EPUBAcquisitionHandle, error) {
 	r.submitted = append(r.submitted, [2]string{owner, bookID})
-	return analysis.EPUBAcquisitionHandle{JobID: int64(len(r.submitted))}, nil
+	return domain.EPUBAcquisitionHandle{JobID: int64(len(r.submitted))}, nil
 }
 
 type unusedPreparation struct{}
 
-func (unusedPreparation) SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error) {
+func (unusedPreparation) SubmitClassicalPreparation(context.Context, string, string) (domain.ClassicalPreparationHandle, error) {
 	panic("a pushed EPUB is not classical")
 }
 
-func (unusedPreparation) SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
+func (unusedPreparation) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error) {
 	panic("a pushed Book has no source to analyse yet")
 }
 

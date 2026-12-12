@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -19,7 +18,7 @@ func (h *Handler) retryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = h.services.Analysis.Retry(r.Context(), user(r).ID, id); err != nil {
-		if errors.Is(err, analysis.ErrNotFound) {
+		if errors.Is(err, domain.ErrAnalysisJobNotFound) {
 			http.NotFound(w, r)
 			return
 		}
@@ -39,7 +38,7 @@ func (h *Handler) cancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = h.services.Analysis.Cancel(r.Context(), user(r).ID, id); err != nil {
-		if errors.Is(err, analysis.ErrNotFound) {
+		if errors.Is(err, domain.ErrAnalysisJobNotFound) {
 			http.NotFound(w, r)
 			return
 		}

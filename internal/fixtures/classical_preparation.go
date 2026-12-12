@@ -6,7 +6,7 @@ package fixtures
 import (
 	"context"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // ClassicalPreparation stands in for the preparation job. Moving a fixture
@@ -15,6 +15,6 @@ import (
 type ClassicalPreparation struct{}
 
 // SubmitClassicalPreparation reports that the Book is already prepared.
-func (ClassicalPreparation) SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error) {
-	return analysis.ClassicalPreparationHandle{Complete: true}, nil
+func (ClassicalPreparation) SubmitClassicalPreparation(context.Context, string, string) (domain.ClassicalPreparationHandle, error) {
+	return domain.ClassicalPreparationHandle{Complete: true}, nil
 }

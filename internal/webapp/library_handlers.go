@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -277,23 +276,23 @@ var errReadingIntentAnalysisUnavailable = errors.New("reading intent: To Read an
 // preparation seam. The move still starts no job.
 type unavailableClassicalPreparation struct{}
 
-func (unavailableClassicalPreparation) SubmitClassicalPreparation(context.Context, string, string) (analysis.ClassicalPreparationHandle, error) {
-	return analysis.ClassicalPreparationHandle{}, readingintent.ErrPreparationUnavailable
+func (unavailableClassicalPreparation) SubmitClassicalPreparation(context.Context, string, string) (domain.ClassicalPreparationHandle, error) {
+	return domain.ClassicalPreparationHandle{}, readingintent.ErrPreparationUnavailable
 }
 
 // unavailableEPUBAcquisition stands in for a deployment with no acquisition
 // queue. A Book that needs a source cannot start preparation.
 type unavailableEPUBAcquisition struct{}
 
-func (unavailableEPUBAcquisition) SubmitEPUBAcquisition(context.Context, string, string) (analysis.EPUBAcquisitionHandle, error) {
-	return analysis.EPUBAcquisitionHandle{}, readingintent.ErrAcquisitionUnavailable
+func (unavailableEPUBAcquisition) SubmitEPUBAcquisition(context.Context, string, string) (domain.EPUBAcquisitionHandle, error) {
+	return domain.EPUBAcquisitionHandle{}, readingintent.ErrAcquisitionUnavailable
 }
 
 // unavailableAnalysis stands in for a deployment with no analysis seam.
 type unavailableAnalysis struct{}
 
-func (unavailableAnalysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (analysis.Handle, error) {
-	return analysis.Handle{}, errReadingIntentAnalysisUnavailable
+func (unavailableAnalysis) SubmitReadingBookAnalysis(context.Context, string, string, string) (domain.AnalysisJobHandle, error) {
+	return domain.AnalysisJobHandle{}, errReadingIntentAnalysisUnavailable
 }
 
 // readingIntentModule returns the module the server composed. A handler without

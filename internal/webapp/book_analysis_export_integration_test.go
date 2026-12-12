@@ -21,7 +21,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -139,7 +138,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 	require.NoError(t, err)
 	status, err := service.Wait(ctx, alice.ID, handle.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 
 	a := &analysisExportHarness{t: t, ctx: ctx, store: store, alice: alice, service: service}
 	a.h = a.handler(store)

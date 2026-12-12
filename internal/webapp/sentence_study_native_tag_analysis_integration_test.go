@@ -13,7 +13,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -86,7 +85,7 @@ func analyzeNativeTagBook(t *testing.T, s *lookupsSetup, suffix, scheme string) 
 	// also work the next Book's jobs with this Book's fake analyzer.
 	require.NoError(t, client.Stop(ctx))
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State, status.Error)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
 
 	fixture := nativeTagBook{book: book, runID: handle.RunID, unitID: unitID}
 	require.NoError(t, pool.QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`, s.alice.ID, handle.RunID).Scan(&fixture.corpusID))

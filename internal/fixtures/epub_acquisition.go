@@ -6,7 +6,7 @@ package fixtures
 import (
 	"context"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // EPUBAcquisition reports a queued acquisition without a queue. The fixture
@@ -14,6 +14,6 @@ import (
 // confirmation and the Book's place in Reading.
 type EPUBAcquisition struct{}
 
-func (EPUBAcquisition) SubmitEPUBAcquisition(context.Context, string, string) (analysis.EPUBAcquisitionHandle, error) {
-	return analysis.EPUBAcquisitionHandle{JobID: 1}, nil
+func (EPUBAcquisition) SubmitEPUBAcquisition(context.Context, string, string) (domain.EPUBAcquisitionHandle, error) {
+	return domain.EPUBAcquisitionHandle{JobID: 1}, nil
 }

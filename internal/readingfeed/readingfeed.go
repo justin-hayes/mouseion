@@ -18,7 +18,6 @@ import (
 	"unicode"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
@@ -230,7 +229,7 @@ func (h *Handler) cover(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) notFoundOrFail(w http.ResponseWriter, r *http.Request, what string, err error) {
-	if errors.Is(err, persistence.ErrNotFound) {
+	if errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
 		return
 	}

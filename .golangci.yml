@@ -236,17 +236,55 @@ linters:
           deny:
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
               desc: "ADR 0091 §4: internal/fixtures may not import internal/persistence"
-        # §6: the web app's non-test files name only domain errors and types,
-        # so they never reach into the PostgreSQL adapter. Test files still
-        # import persistence to build integration fixtures.
-        web-app-no-persistence:
-          list-mode: lax
+        # §1: the web app's non-test files may import only the refreshed
+        # allow list. Strict mode fails everything else; the deny entries
+        # supply the ADR citation and the way to propose an addition. The `$`
+        # suffix anchors the internal packages exactly, so the approved
+        # `analysis` does not also admit `analysisinsights`. Test files still
+        # import persistence and pgx to build integration fixtures, so `$test`
+        # is excluded.
+        web-app-allow-list:
+          list-mode: strict
           files:
             - "**/internal/webapp/**"
             - "!$test"
+          allow:
+            - $gostd
+            - github.com/a-h/templ
+            - golang.org/x/text
+            - github.com/justin-hayes/mouseion/calibre-plugin$
+            - github.com/justin-hayes/mouseion/koreader$
+            - github.com/justin-hayes/mouseion/internal/analysis$
+            - github.com/justin-hayes/mouseion/internal/analyzer$
+            - github.com/justin-hayes/mouseion/internal/auth$
+            - github.com/justin-hayes/mouseion/internal/canonicalization$
+            - github.com/justin-hayes/mouseion/internal/cardpolicy$
+            - github.com/justin-hayes/mouseion/internal/classical$
+            - github.com/justin-hayes/mouseion/internal/conllu$
+            - github.com/justin-hayes/mouseion/internal/constructions$
+            - github.com/justin-hayes/mouseion/internal/dictionary$
+            - github.com/justin-hayes/mouseion/internal/domain$
+            - github.com/justin-hayes/mouseion/internal/enrichment$
+            - github.com/justin-hayes/mouseion/internal/lemmadisplay$
+            - github.com/justin-hayes/mouseion/internal/lemmareview$
+            - github.com/justin-hayes/mouseion/internal/readingintent$
+            - github.com/justin-hayes/mouseion/internal/sentencequality$
+            - github.com/justin-hayes/mouseion/internal/sourceevidence$
+            - github.com/justin-hayes/mouseion/internal/study$
+            - github.com/justin-hayes/mouseion/internal/studycard$
+            - github.com/justin-hayes/mouseion/internal/syntax$
+            - github.com/justin-hayes/mouseion/internal/syntax/agdt$
+            - github.com/justin-hayes/mouseion/internal/webauth$
           deny:
+            # The persistence denial keeps ADR 0091 §6's guidance; the message
+            # cites this ADR's section and closes with §7's sentence like every
+            # other rule here.
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
-              desc: "ADR 0091 §6: web app non-test files may not import internal/persistence; use internal/domain"
+              desc: "ADR 0184 §1: web app non-test files may not import internal/persistence (imported only by cmd/, internal/analysis and internal/study); use internal/domain (ADR 0091 §6). To add a package, amend ADR 0184."
+            # Any other module package is off the list; the exact allow
+            # entries above keep the approved ones.
+            - pkg: github.com/justin-hayes/mouseion
+              desc: "ADR 0184 §1: the web app's non-test files may import only the packages §1 lists. To add a package, amend ADR 0184."
         # §4: the fixture server names only domain errors and types too, so it
         # cannot construct or open a PostgreSQL store.
         fixture-server-no-persistence:
@@ -257,6 +295,45 @@ linters:
           deny:
             - pkg: github.com/justin-hayes/mouseion/internal/persistence
               desc: "ADR 0091 §4: cmd/fixtureserver may not import internal/persistence; use internal/domain"
+        # ADR 0184 §3: the generated NLP gRPC stubs expose one wire contract,
+        # so non-test code reaches NLP through internal/analyzer's interface
+        # instead of binding to the protobuf surface. Test files may import the
+        # stubs directly.
+        nlp-stubs:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "!**/internal/analyzer/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/gen/go/mouseion/v1
+              desc: "ADR 0184 §3: the generated NLP gRPC stubs may be imported in non-test code only by internal/analyzer. To add a package, amend ADR 0184."
+        # §6: the web app is a presentation leaf, so only the command binaries
+        # import it. Files inside internal/webapp are exempt because a package
+        # does not import itself. Test files are included here: a test
+        # elsewhere that needs the web app gets a narrow, commented exemption.
+        web-app-consumers:
+          list-mode: lax
+          files:
+            - "!**/cmd/**"
+            - "!**/internal/webapp/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/internal/webapp
+              desc: "ADR 0184 §6: internal/webapp may be imported only by cmd/ and internal/webapp. To add a package, amend ADR 0184."
+        # §2: only the command binaries, the packages that hold a pgx.Tx for
+        # River's transactional enqueue (analysis and study) and persistence
+        # itself import persistence in non-test code. Test files may import it
+        # to build integration fixtures.
+        persistence-importers:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "!**/cmd/**"
+            - "!**/internal/persistence/**"
+            - "!**/internal/analysis/**"
+            - "!**/internal/study/**"
+          deny:
+            - pkg: github.com/justin-hayes/mouseion/internal/persistence
+              desc: "ADR 0184 §2: internal/persistence may be imported in non-test code only by cmd/, internal/analysis, internal/study and internal/persistence. To add a package, amend ADR 0184."
     # Services declare the narrow store interface they read, and transactions
     # go through store methods (#3658), so no non-test code under internal/
     # outside internal/persistence names the concrete Postgres store or opens

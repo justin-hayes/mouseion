@@ -202,9 +202,9 @@ func (s *Service) selectionIdentityForSnapshot(ctx context.Context, owner string
 // ErrAnalysisUpdateChanged is returned without submitting anything when either
 // changed. A Book whose published analysis is already current returns its
 // existing run.
-func (s *Service) SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result Handle, err error) {
+func (s *Service) SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result domain.AnalysisJobHandle, err error) {
 	if s == nil || s.pool == nil || s.client == nil || strings.TrimSpace(owner) == "" || strings.TrimSpace(bookID) == "" || strings.TrimSpace(sourceID) == "" {
-		return Handle{}, errors.New("analysis owner, Book and source are required")
+		return domain.AnalysisJobHandle{}, errors.New("analysis owner, Book and source are required")
 	}
 	if result, handled, err := s.submitClassicalAnalysisUpdate(ctx, owner, bookID, sourceID, expectedRunID, expectedTarget); handled {
 		return result, err
@@ -214,48 +214,48 @@ func (s *Service) SubmitAnalysisUpdate(ctx context.Context, owner, bookID, sourc
 
 // submitEPUBAnalysisUpdate queues an EPUB Book's confirmed update against the
 // running NLP pipeline identity.
-func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result Handle, err error) {
+func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, sourceID, expectedRunID, expectedTarget string) (result domain.AnalysisJobHandle, err error) {
 	// The capability lookup is a network call, so it happens before the locks;
 	// the comparison against the confirmed target happens under them.
 	capabilities, known := s.currentTargets(ctx)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return Handle{}, fmt.Errorf("begin analysis update: %w", err)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("begin analysis update: %w", err)
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 191))`, owner); err != nil {
-		return Handle{}, fmt.Errorf("lock analysis update: %w", err)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("lock analysis update: %w", err)
 	}
 	if err := admitToReadBookAnalysis(ctx, tx, owner, bookID); err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	args, err := loadSubmissionInputs(ctx, tx, owner, bookID, sourceID)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	published, err := scanPublishedAnalysis(tx.QueryRow(ctx, publishedAnalysisSelect+` AND cai.book_id=$2 AND cai.source_material_id=$3`, owner, bookID, sourceID))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Handle{}, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
 	}
 	if err != nil {
-		return Handle{}, fmt.Errorf("load published analysis for update: %w", err)
+		return domain.AnalysisJobHandle{}, fmt.Errorf("load published analysis for update: %w", err)
 	}
 	target, ok := currentTarget(capabilities, args.Language)
 	if !known || !ok || published.runID != expectedRunID || target.Key() != expectedTarget {
-		return Handle{}, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
 	}
 	identity := domain.AnalysisPipelineIdentity{AnalyzerName: args.AnalyzerName, AnalyzerVersion: args.AnalyzerVersion, ConfigIdentity: args.ConfigIdentity, NormalizationProfile: target.NormalizationProfile, NormalizationVersion: target.NormalizationVersion}
 	result, handled, err := s.submitExistingRun(ctx, tx, owner, args, &identity)
 	if err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	if !handled {
 		if result, err = s.createAnalysisRun(ctx, tx, owner, args); err != nil {
-			return Handle{}, err
+			return domain.AnalysisJobHandle{}, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return Handle{}, err
+		return domain.AnalysisJobHandle{}, err
 	}
 	return result, nil
 }

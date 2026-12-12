@@ -347,7 +347,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	require.NoError(t, err)
 	status, err := h.service.Wait(ctx, h.owner.ID, first.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	require.Equal(t, first.RunID, update.publishedRun(t, ctx, book.ID))
 
 	// The decision sits on a token the next run will hold again, identical in
@@ -369,7 +369,7 @@ func TestSourceStructureUpdateCarriesNoDecisionsOntoThePublishedRun(t *testing.T
 	require.NotEqual(t, first.RunID, adopted.RunID)
 	status, err = h.service.Wait(ctx, h.owner.ID, adopted.ID)
 	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, status.State)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State)
 	require.Eventually(t, func() bool { return update.publishedRun(t, ctx, book.ID) == adopted.RunID }, 10*time.Second, 25*time.Millisecond)
 
 	var onNewRun, carryOvers int
@@ -400,11 +400,11 @@ func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
 	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
 
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, "00000000-0000-0000-0000-000000000000", candidate.Expectation())
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 
 	otherBook := candidate.Expectation()
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, "00000000-0000-0000-0000-000000000000", source.ID, otherBook)
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
 
 	staleSnapshot := candidate.Expectation()
 	staleSnapshot.SnapshotID = "00000000-0000-0000-0000-000000000000"
@@ -503,4 +503,47 @@ func structureRoleOnlyEPUB(t *testing.T, body string) []byte {
 	}
 	require.NoError(t, zw.Close())
 	return buf.Bytes()
+}
+
+// TestSourceStructureUpdateSurfacesOperationalFailures pins the adoption
+// transaction's failure branches through the public seam: the advisory lock,
+// the snapshot adoption itself, and the commit.
+func TestSourceStructureUpdateSurfacesOperationalFailures(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newStructureAdoptionHarness(t, ctx, "structure-adoption-failures")
+	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
+	source, book := h.putV1BookSource(t, ctx, "adoption-failures", data, data)
+	h.check(t, ctx, source)
+	candidate := h.candidate(t, ctx, source)
+
+	t.Run("advisory lock failure", func(t *testing.T) {
+		holdAdvisoryLock(t, ctx, h.pool, h.owner.ID)
+		callCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+		defer stop()
+		_, err := h.service.SubmitSourceStructureUpdate(callCtx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.ErrorContains(t, err, "lock source structure adoption")
+	})
+
+	t.Run("adoption failure", func(t *testing.T) {
+		renameTable(t, ctx, h.pool, "source_material_unit_snapshots")
+		_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.ErrorContains(t, err, "source_material_unit_snapshots")
+	})
+
+	t.Run("commit failure", func(t *testing.T) {
+		rejectAtCommit(t, ctx, h.pool, "reject_structure_commit", "INSERT", "analysis_runs", "simulated structure commit failure")
+		_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.ErrorContains(t, err, "simulated structure commit failure")
+	})
+
+	t.Run("existing handle failure", func(t *testing.T) {
+		first, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.NoError(t, err)
+		_, err = h.pool.Exec(ctx, `DELETE FROM analysis_jobs WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner.ID, first.RunID)
+		require.NoError(t, err)
+		_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.ErrorContains(t, err, "load existing analysis handle")
+	})
 }

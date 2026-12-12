@@ -27,12 +27,12 @@ func (f *fakeAnalysisUpdates) AnalysisUpdateCandidates(context.Context, string, 
 	return f.offers, f.offersErr
 }
 
-func (f *fakeAnalysisUpdates) SubmitAnalysisUpdate(_ context.Context, _, bookID, sourceID, expectedRunID, expectedTarget string) (analysis.Handle, error) {
+func (f *fakeAnalysisUpdates) SubmitAnalysisUpdate(_ context.Context, _, bookID, sourceID, expectedRunID, expectedTarget string) (domain.AnalysisJobHandle, error) {
 	f.submitted = append(f.submitted, strings.Join([]string{bookID, sourceID, expectedRunID, expectedTarget}, "|"))
 	if f.submitErr != nil {
-		return analysis.Handle{}, f.submitErr
+		return domain.AnalysisJobHandle{}, f.submitErr
 	}
-	return analysis.Handle{ID: 41, DisplayNumber: 7, RunID: "update-run"}, nil
+	return domain.AnalysisJobHandle{ID: 41, DisplayNumber: 7, RunID: "update-run"}, nil
 }
 
 var testUpdateTarget = domain.AnalysisUpdateTarget{AnalyzerName: "mouseion-snapshot-analyzer", AnalyzerVersion: "3", NormalizationProfile: "german-standard-post-1996", NormalizationVersion: "7"}
@@ -157,7 +157,7 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 		message string
 	}{
 		{"offer changed", analysis.ErrAnalysisUpdateChanged, http.StatusSeeOther, analysisUpdateChangedMessage},
-		{"not To Read", analysis.ErrNotFound, http.StatusNotFound, ""},
+		{"not To Read", domain.ErrAnalysisJobNotFound, http.StatusNotFound, ""},
 		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, analysisUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {

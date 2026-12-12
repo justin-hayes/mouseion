@@ -198,7 +198,7 @@ func (h *classicalFailureHarness) moveToRead(_, bookID string, cookies []*http.C
 	}, cookies)
 }
 
-func (h *classicalFailureHarness) submit(owner, bookID string) (analysis.ClassicalPreparationHandle, error) {
+func (h *classicalFailureHarness) submit(owner, bookID string) (domain.ClassicalPreparationHandle, error) {
 	return h.service.SubmitClassicalPreparation(h.ctx, owner, bookID)
 }
 
