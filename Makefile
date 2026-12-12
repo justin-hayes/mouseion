@@ -257,15 +257,16 @@ COMPLEXIPY_PATHS := nlp/src nlp/scripts calibre-plugin/mouseion_push
 python-complexity:
 	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
-# First-party JavaScript is linted by the pinned Biome binary, which
-# tools/biome.sh downloads and checksum-verifies like the CSS build tools; no npm
-# packages are involved. biome.jsonc limits the scope to the static sources and
-# their tests and excludes vendored files.
+# First-party JavaScript is linted and format-checked by the pinned Biome
+# binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
+# tools; no npm packages are involved. biome.jsonc limits the scope to the static
+# sources and their tests and excludes vendored files.
 lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts tools/*.py
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts tools/*.py
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
 	tools/biome.sh lint
+	tools/biome.sh format
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool

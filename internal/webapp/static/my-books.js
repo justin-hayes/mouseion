@@ -5,7 +5,8 @@ globalThis.showMyBooksNetworkRecovery = (ctx) => {
   recovery.replaceChildren();
   var message = document.createElement('p');
   message.setAttribute('role', 'alert');
-  message.textContent = 'Reading did not receive a response because the connection failed or the request timed out. Your current results and URL are unchanged. Retry the attempted search.';
+  message.textContent =
+    'Reading did not receive a response because the connection failed or the request timed out. Your current results and URL are unchanged. Retry the attempted search.';
   var retry = document.createElement('a');
   retry.href = ctx.request.action;
   retry.textContent = 'Retry Reading request';
@@ -19,9 +20,7 @@ document.addEventListener('htmx:response:error', (evt) => {
   if (!recoveryScope) return;
   var request = ctx.request;
   var isSafeGet = request?.method?.toUpperCase() === 'GET';
-  var next = isSafeGet && request.action
-    ? request.action
-    : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash;
+  var next = isSafeGet && request.action ? request.action : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash;
   var loginURL = `/login?next=${encodeURIComponent(next)}`;
   if (!isSafeGet) {
     loginURL += `&error=${encodeURIComponent('Your session expired. The action was not completed. Sign in and retry it.')}`;

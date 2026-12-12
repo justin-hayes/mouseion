@@ -166,10 +166,7 @@ test('showConcordanceRecovery ignores other workflows, requests with a response 
   assert.equal(showConcordanceRecovery(doc, {}), false);
   assert.equal(showConcordanceRecovery(doc, { sourceElement: { closest: () => null } }), false);
   assert.equal(showConcordanceRecovery(doc, { ...workflowContext('#concordance-workflow', '/x'), response: {} }), false);
-  assert.equal(
-    showConcordanceRecovery(recoveryDoc('other', fakeRecoveryRegion()), workflowContext('#concordance-workflow', '/x')),
-    false,
-  );
+  assert.equal(showConcordanceRecovery(recoveryDoc('other', fakeRecoveryRegion()), workflowContext('#concordance-workflow', '/x')), false);
 });
 
 test('showConcordanceRecovery explains the failure and offers the attempted lookup', () => {
@@ -194,10 +191,7 @@ test('showVocabularyRecovery ignores other workflows, requests with a response a
   assert.equal(showVocabularyRecovery(doc, {}), false);
   assert.equal(showVocabularyRecovery(doc, { sourceElement: { closest: () => null } }), false);
   assert.equal(showVocabularyRecovery(doc, { ...workflowContext('#vocabulary-workflow', '/x'), response: {} }), false);
-  assert.equal(
-    showVocabularyRecovery(recoveryDoc('other', fakeRecoveryRegion()), workflowContext('#vocabulary-workflow', '/x')),
-    false,
-  );
+  assert.equal(showVocabularyRecovery(recoveryDoc('other', fakeRecoveryRegion()), workflowContext('#vocabulary-workflow', '/x')), false);
 });
 
 test('showVocabularyRecovery explains the failure and offers the attempted browse', () => {
@@ -266,10 +260,7 @@ test('focusVocabularyResultsAfterSwap scrolls to the results after paging', () =
 
 test('focusVocabularyResultsAfterSwap does nothing without the heading', () => {
   const doc = elementDoc('missing', fakeFocusable());
-  assert.equal(
-    focusVocabularyResultsAfterSwap(doc, { detail: { ctx: { target: { id: 'vocabulary-browse-results' } } } }),
-    false,
-  );
+  assert.equal(focusVocabularyResultsAfterSwap(doc, { detail: { ctx: { target: { id: 'vocabulary-browse-results' } } } }), false);
 });
 
 test('focusVocabularyResultsAfterHistoryRestore focuses the heading only on a Book page', () => {
@@ -314,10 +305,7 @@ test('focusConcordanceSummaryAfterHistoryRestore focuses the summary on a Concor
 test('focusConcordanceSummaryAfterHistoryRestore ignores other paths and a missing summary', () => {
   const doc = elementDoc('concordance-summary', fakeFocusable());
   assert.equal(focusConcordanceSummaryAfterHistoryRestore(doc, '/de/books'), false);
-  assert.equal(
-    focusConcordanceSummaryAfterHistoryRestore(elementDoc('missing', null), '/de/corpus/concordance'),
-    false,
-  );
+  assert.equal(focusConcordanceSummaryAfterHistoryRestore(elementDoc('missing', null), '/de/corpus/concordance'), false);
 });
 
 test('isConcordancePath matches Concordance and its corpus base only', () => {
@@ -335,10 +323,7 @@ function fakeWindow(pathname, search = '') {
 test('focusConcordanceSummaryForMissingReturnTarget focuses the summary for a missing target', () => {
   const summary = fakeFocusable();
   const doc = elementDoc('concordance-summary', summary);
-  assert.equal(
-    focusConcordanceSummaryForMissingReturnTarget(doc, fakeWindow('/de/corpus/concordance', '?focus=occurrence-missing')),
-    true,
-  );
+  assert.equal(focusConcordanceSummaryForMissingReturnTarget(doc, fakeWindow('/de/corpus/concordance', '?focus=occurrence-missing')), true);
   assert.equal(summary.focused, true);
 });
 
@@ -356,10 +341,7 @@ test('focusConcordanceSummaryForMissingReturnTarget leaves a present target and 
   assert.equal(summary.focused, false);
   assert.equal(focusConcordanceSummaryForMissingReturnTarget(doc, fakeWindow('/de/corpus/concordance')), false);
   assert.equal(focusConcordanceSummaryForMissingReturnTarget(doc, fakeWindow('/de/books', '?focus=missing')), false);
-  assert.equal(
-    focusConcordanceSummaryForMissingReturnTarget(elementDoc('missing', null), fakeWindow('/de/corpus/concordance', '?focus=x')),
-    false,
-  );
+  assert.equal(focusConcordanceSummaryForMissingReturnTarget(elementDoc('missing', null), fakeWindow('/de/corpus/concordance', '?focus=x')), false);
 });
 
 function fakeFocusRegion(id, focusID, { contains = () => false } = {}) {

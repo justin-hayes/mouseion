@@ -43,9 +43,10 @@ make check-frontend-css
 index, and no build of the NLP project. Python commands need
 `PYTHONPATH=nlp/src:gen/python`.
 
-Formatting is enforced: `make lint` fails on unformatted Go or Python. Fix it
-with `golangci-lint fmt ./...` and
-`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts tools/*.py`.
+Formatting is enforced: `make lint` fails on unformatted Go, Python or
+first-party JavaScript. Fix it with `golangci-lint fmt ./...`,
+`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts tools/*.py`, and
+`tools/biome.sh format --write`.
 
 `make lint` also type-checks the NLP service source and its developer scripts
 (`nlp/src`, `nlp/scripts`), and the Python scripts in `tools/`, with mypy, using
@@ -179,11 +180,11 @@ build tag is not analysed.
   file changes, so the report reaches the pull-request analysis. List a new
   test file in `JS_TESTS` in the Makefile.
 
-  First-party JavaScript is also linted by a pinned Biome binary
-  (`tools/biome.sh`, checksum-verified on download; not an npm package).
-  `make lint` runs it over `internal/webapp/static/*.js` and
+  First-party JavaScript is also linted and format-checked by a pinned Biome
+  binary (`tools/biome.sh`, checksum-verified on download; not an npm
+  package). `make lint` runs both over `internal/webapp/static/*.js` and
   `internal/webapp/static/test/*.js` as configured in `biome.jsonc`, and CI
-  runs it on frontend changes.
+  runs them on frontend changes.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is
