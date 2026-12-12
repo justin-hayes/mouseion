@@ -31,11 +31,13 @@ argument or a wrong type is caught only when an integration test happens to
 execute that exact statement.
 
 The pgx permission in ADR 0091 §3 exists for River's transactional enqueue, not
-for authoring SQL. `internal/study` holds the same permission and reaches its
-tables through transaction-scoped persistence methods (`ReserveStudyMaterialTx`
-and its neighbours), with the SQL kept in persistence. Only convention kept
-`internal/analysis` from doing the same, and depguard checks imports, not the
-contents of string literals.
+for authoring SQL. `internal/study` already reaches most of its tables through
+transaction-scoped persistence methods (`ReserveStudyMaterialTx` and its
+neighbours), and it runs only one advisory lock and one `river_job` existence
+check on its own transaction (`lockWaitingJob`). `internal/analysis` reaches
+its tables directly throughout. Only convention kept the remaining statements
+out of persistence, and depguard checks imports, not the contents of string
+literals.
 
 The guardrails review of 2026-12-11 found this gap. This ADR decides it.
 
@@ -161,8 +163,10 @@ the fix a design change rather than a suppression.
 ## Consequences
 
 - The move is split across [spec #3719](https://github.com/justin-hayes/mouseion/issues/3719)'s
-  implementation tickets. [#3786](https://github.com/justin-hayes/mouseion/issues/3786)
-  adds the architecture test.
+  implementation tickets. It covers analysis's statements and the study
+  planner's advisory lock and `river_job` existence check.
+  [#3786](https://github.com/justin-hayes/mouseion/issues/3786) adds the
+  architecture test.
 - The move is a behavioural no-op. The existing analysis integration tests
   (run lifecycle, corpus writes, cancellation, idiom and construction
   rebuilds) must pass unchanged, and each new persistence method gets an
