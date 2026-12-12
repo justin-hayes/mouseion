@@ -16,7 +16,7 @@ failures=0
 # normalize prints the words of its argument sorted and space-separated, so
 # expectations can be written in any order.
 normalize() {
-  printf '%s\n' $1 | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
+  printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
 # expect <name> <expected true outputs> <changed paths...>
@@ -165,7 +165,7 @@ for class in $classes; do
   fi
 done
 
-for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u); do
+while IFS= read -r referenced; do
   case " $classes " in
     *" $referenced "*) ;;
     *)
@@ -173,7 +173,7 @@ for referenced in $(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 
       failures=$((failures + 1))
       ;;
   esac
-done
+done < <(grep -o 'needs\.changes\.outputs\.[a-z]*' "$workflow" | sed 's/.*\.//' | sort -u)
 
 # The changes job runs one target that globs every tools/*_test.sh, so a new
 # test file runs with no workflow edit and no test runs twice in that job.
@@ -181,6 +181,13 @@ if grep -Eq '^ +run: make check-tools$' "$workflow"; then
   echo "ok   changes job runs make check-tools"
 else
   echo "FAIL changes job does not run make check-tools"
+  failures=$((failures + 1))
+fi
+
+if grep -Eq '^ +run: make actionlint$' "$workflow"; then
+  echo "ok   changes job runs make actionlint"
+else
+  echo "FAIL changes job does not run make actionlint"
   failures=$((failures + 1))
 fi
 
@@ -207,10 +214,39 @@ guard_step=$(awk '
   inside && /run: / { exit }
 ' "$workflow")
 if [[ $guard_step == *"steps.classify.outputs.go == 'true'"* ]] &&
-  [[ $guard_step == *'run: tools/migration-guard.sh "$BASE_SHA"'* ]]; then
+  [[ $guard_step == *"run: tools/migration-guard.sh \"\$BASE_SHA\""* ]]; then
   echo "ok   changes job runs the migration guard against the base commit for Go changes"
 else
   echo "FAIL changes job does not run the migration guard against the base commit for Go changes"
+  failures=$((failures + 1))
+fi
+
+# The ci job shellchecks every tools script; build tooling classifies as build,
+# so a change to a gate script cannot merge unchecked.
+shellcheck_step=$(awk '
+  /^      - name: Shellcheck tools$/ { inside = 1 }
+  inside && /^      - name:/ && !/Shellcheck tools/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $shellcheck_step == *"run: make check-shellcheck"* ]] && \
+  [[ $shellcheck_step == *"if: needs.changes.outputs.build == 'true'"* ]]; then
+  echo "ok   ci job runs make check-shellcheck on build changes"
+else
+  echo "FAIL ci job does not run make check-shellcheck on build changes"
+  failures=$((failures + 1))
+fi
+
+# templ generate never reformats the source, so the ci job must run the
+# formatter check on the generated change class, beside the generation step.
+templ_fmt_step=$(awk '
+  /^      - name: Check templ formatting$/ { inside = 1 }
+  inside && /^      - name:/ && !/Check templ formatting/ { exit }
+  inside { print }
+' "$workflow")
+if [[ $templ_fmt_step == *"needs.changes.outputs.generated == 'true'"* && $templ_fmt_step == *'run: make check-templ-fmt'* ]]; then
+  echo "ok   ci checks templ formatting on generated changes"
+else
+  echo "FAIL ci does not check templ formatting on generated changes"
   failures=$((failures + 1))
 fi
 
@@ -284,15 +320,28 @@ else
   failures=$((failures + 1))
 fi
 
+# Assert that actionlint accepts ci.yml. CI's changes job sets up Go, so the
+# tool resolves through go.mod; fail there rather than skip if it cannot. A
+# local checkout without Go may skip. -shellcheck= matches `make actionlint`,
+# so installed ShellCheck cannot change this result.
+actionlint_cmd=()
 if command -v actionlint >/dev/null 2>&1; then
-  if actionlint "$workflow"; then
+  actionlint_cmd=(actionlint)
+elif command -v go >/dev/null 2>&1 && go tool actionlint -version >/dev/null 2>&1; then
+  actionlint_cmd=(go tool actionlint)
+fi
+if ((${#actionlint_cmd[@]} > 0)); then
+  if "${actionlint_cmd[@]}" -shellcheck= "$workflow"; then
     echo "ok   actionlint accepts $workflow"
   else
     echo "FAIL actionlint rejects $workflow"
     failures=$((failures + 1))
   fi
+elif [[ -n ${CI:-} ]]; then
+  echo "FAIL actionlint is not available in CI"
+  failures=$((failures + 1))
 else
-  echo "skip actionlint not on PATH"
+  echo "skip actionlint not installed (run make actionlint)"
 fi
 
 echo "== browser smoke gate"
