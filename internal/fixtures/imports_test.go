@@ -21,7 +21,7 @@ func TestFixturesDoNotImportPersistence(t *testing.T) {
 
 // TestFixturesDoNotImportAnalysis keeps the fixtures store a peer of the
 // analysis service: the job and preparation value types both adapters serve
-// live in domain (ADR 0091 §4).
+// live in domain (ADR 0184 §4).
 func TestFixturesDoNotImportAnalysis(t *testing.T) {
 	assertFixturesDoNotImport(t, "github.com/justin-hayes/mouseion/internal/analysis", false)
 }
