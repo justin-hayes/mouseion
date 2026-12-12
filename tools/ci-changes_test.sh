@@ -74,6 +74,8 @@ expect "shared npm dependency runs browser" "browser" \
   e2e/package-lock.json
 expect "shared Playwright config runs browser" "browser" \
   e2e/playwright.config.ts
+expect "TypeScript config runs browser" "browser" \
+  e2e/tsconfig.json
 expect "browser test runs browser" "browser" \
   e2e/tests/smoke.spec.ts
 expect "browser support code runs browser" "browser" \
@@ -86,6 +88,8 @@ expect "frontend stylesheet source runs frontend checks only" "build frontend" \
   internal/webapp/styles/app.css
 expect "embedded static asset runs browser, Go, and frontend checks" "browser build frontend go" \
   internal/webapp/static/my-books.js
+expect "JavaScript lint configuration runs frontend checks only" "build frontend" \
+  biome.jsonc
 expect "fixture server source runs browser and Go" "browser build go" \
   cmd/fixtureserver/main.go
 expect "shared Go package used by fixture server runs browser and Go" "browser build go" \

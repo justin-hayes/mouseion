@@ -58,7 +58,7 @@ test.describe('Reading pins the Current reading', () => {
     }
     const positions = await page.locator('#library-results section.library-section').evaluateAll((nodes) => nodes.map((node) => node.id));
     expect(positions).toEqual(['reading-preparing', 'reading-started', 'reading-on-hold', 'reading-to-read', 'reading-read']);
-    await expect(page.locator('.library-filters')).toHaveCount(0, 'the retired tab strip is gone');
+    await expect(page.locator('.library-filters'), 'the retired tab strip is gone').toHaveCount(0);
   });
 
   test('Reading is the first shell destination and the retired Switch address returns to Reading', async ({ page }) => {

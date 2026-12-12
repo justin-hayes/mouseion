@@ -29,7 +29,9 @@ LANGUAGES = {"de": "large", "it": "large", "fr": "large", "el": "small"}
 # Forms below this Zipf score are omitted. The floor is Zipf 3.0; 10^2 is a
 # tenth of 10^3, so roughly ten omitted forms are needed to move a sum across.
 CUTOFF = 2.0
-OUTPUT_DIR = pathlib.Path(__file__).resolve().parent.parent / "internal" / "domain" / "studyfrequency"
+OUTPUT_DIR = (
+    pathlib.Path(__file__).resolve().parent.parent / "internal" / "domain" / "studyfrequency"
+)
 
 
 def fold(form: str) -> str:
@@ -58,7 +60,9 @@ def table_bytes(language: str, wordlist: str) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="fail when the committed tables differ")
+    parser.add_argument(
+        "--check", action="store_true", help="fail when the committed tables differ"
+    )
     args = parser.parse_args()
 
     version = importlib.metadata.version("wordfreq")
@@ -76,7 +80,10 @@ def main() -> int:
             if not args.check:
                 path.write_bytes(generated)
     if args.check and stale:
-        print("committed Study frequency tables differ for: " + ", ".join(stale), file=sys.stderr)
+        print(
+            "committed Study frequency tables differ for: " + ", ".join(stale),
+            file=sys.stderr,
+        )
         print("run `make study-frequency-tables` and commit the result", file=sys.stderr)
         return 1
     if not args.check:

@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -88,7 +88,7 @@ test: python-test-preflight js-preflight go-tmp
 	$(MAKE) test-js
 
 # First-party JavaScript unit tests (Node's built-in runner, no npm packages).
-JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js
+JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js internal/webapp/static/test/layout.test.js internal/webapp/static/test/my-books.test.js
 
 js-preflight:
 	@command -v node >/dev/null 2>&1 || { \
@@ -258,10 +258,22 @@ COMPLEXIPY_PATHS := nlp/src nlp/scripts calibre-plugin/mouseion_push
 python-complexity:
 	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
-lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity
+# First-party JavaScript is linted and format-checked by the pinned Biome
+# binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
+# tools; no npm packages are involved. biome.jsonc limits the scope to the static
+# sources and their tests and excludes vendored files.
+#
+# tools/*.py sit outside nlp/, where ruff finds no configuration beside them,
+# so the NLP service's rule set is named explicitly. That is a separate
+# invocation so nlp/src keeps its tests/** per-file-ignores.
+lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity e2e-typecheck
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
-	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src
+	$(VENV_BIN)/ruff check --config nlp/pyproject.toml tools/*.py
+	$(VENV_BIN)/ruff format --check --config nlp/pyproject.toml tools/*.py
+	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
+	tools/biome.sh lint
+	tools/biome.sh format
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool
@@ -556,6 +568,11 @@ screenshot-my-books-clean:
 
 browser-smoke-webkit:
 	cd e2e && npm ci --ignore-scripts && npx playwright install webkit && npx playwright test --project='webkit-*'
+
+# Type-checks the Playwright specs, support code and configuration without
+# launching a browser.
+e2e-typecheck:
+	cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
 
 dev: go-tmp
 	go run ./cmd/server

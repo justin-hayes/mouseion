@@ -5,7 +5,7 @@
 //
 // The script is a plain browser script. When loaded by Node (the unit tests in
 // internal/webapp/static/test), it exports its functions so fakes can drive it.
-(function (browserDocument, computedStyle, browserNavigator, timer) {
+((browserDocument, computedStyle, browserNavigator, timer) => {
   'use strict';
 
   var COPIED_FOR_MS = 2000;
@@ -37,21 +37,19 @@
     var text = copySource(doc, button);
     if (text === null) return Promise.resolve(false);
     return nav.clipboard.writeText(text).then(
-      function () {
+      () => {
         var label = button.firstChild;
         var original = label.nodeValue;
         label.nodeValue = 'Copied';
         var region = button.closest?.('dialog, article')?.querySelector('[data-copy-status]');
         if (region) region.textContent = 'Copied';
-        later(function () {
+        later(() => {
           label.nodeValue = original;
           if (region) region.textContent = '';
         }, COPIED_FOR_MS);
         return true;
       },
-      function () {
-        return false;
-      },
+      () => false,
     );
   }
 
@@ -59,7 +57,7 @@
   function revealCopyButtons(doc, nav) {
     if (!nav?.clipboard?.writeText) return 0;
     var buttons = doc.querySelectorAll('button[data-copy]');
-    buttons.forEach(function (button) {
+    buttons.forEach((button) => {
       button.hidden = false;
     });
     return buttons.length;
@@ -74,11 +72,11 @@
     var closeButton = dialog.querySelector('button[data-credential-close]');
     if (closeButton) {
       closeButton.hidden = false;
-      closeButton.addEventListener('click', function () {
+      closeButton.addEventListener('click', () => {
         dialog.close();
       });
     }
-    dialog.addEventListener('close', function () {
+    dialog.addEventListener('close', () => {
       dialog.remove();
       var main = doc.getElementById('main-content');
       if (main) main.focus();
@@ -92,13 +90,13 @@
   }
 
   function install(doc, style, nav, later) {
-    doc.addEventListener('click', function (evt) {
+    doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
       var button = evt.target?.closest?.('button[data-copy]');
       if (button) copy(doc, nav, button, later);
     });
     revealCopyButtons(doc, nav);
-    doc.querySelectorAll('dialog[data-credential-dialog]').forEach(function (dialog) {
+    doc.querySelectorAll('dialog[data-credential-dialog]').forEach((dialog) => {
       upgradeDialog(doc, dialog);
     });
   }

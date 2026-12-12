@@ -45,14 +45,17 @@ make check-frontend-css
 index, and no build of the NLP project. Python commands need
 `PYTHONPATH=nlp/src:gen/python`.
 
-Formatting is enforced: `make lint` fails on unformatted Go or Python. Fix it
-with `golangci-lint fmt ./...` and
-`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts`.
+Formatting is enforced: `make lint` fails on unformatted Go, Python or
+first-party JavaScript. Fix it with `golangci-lint fmt ./...`,
+`.venv/bin/ruff format nlp/src nlp/tests nlp/scripts tools/*.py`, and
+`tools/biome.sh format --write`.
 
-`make lint` also type-checks the NLP service source (`nlp/src`) with mypy, using
+`make lint` also type-checks the NLP service source and its developer scripts
+(`nlp/src`, `nlp/scripts`), and the Python scripts in `tools/`, with mypy, using
 the configuration in `nlp/pyproject.toml`. The generated protobuf package is on
 the type search path, so the gRPC request and response messages are typed;
 third-party libraries without stubs are listed in per-module overrides there.
+Unannotated or partly annotated functions are rejected.
 
 The Python lint also covers security (`S`, flake8-bandit) and complexity
 (`C90`, `PLR0911`, `PLR0912`, `PLR0913`, `PLR0915`). Their thresholds are set
@@ -80,7 +83,7 @@ Split a function it flags rather than suppressing it.
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
-| `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml` |
+| `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
@@ -185,6 +188,12 @@ build tag is not analysed.
   test job runs the same suite through `make coverage-js` whenever a frontend
   file changes, so the report reaches the pull-request analysis. List a new
   test file in `JS_TESTS` in the Makefile.
+
+  First-party JavaScript is also linted and format-checked by a pinned Biome
+  binary (`tools/biome.sh`, checksum-verified on download; not an npm
+  package). `make lint` runs both over `internal/webapp/static/*.js` and
+  `internal/webapp/static/test/*.js` as configured in `biome.jsonc`, and CI
+  runs them on frontend changes.
 - **Integration tests** — `make test-integration` runs every package with the
   `integration` build tag and `-count=1`, so results are never cached. They use
   one named, reusable Testcontainers PostgreSQL instance; a template database is
@@ -755,11 +764,13 @@ nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
 [`internal/webapp/static/vendor/README.md`](../internal/webapp/static/vendor/README.md).
 
 First-party scripts live in `internal/webapp/static/` and are embedded with the
-server: `my-books.js` and `ready-notice.js` load on every page, and `book.js`,
-`devices.js` and `study.js` only on the Book detail, Devices and Study session
-pages. The scripts other than `my-books.js` have unit tests under
-`static/test/` (see "Tests"); a page must stay usable with scripts disabled, and
-the browser suite checks it.
+server: `my-books.js`, `ready-notice.js` and `layout.js` load on every page, and
+`book.js`, `devices.js` and `study.js` only on the Book detail, Devices and
+Study session pages. Every script has unit tests under `static/test/` (see
+"Tests"); a page must stay usable with scripts disabled, and the browser suite
+checks it. They are linted by the pinned Biome binary (`tools/biome.sh`); the
+rules and any justified disables live in `biome.jsonc`, so no npm packages are
+involved.
 
 Concordance occurrences are rendered once by the server as native disclosures
 with ordinary paging and study links

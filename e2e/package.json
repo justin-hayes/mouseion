@@ -4,9 +4,12 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "smoke": "playwright test",
-    "smoke:webkit": "playwright test --project=webkit-*"
+    "smoke:webkit": "playwright test --project=webkit-*",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
   }
 }

@@ -43,7 +43,10 @@ test('toggleRow ignores rows without a disclosure', () => {
 test('toggleRow ignores rows whose disclosure is hidden on wide screens', () => {
   const toggle = { open: false };
   const target = fakeTarget({ row: fakeRow(toggle) });
-  assert.equal(toggleRow({ target }, () => ({ display: 'none' })), false);
+  assert.equal(
+    toggleRow({ target }, () => ({ display: 'none' })),
+    false,
+  );
   assert.equal(toggle.open, false);
 });
 
@@ -58,7 +61,9 @@ test('toggleRow opens and closes a compact row on a tap', () => {
 
 function fakeButton(selector, label = 'Copy', region = null) {
   return {
-    dataset: { copy: selector }, firstChild: { nodeValue: label }, hidden: true,
+    dataset: { copy: selector },
+    firstChild: { nodeValue: label },
+    hidden: true,
     closest: () => ({ querySelector: () => region }),
   };
 }
@@ -79,7 +84,14 @@ test('copySource reads an input by its value and other fields by their text', ()
 
 test('copy writes the field to the clipboard and says Copied for a moment', async () => {
   const written = [];
-  const nav = { clipboard: { writeText: (text) => (written.push(text), Promise.resolve()) } };
+  const nav = {
+    clipboard: {
+      writeText: (text) => {
+        written.push(text);
+        return Promise.resolve();
+      },
+    },
+  };
   const doc = fakeDoc({ '#pw': { tagName: 'CODE', textContent: 'abcd-efgh' } });
   const region = { textContent: '' };
   const button = fakeButton('#pw', 'Copy', region);
@@ -121,17 +133,39 @@ test('revealCopyButtons shows the buttons only when the browser has a clipboard'
 
 function fakeDialog({ modal = true } = {}) {
   const listeners = {};
-  const title = { focused: false, focus() { this.focused = true; } };
-  const closeButton = { hidden: true, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } };
+  const title = {
+    focused: false,
+    focus() {
+      this.focused = true;
+    },
+  };
+  const closeButton = {
+    hidden: true,
+    listeners: {},
+    addEventListener(type, fn) {
+      this.listeners[type] = fn;
+    },
+  };
   const dialog = {
     calls: [],
     removed: false,
-    addEventListener: (type, fn) => { listeners[type] = fn; },
+    addEventListener: (type, fn) => {
+      listeners[type] = fn;
+    },
     querySelector: (selector) => (selector === 'h2' ? title : selector === 'button[data-credential-close]' ? closeButton : null),
-    removeAttribute(name) { this.calls.push('remove-' + name); },
-    close() { this.calls.push('close'); if (listeners.close) listeners.close(); },
-    showModal() { this.calls.push('showModal'); },
-    remove() { this.removed = true; },
+    removeAttribute(name) {
+      this.calls.push(`remove-${name}`);
+    },
+    close() {
+      this.calls.push('close');
+      if (listeners.close) listeners.close();
+    },
+    showModal() {
+      this.calls.push('showModal');
+    },
+    remove() {
+      this.removed = true;
+    },
   };
   if (!modal) delete dialog.showModal;
   return { dialog, title, closeButton, listeners };
@@ -180,11 +214,20 @@ test('upgradeDialog works for a dialog without a title or Close button', () => {
 test('install wires taps, copy buttons and credential dialogs', async () => {
   const handlers = {};
   const written = [];
-  const nav = { clipboard: { writeText: (text) => (written.push(text), Promise.resolve()) } };
+  const nav = {
+    clipboard: {
+      writeText: (text) => {
+        written.push(text);
+        return Promise.resolve();
+      },
+    },
+  };
   const buttons = [fakeButton('#pw')];
   const { dialog } = fakeDialog();
   const doc = {
-    addEventListener: (type, fn) => { handlers[type] = fn; },
+    addEventListener: (type, fn) => {
+      handlers[type] = fn;
+    },
     querySelector: (selector) => (selector === '#pw' ? { tagName: 'CODE', textContent: 'abcd' } : null),
     querySelectorAll: (selector) => (selector === 'button[data-copy]' ? buttons : selector === 'dialog[data-credential-dialog]' ? [dialog] : []),
     getElementById: () => null,

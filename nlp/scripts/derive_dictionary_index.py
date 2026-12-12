@@ -18,6 +18,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
+from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
 from xml.etree import ElementTree
@@ -645,7 +646,8 @@ def sense_from(item: dict, raw: dict, upos: str) -> dict | None:
         elif isinstance(example, str):
             examples.append(example)
     tags = tags_for(item, raw)
-    phrase = raw.get("phrase") if isinstance(raw.get("phrase"), str) else ""
+    source_phrase = raw.get("phrase")
+    phrase = source_phrase if isinstance(source_phrase, str) else ""
     if not phrase and " " in item.get("word", ""):
         phrase = item["word"]
     language = item["lang_code"]
@@ -667,7 +669,7 @@ def sense_from(item: dict, raw: dict, upos: str) -> dict | None:
     }
 
 
-def open_input(path: Path):
+def open_input(path: Path) -> TextIOWrapper:
     if path.suffix == ".gz":
         return gzip.open(path, mode="rt", encoding="utf-8")
     return path.open(encoding="utf-8")
@@ -764,7 +766,7 @@ def record_sense(
     entry["h_status"] = entry["h_status"] or h_status_for(language, upos, item)
 
 
-def senses_for_item(item: dict):
+def senses_for_item(item: dict) -> Iterator[tuple[str, dict]]:
     for raw_sense in item.get("senses", []):
         if not isinstance(raw_sense, dict):
             continue
@@ -830,7 +832,7 @@ def is_demonym(item: dict) -> bool:
     return False
 
 
-def idiom_senses_for_item(item: dict):
+def idiom_senses_for_item(item: dict) -> Iterator[tuple[str, dict]]:
     """Yield only the ordinary senses that make a multi-word entry an idiom.
 
     Yields nothing for an entry that is not an idiom at all: a proper name, a
@@ -1874,7 +1876,7 @@ def lsj_homograph_number(key: str) -> int:
     return int(key[len(stripped) :]) if stripped != key else 1
 
 
-def lsj_first_orth(element) -> str:
+def lsj_first_orth(element: ElementTree.Element) -> str:
     """Return the entry's first <orth>, the headword it spells."""
     for child in element:
         if child.tag == "orth":
@@ -1882,7 +1884,7 @@ def lsj_first_orth(element) -> str:
     return ""
 
 
-def lsj_preamble(element) -> str:
+def lsj_preamble(element: ElementTree.Element) -> str:
     """Return the entry's own text before its first sense."""
     parts: list[str] = []
     for child in element:
@@ -1893,17 +1895,17 @@ def lsj_preamble(element) -> str:
     return " ".join(parts)
 
 
-def lsj_has_gloss(element) -> bool:
+def lsj_has_gloss(element: ElementTree.Element) -> bool:
     """Report whether the entry states any English gloss of its own."""
     return any(clean_gloss(element_text(tr)) for tr in element.iter("tr"))
 
 
-def lsj_has_cross_reference(element) -> bool:
+def lsj_has_cross_reference(element: ElementTree.Element) -> bool:
     """Report whether the entry carries a cross-reference ("v. ..." / "= ...")."""
     return element.find(".//xr") is not None
 
 
-def lsj_subordinate(element) -> bool:
+def lsj_subordinate(element: ElementTree.Element) -> bool:
     """Report whether a numbered LSJ entry is a sub-entry, not a homograph.
 
     LSJ files a phrase ("ou) ga/r") or a redirect stub ("h)/dh, v. *ei)/dw")
@@ -1920,11 +1922,11 @@ def lsj_subordinate(element) -> bool:
     return not lsj_has_gloss(element) and lsj_has_cross_reference(element)
 
 
-def element_text(element) -> str:
+def element_text(element: ElementTree.Element) -> str:
     return " ".join("".join(element.itertext()).split())
 
 
-def lsj_citation(bibl) -> str:
+def lsj_citation(bibl: ElementTree.Element) -> str:
     """Return the Xenophon citation text for one <bibl>, or the empty string."""
     urn = bibl.get("n") or ""
     if not urn.startswith(XENOPHON_URN_PREFIX):
@@ -2056,7 +2058,7 @@ class SenseContent:
     cited: bool = False
 
 
-def collect_gloss(tr, content: SenseContent) -> None:
+def collect_gloss(tr: ElementTree.Element, content: SenseContent) -> None:
     """Record one <tr> as a gloss unless it is a cognate or only punctuation."""
     text = element_text(tr)
     cleaned = "" if is_cognate("".join(content.flow)) else clean_gloss(text)
@@ -2075,7 +2077,9 @@ def add_flow(content: SenseContent, text: str) -> None:
         content.cited = False
 
 
-def collect_sense_content(element, content: SenseContent, track_flow: bool = True) -> None:
+def collect_sense_content(
+    element: ElementTree.Element, content: SenseContent, track_flow: bool = True
+) -> None:
     if element.text and track_flow:
         add_flow(content, element.text)
     for child in element:
@@ -2098,7 +2102,7 @@ def dedupe(values: list[str]) -> list[str]:
     return list(OrderedDict((value, None) for value in values).keys())
 
 
-def lsj_sense(element) -> dict:
+def lsj_sense(element: ElementTree.Element) -> dict:
     content = SenseContent()
     collect_sense_content(element, content)
     sense: dict = {
@@ -2352,7 +2356,7 @@ def ls_urn_author(urn: str) -> str:
     return match.group(1) if match else ""
 
 
-def ls_bibl(bibl, previous_author: str) -> tuple[dict, str]:
+def ls_bibl(bibl: ElementTree.Element, previous_author: str) -> tuple[dict, str]:
     """Return one citation with its author reference, and the running author.
 
     "id." repeats the preceding author within the entry. A <bibl> with no author
@@ -2434,15 +2438,21 @@ def ls_qv_redirects(text: str) -> list[str]:
     return found
 
 
+def ls_space_end(text: str, position: int = 0) -> int:
+    """Return the end of the whitespace run at position; LS_SPACE always matches."""
+    match = LS_SPACE.match(text, position)
+    return match.end() if match else position
+
+
 def ls_participle_source(tail: str) -> str:
     """The verb named after a participle label, as in ", from percello" or
     " and P. a., from 2. insero", or the empty string."""
-    position = LS_SPACE.match(tail).end()
+    position = ls_space_end(tail)
     if tail[position : position + 1] in (",", "."):
         position += 1
-    position = LS_SPACE.match(tail, position).end()
+    position = ls_space_end(tail, position)
     if conjunction := LS_PARTICIPLE_AND.match(tail, position):
-        position = LS_SPACE.match(tail, conjunction.end()).end()
+        position = ls_space_end(tail, conjunction.end())
     source = LS_PARTICIPLE_SOURCE.match(tail, position)
     reference = ls_reference_at(tail, source.end()) if source else None
     return reference[0] if reference else ""
@@ -2459,16 +2469,17 @@ def ls_text(text: str | None, content: LsContent) -> None:
         content.crossrefs.extend({"text": match} for match in found)
 
 
-def ls_participle_reference(label) -> str:
+def ls_participle_reference(label: ElementTree.Element) -> str:
     """The verb a participle label names in the text after it, or the empty string."""
-    if label.tag not in LS_PARTICIPLE_LABELS or not (label.tail or "").strip():
+    tail = label.tail or ""
+    if label.tag not in LS_PARTICIPLE_LABELS or not tail.strip():
         return ""
     if not re.match(r"(?:Part|P\. ?a)", element_text(label)):
         return ""
-    return ls_participle_source(label.tail)
+    return ls_participle_source(tail)
 
 
-def ls_collect(element, content: LsContent) -> None:
+def ls_collect(element: ElementTree.Element, content: LsContent) -> None:
     ls_text(element.text, content)
     lead = element.text or ""
     for child in element:
@@ -2488,7 +2499,7 @@ def ls_collect(element, content: LsContent) -> None:
             content.crossrefs.append({"text": reference})
 
 
-def ls_collect_child(child, content: LsContent, lead: str) -> None:
+def ls_collect_child(child: ElementTree.Element, content: LsContent, lead: str) -> None:
     """Read one child of a sense; lead is the text written just before it."""
     if child.tag == "sense":
         return
@@ -2514,7 +2525,7 @@ def ls_collect_child(child, content: LsContent, lead: str) -> None:
         content.quoting -= quoting
 
 
-def ls_add_translation(element, content: LsContent) -> None:
+def ls_add_translation(element: ElementTree.Element, content: LsContent) -> None:
     """A <tr> inside a <cit> translates the quotation, a phrase and not a meaning;
     one outside any quotation is a translation of the headword."""
     if gloss := clean_gloss(element_text(element)):
@@ -2522,7 +2533,7 @@ def ls_add_translation(element, content: LsContent) -> None:
         content.phrased |= bool(content.quoting)
 
 
-def ls_add_definition(element, content: LsContent, lead: str) -> None:
+def ls_add_definition(element: ElementTree.Element, content: LsContent, lead: str) -> None:
     """Record italic text before the first citation as a definition, and keep
     the italic text after it for a sense that has no definition before it. After
     a citation, italic text that follows Latin prose may translate that prose
@@ -2541,7 +2552,7 @@ def ls_add_definition(element, content: LsContent, lead: str) -> None:
         content.late_definitions.append((definition, led))
 
 
-def ls_reference(xr) -> str:
+def ls_reference(xr: ElementTree.Element) -> str:
     ref = xr.find("ref")
     return element_text(ref) if ref is not None else ""
 
@@ -2567,7 +2578,7 @@ def ls_split_phrases(content: LsContent) -> tuple[list[str], list[str]]:
     return phrases, meanings
 
 
-def ls_sense(element, content: LsContent) -> dict:
+def ls_sense(element: ElementTree.Element, content: LsContent) -> dict:
     sense: dict = {"id": (element.get("id") or "").strip()}
     if number := (element.get("n") or "").strip():
         sense["n"] = number
@@ -2609,7 +2620,7 @@ def ls_entry_level_sense(entry_id: str, content: LsContent) -> list[dict]:
     return [sense]
 
 
-def ls_pointer(element) -> tuple[bool, str]:
+def ls_pointer(element: ElementTree.Element) -> tuple[bool, str]:
     """Whether a sense only points at the end of another entry ("fin. 1."), and
     the number it names. Such a sense carries no text of its own."""
     match = LS_POINTER_SENSE.match(" ".join("".join(element.itertext()).split()))
@@ -2624,7 +2635,7 @@ def ls_plain_letters(text: str) -> str:
     )
 
 
-def ls_subentry_orth(sense) -> str:
+def ls_subentry_orth(sense: ElementTree.Element) -> str:
     """The headword a sense opens with, as in "Rōmānus, a, um, adj." inside
     "Roma", or the empty string for a sense that opens with prose."""
     children = list(sense)
@@ -2689,7 +2700,7 @@ def ls_subentries(
     return found
 
 
-def ls_entry(element) -> dict | None:
+def ls_entry(element: ElementTree.Element) -> dict | None:
     """Derive one L&S entry, or None when it is not an indexable main entry."""
     entry_id = (element.get("id") or "").strip()
     key = element.get("key") or ""
@@ -2996,7 +3007,9 @@ def metadata_rows(  # noqa: PLR0913 - one pin per derived dictionary source
     return rows
 
 
-def entry_rows(entries: dict[tuple[str, str, str], dict]):
+def entry_rows(
+    entries: dict[tuple[str, str, str], dict],
+) -> Iterator[tuple[str, str, str, str, str, str, str, str, str, str]]:
     for (language, lemma, upos), entry in sorted(entries.items()):
         yield (
             language,

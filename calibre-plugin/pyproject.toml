@@ -12,6 +12,12 @@ select = ["E", "F", "I", "B", "UP", "S", "PT"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# As in nlp/pyproject.toml: unknown markers and misspelled config keys fail,
+# warnings are errors, and an xfail that starts passing fails. Tolerate a
+# warning only with a specific, commented filter appended below.
+addopts = "--strict-markers --strict-config -ra"
+filterwarnings = ["error"]
+xfail_strict = true
 
 [tool.coverage.run]
 # make coverage runs the plugin tests from the repository root, with the NLP

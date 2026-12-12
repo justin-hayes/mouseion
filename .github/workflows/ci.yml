@@ -143,6 +143,17 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: make check-frontend-css
 
+      # First-party JavaScript is linted and format-checked by the pinned Biome
+      # binary, which tools/biome.sh downloads and checksum-verifies like the CSS
+      # build tools. It needs no Node.js (doc/development.md).
+      - name: JavaScript lint
+        if: needs.changes.outputs.frontend == 'true'
+        run: tools/biome.sh lint
+
+      - name: JavaScript format
+        if: needs.changes.outputs.frontend == 'true'
+        run: tools/biome.sh format
+
       # First-party JavaScript runs under Node's built-in test runner, with no
       # npm packages (doc/development.md). Node is pinned to the browser-smoke
       # job's major version so both jobs read the scripts the same way.
@@ -273,7 +284,11 @@ jobs:
         run: |
           .venv/bin/ruff check nlp/src nlp/tests nlp/scripts
           .venv/bin/ruff format --check nlp/src nlp/tests nlp/scripts
-          .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src
+          # tools/*.py have no configuration beside them; the NLP service's rule
+          # set is named explicitly, separately so tests/** per-file-ignores stay.
+          .venv/bin/ruff check --config nlp/pyproject.toml tools/*.py
+          .venv/bin/ruff format --check --config nlp/pyproject.toml tools/*.py
+          .venv/bin/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
 
       # Cognitive complexity at SonarQube Cloud's python:S3776 limit, so it
       # fails here before the quality gate (make python-complexity).
@@ -288,7 +303,9 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
         run: |
           mkdir -p .tmp/lint
-          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts > .tmp/lint/ruff-report.json || true
+          .venv/bin/ruff check --output-format json nlp/src nlp/tests nlp/scripts > .tmp/lint/ruff-nlp.json || true
+          .venv/bin/ruff check --output-format json --config nlp/pyproject.toml tools/*.py > .tmp/lint/ruff-tools.json || true
+          .venv/bin/python -c 'import json, sys; json.dump(sum((json.load(open(path)) for path in sys.argv[1:]), []), sys.stdout)' .tmp/lint/ruff-nlp.json .tmp/lint/ruff-tools.json > .tmp/lint/ruff-report.json
           test -s .tmp/lint/ruff-report.json
 
       # ------------------------------------------------------------------
@@ -685,6 +702,9 @@ jobs:
       - name: Install Playwright dependency
         working-directory: e2e
         run: npm ci --ignore-scripts
+      - name: Type-check Playwright tests
+        working-directory: e2e
+        run: ./node_modules/.bin/tsc --noEmit
       - name: Verify Playwright image matches locked version
         run: |
           locked=$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")

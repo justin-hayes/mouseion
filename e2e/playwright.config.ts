@@ -21,7 +21,12 @@ export default defineConfig({
   workers: process.env.CI ? '100%' : 4,
   timeout: 15_000,
   expect: { timeout: 5_000 },
+  // One retry keeps a transient failure from failing the shard outright, but
+  // a test that passes only on retry is flaky and must not pass CI.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
+  // A committed .only would silently shrink the suite; fail instead.
+  forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['html', { outputFolder: 'playwright-report', open: 'never' }], ['line']] : 'list',
   use: {
     trace: 'retain-on-failure',
