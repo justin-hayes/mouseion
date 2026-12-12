@@ -15,6 +15,7 @@ import (
 	"io"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 const (
@@ -110,7 +111,7 @@ func inflate(raw []byte, method uint16, limit int64) ([]byte, error) {
 }
 
 func mismatch(detail string) error {
-	return &classical.PreparationError{Code: classical.CodePinMismatch, Detail: detail}
+	return &classical.PreparationError{Code: domain.BookPreparationCodeSourcePinMismatch, Detail: detail}
 }
 
 // sha256Hex is the lowercase hexadecimal SHA-256 of data.

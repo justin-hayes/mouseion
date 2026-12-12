@@ -346,7 +346,7 @@ func TestCheckUnitCoverageRefusesUnassignedAndAmbiguousSentences(t *testing.T) {
 	for name, test := range map[string]struct {
 		citation string
 		units    []UnitRange
-		code     string
+		code     domain.BookPreparationCode
 	}{
 		"unassigned": {citation: "1.3.1", units: units, code: CodeSentenceUnassigned},
 		"ambiguous":  {citation: "1.1.5", units: overlapping, code: CodeSentenceAmbiguous},
@@ -656,7 +656,7 @@ func TestValidateRejectsBrokenSpans(t *testing.T) {
 	}
 }
 
-func assertImportCode(t *testing.T, err error, code string) {
+func assertImportCode(t *testing.T, err error, code domain.BookPreparationCode) {
 	t.Helper()
 	require.Error(t, err)
 	var importErr *ImportError

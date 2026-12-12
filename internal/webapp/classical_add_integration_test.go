@@ -423,15 +423,15 @@ func TestClassicalCatalogAddIsUnavailableWithLegacyRows(t *testing.T) {
 
 	work := perform(t, h, "GET", "/catalogs/classical/works/homer-iliad", nil, cookies)
 	require.Equal(t, http.StatusOK, work.Code)
-	assert.Contains(t, work.Body.String(), classical.LegacyRowsCode)
+	assert.Contains(t, work.Body.String(), string(domain.BookPreparationCodeClassicalCatalogLegacyRows))
 	assert.Contains(t, work.Body.String(), "Add is unavailable")
 
 	refused := perform(t, h, "POST", "/catalogs/classical/units/homer-iliad/add", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, refused.Code)
-	assert.Contains(t, refused.Header().Get("Location"), url.QueryEscape(classical.LegacyRowsCode))
+	assert.Contains(t, refused.Header().Get("Location"), url.QueryEscape(string(domain.BookPreparationCodeClassicalCatalogLegacyRows)))
 	refusedUnit := perform(t, h, "POST", "/catalogs/classical/units/homer-iliad/add", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, refusedUnit.Code)
-	assert.Contains(t, refusedUnit.Header().Get("Location"), url.QueryEscape(classical.LegacyRowsCode))
+	assert.Contains(t, refusedUnit.Header().Get("Location"), url.QueryEscape(string(domain.BookPreparationCodeClassicalCatalogLegacyRows)))
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM books WHERE owner_id = $1 AND metadata_provenance = $2`, learner.ID, domain.MetadataProvenanceOperatorRegistration))
 }
 
