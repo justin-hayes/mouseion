@@ -35,12 +35,18 @@ WITH eligible AS MATERIALIZED (
      AND r.language = sqlc.arg('language')::text AND r.builder_version = 5
    WHERE cai.owner_id = sqlc.arg('owner')
 ),
-read_pieces AS MATERIALIZED (
-  SELECT (sqlc.arg('piece_books')::uuid[])[i]::uuid AS book_id,
-         (sqlc.arg('piece_units')::text[])[i]::text AS unit_id,
-         (sqlc.arg('piece_starts')::bigint[])[i]::bigint AS start_offset,
-         (sqlc.arg('piece_ends')::bigint[])[i]::bigint AS end_offset
-    FROM generate_subscripts(sqlc.arg('piece_books')::uuid[], 1) AS i
+read_units AS MATERIALIZED (
+  -- Each unit's pieces as one multirange, so a sentence is tested by a binary
+  -- search rather than against every piece of its unit (#3829). The pieces are
+  -- merged, so a sentence lies inside the multirange exactly when it lies
+  -- inside one piece; an empty sentence at s lies inside a piece [a, b] when
+  -- a <= s <= b, which the multirange tests at s or s - 1.
+  SELECT p.book_id, p.unit_id, range_agg(int8range(p.start_offset, p.end_offset)) AS read
+    FROM ROWS FROM (unnest(sqlc.arg('piece_books')::uuid[]), unnest(sqlc.arg('piece_units')::text[]),
+                    unnest(sqlc.arg('piece_starts')::bigint[]), unnest(sqlc.arg('piece_ends')::bigint[]))
+         AS p(book_id, unit_id, start_offset, end_offset)
+   WHERE p.start_offset < p.end_offset
+   GROUP BY p.book_id, p.unit_id
 ),
 wanted AS MATERIALIZED (
   SELECT (sqlc.arg('lemmas')::text[])[i]::text AS canonical_lemma,
@@ -49,15 +55,19 @@ wanted AS MATERIALIZED (
     FROM generate_subscripts(sqlc.arg('lemmas')::text[], 1) AS i
 ),
 read_tokens AS (
-  -- Every token, each with its sentence, which the Read text test below keeps
-  -- or drops.
+  -- Every token of the Read text sentences: only the read units' sentences
+  -- are visited, and only the Read text ones have their tokens read, rather
+  -- than every token of the library (#3829).
   SELECT e.owner_id, e.book_id, e.source_material_id, e.snapshot_id,
          s.unit_id, s.start_offset AS sentence_start, s.end_offset AS sentence_end,
          t.analysis_run_id, t.corpus_id, t.sentence_ordinal, t.token_ordinal, t.start_offset, t.end_offset,
          t.canonical_lemma, t.upos, t.lexical_discriminator, t.dependency
     FROM eligible e
+    JOIN read_units u ON u.book_id = e.book_id
     JOIN corpus_sentences s ON s.owner_id = e.owner_id AND s.analysis_run_id = e.analysis_run_id
-     AND s.corpus_id = e.corpus_id
+     AND s.corpus_id = e.corpus_id AND s.unit_id = u.unit_id
+     AND CASE WHEN s.start_offset < s.end_offset THEN u.read @> int8range(s.start_offset, s.end_offset)
+                 ELSE u.read @> s.start_offset OR u.read @> s.start_offset - 1 END
     JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
      AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
    WHERE NOT sqlc.arg('only_identities')::boolean
@@ -90,42 +100,45 @@ read_tokens AS (
      AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
      AND t.start_offset = c.start_offset AND t.end_offset = c.end_offset
    WHERE sqlc.arg('only_identities')::boolean
+),
+met AS MATERIALIZED (
+  SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
+         t.upos::text AS upos,
+         CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
+              THEN ''::text ELSE t.lexical_discriminator::text END AS lexical_discriminator,
+         t.dependency::text AS dependency
+    FROM read_tokens t
+    JOIN read_units u ON u.book_id = t.book_id AND u.unit_id = t.unit_id
+     AND CASE WHEN t.sentence_start < t.sentence_end THEN u.read @> int8range(t.sentence_start, t.sentence_end)
+                 ELSE u.read @> t.sentence_start OR u.read @> t.sentence_start - 1 END
+    LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = t.owner_id AND d.book_id = t.book_id
+     AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
+     AND d.source_document_id = t.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
+     AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+       WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+         AND dw.sentence_ordinal = t.sentence_ordinal
+         AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+         AND dw.token_ordinal < t.token_ordinal)
+   WHERE NOT COALESCE(d.excluded, false)
+     AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = t.canonical_lemma)
+       AND EXISTS (SELECT 1 FROM corpus_named_entities pe
+         WHERE pe.owner_id = t.owner_id AND pe.analysis_run_id = t.analysis_run_id
+           AND pe.corpus_id = t.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
+           AND pe.type = 'person'
+           AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal))
+     AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+       WHERE rs.owner_id = t.owner_id AND rs.source_material_id = t.source_material_id
+         AND rs.snapshot_id = t.snapshot_id AND rs.unit_id = t.unit_id AND rs.role = 'speaker'
+         AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
 )
-SELECT DISTINCT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
-       t.upos::text AS upos,
-       CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
-            THEN ''::text ELSE t.lexical_discriminator::text END AS lexical_discriminator,
-       t.dependency::text AS dependency
-  FROM read_tokens t
-  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = t.owner_id AND d.book_id = t.book_id
-   AND d.analysis_run_id = t.analysis_run_id AND d.corpus_id = t.corpus_id
-   AND d.source_document_id = t.unit_id AND d.start_offset = t.start_offset AND d.end_offset = t.end_offset
-   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
-     WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
-       AND dw.sentence_ordinal = t.sentence_ordinal
-       AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
-       AND dw.token_ordinal < t.token_ordinal)
- WHERE EXISTS (SELECT 1 FROM read_pieces p
-     WHERE p.book_id = t.book_id AND p.unit_id = t.unit_id
-       AND p.start_offset <= t.sentence_start AND p.end_offset >= t.sentence_end)
-   AND NOT COALESCE(d.excluded, false)
-   AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = t.canonical_lemma)
-     AND EXISTS (SELECT 1 FROM corpus_named_entities pe
-       WHERE pe.owner_id = t.owner_id AND pe.analysis_run_id = t.analysis_run_id
-         AND pe.corpus_id = t.corpus_id AND pe.sentence_ordinal = t.sentence_ordinal
-         AND pe.type = 'person'
-         AND pe.first_word_ordinal <= t.token_ordinal AND pe.last_word_ordinal >= t.token_ordinal))
-   AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
-     WHERE rs.owner_id = t.owner_id AND rs.source_material_id = t.source_material_id
-       AND rs.snapshot_id = t.snapshot_id AND rs.unit_id = t.unit_id AND rs.role = 'speaker'
-       AND rs.start_offset < t.end_offset AND rs.end_offset > t.start_offset)
-   AND NOT EXISTS (SELECT 1 FROM study_screening_not_yet n
-     WHERE n.owner_id = t.owner_id AND n.item_kind = 'word'
-       AND n.language = sqlc.arg('language')::text
-       AND n.canonical_lemma = COALESCE(d.canonical_lemma, t.canonical_lemma)
-       AND n.upos = t.upos
-       AND n.lexical_discriminator = CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> t.canonical_lemma
-                                         THEN ''::text ELSE t.lexical_discriminator::text END);
+-- A Not yet answer is checked once per distinct identity, by its key.
+SELECT m.canonical_lemma, m.upos, m.lexical_discriminator, m.dependency
+  FROM met m
+ WHERE NOT EXISTS (SELECT 1 FROM study_screening_not_yet n
+   WHERE n.owner_id = sqlc.arg('owner') AND n.item_kind = 'word'
+     AND n.language = sqlc.arg('language')::text
+     AND n.canonical_lemma = m.canonical_lemma AND n.upos = m.upos
+     AND n.lexical_discriminator = m.lexical_discriminator);
 
 -- name: ListStudyScreeningReviewLoad :many
 -- The screened first reviews already scheduled on each Study day, and how many
@@ -203,6 +216,11 @@ ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discr
 -- tokens through the run-and-lemma index from the lemmas and the learner
 -- corrections naming them, so one page's few lemmas cost their occurrences and
 -- not the library's (#3828).
+--
+-- The counted tokens keep their lemmas through a joined set, not "= ANY" of
+-- the array: once a prepared statement runs on a generic plan, ANY of a
+-- parameter compares each token with every lemma in turn, which took 3.7 s
+-- instead of 0.1 s for 3,456 lemmas over a 293,000-token library (#3829).
 WITH eligible AS MATERIALIZED (
   SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id
     FROM current_analysis_identity cai
@@ -245,6 +263,9 @@ counted AS (
      AND t.start_offset = d.start_offset AND t.end_offset = d.end_offset
    WHERE sqlc.arg('lookup')::boolean
      AND t.canonical_lemma <> ALL(sqlc.arg('lemmas')::text[])
+),
+wanted AS MATERIALIZED (
+  SELECT DISTINCT lemma FROM unnest(sqlc.arg('lemmas')::text[]) AS lemmas(lemma)
 )
 SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
        count(*)::bigint AS occurrences
@@ -257,6 +278,6 @@ SELECT COALESCE(d.canonical_lemma, t.canonical_lemma)::text AS canonical_lemma,
      WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
        AND dw.sentence_ordinal = t.sentence_ordinal
        AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset)
+  JOIN wanted w ON w.lemma = COALESCE(d.canonical_lemma, t.canonical_lemma)
  WHERE NOT COALESCE(d.excluded, false)
-   AND COALESCE(d.canonical_lemma, t.canonical_lemma) = ANY(sqlc.arg('lemmas')::text[])
  GROUP BY 1;

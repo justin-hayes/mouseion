@@ -3,10 +3,13 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"golang.org/x/sync/errgroup"
+
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -156,11 +159,7 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 	for _, candidate := range candidates {
 		wanted = append(wanted, candidate.StudyItem)
 	}
-	forms, err := s.ListStudyFrequencyForms(ctx, owner, language, wanted)
-	if err != nil {
-		return nil, err
-	}
-	lemmaTotals, err := s.screeningLemmaOccurrences(ctx, owner, language, wanted, lookup)
+	forms, lemmaTotals, err := s.screeningFormsAndLemmaTotals(ctx, owner, language, wanted, lookup)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +172,46 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 		})
 	}
 	return screening, nil
+}
+
+// screeningFormsAndLemmaTotals reads the candidates' frequency forms and their
+// lemmas' occurrences across every part of speech. The reads are independent
+// and each waits on the database, so outside a transaction they run at once:
+// the lemma occurrences and each half of the forms, whose read costs each
+// word's forms and so splits exactly. The list then pays for the slowest read,
+// not the sum (#3829). A transaction has one connection, so there the reads
+// take turns.
+func (s *PostgresStore) screeningFormsAndLemmaTotals(ctx context.Context, owner, language string, wanted []domain.StudyItem, lookup bool) (map[domain.StudyItem][]string, map[string]int64, error) {
+	if s.tx != nil {
+		forms, err := s.ListStudyFrequencyForms(ctx, owner, language, wanted)
+		if err != nil {
+			return nil, nil, err
+		}
+		lemmaTotals, err := s.screeningLemmaOccurrences(ctx, owner, language, wanted, lookup)
+		return forms, lemmaTotals, err
+	}
+	halves := [][]domain.StudyItem{wanted[:len(wanted)/2], wanted[len(wanted)/2:]}
+	formsByHalf := make([]map[domain.StudyItem][]string, len(halves))
+	var lemmaTotals map[string]int64
+	group, groupCtx := errgroup.WithContext(ctx)
+	for i, half := range halves {
+		group.Go(func() (err error) {
+			formsByHalf[i], err = s.ListStudyFrequencyForms(groupCtx, owner, language, half)
+			return err
+		})
+	}
+	group.Go(func() (err error) {
+		lemmaTotals, err = s.screeningLemmaOccurrences(groupCtx, owner, language, wanted, lookup)
+		return err
+	})
+	if err := group.Wait(); err != nil {
+		return nil, nil, err
+	}
+	forms := make(map[domain.StudyItem][]string, len(wanted))
+	for _, half := range formsByHalf {
+		maps.Copy(forms, half)
+	}
+	return forms, lemmaTotals, nil
 }
 
 // screeningLemmaOccurrences reads the Personal analyzed-Book occurrences of each

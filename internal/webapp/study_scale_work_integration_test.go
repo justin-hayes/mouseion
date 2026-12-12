@@ -29,8 +29,11 @@ func TestStudyBatchWorkOnTheScaleLibrary(t *testing.T) {
 	// measured 66 blocks; the full candidate scan measured 6,467
 	s.workPost("declining the batch", 200, "/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
 	require.Equal(t, 1, s.ledger().Declined)
-	// measured 113-154 blocks; the full candidate scan measured 6,514
-	s.workPage("the finished state after declining", 470)
+	// measured 544-591 blocks (346 before #3829, when the Screening identity
+	// read scanned this tiny Book's tokens at once; it now probes each Read
+	// text sentence's tokens by key, which scales with the Read text rather than
+	// the library); the full candidate scan measured 6,514
+	s.workPage("the finished state after declining", 1_700)
 	// measured 333-342 blocks; the full candidate scan measured 8,032
 	s.workPost("taking the declined batch", 1_050, "/study/batches/take", url.Values{"language": {"de"}})
 	progress := s.progress()

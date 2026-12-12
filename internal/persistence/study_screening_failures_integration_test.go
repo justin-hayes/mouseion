@@ -77,7 +77,8 @@ func TestListStudyScreeningCandidatesReportsStorageFailures(t *testing.T) {
 }
 
 // TestRecordStudyScreeningPageReportsStorageFailures holds each read inside the
-// page's transaction: a broken eligibility read, and a first-review load that
+// page's transaction: a broken eligibility read, a frequency-form read that
+// cannot run on the transaction's one connection, and a first-review load that
 // cannot run.
 func TestRecordStudyScreeningPageReportsStorageFailures(t *testing.T) {
 	t.Parallel()
@@ -94,6 +95,14 @@ func TestRecordStudyScreeningPageReportsStorageFailures(t *testing.T) {
 		require.NoError(t, err)
 		_, err = store.RecordStudyScreeningPage(ctx, owner, "de", answer())
 		require.Error(t, err)
+	})
+	t.Run("the frequency-form read fails", func(t *testing.T) {
+		t.Parallel()
+		ctx, store, owner := newScreeningFailureStore(t)
+		_, err := store.Pool().Exec(ctx, `ALTER TABLE corpus_tokens RENAME COLUMN surface TO surface_hidden`)
+		require.NoError(t, err)
+		_, err = store.RecordStudyScreeningPage(ctx, owner, "de", answer())
+		require.ErrorContains(t, err, "list study frequency forms")
 	})
 	t.Run("the first-review load fails", func(t *testing.T) {
 		t.Parallel()

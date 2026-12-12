@@ -61,13 +61,13 @@ func (s *PostgresStore) ListStudyCandidatesAmong(ctx context.Context, owner, lan
 	if len(lemmas) == 0 {
 		return nil, nil
 	}
-	rows, err := s.queries().ListStudyCandidates(ctx, sqlcgen.ListStudyCandidatesParams{Owner: owner, Language: language, OnlyLemmas: true, Lemmas: lemmas})
+	rows, err := s.queries().ListStudyCandidatesAmong(ctx, sqlcgen.ListStudyCandidatesAmongParams{Owner: owner, Language: language, Lemmas: lemmas})
 	if err != nil {
 		return nil, fmt.Errorf("list study candidates among: %w", err)
 	}
 	candidates := make([]domain.StudyCandidate, 0, len(rows))
 	for _, row := range rows {
-		candidate := studyCandidateFromRow(language, row)
+		candidate := studyCandidateFromRow(language, sqlcgen.ListStudyCandidatesRow(row))
 		if wanted[candidate.StudyItem] {
 			candidates = append(candidates, candidate)
 		}
