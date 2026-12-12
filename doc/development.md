@@ -778,7 +778,10 @@ consequential schema shape in an accepted feature document or ADR before
 writing SQL, and keep data-only backfills separate from structural DDL
 ([ADR 0038](adr/0038-schema-change-governance.md)). `make check-migrations`
 compares migrations with the merge base and fails when an existing migration was
-edited, deleted or renamed, so change the schema by adding a new migration.
+edited, deleted or renamed, so change the schema by adding a new migration. It
+also requires every migration to be named `<six-digit version>_<snake_case
+name>.up.sql` or `.down.sql`, with each version appearing once and having both
+directions.
 
 ## Continuous integration
 

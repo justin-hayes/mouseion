@@ -120,6 +120,49 @@ commit "$dir"
 run_guard "$dir" main
 expect_pass "a new migration pair passes"
 
+echo "== malformed migration names"
+for bad in 00003_short.up.sql 000003_Upper.up.sql 000003_dash-name.up.sql 000003_missing.sql; do
+  dir=$(repo "malformed-$bad")
+  printf 'SELECT 1;\n' >"$dir/migrations/$bad"
+  commit "$dir"
+  run_guard "$dir" main
+  expect_fail "a misnamed migration fails and names it: $bad" \
+    "migrations/$bad" "name must be"
+done
+
+echo "== unpaired migrations"
+dir=$(repo up-only)
+printf 'ALTER TABLE t ADD COLUMN only text;\n' >"$dir/migrations/000003_only.up.sql"
+commit "$dir"
+run_guard "$dir" main
+expect_fail "an up file without its down file fails and names it" \
+  "migrations/000003_only.up.sql" "version 000003 has no .down.sql"
+
+dir=$(repo down-only)
+printf 'ALTER TABLE t DROP COLUMN only;\n' >"$dir/migrations/000003_only.down.sql"
+commit "$dir"
+run_guard "$dir" main
+expect_fail "a down file without its up file fails and names it" \
+  "migrations/000003_only.down.sql" "version 000003 has no .up.sql"
+
+echo "== duplicate version"
+dir=$(repo duplicate-version)
+for direction in up down; do
+  printf 'SELECT 1;\n' >"$dir/migrations/000003_alpha.$direction.sql"
+  printf 'SELECT 1;\n' >"$dir/migrations/000003_beta.$direction.sql"
+done
+commit "$dir"
+run_guard "$dir" main
+expect_fail "two names sharing a version fail and name the version" \
+  "version 000003" "000003_alpha" "000003_beta" "each version appears once"
+
+echo "== a Go file with a migration-like name is ignored"
+dir=$(repo go-extension)
+printf 'package migrations\n' >"$dir/migrations/000003_not_a_migration.go"
+commit "$dir"
+run_guard "$dir" main
+expect_pass "a .go file is ignored even when its name looks like a migration"
+
 echo "== edited migration"
 dir=$(repo edited)
 printf 'ALTER TABLE t ADD COLUMN other text;\n' >"$dir/migrations/000002_second.up.sql"
@@ -167,6 +210,10 @@ printf 'package migrations\n\n// changed\n' >"$dir/migrations/embed.go"
 commit "$dir"
 run_guard "$dir" main
 expect_pass "editing a Go helper in migrations/ passes by extension"
+
+echo "== the repository's own migrations"
+run_guard "$(dirname "$script")/.." HEAD
+expect_pass "the repository's own migrations/ pass"
 
 echo "== errors and usage"
 dir=$(repo errors)
