@@ -109,7 +109,15 @@ Italian is also guarded by the spec #3872 proof tiers:
   `— Vieni? — chiese lui.` stays with the question it follows, and a lone
   leading em or en dash joins the line it opens. Plain prose and the French and
   German behaviours are unchanged, and tokens and source text are never
-  rewritten. This raises Italian's Analysis pipeline identity to version 3.
+  rewritten. This raised Italian's Analysis pipeline identity to version 3.
+- **Ellipsis token split.** Stanza's tokenizer fuses a trailing ellipsis to a
+  word (as in `Era…`), so the word is lost as a lemma. The tokenizer
+  post-processor now splits `…` and ASCII `...` off the word as their own
+  punctuation token, backing the word's lemma and part of speech. A
+  mid-sentence ellipsis followed by a lower-case word still continues the
+  sentence, and source text and offsets are unchanged. This raises Italian's
+  Analysis pipeline identity to version 4, so existing Italian Books are
+  offered an Analysis update.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;
