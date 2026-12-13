@@ -28,10 +28,15 @@ func separableTokens() []analyzer.Token {
 	return tokens
 }
 
+// separableIdentity is a German separable verb's word identity.
+func separableIdentity() domain.StudyItem {
+	return domain.WordItem("de", "aufstehen", domain.UPOSVerb, "")
+}
+
 func TestSeparableMarksAreTheVerbAndEachOfItsParticles(t *testing.T) {
 	t.Parallel()
 	tokens := separableTokens()
-	assert.Equal(t, []int{1, 9}, separableMarks(tokens, 1), "the observed verb form and its particle, in sentence order")
+	assert.Equal(t, []int{1, 9}, componentMarks(separableIdentity(), tokens, nil, 1), "the observed verb form and its particle, in sentence order")
 
 	t.Run("a particle before its verb is marked in sentence order", func(t *testing.T) {
 		t.Parallel()
@@ -42,10 +47,10 @@ func TestSeparableMarksAreTheVerbAndEachOfItsParticles(t *testing.T) {
 			{Surface: "nicht", Dependency: "advmod", Head: 1},
 			{Surface: "umhin", Dependency: domain.SeparablePrefixDependency, Head: 1},
 		}
-		assert.Equal(t, []int{1, 3}, separableMarks(tokens, 1))
+		assert.Equal(t, []int{1, 3}, componentMarks(separableIdentity(), tokens, nil, 1))
 		tokens[3], tokens[2] = tokens[2], tokens[3]
 		tokens[2].Head = 1
-		assert.Equal(t, []int{1, 2}, separableMarks(tokens, 1))
+		assert.Equal(t, []int{1, 2}, componentMarks(separableIdentity(), tokens, nil, 1))
 	})
 	t.Run("a verb with two particles marks both", func(t *testing.T) {
 		t.Parallel()
@@ -54,19 +59,19 @@ func TestSeparableMarksAreTheVerbAndEachOfItsParticles(t *testing.T) {
 			{Surface: "geht", Dependency: "root", Head: 1},
 			{Surface: "los", Dependency: domain.SeparablePrefixDependency, Head: 1},
 		}
-		assert.Equal(t, []int{0, 1, 2}, separableMarks(tokens, 1))
+		assert.Equal(t, []int{0, 1, 2}, componentMarks(separableIdentity(), tokens, nil, 1))
 	})
 	t.Run("a joined form has no particle token", func(t *testing.T) {
 		t.Parallel()
 		tokens := []analyzer.Token{{Surface: "Er", Dependency: "nsubj", Head: 2}, {Surface: "ist", Dependency: "aux", Head: 2}, {Surface: "aufgestanden", Dependency: "root", Head: 2}}
-		assert.Nil(t, separableMarks(tokens, 2))
+		assert.Nil(t, componentMarks(separableIdentity(), tokens, nil, 2))
 	})
 	t.Run("a non-separable verb and a particle's own ordinal have no marks", func(t *testing.T) {
 		t.Parallel()
-		assert.Nil(t, separableMarks(tokens, 0))
-		assert.Nil(t, separableMarks(tokens, 9), "a particle is not a verb")
-		assert.Nil(t, separableMarks(tokens, 99))
-		assert.Nil(t, separableMarks(tokens, -1))
+		assert.Nil(t, componentMarks(separableIdentity(), tokens, nil, 0))
+		assert.Nil(t, componentMarks(separableIdentity(), tokens, nil, 9), "a particle is not a verb")
+		assert.Nil(t, componentMarks(separableIdentity(), tokens, nil, 99))
+		assert.Nil(t, componentMarks(separableIdentity(), tokens, nil, -1))
 	})
 }
 

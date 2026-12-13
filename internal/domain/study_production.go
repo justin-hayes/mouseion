@@ -67,9 +67,11 @@ type StudyProductionSentence struct {
 	// alignment, as stored: the excerpts the card's cue emphasises.
 	SentenceTranslationTargets []string
 	// MatchedTokenOrdinals are the tokens the card marks, as ordinals in the
-	// sentence in sentence order: a separable verb's verb token and particles
-	// (ADR 0067 decision 3). It is empty for any other word, and for a sentence
-	// prepared before particles were stored, which marks the verb alone.
+	// sentence in sentence order: a separable verb's verb token and particles,
+	// or an Italian Full lemma's verb and clitics written apart from it (ADR
+	// 0067 decision 3, ADR 0186 §7). It is empty for any other word, for a
+	// clitic written on the verb, and for a sentence prepared before marks were
+	// stored, which marks the word alone.
 	MatchedTokenOrdinals []int
 }
 

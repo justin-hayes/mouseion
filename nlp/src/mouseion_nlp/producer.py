@@ -7,7 +7,7 @@ import logging
 import os
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
@@ -20,7 +20,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
-from .italian_tables import ITALIAN_CONTRACTIONS
+from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
 
@@ -44,6 +44,20 @@ TokenizerToken = str | tuple[str, object]
 def _language_family(language: str) -> str:
     """Return the base language code, ignoring any region or script subtag."""
     return language.lower().replace("_", "-").split("-", 1)[0]
+
+
+def _italian_version_at_least(version: str | None, minimum: int) -> bool:
+    """Report whether an Italian normalization version includes a table.
+
+    An unparseable version is treated as the active rules, so only the
+    registered historical versions change their canonical output.
+    """
+    if version is None:
+        return True
+    try:
+        return int(version) >= minimum
+    except ValueError:
+        return True
 
 
 # The model's Named-entity labels map onto four types (ADR 0148). OTH and MISC
@@ -112,10 +126,25 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # the committed Study frequency table. Version 10 repairs the final-review
 # defects: a forced contraction split never feeds clitic-host recovery, a title
 # abbreviation keeps the analyzer's raw lemma, and *p. es.* is recognised under
-# both of the analyzer's tokenizations. Later Italian producer repairs raise
-# this version, and only this one, so an existing Italian Book is offered an
-# Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "10"
+# both of the analyzer's tokenizations. Version 11 adds the closed
+# grave-for-acute accent-misspelling table to the canonical lemma (*perchè* ->
+# *perché*, *caffé* -> *caffè*, *E'* -> *è*), so a book's spelling cannot split
+# one Italian word (ADR 0186 §4). Version 12 gives an inherently pronominal
+# verb its *-si* headword when it carries a reflexive clitic, finite,
+# participle-shaped or enclitic (*mi pento* -> *pentirsi*, *fidarti* ->
+# *fidarsi*), while alternating reflexives and impersonal or passive *si* keep
+# the base verb (ADR 0186 sections 3 and 6). Version 13 adds the closed
+# apostrophe-apocope table (*mo'* -> *modo*, *be'* -> *beh*, *po'* -> *poco*,
+# *Sant'* -> *santo*, *Senz'* -> *senza*, ADR 0186 §5); the same table
+# normalizes Italian idiom headwords in the dictionary derivation. Version 14
+# gives an opaque procomplementare from the closed list its Full lemma on a full
+# clitic signature (*farcela*, *prendersela*, *cavarsela*, *avercela*,
+# *sentirsela*, *metterci*, *volerci*, *entrarci*, *starci*), while an ambiguous
+# signature and every §6 exclusion keep the base verb (ADR 0186 §2 and §6).
+# Later Italian producer repairs raise this version, and only this one, so an
+# existing Italian Book is offered an Analysis update without touching another
+# language.
+ITALIAN_NORMALIZATION_VERSION = "14"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -126,6 +155,31 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# The Italian normalization versions that introduced each closed canonical
+# table. An analysis stamped with an earlier version keeps the canonical lemma
+# it recorded; only a new analysis applies the table (ADR 0186 §8).
+ITALIAN_ACCENT_CORRECTIONS_VERSION = 11
+ITALIAN_APOSTROPHE_APOCOPES_VERSION = 13
+# A closed table of grave-for-acute accent misspellings (ADR 0186 §4), applied
+# to the canonical lemma only: a book that prints *perchè* and one that prints
+# *perché* study one word, while the card keeps the printed spelling. It never
+# folds one real word onto another, so the accent-distinct pairs (là/la,
+# tè/te) stay distinct. New entries need reviewed evidence and a new
+# normalization version.
+ITALIAN_ACCENT_CORRECTIONS = {
+    "perchè": "perché",
+    "poichè": "poiché",
+    "finchè": "finché",
+    "affinchè": "affinché",
+    "benchè": "benché",
+    "giacchè": "giacché",
+    "dacchè": "dacché",
+    "nonchè": "nonché",
+    "allorchè": "allorché",
+    "sicchè": "sicché",
+    "caffé": "caffè",
+    "e'": "è",
+}
 # An Italian ordinal written as digits or a Roman numeral is an adjective with
 # NumType=Ord whose surface matches this pattern. The producer retags that token
 # NUM so eligibility, which sees only lemma and UPOS, keeps it out of vocabulary
@@ -177,6 +231,15 @@ ITALIAN_CLITIC_CLUSTERS = frozenset(
         "dirtelo",
         "fidarti",
         "prendertela",
+        "prendersela",
+        "farcela",
+        "cavarsela",
+        "avercela",
+        "sentirsela",
+        "metterci",
+        "volerci",
+        "entrarci",
+        "starci",
         "prepararti",
         "lasciarla",
         "andarsene",
@@ -265,6 +328,61 @@ ITALIAN_IMPERATIVE_CLITICS = {
 # in the committed Italian Study frequency table (ADR 0160), so an invented stem
 # never becomes a word.
 ITALIAN_IMPERATIVE_ENDINGS = ("are", "ere", "ire")
+# The closed list of inherently pronominal Italian verbs (ADR 0186 section 3),
+# keyed by the analyzer's base lemma and mapped to the *-si* headword a
+# dictionary cites. Each entry's dictionary evidence — the headword's glosses
+# and the base verb's contrasting or absent sense — is committed beside this
+# module in italian_pronominal_headwords.json, and
+# test_italian_pronominal_headword_evidence_covers_the_closed_list keeps the two
+# in step. Every headword is in the committed Italian Study frequency table
+# (ADR 0160). The recovery reads a reflexive clitic surface, never the clitic
+# lemma.
+ITALIAN_PRONOMINAL_HEADWORDS = {
+    "accorgere": "accorgersi",
+    "arrabbiare": "arrabbiarsi",
+    "fidare": "fidarsi",
+    "lamentare": "lamentarsi",
+    "pentire": "pentirsi",
+    "vergognare": "vergognarsi",
+}
+# The clitic pronoun surfaces an Italian verb can take, apostrophe folded. The
+# reader matches the written surface, because an elided clitic's analyzer lemma
+# flips between *lo* and *il* with the apostrophe form (*l'*), while the surface
+# stays stable. The elided forms (*m'*, *t'*, *s'*, *c'*, *v'*) are included.
+ITALIAN_CLITIC_SURFACES = frozenset(
+    {
+        "mi",
+        "ti",
+        "si",
+        "ci",
+        "vi",
+        "me",
+        "te",
+        "se",
+        "ce",
+        "ve",
+        "lo",
+        "la",
+        "li",
+        "le",
+        "gli",
+        "ne",
+        "l'",
+        "c'",
+        "m'",
+        "t'",
+        "s'",
+        "v'",
+    }
+)
+# The surfaces that can mark a reflexive verb (ADR 0186 section 3), the elided
+# forms included.
+ITALIAN_REFLEXIVE_CLITICS = frozenset(
+    {"mi", "ti", "si", "ci", "vi", "me", "te", "se", "ce", "ve", "m'", "t'", "s'", "c'", "v'"}
+)
+# The reflexive forms that only mark a verb when another clitic follows them
+# (*me la*, *te ne*, *se lo*, *ce l'*): alone they are an object or oblique.
+ITALIAN_CLUSTER_REFLEXIVES = frozenset({"me", "te", "se", "ce", "ve"})
 
 
 def _italian_study_frequency_path() -> Path:
@@ -1573,6 +1691,476 @@ def _italian_host_lemmas(host: str) -> list[str]:
     return []
 
 
+def _italian_clitic_surface(text: str) -> str | None:
+    """Return the folded clitic surface a written form carries, or None."""
+    folded = _italian_folded_surface(text)
+    return folded if folded in ITALIAN_CLITIC_SURFACES else None
+
+
+@dataclass(frozen=True)
+class ItalianClitic:
+    """One clitic read from an Italian verb's dependents or written form.
+
+    ``relation`` and ``head`` are the analyzer's actual dependency relation and
+    head ordinal for a clitic token. A clitic that only the written form shows
+    has no dependency evidence: ``origin`` is ``enclitic`` and ``relation`` is
+    empty, while ``head`` is ``None`` when the clitic is not a token at all
+    (*fidarti*) or the token's real head when the analyzer split it off but
+    attached it elsewhere (*lamentar si* under *lamentarsi*). ``ordinal`` is
+    the clitic token's ordinal, or the verb's when the clitic is written on it,
+    and ``placement`` is ``attached`` when the clitic and verb share a
+    Multiword token, ``separate`` otherwise.
+    """
+
+    surface: str
+    relation: str
+    head: int | None
+    ordinal: int
+    placement: str
+    origin: str
+
+
+def _italian_shared_written_form(multiword_tokens: Any, verb_ordinal: int, clitic: int) -> bool:
+    """Report whether the verb and clitic are words of one Multiword token."""
+    return any(
+        token.first_word_ordinal <= verb_ordinal <= token.last_word_ordinal
+        and token.first_word_ordinal <= clitic <= token.last_word_ordinal
+        for token in multiword_tokens
+    )
+
+
+def _italian_dependent_clitics(
+    tokens: list[Any], verb_ordinal: int, multiword_tokens: Any
+) -> list[ItalianClitic]:
+    """Read the clitic tokens that depend on the verb, by surface and relation."""
+    clitics: list[ItalianClitic] = []
+    for ordinal, token in enumerate(tokens):
+        if ordinal == verb_ordinal or token.head != verb_ordinal:
+            continue
+        if token.dependency not in {"obj", "iobj"} and not token.dependency.startswith("expl"):
+            # A strong pronoun (*di me*, *con lui*) is a dependent of the verb
+            # too, but it is not a clitic; its relation is obl, nsubj and so on.
+            continue
+        clitic = _italian_clitic_surface(token.surface)
+        if clitic is not None:
+            clitics.append(
+                ItalianClitic(
+                    surface=clitic,
+                    relation=token.dependency,
+                    head=token.head,
+                    ordinal=ordinal,
+                    placement=(
+                        "attached"
+                        if _italian_shared_written_form(multiword_tokens, verb_ordinal, ordinal)
+                        else "separate"
+                    ),
+                    origin="dependency",
+                )
+            )
+    return clitics
+
+
+def _italian_enclitic(
+    tokens: list[Any],
+    verb_ordinal: int,
+    stem: str,
+    surface: str,
+    multiword_tokens: Any,
+) -> ItalianClitic | None:
+    """Read a clitic written on the verb, attached or split off as its own token."""
+    for clitic in sorted(ITALIAN_REFLEXIVE_CLITICS):
+        if surface == stem + clitic:
+            return ItalianClitic(clitic, "", None, verb_ordinal, "attached", "enclitic")
+    next_ordinal = verb_ordinal + 1
+    if next_ordinal >= len(tokens):
+        return None
+    following = tokens[next_ordinal]
+    following_clitic = _italian_clitic_surface(following.surface)
+    if (
+        following_clitic is not None
+        and following_clitic in ITALIAN_REFLEXIVE_CLITICS
+        and following.dependency in {"expl", "iobj"}
+        and surface == stem
+        and following.location.start_offset == tokens[verb_ordinal].location.end_offset
+        and _italian_shared_written_form(multiword_tokens, verb_ordinal, next_ordinal)
+    ):
+        return ItalianClitic(
+            following_clitic,
+            following.dependency,
+            following.head,
+            next_ordinal,
+            "attached",
+            "enclitic",
+        )
+    return None
+
+
+def italian_verb_clitics(
+    tokens: list[Any],
+    verb_ordinal: int,
+    *,
+    base_lemma: str | None = None,
+    multiword_tokens: Any = (),
+    include_spelling: bool = False,
+) -> tuple[ItalianClitic, ...]:
+    """Read an Italian verb's clitics by surface and relation, never by lemma.
+
+    A proclitic is a dependent token, so it carries the analyzer's dependency
+    relation (``expl``, ``obj``, ``iobj``, ...), head and ordinal. A clitic
+    written on the verb is either a dependent token of the same Multiword token
+    (*prendertela*: ``te/expl`` and ``la/obj``, both ``attached``) or only
+    visible in the written form. The written-form read is a spelling fallback,
+    not dependency evidence, and a caller must ask for it with
+    ``include_spelling``: section 3 needs it for *fidarti* and a misattached
+    split *lamentarsi*, while section 2 signature matching must not treat it as
+    a dependent. Only surfaces are matched, because an elided clitic's analyzer
+    lemma flips between *lo* and *il* with the apostrophe form while its
+    surface does not.
+
+    ``multiword_tokens`` is the artifact Sentence's list, so a clitic and verb
+    that share a written form report ``attached``; pass it whenever the caller
+    has the Sentence. The verb's canonical lemma is the base the written-form
+    fallback is checked against, so the reader must run on the base lemma,
+    before a caller rewrites it, or take the analyzer's base through
+    ``base_lemma``.
+    """
+    clitics = _italian_dependent_clitics(tokens, verb_ordinal, multiword_tokens)
+    if clitics:
+        return tuple(clitics)
+    if not include_spelling:
+        return ()
+    lemma = _italian_folded_surface(base_lemma or tokens[verb_ordinal].canonical_lemma)
+    stem = lemma[:-1] if lemma.endswith("e") else lemma
+    enclitic = _italian_enclitic(
+        tokens,
+        verb_ordinal,
+        stem,
+        _italian_folded_surface(tokens[verb_ordinal].surface),
+        multiword_tokens,
+    )
+    return (enclitic,) if enclitic is not None else ()
+
+
+def italian_reflexive_clitic(clitics: tuple[ItalianClitic, ...]) -> ItalianClitic | None:
+    """Return the clitic that marks an inherently pronominal verb, if any.
+
+    A reflexive is ``mi``/``ti``/``si``/``ci``/``vi`` (or an elided form) as an
+    ``expl``/``iobj`` dependent or written on the verb. The cluster forms
+    ``me``/``te``/``se``/``ce``/``ve`` only mark a reflexive before another
+    clitic (ADR 0186 section 3), so alone they are an object or oblique.
+    """
+    for clitic in clitics:
+        if clitic.surface not in ITALIAN_REFLEXIVE_CLITICS:
+            continue
+        if clitic.surface in ITALIAN_CLUSTER_REFLEXIVES and not any(
+            other.ordinal > clitic.ordinal for other in clitics
+        ):
+            continue
+        if clitic.origin == "enclitic":
+            return clitic
+        if clitic.relation in {"expl", "iobj"}:
+            return clitic
+    return None
+
+
+@dataclass(frozen=True)
+class ItalianCliticRequirement:
+    """One clitic a procomplementare signature requires (ADR 0186 §2).
+
+    ``surfaces`` are the folded written surfaces, ``relations`` the analyzer's
+    dependency relations to the verb, and ``placements`` whether the clitic is
+    written on the verb or a separate token.
+    """
+
+    surfaces: frozenset[str]
+    relations: frozenset[str]
+    placements: frozenset[str]
+
+
+@dataclass(frozen=True)
+class ItalianProcomplementare:
+    """One opaque procomplementare and the full signature it needs (§2).
+
+    ``clitics`` is the signature proper. The remaining flags are the shape
+    guards ADR 0186 §2 names beyond the clitics, so an ambiguous signature
+    keeps the base verb.
+    """
+
+    headword: str
+    clitics: tuple[ItalianCliticRequirement, ...]
+    requires_a_infinitive: bool = False
+    forbids_infinitive: bool = False
+    requires_con_oblique: bool = False
+    forbids_bare_infinitive: bool = False
+    forbids_non_con_oblique: bool = False
+    forbids_first_or_second_person: bool = False
+    forbidden_complements: frozenset[str] = frozenset()
+
+
+_ITALIAN_BOTH_PLACEMENTS = frozenset({"attached", "separate"})
+
+
+def _italian_clitic_requirement(
+    surfaces: Collection[str], relations: Collection[str]
+) -> ItalianCliticRequirement:
+    """Build one signature requirement accepting attached and separate placement."""
+    return ItalianCliticRequirement(
+        frozenset(surfaces), frozenset(relations), _ITALIAN_BOTH_PLACEMENTS
+    )
+
+
+_ITALIAN_REFLEXIVE_EXPL = _italian_clitic_requirement(ITALIAN_REFLEXIVE_CLITICS, {"expl"})
+_ITALIAN_CLUSTER_EXPL = _italian_clitic_requirement(ITALIAN_CLUSTER_REFLEXIVES, {"expl"})
+_ITALIAN_LA_OBJ = _italian_clitic_requirement({"la", "l'"}, {"obj"})
+_ITALIAN_CE_EXPL = _italian_clitic_requirement({"ce", "c'"}, {"expl"})
+_ITALIAN_CI_EXPL = _italian_clitic_requirement({"ci", "c'"}, {"expl"})
+
+# The closed list of opaque procomplementari (ADR 0186 §2), keyed by the
+# analyzer's base lemma. The canonical lemma becomes the Full lemma only on a
+# full signature match; the raw lemma and the source text stay untouched, and
+# an ambiguous signature keeps the base verb. Eight of the nine Full lemmas are
+# in the committed Italian Study frequency table (ADR 0160), so they enter Study
+# under the normal rules; sentirsela itself is absent (the table has only
+# sentirselo), but the floor also sums the observed surface forms, and sento
+# alone scores 5.12 against the 3.0 floor, so the identity can enter Study when
+# the text supplies such a form. The clitic tokens of a recovered expression
+# are PRON, so OccurrenceEligible never counts them.
+ITALIAN_PROCOMPLEMENTARI = {
+    "avere": ItalianProcomplementare(
+        "avercela",
+        (_italian_clitic_requirement({"ce", "c'"}, {"expl", "iobj"}), _ITALIAN_LA_OBJ),
+        requires_con_oblique=True,
+    ),
+    "cavare": ItalianProcomplementare("cavarsela", (_ITALIAN_REFLEXIVE_EXPL, _ITALIAN_LA_OBJ)),
+    "entrare": ItalianProcomplementare(
+        "entrarci", (_ITALIAN_CI_EXPL,), forbids_non_con_oblique=True
+    ),
+    "fare": ItalianProcomplementare("farcela", (_ITALIAN_CE_EXPL, _ITALIAN_LA_OBJ)),
+    "mettere": ItalianProcomplementare("metterci", (_ITALIAN_CI_EXPL,), requires_a_infinitive=True),
+    "prendere": ItalianProcomplementare("prendersela", (_ITALIAN_CLUSTER_EXPL, _ITALIAN_LA_OBJ)),
+    "sentire": ItalianProcomplementare(
+        "sentirsela",
+        (_ITALIAN_REFLEXIVE_EXPL, _ITALIAN_LA_OBJ),
+        # §2: a bare infinitival complement is the perception construction (*me
+        # la sentivo rombare*), not *sentirsela*; no complement (*Me la sento*)
+        # or a *di*-marked one (*non me la sento di uscire*) still recovers.
+        forbids_bare_infinitive=True,
+    ),
+    "stare": ItalianProcomplementare(
+        "starci",
+        (_ITALIAN_CI_EXPL,),
+        # §2: *ci* is the verb's only complement. A subject (nominal or
+        # clausal), object, locative/oblique complement or clause complement
+        # keeps *stare*; xcomp and csubj are the clausal complements apart
+        # from ccomp.
+        forbidden_complements=frozenset(
+            {"nsubj", "csubj", "obj", "iobj", "obl", "nmod", "ccomp", "xcomp"}
+        ),
+    ),
+    "volere": ItalianProcomplementare(
+        "volerci",
+        (_ITALIAN_CI_EXPL,),
+        # §2: a first- or second-person *ci* is reciprocal or locative (*ci
+        # volevamo bene*), not the impersonal third-person *volerci*.
+        forbids_infinitive=True,
+        forbids_first_or_second_person=True,
+    ),
+}
+
+
+def _italian_clitic_satisfies(
+    clitic: ItalianClitic,
+    requirement: ItalianCliticRequirement,
+    clitics: tuple[ItalianClitic, ...],
+    used: set[int],
+) -> bool:
+    """Report whether one clitic satisfies a requirement and was not used."""
+    if clitic.ordinal in used:
+        return False
+    if (
+        clitic.surface not in requirement.surfaces
+        or clitic.relation not in requirement.relations
+        or clitic.placement not in requirement.placements
+    ):
+        return False
+    return clitic.surface not in ITALIAN_CLUSTER_REFLEXIVES or any(
+        other.ordinal > clitic.ordinal and other.ordinal not in used for other in clitics
+    )
+
+
+def _italian_match_clitic_requirements(
+    clitics: tuple[ItalianClitic, ...], requirements: tuple[ItalianCliticRequirement, ...]
+) -> tuple[ItalianClitic, ...] | None:
+    """Return one distinct clitic per requirement, or None on a partial match."""
+    matched: list[ItalianClitic] = []
+    used: set[int] = set()
+    for requirement in requirements:
+        match = next(
+            (
+                clitic
+                for clitic in clitics
+                if _italian_clitic_satisfies(clitic, requirement, clitics, used)
+            ),
+            None,
+        )
+        if match is None:
+            return None
+        matched.append(match)
+        used.add(match.ordinal)
+    return tuple(matched)
+
+
+def _italian_has_complement(
+    tokens: list[Any], verb_ordinal: int, dependencies: set[str] | frozenset[str]
+) -> bool:
+    """Report a dependent token of the verb in one of the relations."""
+    return any(token.head == verb_ordinal and token.dependency in dependencies for token in tokens)
+
+
+def _italian_has_marker(tokens: list[Any], ordinal: int, surfaces: Collection[str]) -> bool:
+    """Report a case or mark child of the token with one of the surfaces."""
+    return any(
+        token.head == ordinal
+        and token.dependency in {"case", "mark"}
+        and _italian_folded_surface(token.surface) in surfaces
+        for token in tokens
+    )
+
+
+def _italian_has_a_infinitive(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report an infinitival xcomp/ccomp complement introduced by *a*."""
+    return any(
+        token.head == verb_ordinal
+        and token.dependency in {"xcomp", "ccomp"}
+        and token.pos == "VERB"
+        and _italian_has_marker(tokens, ordinal, {"a"})
+        for ordinal, token in enumerate(tokens)
+    )
+
+
+def _italian_has_con_oblique(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report a *con*-marked obl complement of the verb."""
+    return any(
+        token.head == verb_ordinal
+        and token.dependency == "obl"
+        and _italian_has_marker(tokens, ordinal, {"con"})
+        for ordinal, token in enumerate(tokens)
+    )
+
+
+def _italian_has_bare_infinitive(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report an infinitival xcomp/ccomp complement not introduced by *di*.
+
+    *sentire* + *la* + a bare infinitive is the perception construction (*me la
+    sentivo rombare*), not *sentirsela*. The idiom takes either no complement
+    (*Me la sento*) or a *di*-marked one (*non me la sento di uscire*), so only
+    the unmarked shape keeps the base verb.
+    """
+    return any(
+        token.head == verb_ordinal
+        and token.dependency in {"xcomp", "ccomp"}
+        and token.pos == "VERB"
+        and not _italian_has_marker(tokens, ordinal, {"di"})
+        for ordinal, token in enumerate(tokens)
+    )
+
+
+def _italian_has_non_con_oblique(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report an obl or nmod complement not introduced by *con*.
+
+    A spatial, temporal or measure oblique marks the literal *entrare* (*quando
+    c'entrai la prima volta*, *ci sarebbe entrato per ritto un pagliaio*), so
+    only a *con* oblique recovers the idiomatic *entrarci* (*non c'entra con
+    te*). The clause's own marker is not a complement and is not read here.
+    """
+    return any(
+        token.head == verb_ordinal
+        and token.dependency in {"obl", "nmod"}
+        and not _italian_has_marker(tokens, ordinal, {"con"})
+        for ordinal, token in enumerate(tokens)
+    )
+
+
+def _italian_person(token: Any) -> str | None:
+    """Return the token's analyzer Person, when it supplied one."""
+    morphology = getattr(token, "morphology", None)
+    if not morphology:
+        return None
+    return morphology.get("Person") or None
+
+
+def _italian_first_or_second_person(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report a first- or second-person finite verb or auxiliary.
+
+    The finite verb carries the person; a compound form carries it on the
+    auxiliary and its participle has none. No Person evidence is not a first or
+    second person, so a parse without morphology keeps the third-person reading.
+    """
+    candidates = [tokens[verb_ordinal]]
+    candidates.extend(
+        token
+        for token in tokens
+        if token.head == verb_ordinal and token.dependency.startswith("aux")
+    )
+    return any(_italian_person(token) in {"1", "2"} for token in candidates)
+
+
+def _italian_forbidden_shape(
+    entry: ItalianProcomplementare, tokens: list[Any], verb_ordinal: int
+) -> bool:
+    """Report a complement or person guard that keeps the base verb (§2)."""
+    return (
+        (
+            bool(entry.forbidden_complements)
+            and _italian_has_complement(tokens, verb_ordinal, entry.forbidden_complements)
+        )
+        or (entry.forbids_infinitive and _italian_has_complement(tokens, verb_ordinal, {"xcomp"}))
+        or (entry.forbids_bare_infinitive and _italian_has_bare_infinitive(tokens, verb_ordinal))
+        or (entry.forbids_non_con_oblique and _italian_has_non_con_oblique(tokens, verb_ordinal))
+        or (
+            entry.forbids_first_or_second_person
+            and _italian_first_or_second_person(tokens, verb_ordinal)
+        )
+    )
+
+
+def _italian_missing_required_shape(
+    entry: ItalianProcomplementare, tokens: list[Any], verb_ordinal: int
+) -> bool:
+    """Report a signature shape the entry requires and the parse lacks (§2)."""
+    return (
+        entry.requires_a_infinitive and not _italian_has_a_infinitive(tokens, verb_ordinal)
+    ) or (entry.requires_con_oblique and not _italian_has_con_oblique(tokens, verb_ordinal))
+
+
+def italian_procomplementare_match(
+    base_lemma: str,
+    tokens: list[Any],
+    verb_ordinal: int,
+    multiword_tokens: Any = (),
+) -> tuple[ItalianClitic, ...] | None:
+    """Return the clitics that give ``base_lemma`` its Full lemma, or None.
+
+    The read is the shared clitic-dependent one: surfaces, actual relations and
+    placement, never the clitic lemma and never the spelling fallback §3 uses.
+    A partial match, an ambiguous complement or a shape the entry excludes
+    returns None, so the caller keeps the base verb (ADR 0186 §2).
+    """
+    entry = ITALIAN_PROCOMPLEMENTARI.get(base_lemma)
+    if entry is None or tokens[verb_ordinal].pos != "VERB":
+        return None
+    if _italian_has_complement(tokens, verb_ordinal, {"expl:impers"}):
+        return None
+    clitics = italian_verb_clitics(tokens, verb_ordinal, multiword_tokens=multiword_tokens)
+    matched = _italian_match_clitic_requirements(clitics, entry.clitics)
+    if matched is None:
+        return None
+    blocked = _italian_forbidden_shape(
+        entry, tokens, verb_ordinal
+    ) or _italian_missing_required_shape(entry, tokens, verb_ordinal)
+    return None if blocked else matched
+
+
 def italian_clitic_host_lemma(
     surface: str, raw_lemma: str, upos: str, previous_upos: str | None
 ) -> str | None:
@@ -1786,6 +2374,7 @@ class Producer:
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         recovered: set[int] = set()
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
@@ -1795,8 +2384,9 @@ class Producer:
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
+            self._rewrite_italian_pronominal_headwords(tokens, multiword_tokens)
+            self._rewrite_italian_procomplementari(tokens, multiword_tokens)
 
-        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
 
         start = tokens[0].location.start_offset if tokens else 0
@@ -2133,6 +2723,63 @@ class Producer:
                 continue
             token.canonical_lemma = cls._canonical_lemma("it", lemma)
 
+    @classmethod
+    def _rewrite_italian_pronominal_headwords(
+        cls, tokens: list[Any], multiword_tokens: Any
+    ) -> None:
+        """Give an inherently pronominal verb its *-si* headword (ADR 0186 §3).
+
+        The verb must be on the closed list and carry a reflexive clitic
+        dependent or a clitic written on the verb; only the canonical lemma
+        changes, so the raw lemma and the source text stay untouched.
+        Alternating reflexives are not on the list, and an impersonal or
+        passive *si* is not a reflexive clitic (ADR 0186 §6).
+        """
+        for ordinal, token in enumerate(tokens):
+            headword = ITALIAN_PRONOMINAL_HEADWORDS.get(token.canonical_lemma)
+            if headword is None or token.pos != "VERB":
+                continue
+            if cls._italian_clause_is_passive(tokens, ordinal):
+                continue
+            clitics = italian_verb_clitics(
+                tokens,
+                ordinal,
+                multiword_tokens=multiword_tokens,
+                include_spelling=True,
+            )
+            if italian_reflexive_clitic(clitics) is not None:
+                token.canonical_lemma = headword
+
+    @classmethod
+    def _rewrite_italian_procomplementari(cls, tokens: list[Any], multiword_tokens: Any) -> None:
+        """Give an opaque procomplementare its Full lemma (ADR 0186 §2).
+
+        The verb must be on the closed list and match its full clitic
+        signature, guards included; only the canonical lemma changes, so the
+        raw lemma and the source text stay untouched. An ambiguous signature
+        keeps the base verb, and the §6 exclusions are not on the list.
+        """
+        for ordinal, token in enumerate(tokens):
+            entry = ITALIAN_PROCOMPLEMENTARI.get(token.canonical_lemma)
+            if entry is None:
+                continue
+            if (
+                italian_procomplementare_match(
+                    token.canonical_lemma, tokens, ordinal, multiword_tokens
+                )
+                is None
+            ):
+                continue
+            token.canonical_lemma = entry.headword
+
+    @staticmethod
+    def _italian_clause_is_passive(tokens: list[Any], verb_ordinal: int) -> bool:
+        """Report a passive clause: an *aux:pass* or *nsubj:pass* dependent."""
+        return any(
+            token.head == verb_ordinal and token.dependency in {"aux:pass", "nsubj:pass"}
+            for token in tokens
+        )
+
     @staticmethod
     def _retag_italian_ordinals(tokens: list[Any]) -> None:
         """Emit a written ordinal as NUM so it is never vocabulary.
@@ -2167,7 +2814,7 @@ class Producer:
         return _language_family(language) == "it"
 
     @staticmethod
-    def _canonical_lemma(language: str, lemma: str) -> str:
+    def _canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
@@ -2185,8 +2832,18 @@ class Producer:
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
-            # apostrophe in the canonical lemma only.
+            # apostrophe in the canonical lemma only. Each closed table applies
+            # from the version that introduced it, so an analysis stamped with
+            # an earlier version reproduces its recorded canonical lemma.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+            italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
+            if _italian_version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
+                value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
+            if _italian_version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
+                # ADR 0186 §5: identity is always the full form. The closed
+                # table runs after the apostrophe fold, so both spellings reach
+                # one entry.
+                value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod
@@ -2198,3 +2855,14 @@ class Producer:
             start_offset=start,
             end_offset=end,
         )
+
+
+def canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
+    """Return a language's canonical lemma for an analyzer lemma.
+
+    ``version`` selects the Italian normalization version whose closed tables
+    apply; omit it for the active version. This is the public form of
+    ``Producer._canonical_lemma`` for readers that re-derive an analyzer lemma
+    from an already normalized artifact.
+    """
+    return Producer._canonical_lemma(language, lemma, version=version)

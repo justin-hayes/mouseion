@@ -80,11 +80,7 @@ def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning)
         "miss under either package: the preposition `col` becomes the noun "
         "`mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: "
         "`spensero` changes to a different wrong lemma, and `accorse`, `pentito` "
-        "and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` "
-        "-> `senza`, is a pending-policy target: the corpus records today's UD "
-        "base form `senz`, and the #3873 identity spec's apocope table may adopt "
-        "the full `senza`, so it is not by itself a reason to reject the "
-        "checkpoint. "
+        "and `addormentati` are unchanged. "
         f"A marginal score change does not justify a {growth} checkpoint, a fresh "
         "Book-evidence change and the Italian identity bump that follows. The "
         "reviewed lemma-exception table and invented-lemma fallback remain "
@@ -122,7 +118,6 @@ class TargetResult:
     form: str
     expected_lemma: str
     expected_pos: str
-    pending_policy: bool
     current_raw: tuple[str, ...]
     variant_raw: tuple[str, ...]
     current_canonical: tuple[str, ...]
@@ -200,7 +195,6 @@ def measure(
                         form=target["form"],
                         expected_lemma=expected,
                         expected_pos=target["pos"],
-                        pending_policy=bool(target.get("pending_policy")),
                         current_raw=current_raw,
                         variant_raw=variant_raw,
                         current_canonical=current_canonical,
@@ -400,15 +394,14 @@ def _changed_table(results: Sequence[TargetResult]) -> str:
 
 def _all_targets_table(results: Sequence[TargetResult]) -> str:
     lines = [
-        "| Target id | Form | Expected | Current raw lemma | Variant raw lemma | Raw outcome | Policy |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Target id | Form | Expected | Current raw lemma | Variant raw lemma | Raw outcome |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for result in results:
-        policy = "pending" if result.pending_policy else ""
         lines.append(
             f"| {result.id} | `{result.form}` | `{result.expected_lemma}` | "
             f"{_join(result.current_raw)} | {_join(result.variant_raw)} | "
-            f"{_outcome(result)} | {policy} |"
+            f"{_outcome(result)} |"
         )
     return "\n".join(lines)
 
@@ -450,7 +443,6 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
     fixed = [result for result in results if result.variant_match and not result.current_match]
     broken = [result for result in results if result.current_match and not result.variant_match]
     changed = [result for result in results if result.changed]
-    pending = [result for result in results if result.pending_policy]
     return "\n".join(
         [
             "# Italian lemma package: character-model measurement",
@@ -494,9 +486,7 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             "a raw-lemma match when the expected lemma is the raw lemma of at least "
             "one emitted word overlapping the target's document-absolute span. "
             "Multiword tokens contribute every word they expand to. Canonical matches "
-            "apply the same test to the producer's canonical lemma. Targets marked "
-            "`pending` in the appendix depend on the #3873 identity policy and are "
-            "still measured, because the marker is metadata, not a waiver.",
+            "apply the same test to the producer's canonical lemma.",
             "",
             "Token surfaces and document-absolute spans were identical in both "
             f"runs: **{'yes' if provenance.boundaries_identical else 'no'}**. "
@@ -517,7 +507,6 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             f"- Broken by the variant: {len(broken)} ("
             + (", ".join(f"`{result.form}`" for result in broken) or "none")
             + ")",
-            f"- Targets pending the #3873 identity policy: {len(pending)}",
             "",
             "## Stanza lemma-error targets (D5)",
             "",

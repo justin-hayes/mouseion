@@ -508,8 +508,10 @@ type StudyMaterialReadyContent struct {
 	// passage when one applies.
 	Cited   StudyCitations
 	Passage StudyPassage
-	// MatchedTokenOrdinals are an Idiom's matched words in the sentence, or a
-	// separable verb's verb token and particles; any other word has none.
+	// MatchedTokenOrdinals are an Idiom's matched words in the sentence, a
+	// separable verb's verb token and particles, or an Italian Full lemma's
+	// verb and clitics written apart from it; any other word has none, and a
+	// clitic written on the verb is covered by its Multiword written form.
 	MatchedTokenOrdinals []int
 }
 

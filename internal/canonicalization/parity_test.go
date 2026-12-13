@@ -27,11 +27,18 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 		var fixture struct {
 			Raw       string `json:"raw"`
 			Canonical string `json:"canonical"`
+			Version   string `json:"version"`
 		}
 		require.NoError(t, json.Unmarshal(scanner.Bytes(), &fixture))
 		rows++
 		t.Run(fixture.Raw, func(t *testing.T) {
-			require.Equal(t, fixture.Canonical, profile.Canonical(fixture.Raw))
+			selected := profile
+			if fixture.Version != "" {
+				versioned, err := Lookup(profile.Language(), fixture.Version)
+				require.NoError(t, err, "the fixture's version must stay registered")
+				selected = versioned
+			}
+			require.Equal(t, fixture.Canonical, selected.Canonical(fixture.Raw))
 		})
 	}
 	require.NoError(t, scanner.Err())

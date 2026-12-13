@@ -66,8 +66,7 @@ section is the acceptance contract.
    *Fui* take the UD UPOS, *poveri* is ADJ, *po'* and *Monte* are eligible under
    ADR 0148, *usati* maps to *usare*). Each target records its surface,
    expected canonical lemma, UPOS, vocabulary decision and document-absolute
-   span; targets that wait on the #3873 identity policy are marked
-   `pending_policy` and expected at today's UD base form. Sentences also record
+   span. Sentences also record
    the reviewed Multiword-token and person Named-entity spans, and tokens carry
    the analyzer morphology, dependency and head the Italian overlay reads. The
    check replays the corpus through the exact pinned Stanza 1.15.1 combined
@@ -83,16 +82,72 @@ allowlist with one record per failing invariant: the object's scope, id and
 span, the check (`python` or `go`), the invariant and its defect class. A check
 fails when an allowlisted invariant starts passing, so each repair deleted only
 its own records, and #3888 deleted the last defect record. The list now holds
-only accepted model limits, each with a reason; a `pending_policy` target is
-never allowlisted, because a policy decision and a model limit are different
-categories with different exits. The limits are the pinned model tagging the
-common noun *monti* a person and PROPN, the main verb *volere* AUX, the
+only accepted model limits, each with a reason. The limits are the pinned model
+tagging the common noun *monti* a person and PROPN, the main verb *volere* AUX, the
 quantifier *poca* and the adjective *pure* ADV, and the boat name *Speranza*
 NOUN, where the corpus reviews the content-word reading; the focus particle
 *pure*, which the corpus reviews as ineligible but which shares the ADV tag
 with a real adverb; and *né* ADV where the corpus reviews CCONJ, a tag
 disagreement that leaves eligibility unchanged because both tags are function
 words.
+
+### Identity contract
+
+Italian follows the shared opaque-versus-compositional rule (ADR 0186 §1). A
+pronominal or mediopassive verb whose meaning cannot be composed from its base
+verb and its clitics, and which the dictionary lists under its own headword, is
+studied through that headword. A compositional one keeps the analyzer's base
+verb, and a pronominal meaning the dictionary lists only as a sense under the
+base verb stays there. A single-word headword becomes a Full lemma; a multiword
+headword is reached as an Idiom (ADR 0137) and keeps the token's base-verb
+identity. Full lemmas are decided by closed, reviewed lists, never at run time,
+and the producer rewrites only the canonical lemma: the raw lemma and the source
+text stay as printed.
+
+The procomplementari list, with each entry's clitic signature:
+
+| Full lemma | Base verb | Signature |
+|---|---|---|
+| *farcela* | *fare* | `ce`/`c'` `expl` + `la`/`l'` `obj` |
+| *prendersela* | *prendere* | reflexive clitic `me`/`te`/`se`/`ce`/`ve` `expl` + `la`/`l'` `obj` |
+| *cavarsela* | *cavare* | reflexive clitic `expl` + `la`/`l'` `obj` |
+| *sentirsela* | *sentire* | reflexive clitic `expl` + `la`/`l'` `obj`, with no bare infinitival `xcomp`/`ccomp` complement |
+| *avercela* | *avere* | `ce`/`c'` `iobj` or `expl` + `la`/`l'` `obj`, with a `con`-marked `obl` complement |
+| *metterci* | *mettere* | `ci` `expl` plus an infinitival `xcomp`/`ccomp` introduced by *a* |
+| *volerci* | *volere* | `ci` `expl`, with no infinitival `xcomp` complement; a first- or second-person verb or auxiliary keeps *volere* |
+| *entrarci* | *entrare* | `ci` `expl`, with no `obl`/`nmod` complement other than a `con`-marked one |
+| *starci* | *stare* | `ci` `expl`, and the clitic is the verb's only complement |
+
+A proclitic (*ce l'ho fatta*) and an enclitic written on the verb (*farcela*,
+*prendertela*, which the analyzer records as a Multiword token with the clitics
+split out) are one signature. Detection reads the clitic surfaces, their actual
+dependency relations and attached or separate placement, never the clitic lemma,
+so the *l'*/*l’* lemma flip (*lo* vs *il*) cannot change the result. A partial
+match, a missing complement or an excluded shape keeps the base verb (see
+[Accepted limitations](#accepted-limitations)). The clitic tokens of a recovered
+expression are PRON, so they are never eligible occurrences.
+
+The inherently pronominal list is *pentirsi*, *accorgersi*, *vergognarsi*,
+*arrabbiarsi*, *lamentarsi* and *fidarsi*. A verb on it takes its *-si* headword
+when it carries a reflexive clitic dependent (`expl` or `iobj`) or an enclitic,
+in finite forms, the participle and the enclitic infinitive alike. Alternating
+reflexives (*mi alzo*, *si lava*) keep the base verb, and impersonal or passive
+*si* never triggers the list.
+
+Two closed tables in the Italian canonicalization profile, mirrored in Go and
+the producer, change the canonical lemma only. The accent-misspelling table maps
+the grave-for-acute *-ché* words (*perchè → perché*, *poichè → poiché*, *finchè
+→ finché*, *affinchè → affinché*, *benchè → benché*, *giacchè → giacché*,
+*dacchè → dacché*, *nonchè → nonché*, *allorchè → allorché*, *sicchè →
+sicché*), *caffé → caffè* and *E' → è*. The apostrophe-apocope table maps *mo'*
+and *mo’* to *modo*, *be'* to *beh*, *po'* to *poco*, *Sant'* to *santo* and
+*Senz'* to *senza*; consonant apocopes (*bel*, *signor*, *gran*) already reach
+their full form from the analyzer. Identity is always the full form, U+2019
+folds to the ASCII apostrophe, and the same tables normalise idiom headword
+words in dictionary derivation, so *far finta* and *fare finta* are one Idiom.
+There is no generic accent folding or elision rule, and no entry folds one real
+word onto another: *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*,
+*è*/*e* and *tè*/*te* stay distinct.
 
 ### Acceptance checks
 
@@ -103,14 +158,17 @@ words.
 | Articulated prepositions | *col*, *coi*, *pel*, *pei*, sentence-initial *Agli* and quote-adjacent *“Alle* split into ADP + DET, and none of the components is eligible. The analyzer's *bel* → *ben* + *il* and *nulla* → *nu* + *la* splits collapse back, so *bel* is *bello* ADJ and *nulla* is one PRON. The 43 everyday contractions the analyzer already splits are unchanged, a content word that shares a written form (*collo*, *pelle*) keeps its analysis, and any other Multiword split is rejoined as one word. |
 | Clitic-on-verb recovery | *dillo* → *dire*, *dandoglielo* → *dare*, *Dimostramelo* → *dimostrare*, *Alzati* → *alzare* and *fallo* → *fare* VERB, with *di'*, *fa'*, *da'*, *sta'* and *va'* as their verbs. A recovery is accepted only when the recovered lemma is in the committed Italian Study frequency table; the noun *fallo* and a stripped stem outside that table are untouched; a person Named entity that covered a recovered verb is dropped. The raw lemma and the source text are never rewritten, and the [precision report](../evidence/italian-clitic-recovery-precision.md) records the reviewed rows. |
 | Lemma exceptions | A reviewed, committed table (`nlp/italian_lemma_exceptions.json`) repairs *arrossì* → *arrossire*, *spensero* → *spegnere*, *accorse* → *accorgere*, *pentito* → *pentire* and *addormentati* → *addormentare*, keyed by the cleaned surface and the analyzer's UPOS. It applies after clitic-host recovery; the loader rejects a malformed key and any override target absent from the Italian Study frequency table; the raw lemma and the source text are never rewritten. |
+| Full lemmas | *farcela*, *prendersela*, *cavarsela*, *avercela*, *sentirsela*, *metterci*, *volerci*, *entrarci* and *starci* take their Full lemma only on the clitic signature above, in the proclitic, separated and enclitic spellings; the raw lemma and source text are unchanged, and the recovered clitic tokens are never eligible. Every signature and exclusion is pinned by the producer tests (`test_italian_procomplementari_take_their_full_lemma`, `test_italian_procomplementari_keep_the_base_verb_on_an_ambiguous_signature`), the corpus's proc targets, the deterministic companion (`TestItalianProcomplementareCliticsAreNotEligible`, `TestItalianFullLemmaComponentsAnchor`) and the [precision report](../evidence/italian-procomplementare-recovery-precision.md). |
+| Pronominal *-si* headwords | *pentirsi*, *accorgersi*, *vergognarsi*, *arrabbiarsi*, *lamentarsi* and *fidarsi* take their *-si* headword from a reflexive clitic surface and relation, in finite forms, the participle and the enclitic infinitive, while alternating reflexives and impersonal or passive *si* keep the base verb. The corpus's refl and encl targets and the producer tests (`test_italian_inherently_pronominal_verbs_take_their_si_headword`, `test_italian_enclitic_infinitives_take_the_si_headword`, `test_italian_alternating_reflexives_keep_the_base_verb`, `test_italian_impersonal_and_passive_si_keep_the_base_verb`) pin it, and the [precision report](../evidence/italian-pronominal-recovery-precision.md) records the reviewed rows. |
+| Full-lemma cards | A Full lemma's card looks up and cites its own dictionary headword and never the base verb's senses; a missing entry falls back to the contextual Gloss without blocking the word. Every written component (the verb and each separate clitic) is marked in the sentence, and an enclitic written on the verb is covered by the written form the card bolds. `TestItalianFullLemmaCardLooksUpItsOwnHeadword`, `TestItalianFullLemmaWithoutADictionaryEntryGetsAContextualGloss`, `TestItalianFullLemmaMarksEveryComponent`, `TestItalianFullLemmaLookupReadsItsOwnHeadword` and `TestItalianFullLemmaLookupDoesNotFallBackToTheBaseVerb` pin it. |
 | Dialogue sentences | The three probe dialogue cases persist as the reviewed number of complete sentences: a closing `”` stays on the sentence it closes, a dash-led incise `— Vieni? — chiese lui.` stays with the question it follows, and a lone leading em or en dash joins the line it opens. Plain prose and the French and German behaviours are unchanged, and such a sentence is eligible as a Representative when the sentence-quality boundary rule otherwise accepts it. |
 | Abbreviations | A title abbreviation from *Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.* and *S.* never ends a sentence, so `Il Sig. Ferri e il Dott. Galli arrivarono` stays one. Mid-sentence *p. es.* joins, while *ecc.* continues the sentence only before a lowercase word and still ends it before a capital. A title token keeps the analyzer's raw lemma and carries the expanded title as its canonical lemma (*Sig.* → *signore*), the pieces of *p. es.* are UPOS `X` and ineligible under either of the analyzer's tokenizations, and *S. Pietro* does not regress. |
 | Ellipsis tokens | A trailing `…` or ASCII `...` fused to a word is split into its own punctuation token, so *Era…* yields *Era* with its own lemma and part of speech; a mid-sentence ellipsis followed by a lower-case word continues the sentence, and source text and offsets are unchanged. |
-| Canonical identity | Italian analyses carry the `italian` profile, registered under the same name and version in the Go canonicalization registry and the producer, so a `Lookup` by the stamped version always resolves. It applies NFC and full case folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical lemma only, U+2019 folds to the ASCII apostrophe and the same Unicode punctuation and symbol edge cleaning runs in both implementations. Version 2 introduced the profile; the dialogue, ordinal, abbreviation, ellipsis, contraction, clitic and lemma repairs each raised it once, and the final analysis repairs raised it to version 10. |
+| Canonical identity | Italian analyses carry the `italian` profile, registered under the same name and version in the Go canonicalization registry and the producer, so a `Lookup` by the stamped version always resolves. It applies NFC and full case folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*, *è*/*e* and *tè*/*te* stay distinct. In the canonical lemma only, U+2019 folds to the ASCII apostrophe, the same Unicode punctuation and symbol edge cleaning runs in both implementations, and a closed table corrects the grave-for-acute accent misspellings *perchè* → *perché*, *poichè* → *poiché*, *finchè* → *finché*, *caffé* → *caffè* and *E'* → *è* without touching the raw lemma or the source text. Version 2 introduced the profile; the dialogue, ordinal, abbreviation, ellipsis, contraction, clitic and lemma repairs each raised it once, the final analysis repairs raised it to version 10, the accent-misspelling table raised it to version 11, the inherently pronominal *-si* headword recovery raised it to version 12, the closed apostrophe-apocope table raised it to version 13, and the opaque procomplementare recovery raised it to version 14. That table maps *mo'* and *mo’* to *modo*, *be'* to *beh*, *po'* to *poco*, *Sant'* to *santo* and *Senz'* to *senza*, applied to the canonical lemma only, identically in Go and the producer (ADR 0186 §5). |
 | Analysis updates | Raising the Italian identity raises Italian's Analysis pipeline identity only. An existing Italian Book analysed under an earlier identity is offered an Analysis update that carries the learner's Lemma corrections and Occurrence exclusions onto unchanged words (ADR 0107, ADR 0126); German, French and Greek Books are offered nothing. |
 | Target anchoring | Every target in the committed corpus anchors on its written span through a persisted token or Multiword offset, including the ASCII and typographic apostrophe forms, the contraction splits and the elided articles. |
 | Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` is 4 because acceptance changed, and German, French and Greek scoring is unchanged. |
-| Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation normalises each headword word the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*, *voler* → *volere*, *amor* → *amore*. The source headword stays the display form, the ordered matcher stays, and German, French and Greek headwords are unchanged. |
+| Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation stores each headword word in its full form, so *far finta* and *fare finta* are one Idiom and an elision or contraction keeps its written form, while the matching words normalise the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*. The ordered matcher stays, and German, French and Greek headwords are unchanged. |
 | Provisioning and provenance | `it` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the pinned Stanza 1.15.1 artifacts (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) at the pinned manifest and Hugging Face revision and verifies their sha256, failing fatally on a mismatch. Serving is offline, and the marker records the Italian package selection and checksums. |
 | Failure isolation | A failed Italian warmup leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
 
@@ -155,12 +213,38 @@ learner's own books.
   analyzer's Multiword expander was measured and rejected because it false-split
   common forms and did not improve the identity
   ([evidence](../evidence/italian-clitic-mwt-forcing.md)).
+- **Ambiguous clitic signatures keep the base verb.** Locative *ci* +
+  *mettere* with an object (*ci metti il sale*), *la* + *prendere* with no
+  reflexive clitic (*la prende*), locative *ci* + *volere* with an infinitive
+  (*ci voglio andare*), *ci* + *stare* with a subject, object, locative or
+  clause complement, *ci* + *entrare* with any non-*con* `obl`/`nmod`
+  complement (*quando c'entrai la prima volta*), *sentire* + *la* with a bare
+  infinitive (*me la sentivo rombare*), and first- or second-person *ci* +
+  *volere* (*ci volevamo bene*) all keep the analyzer's base verb. A *con*
+  oblique still recovers *entrarci* (*non c'entra con te*). *Esserci*,
+  *andarsene* and *smetterla* keep *essere*, *andare* and *smettere*, including
+  *c'è*, *me ne vado* and *smettila* (ADR 0186 §6). The corpus's *e lui ci sta*
+  keeps *stare* because *ci* is `iobj` beside the subject.
+- **A recovered Full lemma clears the Study frequency floor on its own form.**
+  *sentirsela* is absent from the committed Italian table (which has only
+  *sentirselo*), but the floor sums the lemma and the observed surface forms,
+  and *sento* alone scores 5.12 against the 3.0 floor. The identity can
+  therefore enter Study when the learner's text supplies such a form, like any
+  other word.
+- **An identity split starts the new word fresh.** When a procomplementare or
+  *-si* headword splits an existing base-verb identity, the base verb keeps its
+  progress and the Full lemma enters Study under the normal rules, including the
+  floor. The raw lemma and source text are preserved, and only new analyses are
+  affected.
+- **A multiword headword is an Idiom, not a Full lemma.** It keeps the token's
+  base-verb identity and is reached through the Dictionary index (ADR 0137), so
+  it never becomes a Full lemma.
 - **The lemma package stays `combined_nocharlm`.** The character-model variant
-  fixed one hallucination and one clitic lemma but broke *Senz'* and produced
-  its own bad lemmas, for a marginal corpus score change and a larger
-  checkpoint, so it was not adopted. The reviewed exception table covers the
-  known cases; an invented lemma outside it stays out of Study through the
-  frequency floor but still damages coverage
+  fixed one hallucination and one clitic lemma but produced its own bad lemmas,
+  for a marginal corpus score change and a larger checkpoint, so it was not
+  adopted. The reviewed exception table covers the known cases; an invented
+  lemma outside it stays out of Study through the frequency floor but still
+  damages coverage
   ([evidence](../evidence/italian-lemma-package-charlm.md)).
 - **The Sentence quality overlay inherits the German knock-out shape.** It
   rejects verbless fragments and can still prefer or lose a sentence whose

@@ -1611,10 +1611,17 @@ analysis evidence, so editing it changes no analysis.
 _Avoid_: grammar entry, Smyth note, definition (alone).
 
 **Full lemma** (compound lexeme):
-The reattached dictionary lemma of a separable verb — `aufstehen` rather than
-the analyzer's base `stehen` — formed by joining the separable particle to the
-verb's lemma. For German, the full lemma is the vocabulary identity; the
-analyzer's base form is preserved as the raw lemma.
+The dictionary lemma a word's meaning lives in, reattached from the analyzer's
+base form: *aufstehen* rather than *stehen* for a German separable verb,
+*farcela* rather than *fare* and *pentirsi* rather than *pentire* for an
+Italian procomplementare or inherently pronominal verb. A single-word headword
+becomes a Full lemma, decided by a closed list, and the analyzer's base form is
+preserved as the raw lemma. An opaque pronominal or mediopassive verb, whose
+meaning cannot be composed from the base verb and its clitics or voice, is
+reached through its own headword; a compositional one keeps the base verb; one
+whose meaning the dictionary lists only as a sense under the base verb stays
+there. A multiword headword is reached as an Idiom, not a Full lemma (ADR 0186
+§1).
 _Avoid_: compound lemma (ambiguous with lexical compounding), prefixed lemma.
 
 **Adjectival noun**:
@@ -1632,7 +1639,8 @@ _Avoid_: noun form, nominalization (also covers *das Lesen*), substantive.
 **Lemma**:
 The citation form an analyzer assigns to a token (for example `stehen`), the
 raw input from which a language-specific normalization profile derives the
-canonical lemma. Not to be confused with the full lemma of a separable verb.
+canonical lemma. Not to be confused with a Full lemma, a reattached dictionary
+headword.
 _Avoid_: root (morphology), base form (ambiguous).
 
 **Effective vocabulary identity**:

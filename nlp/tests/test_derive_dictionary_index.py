@@ -2069,33 +2069,42 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
     module = load_script()
     function_words = module.GermanFunctionWords()
     cases = {
-        # Already the analysis's words.
-        "a piedi": ["a", "piedi"],
-        "di nuovo": ["di", "nuovo"],
-        "a poco a poco": ["a", "poco", "a", "poco"],
-        # A consonant apocope takes its full form.
-        "voler dire": ["volere", "dire"],
-        "far finta": ["fare", "finta"],
-        "per amor del cielo": ["per", "amore", "di", "il", "cielo"],
+        # Already the analysis's words; the identity keeps the written headword.
+        "a piedi": ("a piedi", ["a", "piedi"]),
+        "di nuovo": ("di nuovo", ["di", "nuovo"]),
+        "a poco a poco": ("a poco a poco", ["a", "poco", "a", "poco"]),
+        # A consonant apocope takes its full form in the identity and words.
+        "voler dire": ("volere dire", ["volere", "dire"]),
+        "far finta": ("fare finta", ["fare", "finta"]),
+        "per amor del cielo": ("per amore del cielo", ["per", "amore", "di", "il", "cielo"]),
+        # An apostrophe apocope does the same (ADR 0186 §5).
+        "a mo' di": ("a modo di", ["a", "modo", "di"]),
+        "un po' di": ("un poco di", ["un", "poco", "di"]),
         # An elision splits at the apostrophe, typographic apostrophe included.
-        "essere d'accordo": ["essere", "d'", "accordo"],
-        "essere d\u2019accordo": ["essere", "d'", "accordo"],
+        "essere d'accordo": ("essere d'accordo", ["essere", "d'", "accordo"]),
+        "essere d\u2019accordo": ("essere d\u2019accordo", ["essere", "d'", "accordo"]),
+        # An elided apocope expands joined in the identity too, so it agrees
+        # with the matching words instead of splitting the Idiom.
+        "sant'antonio abate": ("santo antonio abate", ["santo", "antonio", "abate"]),
+        "sant\u2019antonio abate": ("santo antonio abate", ["santo", "antonio", "abate"]),
+        "Sant'Antonio abate": ("Santo Antonio abate", ["santo", "antonio", "abate"]),
+        "senz'altro aiuto": ("senza altro aiuto", ["senza", "altro", "aiuto"]),
         # An articulated preposition expands into its two words.
-        "in bocca al lupo": ["in", "bocca", "a", "il", "lupo"],
-        "avere a che fare": ["avere", "a", "che", "fare"],
-        "valere la pena": ["valere", "la", "pena"],
-        "tornare a galla": ["tornare", "a", "galla"],
-        "per forza": ["per", "forza"],
-        "di solito": ["di", "solito"],
-        "a bocca aperta": ["a", "bocca", "aperta"],
-        "fare finta": ["fare", "finta"],
-        "dare retta": ["dare", "retta"],
-        "prendere in giro": ["prendere", "in", "giro"],
-        "venire in mente": ["venire", "in", "mente"],
-        "fare a meno": ["fare", "a", "meno"],
-        "fare buio": ["fare", "buio"],
+        "in bocca al lupo": ("in bocca al lupo", ["in", "bocca", "a", "il", "lupo"]),
+        "avere a che fare": ("avere a che fare", ["avere", "a", "che", "fare"]),
+        "valere la pena": ("valere la pena", ["valere", "la", "pena"]),
+        "tornare a galla": ("tornare a galla", ["tornare", "a", "galla"]),
+        "per forza": ("per forza", ["per", "forza"]),
+        "di solito": ("di solito", ["di", "solito"]),
+        "a bocca aperta": ("a bocca aperta", ["a", "bocca", "aperta"]),
+        "fare finta": ("fare finta", ["fare", "finta"]),
+        "dare retta": ("dare retta", ["dare", "retta"]),
+        "prendere in giro": ("prendere in giro", ["prendere", "in", "giro"]),
+        "venire in mente": ("venire in mente", ["venire", "in", "mente"]),
+        "fare a meno": ("fare a meno", ["fare", "a", "meno"]),
+        "fare buio": ("fare buio", ["fare", "buio"]),
     }
-    for headword, expected in cases.items():
+    for headword, (identity, expected) in cases.items():
         item = {
             "word": headword,
             "lang_code": "it",
@@ -2104,9 +2113,54 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         }
         assert module.idiom_entry_candidate(item, function_words, frozenset()) == (
             "it",
-            headword,
+            identity,
             expected,
         )
+
+
+def test_italian_idiom_apocope_and_full_form_headwords_are_one_idiom(tmp_path: Path):
+    module = load_script()
+    glosses = {
+        "far finta": "to pretend",
+        "fare finta": "to pretend, full form",
+        "a mo' di": "like",
+        "a modo di": "like, full form",
+    }
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": [gloss]}],
+            }
+            for headword, gloss in glosses.items()
+        ],
+    )
+
+    # ADR 0186 §5: identity is the full form, so the apocopated and full-form
+    # headwords share one entry instead of being two Idioms.
+    assert entries == [
+        ("it", "a modo di", "", ["like", "like, full form"], "wiktionary"),
+        ("it", "fare finta", "", ["to pretend", "to pretend, full form"], "wiktionary"),
+    ]
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "a modo di": {"a", "modo", "di"},
+        "fare finta": {"fare", "finta"},
+    }
+
+
+def test_italian_idiom_apostrophe_table_is_the_producer_table():
+    from mouseion_nlp.italian_tables import ITALIAN_APOSTROPHE_APOCOPES
+
+    module = load_script()
+
+    assert module.ITALIAN_APOSTROPHE_APOCOPES is ITALIAN_APOSTROPHE_APOCOPES
 
 
 def test_idiom_headword_normalisation_is_italian_only():
@@ -2153,18 +2207,18 @@ def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_
         ],
     )
 
-    # The source headword stays the display form.
+    # The headword identity is the full form, so the apocopes are expanded.
     assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
-        headwords
+        ["in bocca al lupo", "per amore del cielo", "essere d'accordo", "volere dire"]
     )
     matching = {}
     for word, headword, _source in words:
         matching.setdefault(headword, set()).add(word)
     assert matching == {
         "in bocca al lupo": {"in", "bocca", "a", "il", "lupo"},
-        "per amor del cielo": {"per", "amore", "di", "il", "cielo"},
+        "per amore del cielo": {"per", "amore", "di", "il", "cielo"},
         "essere d'accordo": {"essere", "d'", "accordo"},
-        "voler dire": {"volere", "dire"},
+        "volere dire": {"volere", "dire"},
     }
 
 
