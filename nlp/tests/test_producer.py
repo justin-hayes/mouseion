@@ -1200,7 +1200,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "3"
+    assert artifact.normalization_profile.version == "5"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -1224,6 +1224,73 @@ def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> Non
     assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
     assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
     assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
+
+
+def test_greek_retags_analyzer_marked_abbreviations_as_x() -> None:
+    """*Abbr=Yes* markers make a listed abbreviation X, whatever its case."""
+    text = "π.χ. Ο.Η.Ε. κ.ά. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ.", "ADV", "Abbr=Yes", 0, 4, id=1)),
+        token("Ο.Η.Ε", word("Ο.Η.Ε", "Ο.Η.Ε.", "PROPN", "Abbr=Yes", 5, 11, id=2)),
+        token("κ.ά", word("κ.ά", "κ.άς", "NOUN", "Abbr=Yes", 12, 16, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 17, 20, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "X", "ADJ"]
+    assert [token.raw_lemma for token in sentence.tokens] == [
+        "π.χ.",
+        "Ο.Η.Ε.",
+        "κ.άς",
+        "νέος",
+    ], "the raw lemma and the source text stay untouched"
+
+
+def test_greek_retags_an_abbreviation_whose_span_absorbs_its_full_stop() -> None:
+    """The GDT tokenizer leaves the stop on the span or the raw lemma, not Abbr."""
+    text = "π.χ. αι. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ", "ADV", None, 0, 4, id=1)),
+        token("αι", word("αι", "αι.", "NOUN", None, 5, 8, id=2)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 9, 12, id=3)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "ADJ"]
+    assert sentence.tokens[1].raw_lemma == "αι."
+
+
+def test_greek_retags_a_listed_abbreviation_with_a_separate_full_stop() -> None:
+    """*κτλ.* arrives with neither Abbr=Yes nor the stop on its span."""
+    text = "φρούτα κτλ. νέα"
+    tokens = [
+        token("φρούτα", word("φρούτα", "φρούτο", "NOUN", None, 0, 6, id=1)),
+        token("κτλ", word("κτλ", "κτλ", "ADV", None, 7, 10, id=2)),
+        token(".", word(".", ".", "PUNCT", None, 10, 11, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 12, 15, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["NOUN", "X", "PUNCT", "ADJ"]
+
+
+def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
+    """A sentence-final word, or a word equal to an entry with no stop, is not X."""
+    text = "θα πω. δηλ νέα"
+    tokens = [
+        token("θα", word("θα", "θα", "AUX", None, 0, 2, id=1)),
+        token("πω", word("πω", "λέγω", "VERB", None, 3, 6, id=2)),
+        token("δηλ", word("δηλ", "δηλ", "NOUN", None, 7, 10, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 11, 14, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ"]
+    assert sentence.tokens[1].canonical_lemma == "λέγω"
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
@@ -1851,6 +1918,15 @@ def _italian_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | No
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
     )
     return producer.analyze(text, "it").sentences[0]
+
+
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
 
 
 def test_italian_recovers_the_host_verb_from_a_clitic_cluster() -> None:
@@ -4772,7 +4848,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "3"
+    assert producer.normalization_identity("el")[1] == "5"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

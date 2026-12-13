@@ -249,6 +249,16 @@ Modern Greek (`el`):
    form, the ordered matcher stays, every other language's idiom headwords are
    unchanged, and no Analysis update is needed because matching runs over the
    persisted analysis and the counts rebuild on the idiom index version.
+11. the reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*,
+   *μ.Χ.*, *π.μ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the
+   producer retags a listed abbreviation `X` when the analyzer marks it
+   `Abbr=Yes` or writes it with its full stop, whether the stop stays on the
+   token's raw lemma or span or arrives as the next token (as with *κτλ.*). An
+   all-capital word, a sentence-final word, and *κα* written without the stop
+   keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
+   excluded; the Greek normalization version rises to 5, and existing Greek
+   Books are offered an Analysis update (ADR 0107) while German, Italian and
+   French are unchanged.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

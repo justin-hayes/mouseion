@@ -37039,18 +37039,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    16,
-    20
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "python",
    "invariant": "lemma",
    "defect": "lemma-unlemmatised-inflected",
    "span": [
@@ -37063,18 +37051,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    47,
-    51
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "python",
    "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
@@ -37082,18 +37058,6 @@
     56
    ],
    "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    54,
-    56
-   ],
-   "ticket": "#3938"
   },
   {
    "scope": "target",
@@ -37157,30 +37121,6 @@
   },
   {
    "scope": "target",
-   "id": "sb-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    101,
-    105
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "token",
-   "id": "sb-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    64,
-    67
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
    "id": "sb-05",
    "check": "python",
    "invariant": "upos",
@@ -37208,48 +37148,12 @@
    "id": "sb-05",
    "check": "python",
    "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    29,
-    32
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    33,
-    37
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "python",
-   "invariant": "upos",
    "defect": "ordinal-eligibility",
    "span": [
     61,
     63
    ],
    "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    68,
-    72
-   ],
-   "ticket": "#3938"
   },
   {
    "scope": "target",
@@ -37324,48 +37228,12 @@
    "ticket": "#3937"
   },
   {
-   "scope": "target",
-   "id": "sb-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    65,
-    69
-   ],
-   "ticket": "#3938"
-  },
-  {
    "scope": "boundary",
    "id": "sb-08",
    "check": "python",
    "invariant": "boundaries",
    "defect": "sentence-split",
    "ticket": "#3934"
-  },
-  {
-   "scope": "target",
-   "id": "sb-08",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    2,
-    8
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-08",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    12,
-    16
-   ],
-   "ticket": "#3938"
   },
   {
    "scope": "target",
@@ -37378,18 +37246,6 @@
     21
    ],
    "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
-  },
-  {
-   "scope": "target",
-   "id": "sb-08",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    17,
-    21
-   ],
-   "ticket": "#3938"
   },
   {
    "scope": "target",
