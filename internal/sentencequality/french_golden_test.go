@@ -401,6 +401,20 @@ func frenchIdiomMatchingWords(headword string) []string {
 	return words
 }
 
+// frenchIdiomReflexivePositions mirrors the derivation's recording of the
+// French reflexive word class (ADR 0187 §2): a standalone se/s' matching word is
+// a required class word, not a German-style placeholder.
+func frenchIdiomReflexivePositions(words []string) []int {
+	positions := make([]int, 0, len(words))
+	for index, word := range words {
+		switch strings.ToLower(strings.ReplaceAll(word, "\u2019", "'")) {
+		case "se", "s'":
+			positions = append(positions, index)
+		}
+	}
+	return positions
+}
+
 // TestFrenchGoldenIdiomExpectationsMatchTheProductionMatcher runs every
 // reviewed corpus Idiom through the production matcher, so the derivation's
 // word-count gate and the matcher's bounds cannot hide behind Python's ordered
@@ -430,12 +444,13 @@ func TestFrenchGoldenIdiomExpectationsMatchTheProductionMatcher(t *testing.T) {
 				checked++
 				words := frenchIdiomMatchingWords(target.Idiom)
 				reviewed := idiom.Entry{
-					Language: "fr",
-					Headword: target.Idiom,
-					UPOS:     "ADV",
-					Words:    words,
-					Source:   "wiktionary",
-					Version:  "golden",
+					Language:   "fr",
+					Headword:   target.Idiom,
+					UPOS:       "ADV",
+					Words:      words,
+					Reflexives: frenchIdiomReflexivePositions(words),
+					Source:     "wiktionary",
+					Version:    "golden",
 				}
 				candidates := idiom.MatchUnanchored(idiom.ParametersForLanguage("fr"), tokens, []idiom.Entry{reviewed})
 				require.Len(t, candidates, 1, "%s/%s: %q does not match through the production matcher",

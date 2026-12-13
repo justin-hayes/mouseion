@@ -21,8 +21,10 @@ const (
 	// FrenchMatcherVersion identifies the French rules: a headword needs two to
 	// five words, counting analyzed words for the minimum (an elision splits one
 	// written word in two) and written words for the maximum (a contraction
-	// expands without lengthening the headword).
-	FrenchMatcherVersion = "idiom-matcher/4"
+	// expands without lengthening the headword), and a reflexive headword word
+	// matches any person's reflexive clitic attached to the entry's verb
+	// (ADR 0187 §2).
+	FrenchMatcherVersion = "idiom-matcher/5"
 	// DefaultGapBound is the initial bounded number of other tokens allowed
 	// between consecutive words of a headword.
 	DefaultGapBound = 2
@@ -73,13 +75,17 @@ func ParametersForLanguage(language string) Parameters {
 // idiom. Words are the language-normalized component words; a German entry's
 // Idiom placeholders stay in the list (they are part of the headword) but
 // Placeholders names their positions so MatchingWords leaves them out of
-// matching. Headword keeps the source's display form.
+// matching. Reflexives names a French headword's reflexive word-class positions
+// (ADR 0187 §2): such a word is required and matches any reflexive clitic
+// attached to the entry's verb, so it is a matched word, not a placeholder.
+// Headword keeps the source's display form.
 type Entry struct {
 	Language     string
 	Headword     string
 	UPOS         domain.UPOS
 	Words        []string
 	Placeholders []int
+	Reflexives   []int
 	Senses       []enrichment.LexicalSense
 	Source       string
 	Version      string
@@ -141,14 +147,16 @@ type Candidate struct {
 // tokens between consecutive words; a headword must have two to four words (an
 // Italian contraction expands to two analyzed tokens without lengthening the
 // headword, a German entry's Idiom placeholders do not count, and French counts
-// analyzed words for its minimum and written words for its maximum, five). When
-// parameters anchor verb entries and the entry is a VERB headword, its last word
-// is the verb and matches a verb or auxiliary token in any position while the
-// entry's other words match tokens that reach it through their heads. Entries
-// that share a headword and source are pooled into one candidate carrying every
-// part of speech's senses. Overlapping candidates resolve to the longest
-// headword, then the earliest sentence position. MatchUnanchored is pure: it
-// performs no I/O and does not mutate its inputs.
+// analyzed words for its minimum and written words for its maximum, five). A
+// French headword's reflexive word class must match a reflexive clitic attached
+// to the entry's verb (ADR 0187 §2). When parameters anchor verb entries and the
+// entry is a VERB headword, its last word is the verb and matches a verb or
+// auxiliary token in any position while the entry's other words match tokens
+// that reach it through their heads. Entries that share a headword and source
+// are pooled into one candidate carrying every part of speech's senses.
+// Overlapping candidates resolve to the longest headword, then the earliest
+// sentence position. MatchUnanchored is pure: it performs no I/O and does not
+// mutate its inputs.
 func MatchUnanchored(parameters Parameters, tokens []Token, entries []Entry) []Candidate {
 	if len(tokens) == 0 || len(entries) == 0 {
 		return nil
@@ -239,10 +247,16 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	var ordinals []int
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, words)
-	} else if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe); found {
-		ordinals = make([]int, len(positions))
-		for index, position := range positions {
-			ordinals[index] = tokens[position].Ordinal
+	} else {
+		reflexives := entry.Reflexives
+		if entry.Language != "fr" {
+			reflexives = nil
+		}
+		if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe, reflexives); found {
+			ordinals = make([]int, len(positions))
+			for index, position := range positions {
+				ordinals[index] = tokens[position].Ordinal
+			}
 		}
 	}
 	if ordinals == nil {
@@ -376,7 +390,9 @@ func verbEntry(upos domain.UPOS) bool {
 }
 
 // searchWords finds the earliest token sequence that matches every headword
-// word, backtracking over candidate positions.
+// word, backtracking over candidate positions. A French reflexive position
+// matches a reflexive clitic surface, and every reflexive must hang off the
+// matched verb; a sequence whose reflexives do not is not a match.
 func searchWords(
 	gapBound int,
 	tokens []Token,
@@ -384,23 +400,87 @@ func searchWords(
 	wordIndex, start, lastPosition int,
 	matched []int,
 	foldApostrophe bool,
+	reflexives []int,
 ) ([]int, bool) {
 	if wordIndex == len(words) {
+		if !reflexivesAttached(tokens, matched, reflexives) {
+			return nil, false
+		}
 		return clonePositions(matched), true
 	}
 	for position := start; position < len(tokens); position++ {
 		if lastPosition >= 0 && position-lastPosition-1 > gapBound {
 			break
 		}
-		if !tokenMatches(words[wordIndex], tokens[position], foldApostrophe) {
+		if !headwordWordMatches(wordIndex, words[wordIndex], tokens[position], foldApostrophe, reflexives) {
 			continue
 		}
 		next := append(clonePositions(matched), position)
-		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe); found {
+		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe, reflexives); found {
 			return sequence, true
 		}
 	}
 	return nil, false
+}
+
+// headwordWordMatches reports whether a token fills one headword word: a
+// reflexive position accepts a reflexive clitic surface, every other position
+// compares the surface or lemma.
+func headwordWordMatches(wordIndex int, word string, token Token, foldApostrophe bool, reflexives []int) bool {
+	if slices.Contains(reflexives, wordIndex) {
+		return isFrenchReflexiveClitic(token)
+	}
+	return tokenMatches(word, token, foldApostrophe)
+}
+
+// isFrenchReflexiveClitic reports whether a token is a reflexive clitic
+// surface. ADR 0187 §2 matches the clitic's surface, not its lemma or a
+// dependency relation: the probe saw expl:pv, expl:pass, obj and iobj.
+func isFrenchReflexiveClitic(token Token) bool {
+	surface := strings.ToLower(strings.ReplaceAll(
+		strings.TrimSpace(norm.NFC.String(token.Surface)), "\u2019", "'"))
+	switch surface {
+	case "me", "te", "se", "nous", "vous", "m'", "t'", "s'":
+		return true
+	}
+	return false
+}
+
+// reflexivesAttached reports whether every French reflexive word matched a
+// clitic whose head is the entry's matched verb. A headword with no reflexive
+// word has nothing to check.
+func reflexivesAttached(tokens []Token, matched, reflexives []int) bool {
+	if len(reflexives) == 0 {
+		return true
+	}
+	verbOrdinal, ok := matchedVerbOrdinal(tokens, matched)
+	if !ok {
+		return false
+	}
+	for _, wordIndex := range reflexives {
+		if wordIndex < 0 || wordIndex >= len(matched) {
+			return false
+		}
+		if int(tokens[matched[wordIndex]].Head) != verbOrdinal {
+			return false
+		}
+	}
+	return true
+}
+
+// matchedVerbOrdinal returns the ordinal of the matched word's verb. An
+// auxiliary counts only when no verb is among the matched tokens.
+func matchedVerbOrdinal(tokens []Token, matched []int) (int, bool) {
+	auxiliary := -1
+	for _, position := range matched {
+		if tokens[position].UPOS == domain.UPOSVerb {
+			return tokens[position].Ordinal, true
+		}
+		if tokens[position].UPOS == domain.UPOSAuxiliaryVerb && auxiliary < 0 {
+			auxiliary = tokens[position].Ordinal
+		}
+	}
+	return auxiliary, auxiliary >= 0
 }
 
 func clonePositions(positions []int) []int {

@@ -255,6 +255,175 @@ func TestMatchUnanchoredRecordsTheFrenchMatcherVersion(t *testing.T) {
 	assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
 }
 
+// frenchReflexiveEntry is a French headword carrying the reflexive word-class
+// positions the derivation records.
+func frenchReflexiveEntry(headword string, reflexives []int, words ...string) Entry {
+	return Entry{
+		Language:   "fr",
+		Headword:   headword,
+		UPOS:       "VERB",
+		Words:      words,
+		Reflexives: reflexives,
+		Source:     "wiktionary",
+		Version:    "fixture-v1",
+	}
+}
+
+func frenchClitic(ordinal int, surface string, head uint32, dependency string) Token {
+	return testToken(ordinal, surface, "soi", tokenSyntax{upos: "PRON", dependency: dependency, head: head})
+}
+
+func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
+	// *je m'en prends à lui*: a first-person clitic fills the headword's s'
+	// word class and stays attached to the verb *prends*.
+	firstPerson := []Token{
+		testToken(0, "je", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		frenchClitic(1, "m'", 3, "expl:pv"),
+		testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+		testToken(3, "prends", "prendre", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+		testToken(4, "à", "à", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(5, "lui", "lui", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+	}
+	// The analysis keeps the source's typographic apostrophe.
+	curlyApostrophe := []Token{
+		testToken(0, "je", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		frenchClitic(1, "m\u2019", 3, "expl:pv"),
+		testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+		testToken(3, "prends", "prendre", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+		testToken(4, "à", "à", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(5, "moi-même", "moi-même", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+	}
+	secondPerson := []Token{
+		testToken(0, "tu", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		frenchClitic(1, "t'", 3, "expl:pv"),
+		testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+		testToken(3, "sors", "sortir", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
+	// *nous nous en sortirons*: the subject and the clitic are the same
+	// surface, so the plural cases pin the class on the clitic alone.
+	firstPersonPlural := []Token{
+		frenchClitic(0, "nous", 2, "obj"),
+		testToken(1, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 2}),
+		testToken(2, "sortirons", "sortir", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
+	}
+	secondPersonPlural := []Token{
+		frenchClitic(0, "vous", 2, "iobj"),
+		testToken(1, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 2}),
+		testToken(2, "sortirez", "sortir", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
+	}
+	// *il se rend compte*: the non-elided se is the same word class.
+	nonElided := []Token{
+		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 2}),
+		frenchClitic(1, "se", 2, "expl:pv"),
+		testToken(2, "rend", "rendre", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
+		testToken(3, "compte", "compte", tokenSyntax{upos: "NOUN", dependency: "obj", head: 2}),
+	}
+	// *s'il te plaît*: the elided s' is surface s' but lemma si. A lemma- or
+	// relation-based rule would break this match.
+	please := []Token{
+		testToken(0, "s'", "si", tokenSyntax{upos: "SCONJ", dependency: "expl:pv", head: 3}),
+		testToken(1, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		testToken(2, "te", "lui", tokenSyntax{upos: "PRON", dependency: "iobj", head: 3}),
+		testToken(3, "plaît", "plaire", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
+	// The verb but no reflexive clitic: *il rend compte* must not match *se
+	// rendre compte*.
+	withoutReflexive := []Token{
+		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "rend", "rendre", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "compte", "compte", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+	}
+	// A non-reflexive pronoun in the same position does not satisfy it.
+	otherPronoun := []Token{
+		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		testToken(1, "l'", "le", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+		testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+		testToken(3, "va", "aller", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
+	// The clitic has the right surface but hangs off another token.
+	unattached := []Token{
+		testToken(0, "je", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		frenchClitic(1, "m'", 0, "expl:pv"),
+		testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+		testToken(3, "prends", "prendre", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+		testToken(4, "à", "à", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+	}
+
+	prendre := frenchReflexiveEntry("s'en prendre à", []int{0}, "s'", "en", "prendre", "à")
+	sortir := frenchReflexiveEntry("s'en sortir", []int{0}, "s'", "en", "sortir")
+	rendreCompte := frenchReflexiveEntry("se rendre compte", []int{0}, "se", "rendre", "compte")
+	silTePlait := frenchReflexiveEntry("s'il te plaît", []int{0}, "s'", "il", "te", "plaît")
+	enAller := frenchReflexiveEntry("s'en aller", []int{0}, "s'", "en", "aller")
+
+	tests := []struct {
+		name    string
+		tokens  []Token
+		entries []Entry
+		want    []int
+	}{
+		{name: "first person elided clitic", tokens: firstPerson, entries: []Entry{prendre}, want: []int{1, 2, 3, 4}},
+		{name: "first person typographic apostrophe", tokens: curlyApostrophe, entries: []Entry{prendre}, want: []int{1, 2, 3, 4}},
+		{name: "second person elided clitic", tokens: secondPerson, entries: []Entry{sortir}, want: []int{1, 2, 3}},
+		{name: "first person plural", tokens: firstPersonPlural, entries: []Entry{sortir}, want: []int{0, 1, 2}},
+		{name: "second person plural", tokens: secondPersonPlural, entries: []Entry{sortir}, want: []int{0, 1, 2}},
+		{name: "third person non-elided se", tokens: nonElided, entries: []Entry{rendreCompte}, want: []int{1, 2, 3}},
+		{name: "s'il te plaît keeps matching", tokens: please, entries: []Entry{silTePlait}, want: []int{0, 1, 2, 3}},
+		{name: "the verb without the reflexive does not match", tokens: withoutReflexive, entries: []Entry{rendreCompte}},
+		{name: "a non-reflexive pronoun does not fill the class", tokens: otherPronoun, entries: []Entry{enAller}},
+		{name: "an unattached clitic does not match", tokens: unattached, entries: []Entry{prendre}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := MatchUnanchored(ParametersForLanguage("fr"), test.tokens, test.entries)
+
+			if test.want == nil {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, test.want, got[0].MatchedTokenOrdinals)
+			assert.Equal(t, FrenchMatcherVersion, got[0].Provenance.MatcherVersion)
+			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
+		})
+	}
+
+	t.Run("nous nous en sortirons", func(t *testing.T) {
+		tokens := []Token{
+			testToken(0, "nous", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+			frenchClitic(1, "nous", 3, "obj"),
+			testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+			testToken(3, "sortirons", "sortir", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+		}
+
+		got := MatchUnanchored(ParametersForLanguage("fr"), tokens, []Entry{sortir})
+
+		require.Len(t, got, 1)
+		assert.Equal(t, "s'en sortir", got[0].Entry.Headword)
+	})
+}
+
+func TestMatchUnanchoredMatchesFrenchReflexiveUnderEveryProbedDependency(t *testing.T) {
+	// The probe found the reflexive as expl:pv, expl:pass, obj and iobj, so the
+	// rule reads the clitic's surface and its head, never its relation.
+	for _, dependency := range []string{"expl:pv", "expl:pass", "obj", "iobj"} {
+		t.Run(dependency, func(t *testing.T) {
+			tokens := []Token{
+				testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+				frenchClitic(1, "s'", 3, dependency),
+				testToken(2, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 3}),
+				testToken(3, "va", "aller", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+			}
+			entry := frenchReflexiveEntry("s'en aller", []int{0}, "s'", "en", "aller")
+
+			got := MatchUnanchored(ParametersForLanguage("fr"), tokens, []Entry{entry})
+
+			require.Len(t, got, 1)
+			assert.Equal(t, []int{1, 2, 3}, got[0].MatchedTokenOrdinals)
+		})
+	}
+}
+
 func TestMatchUnanchoredCountsAFrenchHeadwordByItsAnalyzedWords(t *testing.T) {
 	// The derivation normalises a French headword to the analysis's words, so
 	// the bound counts those: *d'accord* is two analyzed words, and *au fur et
