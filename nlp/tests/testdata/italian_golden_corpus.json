@@ -17427,13 +17427,26 @@
        "pos": "VERB",
        "span": [
         62,
-        67
+        66
        ],
        "morphology": {
         "VerbForm": "Inf"
        },
        "dependency": "root",
        "head": 2
+      },
+      {
+       "surface": "…",
+       "raw_lemma": "…",
+       "canonical_lemma": "…",
+       "pos": "PUNCT",
+       "span": [
+        66,
+        67
+       ],
+       "morphology": {},
+       "dependency": "",
+       "head": 0
       },
       {
        "surface": "una",
@@ -27139,54 +27152,6 @@
     9
    ],
    "reason": "the common noun monti is tagged a person"
-  },
-  {
-   "scope": "token",
-   "id": "sent-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "ellipsis-fused",
-   "span": [
-    52,
-    55
-   ],
-   "ticket": "#3880"
-  },
-  {
-   "scope": "token",
-   "id": "sent-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "ellipsis-fused",
-   "span": [
-    52,
-    55
-   ],
-   "ticket": "#3880"
-  },
-  {
-   "scope": "token",
-   "id": "sent-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ellipsis-fused",
-   "span": [
-    52,
-    55
-   ],
-   "ticket": "#3880"
-  },
-  {
-   "scope": "token",
-   "id": "sent-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "ellipsis-fused",
-   "span": [
-    55,
-    56
-   ],
-   "ticket": "#3880"
   },
   {
    "scope": "target",

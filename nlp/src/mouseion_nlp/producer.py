@@ -96,10 +96,13 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # written as digits (optionally with a degree sign) or as a Roman numeral NUM,
 # so it is never vocabulary. Version 5 keeps a title abbreviation inside its
 # sentence, gives it the expanded title as its lemma, and marks the pieces of
-# ``p. es.`` as UPOS X so they are not vocabulary. Later Italian producer
-# repairs raise this version, and only this one, so an existing Italian Book is
-# offered an Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "5"
+# ``p. es.`` as UPOS X so they are not vocabulary. Version 6 splits an ellipsis
+# fused to a word (*Era…*) into the word and its own punctuation token, so the
+# word is analyzed as a word instead of swallowing the ellipsis and losing its
+# lemma. Later Italian producer repairs raise this version, and only this one,
+# so an existing Italian Book is offered an Analysis update without touching
+# another language.
+ITALIAN_NORMALIZATION_VERSION = "6"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -142,6 +145,10 @@ ITALIAN_INCISE_BOUNDARY = frozenset(
     {"?", "!", "…", FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE}
 )
 
+# Italian dialogue and ellipsis typography. A word can arrive fused to a
+# trailing ellipsis (``Era…``), which hides the word from the analyzer; the
+# post-processor splits the ellipsis off as its own punctuation token.
+ITALIAN_ELLIPSES = ("\u2026", "...")
 # Italian title abbreviations never end a sentence, and their token carries the
 # expanded title as its lemma (``Sig.`` → *signore*) so the identity is a word.
 # The analyzer tags them PROPN, which keeps them out of vocabulary. *ecc.* ends a
@@ -772,6 +779,39 @@ def merge_italian_dialogue_sentences(
     )
 
 
+def split_italian_ellipsis_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Split a trailing ellipsis fused to an Italian word into its own token.
+
+    Stanza's tokenizer sometimes emits a word and its trailing ellipsis as one
+    token (``Era…``), so the downstream processors analyze the combined string
+    and the word loses its lemma. Splitting the token here, at the tokenizer
+    boundary, lets the word be tagged and lemmatized and keeps the ellipsis as
+    punctuation. The source text and offsets are never rewritten: Stanza
+    reassembles the document by searching for each token in the raw text, so
+    both halves keep their true offsets. A standalone ellipsis, and an ellipsis
+    the tokenizer already emits separately mid-sentence, are left alone.
+    """
+    split_sentences: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        split_tokens: list[TokenizerToken] = []
+        for token in tokens:
+            # A Multiword token's written form is unwrapped by the dialogue
+            # helpers; leave it whole so its expansion is not lost.
+            if isinstance(token, tuple):
+                split_tokens.append(token)
+                continue
+            for ellipsis in ITALIAN_ELLIPSES:
+                if token.endswith(ellipsis) and len(token) > len(ellipsis):
+                    split_tokens.extend((token[: -len(ellipsis)], ellipsis))
+                    break
+            else:
+                split_tokens.append(token)
+        split_sentences.append(split_tokens)
+    return split_sentences
+
+
 def _italian_abbreviation_stem(token: TokenizerToken) -> str:
     """Return an abbreviation token's stem without its period, case-folded."""
     return _dialogue_token_text(token).strip().rstrip(".").casefold()
@@ -846,10 +886,13 @@ def merge_italian_sentences(
 ) -> list[list[TokenizerToken]]:
     """Run every Italian tokenizer post-processor in pipeline order.
 
-    Dialogue repair lands first; the abbreviation (#3879) and ellipsis (#3880)
-    repairs extend this function without changing its call site.
+    Dialogue repair lands first, then abbreviation sentences are rejoined, and
+    finally a fused ellipsis is split off; later Italian tokenizer repairs
+    extend this function without changing its call site.
     """
-    return merge_italian_abbreviation_sentences(merge_italian_dialogue_sentences(sentences))
+    return split_italian_ellipsis_sentences(
+        merge_italian_abbreviation_sentences(merge_italian_dialogue_sentences(sentences))
+    )
 
 
 def _german_ordinal_continues(

@@ -21,6 +21,7 @@ from mouseion_nlp.producer import (
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
+    split_italian_ellipsis_sentences,
 )
 
 
@@ -2219,6 +2220,109 @@ def test_italian_postprocessor_runs_the_dialogue_merge() -> None:
     assert merge_italian_sentences(sentences) == [["–", "Dimostramelo", "."]]
 
 
+def test_italian_ellipsis_splitter_splits_a_fused_sentence_final_ellipsis() -> None:
+    sentences = [["Era…", "una", "persona", "strana", "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == [
+        ["Era", "…", "una", "persona", "strana", "."]
+    ]
+
+
+def test_italian_ellipsis_splitter_splits_a_fused_mid_sentence_ellipsis() -> None:
+    # sent-05: the ellipsis ends a mid-sentence clause, and the sentence
+    # continues with a capital; splitting the token changes no boundary.
+    sentences = [["aspettava…", "Ma", "la", "lettera", "non", "arrivò", "mai", "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == [
+        ["aspettava", "…", "Ma", "la", "lettera", "non", "arrivò", "mai", "."]
+    ]
+
+
+def test_italian_ellipsis_splitter_splits_an_ascii_ellipsis() -> None:
+    sentences = [["Era...", "come", "dire..."], ["Ma", "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == [
+        ["Era", "...", "come", "dire", "..."],
+        ["Ma", "."],
+    ]
+
+
+def test_italian_ellipsis_splitter_leaves_standalone_punctuation_alone() -> None:
+    sentences = [["Aspettava", "…", "Ma"], ["…"], ["Era", "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == sentences
+
+
+def test_italian_ellipsis_splitter_preserves_multiword_tokens() -> None:
+    sentences = [[("dell'", True), "acqua", "."]]
+
+    split = split_italian_ellipsis_sentences(sentences)
+
+    assert split == sentences
+    assert split[0][0] == ("dell'", True)
+
+
+def test_italian_postprocessor_splits_a_fused_ellipsis() -> None:
+    sentences = [["Era…", "come", "dire", "…"]]
+
+    assert merge_italian_sentences(sentences) == [["Era", "…", "come", "dire", "…"]]
+
+
+def test_italian_ellipsis_split_reaches_the_protobuf() -> None:
+    """The word on the split span keeps its lemma and UPOS (sent-05)."""
+    text = "Era… una persona strana."
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word("Era", "essere", "AUX", None, 0, 3, id=1)]),
+                SimpleNamespace(
+                    words=[word("…", "…", "PUNCT", None, 3, 4, id=2, head=1, deprel="punct")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("una", "uno", "DET", "PronType=Art", 5, 8, id=3, head=4, deprel="det")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "persona",
+                            "persona",
+                            "NOUN",
+                            "Number=Sing",
+                            9,
+                            16,
+                            id=4,
+                            head=5,
+                            deprel="nsubj",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word("strana", "strano", "ADJ", "Number=Sing", 17, 23, id=5)]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 23, 24, id=6, head=5, deprel="punct")]
+                ),
+            ],
+        )
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    )
+
+    artifact = producer.analyze(text, "it")
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.surface for token in tokens] == ["Era", "…", "una", "persona", "strana", "."]
+    era, ellipsis_token = tokens[0], tokens[1]
+    assert (era.raw_lemma, era.canonical_lemma, era.pos) == ("essere", "essere", "AUX")
+    assert (era.location.start_offset, era.location.end_offset) == (0, 3)
+    assert ellipsis_token.pos == "PUNCT"
+    assert (ellipsis_token.location.start_offset, ellipsis_token.location.end_offset) == (3, 4)
+
+
 @pytest.mark.parametrize(
     ("abbreviation", "follower"),
     [
@@ -3676,7 +3780,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "5"
+    assert artifact.normalization_profile.version == "6"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -3929,7 +4033,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "5")
+    assert producer.normalization_identity("it") == ("italian", "6")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
