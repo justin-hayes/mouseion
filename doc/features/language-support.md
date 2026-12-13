@@ -376,8 +376,24 @@ Modern Greek (`el`):
     lower-case word (*Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…*) each merge
     at the tokenizer boundary; a question followed by a capital still ends the
     sentence, and plain prose is unchanged. Only sentence boundaries change, and
-    the French and Italian dialogue and abbreviation repairs are unchanged. The
-    producer's Greek normalization version is 9, so existing Greek Books are
+    the French and Italian dialogue and abbreviation repairs are unchanged.
+15. a lemma the analyzer invented or left as an inflected form is repaired from
+    the committed, dictionary-derived form-to-headword table
+    (`nlp/greek_lemma_repair.json`): *είδα* becomes *βλέπω* and *βιβλία*
+    becomes *βιβλίο*, a compositional passive follows its active verb
+    (*πλύθηκα* → *πλένω*, *ντύθηκα* → *ντύνω*) while a deponent keeps its
+    *-ομαι* headword (*φοβάμαι*), and a lemma the dictionary gives an ordinary
+    sense keeps its identity. Diminutives and augmentatives (*σπιτάκι*,
+    *κοριτσάκι*) stay their own words; the table also records the headword
+    evidence, so the NLP service needs no dictionary at analysis time. The
+    generator derives it from the Dictionary index's form-of and alt-of senses
+    (`nlp/scripts/derive_greek_lemma_repair.py`, with `--check` reproducing the
+    committed bytes), every record is validated on load, and a malformed,
+    duplicate or non-headword record is rejected. Only the canonical lemma and
+    the UPOS change; the raw lemma and the source text are never rewritten. The
+    repair's precision on a local Modern Greek novel is in the
+    [evidence report](../evidence/greek-lemma-repair-precision.md). The
+    producer's Greek normalization version is 10, so existing Greek Books are
     offered an Analysis update while German, Italian and French Books stay
     current.
 

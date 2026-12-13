@@ -21,6 +21,7 @@ from mouseion_nlp.producer import (
     TokenizerToken,
     italian_reflexive_clitic,
     italian_verb_clitics,
+    load_greek_lemma_repair,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
@@ -1198,7 +1199,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     ]
     # An abbreviation's trailing full stop and a glued ano teleia are edge
     # decoration, so the canonical lemma drops them while the raw lemma keeps
-    # them.
+    # them. The glued verb's inflected lemma is then repaired to *δίνω*.
     assert [token.canonical_lemma for token in tokens] == [
         "οδοσ",
         "οδόσ",
@@ -1206,11 +1207,11 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         "πού",
         "που",
         "κ",
-        "δίνει",
+        "δίνω",
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "10"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -3477,6 +3478,166 @@ def test_italian_lemma_exception_loader_rejects_a_target_outside_the_frequency_t
 
     with pytest.raises(ValueError, match="not in the Study frequency table"):
         load_italian_lemma_exceptions(path)
+
+
+def _greek_lemma_repair_document() -> dict:
+    return {
+        "version": 1,
+        "forms": [{"form": "είδα", "upos": "VERB", "lemma": "βλέπω"}],
+        "headwords": {"VERB": ["βλέπω"]},
+        "surface_headwords": {"VERB": ["βλέπω"]},
+    }
+
+
+def _write_greek_lemma_repair(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_lemma_repair_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_lemma_repair(
+        tmp_path / "greek_lemma_repair.json", _greek_lemma_repair_document()
+    )
+
+    repair = load_greek_lemma_repair(path)
+
+    assert repair.forms[("είδα", "VERB")] == ("βλέπω", "VERB")
+    assert repair.headword_lemmas == frozenset({"βλέπω"})
+
+
+def test_greek_lemma_repair_loader_rejects_an_empty_form_table(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"] = []
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="no forms"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_non_object_record(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"] = ["είδα"]
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_duplicate_form(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"].append({"form": "Είδα", "upos": "VERB", "lemma": "βλέπω"})
+    document["forms"][1]["form"] = "είδα"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="duplicate Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_malformed_upos(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["upos"] = "verb"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair record"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_an_uncanonical_key(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["form"] = "Είδα"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_non_headword_target(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["lemma"] = "βλέπωσ"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="targets non-headword"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_gives_an_invented_lemma_its_surface_headword() -> None:
+    """*είδα* is lemmatised *έδω*; the table gives it *βλέπω*."""
+    text = "είδα"
+    sentence = _greek_stub_sentence(text, [token("είδα", word("είδα", "έδω", "VERB", None, 0, 4))])
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "βλέπω"
+    assert repaired.raw_lemma == "έδω", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_lemma_repair_joins_an_inflected_form_to_its_headword() -> None:
+    """*βιβλία* is left as its own lemma; the table gives *βιβλίο*."""
+    sentence = _greek_stub_sentence(
+        "βιβλία", [token("βιβλία", word("βιβλία", "βιβλία", "NOUN", None, 0, 6))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "βιβλίο"
+
+
+def test_greek_lemma_repair_follows_a_compositional_passive_to_the_active() -> None:
+    sentence = _greek_stub_sentence(
+        "πλύθηκα", [token("πλύθηκα", word("πλύθηκα", "πλύω", "VERB", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "πλένω"
+
+
+def test_greek_lemma_repair_keeps_a_deponents_headword() -> None:
+    sentence = _greek_stub_sentence(
+        "φοβάσαι", [token("φοβάσαι", word("φοβάσαι", "φοβάζω", "VERB", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "φοβάμαι"
+
+
+def test_greek_lemma_repair_keeps_a_diminutive_word() -> None:
+    """*σπιτάκι* is a diminutive of *σπίτι* and must stay its own word."""
+    sentence = _greek_stub_sentence(
+        "σπιτάκι", [token("σπιτάκι", word("σπιτάκι", "σπιτάκι", "NOUN", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "σπιτάκι"
+
+
+def test_greek_lemma_repair_keeps_a_word_with_its_own_sense() -> None:
+    sentence = _greek_stub_sentence(
+        "γράφω", [token("γράφω", word("γράφω", "γράφω", "VERB", None, 0, 5))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γράφω"
+
+
+def test_greek_lemma_repair_gives_an_invented_lemma_the_surface_headword() -> None:
+    """*γιαγί* is invented; the surface *γιαγιά* is itself the dictionary word."""
+    sentence = _greek_stub_sentence(
+        "γιαγιά", [token("γιαγιά", word("γιαγιά", "γιαγί", "NOUN", None, 0, 6))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γιαγιά"
+    assert sentence.tokens[0].pos == "NOUN"
+
+
+def test_greek_lemma_repair_recovers_the_significant_upos() -> None:
+    """*ίντερνετ* is tagged ADJ with an invented lemma; the surface is a noun."""
+    sentence = _greek_stub_sentence(
+        "ίντερνετ", [token("ίντερνετ", word("ίντερνετ", "ίντερνοσ", "ADJ", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "ίντερνετ"
+    assert sentence.tokens[0].pos == "NOUN"
+
+
+def test_greek_lemma_repair_keeps_an_accent_distinct_word() -> None:
+    """*πού* ("where") is a dictionary headword; *που* is a different word."""
+    sentence = _greek_stub_sentence("πού", [token("πού", word("πού", "πού", "ADV", None, 0, 3))])
+
+    assert sentence.tokens[0].canonical_lemma == "πού"
 
 
 def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
@@ -6306,7 +6467,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "9"
+    assert producer.normalization_identity("el")[1] == "10"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
