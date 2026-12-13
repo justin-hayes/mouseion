@@ -35551,7 +35551,7 @@
     51,
     55
    ],
-   "reason": "the pinned model tags lexical έχω AUX, which the eligibility rule treats as a function word; measurement only"
+   "reason": "the pinned model tags the lexical verb έχω AUX, which the eligibility rule treats as a function word, so the occurrence is not counted although the corpus reviews it VERB; the lemma is already έχω, and no rule in this spec retags a lexical AUX"
   },
   {
    "scope": "target",
@@ -36835,7 +36835,7 @@
     13,
     17
    ],
-   "reason": "the form table maps πάμε to the dictionary's alt-of headword πάω; the #3927 doublet table (#3951) maps πάω to its main headword πηγαίνω. This identity is pending that policy, not the form table's."
+   "reason": "the pinned model's lemma for πάμε is wrong and the form table repairs it to the dictionary's alt-of headword πάω; the corpus reviews the main headword πηγαίνω, which only the #3927 doublet table (#3951) can choose. No ticket in #3926 owns that identity, so the difference is an accepted limit here; #3951 must delete this record when it lands."
   },
   {
    "scope": "target",
