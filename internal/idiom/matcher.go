@@ -74,10 +74,10 @@ type Entry struct {
 // MatchingWords returns the headword words matching reads. A German entry's
 // Idiom placeholders, named by their positions in Placeholders, are left out;
 // every other entry returns all its words. The headword keeps its placeholders
-// for display; matching, the word bound and Study's candidate-sentence lookup
-// use this list instead, so a sentence may fill a placeholder with any word or
-// leave it out (ADR 0158 §3). The derivation records the positions in the
-// index, so no language word list is duplicated here.
+// for display; matching and Study's candidate-sentence lookup use this list
+// instead, so a sentence may fill a placeholder with any word or leave it out
+// (ADR 0158 §3). The derivation records the positions in the index, so no
+// language word list is duplicated here.
 func (e Entry) MatchingWords() []string {
 	if len(e.Placeholders) == 0 {
 		return e.Words
@@ -124,9 +124,9 @@ type Candidate struct {
 // MatchUnanchored returns the idiom candidates in tokens. By default every word
 // of an entry's headword must match a token by case-folded surface form or
 // canonical lemma, in headword order, with at most parameters.GapBound other
-// tokens between consecutive words; an entry must have two to four words. A
-// German entry's Idiom placeholders never match and do not count toward the
-// bound. When
+// tokens between consecutive words; a headword must have two to four words (an
+// Italian contraction expands to two analyzed tokens without lengthening the
+// headword, and a German entry's Idiom placeholders do not count). When
 // parameters anchor verb entries and the entry is a VERB headword, its last word
 // is the verb and matches a verb or auxiliary token in any position while the
 // entry's other words match tokens that reach it through their heads. Entries
@@ -198,10 +198,15 @@ func poolEntries(entries []Entry) []Entry {
 }
 
 func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, bool) {
-	words := entry.MatchingWords()
-	if len(words) < minWords || len(words) > maxWords {
+	// The 2-4 word bound is on the entry's headword words, not the analyzed
+	// tokens: an Italian contraction expands to two tokens (*al* → *a il*)
+	// without making the headword longer, and a German placeholder does not
+	// count (ADR 0114, ADR 0158 §3).
+	headwordWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
+	if headwordWords < minWords || headwordWords > maxWords {
 		return Candidate{}, false
 	}
+	words := entry.MatchingWords()
 	var ordinals []int
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, words)

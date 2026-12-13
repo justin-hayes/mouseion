@@ -19,11 +19,11 @@ const (
 	// language the registry treats as a dedicated-profile language.
 	frenchLanguage = "fr"
 
-	// rightSingleQuotationMark is the typographic apostrophe French text uses
-	// for elision and inside forms such as aujourd'hui.
+	// rightSingleQuotationMark is the typographic apostrophe French and Italian
+	// text use for elision and inside forms such as aujourd'hui and po'.
 	rightSingleQuotationMark = "\u2019"
-	// asciiApostrophe is the canonical spelling the French profile folds the
-	// typographic apostrophe to, so aujourd'hui and aujourd’hui share one
+	// asciiApostrophe is the canonical spelling the French and Italian profiles
+	// fold the typographic apostrophe to, so the two spellings share one
 	// identity.
 	asciiApostrophe = "'"
 )

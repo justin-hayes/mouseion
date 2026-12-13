@@ -3259,6 +3259,57 @@ def test_french_normalization_profile_is_recorded() -> None:
     assert artifact.normalization_profile.version == "4"
 
 
+def _italian_parity_rows() -> list[dict]:
+    """The shared fixture the Go Italian profile reads in italian_parity_test.go."""
+    text = (
+        Path(__file__).parent.parent / "testdata" / "italian_normalization_parity.jsonl"
+    ).read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
+    """Accents stay significant; only the canonical lemma folds U+2019 and cleans edges."""
+    rows = _italian_parity_rows()
+    assert rows, "the parity fixture must not be empty"
+    for row in rows:
+        assert Producer._canonical_lemma("it", row["raw"]) == row["canonical"], row
+    canonical = {row["raw"]: row["canonical"] for row in rows}
+    for accented, plain in (
+        ("là", "la"),
+        ("lì", "li"),
+        ("dà", "da"),
+        ("sé", "se"),
+        ("né", "ne"),
+        ("è", "e"),
+    ):
+        assert canonical[accented] != canonical[plain], (accented, plain)
+    assert canonical["po\u2019"] == canonical["po'"], "both apostrophes share one identity"
+    assert canonical["S."] == "s", "trailing punctuation is edge decoration"
+    assert canonical["1°"] == "1", "the degree sign is edge decoration"
+
+
+def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
+    text = "S. Pietro"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word(text, "S.", "PROPN", None, 0, len(text))]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[0]
+    assert token.raw_lemma == "S.", "the raw lemma keeps its edge punctuation"
+    assert token.canonical_lemma == "s", "only the canonical lemma is cleaned"
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+    assert artifact.normalization_profile.name == "italian"
+    assert artifact.normalization_profile.version == "2"
+
+
 def test_normalization_identity_matches_the_recorded_profile() -> None:
     """Capabilities report the same identity the artifact records (ADR 0107)."""
     producer = Producer(
@@ -3416,7 +3467,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("unicode-casefold", "1.5.0")
+    assert producer.normalization_identity("it") == ("italian", "2")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

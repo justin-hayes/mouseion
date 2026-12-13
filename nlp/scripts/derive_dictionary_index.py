@@ -31,6 +31,7 @@ LANGUAGES = {"de", "it", "el", "fr"}
 # grc as unavailable.
 ANCIENT_GREEK_LANGUAGE = "grc"
 FRENCH_LANGUAGE = "fr"
+ITALIAN_LANGUAGE = "it"
 # The LSJ (Perseus) derivation is optional: it is present only when an operator
 # points --lsj-dir at the pinned PerseusDL/lexica tree. Its table and the
 # metadata pin are what distinguish an LSJ index from a Kaikki-only one.
@@ -83,6 +84,80 @@ DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 GERMAN_IDIOM_PLACEHOLDERS = frozenset(
     {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
 )
+# An Italian articulated preposition is one written word but two analysis
+# tokens (*al* is *a* + *il*). An idiom headword word must expand to the same
+# pair, or the ordered matcher never sees the tokens the analyzer produced.
+# The elided forms keep the apostrophe in the first component, as the analyzer
+# writes it (*dell'* is *di* + *l'*).
+ITALIAN_IDIOM_CONTRACTIONS = {
+    "al": ("a", "il"),
+    "allo": ("a", "lo"),
+    "alla": ("a", "la"),
+    "all'": ("a", "l'"),
+    "ai": ("a", "i"),
+    "agli": ("a", "gli"),
+    "alle": ("a", "le"),
+    "del": ("di", "il"),
+    "dello": ("di", "lo"),
+    "della": ("di", "la"),
+    "dell'": ("di", "l'"),
+    "dei": ("di", "i"),
+    "degli": ("di", "gli"),
+    "delle": ("di", "le"),
+    "nel": ("in", "il"),
+    "nello": ("in", "lo"),
+    "nella": ("in", "la"),
+    "nell'": ("in", "l'"),
+    "nei": ("in", "i"),
+    "negli": ("in", "gli"),
+    "nelle": ("in", "le"),
+    "sul": ("su", "il"),
+    "sullo": ("su", "lo"),
+    "sulla": ("su", "la"),
+    "sull'": ("su", "l'"),
+    "sui": ("su", "i"),
+    "sugli": ("su", "gli"),
+    "sulle": ("su", "le"),
+    "dal": ("da", "il"),
+    "dallo": ("da", "lo"),
+    "dalla": ("da", "la"),
+    "dall'": ("da", "l'"),
+    "dai": ("da", "i"),
+    "dagli": ("da", "gli"),
+    "dalle": ("da", "le"),
+    "col": ("con", "il"),
+    "collo": ("con", "lo"),
+    "colla": ("con", "la"),
+    "coll'": ("con", "l'"),
+    "coi": ("con", "i"),
+    "cogli": ("con", "gli"),
+    "colle": ("con", "le"),
+    "pel": ("per", "il"),
+    "pello": ("per", "lo"),
+    "pella": ("per", "la"),
+    "pell'": ("per", "l'"),
+    "pei": ("per", "i"),
+    "pegli": ("per", "gli"),
+    "pelle": ("per", "le"),
+}
+# A consonant apocope drops the final vowel in fixed phrases (*voler dire*,
+# *per amor del cielo*). The analysis restores the full word, so the headword
+# word maps to that full form too.
+ITALIAN_IDIOM_APOCOPES = {
+    "amor": "amore",
+    "aver": "avere",
+    "buon": "buono",
+    "dir": "dire",
+    "dottor": "dottore",
+    "esser": "essere",
+    "far": "fare",
+    "gran": "grande",
+    "professor": "professore",
+    "saper": "sapere",
+    "signor": "signore",
+    "veder": "vedere",
+    "voler": "volere",
+}
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
 # ADR 0158 §4: German demonym entries are nouns that match ordinary text.
@@ -803,6 +878,43 @@ def idiom_headword_words(value: str) -> list[str]:
     return unicodedata.normalize("NFC", value).split()
 
 
+def _italian_idiom_word_tokens(word: str) -> list[str]:
+    """Return the analyzer's token forms of one Italian headword word."""
+    folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
+    contraction = ITALIAN_IDIOM_CONTRACTIONS.get(folded)
+    if contraction is not None:
+        return list(contraction)
+    apostrophe = folded.find("'")
+    if 0 < apostrophe < len(folded) - 1:
+        # An elided word splits at its apostrophe. When the elided prefix is a
+        # fused preposition and article (*dell'*), expand the prefix first.
+        prefix, rest = folded[: apostrophe + 1], folded[apostrophe + 1 :]
+        contraction = ITALIAN_IDIOM_CONTRACTIONS.get(prefix)
+        if contraction is not None:
+            return [*contraction, rest]
+        return [prefix, rest]
+    apocope = ITALIAN_IDIOM_APOCOPES.get(folded)
+    if apocope is not None:
+        return [apocope]
+    return [folded]
+
+
+def idiom_matching_words(language: str, words: list[str]) -> list[str]:
+    """Return an idiom's words in the forms the analysis matches.
+
+    Italian headwords spell words the way prose does, while the analyzer
+    expands contractions, splits elisions and restores consonant apocopes.
+    Normalising the headword words the same way lets the ordered matcher see
+    them (spec #3872). Every other language keeps its headword words.
+    """
+    if language != ITALIAN_LANGUAGE:
+        return list(words)
+    matching: list[str] = []
+    for word in words:
+        matching.extend(_italian_idiom_word_tokens(word))
+    return matching
+
+
 def sense_is_form_or_alt_of(item: dict, raw_sense: dict) -> bool:
     """Report whether a sense only points at an inflected or alternative form."""
     tags = {tag.casefold() for tag in tags_for(item, raw_sense)}
@@ -882,31 +994,42 @@ def default_reviewed_idioms_path() -> Path:
 def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, ...]:
     if not isinstance(value, list):
         raise ValueError(f"reviewed idioms for {language!r} must be a list")
-    reviewed: list[ReviewedIdiom] = []
-    for row in value:
-        if not isinstance(row, dict):
-            raise ValueError(f"reviewed idiom in {language!r} must be an object")
-        headword = row.get("headword")
-        words = row.get("words")
-        if not isinstance(headword, str) or not headword.strip():
-            raise ValueError(f"reviewed idiom in {language!r} needs a headword")
-        if not isinstance(words, list) or not all(
-            isinstance(word, str) and word.strip() for word in words
-        ):
-            raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
-        matching = german_matching_words(language, words)
-        if not IDIOM_MIN_WORDS <= len(matching) <= IDIOM_MAX_WORDS:
-            raise ValueError(
-                f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
-            )
-        normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
-        normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
-        if tuple(normalized_headword.split()) != normalized_words:
-            raise ValueError(
-                f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
-            )
-        reviewed.append(ReviewedIdiom(headword=normalized_headword, words=normalized_words))
-    return tuple(reviewed)
+    return tuple(_reviewed_idiom_row(language, row) for row in value)
+
+
+def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
+    if not isinstance(row, dict):
+        raise ValueError(f"reviewed idiom in {language!r} must be an object")
+    headword = row.get("headword")
+    words = row.get("words")
+    if not isinstance(headword, str) or not headword.strip():
+        raise ValueError(f"reviewed idiom in {language!r} needs a headword")
+    if not isinstance(words, list) or not all(
+        isinstance(word, str) and word.strip() for word in words
+    ):
+        raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
+    normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
+    normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
+    headword_words = normalized_headword.split()
+    # The bound is on the headword's own words, as in the dictionary path:
+    # an Italian contraction expands to two analyzed tokens without
+    # lengthening the headword, just as a German placeholder does not count.
+    matching_headword_words = german_matching_words(language, headword_words)
+    if not IDIOM_MIN_WORDS <= len(matching_headword_words) <= IDIOM_MAX_WORDS:
+        raise ValueError(
+            f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
+        )
+    # A row spells its headword either exactly as it reads or with the
+    # analysis's words, so an Italian contraction row writes *a il* where
+    # the headword writes *al* and still matches.
+    if (
+        tuple(headword_words) != normalized_words
+        and tuple(idiom_matching_words(language, headword_words)) != normalized_words
+    ):
+        raise ValueError(
+            f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
+        )
+    return ReviewedIdiom(headword=normalized_headword, words=normalized_words)
 
 
 def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
@@ -1192,11 +1315,14 @@ def idiom_entry_candidate(
     if not isinstance(word, str) or not word.strip():
         return None
     words = idiom_headword_words(word)
+    # The 2-4 word bound is on the headword's own words (ADR 0114); an Italian
+    # contraction expands to two analyzed tokens without lengthening the
+    # headword, just as a German placeholder does not count (ADR 0158 §3).
     if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
         return None
     if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
         return None
-    return language, " ".join(words), words
+    return language, " ".join(words), idiom_matching_words(language, words)
 
 
 def collect_idiom_entries(

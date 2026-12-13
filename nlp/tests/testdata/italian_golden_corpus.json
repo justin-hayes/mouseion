@@ -8971,7 +8971,7 @@
       {
        "surface": "’",
        "raw_lemma": "’",
-       "canonical_lemma": "’",
+       "canonical_lemma": "'",
        "pos": "PUNCT",
        "span": [
         17,
@@ -9045,7 +9045,7 @@
       {
        "surface": "’",
        "raw_lemma": "’",
-       "canonical_lemma": "’",
+       "canonical_lemma": "'",
        "pos": "PUNCT",
        "span": [
         30,
@@ -18676,7 +18676,7 @@
      "targets": [
       {
        "form": "1°",
-       "lemma": "1°",
+       "lemma": "1",
        "pos": "ADJ",
        "span": [
         59,
@@ -27166,18 +27166,6 @@
   },
   {
    "scope": "target",
-   "id": "sent-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "canonical-parity",
-   "span": [
-    59,
-    61
-   ],
-   "ticket": "#3875"
-  },
-  {
-   "scope": "target",
    "id": "elis-04",
    "check": "python",
    "invariant": "upos",
@@ -27402,78 +27390,6 @@
   },
   {
    "scope": "target",
-   "id": "encl-01",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    34,
-    37
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
-   "id": "func-01",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    0,
-    3
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
-   "id": "func-01",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    12,
-    16
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
-   "id": "func-05",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    31,
-    34
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
-   "id": "sent-07",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    29,
-    33
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
-   "id": "acc-05",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word",
-   "span": [
-    49,
-    51
-   ],
-   "ticket": "#3876"
-  },
-  {
-   "scope": "target",
    "id": "encl-06",
    "check": "go",
    "invariant": "eligibility",
@@ -27531,30 +27447,6 @@
     47
    ],
    "ticket": "#3877"
-  },
-  {
-   "scope": "target",
-   "id": "sent-08",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    15,
-    17
-   ],
-   "ticket": "#3875"
-  },
-  {
-   "scope": "target",
-   "id": "sent-08",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    59,
-    61
-   ],
-   "ticket": "#3875"
   },
   {
    "scope": "target",
