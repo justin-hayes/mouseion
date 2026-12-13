@@ -10,7 +10,7 @@ import (
 func TestItalianProfileKeepsAccentsSignificant(t *testing.T) {
 	profile := Italian()
 	for _, pair := range [][2]string{
-		{"là", "la"}, {"lì", "li"}, {"dà", "da"}, {"sé", "se"}, {"né", "ne"}, {"è", "e"},
+		{"là", "la"}, {"lì", "li"}, {"dà", "da"}, {"sé", "se"}, {"né", "ne"}, {"è", "e"}, {"tè", "te"},
 	} {
 		assert.NotEqual(t, profile.Canonical(pair[0]), profile.Canonical(pair[1]), "%s and %s stay distinct", pair[0], pair[1])
 	}
@@ -63,6 +63,33 @@ func TestItalianLegacyStampedVersionResolves(t *testing.T) {
 	assert.Equal(t, italianLanguage, legacy.Language())
 	assert.Equal(t, "s.", legacy.Canonical("S."), "the legacy identity did not clean lemma edges")
 	assert.Equal(t, Italian().Canonical("là"), legacy.Canonical("là"), "accents stay significant")
+}
+
+func TestItalianProfileCorrectsAccentMisspellings(t *testing.T) {
+	profile := Italian()
+	for misspelled, corrected := range map[string]string{
+		"perchè":   "perché",
+		"poichè":   "poiché",
+		"finchè":   "finché",
+		"affinchè": "affinché",
+		"benchè":   "benché",
+		"giacchè":  "giacché",
+		"dacchè":   "dacché",
+		"nonchè":   "nonché",
+		"allorchè": "allorché",
+		"sicchè":   "sicché",
+		"caffé":    "caffè",
+		"E'":       "è",
+		"e'":       "è",
+	} {
+		assert.Equal(t, corrected, profile.Canonical(misspelled), "%s is corrected", misspelled)
+	}
+}
+
+func TestItalianProfileAccentCorrectionsAreItalianOnly(t *testing.T) {
+	// The accent table is italian's closed list; another language's profile
+	// never folds a word onto an Italian entry.
+	assert.Equal(t, "perchè", French().Canonical("perchè"))
 }
 
 func TestItalianProfileNormalizePreservesRawLemma(t *testing.T) {
