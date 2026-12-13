@@ -177,7 +177,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape(epubPreparationConfirmation))
 	assert.Equal(t, 2, fixture.acquisitionJobCount(t), "the learner's Retry starts a new job")
 
-	imported, err := epub.NewService(fixture.store).ImportForAcquisitionForBook(ctx, fixture.owner.ID, "de", bookID, epub.AcquisitionContent{
+	imported, err := epub.NewService(fixture.store, time.Now).ImportForAcquisitionForBook(ctx, fixture.owner.ID, "de", bookID, epub.AcquisitionContent{
 		Content: testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text")),
 	})
 	require.NoError(t, err)
@@ -247,7 +247,7 @@ func TestEPUBBookThatAlreadyHasItsEPUBRetriesAnalysisWithoutAcquisition(t *testi
 	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Already acquired")
-	imported, err := epub.NewService(fixture.store).ImportForAcquisitionForBook(context.Background(), fixture.owner.ID, "de", book.ID, epub.AcquisitionContent{
+	imported, err := epub.NewService(fixture.store, time.Now).ImportForAcquisitionForBook(context.Background(), fixture.owner.ID, "de", book.ID, epub.AcquisitionContent{
 		Content: testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text")),
 	})
 	require.NoError(t, err)

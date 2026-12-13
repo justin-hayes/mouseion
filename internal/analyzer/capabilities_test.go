@@ -20,15 +20,14 @@ func (f capabilityProviderFunc) GetCapabilities(ctx context.Context) (Capabiliti
 
 func TestCachedCapabilityProviderCachesAndReturnsStaleDataOnFailure(t *testing.T) {
 	calls := 0
+	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
 	provider := NewCachedCapabilityProvider(capabilityProviderFunc(func(context.Context) (Capabilities, error) {
 		calls++
 		if calls > 1 {
 			return Capabilities{}, errors.New("unavailable")
 		}
 		return Capabilities{Languages: []LanguageCapability{{Language: "de", Ready: true}}}, nil
-	}), time.Minute)
-	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
-	provider.now = func() time.Time { return now }
+	}), time.Minute, func() time.Time { return now })
 
 	first, err := provider.GetCapabilities(context.Background())
 	require.NoError(t, err)
@@ -49,13 +48,14 @@ func TestCachedCapabilityProviderReturnsInitialFailure(t *testing.T) {
 	want := errors.New("unavailable")
 	provider := NewCachedCapabilityProvider(capabilityProviderFunc(func(context.Context) (Capabilities, error) {
 		return Capabilities{}, want
-	}), time.Minute)
+	}), time.Minute, time.Now)
 	_, err := provider.GetCapabilities(context.Background())
 	assert.ErrorIs(t, err, want)
 }
 
 func TestCachedCapabilityProviderPreservesReadyGreekLabelsWhenDiscoveryFails(t *testing.T) {
 	calls := 0
+	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
 	provider := NewCachedCapabilityProvider(capabilityProviderFunc(func(context.Context) (Capabilities, error) {
 		calls++
 		if calls > 1 {
@@ -66,9 +66,7 @@ func TestCachedCapabilityProviderPreservesReadyGreekLabelsWhenDiscoveryFails(t *
 			{Language: "it", DisplayName: "Italian", Ready: true},
 			{Language: "el", DisplayName: "Greek", Ready: true},
 		}}, nil
-	}), time.Minute)
-	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
-	provider.now = func() time.Time { return now }
+	}), time.Minute, func() time.Time { return now })
 	first, err := provider.GetCapabilities(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "Greek", first.Languages[2].DisplayName)
@@ -82,6 +80,7 @@ func TestCachedCapabilityProviderPreservesReadyGreekLabelsWhenDiscoveryFails(t *
 
 func TestCachedCapabilityProviderPreservesReadyFrenchLabelsWhenDiscoveryFails(t *testing.T) {
 	calls := 0
+	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
 	provider := NewCachedCapabilityProvider(capabilityProviderFunc(func(context.Context) (Capabilities, error) {
 		calls++
 		if calls > 1 {
@@ -93,9 +92,7 @@ func TestCachedCapabilityProviderPreservesReadyFrenchLabelsWhenDiscoveryFails(t 
 			{Language: "el", DisplayName: "Greek", Ready: true},
 			{Language: "fr", DisplayName: "French", Ready: true},
 		}}, nil
-	}), time.Minute)
-	now := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
-	provider.now = func() time.Time { return now }
+	}), time.Minute, func() time.Time { return now })
 	first, err := provider.GetCapabilities(context.Background())
 	require.NoError(t, err)
 	require.Len(t, first.Languages, 4)
@@ -119,7 +116,7 @@ func TestCachedCapabilityProviderSharesInFlightLookup(t *testing.T) {
 			<-releaseLookup
 		}
 		return Capabilities{Languages: []LanguageCapability{{Language: "de", Ready: true}}}, nil
-	}), time.Minute)
+	}), time.Minute, time.Now)
 
 	const callers = 8
 	start := make(chan struct{})
@@ -181,7 +178,7 @@ func TestCachedCapabilityProviderDoesNotCancelSharedLookup(t *testing.T) {
 			<-releaseLookup
 		}
 		return Capabilities{Languages: []LanguageCapability{{Language: "de", Ready: true}}}, nil
-	}), time.Minute)
+	}), time.Minute, time.Now)
 
 	leaderContext, cancelLeader := context.WithCancel(context.Background())
 	leaderResult := make(chan error, 1)

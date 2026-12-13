@@ -528,7 +528,7 @@ func (f *pushFixture) prepare(t *testing.T, bookID string) {
 	require.NoError(t, err)
 	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
 	require.NoError(t, err)
-	imported, err := epub.ImportLocalFile(ctx, epub.NewService(f.store), f.alice.ID, "de", bookID, epub.LocalFile{
+	imported, err := epub.ImportLocalFile(ctx, epub.NewService(f.store, time.Now), f.alice.ID, "de", bookID, epub.LocalFile{
 		Path: path, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
 	})
 	require.NoError(t, err)

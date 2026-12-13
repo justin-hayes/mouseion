@@ -194,7 +194,7 @@ func run() (err error) {
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
 	// subtree and never redirects.
-	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir)))
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir), time.Now))
 	mux.Handle(webauth.OPDSPrefix, feed)
 	mux.Handle(webauth.OPDSPrefix+"/", feed)
 	mux.Handle("/", handler)
@@ -413,12 +413,12 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime)
 	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
-	epubService := epub.NewService(store)
+	epubService := epub.NewService(store, time.Now)
 	translationProvider, err := enrichment.NewConfiguredLLMProvider(llmConfig, nil)
 	if err != nil {
 		return nil, err
 	}
-	capabilities := analyzer.NewCachedCapabilityProvider(nlp, 5*time.Minute)
+	capabilities := analyzer.NewCachedCapabilityProvider(nlp, 5*time.Minute, time.Now)
 	idiomLanguages, err := study.IdiomLanguagesFromEnv()
 	if err != nil {
 		return nil, err
@@ -465,7 +465,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	classicalWorker.Client = riverClient
 	sourceStructureChecks := sourcecheck.NewService(store, riverClient, sourcecheck.ConfiguredTarget())
 	epubService.WithSourceStructureCheckEnqueuer(sourceStructureChecks)
-	studyService := study.NewService(store, riverClient).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
+	studyService := study.NewService(store, riverClient, time.Now).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyWorkers.plan.Planner = studyService
 	studyWorkers.rollover.Planner = studyService
 	studyWorkers.withdrawn.Reviewer = studyService

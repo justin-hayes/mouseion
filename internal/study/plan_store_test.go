@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
@@ -242,7 +243,7 @@ func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 	client := &recordingRiver{store: store}
 	service := &Service{
 		planning: store, materialRead: store, refresh: store, material: store,
-		reports: store, client: client, now: time.Now,
+		reports: store, client: client, now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
 	}
 	return service.WithPrimer(false).WithReviewContexts(false), client
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -39,7 +40,7 @@ func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 		authService:             authService,
 		authHandler:             webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime),
 		riverClient:             client,
-		studyService:            study.NewService(store, client),
+		studyService:            study.NewService(store, client, time.Now),
 		catchUpWorker:           &readingintent.CatchUpWorker{},
 		generationCatchUpWorker: &readingintent.GenerationCatchUpWorker{},
 	}

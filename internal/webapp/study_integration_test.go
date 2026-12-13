@@ -355,7 +355,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
+	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService

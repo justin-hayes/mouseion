@@ -58,11 +58,7 @@ type Handler struct {
 
 // New returns the feed handler. It serves the full /opds paths, so mount it
 // without stripping the prefix.
-func New(store Store, files Files) http.Handler {
-	return newHandler(store, files, time.Now)
-}
-
-func newHandler(store Store, files Files, now func() time.Time) http.Handler {
+func New(store Store, files Files, now func() time.Time) http.Handler {
 	h := &Handler{store: store, files: files, now: now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+rootPath, h.root)
