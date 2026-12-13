@@ -586,7 +586,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"fr": {Name: "french", Version: "4"},
-		"el": {Name: "modern-greek", Version: "3"},
+		"el": {Name: "modern-greek", Version: canonicalization.ModernGreekProfileVersion},
 	}
 	h.pipeline.mu.Unlock()
 
@@ -680,7 +680,7 @@ func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t
 	h.pipeline.mu.Lock()
 	h.pipeline.languages = []string{"el", "de", "it", "fr"}
 	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
-		"el": {Name: canonicalization.ModernGreekProfileName, Version: "3"},
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: "6"},
 		"de": {Name: canonicalization.GermanPost1996().Name(), Version: canonicalization.GermanPost1996().Version()},
 		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
 		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
@@ -701,7 +701,7 @@ func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
 	_, err = h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
-		VALUES($1,$2,$3,$4,$5,0,3,'ετικετα','modern-greek','3',false),
+		VALUES($1,$2,$3,$4,$5,0,3,'ετικετα','modern-greek','6',false),
 		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, greek.ID, corpusID, original.RunID, documentID)
 	require.NoError(t, err)
 

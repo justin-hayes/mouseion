@@ -256,9 +256,15 @@ Modern Greek (`el`):
    token's raw lemma or span or arrives as the next token (as with *κτλ.*). An
    all-capital word, an ordinary sentence-final word, and *κα* written without
    the stop keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
-   excluded; the Greek normalization version rises to 5, and existing Greek
-   Books are offered an Analysis update (ADR 0107) while German, Italian and
-   French are unchanged.
+   excluded.
+12. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
+    with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
+    one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
+    counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
+    and a word ending in an acute accent or apostrophe are unchanged. The
+    producer and the Go registry share normalization version 7 for Greek, so
+    existing Greek Books are offered an Analysis update; German, Italian and
+    French versions do not move.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

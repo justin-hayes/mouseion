@@ -1200,7 +1200,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "5"
+    assert artifact.normalization_profile.version == "7"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -4697,6 +4697,99 @@ def test_italian_ordinal_retagging_ignores_lookalikes() -> None:
     assert [token.pos for token in artifact.sentences[0].tokens] == ["ADJ", "ADP", "NUM", "NOUN"]
 
 
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
+
+
+def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
+    """Digit and keraia ordinals are NUM, so eligibility never counts them.
+
+    *5ο*, *1η* and *20ό* are digit ordinals; *Αʹ* (U+0374), *Βʹ* (the NFC U+02B9
+    form) and *Γ΄* (U+0384, with the keraia only on the raw lemma) are keraia
+    numerals. *Δ´* uses U+00B4 as its keraia.
+    """
+    text = "5ο 1η 20ό Α\u0374 Β\u02b9 Γ\u0384 Δ\u00b4"
+    tokens = [
+        token("5ο", word("5ο", "5ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 0, 2)),
+        token("1η", word("1η", "1ος", "ADJ", "Case=Nom|Gender=Fem|Number=Sing|NumType=Ord", 3, 5)),
+        token(
+            "20ό",
+            word("20ό", "20ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 6, 9),
+        ),
+        token("Α\u0374", word("Α\u0374", "Α\u0374", "ADJ", "Case=Acc|Gender=Neut", 10, 12)),
+        token("Β\u02b9", word("Β\u02b9", "Β\u02b9", "ADJ", "Case=Acc|Gender=Masc", 13, 15)),
+        # The analyzer drops the keraia from this token's surface but keeps it
+        # on the raw lemma.
+        token("Γ", word("Γ", "Γ\u0384", "NOUN", "Case=Nom|Gender=Neut", 16, 18)),
+        token("Δ\u00b4", word("Δ\u00b4", "Δ\u00b4", "NOUN", "Case=Nom|Gender=Neut", 19, 21)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["NUM"] * 7
+    assert [candidate.raw_lemma for candidate in sentence.tokens] == [
+        "5ος",
+        "1ος",
+        "20ος",
+        "Α\u0374",
+        "Β\u02b9",
+        "Γ\u0384",
+        "Δ\u00b4",
+    ]
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
+    """Only written ordinals are retagged; a spelled-out one or an acute stays."""
+    text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9 μία\u0301"
+    tokens = [
+        token("πρώτος", word("πρώτος", "πρώτος", "ADJ", "Case=Nom|Gender=Masc|NumType=Ord", 0, 6)),
+        token("γιατί", word("γιατί", "γιατί", "ADV", None, 7, 12)),
+        # A noun ending in an apostrophe is not a keraia numeral.
+        token("στου'", word("στου'", "στου'", "NOUN", None, 13, 18)),
+        # Four letters plus a keraia is not a numeral.
+        token("ΑΒΓΔ\u02b9", word("ΑΒΓΔ\u02b9", "ΑΒΓΔ\u02b9", "ADJ", None, 19, 24)),
+        # A short adjective ending in a combining acute is a word, not a numeral.
+        token("μία\u0301", word("μία\u0301", "μία\u0301", "ADJ", None, 25, 29)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "NOUN", "ADJ", "ADJ"]
+
+
+def test_shared_ordinal_rule_covers_french_surfaces() -> None:
+    """The shared rule serves French too, once #3905 wires its dispatch arm.
+
+    Its predicate is exercised directly so this change leaves French behaviour
+    and FRENCH_NORMALIZATION_VERSION untouched.
+    """
+    tokens = [
+        SimpleNamespace(surface="XIXe", raw_lemma="xixe", pos="ADJ", morphology={"NumType": "Ord"}),
+        SimpleNamespace(surface="2e", raw_lemma="2e", pos="ADJ", morphology={}),
+        SimpleNamespace(surface="IIIe", raw_lemma="iiie", pos="ADJ", morphology={}),
+        SimpleNamespace(surface="1er", raw_lemma="1er", pos="ADJ", morphology={"NumType": "Ord"}),
+        # A single Roman letter plus e is a word unless tagged NumType=Ord.
+        SimpleNamespace(surface="Le", raw_lemma="le", pos="ADJ", morphology={}),
+        SimpleNamespace(surface="deuxième", raw_lemma="deuxième", pos="ADJ", morphology={}),
+    ]
+
+    producer_module._retag_written_ordinals(tokens, producer_module._is_french_written_ordinal)
+
+    assert [candidate.pos for candidate in tokens] == [
+        "NUM",
+        "NUM",
+        "NUM",
+        "NUM",
+        "ADJ",
+        "ADJ",
+    ]
+
+
 def test_normalization_identity_matches_the_recorded_profile() -> None:
     """Capabilities report the same identity the artifact records (ADR 0107)."""
     producer = Producer(
@@ -4852,7 +4945,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "5"
+    assert producer.normalization_identity("el")[1] == "7"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
