@@ -1,6 +1,6 @@
 # Language Support
 
-Status: Implemented; French guarded by an opt-in pinned-model golden check · Date: 2026-08-25 · Issues: #222, #223, #224, #225, #2156
+Status: Implemented; French and Italian guarded by opt-in pinned-model golden checks · Date: 2026-12-13 · Issues: #222, #223, #224, #225, #2156, #3872
 
 > **Study cutover.** [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 > retired Known, Generated and Reserved vocabulary, the prepared-deck path and
@@ -30,168 +30,170 @@ Books and vocabulary.
 
 ## Italian vertical
 
-The deterministic Italian regression fixture validates the complete product
-contract where a live model or database is unavailable:
+Italian (`it`, display name **Italian**) follows the same learner loop as
+German and French. [#3872](https://github.com/justin-hayes/mouseion/issues/3872)
+landed the analysis repairs that bring it to the German standard, and this
+section is the acceptance contract.
 
-1. capability discovery exposes ready Italian as **Italian**;
-2. the ready Italian capability is used for analysis and Italian Books
-   become the learner's derived study language;
-3. Go consumes the Python/Stanza fixture with Italian contractions, accents,
-   morphology, and clitics intact;
-4. selection aggregates canonical content-word lemmas while filtering
-   punctuation, determiners, adpositions, pronouns, conjunctions, and proper
-   names under the same rules used for German;
-5. the closed-list function words *non*, *mica* and *eccetera* (as ADV) and
-   *né* (as CCONJ or ADV) never become vocabulary in Italian, and they are
-   context stopwords for lexical sense ordering, under the same mechanism as
-   French negation (ADR 0102) and the Ancient Greek and Latin function words
-   (ADR 0140), under the domain eligibility rule (ADR 0180; #3876);
-6. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
-   the learner's owner-scoped known and reserved vocabulary;
-7. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
-   the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
-    Goal's prepared artifact and historical provenance.
+### Proof tiers
 
-Italian Idioms use the ordered matcher (ADR 0158). When the Dictionary index is
-built, each Italian headword word is normalised to the analyzer's token forms:
-articulated prepositions expand (*al* → *a il*, *del* → *di il*), elisions
-split (*d'accordo* → *d' accordo*), and consonant apocopes take the full word
-(*voler* → *volere*, *amor* → *amore*). The source headword stays the display
-form, so *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and
-*voler dire* reach Study as Idiom candidates.
+1. **Deterministic Italian regression fixture, in default CI.** It proves the
+   learner loop without a live model or database:
+   1. capability discovery exposes a warmed Italian pipeline as **Italian**;
+   2. the ready Italian capability is used for analysis and Italian Books
+      become the learner's derived study language;
+   3. Go consumes the Python/Stanza fixture with Italian contractions, accents,
+      morphology, and clitics intact;
+   4. selection aggregates canonical content-word lemmas while filtering
+      punctuation, determiners, adpositions, pronouns, conjunctions, and proper
+      names under the same rules used for German;
+   5. coverage and the 95/97/99 threshold insights use Italian lemma
+      occurrences and the learner's owner-scoped Study vocabulary;
+   6. the prepared-deck path emits an APKG containing cards tagged `lang::it`
+      in the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
+      Goal's prepared artifact and historical provenance.
+2. **Deterministic Go companion, in default CI.**
+   `TestItalianGoldenCompanion` in `internal/sentencequality` reads the committed
+   corpus and asserts every target's vocabulary decision, Go/Python canonical
+   parity, card anchoring and Sentence quality outcome, plus the recorded
+   Multiword-token and person Named-entity spans those decisions consume. It
+   needs no model or database, so the Go path cannot drift from the corpus.
+3. **Pinned-model golden check, opt-in.** This is the recorded Italian release
+   gate, run outside default CI. The committed corpus is
+   `nlp/tests/testdata/italian_golden_corpus.json`: the #3872 probe's 90
+   reviewed sentences in 13 categories (111 sentences, 1,330 tokens and 386
+   targets), with the probe's corpus fixes applied (nominalised infinitives and
+   *Fui* take the UD UPOS, *poveri* is ADJ, *po'* and *Monte* are eligible under
+   ADR 0148, *usati* maps to *usare*). Each target records its surface,
+   expected canonical lemma, UPOS, vocabulary decision and document-absolute
+   span; targets that wait on the #3873 identity policy are marked
+   `pending_policy` and expected at today's UD base form. Sentences also record
+   the reviewed Multiword-token and person Named-entity spans, and tokens carry
+   the analyzer morphology, dependency and head the Italian overlay reads. The
+   check replays the corpus through the exact pinned Stanza 1.15.1 combined
+   package (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) and
+   asserts the reviewed sentence boundaries, tokens, lemmas, parts of speech,
+   Multiword spans, person Named-entity spans and target spans. Run it with
+   `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make italian-golden`;
+   `make test` skips it, so default CI never needs the models. The
+   [operations guide](../operations.md) has the provisioning steps.
 
-Italian is also guarded by the spec #3872 proof tiers:
+The shared allowlist is retired. The gate and companion keep an optional
+allowlist with one record per failing invariant: the object's scope, id and
+span, the check (`python` or `go`), the invariant and its defect class. A check
+fails when an allowlisted invariant starts passing, so each repair deleted only
+its own records, and #3888 deleted the last defect record. The list now holds
+only accepted model limits, each with a reason; a `pending_policy` target is
+never allowlisted, because a policy decision and a model limit are different
+categories with different exits. The limits are the pinned model tagging the
+common noun *monti* a person and PROPN, the main verb *volere* AUX, the
+quantifier *poca* and the adjective *pure* ADV, and the boat name *Speranza*
+NOUN, where the corpus reviews the content-word reading, plus *né* ADV where the
+corpus reviews CCONJ, a tag disagreement that leaves eligibility unchanged
+because both tags are function words.
 
-- **Deterministic fixture in default CI.** A Go companion test in
-  `internal/sentencequality` reads the committed corpus and asserts every
-  target's vocabulary decision, Go/Python canonical parity, card anchoring and
-  Sentence quality outcome, so the Go path cannot drift without a model or
-  database.
-- **Italian Sentence quality overlay.** Italian Representative sentences are
-  ranked by an Italian GDEX overlay: a finite verb carrying `Person` morphology
-  counts as having a subject, because Italian drops subject pronouns, and the
-  sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count
-  against a candidate. It was measured against the generic rubric on the corpus
-  and on real Italian books before switching on; the reviewed result and its
-  accepted limitations are in
-  [the evidence report](../evidence/italian-sentence-quality-overlay.md).
-  The package's `GateVersion` moves to 4 because acceptance changed; German,
-  French and Greek scoring is still unchanged.
-- **Pinned-model golden check, opt-in.** The committed corpus is
-  `nlp/tests/testdata/italian_golden_corpus.json`: the #3872 probe's 90
-  reviewed sentences in 13 categories, with the probe's corpus fixes applied
-  (nominalised infinitives and *Fui* take the UD UPOS, *poveri* is ADJ, *po'*
-  and *Monte* are eligible under ADR 0148, *usati* maps to *usare*). Each target
-  records its surface, expected canonical lemma, UPOS, vocabulary decision and
-  document-absolute span; targets that wait on the #3873 identity policy are
-  marked `pending_policy` and expected at today's UD base form. Sentences also
-  record the reviewed Multiword-token and person Named-entity spans, and tokens
-  carry the analyzer morphology, dependency and head #3887 reads. The check
-  replays the corpus through the exact pinned Stanza 1.15.1 combined package
-  and asserts the reviewed sentence boundaries, tokens, lemmas, parts of speech,
-  Multiword spans, person Named-entity spans and target spans. Run it with
-  `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make italian-golden`;
-  the [operations guide](../operations.md) has the provisioning steps.
-- **Shrinking allowlist.** The gate and companion share an optional allowlist
-  with one record per currently failing invariant: the corpus object's scope,
-  id and span, the check (`python` or `go`) and invariant (`boundaries`,
-  `tokens`, `lemma`, `upos`, `multiword`, `entity`, `eligibility`, `parity` or
-  `anchor`), its defect class, and the ticket that repairs it. An accepted model
-  limit names its reason instead of a ticket. A check fails when an allowlisted
-  invariant starts passing, so every repair ticket deletes only its own records
-  and the allowlist can only shrink; the list may be absent once empty.
-- **Articulated prepositions (producer).** A closed contraction table forces
-  the preposition + article split when the analyzer leaves the written form
-  whole: *col* → *con il*, *coi* → *con i*, *pel* → *per il*, *pei* → *per i*,
-  including sentence-initial *Agli* and a quote-adjacent *“Alle*. The
-  analyzer's spurious *bel* → *ben* + *il* and *nulla* → *nu* + *la* splits
-  collapse back to one word, so *bel* is *bello* ADJ and *nulla* is one PRON.
-  Contraction components are ADP + DET, never content-word identities
-  ([ADR 0102](../adr/0102-french-language-support.md)), and a content word
-  that shares a written form (*collo*, *pelle*) keeps its analysis. A
-  Multiword split is accepted only for a table contraction or one of the
-  reviewed clitic clusters; any other analyzer split is rejoined as one word.
-  This raised Italian's Analysis pipeline identity to version 7, so existing
-  Italian Books are offered an Analysis update.
-- **Clitic-on-verb host recovery (producer).** When the analyzer leaves a
-  clitic-on-verb written form whole, the producer gives it the host verb as
-  canonical lemma and VERB: *dillo* → *dire*, *dandoglielo* → *dare*,
-  *Dimostramelo* → *dimostrare*, *Alzati* → *alzare*. It uses the clitic-chain
-  suffixes (*-mi*, *-ti*, *-si*, *-ci*, *-vi*, *-lo*, *-la*, *-li*, *-le*,
-  *-ne*, *-gli*, *-glie-* and the doubled chains), a closed imperative table
-  (*di'*, *fa'*, *da'*, *sta'*, *va'* and the doubled-clitic imperatives), and
-  infinitive restoration (*dir* → *dire*). A recovery is accepted only when
-  the recovered lemma is in the committed Italian Study frequency table, so an
-  invented stem never becomes a word; a determiner before a noun keeps the
-  noun reading (*il fallo*). The raw lemma and the source text are never
-  rewritten. A person Named entity that had covered a recovered verb
-  (*Dimostramelo*) is dropped. The precision measurement is
-  [evidence](../evidence/italian-clitic-recovery-precision.md). This raised
-  Italian's Analysis pipeline identity to version 8, so existing Italian Books
-  are offered an Analysis update.
-- **Lemma-exception table (producer).** A reviewed, committed table
-  (`nlp/italian_lemma_exceptions.json`) repairs an analyzer lemma error on a
-  correctly tokenized word, keyed by the cleaned surface and the analyzer's
-  UPOS: *arrossì* → *arrossire*, *spensero* → *spegnere*, *accorse* →
-  *accorgere*, *pentito* → *pentire* and the unlemmatised participle
-  *addormentati* → *addormentare*. It applies after clitic-host recovery, so a
-  recovered verb keeps its host lemma. The loader rejects a malformed key and
-  any override target absent from the committed Italian Study frequency table,
-  so an exception can only name a word the learner could study. The raw lemma
-  and the source text are never rewritten. This raised Italian's Analysis
-  pipeline identity to version 9, so existing Italian Books are offered an
-  Analysis update.
-- **Dedicated normalization profile.** Italian analyses carry the `italian`
-  profile, registered under the same name in the Go canonicalization registry
-  and the producer (the canonicalization profile is version 2). It applies NFC
-  and full case folding with accents significant, so *là*/*la*, *lì*/*li*,
-  *dà*/*da*, *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical
-  lemma only,
-  U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one item) and the
-  same Unicode punctuation and symbol edge cleaning runs in both
-  implementations (*S.* → *s*, *1°* → *1*). The raw lemma and the source text
-  are never rewritten. Raising the version raises only Italian's Analysis
-  pipeline identity, so existing Italian Books are offered an Analysis update
-  that carries Lemma corrections and Occurrence exclusions onto unchanged words
-  ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md),
-  [ADR 0126](../adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)).
-- **Dialogue sentence repairs.** Italian reuses the French tokenizer dialogue
-  merge, generalised to the typographic closing quote `”`. A closing `”` stays
-  on the sentence it closes, a dash-led incise such as
-  `— Vieni? — chiese lui.` stays with the question it follows, and a lone
-  leading em or en dash joins the line it opens. Plain prose and the French and
-  German behaviours are unchanged, and tokens and source text are never
-  rewritten. This raised Italian's Analysis pipeline identity to version 3.
-- **Ordinal retagging.** An Italian ordinal written as digits (with an optional
-  `°`) or as a Roman numeral is an adjective with `NumType=Ord` whose lemma is
-  the spelled-out ordinal, and that lemma clears the Study frequency floor. The
-  producer emits such a token with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
-  never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
-  stays eligible. The raw lemma and the source text are never rewritten, and
-  lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
-  This raised Italian's Analysis pipeline identity to version 4.
-- **Abbreviation sentence repairs.** A title abbreviation in the closed list
-  (*Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.*, *S.*) never ends a sentence, so
-  `Il Sig. Ferri e il Dott. Galli arrivarono` stays one sentence. Mid-sentence
-  *p. es.* joins too, while *ecc.* opens a new sentence only before a capital.
-  A title token carries the expanded title as its raw and canonical lemma
-  (*Sig.* → *signore*), so its identity is a word, while the analyzer's PROPN
-  keeps it out of vocabulary. The two pieces of *p. es.* are not words and take
-  UPOS `X`, outside the vocabulary set, so *p* is never eligible. This raised
-  Italian's Analysis pipeline identity to version 5.
-- **Ellipsis token split.** Stanza's tokenizer fuses a trailing ellipsis to a
-  word (as in `Era…`), so the word is lost as a lemma. The tokenizer
-  post-processor now splits `…` and ASCII `...` off the word as their own
-  punctuation token, backing the word's lemma and part of speech. A
-  mid-sentence ellipsis followed by a lower-case word still continues the
-  sentence, and source text and offsets are unchanged. This raises Italian's
-  Analysis pipeline identity to version 6, so existing Italian Books are
-  offered an Analysis update.
+### Acceptance checks
 
-German remains covered by its existing analysis, selection, coverage, display,
-and export regressions. Language columns and identities are general text values;
-the persistence schema contains no German-only constraint, so Italian requires
-no database migration.
+| Area | Check |
+|---|---|
+| Function words | The closed-list function words *non*, *mica* and *eccetera* as ADV, and *né* as ADV or CCONJ, never become vocabulary: they are excluded from Study new words and coverage and added to the Italian context stopwords through the same domain list as French negation (ADR 0102), the Ancient Greek and Latin words (ADR 0140) and the eligibility rule (ADR 0180). A content-word homograph tagged NOUN, VERB or ADJ stays eligible, and every other language is unchanged. |
+| Ordinals | *XVII*, *XIV* and *1°* are emitted as `NUM` and are never vocabulary, while a spelled-out *diciassettesimo* keeps its adjective and stays eligible. Lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged. |
+| Articulated prepositions | *col*, *coi*, *pel*, *pei*, sentence-initial *Agli* and quote-adjacent *“Alle* split into ADP + DET, and none of the components is eligible. The analyzer's *bel* → *ben* + *il* and *nulla* → *nu* + *la* splits collapse back, so *bel* is *bello* ADJ and *nulla* is one PRON. The 43 everyday contractions the analyzer already splits are unchanged, a content word that shares a written form (*collo*, *pelle*) keeps its analysis, and any other Multiword split is rejoined as one word. |
+| Clitic-on-verb recovery | *dillo* → *dire*, *dandoglielo* → *dare*, *Dimostramelo* → *dimostrare*, *Alzati* → *alzare* and *fallo* → *fare* VERB, with *di'*, *fa'*, *da'*, *sta'* and *va'* as their verbs. A recovery is accepted only when the recovered lemma is in the committed Italian Study frequency table; the noun *fallo* and a stripped stem outside that table are untouched; a person Named entity that covered a recovered verb is dropped. The raw lemma and the source text are never rewritten, and the [precision report](../evidence/italian-clitic-recovery-precision.md) records the reviewed rows. |
+| Lemma exceptions | A reviewed, committed table (`nlp/italian_lemma_exceptions.json`) repairs *arrossì* → *arrossire*, *spensero* → *spegnere*, *accorse* → *accorgere*, *pentito* → *pentire* and *addormentati* → *addormentare*, keyed by the cleaned surface and the analyzer's UPOS. It applies after clitic-host recovery; the loader rejects a malformed key and any override target absent from the Italian Study frequency table; the raw lemma and the source text are never rewritten. |
+| Dialogue sentences | The three probe dialogue cases persist as the reviewed number of complete sentences: a closing `”` stays on the sentence it closes, a dash-led incise `— Vieni? — chiese lui.` stays with the question it follows, and a lone leading em or en dash joins the line it opens. Plain prose and the French and German behaviours are unchanged, and such a sentence is eligible as a Representative when the sentence-quality boundary rule otherwise accepts it. |
+| Abbreviations | A title abbreviation from *Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.* and *S.* never ends a sentence, so `Il Sig. Ferri e il Dott. Galli arrivarono` stays one. Mid-sentence *p. es.* joins, while *ecc.* continues the sentence only before a lowercase word and still ends it before a capital. A title token carries the expanded title as its raw and canonical lemma (*Sig.* → *signore*), the pieces of *p. es.* are UPOS `X` and ineligible, and *S. Pietro* does not regress. |
+| Ellipsis tokens | A trailing `…` or ASCII `...` fused to a word is split into its own punctuation token, so *Era…* yields *Era* with its own lemma and part of speech; a mid-sentence ellipsis followed by a lower-case word continues the sentence, and source text and offsets are unchanged. |
+| Canonical identity | Italian analyses carry the `italian` profile, registered under the same name and version in the Go canonicalization registry and the producer, so a `Lookup` by the stamped version always resolves. It applies NFC and full case folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical lemma only, U+2019 folds to the ASCII apostrophe and the same Unicode punctuation and symbol edge cleaning runs in both implementations. Version 2 introduced the profile; the dialogue, ordinal, abbreviation, ellipsis, contraction, clitic and lemma repairs each raised it once, to version 9. |
+| Analysis updates | Raising the Italian identity raises Italian's Analysis pipeline identity only. An existing Italian Book analysed under an earlier identity is offered an Analysis update that carries the learner's Lemma corrections and Occurrence exclusions onto unchanged words (ADR 0107, ADR 0126); German, French and Greek Books are offered nothing. |
+| Target anchoring | Every target in the committed corpus anchors on its written span through a persisted token or Multiword offset, including the ASCII and typographic apostrophe forms, the contraction splits and the elided articles. |
+| Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` is 4 because acceptance changed, and German, French and Greek scoring is unchanged. |
+| Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation normalises each headword word the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*, *voler* → *volere*, *amor* → *amore*. The source headword stays the display form, the ordered matcher stays, and German, French and Greek headwords are unchanged. |
+| Provisioning and provenance | `it` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the pinned Stanza 1.15.1 artifacts (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) at the pinned manifest and Hugging Face revision and verifies their sha256, failing fatally on a mismatch. Serving is offline, and the marker records the Italian package selection and checksums. |
+| Failure isolation | A failed Italian warmup leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
+
+### Proposed validations
+
+The human runs these after implementation. They have not been measured yet and
+are not CI checks. The clitic recovery and the Sentence quality overlay were
+measured on bounded real-book samples, but there is no accuracy figure on the
+learner's own books.
+
+- **Dictionary coverage.** Derive the full pinned `it` index. Take the most
+  frequent content lemmas from the analysis of 2–3 real Italian books in the
+  human's own catalogue; these stay local and are never committed. At least 95%
+  of the top 2,000 must have an English gloss row. Misses are triaged as
+  isolated or systematic, not failed automatically.
+- **Real-book card review.** Review 50 random prepared cards from one real
+  Italian book. Each card is checked for a correct identity under canonical
+  lemma grouping, an anchored target, a whole and unmodified sentence, a
+  defensible Gloss and translation, and no wrong article, gender or IPA
+  (omission is fine). The pass bar is at least 90% clean, with zero wrong
+  articles and zero rewritten sentences.
+
+### Accepted limitations
+
+- **Analyzer model limits are recorded, not repaired.** The pinned model tags
+  the common noun *monti* a person and PROPN, the main verb *volere* AUX, the
+  quantifier *poca* and the adjective *pure* ADV, and the boat name *Speranza*
+  NOUN, and it reads the conjunction *né* as ADV. The five content-word limits
+  keep the reviewed reading in the corpus, so the identity is wrong even though
+  the word is real; *né* is a function word under either tag, so its vocabulary
+  decision is unchanged. Each is an accepted-model-limit record with its reason
+  in the corpus, not a regression.
+- **The contraction table is closed.** A contraction outside it keeps the
+  analyzer's analysis, and only the listed clitic clusters may stay as a
+  Multiword split.
+- **Clitic recovery is limited by the Study frequency table.** A clitic-on-verb
+  form is recovered only when its host verb is in the committed Italian table,
+  so a rare host keeps the analyzer's lemma. The form also keeps its written
+  span instead of being segmented into verb and clitic tokens; forcing the
+  analyzer's Multiword expander was measured and rejected because it false-split
+  common forms and did not improve the identity
+  ([evidence](../evidence/italian-clitic-mwt-forcing.md)).
+- **The lemma package stays `combined_nocharlm`.** The character-model variant
+  fixed one hallucination and one clitic lemma but broke *Senz'* and produced
+  its own bad lemmas, for a marginal corpus score change and a larger
+  checkpoint, so it was not adopted. The reviewed exception table covers the
+  known cases; an invented lemma outside it stays out of Study through the
+  frequency floor but still damages coverage
+  ([evidence](../evidence/italian-lemma-package-charlm.md)).
+- **The Sentence quality overlay inherits the German knock-out shape.** It
+  rejects verbless fragments and can still prefer or lose a sentence whose
+  finite verb hangs off the root clause; the measured losses are verbless
+  exclamations and such parses
+  ([evidence](../evidence/italian-sentence-quality-overlay.md)).
+- **Idioms use the ordered matcher only.** German verb-anchored matching is not
+  applied, because Italian headwords put the verb first, so a separated idiom
+  in real prose stays unmatched until a measurement justifies the change.
+- **An Analysis update carries the learner's decisions only onto unchanged
+  tokens.** A Lemma correction or Occurrence exclusion on a word the repair
+  re-tokenised is not carried onto the new tokens (ADR 0126).
+
+The Italian contract adds no language enum, persistence table, migration or
+Italian-specific workflow state. German remains covered by its existing
+analysis, selection, coverage, display, and export regressions; language
+columns and identities are general text values, so Italian required no database
+migration.
+
+### Licence and provenance
+
+Italian artifacts are downloaded at deployment time and never baked into the
+image or redistributed. Stanza is Apache-2.0. The `it` package is trained on UD
+Italian treebanks whose notices are non-commercial: ISDT (CC BY-NC-SA 3.0), VIT
+(CC BY-NC-SA 3.0) and PoSTWITA (CC BY-NC-SA 4.0), with TWITTIRO under CC BY-SA
+4.0. The Italian `fbk` NER package was licensed to Stanza from FBK and trained
+on KIND, whose public release is CC BY-NC 4.0 or, for the De Gasperi writings,
+CC BY-NC-SA 4.0. The conll17 embeddings under `pos` and `depparse` are
+CC BY-NC-SA 4.0, as they are for every warmed language. The dictionary index is
+derived from English Wiktionary through Wiktextract/Kaikki; Wiktionary text is
+available under CC BY-SA 4.0 or GFDL with attribution, and the extractor's MIT
+licence does not cover the content. Italian support is assessed for personal
+self-hosted use only under
+[ADR 0111](../adr/0111-third-party-licence-posture.md); no third-party licence
+question is declared resolved, and redistribution and public or commercial
+hosting are unsupported. [Third-party data](../third-party-data.md) records the
+per-layer evidence.
 
 ## Greek vertical
 
