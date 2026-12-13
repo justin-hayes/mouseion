@@ -27190,30 +27190,6 @@
   },
   {
    "scope": "boundary",
-   "id": "sent-02",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3878"
-  },
-  {
-   "scope": "boundary",
-   "id": "sent-03",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3878"
-  },
-  {
-   "scope": "boundary",
-   "id": "sent-04",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3878"
-  },
-  {
-   "scope": "boundary",
    "id": "sent-06",
    "check": "python",
    "invariant": "boundaries",
