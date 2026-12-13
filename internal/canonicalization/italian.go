@@ -15,8 +15,10 @@ const (
 	// change that raises the producer's Italian version raises this constant
 	// to match and keeps the previous version registered in the default
 	// registry (italianHistoricalVersions); TestItalianProfileVersionMatchesProducer
-	// fails otherwise. The canonical-lemma normalization is the same in every
-	// version; the versions differ in the producer's analysis only.
+	// fails otherwise. Every registered version derives the canonical lemma
+	// with the same current rules, including the closed accent-misspelling
+	// table; only the producer's analysis differs by version, so this package
+	// has no version-specific canonicalization.
 	ItalianProfileName    = "italian"
 	ItalianProfileVersion = "11"
 
