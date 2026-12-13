@@ -8,6 +8,7 @@ from mouseion_nlp import lemma_measurement
 from mouseion_nlp.lemma_measurement import (
     AnalyzedEntry,
     Provisioning,
+    ReportProvenance,
     Word,
     _matches,
     _overlapping_words,
@@ -16,6 +17,7 @@ from mouseion_nlp.lemma_measurement import (
     measure,
     render_report,
     run,
+    token_boundaries_match,
 )
 from mouseion_nlp.producer import merge_italian_sentences
 
@@ -105,17 +107,20 @@ def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path)
 
     report = render_report(
         sample_results(),
-        corpus_path=corpus_path,
-        corpus_description="synthetic",
-        stanza_version="test",
-        provisioning=Provisioning(
-            sizes={
-                "lemma combined_nocharlm": 100,
-                "lemma combined_charlm": 300,
-                "forward charlm conll17": None,
-                "backward charlm conll17": None,
-            },
-            dependencies=("forward_charlm/conll17", "backward_charlm/conll17"),
+        ReportProvenance(
+            corpus_path=corpus_path,
+            corpus_description="synthetic",
+            stanza_version="test",
+            provisioning=Provisioning(
+                sizes={
+                    "lemma combined_nocharlm": 100,
+                    "lemma combined_charlm": 300,
+                    "forward charlm conll17": None,
+                    "backward charlm conll17": None,
+                },
+                dependencies=("forward_charlm/conll17", "backward_charlm/conll17"),
+            ),
+            boundaries_identical=True,
         ),
     )
 
@@ -124,6 +129,7 @@ def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path)
     assert "**broken**" in report
     assert "The lemma checkpoint grows by 200 bytes" in report
     assert "`forward_charlm/conll17`, `backward_charlm/conll17`" in report
+    assert "runs: **yes**" in report
     assert "## Recommendation" in report
     assert "| a | `x` |" in report
 
@@ -254,3 +260,19 @@ def test_declared_variant_dependencies_reads_the_manifest(tmp_path: Path) -> Non
         "backward_charlm/conll17",
     )
     assert declared_variant_dependencies(tmp_path / "missing") == ()
+
+
+def test_token_boundaries_match() -> None:
+    entry = AnalyzedEntry(
+        id="a",
+        category="category",
+        words=(word("x", "one", "one", 0, 1),),
+    )
+    other = AnalyzedEntry(
+        id="a",
+        category="category",
+        words=(word("x", "two", "two", 0, 1),),
+    )
+
+    assert token_boundaries_match([entry], [other])
+    assert not token_boundaries_match([entry], [])

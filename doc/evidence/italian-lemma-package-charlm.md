@@ -27,6 +27,8 @@ Compares Stanza's Italian default lemma package (`lemma: combined_nocharlm`, use
 
 Both runs use the real `Producer` over the whole corpus. The product pipeline supplies every processor and model exactly as the server does; the variant changes only `package["lemma"]`. A corpus target counts as a raw-lemma match when the expected lemma is the raw lemma of at least one emitted word overlapping the target's document-absolute span. Multiword tokens contribute every word they expand to. Canonical matches apply the same test to the producer's canonical lemma. Targets marked `pending` in the appendix depend on the #3873 identity policy and are still measured, because the marker is metadata, not a waiver.
 
+Token surfaces and document-absolute spans were identical in both runs: **yes**. The lemma checkpoint is therefore the only difference.
+
 ## Headline
 
 | Measure | `combined_nocharlm` (current) | `combined_charlm` (variant) | Delta |

@@ -149,6 +149,17 @@ class Provisioning:
     dependencies: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class ReportProvenance:
+    """Inputs that identify the measured corpus, models and run."""
+
+    corpus_path: Path
+    corpus_description: str
+    stanza_version: str
+    provisioning: Provisioning
+    boundaries_identical: bool
+
+
 def _overlapping_words(words: Sequence[Word], span: Sequence[int]) -> tuple[Word, ...]:
     start, end = span
     return tuple(word for word in words if word.start < end and word.end > start)
@@ -220,6 +231,19 @@ def analyze(producer: Producer, corpus: Sequence[dict[str, Any]]) -> list[Analyz
         )
         analyzed.append(AnalyzedEntry(id=entry["id"], category=entry["category"], words=words))
     return analyzed
+
+
+def token_boundaries_match(
+    current: Sequence[AnalyzedEntry], variant: Sequence[AnalyzedEntry]
+) -> bool:
+    """Return whether both runs segmented the corpus into identical tokens."""
+    if len(current) != len(variant):
+        return False
+    return all(
+        [(word.surface, word.start, word.end) for word in current_entry.words]
+        == [(word.surface, word.start, word.end) for word in variant_entry.words]
+        for current_entry, variant_entry in zip(current, variant, strict=True)
+    )
 
 
 @cache
@@ -417,14 +441,9 @@ def _provisioning_section(provisioning: Provisioning) -> str:
     return "\n".join(lines)
 
 
-def render_report(
-    results: Sequence[TargetResult],
-    *,
-    corpus_path: Path,
-    corpus_description: str,
-    stanza_version: str,
-    provisioning: Provisioning,
-) -> str:
+def render_report(results: Sequence[TargetResult], provenance: ReportProvenance) -> str:
+    corpus_path = provenance.corpus_path
+    provisioning = provenance.provisioning
     corpus_bytes = corpus_path.read_bytes()
     fixed = [result for result in results if result.variant_match and not result.current_match]
     broken = [result for result in results if result.current_match and not result.variant_match]
@@ -442,9 +461,9 @@ def render_report(
             "",
             "## Provenance",
             "",
-            f"- Corpus: `{corpus_path}` — {corpus_description}",
+            f"- Corpus: `{corpus_path}` — {provenance.corpus_description}",
             f"- Corpus SHA-256: `{hashlib.sha256(corpus_bytes).hexdigest()}`",
-            f"- Stanza version: `{stanza_version}`",
+            f"- Stanza version: `{provenance.stanza_version}`",
             "- Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the "
             "variant lemma checkpoint)",
             f"- Regenerate: `{GENERATOR_COMMAND}`",
@@ -476,6 +495,14 @@ def render_report(
             "apply the same test to the producer's canonical lemma. Targets marked "
             "`pending` in the appendix depend on the #3873 identity policy and are "
             "still measured, because the marker is metadata, not a waiver.",
+            "",
+            "Token surfaces and document-absolute spans were identical in both "
+            f"runs: **{'yes' if provenance.boundaries_identical else 'no'}**. "
+            + (
+                "The lemma checkpoint is therefore the only difference."
+                if provenance.boundaries_identical
+                else "The comparison is not a clean lemma-package measurement."
+            ),
             "",
             "## Headline",
             "",
@@ -535,19 +562,19 @@ def run(corpus_path: Path, output_path: Path) -> int:
         print(f"SKIP: Italian lemma models unavailable: {error}", file=sys.stderr)
         return EXIT_SKIPPED
 
-    results = measure(
-        entries,
-        analyze(current_producer, entries),
-        analyze(variant_producer, entries),
-    )
+    current = analyze(current_producer, entries)
+    variant = analyze(variant_producer, entries)
     report = render_report(
-        results,
-        corpus_path=corpus_path,
-        corpus_description=corpus["description"],
-        stanza_version=stanza.__version__,
-        provisioning=Provisioning(
-            sizes=model_sizes(model_dir),
-            dependencies=declared_variant_dependencies(model_dir),
+        measure(entries, current, variant),
+        ReportProvenance(
+            corpus_path=corpus_path,
+            corpus_description=corpus["description"],
+            stanza_version=stanza.__version__,
+            provisioning=Provisioning(
+                sizes=model_sizes(model_dir),
+                dependencies=declared_variant_dependencies(model_dir),
+            ),
+            boundaries_identical=token_boundaries_match(current, variant),
         ),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
