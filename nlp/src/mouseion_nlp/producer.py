@@ -1518,12 +1518,13 @@ def italian_clitic_host_lemma(
     restoration recover an invented lemma (*dandoglielo* -> *dare*,
     *dirgli* -> *dire*). A real analyzer lemma means the ending is an
     inflection, not a pronoun (*stati*, *addormentati*), so the token is left
-    alone. A determiner before a noun keeps the noun reading (*il fallo*). Every
-    candidate must be in the committed Study frequency table.
+    alone. A determiner, preposition or adjective before a noun keeps the noun
+    reading (*il fallo*, *del fallo*). Every candidate must be in the committed
+    Study frequency table.
     """
     folded = _italian_folded_surface(surface)
     table = italian_study_frequency()
-    if upos == "NOUN" and previous_upos == "DET":
+    if upos == "NOUN" and previous_upos in {"DET", "ADP", "ADJ"}:
         return None
     imperative = ITALIAN_IMPERATIVE_CLITICS.get(folded)
     if imperative is not None:
