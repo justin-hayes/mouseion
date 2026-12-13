@@ -220,7 +220,12 @@ Modern Greek (`el`):
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, and IPA are rendered through the frozen card
-   contract.
+   contract;
+8. every learner-facing headword restores a word-final ς from the folded
+   vocabulary key, so Study, the primer, discards, reports, the forms line,
+   sentence study, and concordance show *δάσκαλος* and *πώς*, never
+   *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity
+   keeps the folded σ, so there is no normalization version change.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. Principal-part extraction remains Germanic,

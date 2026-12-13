@@ -1188,32 +1188,37 @@ func TestSentenceStudyPageShowsSyntaxUnavailableAndTheCitationHeadword(t *testin
 }
 
 // TestSentenceStudyOrdinaryRunEvidenceNeverShowsAFoldedGreekKey holds that the
-// evidence line of a run analyzed by the NLP service shows a corrected Ancient
-// Greek lemma by the same rule as an imported run.
+// evidence line of a run analyzed by the NLP service shows a corrected Greek
+// lemma by the same rule as an imported run, in both Greek languages.
 func TestSentenceStudyOrdinaryRunEvidenceNeverShowsAFoldedGreekKey(t *testing.T) {
 	t.Parallel()
-	stored := studyWord(0, 0, 5, "λόγον", "NOUN", nil)
-	stored.EffectiveLemma, stored.Corrected, stored.CorrectedHeadword = "λόγοσ", true, "λόγος"
-	unstored := studyWord(1, 6, 11, "φίλον", "ADJ", nil)
-	unstored.EffectiveLemma, unstored.Corrected = "φίλοσ", true
-	study := studySentence("λόγον φίλον", studyEnd("λόγον φίλον"), stored, unstored)
-	study.Language = "grc"
-	study.UnresolvedDecisions = []domain.SentenceStudyDecision{{StartOffset: 0, EndOffset: 5, CanonicalLemma: "λόγοσ", AddressedWords: 2}}
-	body := renderSentenceStudy(t, study)
+	for _, language := range []string{"grc", "el"} {
+		t.Run(language, func(t *testing.T) {
+			t.Parallel()
+			stored := studyWord(0, 0, 5, "λόγον", "NOUN", nil)
+			stored.EffectiveLemma, stored.Corrected, stored.CorrectedHeadword = "λόγοσ", true, "λόγος"
+			unstored := studyWord(1, 6, 11, "φίλον", "ADJ", nil)
+			unstored.EffectiveLemma, unstored.Corrected = "φίλοσ", true
+			study := studySentence("λόγον φίλον", studyEnd("λόγον φίλον"), stored, unstored)
+			study.Language = language
+			study.UnresolvedDecisions = []domain.SentenceStudyDecision{{StartOffset: 0, EndOffset: 5, CanonicalLemma: "λόγοσ", AddressedWords: 2}}
+			body := renderSentenceStudy(t, study)
 
-	t.Run("a stored citation form is labelled as the citation headword", func(t *testing.T) {
-		require.Contains(t, body, `analyzer lemma <code>λόγον</code>, citation headword <code>λόγος</code>; morphology`)
-	})
-	t.Run("a key with no stored citation form has its final sigma unfolded", func(t *testing.T) {
-		require.Contains(t, body, `analyzer lemma <code>φίλον</code>, effective lemma <code>φίλος</code>; morphology`)
-	})
-	t.Run("an unresolved correction names its unfolded lemma", func(t *testing.T) {
-		require.Contains(t, body, "Unresolved lemma correction to λόγος at source offsets")
-	})
-	t.Run("no folded key is rendered", func(t *testing.T) {
-		require.NotContains(t, body, "λόγοσ")
-		require.NotContains(t, body, "φίλοσ")
-	})
+			t.Run("a stored citation form is labelled as the citation headword", func(t *testing.T) {
+				require.Contains(t, body, `analyzer lemma <code>λόγον</code>, citation headword <code>λόγος</code>; morphology`)
+			})
+			t.Run("a key with no stored citation form has its final sigma unfolded", func(t *testing.T) {
+				require.Contains(t, body, `analyzer lemma <code>φίλον</code>, effective lemma <code>φίλος</code>; morphology`)
+			})
+			t.Run("an unresolved correction names its unfolded lemma", func(t *testing.T) {
+				require.Contains(t, body, "Unresolved lemma correction to λόγος at source offsets")
+			})
+			t.Run("no folded key is rendered", func(t *testing.T) {
+				require.NotContains(t, body, "λόγοσ")
+				require.NotContains(t, body, "φίλοσ")
+			})
+		})
+	}
 }
 
 func TestSentenceStudyDisplayLemmaPrefersTheCitationHeadword(t *testing.T) {
@@ -1245,8 +1250,12 @@ func TestSentenceStudyDisplayLemmaPrefersTheCitationHeadword(t *testing.T) {
 			token: domain.SentenceStudyToken{EffectiveLemma: "heim", Corrected: true}, lemma: "heim",
 		},
 		{
-			name: "a language without a dedicated profile keeps its key as stored", language: "el",
-			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Corrected: true}, lemma: "λόγοσ",
+			name: "a Modern Greek correction unfolds its final sigma", language: "el",
+			token: domain.SentenceStudyToken{EffectiveLemma: "λόγοσ", Corrected: true}, lemma: "λόγος",
+		},
+		{
+			name: "a Modern Greek locale unfolds its final sigma", language: "el-GR",
+			token: domain.SentenceStudyToken{EffectiveLemma: "δάσκαλοσ", Corrected: true}, lemma: "δάσκαλος",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
