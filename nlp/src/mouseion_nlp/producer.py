@@ -84,8 +84,6 @@ GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148). Version 7 retags a written ordinal
 # (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
-# Version 4 adds Named entities (ADR 0148). Version 7 retags a written ordinal
-# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
 # spelled-out ordinal (*deuxième*) stays an adjective. Version 8 gives a known
 # analyzer lemma error its reviewed canonical lemma from the
 # surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
