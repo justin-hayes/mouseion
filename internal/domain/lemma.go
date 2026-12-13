@@ -110,22 +110,31 @@ func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
 // identity in its language. Every language needs a lemma with a letter
 // (IsLemma). Latin (ADR 0132) additionally rejects a lemma that contains a
 // full stop (the praenomen abbreviations M. and C.), a digit, or a letter
-// outside the Latin script (Greek-script lemmas): such a token stays in the text
-// but never becomes an identity, a card or Recurring vocabulary.
+// outside the Latin script (Greek-script lemmas). Modern Greek (#3943) rejects
+// a letter outside the Greek script, so a Latin-script loanword such as email
+// is inadmissible while a diaeresis (a combining mark) and final sigma (a Greek
+// letter) pass. Such a token stays in the text but never becomes an identity, a
+// card or Recurring vocabulary.
 func IsAdmissibleLemma(language, lemma string) bool {
 	lemma = strings.TrimSpace(lemma)
 	if !IsLemma(lemma) {
 		return false
 	}
-	if canonicalization.NormalizeLanguage(language) != "la" {
-		return true
-	}
-	for _, r := range lemma {
-		switch {
-		case r == '.', unicode.IsDigit(r):
-			return false
-		case unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r):
-			return false
+	switch canonicalization.NormalizeLanguage(language) {
+	case "la":
+		for _, r := range lemma {
+			switch {
+			case r == '.', unicode.IsDigit(r):
+				return false
+			case unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r):
+				return false
+			}
+		}
+	case "el":
+		for _, r := range lemma {
+			if unicode.IsLetter(r) && !unicode.Is(unicode.Greek, r) {
+				return false
+			}
 		}
 	}
 	return true
