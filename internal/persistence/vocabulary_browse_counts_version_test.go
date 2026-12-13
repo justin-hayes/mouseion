@@ -33,7 +33,7 @@ func TestBrowseCountReaderVersionLiteralsMatchBuilderVersion(t *testing.T) {
 			require.NoError(t, readErr)
 			for _, match := range pattern.FindAllStringSubmatch(string(content), -1) {
 				found++
-				assert.Equal(t, strconv.Itoa(vocabularyBrowseCountBuilderVersion), match[1], "%s", filepath.Join(dir, path))
+				assert.Equal(t, strconv.Itoa(VocabularyBrowseCountBuilderVersion), match[1], "%s", filepath.Join(dir, path))
 			}
 			return nil
 		}))

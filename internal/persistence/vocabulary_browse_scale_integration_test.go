@@ -144,7 +144,7 @@ func seedBrowseBook(t *testing.T, ctx context.Context, store *PostgresStore, own
 		owner, language, run, corpus)
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,$3,$4,$5,$6)`,
-		owner, book.ID, language, run, corpus, vocabularyBrowseCountBuilderVersion)
+		owner, book.ID, language, run, corpus, VocabularyBrowseCountBuilderVersion)
 	require.NoError(t, err)
 	return book.ID
 }

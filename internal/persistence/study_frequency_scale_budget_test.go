@@ -38,7 +38,7 @@ func TestStudyFrequencyFormsStayFastAcrossManyWordsAndBooks(t *testing.T) {
 	for _, book := range books {
 		corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book)
 		_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version)
-			VALUES($1,$2,'de',$3,$4,5)`, owner.ID, book, run, corpus)
+			VALUES($1,$2,'de',$3,$4,$5)`, owner.ID, book, run, corpus, VocabularyBrowseCountBuilderVersion)
 		require.NoError(t, err)
 	}
 	_, err = store.Pool().Exec(ctx, `ANALYZE`)

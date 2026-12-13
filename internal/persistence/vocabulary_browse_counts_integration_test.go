@@ -432,7 +432,7 @@ func TestVocabularyBrowseBuilderVersionBumpMakesOldProjectionsUpdatingUntilRebui
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text,corpus_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID).Scan(&runID, &corpusID))
 	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_counts(owner_id,book_id,language,analysis_run_id,corpus_id,canonical_lemma,upos,occurrence_count) VALUES($1,$2,'de',$3,$4,'stale','NOUN',9)`, owner.ID, book.ID, runID, corpusID)
 	require.NoError(t, err)
-	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'de',$3,$4,$5)`, owner.ID, book.ID, runID, corpusID, vocabularyBrowseCountBuilderVersion-1)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'de',$3,$4,$5)`, owner.ID, book.ID, runID, corpusID, VocabularyBrowseCountBuilderVersion-1)
 	require.NoError(t, err)
 
 	query := domain.VocabularyBrowseQuery{CurrentBookID: book.ID, Page: 1}

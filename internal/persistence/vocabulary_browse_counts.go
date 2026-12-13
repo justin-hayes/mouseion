@@ -13,13 +13,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
-// Version 6 adds the Italian function words (#3876) to the projection. Version
-// 5 drops the closed Ancient Greek and Latin function-word lists (ADR 0140)
-// from the projection. Version 4 applies exact-snapshot speaker spans through
+// VocabularyBrowseCountBuilderVersion identifies how a Book's vocabulary
+// browse counts are built. Version 6 adds the Italian function words (#3876)
+// to the projection. Version 5 drops the closed Ancient Greek and Latin
+// function-word lists (ADR 0140) from the projection. Version 4 applies exact-snapshot speaker spans through
 // selection.Project. Version 3 derived counts only through selection.Project
 // (ADR 0087). Version 2 normalized identities like the projection in SQL;
 // version 1 matched verbatim.
-const vocabularyBrowseCountBuilderVersion = 6
+const VocabularyBrowseCountBuilderVersion = 6
 
 var ErrBrowseCountDecisionsChanged = errors.New("occurrence decisions changed during Browse count rebuild")
 
@@ -52,7 +53,7 @@ func browseCountReadinessForDecision(ctx context.Context, tx pgx.Tx, owner, book
 		  AND r.language=s.language AND r.builder_version=$3)
 		FROM current_analysis_identity cai JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
 		JOIN analysis_runs ar ON ar.owner_id=cai.owner_id AND ar.id=cai.analysis_run_id
-		WHERE cai.owner_id=$1 AND cai.book_id=$2`, owner, book, vocabularyBrowseCountBuilderVersion).
+		WHERE cai.owner_id=$1 AND cai.book_id=$2`, owner, book, VocabularyBrowseCountBuilderVersion).
 		Scan(&result.source, &result.snapshot, &result.run, &result.corpus, &result.language, &result.ready)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result, nil
@@ -481,7 +482,7 @@ FROM unnest($6::text[],$7::text[],$8::bigint[],$9::boolean[],$10::text[]) AS i(l
 	if _, err := tx.Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version)
 VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(owner_id,book_id) DO UPDATE SET language=excluded.language,
 analysis_run_id=excluded.analysis_run_id,corpus_id=excluded.corpus_id,builder_version=excluded.builder_version,ready_at=now()`,
-		owner, book, language, run, corpus, vocabularyBrowseCountBuilderVersion); err != nil {
+		owner, book, language, run, corpus, VocabularyBrowseCountBuilderVersion); err != nil {
 		return fmt.Errorf("publish Browse count readiness: %w", err)
 	}
 	return nil
