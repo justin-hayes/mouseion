@@ -33915,18 +33915,6 @@
   {
    "scope": "target",
    "id": "ct-04",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word-eligibility",
-   "span": [
-    34,
-    36
-   ],
-   "ticket": "#3936"
-  },
-  {
-   "scope": "target",
-   "id": "ct-04",
    "check": "python",
    "invariant": "lemma",
    "defect": "lemma-invented",
@@ -33947,18 +33935,6 @@
     44
    ],
    "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "ct-04",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word-eligibility",
-   "span": [
-    31,
-    33
-   ],
-   "ticket": "#3936"
   },
   {
    "scope": "target",
@@ -34046,18 +34022,6 @@
   },
   {
    "scope": "target",
-   "id": "fw-04",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word-eligibility",
-   "span": [
-    51,
-    53
-   ],
-   "ticket": "#3936"
-  },
-  {
-   "scope": "target",
    "id": "fw-05",
    "check": "python",
    "invariant": "lemma",
@@ -34091,18 +34055,6 @@
     12
    ],
    "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "fw-06",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word-eligibility",
-   "span": [
-    14,
-    17
-   ],
-   "ticket": "#3936"
   },
   {
    "scope": "target",
@@ -35099,18 +35051,6 @@
     22
    ],
    "ticket": "#3941"
-  },
-  {
-   "scope": "target",
-   "id": "rg-06",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "function-word-eligibility",
-   "span": [
-    25,
-    27
-   ],
-   "ticket": "#3936"
   },
   {
    "scope": "target",

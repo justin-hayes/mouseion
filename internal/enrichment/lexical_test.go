@@ -165,6 +165,22 @@ func TestIsContextWordUsesTheItalianFunctionWordSet(t *testing.T) {
 	assert.True(t, isContextWord("fr", "eccetera"), "French eccetera is not an Italian stopword")
 }
 
+func TestIsContextWordUsesTheModernGreekFunctionWordSet(t *testing.T) {
+	// The words that leave Greek vocabulary eligibility (#3936) are not Lesk
+	// signal either; the set derives from domain.FunctionWordLemmas.
+	for _, word := range []string{"δε", "μα", "καν"} {
+		assert.False(t, isContextWord("el", word), word)
+		assert.False(t, isContextWord("el-GR", word), word)
+	}
+	for _, word := range []string{"πού", "πώς", "πότε", "πριν", "ως", "λόγος"} {
+		assert.True(t, isContextWord("el", word), word)
+	}
+	// The Greek set is language-scoped, and the accented Ancient Greek δέ is
+	// a different lemma.
+	assert.True(t, isContextWord("de", "δε"), "German δε is not a Greek stopword")
+	assert.True(t, isContextWord("grc", "δε"), "unaccented δε is not the Ancient Greek δέ")
+}
+
 func TestIsContextWordUsesTheClassicalFunctionWordSets(t *testing.T) {
 	for _, word := range []string{"δέ", "καί", "οὐ", "οὐκ", "μή", "ἄν", "ἀλλά", "δὲ", "καὶ", "γὰρ"} {
 		assert.False(t, isContextWord("grc", word), word)

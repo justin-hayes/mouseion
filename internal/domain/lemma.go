@@ -21,14 +21,20 @@ func IsLemma(value string) bool {
 // functionWords are the closed per-language lists of function words that never
 // become vocabulary, grouped by the part of speech that would otherwise admit
 // them: French negation (ADR 0102), the Ancient Greek and Latin conjunctions,
-// particles and negations (ADR 0140), and the Italian negations, conjunctions
-// and generalisers (#3876). French and the classical languages list only ADV
-// words; Italian lists né as both ADV and CCONJ, because the reviewed corpus
-// reads it as a conjunction while the pinned treebank tags it a negation
-// adverb. Lemmas are canonical (Latin folds v to u). A word matches by
-// canonical lemma plus part of speech, so a content-word homograph tagged NOUN,
-// VERB or ADJ stays eligible, and real adverbs are not listed.
+// particles and negations (ADR 0140), the Italian negations, conjunctions and
+// generalisers (#3876), and the Modern Greek function words δε, μα and καν
+// (#3936).
+// French, the classical languages and Modern Greek list only ADV words; Italian
+// lists né as both ADV and CCONJ, because the reviewed corpus reads it as a
+// conjunction while the pinned treebank tags it a negation adverb. Lemmas are
+// canonical (Latin folds v to u; Greek is NFC plus casefold), so the Modern
+// Greek words are lowercase and unaccented. The dictionary has none of them as
+// an ADV headword: δε is a particle variant of δεν, μα a conjunction or
+// particle, and καν a conjunction. A word matches by canonical lemma plus part
+// of speech, so a content-word homograph tagged NOUN, VERB or ADJ stays
+// eligible, and real adverbs are not listed.
 var functionWords = map[string]map[string][]string{
+	"el": {"ADV": {"δε", "μα", "καν"}},
 	"fr": {"ADV": {"ne", "pas"}},
 	"grc": {
 		"ADV": {
@@ -90,10 +96,10 @@ func FunctionWordLemmas(language string) []string {
 // IsVocabularyStopword reports whether a canonical lemma with the given part of
 // speech is a function word that never becomes vocabulary in its language, even
 // though its part of speech is otherwise eligible: French ADV ne/n' (lemma ne)
-// and ADV pas, the Ancient Greek and Latin ADV function words, and the Italian
-// ADV words non, mica, eccetera and né plus the CCONJ né. Every other language
-// is unaffected, and so is a homograph with another part of speech, such as
-// French NOUN pas.
+// and ADV pas, the Ancient Greek and Latin ADV function words, the Italian ADV
+// words non, mica, eccetera and né plus the CCONJ né, and the Modern Greek ADV
+// words δε, μα and καν. Every other language is unaffected, and so is a
+// homograph with another part of speech, such as French NOUN pas.
 func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
 	set := functionWordSets[canonicalization.NormalizeLanguage(language)][strings.ToUpper(strings.TrimSpace(string(upos)))]
 	_, stop := set[strings.TrimSpace(lemma)]
