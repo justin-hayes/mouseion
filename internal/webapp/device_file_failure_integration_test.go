@@ -128,7 +128,7 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	service := analysis.NewService(store.Pool(), client).
 		WithClassicalPreparationStore(store).
 		WithClassicalGenerationStore(store)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: service, ClassicalPreparation: service, SessionLifetime: time.Hour,
@@ -277,7 +277,7 @@ func TestClassicalGenerationFailureShowsInActivityAndBookDetailWithRetry(t *test
 	require.NoError(t, err, "the retried file is on the model's volume")
 
 	// The file route serves it to the learner's Device.
-	devices := auth.NewDeviceService(h.store)
+	devices := auth.NewDeviceService(h.store, time.Now)
 	device, err := devices.IssueDevice(h.ctx, h.owner.ID, "Palma")
 	require.NoError(t, err)
 	reader := webauth.RequireDeviceBasic(devices, readingfeed.New(h.store, h.files, time.Now))

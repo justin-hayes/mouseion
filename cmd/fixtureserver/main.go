@@ -48,7 +48,7 @@ func serveFixture(addr string, storeNow time.Time) error {
 // server's routes. storeNow is the server's start time.
 func newFixtureHandler(storeNow time.Time) http.Handler {
 	authStore := fixtures.NewAuthStore()
-	authService := auth.New(authStore, auth.DefaultSessionLifetime)
+	authService := auth.New(authStore, auth.DefaultSessionLifetime, time.Now)
 	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
 	// The Activity page and its fixtures agree on midday Berlin time on the
 	// server's start day, so their wording does not depend on when the tests
@@ -109,7 +109,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	}
 	books := fixtureBooksStore{Store: store}
 	activityShift := activityNow.Sub(storeNow)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore()), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore, time.Now), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})

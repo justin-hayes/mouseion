@@ -28,7 +28,7 @@ func concordanceContextHandler(t *testing.T, ctx context.Context, username, pass
 	testutil.Cleanup(t, "store", store.Close)
 
 	createAccount(t, ctx, store, username, password)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, username, password)
 	return h, cookies
@@ -76,7 +76,7 @@ func TestConcordanceDropsAnOriginBookInAnotherStudyLanguage(t *testing.T) {
 	setLookupBookLanguage(t, ctx, store, italian, italianSource, "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "origin-language-alice", "alice-password")
 

@@ -115,7 +115,7 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 		h.waitForGenerationJob(t, book.bookID, runID)
 	}
 
-	devices := auth.NewDeviceService(store)
+	devices := auth.NewDeviceService(store, time.Now)
 	device, err := devices.IssueDevice(ctx, h.ownerID, "Palma")
 	require.NoError(t, err)
 	h.device = &device
@@ -234,7 +234,7 @@ func (h *supersessionHarness) waitForGenerationJob(t *testing.T, bookID, runID s
 
 func (h *supersessionHarness) feedTitles(t *testing.T) []string {
 	t.Helper()
-	devices := auth.NewDeviceService(h.store)
+	devices := auth.NewDeviceService(h.store, time.Now)
 	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(h.store, h.files, time.Now))
 	request := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "/opds", nil)
 	request.SetBasicAuth(h.device.Device.Username, h.device.Password)
@@ -250,7 +250,7 @@ func (h *supersessionHarness) feedTitles(t *testing.T) []string {
 
 func (h *supersessionHarness) feedFile(t *testing.T, bookID string) *httptest.ResponseRecorder {
 	t.Helper()
-	devices := auth.NewDeviceService(h.store)
+	devices := auth.NewDeviceService(h.store, time.Now)
 	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(h.store, h.files, time.Now))
 	request := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "/opds/books/"+bookID+"/file", nil)
 	request.SetBasicAuth(h.device.Device.Username, h.device.Password)

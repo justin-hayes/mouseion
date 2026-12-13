@@ -2,6 +2,7 @@ package fixtures
 
 import (
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/stretchr/testify/assert"
@@ -10,7 +11,7 @@ import (
 
 func TestFixtureAccountSignsInWithThePasswordOnly(t *testing.T) {
 	t.Parallel()
-	service := auth.New(NewAuthStore(), 0)
+	service := auth.New(NewAuthStore(), 0, time.Now)
 
 	token, err := service.Login(t.Context(), Username, Password)
 	require.NoError(t, err)

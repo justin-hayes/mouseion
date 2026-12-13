@@ -48,14 +48,18 @@ type Store interface {
 type Service struct {
 	store    Store
 	lifetime time.Duration
-	now      func() time.Time
+	// now stamps the expiry of every session the Service creates. The server
+	// sets it to the wall clock; a test fixes it to assert the expiry. It is
+	// required, so only New sets it.
+	now func() time.Time
 }
 
-func New(store Store, lifetime time.Duration) *Service {
+// New returns a Service over store whose sessions expire lifetime after now.
+func New(store Store, lifetime time.Duration, now func() time.Time) *Service {
 	if lifetime <= 0 {
 		lifetime = DefaultSessionLifetime
 	}
-	return &Service{store: store, lifetime: lifetime, now: time.Now}
+	return &Service{store: store, lifetime: lifetime, now: now}
 }
 
 // HashPassword uses argon2id with 64 MiB memory, three iterations, and two lanes.

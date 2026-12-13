@@ -74,7 +74,7 @@ func TestConcordanceCapturesPriorityAndKeepsStableOccurrencePagesOverHTTP(t *tes
 	require.NoError(t, err)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "priority-alice", "alice-password")
 	get := func(rawQuery string) *httptest.ResponseRecorder {

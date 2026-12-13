@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,14 +21,14 @@ func koreaderGet(h http.Handler, user, key string) *httptest.ResponseRecorder {
 }
 
 func TestKoreaderPluginAnswersTheExpectedVersion(t *testing.T) {
-	w := koreaderGet(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}), "palma-k3f9", "good")
+	w := koreaderGet(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "palma-k3f9", "good")
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"expected_version":"`+KoreaderPluginVersion+`"}`, w.Body.String())
 }
 
 func TestKoreaderPluginRefusesWithoutAValidCredential(t *testing.T) {
-	h := NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{})
+	h := NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now)
 
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"wrong key":  koreaderGet(h, "palma-k3f9", "bad"),
@@ -47,7 +48,7 @@ func TestKoreaderPluginNeedsNeitherSessionNorCSRF(t *testing.T) {
 	r.Header.Set("X-Auth-Key", "good")
 	w := httptest.NewRecorder()
 
-	NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}).ServeHTTP(w, r)
+	NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now).ServeHTTP(w, r)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 }

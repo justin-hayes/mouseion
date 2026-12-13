@@ -48,9 +48,9 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
-	devices := auth.NewDeviceService(store)
-	libraries := auth.NewCalibreService(store)
+	authService := auth.New(store, time.Hour, time.Now)
+	devices := auth.NewDeviceService(store, time.Now)
+	libraries := auth.NewCalibreService(store, time.Now)
 	alice := createAccount(t, ctx, store, "calibre-alice", "alice-password")
 	createAccount(t, ctx, store, "calibre-bob", "bob-password")
 	deps := storeDependencies(store)
@@ -59,7 +59,7 @@ func TestCalibreLibraryCredentialAgainstPostgres(t *testing.T) {
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	// The outer mux of cmd/server: both device surfaces beside the session-authenticated web app.
 	h := http.NewServeMux()
-	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
+	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
 	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
 	h.Handle("/", web)
 

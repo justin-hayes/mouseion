@@ -94,10 +94,10 @@ func newFixture(t *testing.T) *fixture {
 	testutil.Cleanup(t, "store", store.Close)
 	owner, err := store.CreateUser(ctx, "feed-alice")
 	require.NoError(t, err)
-	devices := auth.NewDeviceService(store)
+	devices := auth.NewDeviceService(store, time.Now)
 	device, err := devices.IssueDevice(ctx, owner.ID, "Palma")
 	require.NoError(t, err)
-	library, err := auth.NewCalibreService(store).IssueCalibreLibrary(ctx, owner.ID, "Shelf")
+	library, err := auth.NewCalibreService(store, time.Now).IssueCalibreLibrary(ctx, owner.ID, "Shelf")
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `ALTER TABLE library_files DROP CONSTRAINT library_files_revision_fkey`)
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func (f *fixture) libraryOf(owner string) string {
 	if id, ok := f.libs[owner]; ok {
 		return id
 	}
-	credential, err := auth.NewCalibreService(f.store).IssueCalibreLibrary(f.ctx, owner, "Other shelf")
+	credential, err := auth.NewCalibreService(f.store, time.Now).IssueCalibreLibrary(f.ctx, owner, "Other shelf")
 	require.NoError(f.t, err)
 	f.libs[owner] = credential.Library.ID
 	return credential.Library.ID

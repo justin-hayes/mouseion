@@ -11,7 +11,7 @@ import (
 
 func TestFixtureDevicesIssueListAndRevokePerOwner(t *testing.T) {
 	ctx := t.Context()
-	devices := auth.NewDeviceService(NewDeviceStore())
+	devices := auth.NewDeviceService(NewDeviceStore(), time.Now)
 
 	issued, err := devices.IssueDevice(ctx, OwnerID, "Palma")
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func TestFixtureDevicesRefuseATakenUsername(t *testing.T) {
 
 func TestFixtureDevicesServeNoDeviceProtocol(t *testing.T) {
 	ctx := t.Context()
-	devices := auth.NewDeviceService(NewDeviceStore())
+	devices := auth.NewDeviceService(NewDeviceStore(), time.Now)
 	issued, err := devices.IssueDevice(ctx, OwnerID, "Palma")
 	require.NoError(t, err)
 

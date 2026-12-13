@@ -45,7 +45,7 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	owner := createAccount(t, ctx, store, "acquisition-handler-owner", "owner-password")
 
 	workers := river.NewWorkers()

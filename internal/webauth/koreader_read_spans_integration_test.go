@@ -47,7 +47,7 @@ func newReadSpansSetup(t *testing.T) *readSpansSetup {
 	require.NoError(t, err)
 
 	return &readSpansSetup{
-		h:     NewKoreader(auth.NewDeviceService(store), store, store, store, store, store),
+		h:     NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now),
 		store: store, owner: user.ID, device: device.ID, user: "palma-read-spans", key: key,
 	}
 }

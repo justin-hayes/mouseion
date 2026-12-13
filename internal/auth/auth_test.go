@@ -15,6 +15,9 @@ type memoryStore struct {
 	users    map[string]domain.User
 	hashes   map[string]string
 	sessions map[string]string
+	// sessionExpiry is the expiry of the last session written, so a test can
+	// assert the clock the Service stamped it with.
+	sessionExpiry time.Time
 }
 
 func newMemoryStore() *memoryStore {
@@ -31,7 +34,7 @@ func (m *memoryStore) createUser(n, h string) (domain.User, error) {
 	return u, nil
 }
 func (m *memoryStore) HasUsers(context.Context) (bool, error) { return len(m.users) > 0, nil }
-func (m *memoryStore) CreateFirstUserAndSession(_ context.Context, n, h, token string, _ time.Time) (domain.User, bool, error) {
+func (m *memoryStore) CreateFirstUserAndSession(_ context.Context, n, h, token string, expiresAt time.Time) (domain.User, bool, error) {
 	if len(m.users) > 0 {
 		return domain.User{}, false, nil
 	}
@@ -40,6 +43,7 @@ func (m *memoryStore) CreateFirstUserAndSession(_ context.Context, n, h, token s
 		return domain.User{}, false, err
 	}
 	m.sessions[token] = u.ID
+	m.sessionExpiry = expiresAt
 	return u, true, nil
 }
 
@@ -51,8 +55,9 @@ func (m *memoryStore) GetUserByUsername(_ context.Context, n string) (domain.Use
 	return u, m.hashes[n], nil
 }
 
-func (m *memoryStore) CreateSession(_ context.Context, id, h string, _ time.Time) error {
+func (m *memoryStore) CreateSession(_ context.Context, id, h string, expiresAt time.Time) error {
 	m.sessions[h] = id
+	m.sessionExpiry = expiresAt
 	return nil
 }
 
@@ -94,13 +99,15 @@ func TestPasswordHashAndVerify(t *testing.T) {
 func TestServiceLifecycle(t *testing.T) {
 	ctx := context.Background()
 	store := newMemoryStore()
-	service := New(store, time.Hour)
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	service := New(store, time.Hour, func() time.Time { return now })
 	hash, err := HashPassword("password")
 	require.NoError(t, err)
 	alice, err := store.createUser("alice", hash)
 	require.NoError(t, err)
 	token, err := service.Login(ctx, "alice", "password")
 	require.NoError(t, err)
+	assert.True(t, store.sessionExpiry.Equal(now.Add(time.Hour)))
 	got, err := service.Authenticate(ctx, token)
 	require.NoError(t, err)
 	assert.Equal(t, alice.ID, got.ID)
@@ -112,7 +119,8 @@ func TestServiceLifecycle(t *testing.T) {
 func TestCreateFirstAccountValidatesAndEstablishesSession(t *testing.T) {
 	ctx := context.Background()
 	store := newMemoryStore()
-	service := New(store, time.Hour)
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	service := New(store, time.Hour, func() time.Time { return now })
 	invalidAccounts := []struct {
 		name     string
 		username string
@@ -130,6 +138,7 @@ func TestCreateFirstAccountValidatesAndEstablishesSession(t *testing.T) {
 	}
 	u, token, err := service.CreateFirstAccount(ctx, " alice ", "password")
 	require.NoError(t, err)
+	assert.True(t, store.sessionExpiry.Equal(now.Add(time.Hour)))
 	assert.Equal(t, "alice", u.Username)
 	assert.NotEmpty(t, token)
 	got, err := service.Authenticate(ctx, token)

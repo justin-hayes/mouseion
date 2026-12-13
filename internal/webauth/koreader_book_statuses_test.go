@@ -54,7 +54,7 @@ func postBookStatuses(h http.Handler, key, body string) *httptest.ResponseRecord
 }
 
 func newBookStatusHandler(store BookStatusStore) http.Handler {
-	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, store)
+	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, store, time.Now)
 }
 
 // bookStatusContractCase is one shared Book status fixture. Setup batches are

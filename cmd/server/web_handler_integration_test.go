@@ -35,7 +35,7 @@ func TestBuildWebHandlerAssemblesTheWebApplication(t *testing.T) {
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	require.NoError(t, err)
 	cfg := serverConfig{sessionLifetime: auth.DefaultSessionLifetime}
-	authService := auth.New(store, cfg.sessionLifetime)
+	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	deps := &serverDependencies{
 		authService:             authService,
 		authHandler:             webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime),
