@@ -1,4 +1,5 @@
-// Package gdex scores German sentences as representative vocabulary examples.
+// Package gdex scores German and Italian sentences as representative
+// vocabulary examples.
 package gdex
 
 import (
@@ -41,8 +42,25 @@ type SentenceQuality struct {
 // entity span once plus every PROPN word outside any span; a sentence without
 // entities therefore keeps the plain PROPN count (ADR 0148).
 func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
+	return scoreSentenceQuality(sentence, targetIndices, hasFiniteRootWithSubject, isGermanDeixis)
+}
+
+// ScoreItalianSentenceQuality scores an Italian sentence using its normalized
+// tokens and dependency structure. Italian drops its subject pronouns, so the
+// German finite-verb-and-subject knock-out would reject ordinary sentences;
+// the Italian knock-out counts a finite verb carrying Person morphology as
+// having a subject. The gradual factors match the German overlay, with the
+// Italian deictic openers in place of the German list. targetIndices and the
+// named-entity density are as in ScoreSentenceQuality.
+func ScoreItalianSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
+	return scoreSentenceQuality(sentence, targetIndices, hasItalianFiniteRootWithSubject, isItalianDeixis)
+}
+
+// scoreSentenceQuality applies the shared GDEX knock-out and gradual factors
+// with the language's clause test and deixis list.
+func scoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int, hasClause func([]analyzer.Token) bool, isDeictic func([]analyzer.Token, int, analyzer.Token) bool) SentenceQuality {
 	quality := SentenceQuality{Reasons: make([]string, 0, 4)}
-	if !hasFiniteRootWithSubject(sentence.Tokens) {
+	if !hasClause(sentence.Tokens) {
 		quality.Reasons = append(quality.Reasons, reasonNoFiniteVerbAndSubject)
 		return quality
 	}
@@ -59,7 +77,7 @@ func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) Sente
 	for index, token := range sentence.Tokens {
 		// The selected target is the hit in GDEX's token-factor model. Its
 		// context should be scored, not the target itself.
-		if !targetIndicesSet[index] && isGermanDeixis(index, token) {
+		if !targetIndicesSet[index] && isDeictic(sentence.Tokens, index, token) {
 			deicticCount++
 		}
 	}
@@ -134,6 +152,36 @@ func hasFiniteRootWithSubject(tokens []analyzer.Token) bool {
 		}
 	}
 	return false
+}
+
+// hasItalianFiniteRootWithSubject is the Italian finite-verb-and-subject test.
+// It keeps the German clause shape (a finite verb at the root or among its
+// direct dependents) but accepts the verb's Person morphology as subject
+// evidence: Italian leaves the subject pronoun out, so the agreement the verb
+// carries is the only subject the parse can show.
+func hasItalianFiniteRootWithSubject(tokens []analyzer.Token) bool {
+	for root, token := range tokens {
+		if !strings.EqualFold(strings.TrimSpace(token.Dependency), "root") {
+			continue
+		}
+		rootHasSubject := hasSubject(tokens, root)
+		for verb, candidate := range tokens {
+			if verb != root && !isDependentOf(tokens, verb, root) {
+				continue
+			}
+			if isFiniteVerb(candidate) && (rootHasSubject || hasSubject(tokens, verb) || hasPerson(candidate)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasPerson reports whether the verb's agreement identifies a subject. A
+// finite Italian verb always agrees with its subject in person, even when no
+// subject pronoun or noun is written.
+func hasPerson(token analyzer.Token) bool {
+	return strings.TrimSpace(token.Morphology["Person"]) != ""
 }
 
 // isDependentOf reports whether the token at index attaches directly to head.
@@ -231,7 +279,7 @@ var germanPersonalDeixis = map[string]struct{}{
 	"prs": {}, "dem": {}, "ind": {}, "neg": {}, "tot": {},
 }
 
-func isGermanDeixis(index int, token analyzer.Token) bool {
+func isGermanDeixis(_ []analyzer.Token, index int, token analyzer.Token) bool {
 	if strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PRON") {
 		if _, ok := germanPersonalDeixis[strings.ToLower(strings.TrimSpace(token.Morphology["PronType"]))]; ok {
 			return true
@@ -249,6 +297,24 @@ func isGermanDeixis(index int, token analyzer.Token) bool {
 		return ok
 	}
 	return false
+}
+
+// The Italian deictic openers are the demonstratives and the local or temporal
+// adverbs GDEX's German list also treats as pointing back at the surrounding
+// text. They count only at the sentence opening, where a card built from the
+// sentence would lack the referent.
+var italianSentenceInitialDeixis = map[string]struct{}{
+	"questo": {}, "quello": {}, "lì": {}, "allora": {},
+}
+
+func isItalianDeixis(tokens []analyzer.Token, index int, token analyzer.Token) bool {
+	for previous := range index {
+		if !strings.EqualFold(strings.TrimSpace(string(tokens[previous].UPOS)), "PUNCT") {
+			return false
+		}
+	}
+	_, ok := italianSentenceInitialDeixis[strings.ToLower(strings.TrimSpace(token.Surface))]
+	return ok
 }
 
 func optimalLengthFactor(length int) float64 {

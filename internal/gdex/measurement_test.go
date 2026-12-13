@@ -231,26 +231,40 @@ func scoreTarget(result analyzer.Result, target string) []measurementCandidate {
 // the gate accepted, then descending GDEX score, descending gate score, then
 // source position.
 func best(candidates []measurementCandidate, after bool) (measurementCandidate, bool) {
-	accepted := make([]measurementCandidate, 0, len(candidates))
+	return bestAccepted(candidates,
+		func(candidate measurementCandidate) sentencequality.SentenceQuality {
+			return qualityOf(candidate, after)
+		},
+		func(candidate measurementCandidate) uint64 { return candidate.sentence.Location.StartOffset },
+		func(candidate measurementCandidate) string { return candidate.sentence.Text },
+	)
+}
+
+// bestAccepted is the worker's ordering shared by the measurement harnesses:
+// accepted candidates only, then descending GDEX score, descending gate score,
+// then source position.
+func bestAccepted[T any](candidates []T, quality func(T) sentencequality.SentenceQuality, startOffset func(T) uint64, text func(T) string) (T, bool) {
+	accepted := make([]T, 0, len(candidates))
 	for _, candidate := range candidates {
-		if qualityOf(candidate, after).Accepted {
+		if quality(candidate).Accepted {
 			accepted = append(accepted, candidate)
 		}
 	}
+	var zero T
 	if len(accepted) == 0 {
-		return measurementCandidate{}, false
+		return zero, false
 	}
 	sort.SliceStable(accepted, func(i, j int) bool {
-		a, b := qualityOf(accepted[i], after), qualityOf(accepted[j], after)
+		a, b := quality(accepted[i]), quality(accepted[j])
 		switch {
 		case a.GDEXScore != b.GDEXScore:
 			return a.GDEXScore > b.GDEXScore
 		case a.Score != b.Score:
 			return a.Score > b.Score
-		case accepted[i].sentence.Location.StartOffset != accepted[j].sentence.Location.StartOffset:
-			return accepted[i].sentence.Location.StartOffset < accepted[j].sentence.Location.StartOffset
+		case startOffset(accepted[i]) != startOffset(accepted[j]):
+			return startOffset(accepted[i]) < startOffset(accepted[j])
 		default:
-			return accepted[i].sentence.Text < accepted[j].sentence.Text
+			return text(accepted[i]) < text(accepted[j])
 		}
 	})
 	return accepted[0], true

@@ -1,8 +1,8 @@
 // Package sentencequality scores candidate sentences as representative
 // vocabulary examples. It owns the accept/reject gate and the ranking the
 // prepared deck and the Reading freeze share (ADR 0106 §2): the generic text
-// criteria, each language's boundary rules and the German GDEX overlay
-// (ADR 0062).
+// criteria, each language's boundary rules and the German and Italian GDEX
+// overlays (ADR 0062).
 package sentencequality
 
 import (
@@ -27,14 +27,16 @@ import (
 // rereads a Book to adopt a corrected gate (ADR 0106 §3).
 //
 // Bump GateVersion whenever a change can alter whether a sentence is accepted:
-// a knock-out criterion, the minimum score, a language's boundary rule, or the
-// German GDEX overlay. A change that only affects the ranking among accepted
+// a knock-out criterion, the minimum score, a language's boundary rule, or a
+// language's GDEX overlay. A change that only affects the ranking among accepted
 // sentences, or only the recorded reasons, leaves every accept/reject outcome
 // unchanged and must not bump it.
 //
 // Version 3 applies the list and page-marker checks to each source line, so an
 // authorial LF alone no longer rejects an otherwise complete sentence.
-const GateVersion = 3
+// Version 4 adds the Italian GDEX overlay, whose pro-drop knock-out and
+// deictic penalties can reject a sentence the generic rubric accepted.
+const GateVersion = 4
 
 const (
 	minimumSentenceWords         = 6
@@ -57,11 +59,23 @@ type SentenceQuality struct {
 
 // ScoreSentenceQuality applies a deliberately small, explainable gate using only
 // the sentence's text, tokens, source location and Multiword tokens, the
-// selected target form and, for German, the persisted dependency parse. A
-// target that is a word inside a Multiword token anchors to its written form.
-// The sentence's Named entities make German GDEX count spans beside PROPN words
-// (ADR 0148).
+// selected target form and, for German and Italian, the persisted dependency
+// parse. A target that is a word inside a Multiword token anchors to its written
+// form. The sentence's Named entities make German and Italian GDEX count spans
+// beside PROPN words (ADR 0148).
 func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
+	quality := ScoreGenericSentenceQuality(language, target, firstEncounter, sentence)
+	scoreGDEXQuality(language, &quality, strings.TrimSpace(sentence.Text), target, sentence.Tokens, sentence.Entities)
+	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
+	return quality
+}
+
+// ScoreGenericSentenceQuality applies the rubric every language shares: the
+// text, target, location and boundary criteria, with the language selecting
+// only the boundary rule. ScoreSentenceQuality adds the language's GDEX overlay,
+// if any. The GDEX measurement harness scores both sides explicitly so its
+// before/after comparison stays reproducible after an overlay ships.
+func ScoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
 	text := strings.TrimSpace(sentence.Text)
 	quality := SentenceQuality{Reasons: make([]string, 0, 8)}
 	scoreLengthQuality(&quality, text)
@@ -69,7 +83,6 @@ func ScoreSentenceQuality(language, target string, firstEncounter int64, sentenc
 	scoreSourceLocationQuality(&quality, firstEncounter)
 	scoreBoundaryQuality(&quality, language, text)
 	scoreStructuralNoiseQuality(&quality, text)
-	scoreGermanGDEXQuality(language, &quality, text, target, sentence.Tokens, sentence.Entities)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
 }
@@ -142,15 +155,25 @@ func scoreStructuralNoiseQuality(quality *SentenceQuality, text string) {
 	quality.award(10, "no obvious structural noise")
 }
 
-// scoreGermanGDEXQuality overlays the German GDEX grader. It contributes the
+// scoreGDEXQuality overlays a language's GDEX grader. It contributes the
 // grader score and merges its reasons, and a rejected grade zeroes the score.
 // Other languages, and calls without a dependency parse, keep only the text
 // criteria scored above.
-func scoreGermanGDEXQuality(language string, quality *SentenceQuality, text, target string, tokens []analyzer.Token, entities []analyzer.NamedEntity) {
-	if tokens == nil || !isGerman(language) {
+func scoreGDEXQuality(language string, quality *SentenceQuality, text, target string, tokens []analyzer.Token, entities []analyzer.NamedEntity) {
+	if tokens == nil {
 		return
 	}
-	gdexQuality := gdex.ScoreSentenceQuality(analyzer.Sentence{Text: text, Tokens: tokens, Entities: entities}, gdexTargetIndices(target, tokens))
+	parsed := analyzer.Sentence{Text: text, Tokens: tokens, Entities: entities}
+	targetIndices := gdexTargetIndices(target, tokens)
+	var gdexQuality gdex.SentenceQuality
+	switch {
+	case isGerman(language):
+		gdexQuality = gdex.ScoreSentenceQuality(parsed, targetIndices)
+	case isItalian(language):
+		gdexQuality = gdex.ScoreItalianSentenceQuality(parsed, targetIndices)
+	default:
+		return
+	}
 	quality.GDEXScore = gdexQuality.Score
 	for _, reason := range gdexQuality.Reasons {
 		if !slices.Contains(quality.Reasons, reason) {
@@ -180,6 +203,10 @@ func gdexTargetIndices(target string, tokens []analyzer.Token) []int {
 
 func isGerman(language string) bool {
 	return canonicalization.NormalizeLanguage(language) == "de"
+}
+
+func isItalian(language string) bool {
+	return canonicalization.NormalizeLanguage(language) == "it"
 }
 
 func sentenceTooLong(text string) bool {

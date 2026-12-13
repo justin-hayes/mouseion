@@ -22,16 +22,21 @@ func cliticStore() *fakeStore {
 		return analyzer.Token{Surface: surface, Location: span}
 	}
 	whole := cliticSpan(16, 25)
+	tokens := []analyzer.Token{
+		word("Mario", cliticSpan(0, 5)), word("non", cliticSpan(6, 9)), word("vuole", cliticSpan(10, 15)),
+		word("dire", whole), word("gli", whole), word("lo", whole),
+		word("domani", cliticSpan(26, 32)), word("mattina", cliticSpan(33, 40)), word("presto", cliticSpan(41, 47)), word(".", cliticSpan(47, 48)),
+	}
+	tokens[2].UPOS = "VERB"
+	tokens[2].Dependency = "root"
+	tokens[2].Head = 2
+	tokens[2].Morphology = map[string]string{"VerbForm": "Fin", "Person": "3"}
 	return &fakeStore{
 		occurrences: []domain.ConcordanceResultOccurrence{{
 			Surface: "dire", CanonicalLemma: "dire", UPOS: "VERB", SentenceText: clitic, TokenOrdinal: 3,
 			BookID: readingBook, AnalysisRunID: "run", CorpusID: "corpus", SentenceOrdinal: 1, BookStartOffset: 100,
 		}},
-		tokens: map[int64][]analyzer.Token{1: {
-			word("Mario", cliticSpan(0, 5)), word("non", cliticSpan(6, 9)), word("vuole", cliticSpan(10, 15)),
-			word("dire", whole), word("gli", whole), word("lo", whole),
-			word("domani", cliticSpan(26, 32)), word("mattina", cliticSpan(33, 40)), word("presto", cliticSpan(41, 47)), word(".", cliticSpan(47, 48)),
-		}},
+		tokens:     map[int64][]analyzer.Token{1: tokens},
 		multiwords: map[int64][]analyzer.MultiwordToken{1: {{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: whole}}},
 	}
 }
