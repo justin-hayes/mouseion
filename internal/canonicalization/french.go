@@ -29,11 +29,14 @@ const (
 	// split at a hyphen or apostrophe when the joined written form is a
 	// committed dictionary headword (*rendez-vous*, *presqu'île*,
 	// *entr'ouvrit*), using the dictionary's current headword as the canonical
-	// lemma; version 2 records the dialogue segmentation that
-	// keeps an en dash or horizontal bar with the line it introduces; version 1
-	// stays registered for reproducible historical analysis.
+	// lemma; version 10 splits a hyphenated imperative cluster the analyzer
+	// left whole into its verb and clitic words (*Donne-le-moi*, *Attends-moi*,
+	// *Vas-y*, *Prends-en*), guarded by the same dictionary headword and by the
+	// French Study frequency table; version 2 records the dialogue segmentation
+	// that keeps an en dash or horizontal bar with the line it introduces;
+	// version 1 stays registered for reproducible historical analysis.
 	FrenchProfileName    = "french"
-	FrenchProfileVersion = "9"
+	FrenchProfileVersion = "10"
 
 	// frenchLanguage is the base language tag the profile serves and the
 	// language the registry treats as a dedicated-profile language.
@@ -51,7 +54,7 @@ const (
 // frenchHistoricalVersions are the earlier French profile versions that stay
 // registered so an analysis stamped with one can still be reproduced. They are
 // contiguous from version 1 to the active profile version.
-var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
+var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
 // FrenchProfile derives vocabulary identity keys for French. It applies NFC
 // normalization and full Unicode case folding while keeping accents

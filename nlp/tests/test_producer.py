@@ -16,10 +16,13 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    FRENCH_IMPERATIVE_HOST_LEMMAS,
     FrenchLemmaException,
     TokenizerToken,
+    french_clitic_split,
     french_compound_headword,
     french_is_elided_function_word,
+    french_study_frequency,
     load_french_lemma_exceptions,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
@@ -27,6 +30,7 @@ from mouseion_nlp.producer import (
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
+    repair_french_clitic_tokens,
     split_italian_ellipsis_sentences,
 )
 
@@ -5380,6 +5384,185 @@ def test_french_compound_headword_guard_shares_the_closed_lexicon() -> None:
         assert french_compound_headword(cluster) is None, cluster
     assert french_is_elided_function_word("Qu'")
     assert not french_is_elided_function_word("presqu'")
+
+
+def test_french_clitic_split_recovers_the_verb_and_the_chained_clitics() -> None:
+    """A closed suffix chain splits *donne-le-moi* into its three words."""
+    assert french_clitic_split("Donne-le-moi", "INTJ") == (5, ("le", "moi"), "donner")
+    assert french_clitic_split("Attends-moi", "INTJ") == (7, ("moi",), "attendre")
+    assert french_clitic_split("Prends-en", "INTJ") == (6, ("en",), "prendre")
+    assert french_clitic_split("Donne-m'en", "INTJ") == (5, ("m'en",), "donner")
+    assert french_clitic_split("Va-t'en", "INTJ") == (2, ("t'en",), "aller")
+
+
+def test_french_clitic_split_handles_vas_y_by_the_suffix_rule_not_the_lexicon() -> None:
+    """*Vas-y* is absent from the compound lexicon, so only the suffix rule can split it."""
+    assert french_compound_headword("Vas-y") is None
+    assert french_clitic_split("Vas-y", "INTJ") == (3, ("y",), "aller")
+
+
+def test_french_clitic_split_handles_a_reviewed_future_inversion() -> None:
+    """*ferons* is a form of faire, never the unrelated verb *ferrer*."""
+    assert french_clitic_split("ferons-nous", "VERB") == (6, ("nous",), "faire")
+    assert french_clitic_split("zapperons-nous", "VERB") is None
+
+
+@pytest.mark.parametrize(
+    ("surface", "upos"),
+    [
+        ("rendez-vous", "NOUN"),
+        ("chez-soi", "NOUN"),
+        ("malgré-nous", "NOUN"),
+        # The inversion subject pronouns are not in this ticket's table, so a
+        # whole form that carries one is left as the analyzer produced it.
+        ("a-t-il", "AUX"),
+        ("puis-je", "VERB"),
+        ("t-elle", "PRON"),
+        # A non-verb reading is a lexical form, never an imperative cluster.
+        ("bonjour-moi", "NOUN"),
+        # No Study-frequency verb restores from the host.
+        ("zorglub-moi", "INTJ"),
+        ("assieds-toi", "VERB"),
+    ],
+)
+def test_french_clitic_split_leaves_guarded_and_unrecoverable_forms_alone(
+    surface: str, upos: str
+) -> None:
+    assert french_clitic_split(surface, upos) is None
+
+
+def test_french_imperative_host_lemmas_are_in_the_study_frequency_table() -> None:
+    """Every reviewed host form names a verb the learner could study."""
+    table = french_study_frequency()
+    for host, lemma in FRENCH_IMPERATIVE_HOST_LEMMAS.items():
+        assert lemma in table, (host, lemma)
+
+
+def test_french_clitic_split_treats_a_verb_phrase_headword_as_a_split() -> None:
+    """A dictionary entry that is a verb plus clitic is a phrase, not a compound."""
+    assert french_compound_headword("excusez-moi") is None
+    assert french_compound_headword("casse-toi") is None
+    assert french_clitic_split("excusez-moi", "INTJ") == (7, ("moi",), "excuser")
+    assert french_clitic_split("casse-toi", "VERB") == (5, ("toi",), "casser")
+
+
+def test_french_clitic_split_rejects_a_non_verb_host() -> None:
+    """*chez*- plus a clitic is not an imperative, whatever the ending rule says."""
+    assert french_clitic_split("chez-nous", "INTJ") is None
+    assert french_clitic_split("chez-moi", "INTJ") is None
+
+
+def test_french_clitic_split_keeps_the_host_morphology_and_marks_an_inversion() -> None:
+    """A finite inversion's *vous* is a subject; an imperative's is an object."""
+    inversion = _analyze_french_sentence(
+        _french_producer_sentence(
+            ("Êtes-vous", "être", "VERB", "Mood=Ind|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin")
+        )
+    ).sentences[0]
+    assert [(token.surface, token.pos, token.dependency) for token in inversion.tokens] == [
+        ("Êtes", "VERB", "root"),
+        ("vous", "PRON", "nsubj"),
+    ]
+    assert inversion.tokens[0].morphology == {
+        "Mood": "Ind",
+        "Number": "Plur",
+        "Person": "2",
+        "Tense": "Pres",
+        "VerbForm": "Fin",
+    }
+
+    imperative = _analyze_french_sentence(
+        _french_producer_sentence(
+            ("tenez-vous", "tenir", "VERB", "Mood=Imp|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin")
+        )
+    ).sentences[0]
+    assert [(token.surface, token.pos, token.dependency) for token in imperative.tokens] == [
+        ("tenez", "VERB", "root"),
+        ("vous", "PRON", "obj"),
+    ]
+    assert imperative.tokens[0].morphology["Mood"] == "Imp"
+
+
+def test_french_splits_a_hyphenated_clitic_cluster_and_keeps_the_parse() -> None:
+    """*Donne-le-moi* becomes donner VERB plus le/moi PRON on their own spans."""
+    text = "Donne-le-moi avant ce soir."
+    tokens = [
+        token(
+            "Donne-le-moi",
+            word("Donne-le-moi", "donne-le-moi", "INTJ", None, 0, 12, id=1, head=0, deprel="root"),
+        ),
+        token("avant", word("avant", "avant", "ADP", None, 13, 18, id=2, head=1, deprel="case")),
+        token("ce", word("ce", "ce", "DET", None, 19, 21, id=3, head=4, deprel="det")),
+        token("soir", word("soir", "soir", "NOUN", None, 22, 26, id=4, head=1, deprel="obl")),
+        token(".", word(".", ".", "PUNCT", None, 26, 27, id=5, head=1, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Donne",
+        "le",
+        "moi",
+        "avant",
+        "ce",
+        "soir",
+        ".",
+    ]
+    assert [(token.location.start_offset, token.location.end_offset) for token in sentence.tokens][
+        :3
+    ] == [(0, 5), (6, 8), (9, 12)]
+    assert [(token.raw_lemma, token.pos) for token in sentence.tokens][:3] == [
+        ("donner", "VERB"),
+        ("le", "PRON"),
+        ("moi", "PRON"),
+    ]
+    assert sentence.tokens[1].head == sentence.tokens[2].head == 0, "the clitics head to the verb"
+    assert sentence.tokens[3].head == 0, "the dropped-lookalike governor still resolves"
+    assert len(sentence.multiword_tokens) == 1
+    multiword = sentence.multiword_tokens[0]
+    assert multiword.written_form == "Donne-le-moi"
+    assert (multiword.first_word_ordinal, multiword.last_word_ordinal) == (0, 2)
+    assert (multiword.location.start_offset, multiword.location.end_offset) == (0, 12)
+
+
+def test_french_splits_vas_y_and_an_elided_clitic_into_words() -> None:
+    """*Vas-y* gives aller + y, and *Donne-m'en* gives donner + m' + en."""
+    vas = _analyze_french_sentence(
+        _french_producer_sentence(("Vas-y", "vas-y", "INTJ", None))
+    ).sentences[0]
+    assert [(token.surface, token.canonical_lemma, token.pos) for token in vas.tokens] == [
+        ("Vas", "aller", "VERB"),
+        ("y", "y", "PRON"),
+    ]
+
+    elided = _analyze_french_sentence(
+        _french_producer_sentence(("Donne-m'en", "donne-m'en", "INTJ", None))
+    ).sentences[0]
+    assert [(token.surface, token.canonical_lemma, token.pos) for token in elided.tokens] == [
+        ("Donne", "donner", "VERB"),
+        ("m'", "me", "PRON"),
+        ("en", "en", "PRON"),
+    ]
+    assert [
+        (token.location.start_offset, token.location.end_offset) for token in elided.tokens
+    ] == [
+        (0, 5),
+        (6, 8),
+        (8, 10),
+    ]
+
+
+def test_french_clitic_repair_leaves_an_already_split_cluster_alone() -> None:
+    """A cluster the analyzer already splits is separate tokens and never rejoined."""
+    tokens = [
+        token("Va", word("Va", "aller", "VERB", None, 0, 2, id=1, head=0)),
+        token("t'", word("t'", "te", "PRON", None, 3, 5, id=2, head=1, deprel="obj")),
+        token("en", word("en", "en", "PRON", None, 5, 7, id=3, head=1, deprel="obl")),
+    ]
+
+    repaired = repair_french_clitic_tokens(tokens)
+
+    assert repaired == tokens
 
 
 def _french_producer_sentence(*parts: tuple[str, str, str, str | None]) -> SimpleNamespace:

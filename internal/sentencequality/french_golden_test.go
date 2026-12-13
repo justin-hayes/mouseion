@@ -114,9 +114,20 @@ func foldedWordOccurrences(text, target string) int {
 // hyphen or clitic) anchors to that token, and one inside a Multiword token
 // anchors to its written form: those are the explicit multiword exceptions.
 func reviewedAnchor(sentence analyzer.Sentence, target goldenTarget) (string, [2]uint64) {
-	if token, inside := tokenContaining(sentence, target.Span); inside &&
-		(token.Location.StartOffset != target.Span[0] || token.Location.EndOffset != target.Span[1]) {
-		return token.Surface, [2]uint64{token.Location.StartOffset, token.Location.EndOffset}
+	if token, inside := tokenContaining(sentence, target.Span); inside {
+		tokenSpan := [2]uint64{token.Location.StartOffset, token.Location.EndOffset}
+		if multiword, inMultiword := multiwordContaining(sentence, tokenSpan); inMultiword &&
+			(multiword.Location.StartOffset != target.Span[0] ||
+				multiword.Location.EndOffset != target.Span[1]) {
+			// A producer split gives each word its own span but keeps the
+			// written Multiword token; AnchorSpan maps the word to the written
+			// form, so the reviewed span is the Multiword's.
+			return token.Surface, [2]uint64{multiword.Location.StartOffset, multiword.Location.EndOffset}
+		}
+		if tokenSpan != [2]uint64{target.Span[0], target.Span[1]} {
+			return token.Surface, tokenSpan
+		}
+		return target.Form, [2]uint64{target.Span[0], target.Span[1]}
 	}
 	if multiword, inside := multiwordContaining(sentence, target.Span); inside &&
 		(multiword.Location.StartOffset != target.Span[0] ||
