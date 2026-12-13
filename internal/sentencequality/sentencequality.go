@@ -36,7 +36,9 @@ import (
 // authorial LF alone no longer rejects an otherwise complete sentence.
 // Version 4 adds the Italian GDEX overlay, whose pro-drop knock-out and
 // deictic penalties can reject a sentence the generic rubric accepted.
-const GateVersion = 4
+// Version 5 makes the Greek question mark (U+003B and U+037E) a terminal
+// boundary for Modern Greek, so a question can now be accepted.
+const GateVersion = 5
 
 const (
 	minimumSentenceWords         = 6
@@ -209,6 +211,10 @@ func isItalian(language string) bool {
 	return canonicalization.NormalizeLanguage(language) == "it"
 }
 
+func isModernGreek(language string) bool {
+	return canonicalization.NormalizeLanguage(language) == "el"
+}
+
 func sentenceTooLong(text string) bool {
 	text = strings.TrimSpace(text)
 	return len(strings.Fields(text)) > maximumSentenceWords || utf8.RuneCountInString(text) > maximumSentenceCharacters
@@ -237,24 +243,31 @@ func hasCompleteBoundary(language, text string) bool {
 		last, _ := utf8.DecodeLastRuneInString(text)
 		return strings.ContainsRune(".;\u037e·\u0387", last)
 	}
-	if !hasCompleteEnding(text) {
+	marks := terminalMarks
+	if isModernGreek(language) {
+		// Modern Greek questions end in the ASCII semicolon (U+003B) or the
+		// Greek question mark (U+037E). The ano teleia is not a terminal.
+		marks = modernGreekTerminalMarks
+	}
+	if !hasCompleteEnding(text, marks) {
 		return false
 	}
 	return acceptedSentenceStart(text)
 }
 
 const (
-	dialogueDashes = "—–―"
-	dialogueSpaces = " \u00a0\u202f"
-	openingStarts  = "\"'“„«"
-	closingQuotes  = "»”\"’"
-	terminalMarks  = ".!?…"
+	dialogueDashes           = "—–―"
+	dialogueSpaces           = " \u00a0\u202f"
+	openingStarts            = "\"'“„«"
+	closingQuotes            = "»”\"’"
+	terminalMarks            = ".!?…"
+	modernGreekTerminalMarks = ".!?…;\u037e"
 )
 
-// hasCompleteEnding reports whether text closes with a terminal mark, or a
-// terminal mark followed by one or more closing quotation marks that may be
-// separated by dialogue spaces.
-func hasCompleteEnding(text string) bool {
+// hasCompleteEnding reports whether text closes with one of marks, or a mark
+// followed by one or more closing quotation marks that may be separated by
+// dialogue spaces.
+func hasCompleteEnding(text, marks string) bool {
 	end := len(text)
 	for end > 0 {
 		quote, size := utf8.DecodeLastRuneInString(text[:end])
@@ -274,7 +287,7 @@ func hasCompleteEnding(text string) bool {
 		return false
 	}
 	last, _ := utf8.DecodeLastRuneInString(text[:end])
-	return strings.ContainsRune(terminalMarks, last)
+	return strings.ContainsRune(marks, last)
 }
 
 // acceptedSentenceStart reports whether text starts with an accepted sentence

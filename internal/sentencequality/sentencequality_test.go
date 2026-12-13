@@ -203,6 +203,52 @@ func TestAncientGreekSentenceBoundariesAcceptSourceTerminators(t *testing.T) {
 	}
 }
 
+// Modern Greek questions end in the ASCII semicolon (U+003B) or the Greek
+// question mark (U+037E), which are terminal for Greek. The ano teleia is not,
+// and the capitalised-start rule is unchanged.
+func TestModernGreekSentenceBoundariesAcceptQuestionMarks(t *testing.T) {
+	const body = "Η γάτα πηδάει πάνω στο θήραμα"
+	tests := []struct {
+		name     string
+		sentence string
+		accepted bool
+	}{
+		{name: "full stop", sentence: body + ".", accepted: true},
+		{name: "ascii question mark", sentence: body + ";", accepted: true},
+		{name: "greek question mark", sentence: body + "\u037e", accepted: true},
+		{name: "raised dot stays out of the modern rule", sentence: body + "·", accepted: false},
+		{name: "ano teleia stays out of the modern rule", sentence: body + "\u0387", accepted: false},
+		{name: "no terminator", sentence: body, accepted: false},
+		{name: "lowercase start stays rejected", sentence: "η γάτα πηδάει πάνω στο θήραμα;", accepted: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			quality := ScoreSentenceQuality("el", "θήραμα", 10, analyzer.Sentence{Text: tc.sentence})
+			assert.Equal(t, tc.accepted, quality.Accepted, "quality=%+v", quality)
+			if tc.accepted {
+				assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
+			}
+		})
+	}
+}
+
+// The Greek question mark is terminal only for Modern Greek: every other
+// language keeps its own terminal set.
+func TestQuestionMarkStaysNonTerminalOutsideModernGreek(t *testing.T) {
+	tests := []struct{ name, language, sentence, target string }{
+		{"German", "de", "Das Haus steht an der Straße;", "Haus"},
+		{"French", "fr", "Le tigre bondit sur sa proie;", "tigre"},
+		{"Italian", "it", "Il gatto salta sopra la preda;", "gatto"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			quality := ScoreSentenceQuality(tc.language, tc.target, 10, analyzer.Sentence{Text: tc.sentence})
+			assert.False(t, quality.Accepted, "quality=%+v", quality)
+			assert.Contains(t, quality.Reasons, "incomplete sentence boundaries")
+		})
+	}
+}
+
 // The capitalised-start requirement stays in force for every other language.
 func TestLowercaseStartStillRejectedOutsideAncientGreek(t *testing.T) {
 	const sentence = "unter dem alten haus spielen heute viele fröhliche kinder."

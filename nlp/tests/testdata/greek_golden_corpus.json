@@ -33181,78 +33181,6 @@
  ],
  "allowlist": [
   {
-   "scope": "sentence",
-   "id": "wp-03",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    24
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "mp-06",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    33
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "fw-03",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    35
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "fw-04",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    68
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "sb-01",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "sb-01",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    22,
-    41
-   ],
-   "ticket": "#3935"
-  },
-  {
    "scope": "boundary",
    "id": "sb-02",
    "check": "python",
@@ -33275,54 +33203,6 @@
    "invariant": "boundaries",
    "defect": "sentence-split",
    "ticket": "#3934"
-  },
-  {
-   "scope": "sentence",
-   "id": "or-03",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    38
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "or-05",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    15
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "rg-01",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    0,
-    18
-   ],
-   "ticket": "#3935"
-  },
-  {
-   "scope": "sentence",
-   "id": "rg-01",
-   "check": "go",
-   "invariant": "boundary",
-   "defect": "question-mark-boundary",
-   "span": [
-    19,
-    42
-   ],
-   "ticket": "#3935"
   },
   {
    "scope": "target",

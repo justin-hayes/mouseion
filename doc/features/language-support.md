@@ -215,8 +215,12 @@ Modern Greek (`el`):
 5. selection and coverage aggregate the shared Greek canonical lemma identity
    while keeping Known, Generated, and Reserved vocabulary owner- and
    language-scoped;
-6. representative sentences use the generic quality rubric. German GDEX
-   resources are intentionally not applied to Greek;
+6. representative sentences use the generic quality rubric. A Greek question
+   that otherwise passes the rubric is complete when it ends in `;` (U+003B) or
+   the Greek question mark (U+037E), as Ancient Greek already accepts; the ano
+   teleia stays non-terminal and the capitalised-start rule is unchanged.
+   `GateVersion` is 5 because acceptance changed. German GDEX resources are
+   intentionally not applied to Greek;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
