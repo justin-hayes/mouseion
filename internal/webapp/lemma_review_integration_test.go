@@ -157,7 +157,7 @@ func TestLemmaCorrectionPersistsOnlyForExactOwnedOccurrence(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(ctx, rebuildTx, owner.ID, book.ID, source.ID, analysisRun, corpus.ID, "de"))
 	require.NoError(t, rebuildTx.Commit(ctx))
-	myBooksAuth := auth.New(store, time.Hour)
+	myBooksAuth := auth.New(store, time.Hour, time.Now)
 	myBooksHandler := New(Services{Auth: myBooksAuth, WebAuth: webauth.New(myBooksAuth, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, myBooksHandler, "lemma-review-owner", "learner-password")
 	myBooksPage := perform(t, myBooksHandler, http.MethodGet, "/reading", nil, cookies)

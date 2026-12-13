@@ -94,7 +94,7 @@ var (
 
 func TestIssueDeviceCredentialShapeAndStorage(t *testing.T) {
 	store := &memoryDeviceStore{}
-	cred, err := NewDeviceService(store).IssueDevice(context.Background(), "owner", "  Palma  ")
+	cred, err := NewDeviceService(store, time.Now).IssueDevice(context.Background(), "owner", "  Palma  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestDeviceKeyIsLowercaseMD5Hex(t *testing.T) {
 
 func TestIssueDeviceUsernamesAreUniqueForCollidingSlugs(t *testing.T) {
 	store := &memoryDeviceStore{}
-	svc := NewDeviceService(store)
+	svc := NewDeviceService(store, time.Now)
 	seen := map[string]bool{}
 	for range 50 {
 		cred, err := svc.IssueDevice(context.Background(), "owner", "Palma!")
@@ -138,16 +138,16 @@ func TestIssueDeviceUsernamesAreUniqueForCollidingSlugs(t *testing.T) {
 
 func TestIssueDeviceRetriesTakenUsernameAndGivesUp(t *testing.T) {
 	store := &memoryDeviceStore{taken: deviceIssueAttempts - 1}
-	if _, err := NewDeviceService(store).IssueDevice(context.Background(), "owner", "Palma"); err != nil {
+	if _, err := NewDeviceService(store, time.Now).IssueDevice(context.Background(), "owner", "Palma"); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 	store = &memoryDeviceStore{taken: deviceIssueAttempts}
-	if _, err := NewDeviceService(store).IssueDevice(context.Background(), "owner", "Palma"); err == nil || errors.Is(err, ErrDeviceUsernameTaken) {
+	if _, err := NewDeviceService(store, time.Now).IssueDevice(context.Background(), "owner", "Palma"); err == nil || errors.Is(err, ErrDeviceUsernameTaken) {
 		t.Fatalf("exhausted retries = %v", err)
 	}
 	boom := errors.New("boom")
 	store = &memoryDeviceStore{err: boom}
-	if _, err := NewDeviceService(store).IssueDevice(context.Background(), "owner", "Palma"); !errors.Is(err, boom) {
+	if _, err := NewDeviceService(store, time.Now).IssueDevice(context.Background(), "owner", "Palma"); !errors.Is(err, boom) {
 		t.Fatalf("store error = %v", err)
 	}
 }
@@ -176,7 +176,7 @@ func TestDeviceNameValidation(t *testing.T) {
 			assert.Equal(t, strings.TrimSpace(tc.input), got)
 		})
 	}
-	_, err := NewDeviceService(&memoryDeviceStore{}).IssueDevice(context.Background(), "owner", " ")
+	_, err := NewDeviceService(&memoryDeviceStore{}, time.Now).IssueDevice(context.Background(), "owner", " ")
 	require.ErrorIs(t, err, ErrInvalidDeviceName)
 }
 
@@ -212,7 +212,7 @@ func TestRandomDeviceStringUsesOnlyTheAlphabet(t *testing.T) {
 
 func issuedDevice(t *testing.T, store *memoryDeviceStore) (*DeviceService, DeviceCredential) {
 	t.Helper()
-	svc := NewDeviceService(store)
+	svc := NewDeviceService(store, time.Now)
 	cred, err := svc.IssueDevice(context.Background(), "owner-1", "Palma")
 	if err != nil {
 		t.Fatal(err)
@@ -257,10 +257,14 @@ func TestAuthenticateDeviceAcceptsOnlyTheIssuedCredential(t *testing.T) {
 
 func TestAuthenticateDeviceRecordsLastSeenAtMostOncePerMinute(t *testing.T) {
 	store := &memoryDeviceStore{}
-	svc, cred := issuedDevice(t, store)
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
-	svc.now = func() time.Time { return now }
+	svc := NewDeviceService(store, func() time.Time { return now })
+	cred, err := svc.IssueDevice(context.Background(), "owner-1", "Palma")
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := DeviceKey(cred.Password)
+	touches := 0
 	for _, step := range []struct {
 		advance time.Duration
 		touches int
@@ -276,11 +280,17 @@ func TestAuthenticateDeviceRecordsLastSeenAtMostOncePerMinute(t *testing.T) {
 		if store.touches != step.touches {
 			t.Fatalf("after +%v touches = %d, want %d", step.advance, store.touches, step.touches)
 		}
+		if store.touches > touches {
+			touches = store.touches
+			if !got.Device.LastSeenAt.Equal(now) {
+				t.Fatalf("after +%v last seen = %v, want %v", step.advance, got.Device.LastSeenAt, now)
+			}
+		}
 	}
 }
 
 func TestAuthenticateDeviceReportsStoreFailure(t *testing.T) {
-	svc := NewDeviceService(&failingDeviceLookup{})
+	svc := NewDeviceService(&failingDeviceLookup{}, time.Now)
 	_, err := svc.AuthenticateDevice(context.Background(), "u", "k")
 	if err == nil || errors.Is(err, ErrInvalidDeviceCredential) {
 		t.Fatalf("err = %v, want the store error", err)
@@ -306,10 +316,13 @@ func (*failingDeviceLookup) DeviceByUsername(context.Context, string) (DeviceRec
 func TestRevokeDeviceRefusesTheCredentialAtOnceAndIsOwnerScoped(t *testing.T) {
 	ctx := context.Background()
 	store := &memoryDeviceStore{}
-	svc, cred := issuedDevice(t, store)
-	key := DeviceKey(cred.Password)
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
-	svc.now = func() time.Time { return now }
+	svc := NewDeviceService(store, func() time.Time { return now })
+	cred, err := svc.IssueDevice(ctx, "owner-1", "Palma")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := DeviceKey(cred.Password)
 	if _, err := svc.AuthenticateDevice(ctx, cred.Device.Username, key); err != nil {
 		t.Fatal(err)
 	}

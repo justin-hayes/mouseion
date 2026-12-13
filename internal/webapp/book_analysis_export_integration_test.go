@@ -152,7 +152,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 
 // handler serves the web application with the given store behind the export.
 func (a *analysisExportHarness) handler(export BookAnalysisExportStore) http.Handler {
-	authService := auth.New(a.store, time.Hour)
+	authService := auth.New(a.store, time.Hour, time.Now)
 	deps := storeDependencies(a.store)
 	deps.AnalysisExport = export
 	return New(Services{

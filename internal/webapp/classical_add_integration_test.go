@@ -66,7 +66,7 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	require.NoError(t, store.ReconcileClassicalManifest(ctx, definitions))
 	catalog, err := classical.NewCatalog(definitions)
 	require.NoError(t, err)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Auth:                 authService,
 		WebAuth:              webauth.New(authService, false, time.Hour),

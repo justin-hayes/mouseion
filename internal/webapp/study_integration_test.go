@@ -361,7 +361,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	withdrawnWorker.Reviewer = studyService
 	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
-	webAuth := auth.New(store, time.Hour)
+	webAuth := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,

@@ -27,12 +27,12 @@ func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
-	libraries := auth.NewCalibreService(store)
+	authService := auth.New(store, time.Hour, time.Now)
+	libraries := auth.NewCalibreService(store, time.Now)
 	alice := createAccount(t, ctx, store, "cal-revoke-alice", "alice-password")
 	createAccount(t, ctx, store, "cal-revoke-bob", "bob-password")
 	deps := storeDependencies(store)
-	deps.Devices = auth.NewDeviceService(store)
+	deps.Devices = auth.NewDeviceService(store, time.Now)
 	deps.CalibreLibraries = libraries
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()

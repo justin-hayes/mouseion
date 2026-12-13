@@ -35,7 +35,7 @@ func languageContextHandler(t *testing.T) (*Handler, []*http.Cookie, string, *pe
 	seedWebappToReadBook(t, ctx, store, owner.ID, "Un libro", "Autrice", "it")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: analysis.NewService(store.Pool(), nil), SessionLifetime: time.Hour})
 	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")
 	return h, cookies, csrf, store, owner, book

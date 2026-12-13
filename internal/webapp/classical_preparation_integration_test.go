@@ -161,7 +161,7 @@ func preparationHarnessForSource(t *testing.T, source preparationSource, transla
 	preparationWorker.Client = client
 
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Auth:                 authService,
 		WebAuth:              webauth.New(authService, false, time.Hour),

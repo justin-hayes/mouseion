@@ -32,15 +32,15 @@ func TestKosyncPushesWithinFiveMinutesLeaveOneReport(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
-	devices := auth.NewDeviceService(store)
+	authService := auth.New(store, time.Hour, time.Now)
+	devices := auth.NewDeviceService(store, time.Now)
 	alice := createAccount(t, ctx, store, "thin-alice", "alice-password")
 	deps := storeDependencies(store)
 	deps.Devices = devices
-	deps.CalibreLibraries = auth.NewCalibreService(store)
+	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
 	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
-	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
+	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
 	h.Handle("/", web)
 	cookies, csrf := loginCookies(t, h, alice.Username, "alice-password")
 

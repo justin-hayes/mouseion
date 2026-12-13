@@ -19,7 +19,7 @@ import (
 // analysisExportHandler serves the web application with the store behind the
 // CoNLL-U download.
 func analysisExportHandler(store *persistence.PostgresStore) http.Handler {
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
 	return New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
