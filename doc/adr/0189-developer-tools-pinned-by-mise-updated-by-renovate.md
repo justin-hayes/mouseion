@@ -84,6 +84,15 @@ and runs one pinned mise version. The Makefile and CI call `bin/mise`, never a
 mise whatever is installed globally. Contributors do not need to install mise
 first.
 
+The script embeds the checksums of the mise release it pins, so it verifies
+the download against values committed in this repository. Setting
+`MISE_VERSION` would override the pin and fall back to checking against the
+release's published `SHASUMS256.txt`, so no workflow or Makefile target sets
+it. Bumping mise means regenerating `bin/mise` with
+`mise generate install-script` at the new version, by hand: a version-only
+edit would leave the embedded checksums behind. A check fails when `bin/mise`
+differs from the script the pinned mise generates.
+
 ### 5. The Makefile adds tools to `PATH` only where they are used
 
 Targets that run a mise tool depend on a `tools` target, which runs
@@ -111,7 +120,9 @@ every source of truth in §1, plus the pins §8 keeps outside them:
 - **Managers.** `mise` (which also maintains `mise.lock`), `gomod`, `pep621`
   and uv for `nlp/`, `pyenv` for `.python-version`, `npm` for `e2e/`,
   `dockerfile`, `docker-compose`, `github-actions`, and regex managers for
-  `bin/mise` and the §8 pins.
+  the §8 pins. Renovate does not update `bin/mise` (§4); a regex manager may
+  open a pull request announcing a new mise release, which a maintainer
+  completes by regenerating the script.
 - **Policy carried over from Dependabot.** Weekly on Monday at 06:00
   Europe/Berlin; minor and patch updates grouped per ecosystem, majors
   ungrouped; at most five open pull requests; `ci(deps)` for GitHub Actions
@@ -215,8 +226,12 @@ allowlist. The Dockerfiles are covered by §9, not by this check.
 - Renovate regenerates `nlp/uv.lock` itself. It must use the uv version pinned
   in `mise.toml`, or `uv lock --check` fails on its pull requests; the
   implementation configures and verifies this.
+- Regenerating `mise.lock` downloads the release asset of each changed tool
+  for every locked platform when the tool publishes no checksum, and verifies
+  its provenance. A tool bump therefore costs four downloads wherever the lock
+  is regenerated, locally or by Renovate.
 - mise changes quickly, and its config and lockfile formats have changed
-  before. `bin/mise` pins one version, Renovate proposes upgrades, and §2 keeps
+  before. `bin/mise` pins one version, a maintainer regenerates it to upgrade, and §2 keeps
   the project's mise-specific surface small enough to leave if needed.
 - The Docker images remain checked against the pins rather than built from
   them, and `python:3.13-slim` and uv's Python are different builds of the
