@@ -10432,7 +10432,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         23,
         27
@@ -15674,7 +15674,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         33,
         37
@@ -32457,7 +32457,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         63,
         67
@@ -37365,30 +37365,6 @@
   },
   {
    "scope": "target",
-   "id": "inv-03",
-   "span": [
-    23,
-    27
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "inv-03",
-   "span": [
-    23,
-    27
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
    "id": "inv-04",
    "span": [
     0,
@@ -37485,30 +37461,6 @@
   },
   {
    "scope": "target",
-   "id": "ng-01",
-   "span": [
-    33,
-    37
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "ng-01",
-   "span": [
-    33,
-    37
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
    "id": "op-06",
    "span": [
     25,
@@ -37542,30 +37494,6 @@
    "invariant": "upos",
    "defect": "tokenization-hyphenated-imperative",
    "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "or-06",
-   "span": [
-    63,
-    67
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "or-06",
-   "span": [
-    63,
-    67
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
   },
   {
    "scope": "target",
