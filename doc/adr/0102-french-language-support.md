@@ -1,6 +1,6 @@
 # ADR 0102: French language support
 
-Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1 and [ADR 0187](0187-french-vocabulary-identity.md)** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2157](https://github.com/justin-hayes/mouseion/issues/2157) under
 [#2156](https://github.com/justin-hayes/mouseion/issues/2156). Builds on
@@ -154,10 +154,11 @@ Article and preposition contraction components (`au` → *à + le*, `du` →
 *de + le*) are ADP/DET and never become content-word identities. No new state,
 table or migration is needed.
 
-**Accepted limitation.** Dictionary lookup on the base lemma cannot reach a
-meaning that exists only under its own pronominal headword, such as `s'en aller`
-"to go away, to leave". The contextual Gloss covers it on the card: `Il s'en
-va…` must get a "go away/leave" Gloss.
+> **Amended ([ADR 0187](0187-french-vocabulary-identity.md), 2026-12-13).** The
+> pronominal-only limitation is deleted. A meaning that exists only under its
+> own multiword pronominal headword (*s'en prendre à*, *s'en sortir*) is reached
+> as an Idiom, whose reflexive word class matches any person's reflexive clitic
+> (ADR 0187 §1–§3); tokens keep this base-lemma identity.
 
 ### Eligibility and stopwords
 
@@ -299,8 +300,9 @@ public or commercial use, remain unsupported.
   > entry holds as an Idiom is still reached through its content word;
   > multiword-expression detection beyond the Dictionary remains a later
   > refinement.
-- Base-lemma grouping keeps Known, Reserved and snapshot shapes unchanged, at the
-  cost of pronominal-only dictionary meanings.
+- Base-lemma grouping keeps Known, Reserved and snapshot shapes unchanged;
+  pronominal-only dictionary meanings are reached as Idioms
+  ([ADR 0187](0187-french-vocabulary-identity.md)).
 - Some card fields are omitted rather than guessed: articles where the h status
   or gender is uncertain, regional-only IPA, and conjugation summaries.
 - The provisioner gains a generic checksum mechanism and a richer marker.
