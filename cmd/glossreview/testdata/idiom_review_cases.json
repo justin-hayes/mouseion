@@ -1,5 +1,5 @@
 {
-  "version": "idiom-review-v4",
+  "version": "idiom-review-v5",
   "lemma_card_analyses": {
     "de-arm-lemma-card": {
       "idiom": [
@@ -450,6 +450,67 @@
         }
       ],
       "notes": "The mouth belongs to the child and is being closed, so the words are literal."
+    },
+    {
+      "id": "fr-s-en-prendre-a",
+      "language": "fr",
+      "kind": "positive",
+      "headword": "s'en prendre à",
+      "matched_forms": [
+        "s'",
+        "en",
+        "pris",
+        "à"
+      ],
+      "sentence": "Il s'en est pris à son frère après la dispute.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:s'en prendre à:1",
+          "gloss": "to blame"
+        },
+        {
+          "evidence_id": "wikt:s'en prendre à:2",
+          "gloss": "to lash out at, to lay into"
+        }
+      ],
+      "expected_gloss": "to blame",
+      "notes": "The reflexive clitic and the preposition belong to the headword; the Gloss is the idiom's sense, not the literal prendre."
+    },
+    {
+      "id": "fr-en-fait-clitic-en-faire",
+      "language": "fr",
+      "kind": "ambiguous_control",
+      "headword": "en fait",
+      "matched_forms": [
+        "en",
+        "fait"
+      ],
+      "sentence": "Elle s'en fait pour lui depuis des semaines.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:en fait:1",
+          "gloss": "actually; in fact (really)"
+        }
+      ],
+      "notes": "The matcher can pair the clitic en with fait, but the sentence uses s'en faire (to worry) and no en fait sense fits, so the card must be omitted."
+    },
+    {
+      "id": "fr-en-fait-en-tenir",
+      "language": "fr",
+      "kind": "literal_use_control",
+      "headword": "en fait",
+      "matched_forms": [
+        "en",
+        "faits"
+      ],
+      "sentence": "Tenons-nous-en aux faits, sans suppositions.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:en fait:1",
+          "gloss": "actually; in fact (really)"
+        }
+      ],
+      "notes": "Here en is a pronoun and faits is the literal noun 'facts', not the adverbial en fait, so the card must be omitted."
     }
   ]
 }
