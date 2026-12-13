@@ -5,8 +5,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/idiom"
@@ -134,6 +136,85 @@ func TestWorkIdiomSkipsRetiredSentencesAndSentencesTheMatcherRejects(t *testing.
 	require.NoError(t, work(newIdiomWorker(store, &fakeEnricher{idiom: confirmedIdiom()})))
 	require.NotNil(t, store.ready)
 	assert.Equal(t, otherBook, store.ready.BookID)
+}
+
+// frenchIdiomSentence lays out a French sentence and its tokens with the
+// sentence-relative spans an analysis persists.
+func frenchIdiomSentence(book string, ordinal int64, tokens []analyzer.Token) persistence.StudyIdiomSentence {
+	var text strings.Builder
+	offset := 0
+	previous := ""
+	for index := range tokens {
+		if index > 0 && !strings.HasSuffix(previous, "'") && !strings.HasSuffix(previous, "\u2019") {
+			text.WriteByte(' ')
+			offset++
+		}
+		start := offset
+		text.WriteString(tokens[index].Surface)
+		offset += utf8.RuneCountInString(tokens[index].Surface)
+		startOffset, err := checked.Uint64FromInt(start)
+		if err != nil {
+			panic(err)
+		}
+		endOffset, err := checked.Uint64FromInt(offset)
+		if err != nil {
+			panic(err)
+		}
+		tokens[index].Location = analyzer.SourceLocation{StartOffset: startOffset, EndOffset: endOffset}
+		if tokens[index].Morphology == nil {
+			tokens[index].Morphology = map[string]string{}
+		}
+		previous = tokens[index].Surface
+	}
+	text.WriteByte('.')
+	return persistence.StudyIdiomSentence{
+		BookID: book, AnalysisRunID: "run-" + book, CorpusID: "corpus-" + book, SentenceOrdinal: ordinal,
+		BookStartOffset: ordinal * 100,
+		Sentence:        analyzer.Sentence{Text: text.String(), Tokens: tokens},
+		Effective:       tokens,
+	}
+}
+
+// A French reflexive Idiom reaches a first-person sentence: the lookup list
+// leaves the reflexive position out, and Study re-validates every candidate
+// sentence through the matcher, which still requires the clitic (ADR 0187 §2,
+// stories 2 and 3). A sentence without the clitic supplies no choice.
+func TestIdiomChoicesFindReflexiveSentencesInEveryPerson(t *testing.T) {
+	prendre := idiom.Entry{
+		Language: "fr", Headword: "s'en prendre à", UPOS: "VERB",
+		Words:      []string{"s'", "en", "prendre", "à"},
+		Reflexives: []int{0},
+		Source:     "wiktionary", Version: "fixture-v1",
+	}
+	firstPerson := frenchIdiomSentence(otherBook, 1, []analyzer.Token{
+		{Surface: "Je", RawLemma: "lui", CanonicalLemma: "lui", UPOS: "PRON", Dependency: "nsubj", Head: 3},
+		{Surface: "m'", RawLemma: "soi", CanonicalLemma: "soi", UPOS: "PRON", Dependency: "expl:pv", Head: 3},
+		{Surface: "en", RawLemma: "en", CanonicalLemma: "en", UPOS: "PRON", Dependency: "expl:comp", Head: 3},
+		{Surface: "prends", RawLemma: "prendre", CanonicalLemma: "prendre", UPOS: "VERB", Dependency: "root", Head: 3, Morphology: map[string]string{"VerbForm": "Fin"}},
+		{Surface: "à", RawLemma: "à", CanonicalLemma: "à", UPOS: "ADP", Dependency: "case", Head: 6},
+		{Surface: "mon", RawLemma: "son", CanonicalLemma: "son", UPOS: "DET", Dependency: "det", Head: 6},
+		{Surface: "frère", RawLemma: "frère", CanonicalLemma: "frère", UPOS: "NOUN", Dependency: "obl", Head: 3},
+	})
+	withoutClitic := frenchIdiomSentence(otherBook, 2, []analyzer.Token{
+		{Surface: "Il", RawLemma: "lui", CanonicalLemma: "lui", UPOS: "PRON", Dependency: "nsubj", Head: 2},
+		{Surface: "en", RawLemma: "en", CanonicalLemma: "en", UPOS: "PRON", Dependency: "expl:comp", Head: 2},
+		{Surface: "prend", RawLemma: "prendre", CanonicalLemma: "prendre", UPOS: "VERB", Dependency: "root", Head: 2},
+		{Surface: "à", RawLemma: "à", CanonicalLemma: "à", UPOS: "ADP", Dependency: "case", Head: 5},
+		{Surface: "mon", RawLemma: "son", CanonicalLemma: "son", UPOS: "DET", Dependency: "det", Head: 5},
+		{Surface: "frère", RawLemma: "frère", CanonicalLemma: "frère", UPOS: "NOUN", Dependency: "obl", Head: 2},
+	})
+	store := &fakeStore{idiomSentences: []persistence.StudyIdiomSentence{firstPerson, withoutClitic}}
+	reader := (&IdiomAvoidance{
+		Index:   &fakeIdiomIndex{entries: []idiom.Entry{prendre}},
+		Enabled: func(string) bool { return true },
+	}).reader("fr")
+
+	choices, _, err := idiomChoicesOf(t.Context(), store, "owner", reader, prendre, nil, readText{wholeBook(otherBook)}, "")
+
+	require.NoError(t, err)
+	require.Len(t, choices, 1, "the first-person sentence is the only match")
+	assert.Equal(t, int64(1), choices[0].sentenceRef.SentenceOrdinal)
+	assert.Equal(t, "Je m'en prends à mon frère.", choices[0].sentence)
 }
 
 func TestWorkIdiomMatchesOnEffectiveLemmas(t *testing.T) {

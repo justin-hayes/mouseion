@@ -158,7 +158,8 @@ func TestIndexIdiomEntriesReadsFrenchReflexivePositions(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.Equal(t, []int{0}, entries[0].Reflexives)
 	require.Empty(t, entries[0].Placeholders)
-	require.Equal(t, []string{"s'", "en", "prendre", "à"}, entries[0].MatchingWords())
+	require.Equal(t, []string{"en", "prendre", "à"}, entries[0].MatchingWords(),
+		"the lookup does not require the headword's s' as a first-person clitic")
 }
 
 func TestIndexIdiomEntriesRejectsNegativeReflexivePositions(t *testing.T) {

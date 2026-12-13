@@ -430,6 +430,17 @@ func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
 	})
 }
 
+// MatchingWords is Study's candidate-sentence lookup: it leaves out the French
+// reflexive word class so a first-person clitic can reach the sentence, while
+// matchingWords keeps it for the matcher, which requires and checks it
+// (ADR 0187 §2).
+func TestMatchingWordsLeavesOutFrenchReflexivesForTheSentenceLookup(t *testing.T) {
+	entry := frenchReflexiveEntry("se rendre compte", []int{0}, "se", "rendre", "compte")
+
+	assert.Equal(t, []string{"se", "rendre", "compte"}, entry.matchingWords())
+	assert.Equal(t, []string{"rendre", "compte"}, entry.MatchingWords())
+}
+
 func TestMatchUnanchoredMatchesFrenchReflexiveUnderEveryProbedDependency(t *testing.T) {
 	// The probe found the reflexive as expl:pv, expl:pass, obj and iobj, so the
 	// rule reads the clitic's surface and its head, never its relation.
