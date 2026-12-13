@@ -159,6 +159,15 @@ they are and Renovate updates them through regex managers:
   ruff and pytest) in the Makefile;
 - the digest-pinned Playwright image in `ci.yml`.
 
+Two exceptions:
+
+- **dkjson has no datasource.** It is not hosted on GitHub, and Renovate has
+  no LuaRocks datasource, so its pin is bumped by hand.
+- **Checksum-verified pins need a maintainer to finish the update.** daisyUI
+  and EPUBCheck are verified against checksums in their scripts. Renovate's
+  pull request changes only the version, so verification fails until a
+  maintainer pushes the new checksum to it, as with `bin/mise` (§4).
+
 ### 9. Docker images keep their own tags, checked against the sources of truth
 
 `Dockerfile` and `nlp/Dockerfile` keep native base images (`golang:<version>`,
