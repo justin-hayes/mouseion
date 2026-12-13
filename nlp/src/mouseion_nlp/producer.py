@@ -82,8 +82,11 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148).
-FRENCH_NORMALIZATION_VERSION = "4"
+# Version 4 adds Named entities (ADR 0148). Version 9 gives a known analyzer
+# lemma error its reviewed canonical lemma from the surface+UPOS+morphology
+# exception table (*tue* -> *taire*, *crû* -> *croître*, *faire semblant* ->
+# NOUN *semblant*).
+FRENCH_NORMALIZATION_VERSION = "9"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -302,8 +305,8 @@ def _italian_lemma_exceptions_path() -> Path:
 
 # The Universal POS tags an exception key may name. A key outside this closed
 # set is malformed: the producer compares UPOS verbatim, and the corpus records
-# the analyzer's own tag.
-ITALIAN_LEMMA_EXCEPTION_UPOS = frozenset(
+# the analyzer's own tag. French and Italian share the set.
+LEMMA_EXCEPTION_UPOS = frozenset(
     {
         "ADJ",
         "ADP",
@@ -354,7 +357,7 @@ def load_italian_lemma_exceptions(
             or not surface
             or surface != surface.strip()
             or not isinstance(upos, str)
-            or upos not in ITALIAN_LEMMA_EXCEPTION_UPOS
+            or upos not in LEMMA_EXCEPTION_UPOS
             or not isinstance(lemma, str)
             or not lemma
             or lemma != lemma.strip()
@@ -373,6 +376,114 @@ def load_italian_lemma_exceptions(
 
 
 ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
+
+
+def _french_study_frequency_path() -> Path:
+    """Return the committed French Study frequency table, repo copy first."""
+    repository = (
+        Path(__file__).resolve().parents[3] / "internal" / "domain" / "studyfrequency" / "fr.txt"
+    )
+    container = Path("/src/internal/domain/studyfrequency/fr.txt")
+    return repository if repository.is_file() else container
+
+
+@cache
+def french_study_frequency() -> dict[str, float]:
+    """Load the committed French Study frequency table as form to Zipf score.
+
+    The table is the Study gate's source of truth and the only lexicon a lemma
+    exception may consult; an invented lemma absent from it is rejected, so an
+    exception never adds a word the learner could not study.
+    """
+    with _french_study_frequency_path().open(encoding="utf-8") as source:
+        table = {}
+        for line in source:
+            form, separator, zipf = line.partition("\t")
+            if separator and form:
+                table[form] = float(zipf)
+    if not table:
+        raise ValueError("the French Study frequency table is empty")
+    return table
+
+
+def _french_lemma_exceptions_path() -> Path:
+    """Return the reviewed French lemma-exception table beside the package."""
+    return Path(__file__).resolve().parents[2] / "french_lemma_exceptions.json"
+
+
+# A French exception keyed by folded surface, analyzer UPOS and reviewed
+# morphology; its value is the reviewed lemma and an optional reviewed UPOS.
+FrenchLemmaExceptionKey = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+def _valid_french_lemma_exception_morphology(morphology: object) -> bool:
+    """Whether a reviewed morphology key is a non-empty string mapping."""
+    return isinstance(morphology, dict) and all(
+        isinstance(name, str) and name and isinstance(value, str) and value
+        for name, value in morphology.items()
+    )
+
+
+def _valid_french_lemma_exception_target_upos(target_upos: object) -> bool:
+    """Whether an optional reviewed UPOS is absent or a known tag."""
+    return target_upos is None or (
+        isinstance(target_upos, str) and target_upos in LEMMA_EXCEPTION_UPOS
+    )
+
+
+def load_french_lemma_exceptions(
+    path: Path | None = None,
+) -> dict[FrenchLemmaExceptionKey, tuple[str, str | None]]:
+    """Load and validate the reviewed French lemma-exception table.
+
+    The table repairs an analyzer lemma error on a correctly tokenized word,
+    keyed by the cleaned surface, its UPOS and a reviewed morphology subset
+    (``VerbForm=Part``). A record may also set the reviewed UPOS. A malformed
+    record or an override target absent from the committed Study frequency
+    table is an error, so an exception can only name a word the learner could
+    study.
+    """
+    with (path or _french_lemma_exceptions_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    records = document.get("exceptions") if isinstance(document, dict) else None
+    if not isinstance(records, list) or not records:
+        raise ValueError("the French lemma-exception table has no exceptions")
+    frequency = french_study_frequency()
+    exceptions: dict[FrenchLemmaExceptionKey, tuple[str, str | None]] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed French lemma exception: {record!r}")
+        surface = record.get("surface")
+        upos = record.get("upos")
+        lemma = record.get("lemma")
+        morphology = record.get("morphology", {})
+        target_upos = record.get("pos")
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or not isinstance(upos, str)
+            or upos not in LEMMA_EXCEPTION_UPOS
+            or not isinstance(lemma, str)
+            or not lemma
+            or lemma != lemma.strip()
+            or not _valid_french_lemma_exception_morphology(morphology)
+            or not _valid_french_lemma_exception_target_upos(target_upos)
+        ):
+            raise ValueError(f"malformed French lemma exception: {record!r}")
+        key = (surface.casefold(), upos, tuple(sorted(morphology.items())))
+        if key in exceptions:
+            raise ValueError(f"duplicate French lemma exception {key!r}")
+        if lemma not in frequency:
+            raise ValueError(
+                f"French lemma exception {surface!r} -> {lemma!r} "
+                "is not in the Study frequency table"
+            )
+        exceptions[key] = (lemma, target_upos)
+    return exceptions
+
+
+FRENCH_LEMMA_EXCEPTIONS = load_french_lemma_exceptions()
 
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
@@ -1377,6 +1488,11 @@ def _italian_folded_surface(text: str) -> str:
     return _clean_surface(text).casefold().replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
 
 
+def _french_folded_surface(text: str) -> str:
+    """Return a French written form folded for the lemma-exception table."""
+    return _clean_surface(text).casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+
+
 def _split_italian_contraction(
     token: Any, written_form: str, next_id: int
 ) -> tuple[_SyntheticToken, int]:
@@ -1795,6 +1911,10 @@ class Producer:
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
+        elif self._is_french(language):
+            # Every other French repair runs first, then the reviewed lemma
+            # exceptions correct what those repairs and the analyzer left.
+            self._apply_french_lemma_exceptions(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
@@ -2132,6 +2252,33 @@ class Producer:
             if lemma is None:
                 continue
             token.canonical_lemma = cls._canonical_lemma("it", lemma)
+
+    @classmethod
+    def _apply_french_lemma_exceptions(cls, tokens: list[Any]) -> None:
+        """Give a known analyzer lemma error its reviewed canonical lemma.
+
+        The table is keyed by the cleaned surface, the analyzer's UPOS and a
+        reviewed morphology subset, so a homograph with a different tag keeps
+        the analyzer's lemma. It runs after the other French repairs and before
+        canonicalization. A record may also set the reviewed UPOS (*faire
+        semblant* is a noun). The raw lemma and the source text stay untouched;
+        only the canonical lemma and, on a reviewed retag, the UPOS change.
+        """
+        for token in tokens:
+            surface = _french_folded_surface(token.surface)
+            morphology = token.morphology
+            for (reviewed_surface, reviewed_upos, features), (
+                lemma,
+                target_upos,
+            ) in FRENCH_LEMMA_EXCEPTIONS.items():
+                if reviewed_surface != surface or reviewed_upos != token.pos:
+                    continue
+                if not all(morphology.get(name) == value for name, value in features):
+                    continue
+                token.canonical_lemma = cls._canonical_lemma("fr", lemma)
+                if target_upos is not None:
+                    token.pos = target_upos
+                break
 
     @staticmethod
     def _retag_italian_ordinals(tokens: list[Any]) -> None:

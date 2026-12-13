@@ -17,6 +17,7 @@ from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     TokenizerToken,
+    load_french_lemma_exceptions,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
@@ -1821,6 +1822,15 @@ def _italian_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | No
     return producer.analyze(text, "it").sentences[0]
 
 
+def _french_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | None = None):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = ents or []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "fr").sentences[0]
+
+
 def test_italian_recovers_the_host_verb_from_a_clitic_cluster() -> None:
     """*dandoglielo*, *fallo*, *Dimmi* and their doubles count as their verb."""
     text = "Dandoglielo, fallo, Alzati, Dimmi, dillo, dirtelo, dirgli, smettila, Dimostramelo."
@@ -2094,6 +2104,238 @@ def test_italian_lemma_exception_loader_rejects_a_target_outside_the_frequency_t
 
     with pytest.raises(ValueError, match="not in the Study frequency table"):
         load_italian_lemma_exceptions(path)
+
+
+@pytest.mark.parametrize(
+    ("surface", "raw_lemma", "upos", "feats", "lemma", "pos"),
+    [
+        ("fiche", "fiche", "VERB", "Mood=Ind|VerbForm=Fin", "ficher", "VERB"),
+        ("fous", "fou", "VERB", "Mood=Ind|VerbForm=Fin", "foutre", "VERB"),
+        ("tue", "tuer", "VERB", "Number=Sing|VerbForm=Part", "taire", "VERB"),
+        ("crû", "croire", "VERB", "Gender=Masc|VerbForm=Part", "croître", "VERB"),
+        ("paissaient", "paisser", "VERB", "Mood=Ind|VerbForm=Fin", "paître", "VERB"),
+        ("prud'hommes", "prud'home", "NOUN", "Number=Plur", "prud'homme", "NOUN"),
+        ("clous", "clous", "NOUN", "Number=Plur", "clou", "NOUN"),
+        ("semblant", "sembler", "VERB", "VerbForm=Inf", "semblant", "NOUN"),
+    ],
+)
+def test_french_lemma_exceptions_repair_the_reviewed_analyzer_errors(  # noqa: PLR0913
+    surface: str, raw_lemma: str, upos: str, feats: str, lemma: str, pos: str
+) -> None:
+    """A reviewed surface, UPOS and morphology takes its reviewed lemma and UPOS."""
+    tokens = [token(surface, word(surface, raw_lemma, upos, feats, 0, len(surface), id=1))]
+
+    sentence = _french_stub_sentence(surface, tokens)
+
+    observed = sentence.tokens[0]
+    assert (observed.raw_lemma, observed.canonical_lemma, observed.pos) == (raw_lemma, lemma, pos)
+
+
+@pytest.mark.parametrize(
+    ("surface", "raw_lemma", "upos", "feats"),
+    [
+        ("tue", "tuer", "VERB", "Mood=Sub|VerbForm=Fin"),
+        ("tue", "tuer", "NOUN", "Number=Sing"),
+        ("crû", "croire", "VERB", "Mood=Ind|VerbForm=Fin"),
+        ("clous", "clous", "ADJ", "Number=Plur"),
+        ("fiche", "fiche", "NOUN", "Number=Sing"),
+    ],
+)
+def test_french_lemma_exception_requires_the_reviewed_upos_and_morphology(
+    surface: str, raw_lemma: str, upos: str, feats: str
+) -> None:
+    """The same surface with a different UPOS or feature keeps the analyzer's lemma."""
+    tokens = [token(surface, word(surface, raw_lemma, upos, feats, 0, len(surface), id=1))]
+
+    sentence = _french_stub_sentence(surface, tokens)
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (raw_lemma, upos)
+
+
+def test_french_lemma_exceptions_leave_the_negative_controls_alone() -> None:
+    """*tué* (from *tuer*) and *cru* (from *croire*) are not reviewed errors."""
+    text = "tué cru"
+    tokens = [
+        token("tué", word("tué", "tuer", "VERB", "Gender=Masc|VerbForm=Part", 0, 3, id=1)),
+        token(
+            "cru",
+            word("cru", "croire", "VERB", "Gender=Masc|VerbForm=Part", 4, 7, id=2, head=1),
+        ),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [(token.canonical_lemma, token.pos) for token in sentence.tokens] == [
+        ("tuer", "VERB"),
+        ("croire", "VERB"),
+    ]
+
+
+def test_french_lemma_exceptions_run_after_the_token_lemma_is_built(monkeypatch) -> None:
+    """The exception step sees the analyzer's canonical lemma, so it runs last."""
+    seen: list[tuple[str, str]] = []
+    original = producer_module.Producer._apply_french_lemma_exceptions
+
+    def spy(cls, tokens):
+        seen.extend((token.surface, token.canonical_lemma) for token in tokens)
+        original(tokens)
+
+    monkeypatch.setattr(
+        producer_module.Producer, "_apply_french_lemma_exceptions", classmethod(spy)
+    )
+    tokens = [token("fiche", word("fiche", "fiche", "VERB", "VerbForm=Fin", 0, 5, id=1))]
+
+    sentence = _french_stub_sentence("fiche", tokens)
+
+    assert seen == [("fiche", "fiche")]
+    assert sentence.tokens[0].canonical_lemma == "ficher"
+
+
+def test_french_lemma_exceptions_apply_before_canonicalization(monkeypatch) -> None:
+    """The reviewed lemma is canonicalized after the lookup (*Ficher* -> *ficher*)."""
+    monkeypatch.setitem(
+        producer_module.FRENCH_LEMMA_EXCEPTIONS,
+        ("fiche", "ADJ", ()),
+        ("Ficher", None),
+    )
+    tokens = [token("fiche", word("fiche", "fiche", "ADJ", None, 0, 5, id=1))]
+
+    sentence = _french_stub_sentence("fiche", tokens)
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == ("ficher", "ADJ")
+
+
+def test_french_study_frequency_rejects_an_empty_table(tmp_path: Path, monkeypatch) -> None:
+    empty = tmp_path / "fr.txt"
+    empty.write_text("", encoding="utf-8")
+    monkeypatch.setattr(producer_module, "_french_study_frequency_path", lambda: empty)
+    producer_module.french_study_frequency.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="Study frequency table is empty"):
+            producer_module.french_study_frequency()
+    finally:
+        producer_module.french_study_frequency.cache_clear()
+
+
+def test_french_lemma_exception_loader_rejects_an_empty_table(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(json.dumps({"exceptions": []}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no exceptions"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_non_object_record(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(json.dumps({"exceptions": ["fiche"]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="malformed French lemma exception"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_duplicate_key(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {"surface": "fiche", "upos": "VERB", "lemma": "ficher"},
+                    {"surface": "Fiche", "upos": "VERB", "lemma": "ficher"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate French lemma exception"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_malformed_key(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps({"exceptions": [{"surface": "fiche", "upos": "verb", "lemma": "ficher"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed French lemma exception"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_malformed_morphology(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {
+                        "surface": "fiche",
+                        "upos": "VERB",
+                        "morphology": "VerbForm=Fin",
+                        "lemma": "ficher",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed French lemma exception"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_malformed_target_upos(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {"surface": "semblant", "upos": "VERB", "lemma": "semblant", "pos": "noun"}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed French lemma exception"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_rejects_a_target_outside_the_frequency_table(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps({"exceptions": [{"surface": "qwxzalo", "upos": "VERB", "lemma": "qwxzare"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="not in the Study frequency table"):
+        load_french_lemma_exceptions(path)
+
+
+def test_french_lemma_exception_loader_reads_morphology_and_target_upos(tmp_path: Path) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {
+                        "surface": "Semblant",
+                        "upos": "VERB",
+                        "morphology": {"VerbForm": "Inf"},
+                        "lemma": "semblant",
+                        "pos": "NOUN",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert load_french_lemma_exceptions(path) == {
+        ("semblant", "VERB", (("VerbForm", "Inf"),)): ("semblant", "NOUN")
+    }
 
 
 def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
@@ -4438,7 +4680,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "4"
+    assert artifact.normalization_profile.version == "9"
 
 
 def _italian_parity_rows() -> list[dict]:
@@ -4741,7 +4983,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
 
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "4"
+    assert producer.normalization_identity("fr")[1] == "9"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 

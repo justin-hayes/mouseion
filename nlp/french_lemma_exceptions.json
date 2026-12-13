@@ -1,0 +1,14 @@
+{
+  "description": "Reviewed French lemma exceptions. Each record repairs one Stanza lemma error on a correctly tokenized word, keyed by the cleaned surface, its Universal POS and a reviewed morphology subset (for example VerbForm=Part). A record may also carry the reviewed Universal POS when the analyzer's tag is wrong too (faire semblant is a noun). The producer applies it after the other French repairs and before canonicalization; the raw lemma and the source text stay untouched. Every lemma must be in the committed French Study frequency table (internal/domain/studyfrequency/fr.txt), so an exception never names an invented word.",
+  "version": 1,
+  "exceptions": [
+    {"surface": "fiche", "upos": "VERB", "morphology": {"VerbForm": "Fin"}, "lemma": "ficher"},
+    {"surface": "fous", "upos": "VERB", "morphology": {"VerbForm": "Fin"}, "lemma": "foutre"},
+    {"surface": "tue", "upos": "VERB", "morphology": {"VerbForm": "Part"}, "lemma": "taire"},
+    {"surface": "crû", "upos": "VERB", "morphology": {"VerbForm": "Part"}, "lemma": "croître"},
+    {"surface": "paissaient", "upos": "VERB", "morphology": {"VerbForm": "Fin"}, "lemma": "paître"},
+    {"surface": "prud'hommes", "upos": "NOUN", "morphology": {"Number": "Plur"}, "lemma": "prud'homme"},
+    {"surface": "clous", "upos": "NOUN", "morphology": {"Number": "Plur"}, "lemma": "clou"},
+    {"surface": "semblant", "upos": "VERB", "morphology": {"VerbForm": "Inf"}, "lemma": "semblant", "pos": "NOUN"}
+  ]
+}
