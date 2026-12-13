@@ -20,7 +20,7 @@ const (
 	// apostrophe-apocope tables; only the producer's analysis differs by
 	// version, so this package has no version-specific canonicalization.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "13"
+	ItalianProfileVersion = "14"
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -34,7 +34,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}
 
 // italianApostropheApocopes is the closed identity table of ADR 0186 §5: the
 // analyzer returns the full word for consonant apocopes (bel -> bello), but

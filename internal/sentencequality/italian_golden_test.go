@@ -42,8 +42,9 @@ type italianGoldenTarget struct {
 	Span       [2]uint64 `json:"span"`
 	Vocabulary bool      `json:"vocabulary"`
 	// Repaired marks a target whose canonical lemma a producer repair replaces
-	// (clitic-host recovery, lemma exception), so Go normalization is compared
-	// with the reviewed lemma, not the analyzer's raw lemma.
+	// (clitic-host recovery, procomplementare recovery, lemma exception), so Go
+	// normalization is compared with the reviewed lemma, not the analyzer's raw
+	// lemma.
 	Repaired bool `json:"repaired"`
 }
 
@@ -396,4 +397,50 @@ func TestItalianGoldenCompanion(t *testing.T) {
 	for key := range italianGoldenQualityRejections {
 		require.True(t, seenQuality[key], "pinned quality outcome %q is not in the corpus", key)
 	}
+}
+
+// TestItalianProcomplementareCliticsAreNotEligible pins ADR 0186 §2's
+// selection exclusion: every clitic dependent of a recovered procomplementare
+// is PRON, so OccurrenceEligible never counts it, exactly as it never counts a
+// German separable particle. Each recovered target must expose at least one
+// clitic, and no clitic may be Eligible.
+func TestItalianProcomplementareCliticsAreNotEligible(t *testing.T) {
+	corpus := loadItalianGolden(t)
+	fullLemmas := map[string]bool{
+		"farcela": true, "prendersela": true, "cavarsela": true, "avercela": true,
+		"sentirsela": true, "metterci": true, "volerci": true, "entrarci": true, "starci": true,
+	}
+	clitics := 0
+	for _, entry := range corpus.Strings {
+		if entry.Category != "procomplementare" {
+			continue
+		}
+		entryText := []rune(entry.Text)
+		cursor := 0
+		for _, sentence := range entry.Sentences {
+			start := runeIndex(entryText, sentence.Text, cursor)
+			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
+			cursor = start + len([]rune(sentence.Text))
+			parsed := italianSentence(t, start, sentence)
+			for _, target := range sentence.Targets {
+				if !fullLemmas[target.Lemma] {
+					continue
+				}
+				ordinal, _, found := tokenOrdinalAt(parsed, target.Span[0])
+				require.True(t, found, "%s/%s: no token at %v", entry.ID, target.Form, target.Span)
+				entryClitics := 0
+				for _, token := range parsed.Tokens {
+					if int(token.Head) != ordinal || token.UPOS != "PRON" {
+						continue
+					}
+					entryClitics++
+					clitics++
+					assert.False(t, domain.OccurrenceEligible("it", token.CanonicalLemma, token.UPOS, token.Dependency),
+						"%s/%s: recovered clitic %q is Eligible", entry.ID, target.Form, token.Surface)
+				}
+				assert.Positive(t, entryClitics, "%s/%s: recovered expression exposes no clitic", entry.ID, target.Form)
+			}
+		}
+	}
+	assert.Positive(t, clitics, "the corpus holds no recovered procomplementare clitic")
 }
