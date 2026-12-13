@@ -1278,19 +1278,23 @@ def test_greek_retags_a_listed_abbreviation_with_a_separate_full_stop() -> None:
 
 
 def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
-    """A sentence-final word, or a word equal to an entry with no stop, is not X."""
-    text = "θα πω. δηλ νέα"
+    """A sentence-final word, an all-capital word and a stopless entry stay as-is."""
+    text = "θα πω. δηλ νέα ΕΛΛΑΔΑ"
     tokens = [
         token("θα", word("θα", "θα", "AUX", None, 0, 2, id=1)),
         token("πω", word("πω", "λέγω", "VERB", None, 3, 6, id=2)),
         token("δηλ", word("δηλ", "δηλ", "NOUN", None, 7, 10, id=3)),
         token("νέα", word("νέα", "νέος", "ADJ", None, 11, 14, id=4)),
+        token("ΕΛΛΑΔΑ", word("ΕΛΛΑΔΑ", "ΕΛΛΑΔΑ", "NOUN", "Abbr=Yes", 15, 21, id=5)),
     ]
 
     sentence = _greek_stub_sentence(text, tokens)
 
-    assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ"]
+    assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ", "NOUN"]
     assert sentence.tokens[1].canonical_lemma == "λέγω"
+    assert sentence.tokens[4].pos == "NOUN", (
+        "the all-capital Abbr=Yes marker is not an abbreviation"
+    )
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:

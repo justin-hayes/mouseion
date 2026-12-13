@@ -127,8 +127,8 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 # stop (the emitted surface strips it). The pinned model marks most of them
 # Abbr=Yes, but not *κτλ.*, whose full stop it emits as a separate token, and it
 # marks every all-capital word Abbr=Yes too. The list is the authority: only a
-# listed token is retagged, so an all-capital word or a sentence-final word that
-# merely looks like an entry keeps its analysis.
+# listed token is retagged, so an all-capital word or an ordinary sentence-final
+# word keeps its analysis.
 GREEK_ABBREVIATIONS = frozenset(
     {"π.χ", "κτλ", "κ", "δηλ", "αι", "μ.χ", "π.μ", "ο.η.ε", "ε.ε", "κ.ά"}
 )
@@ -2168,12 +2168,12 @@ class Producer:
         """Emit a reviewed Modern Greek abbreviation as X so it is never vocabulary.
 
         Only a listed abbreviation is considered, so an all-capital word (which
-        the pinned model also marks Abbr=Yes) or a sentence-final word that
-        merely looks like an entry keeps its analysis. A listed token is an
-        abbreviation when the analyzer marks it Abbr=Yes or writes it with its
-        full stop: the raw lemma keeps the stop, the span may absorb it, or the
-        stop is the next token (*κτλ.*). The raw lemma and the source text stay
-        untouched; only UPOS changes.
+        the pinned model also marks Abbr=Yes) or an ordinary sentence-final word
+        keeps its analysis. A listed token is an abbreviation when the analyzer
+        marks it Abbr=Yes or writes it with its full stop: the raw lemma keeps
+        the stop, the span may absorb it, or the stop is the next token
+        (*κτλ.*). The raw lemma and the source text stay untouched; only UPOS
+        changes.
         """
         for ordinal, token in enumerate(tokens):
             if token.surface.casefold() not in GREEK_ABBREVIATIONS:

@@ -254,8 +254,8 @@ Modern Greek (`el`):
    producer retags a listed abbreviation `X` when the analyzer marks it
    `Abbr=Yes` or writes it with its full stop, whether the stop stays on the
    token's raw lemma or span or arrives as the next token (as with *κτλ.*). An
-   all-capital word, a sentence-final word, and *κα* written without the stop
-   keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
+   all-capital word, an ordinary sentence-final word, and *κα* written without
+   the stop keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
    excluded; the Greek normalization version rises to 5, and existing Greek
    Books are offered an Analysis update (ADR 0107) while German, Italian and
    French are unchanged.
