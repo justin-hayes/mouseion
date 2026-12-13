@@ -2019,7 +2019,7 @@
       {
        "surface": "fatta",
        "raw_lemma": "fare",
-       "canonical_lemma": "fare",
+       "canonical_lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
@@ -2113,14 +2113,14 @@
      "targets": [
       {
        "form": "fatta",
-       "lemma": "fare",
+       "lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
         52
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "tentativi",
@@ -2319,7 +2319,7 @@
       {
        "surface": "fatta",
        "raw_lemma": "fare",
-       "canonical_lemma": "fare",
+       "canonical_lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
@@ -2413,14 +2413,14 @@
      "targets": [
       {
        "form": "fatta",
-       "lemma": "fare",
+       "lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
         52
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "esame",
@@ -2616,8 +2616,7 @@
         41,
         45
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "stanco",
@@ -2670,7 +2669,7 @@
       {
        "surface": "prender",
        "raw_lemma": "prendere",
-       "canonical_lemma": "prendere",
+       "canonical_lemma": "prendersela",
        "pos": "VERB",
        "span": [
         4,
@@ -2792,14 +2791,14 @@
      "targets": [
       {
        "form": "prendertela",
-       "lemma": "prendere",
+       "lemma": "prendersela",
        "pos": "VERB",
        "span": [
         4,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "scherzavo",
@@ -2886,7 +2885,7 @@
       {
        "surface": "prende",
        "raw_lemma": "prendere",
-       "canonical_lemma": "prendere",
+       "canonical_lemma": "prendersela",
        "pos": "VERB",
        "span": [
         12,
@@ -3072,7 +3071,7 @@
       {
        "surface": "entra",
        "raw_lemma": "entrare",
-       "canonical_lemma": "entrare",
+       "canonical_lemma": "entrarci",
        "pos": "VERB",
        "span": [
         73,
@@ -3123,25 +3122,25 @@
      "targets": [
       {
        "form": "prende",
-       "lemma": "prendere",
+       "lemma": "prendersela",
        "pos": "VERB",
        "span": [
         12,
         18
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "entra",
-       "lemma": "entrare",
+       "lemma": "entrarci",
        "pos": "VERB",
        "span": [
         73,
         78
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "minore",
@@ -3305,7 +3304,7 @@
       {
        "surface": "vogliono",
        "raw_lemma": "volere",
-       "canonical_lemma": "volere",
+       "canonical_lemma": "volerci",
        "pos": "VERB",
        "span": [
         38,
@@ -3393,14 +3392,14 @@
      "targets": [
       {
        "form": "vogliono",
-       "lemma": "volere",
+       "lemma": "volerci",
        "pos": "VERB",
        "span": [
         38,
         46
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "piedi",
@@ -3472,7 +3471,7 @@
       {
        "surface": "metti",
        "raw_lemma": "mettere",
-       "canonical_lemma": "mettere",
+       "canonical_lemma": "metterci",
        "pos": "VERB",
        "span": [
         10,
@@ -3534,14 +3533,14 @@
      "targets": [
       {
        "form": "metti",
-       "lemma": "mettere",
+       "lemma": "metterci",
        "pos": "VERB",
        "span": [
         10,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "prepararti",
@@ -3810,7 +3809,7 @@
       {
        "surface": "cavava",
        "raw_lemma": "cavare",
-       "canonical_lemma": "cavare",
+       "canonical_lemma": "cavarsela",
        "pos": "VERB",
        "span": [
         31,
@@ -3889,14 +3888,14 @@
      "targets": [
       {
        "form": "cavava",
-       "lemma": "cavare",
+       "lemma": "cavarsela",
        "pos": "VERB",
        "span": [
         31,
         37
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "sveglio",
@@ -3976,7 +3975,7 @@
       {
        "surface": "sento",
        "raw_lemma": "sentire",
-       "canonical_lemma": "sentire",
+       "canonical_lemma": "sentirsela",
        "pos": "VERB",
        "span": [
         10,
@@ -4164,7 +4163,7 @@
       {
        "surface": "hai",
        "raw_lemma": "avere",
-       "canonical_lemma": "avere",
+       "canonical_lemma": "avercela",
        "pos": "VERB",
        "span": [
         61,
@@ -4251,25 +4250,25 @@
      "targets": [
       {
        "form": "sento",
-       "lemma": "sentire",
+       "lemma": "sentirsela",
        "pos": "VERB",
        "span": [
         10,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "hai",
-       "lemma": "avere",
+       "lemma": "avercela",
        "pos": "VERB",
        "span": [
         61,
         64
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "lasciarla",
@@ -4514,8 +4513,7 @@
         44,
         47
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "proposto",
@@ -4654,8 +4652,7 @@
         56,
         65
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "facesse",
@@ -13743,7 +13740,6 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {

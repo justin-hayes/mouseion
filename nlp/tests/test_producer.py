@@ -2284,6 +2284,439 @@ def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
     ] == [("ti", "", None, 1, "attached")]
 
 
+@pytest.mark.parametrize(
+    ("text", "specs", "surface", "expected"),
+    [
+        (
+            "ce l'ho fatta a superare l'esame",
+            [
+                ("ce", "ce", "PRON", "expl", 4),
+                ("l'", "il", "PRON", "obj", 4),
+                ("ho", "avere", "AUX", "aux", 4),
+                ("fatta", "fare", "VERB", "root", 4),
+                ("a", "a", "ADP", "mark", 6),
+                ("superare", "superare", "VERB", "xcomp", 4),
+                ("l'", "il", "DET", "det", 8),
+                ("esame", "esame", "NOUN", "obj", 6),
+            ],
+            "fatta",
+            "farcela",
+        ),
+        (
+            "Lucia se la prende con il fratello",
+            [
+                ("Lucia", "Lucia", "PROPN", "nsubj", 4),
+                ("se", "se", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("prende", "prendere", "VERB", "root", 4),
+                ("con", "con", "ADP", "case", 7),
+                ("il", "il", "DET", "det", 7),
+                ("fratello", "fratello", "NOUN", "obl", 4),
+            ],
+            "prende",
+            "prendersela",
+        ),
+        (
+            "se la cava in ogni situazione",
+            [
+                ("se", "se", "PRON", "expl", 3),
+                ("la", "la", "PRON", "obj", 3),
+                ("cava", "cavare", "VERB", "root", 3),
+                ("in", "in", "ADP", "case", 6),
+                ("ogni", "ogni", "DET", "det", 6),
+                ("situazione", "situazione", "NOUN", "obl", 3),
+            ],
+            "cava",
+            "cavarsela",
+        ),
+        (
+            "non me la sento di uscire",
+            [
+                ("non", "non", "ADV", "advmod", 4),
+                ("me", "me", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("sento", "sentire", "VERB", "root", 4),
+                ("di", "di", "ADP", "mark", 6),
+                ("uscire", "uscire", "VERB", "xcomp", 4),
+            ],
+            "sento",
+            "sentirsela",
+        ),
+        (
+            "ce l'ha con me",
+            [
+                ("ce", "ce", "PRON", "iobj", 3),
+                ("l'", "il", "PRON", "obj", 3),
+                ("ha", "avere", "VERB", "root", 3),
+                ("con", "con", "ADP", "case", 5),
+                ("me", "me", "PRON", "obl", 3),
+            ],
+            "ha",
+            "avercela",
+        ),
+        (
+            "ci metti a prepararti",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("metti", "mettere", "VERB", "root", 2),
+                ("a", "a", "ADP", "mark", 4),
+                ("prepararti", "preparare", "VERB", "ccomp", 2),
+            ],
+            "metti",
+            "metterci",
+        ),
+        (
+            "ci vogliono due ore",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("vogliono", "volere", "VERB", "root", 2),
+                ("due", "due", "NUM", "nummod", 4),
+                ("ore", "ora", "NOUN", "nsubj", 2),
+            ],
+            "vogliono",
+            "volerci",
+        ),
+        (
+            "non c'entra niente",
+            [
+                ("non", "non", "ADV", "advmod", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+                ("niente", "niente", "PRON", "nsubj", 3),
+            ],
+            "entra",
+            "entrarci",
+        ),
+        (
+            "non c'entra con te",
+            [
+                ("non", "non", "ADV", "advmod", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+                ("con", "con", "ADP", "case", 5),
+                ("te", "te", "PRON", "obl", 3),
+            ],
+            "entra",
+            "entrarci",
+        ),
+        (
+            "ci sto",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sto", "stare", "VERB", "root", 2),
+            ],
+            "sto",
+            "starci",
+        ),
+    ],
+)
+def test_italian_procomplementari_take_their_full_lemma(
+    text: str, specs: list[tuple[str, str, str, str, int]], surface: str, expected: str
+) -> None:
+    """A full clitic signature rewrites only the canonical lemma (ADR 0186 §2)."""
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+    token = next(candidate for candidate in sentence.tokens if candidate.surface == surface)
+
+    assert token.canonical_lemma == expected
+    assert token.raw_lemma == next(lemma for name, lemma, *_ in specs if name == surface)
+
+
+def test_italian_procomplementari_recover_an_attached_enclitic() -> None:
+    """*prendertela* and *farcela* carry the same signature as proclitics."""
+    text = "Non prendertela. Devi farcela."
+    tokens = [
+        token("Non", word("Non", "non", "ADV", None, 0, 3, id=1, head=2, deprel="advmod")),
+        token(
+            "prendertela",
+            word("prender", "prendere", "VERB", None, 4, 15, id=2, head=2),
+            word("te", "te", "PRON", None, 4, 15, id=3, head=2, deprel="expl"),
+            word("la", "la", "PRON", None, 4, 15, id=4, head=2, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 15, 16, id=5, head=2, deprel="punct")),
+        token("Devi", word("Devi", "dovere", "AUX", None, 17, 21, id=6, head=7, deprel="aux")),
+        token(
+            "farcela",
+            word("far", "fare", "VERB", None, 22, 29, id=7, head=7),
+            word("ce", "ce", "PRON", None, 22, 29, id=8, head=7, deprel="expl"),
+            word("la", "la", "PRON", None, 22, 29, id=9, head=7, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 29, 30, id=10, head=7, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert {
+        candidate.surface: (candidate.raw_lemma, candidate.canonical_lemma)
+        for candidate in sentence.tokens
+        if candidate.pos == "VERB"
+    } == {
+        "prender": ("prendere", "prendersela"),
+        "far": ("fare", "farcela"),
+    }
+
+
+def test_italian_ci_procomplementari_recover_an_attached_clitic() -> None:
+    """*metterci*, *volerci*, *entrarci* and *starci* read an attached *ci*."""
+    text = "metterci a preparare volerci entrarci starci"
+    tokens = [
+        token(
+            "metterci",
+            word("metter", "mettere", "VERB", None, 0, 8, id=1, head=1),
+            word("ci", "ci", "PRON", None, 0, 8, id=2, head=1, deprel="expl"),
+        ),
+        token("a", word("a", "a", "ADP", None, 9, 10, id=3, head=4, deprel="mark")),
+        token(
+            "preparare",
+            word("preparare", "preparare", "VERB", None, 11, 20, id=4, head=1, deprel="ccomp"),
+        ),
+        token(
+            "volerci",
+            word("voler", "volere", "VERB", None, 21, 28, id=5, head=5),
+            word("ci", "ci", "PRON", None, 21, 28, id=6, head=5, deprel="expl"),
+        ),
+        token(
+            "entrarci",
+            word("entrar", "entrare", "VERB", None, 29, 37, id=7, head=7),
+            word("ci", "ci", "PRON", None, 29, 37, id=8, head=7, deprel="expl"),
+        ),
+        token(
+            "starci",
+            word("star", "stare", "VERB", None, 38, 44, id=9, head=9),
+            word("ci", "ci", "PRON", None, 38, 44, id=10, head=9, deprel="expl"),
+        ),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert {
+        candidate.surface: candidate.canonical_lemma
+        for candidate in sentence.tokens
+        if candidate.pos == "VERB"
+    } == {
+        "metter": "metterci",
+        "preparare": "preparare",
+        "voler": "volerci",
+        "entrar": "entrarci",
+        "star": "starci",
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "specs", "surface", "expected"),
+    [
+        (
+            "ci mette il sale",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("mette", "mettere", "VERB", "root", 2),
+                ("il", "il", "DET", "det", 4),
+                ("sale", "sale", "NOUN", "obj", 2),
+            ],
+            "mette",
+            "mettere",
+        ),
+        (
+            "la prende",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("prende", "prendere", "VERB", "root", 2),
+            ],
+            "prende",
+            "prendere",
+        ),
+        (
+            "la cava",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("cava", "cavare", "VERB", "root", 2),
+            ],
+            "cava",
+            "cavare",
+        ),
+        (
+            "la sento",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("sento", "sentire", "VERB", "root", 2),
+            ],
+            "sento",
+            "sentire",
+        ),
+        (
+            "la faccio",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("faccio", "fare", "VERB", "root", 2),
+            ],
+            "faccio",
+            "fare",
+        ),
+        (
+            "ce lo faccio",
+            [
+                ("ce", "ce", "PRON", "expl", 3),
+                ("lo", "lo", "PRON", "obj", 3),
+                ("faccio", "fare", "VERB", "root", 3),
+            ],
+            "faccio",
+            "fare",
+        ),
+        (
+            "ce l'ho",
+            [
+                ("ce", "ce", "PRON", "iobj", 3),
+                ("l'", "lo", "PRON", "obj", 3),
+                ("ho", "avere", "VERB", "root", 3),
+            ],
+            "ho",
+            "avere",
+        ),
+        (
+            "ci voglio andare",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("voglio", "volere", "VERB", "root", 2),
+                ("andare", "andare", "VERB", "xcomp", 2),
+            ],
+            "voglio",
+            "volere",
+        ),
+        (
+            "lui ci sta",
+            [
+                ("lui", "lui", "PRON", "nsubj", 3),
+                ("ci", "ci", "PRON", "iobj", 3),
+                ("sta", "stare", "VERB", "root", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta in casa",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("in", "in", "ADP", "case", 4),
+                ("casa", "casa", "NOUN", "obl", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta lui",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("sta", "stare", "VERB", "root", 3),
+                ("lui", "lui", "PRON", "nsubj", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta tutto",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("tutto", "tutto", "PRON", "obj", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta che piove",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("che", "che", "SCONJ", "mark", 4),
+                ("piove", "piovere", "VERB", "ccomp", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci si mette",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("mette", "mettere", "VERB", "root", 3),
+            ],
+            "mette",
+            "mettere",
+        ),
+        (
+            "ci si sta",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("sta", "stare", "VERB", "root", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci si entra",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+            ],
+            "entra",
+            "entrare",
+        ),
+        (
+            "ci entra in casa",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("entra", "entrare", "VERB", "root", 2),
+                ("in", "in", "ADP", "case", 4),
+                ("casa", "casa", "NOUN", "obl", 2),
+            ],
+            "entra",
+            "entrare",
+        ),
+        (
+            "me ne vado",
+            [
+                ("me", "me", "PRON", "expl", 3),
+                ("ne", "ne", "PRON", "iobj", 3),
+                ("vado", "andare", "VERB", "root", 3),
+            ],
+            "vado",
+            "andare",
+        ),
+        (
+            "andarsene",
+            [("andarsene", "andare", "VERB", "root", 1)],
+            "andarsene",
+            "andare",
+        ),
+        (
+            "smettila",
+            [("smettila", "smettilare", "VERB", "root", 1)],
+            "smettila",
+            "smettere",
+        ),
+        (
+            "c'è",
+            [
+                ("c'", "ci", "PRON", "expl", 2),
+                ("è", "essere", "VERB", "root", 2),
+            ],
+            "è",
+            "essere",
+        ),
+    ],
+)
+def test_italian_procomplementari_keep_the_base_verb_on_an_ambiguous_signature(
+    text: str, specs: list[tuple[str, str, str, str, int]], surface: str, expected: str
+) -> None:
+    """An ambiguous signature, an exclusion or a non-list verb keeps the base (§2, §6)."""
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+    token = next(candidate for candidate in sentence.tokens if candidate.surface == surface)
+
+    assert token.canonical_lemma == expected
+
+
 def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:
     """A head naming a dropped fragment follows the fragment that survived."""
     text = "nulla col ."
@@ -4839,7 +5272,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "13"
+    assert artifact.normalization_profile.version == "14"
 
 
 def test_italian_accent_misspellings_share_one_canonical_identity() -> None:
@@ -5139,7 +5572,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "13")
+    assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
