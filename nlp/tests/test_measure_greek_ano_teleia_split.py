@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import runpy
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from mouseion_nlp import greek_ano_teleia_measurement
 from mouseion_nlp.greek_ano_teleia_measurement import (
@@ -376,3 +380,26 @@ def test_render_report_escapes_pipes_in_the_spot_check_context() -> None:
     )
 
     assert "δίνει· \\| και." in report
+
+
+def test_script_entry_point_parses_paths_and_exits_with_run_status(
+    monkeypatch, tmp_path: Path
+) -> None:
+    module = greek_ano_teleia_measurement
+    script = Path(__file__).resolve().parents[1] / "scripts" / "measure_greek_ano_teleia_split.py"
+    source = write_input(tmp_path)
+    output = tmp_path / "report.md"
+    calls: list[tuple[Path, Path]] = []
+
+    def fake_run(input_path: Path, output_path: Path) -> int:
+        calls.append((input_path, output_path))
+        return EXIT_SKIPPED
+
+    monkeypatch.setattr(module, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", [str(script), "--input", str(source), "--output", str(output)])
+
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_path(str(script), run_name="__main__")
+
+    assert exit_info.value.code == EXIT_SKIPPED
+    assert calls == [(source, output)]

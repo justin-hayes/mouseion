@@ -55,12 +55,17 @@ VARIANT_POS_PACKAGE = "gdt_greek-bert"
 CURRENT_LEMMA_PACKAGE = "gdt_nocharlm"
 VARIANT_LEMMA_PACKAGE = "gud_nocharlm"
 
+# The report labels for the two POS checkpoints, shared by the provisioning
+# table and the size comparisons so they cannot drift apart.
+CURRENT_POS_MODEL = f"pos {CURRENT_POS_PACKAGE}"
+VARIANT_POS_MODEL = f"pos {VARIANT_POS_PACKAGE}"
+
 # The model files that make up the provisioning cost. The pretrain and
 # depparse checkpoints are shared by every combination; the depparse one is the
 # Greek-BERT model the product already loads.
 MODEL_FILES = {
-    "pos gdt_nocharlm": ("el", "pos", "gdt_nocharlm.pt"),
-    "pos gdt_greek-bert": ("el", "pos", "gdt_greek-bert.pt"),
+    CURRENT_POS_MODEL: ("el", "pos", "gdt_nocharlm.pt"),
+    VARIANT_POS_MODEL: ("el", "pos", "gdt_greek-bert.pt"),
     "lemma gdt_nocharlm": ("el", "lemma", "gdt_nocharlm.pt"),
     "lemma gud_nocharlm": ("el", "lemma", "gud_nocharlm.pt"),
     "pretrain conll17": ("el", "pretrain", "conll17.pt"),
@@ -506,8 +511,8 @@ def _provisioning_section(provisioning: Provisioning) -> str:
         rendered = f"{size:,}" if size is not None else "absent"
         checksum = checksums.get(label, "—")
         lines.append(f"| {label} | {rendered} | `{checksum}` |")
-    pos_current = provisioning.sizes.get("pos gdt_nocharlm")
-    pos_variant = provisioning.sizes.get("pos gdt_greek-bert")
+    pos_current = provisioning.sizes.get(CURRENT_POS_MODEL)
+    pos_variant = provisioning.sizes.get(VARIANT_POS_MODEL)
     lemma_current = provisioning.sizes.get("lemma gdt_nocharlm")
     lemma_variant = provisioning.sizes.get("lemma gud_nocharlm")
     if pos_current is not None and pos_variant is not None:
@@ -605,8 +610,8 @@ def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning)
     lemma_switch = chosen_lemma_gain >= SWITCH_THRESHOLD_PERCENT
     lemma_package = VARIANT_LEMMA_PACKAGE if lemma_switch else CURRENT_LEMMA_PACKAGE
 
-    pos_current_size = provisioning.sizes.get("pos gdt_nocharlm")
-    pos_variant_size = provisioning.sizes.get("pos gdt_greek-bert")
+    pos_current_size = provisioning.sizes.get(CURRENT_POS_MODEL)
+    pos_variant_size = provisioning.sizes.get(VARIANT_POS_MODEL)
     if pos_current_size is not None and pos_variant_size is not None:
         size_cost = (
             f" It would also add {pos_variant_size - pos_current_size:+,} bytes and a "
