@@ -25,15 +25,15 @@ keep the base verb, and the raw lemma and the source text stay untouched.
 | --- | ---: |
 | Sentences | 7195 |
 | Tokens | 183414 |
-| Recovery events (Full-lemma tokens) | 19 |
-| … of which the canonical lemma changed (actual rewrites) | 19 |
-| Rewrites matched to a proclitic signature | 19 |
+| Recovery events (Full-lemma tokens) | 15 |
+| … of which the canonical lemma changed (actual rewrites) | 15 |
+| Rewrites matched to a proclitic signature | 15 |
 | Rewrites matched to an enclitic signature | 0 |
 | Rewrites matched to a mixed placement | 0 |
 | Rewrites with no matched signature | 0 |
-| Spot-check rows reviewed | 19 |
-| Identity false positives in the reviewed rows | 4 |
-| Precision on the reviewed rows | 78.9% |
+| Spot-check rows reviewed | 15 |
+| Identity false positives in the reviewed rows | 0 |
+| Precision on the reviewed rows | 100.0% |
 
 A recovery event is a token whose canonical lemma is one of the closed
 list's Full lemmas; an actual rewrite moves the canonical lemma away
@@ -56,30 +56,26 @@ are in the committed Study frequency table; *sentirsela* itself is absent
 surface forms, and *sento* alone scores 5.12 against the 3.0 floor, so the
 identity can enter Study when the text supplies such a form.
 
-Known limitations, recorded from this review and not repaired: the
-surface-and-dependency signature cannot tell three readings from the
-closed-list headwords. Locative *ci* + *entrare* (*quando c'entrai la
-prima volta*) rewrites as *entrarci*; a reflexive *sentire* with a direct
-object (*me la sentivo rombare*) rewrites as *sentirsela*; and the
-reciprocal *volersi bene* (*ci volevamo bene*) rewrites as *volerci*. The
-reviewed rows count these as identity false positives rather than widen
-the rule, because ADR 0186 §2 gives the rule no semantic guard to read.
+Readings the surface-and-dependency signature cannot tell from the
+closed-list headwords keep the base verb, so the reviewed rewrites are
+not identity false positives: *entrare* keeps *entrare* on any `obl` or
+`nmod` complement other than a *con*-marked one (*quando c'entrai la
+prima volta*, *ci sarebbe entrato per ritto un pagliaio*); *sentire* +
+*la* keeps *sentire* on a bare infinitival complement (*me la sentivo
+rombare*); and *volere* keeps *volere* on a first- or second-person verb
+or auxiliary (*ci volevamo bene*).
 
 ## Recovered Forms
 
 | Surface | Recoveries |
 | --- | ---: |
 | `entra` | 1 |
-| `entrai` | 1 |
 | `entrano` | 1 |
 | `entrarono` | 1 |
-| `entrato` | 1 |
 | `mettessi` | 1 |
-| `sentivo` | 1 |
 | `sento` | 1 |
 | `stai` | 1 |
 | `vogliono` | 1 |
-| `volevamo` | 1 |
 | `vollero` | 1 |
 | `vuol` | 3 |
 | `vuole` | 4 |
@@ -88,21 +84,21 @@ the rule, because ADR 0186 §2 gives the rule no semantic guard to read.
 
 | Full lemma | Recoveries |
 | --- | ---: |
-| `entrarci` | 5 |
+| `entrarci` | 3 |
 | `metterci` | 1 |
-| `sentirsela` | 2 |
+| `sentirsela` | 1 |
 | `starci` | 1 |
-| `volerci` | 10 |
+| `volerci` | 9 |
 
 ## Changed Lemma Pairs
 
 | Raw lemma | Full lemma | Occurrences |
 | --- | --- | ---: |
-| `entrare` | `entrarci` | 5 |
+| `entrare` | `entrarci` | 3 |
 | `mettere` | `metterci` | 1 |
-| `sentire` | `sentirsela` | 2 |
+| `sentire` | `sentirsela` | 1 |
 | `stare` | `starci` | 1 |
-| `volere` | `volerci` | 10 |
+| `volere` | `volerci` | 9 |
 
 ## Reviewed Spot Checks
 
@@ -116,20 +112,16 @@ count above is their aggregate.
 | ---: | --- | --- | --- | --- | --- | --- |
 | 552 | `vuol` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | Ma ormai mi sono impietosito e ci vuol pazienza. |
 | 604 | `vuole` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | — Guadagna tanto quanto ci vuole per non aver mai un centesimo in tasca. |
-| 1161 | `entrato` | `entrare` -> `entrarci` | proclitic | separate | `ci/expl` | E scava, scava, scava, fece una buca così profonda, che ci sarebbe entrato per ritto un pagliaio: ma le monete non c'erano più. |
 | 1275 | `vuol` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | Ma oramai è tardi e ci vuol pazienza! |
 | 1679 | `vuole` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | — Quanto tempo ci vuole di qui alla spiaggia? — domandò il burattino. |
 | 2044 | `vuole` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | — Ragazzo mio, costì ci vuole un legnaiolo, e io non ho fatto mai la legnaiola. |
 | 2516 | `vollero` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | — Il povero Pinocchio, o per amore o per forza, dovè imparare tutte queste bellissime cose; ma, per impararle, gli ci vollero tre mesi di lezioni, e molte frustate da levare il pelo. |
-| 3489 | `entrai` | `entrare` -> `entrarci` | proclitic | separate | `c'/expl` | Mi fece l'effetto d'una caserma, quando c'entrai la prima volta, quella grande scuola affollata di ragazzi, molti dei quali avevano tre o quattro anni più di me, e mi parevano uomini, e mi destò un senso di reverenza paurosa quella cattedra enorme, della forma d'un pulpito, che torreggiava sopra i banchi come un castello feudale sopra le casipole d'un villaggio. |
 | 3506 | `vuol` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | Ma ci vuol altro che pan di Spagna. |
 | 3764 | `entrarono` | `entrare` -> `entrarci` | proclitic | separate | `c'/expl` | Non saprei ridire il discorso che sfoderò poi il professore: ricordo solo che c'entrarono la giustizia divina e la umana, e l'infamia eterna, e l'ergastolo, e altre dolcezze consimili, messe fuori con voce cavernosa e roteando gli occhi in modo da dar la terzana, e che, finita la lezione, non per ribrezzo di lui, ma per terrore del tiranno, sfuggimmo tutti lo sventurato peccatore come un maledetto da Dio. |
 | 4171 | `mettessi` | `mettere` -> `metterci` | proclitic | separate | `ci/expl` | Per quanto sia in vena di confessioni non oso di dire fino a quale altezza di grulleria io sia salito in quella fase di luna, quanto tempo ci mettessi a farmi il nodo della cravatta, quante volte tornassi indietro a raggiustarmi il cappello davanti alla specchiera prima d'uscire di casa, e quale sciupio abbia fatto delle pomate e delle acque d'odore delle mie sorelle, e quali torture abbia sofferto nella prigione di san Crispino per fare il piedino aristocratico. |
 | 4303 | `vogliono` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | E ci vogliono altri denti che quelli del generale Cialdini per romper quell'osso. |
 | 4785 | `entrano` | `entrare` -> `entrarci` | proclitic | separate | `c'/expl` | C'entrano le vecchie commedie dell'arte, drammi raffazzonati di tutte le letterature, i balli del Pratesi e del Manzotti, le opere del Meyerbeer e del Verdi, tutti i fasti militari della nazione dalla battaglia di Goito alla occupazione di Roma, tutti i congressi, i terremoti, le epidemie, le inondazioni, le incoronazioni, le esposizioni, le grandi scoperte che si succedettero sulla faccia dei due continenti negli ultimi cinquant'anni. |
 | 5467 | `vuole` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | E non son forse i più quelli che dimenticano di scriverla; ma quegli altri che, ricordandosi che ci vuole, senza sapere ben dove, la scrivono di dietro invece che davanti, convertendo così il verbo in un'interiezione, — _ah_, — la quale in certi punti fa un effetto comico, come se volesse dire: son stufo. |
-| 6275 | `sentivo` | `sentire` -> `sentirsela` | proclitic | separate | `me/expl, la/obj` | Io me la sentivo rombare poi nella camera per tutta la notte; e per tutto il giorno dopo non facevo che gonfiare il collo, declamando: — Oooooh Svizzeri! |
 | 6498 | `entra` | `entrare` -> `entrarci` | proclitic | separate | `c'/expl` | E poi, quando c'entra la politica! |
 | 6630 | `sento` | `sentire` -> `sentirsela` | proclitic | separate | `me/expl, la/obj` | Me la sento. |
-| 6651 | `volevamo` | `volere` -> `volerci` | proclitic | separate | `ci/expl` | Abbiamo giuocato insieme da bambini, ci volevamo bene. |
 | 6868 | `stai` | `stare` -> `starci` | proclitic | separate | `ci/expl` | — Ci stai bene? — domandò Carlo. |

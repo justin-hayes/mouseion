@@ -2437,6 +2437,28 @@ def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
             "sto",
             "starci",
         ),
+        (
+            "C'entrano le vecchie commedie",
+            [
+                ("C'", "ci", "PRON", "expl", 2),
+                ("entrano", "entrare", "VERB", "root", 2),
+                ("le", "il", "DET", "det", 4),
+                ("vecchie", "vecchio", "ADJ", "amod", 4),
+                ("commedie", "commedia", "NOUN", "nsubj", 2),
+            ],
+            "entrano",
+            "entrarci",
+        ),
+        (
+            "Me la sento.",
+            [
+                ("Me", "me", "PRON", "expl", 3),
+                ("la", "la", "PRON", "obj", 3),
+                ("sento", "sentire", "VERB", "root", 3),
+            ],
+            "sento",
+            "sentirsela",
+        ),
     ],
 )
 def test_italian_procomplementari_take_their_full_lemma(
@@ -2704,6 +2726,46 @@ def test_italian_ci_procomplementari_recover_an_attached_clitic() -> None:
             "entrare",
         ),
         (
+            "quando c'entrai la prima volta",
+            [
+                ("quando", "quando", "SCONJ", "mark", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entrai", "entrare", "VERB", "root", 3),
+                ("la", "il", "DET", "det", 6),
+                ("prima", "primo", "ADJ", "amod", 6),
+                ("volta", "volta", "NOUN", "obl", 3),
+            ],
+            "entrai",
+            "entrare",
+        ),
+        (
+            "che ci sarebbe entrato per ritto un pagliaio",
+            [
+                ("che", "che", "PRON", "nsubj", 4),
+                ("ci", "ci", "PRON", "expl", 4),
+                ("sarebbe", "essere", "AUX", "aux", 4),
+                ("entrato", "entrare", "VERB", "root", 4),
+                ("per", "per", "ADP", "case", 6),
+                ("ritto", "ritto", "NOUN", "obl", 4),
+                ("un", "uno", "DET", "det", 8),
+                ("pagliaio", "pagliaio", "NOUN", "nsubj", 4),
+            ],
+            "entrato",
+            "entrare",
+        ),
+        (
+            "Io me la sentivo rombare",
+            [
+                ("Io", "io", "PRON", "nsubj", 4),
+                ("me", "me", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("sentivo", "sentire", "VERB", "root", 4),
+                ("rombare", "rombare", "VERB", "xcomp", 4),
+            ],
+            "sentivo",
+            "sentire",
+        ),
+        (
             "ci sta a fare",
             [
                 ("ci", "ci", "PRON", "expl", 2),
@@ -2767,6 +2829,76 @@ def test_italian_procomplementari_keep_the_base_verb_on_an_ambiguous_signature(
     token = next(candidate for candidate in sentence.tokens if candidate.surface == surface)
 
     assert token.canonical_lemma == expected
+
+
+def test_italian_volerci_keeps_the_base_verb_for_a_first_person_verb() -> None:
+    """A first- or second-person *ci* is reciprocal or locative, not *volerci*."""
+    text = "ci volevamo bene"
+    tokens = [
+        token("ci", word("ci", "ci", "PRON", None, 0, 2, id=1, head=2, deprel="expl")),
+        token(
+            "volevamo",
+            word(
+                "volevamo",
+                "volere",
+                "VERB",
+                "Mood=Ind|Number=Plur|Person=1|Tense=Imp|VerbForm=Fin",
+                3,
+                12,
+                id=2,
+                head=2,
+            ),
+        ),
+        token("bene", word("bene", "bene", "ADV", None, 13, 17, id=3, head=2, deprel="advmod")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        next(
+            candidate.canonical_lemma
+            for candidate in sentence.tokens
+            if candidate.surface == "volevamo"
+        )
+        == "volere"
+    )
+
+
+def test_italian_volerci_reads_third_person_from_the_auxiliary() -> None:
+    """A compound *ci è voluto* carries its third person on the auxiliary."""
+    text = "ci è voluto"
+    tokens = [
+        token("ci", word("ci", "ci", "PRON", None, 0, 2, id=1, head=3, deprel="expl")),
+        token(
+            "è",
+            word(
+                "è",
+                "essere",
+                "AUX",
+                "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin",
+                3,
+                4,
+                id=2,
+                head=3,
+                deprel="aux",
+            ),
+        ),
+        token(
+            "voluto",
+            word("voluto", "volere", "VERB", "Tense=Past|VerbForm=Part", 5, 11, id=3, head=3),
+        ),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        next(
+            candidate.canonical_lemma
+            for candidate in sentence.tokens
+            if candidate.surface == "voluto"
+        )
+        == "volerci"
+    )
 
 
 def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:
