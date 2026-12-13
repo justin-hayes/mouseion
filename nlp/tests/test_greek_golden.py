@@ -6,17 +6,24 @@ pinned Stanza 1.15.1 Greek pipeline and the Greek-BERT dependency parser, and
 asserts the reviewed sentence boundaries, tokens, canonical lemmas and parts of
 speech, plus every target's document-absolute span. The corpus holds the #3926
 probe's reviewed observations with its corpus fixes applied; targets that depend
-on the #3927 identity policy are marked ``pending_policy`` and are still
-checked: the marker is metadata, never a waiver.
+on the #3927 identity policy are marked ``pending_policy`` and record today's
+output: the marker is metadata, never a waiver.
 
 Modern Greek has no pinned Named-entity recogniser, so this corpus carries no
-entities and the entity invariants are absent. A non-vocabulary target records
-the analyzer's lemma and UPOS together with the reviewed vocabulary decision:
-no learner headword is asserted for a token that never becomes vocabulary. The
-deterministic default-CI Go companion
+entities and the entity invariants are absent. Every target keeps the reviewed
+lemma and UPOS (the labels an accuracy measurement such as #3942 reads)
+separate from ``baseline_lemma`` and ``baseline_pos``, which record the pinned
+model's output on the same token. Where a ticket owns a token-level repair (the
+glued ano teleia, an abbreviation, a written ordinal), the token holds that
+ticket's reviewed outcome and is marked ``repaired``: its raw spelling is
+documentation, not a gate assertion, and ``baseline_raw_lemma`` /
+``baseline_canonical_lemma`` keep the producer's parity input. The replay
+verifies the parse fields GDEX reads -- dependency, head and morphology --
+against the pinned output for every token the model produced, so no parse field
+is hand-edited. The deterministic default-CI Go companion
 (``internal/sentencequality/greek_golden_test.go``) reads the same file and
 asserts eligibility, Go/Python canonical parity, the Sentence quality boundary
-rule and headword display.
+rule, headword display and the reviewed idiom candidates.
 
 The optional allowlist has one record per currently failing invariant:
 
@@ -26,18 +33,23 @@ The optional allowlist has one record per currently failing invariant:
 
 ``scope`` is one of boundary, token, target, multiword, sentence or idiom;
 ``check`` is python or go; ``invariant`` names the exact assertion
-(boundaries, tokens, lemma, upos, multiword, boundary, eligibility, parity,
-display or match). Each record is owned by the ticket that repairs it, so later
-tickets delete only their own records. A record whose invariant starts passing
-fails the check, which keeps the allowlist shrinking. An
-``accepted-model-limit`` record carries a ``reason`` instead of a ticket and is
-the only kind that survives #3948. The whole ``allowlist`` key may be absent
+(boundaries, tokens, baseline, parse, lemma, upos, multiword, boundary,
+eligibility, parity, display or match). Each record is owned by the ticket that
+repairs it, so later tickets delete only their own records. A record whose
+invariant starts passing fails the check, which keeps the allowlist shrinking.
+An ``accepted-model-limit`` record carries a ``reason`` instead of a ticket and
+is the only kind that survives #3948. The whole ``allowlist`` key may be absent
 once it is empty.
 
 A written ordinal that is never vocabulary records its reviewed lemma as a
 measurement label, not a gate assertion: no ticket in this spec repairs an
 ineligible numeral's canonical rewrite, so the replay does not check that
 lemma. Every eligible target's lemma is still asserted.
+
+An idiom candidate records the derivation's matching words, not a hand-written
+guess: the self-consistency test below recomputes them with
+``derive_dictionary_index.idiom_matching_words``, so the #3944 normalisation
+change reaches the Go matcher and retires its allowlist record.
 
 Run it after provisioning the pinned models into a persistent directory:
 
@@ -55,8 +67,10 @@ import time.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import sys
 import unicodedata
 from pathlib import Path
 from unittest.mock import patch
@@ -82,8 +96,8 @@ EXPECTED_TARGETS = 711
 # exception can never waive a whole object or the wrong assertion.
 INVARIANTS = {
     ("python", "boundary"): {"boundaries"},
-    ("python", "token"): {"tokens", "lemma", "upos"},
-    ("python", "target"): {"lemma", "upos"},
+    ("python", "token"): {"tokens", "baseline", "parse", "lemma", "upos"},
+    ("python", "target"): {"baseline", "lemma", "upos"},
     ("python", "multiword"): {"multiword"},
     ("go", "sentence"): {"boundary"},
     ("go", "target"): {"eligibility", "parity", "display"},
@@ -172,6 +186,13 @@ def _check_sentence_shape(
     for token in tokens:
         token_start, token_end = token["span"]
         assert start <= token_start < token_end <= end, (entry["id"], token)
+        if "repaired" in token:
+            assert isinstance(token["repaired"], bool), (entry["id"], token)
+        for field in ("baseline_raw_lemma", "baseline_canonical_lemma"):
+            if field in token:
+                assert token["repaired"] is True, (entry["id"], token)
+                assert isinstance(token[field], str), (entry["id"], token)
+                assert token[field], (entry["id"], token)
     for multiword in sentence["multiword_tokens"]:
         first, last = multiword["first_word_ordinal"], multiword["last_word_ordinal"]
         assert 0 <= first <= last < len(tokens), (entry["id"], multiword)
@@ -199,6 +220,13 @@ def _check_sentence_shape(
             for multiword in sentence["multiword_tokens"]
         )
         assert covered, (entry["id"], target)
+        assert isinstance(target["lemma"], str), (entry["id"], target)
+        assert target["lemma"], (entry["id"], target)
+        assert isinstance(target["pos"], str), (entry["id"], target)
+        assert target["pos"], (entry["id"], target)
+        assert isinstance(target["baseline_lemma"], str), (entry["id"], target)
+        assert isinstance(target["baseline_pos"], str), (entry["id"], target)
+        assert target["baseline_pos"], (entry["id"], target)
         if "pending_policy" in target:
             assert isinstance(target["pending_policy"], bool), (entry["id"], target)
     return (
@@ -211,6 +239,37 @@ def _check_sentence_shape(
 
 def _target_key(entry_id: str, target: dict) -> str:
     return f"{entry_id}\u0000{target['form']}\u0000{target['span'][0]}"
+
+
+def _derivation_module():
+    """Load the dictionary derivation script the same way its own tests do."""
+    path = Path(__file__).parents[1] / "scripts" / "derive_dictionary_index.py"
+    spec = importlib.util.spec_from_file_location("derive_dictionary_index", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _check_idioms(entry: dict, derivation) -> None:
+    """The recorded words are the derivation's normalisation of the headword.
+
+    This is what lets a derivation change (#3944) reach the Go companion: the
+    corpus cannot keep a hand-written word list that the normalisation no
+    longer produces.
+    """
+    for idiom in entry.get("idioms", []):
+        assert idiom["words"], (entry["id"], idiom)
+        headword_words = derivation.idiom_headword_words(idiom["headword"])
+        assert idiom["words"] == derivation.idiom_matching_words("el", headword_words), (
+            entry["id"],
+            idiom,
+        )
+        start, end = idiom["span"]
+        assert entry["text"][start:end] == idiom["headword"], (entry["id"], idiom)
+        assert 2 <= len(headword_words) <= 4, (entry["id"], idiom)
 
 
 def test_greek_golden_corpus_is_self_consistent() -> None:
@@ -226,9 +285,11 @@ def test_greek_golden_corpus_is_self_consistent() -> None:
     sentences = tokens = targets = multiwords = 0
     target_keys: set[str] = set()
     entries: dict[str, dict] = {}
+    derivation = _derivation_module()
     for entry in CORPUS["strings"]:
         assert entry["id"] not in entries, entry["id"]
         entries[entry["id"]] = entry
+        _check_idioms(entry, derivation)
         cursor = 0
         assert entry["sentences"], entry["id"]
         for sentence in entry["sentences"]:
@@ -244,7 +305,11 @@ def test_greek_golden_corpus_is_self_consistent() -> None:
     assert tokens == EXPECTED_TOKENS
     assert targets == EXPECTED_TARGETS
     assert multiwords == EXPECTED_MULTIWORD_TOKENS
+    _check_allowlist(entries)
 
+
+def _check_allowlist(entries: dict[str, dict]) -> None:
+    """Each record names a real object, invariant and owner."""
     seen: set[tuple] = set()
     for item in _allowlist():
         assert item["scope"] in SCOPES, item
@@ -372,6 +437,12 @@ def _check_tokens(entry: dict, sentences: list, replay: _Replay) -> dict[int, ob
             )
             continue
         observed_span = [observed.location.start_offset, observed.location.end_offset]
+        # A repaired token records a ticket's reviewed outcome; its raw spelling
+        # is documentation, not an assertion. The ticket's acceptance is the
+        # canonical lemma and UPOS.
+        raw_lemma_matches = expected.get("repaired") or (
+            observed.raw_lemma == expected["raw_lemma"]
+        )
         replay.check(
             _key("token", entry["id"], start, "tokens"),
             f"token {expected['surface']}: {observed_span!r} {observed.surface!r} "
@@ -379,7 +450,7 @@ def _check_tokens(entry: dict, sentences: list, replay: _Replay) -> dict[int, ob
             f"{expected['raw_lemma']!r}",
             observed.surface == expected["surface"]
             and observed_span == expected["span"]
-            and observed.raw_lemma == expected["raw_lemma"],
+            and raw_lemma_matches,
         )
         replay.check(
             _key("token", entry["id"], start, "lemma"),
@@ -392,6 +463,15 @@ def _check_tokens(entry: dict, sentences: list, replay: _Replay) -> dict[int, ob
             f"token {expected['surface']}: {observed.pos!r} != {expected['pos']!r}",
             observed.pos == expected["pos"],
         )
+        if "baseline_raw_lemma" in expected:
+            replay.check(
+                _key("token", entry["id"], start, "baseline"),
+                f"token {expected['surface']}: baseline {observed.raw_lemma!r}/"
+                f"{observed.canonical_lemma!r} != {expected['baseline_raw_lemma']!r}/"
+                f"{expected['baseline_canonical_lemma']!r}",
+                observed.raw_lemma == expected["baseline_raw_lemma"]
+                and observed.canonical_lemma == expected["baseline_canonical_lemma"],
+            )
     for start, queue in observed_queues.items():
         for _token in queue:
             replay.check(
@@ -400,6 +480,59 @@ def _check_tokens(entry: dict, sentences: list, replay: _Replay) -> dict[int, ob
                 False,
             )
     return observed_first
+
+
+def _check_parse(entry: dict, sentences: list, replay: _Replay) -> None:
+    """Verify dependency, head and morphology against the pinned parse.
+
+    GDEX reads these fields (a root, its dependents and the finite-verb
+    morphology), so a reviewed merge must keep the model's per-sentence parse
+    with document-local head offsets. An inserted repair token has no model
+    token at its start; its token invariant owns that difference.
+    """
+    cursor = 0
+    for sentence in entry["sentences"]:
+        start = entry["text"].index(sentence["text"], cursor)
+        cursor = start + len(sentence["text"])
+        end = cursor
+        group = [
+            observed
+            for observed in sentences
+            if observed.location.start_offset >= start and observed.location.end_offset <= end
+        ]
+        replay.check(
+            _key("token", entry["id"], sentence["tokens"][0]["span"][0], "parse"),
+            "sentence has no pinned-model sentence to verify",
+            bool(group),
+        )
+        flat: list[tuple[object, int]] = []
+        for observed in group:
+            base = len(flat)
+            flat.extend((token, base) for token in observed.tokens)
+        index_by_start: dict[int, int] = {}
+        for index, token in enumerate(sentence["tokens"]):
+            index_by_start.setdefault(token["span"][0], index)
+        for token in sentence["tokens"]:
+            match = next(
+                (item for item in flat if item[0].location.start_offset == token["span"][0]),
+                None,
+            )
+            if match is None:
+                continue
+            observed, base = match
+            expected_head = None
+            head_index = base + observed.head
+            if 0 <= head_index < len(flat):
+                expected_head = index_by_start.get(flat[head_index][0].location.start_offset)
+            replay.check(
+                _key("token", entry["id"], token["span"][0], "parse"),
+                f"token {token['surface']}: dependency/head/morphology "
+                f"{observed.dependency}/{expected_head}/{observed.morphology} != "
+                f"{token['dependency']}/{token['head']}/{token['morphology']}",
+                observed.dependency == token["dependency"]
+                and expected_head == token["head"]
+                and observed.morphology == token["morphology"],
+            )
 
 
 def _check_multiwords(entry: dict, sentences: list, replay: _Replay) -> None:
@@ -452,12 +585,22 @@ def _check_targets(entry: dict, observed_first: dict[int, object], replay: _Repl
                 f"{target['form']}: upos {observed.pos!r} != {target['pos']!r}",
                 observed.pos == target["pos"],
             )
+            # The baseline is the pinned model's output, kept separate from the
+            # reviewed label so an accuracy measurement (#3942) reads the truth.
+            replay.check(
+                _key("target", entry["id"], start, "baseline"),
+                f"{target['form']}: baseline {observed.canonical_lemma!r}/{observed.pos!r} != "
+                f"{target['baseline_lemma']!r}/{target['baseline_pos']!r}",
+                observed.canonical_lemma == target["baseline_lemma"]
+                and observed.pos == target["baseline_pos"],
+            )
 
 
 def _replay_entry(entry: dict, artifact, replay: _Replay) -> None:
     sentences = list(artifact.sentences)
     _check_boundaries(entry, sentences, replay)
     observed_first = _check_tokens(entry, sentences, replay)
+    _check_parse(entry, sentences, replay)
     _check_multiwords(entry, sentences, replay)
     _check_targets(entry, observed_first, replay)
 

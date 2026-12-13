@@ -26,20 +26,25 @@ import (
 const greekGoldenPath = "../../nlp/tests/testdata/greek_golden_corpus.json"
 
 type greekGoldenToken struct {
-	Surface        string            `json:"surface"`
-	RawLemma       string            `json:"raw_lemma"`
-	CanonicalLemma string            `json:"canonical_lemma"`
-	Pos            string            `json:"pos"`
-	Span           [2]uint64         `json:"span"`
-	Morphology     map[string]string `json:"morphology"`
-	Dependency     string            `json:"dependency"`
-	Head           uint32            `json:"head"`
+	Surface                string            `json:"surface"`
+	RawLemma               string            `json:"raw_lemma"`
+	CanonicalLemma         string            `json:"canonical_lemma"`
+	BaselineRawLemma       string            `json:"baseline_raw_lemma"`
+	BaselineCanonicalLemma string            `json:"baseline_canonical_lemma"`
+	Pos                    string            `json:"pos"`
+	Repaired               bool              `json:"repaired"`
+	Span                   [2]uint64         `json:"span"`
+	Morphology             map[string]string `json:"morphology"`
+	Dependency             string            `json:"dependency"`
+	Head                   uint32            `json:"head"`
 }
 
 type greekGoldenTarget struct {
 	Form          string    `json:"form"`
 	Lemma         string    `json:"lemma"`
 	Pos           string    `json:"pos"`
+	BaselineLemma string    `json:"baseline_lemma"`
+	BaselinePos   string    `json:"baseline_pos"`
 	Span          [2]uint64 `json:"span"`
 	Vocabulary    bool      `json:"vocabulary"`
 	PendingPolicy bool      `json:"pending_policy"`
@@ -64,6 +69,7 @@ type greekGoldenEntry struct {
 	Category  string                `json:"category"`
 	Text      string                `json:"text"`
 	Sentences []greekGoldenSentence `json:"sentences"`
+	Idioms    []greekGoldenIdiom    `json:"idioms"`
 }
 
 // greekGoldenException is one allowlist record: the exact failing invariant of
@@ -221,23 +227,14 @@ var greekGoldenDisplayControls = []greekGoldenDisplayControl{
 	{Lemma: "συμβουλή", UPOS: domain.UPOSNoun, Want: "συμβουλή"},
 }
 
-// greekGoldenIdiom is one idiom candidate the companion asserts. Words are the
-// forms the dictionary derivation puts in the index today; #3944 will normalise
-// a Greek contraction to its analyzed tokens, so this fixture changes with it.
+// greekGoldenIdiom is one reviewed idiom candidate. Words are the dictionary
+// derivation's matching forms, recorded in the corpus and recomputed by the
+// Python self-consistency test, so a derivation change (#3944) changes the
+// index entry the matcher sees and retires its allowlist record.
 type greekGoldenIdiom struct {
-	ID       string
-	Span     [2]uint64
-	Headword string
-	Words    []string
-}
-
-var greekGoldenIdioms = []greekGoldenIdiom{
-	{
-		ID:       "mw-07",
-		Span:     [2]uint64{36, 49},
-		Headword: "στο κάτω κάτω",
-		Words:    []string{"στο", "κάτω", "κάτω"},
-	},
+	Headword string    `json:"headword"`
+	Words    []string  `json:"words"`
+	Span     [2]uint64 `json:"span"`
 }
 
 // expectedGreekDisplay is the exact learner display of a canonical lemma: NFC
@@ -285,10 +282,7 @@ func checkDisplayControls(t *testing.T) {
 // current derivation cannot match is allowlisted by its own repair ticket.
 func checkIdioms(t *testing.T, replay *greekGoldenReplay, entry greekGoldenEntry, parsed analyzer.Sentence) {
 	t.Helper()
-	for _, candidate := range greekGoldenIdioms {
-		if candidate.ID != entry.ID {
-			continue
-		}
+	for _, candidate := range entry.Idioms {
 		tokens := make([]idiom.Token, len(parsed.Tokens))
 		for ordinal, token := range parsed.Tokens {
 			tokens[ordinal] = idiom.Token{
@@ -367,8 +361,9 @@ func TestGreekGoldenCompanion(t *testing.T) {
 			)
 
 			for _, target := range sentence.Targets {
-				_, primary, found := greekTokenOrdinalAt(parsed, target.Span[0])
+				ordinal, primary, found := greekTokenOrdinalAt(parsed, target.Span[0])
 				require.True(t, found, "%s/%s: no token at %v", entry.ID, target.Form, target.Span)
+				corpusToken := sentence.Tokens[ordinal]
 
 				eligibility := domain.OccurrenceEligible("el", primary.CanonicalLemma, primary.UPOS, primary.Dependency)
 				replay.check(
@@ -377,12 +372,22 @@ func TestGreekGoldenCompanion(t *testing.T) {
 					eligibility == target.Vocabulary,
 				)
 
-				normalized, err := canonicalization.Normalize("el", primary.RawLemma)
+				// Parity compares Go's canonicalization of the producer's raw
+				// lemma with the producer's canonical lemma. A repaired token
+				// keeps that baseline input, so #3930's edge cleaning is still
+				// the invariant a glued ano teleia fails.
+				rawLemma := primary.RawLemma
+				canonicalLemma := primary.CanonicalLemma
+				if corpusToken.BaselineRawLemma != "" {
+					rawLemma = corpusToken.BaselineRawLemma
+					canonicalLemma = corpusToken.BaselineCanonicalLemma
+				}
+				normalized, err := canonicalization.Normalize("el", rawLemma)
 				require.NoError(t, err)
 				replay.check(
 					t, "target", entry.ID, target.Span[0], "parity",
-					"Go lemma "+normalized.CanonicalLemma+" is not "+primary.CanonicalLemma,
-					normalized.CanonicalLemma == primary.CanonicalLemma,
+					"Go lemma "+normalized.CanonicalLemma+" is not "+canonicalLemma,
+					normalized.CanonicalLemma == canonicalLemma,
 				)
 
 				if target.Vocabulary {
