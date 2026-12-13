@@ -1772,7 +1772,7 @@
       {
        "surface": "fidarti",
        "raw_lemma": "fidare",
-       "canonical_lemma": "fidare",
+       "canonical_lemma": "fidarsi",
        "pos": "VERB",
        "span": [
         34,
@@ -1843,14 +1843,14 @@
       },
       {
        "form": "fidarti",
-       "lemma": "fidare",
+       "lemma": "fidarsi",
        "pos": "VERB",
        "span": [
         34,
         41
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "posso",
@@ -2019,7 +2019,7 @@
       {
        "surface": "fatta",
        "raw_lemma": "fare",
-       "canonical_lemma": "fare",
+       "canonical_lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
@@ -2113,14 +2113,14 @@
      "targets": [
       {
        "form": "fatta",
-       "lemma": "fare",
+       "lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
         52
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "tentativi",
@@ -2319,7 +2319,7 @@
       {
        "surface": "fatta",
        "raw_lemma": "fare",
-       "canonical_lemma": "fare",
+       "canonical_lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
@@ -2413,14 +2413,14 @@
      "targets": [
       {
        "form": "fatta",
-       "lemma": "fare",
+       "lemma": "farcela",
        "pos": "VERB",
        "span": [
         47,
         52
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "esame",
@@ -2616,8 +2616,7 @@
         41,
         45
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "stanco",
@@ -2670,7 +2669,7 @@
       {
        "surface": "prender",
        "raw_lemma": "prendere",
-       "canonical_lemma": "prendere",
+       "canonical_lemma": "prendersela",
        "pos": "VERB",
        "span": [
         4,
@@ -2792,14 +2791,14 @@
      "targets": [
       {
        "form": "prendertela",
-       "lemma": "prendere",
+       "lemma": "prendersela",
        "pos": "VERB",
        "span": [
         4,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "scherzavo",
@@ -2886,7 +2885,7 @@
       {
        "surface": "prende",
        "raw_lemma": "prendere",
-       "canonical_lemma": "prendere",
+       "canonical_lemma": "prendersela",
        "pos": "VERB",
        "span": [
         12,
@@ -3072,7 +3071,7 @@
       {
        "surface": "entra",
        "raw_lemma": "entrare",
-       "canonical_lemma": "entrare",
+       "canonical_lemma": "entrarci",
        "pos": "VERB",
        "span": [
         73,
@@ -3123,25 +3122,25 @@
      "targets": [
       {
        "form": "prende",
-       "lemma": "prendere",
+       "lemma": "prendersela",
        "pos": "VERB",
        "span": [
         12,
         18
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "entra",
-       "lemma": "entrare",
+       "lemma": "entrarci",
        "pos": "VERB",
        "span": [
         73,
         78
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "minore",
@@ -3305,7 +3304,7 @@
       {
        "surface": "vogliono",
        "raw_lemma": "volere",
-       "canonical_lemma": "volere",
+       "canonical_lemma": "volerci",
        "pos": "VERB",
        "span": [
         38,
@@ -3393,14 +3392,14 @@
      "targets": [
       {
        "form": "vogliono",
-       "lemma": "volere",
+       "lemma": "volerci",
        "pos": "VERB",
        "span": [
         38,
         46
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "piedi",
@@ -3472,7 +3471,7 @@
       {
        "surface": "metti",
        "raw_lemma": "mettere",
-       "canonical_lemma": "mettere",
+       "canonical_lemma": "metterci",
        "pos": "VERB",
        "span": [
         10,
@@ -3534,14 +3533,14 @@
      "targets": [
       {
        "form": "metti",
-       "lemma": "mettere",
+       "lemma": "metterci",
        "pos": "VERB",
        "span": [
         10,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "prepararti",
@@ -3810,7 +3809,7 @@
       {
        "surface": "cavava",
        "raw_lemma": "cavare",
-       "canonical_lemma": "cavare",
+       "canonical_lemma": "cavarsela",
        "pos": "VERB",
        "span": [
         31,
@@ -3889,14 +3888,14 @@
      "targets": [
       {
        "form": "cavava",
-       "lemma": "cavare",
+       "lemma": "cavarsela",
        "pos": "VERB",
        "span": [
         31,
         37
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "sveglio",
@@ -3976,7 +3975,7 @@
       {
        "surface": "sento",
        "raw_lemma": "sentire",
-       "canonical_lemma": "sentire",
+       "canonical_lemma": "sentirsela",
        "pos": "VERB",
        "span": [
         10,
@@ -4164,7 +4163,7 @@
       {
        "surface": "hai",
        "raw_lemma": "avere",
-       "canonical_lemma": "avere",
+       "canonical_lemma": "avercela",
        "pos": "VERB",
        "span": [
         61,
@@ -4251,25 +4250,25 @@
      "targets": [
       {
        "form": "sento",
-       "lemma": "sentire",
+       "lemma": "sentirsela",
        "pos": "VERB",
        "span": [
         10,
         15
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "hai",
-       "lemma": "avere",
+       "lemma": "avercela",
        "pos": "VERB",
        "span": [
         61,
         64
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "lasciarla",
@@ -4514,8 +4513,7 @@
         44,
         47
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "proposto",
@@ -4654,8 +4652,7 @@
         56,
         65
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "facesse",
@@ -5035,7 +5032,7 @@
       {
        "surface": "pentito",
        "raw_lemma": "pentito",
-       "canonical_lemma": "pentire",
+       "canonical_lemma": "pentirsi",
        "pos": "VERB",
        "span": [
         5,
@@ -5183,14 +5180,13 @@
      "targets": [
       {
        "form": "pentito",
-       "lemma": "pentire",
+       "lemma": "pentirsi",
        "pos": "VERB",
        "span": [
         5,
         12
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {
@@ -5263,7 +5259,7 @@
       {
        "surface": "accorse",
        "raw_lemma": "accorrere",
-       "canonical_lemma": "accorgere",
+       "canonical_lemma": "accorgersi",
        "pos": "VERB",
        "span": [
         11,
@@ -5397,14 +5393,13 @@
      "targets": [
       {
        "form": "accorse",
-       "lemma": "accorgere",
+       "lemma": "accorgersi",
        "pos": "VERB",
        "span": [
         11,
         18
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {
@@ -5461,7 +5456,7 @@
       {
        "surface": "vergogno",
        "raw_lemma": "vergognare",
-       "canonical_lemma": "vergognare",
+       "canonical_lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         3,
@@ -5600,14 +5595,14 @@
      "targets": [
       {
        "form": "vergogno",
-       "lemma": "vergognare",
+       "lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         3,
         11
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "scritto",
@@ -5900,7 +5895,7 @@
       {
        "surface": "arrabbiati",
        "raw_lemma": "arrabbiare",
-       "canonical_lemma": "arrabbiare",
+       "canonical_lemma": "arrabbiarsi",
        "pos": "VERB",
        "span": [
         75,
@@ -5954,14 +5949,14 @@
       },
       {
        "form": "arrabbiati",
-       "lemma": "arrabbiare",
+       "lemma": "arrabbiarsi",
        "pos": "VERB",
        "span": [
         75,
         85
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "guardavamo",
@@ -9361,7 +9356,7 @@
       {
        "surface": "Be'",
        "raw_lemma": "Be'",
-       "canonical_lemma": "be'",
+       "canonical_lemma": "beh",
        "pos": "INTJ",
        "span": [
         0,
@@ -9400,7 +9395,7 @@
       {
        "surface": "mo'",
        "raw_lemma": "mo'",
-       "canonical_lemma": "mo'",
+       "canonical_lemma": "modo",
        "pos": "NOUN",
        "span": [
         7,
@@ -9597,25 +9592,23 @@
      "targets": [
       {
        "form": "Be'",
-       "lemma": "be'",
+       "lemma": "beh",
        "pos": "INTJ",
        "span": [
         0,
         3
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "mo'",
-       "lemma": "mo'",
+       "lemma": "modo",
        "pos": "NOUN",
        "span": [
         7,
         10
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "esempio",
@@ -9852,7 +9845,7 @@
       {
        "surface": "Sant'",
        "raw_lemma": "Sant'",
-       "canonical_lemma": "sant'",
+       "canonical_lemma": "santo",
        "pos": "PROPN",
        "span": [
         59,
@@ -9913,14 +9906,13 @@
       },
       {
        "form": "Sant'",
-       "lemma": "sant'",
+       "lemma": "santo",
        "pos": "PROPN",
        "span": [
         59,
         64
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "Antonio",
@@ -10150,7 +10142,7 @@
       {
        "surface": "Senz'",
        "raw_lemma": "senz",
-       "canonical_lemma": "senz",
+       "canonical_lemma": "senza",
        "pos": "ADP",
        "span": [
         0,
@@ -10373,14 +10365,13 @@
      "targets": [
       {
        "form": "Senz'",
-       "lemma": "senz",
+       "lemma": "senza",
        "pos": "ADP",
        "span": [
         0,
         5
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "anch'",
@@ -11761,7 +11752,7 @@
       {
        "surface": "vergognava",
        "raw_lemma": "vergognare",
-       "canonical_lemma": "vergognare",
+       "canonical_lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         38,
@@ -11881,14 +11872,14 @@
       },
       {
        "form": "vergognava",
-       "lemma": "vergognare",
+       "lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         38,
         48
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "stesso",
@@ -12022,8 +12013,7 @@
         0,
         6
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       }
      ],
      "named_entities": []
@@ -13750,7 +13740,6 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {
@@ -20421,7 +20410,7 @@
       {
        "surface": "lamentar",
        "raw_lemma": "lamentare",
-       "canonical_lemma": "lamentare",
+       "canonical_lemma": "lamentarsi",
        "pos": "VERB",
        "span": [
         53,
@@ -20533,14 +20522,14 @@
       },
       {
        "form": "lamentarsi",
-       "lemma": "lamentare",
+       "lemma": "lamentarsi",
        "pos": "VERB",
        "span": [
         53,
         63
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "continuo",

@@ -15,7 +15,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,6 +34,8 @@ type pipelineFixture struct {
 	notReady   bool
 	multiword  bool // Guten is expanded to Gu + ten under one Multiword token
 	entities   bool // Tag is inside a person entity
+	italian    bool // an Italian request gets ce l'ho fatta a superare l'esame
+	rewritten  bool // the Italian analysis gives fatta its farcela Full lemma
 	gate       chan error
 	// languages overrides the advertised languages; nil advertises German only.
 	languages []string
@@ -87,6 +92,8 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 	gate := p.gate
 	identity := p.identity(req.Language)
 	produced, profile := identity.Version, identity.Name
+	multiword, entities := p.multiword, p.entities
+	italian, rewritten := p.italian, p.rewritten
 	p.mu.Unlock()
 	if gate != nil {
 		if err := <-gate; err != nil {
@@ -94,6 +101,37 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		}
 	}
 	length := uint64(len([]rune(req.Document.Text)))
+	if req.Language == "it" && italian {
+		fatta := "fare"
+		if rewritten {
+			fatta = "farcela"
+		}
+		token := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
+			return analyzer.Token{
+				Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
+				Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
+			}
+		}
+		return analyzer.Result{
+			SchemaVersion: "1.0.0", Language: req.Language,
+			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
+			NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
+			Sentences: []analyzer.Sentence{{
+				Text: req.Document.Text,
+				Tokens: []analyzer.Token{
+					token("ce", "ce", "ce", "PRON", "expl", 0, 2, 3),
+					token("l'", "lo", "lo", "PRON", "obj", 3, 5, 3),
+					token("ho", "avere", "avere", "AUX", "aux", 5, 7, 3),
+					token("fatta", "fare", fatta, "VERB", "root", 8, 13, 3),
+					token("a", "a", "a", "ADP", "mark", 14, 15, 5),
+					token("superare", "superare", "superare", "VERB", "xcomp", 16, 24, 3),
+					token("l'", "il", "il", "DET", "det", 25, 27, 7),
+					token("esame", "esame", "esame", "NOUN", "obj", 27, 32, 5),
+				},
+				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
+			}},
+		}, nil
+	}
 	// The last token's source lemma follows the produced normalization version,
 	// so a later version changes that one token's identity and no other.
 	changing := "Ende"
@@ -110,9 +148,6 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
 		}
 	}
-	p.mu.Lock()
-	multiword, entities := p.multiword, p.entities
-	p.mu.Unlock()
 	tokens := []analyzer.Token{token("Tag", "Tag", "tag", 0, 3), token("Guten", "Guten", "guten", 4, 9), token("Wort", "Wort", "wort", 10, 14), token("Ende", changing, "ende", 15, 19)}
 	sentence := analyzer.Sentence{Text: req.Document.Text, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length}}
 	if multiword {
@@ -170,9 +205,16 @@ func (h analysisUpdateHarness) analyzedToReadBook(t *testing.T, ctx context.Cont
 // under the pipeline's current identity.
 func (h analysisUpdateHarness) analyzedToReadBookIn(t *testing.T, ctx context.Context, slug, language string) (domain.Book, domain.SourceMaterial, domain.AnalysisJobHandle) {
 	t.Helper()
+	return h.analyzedToReadBookTextIn(t, ctx, slug, language, "Tag Guten Wort Ende")
+}
+
+// analyzedToReadBookTextIn analyses a To Read Book in language over the given
+// source text under the pipeline's current identity.
+func (h analysisUpdateHarness) analyzedToReadBookTextIn(t *testing.T, ctx context.Context, slug, language, text string) (domain.Book, domain.SourceMaterial, domain.AnalysisJobHandle) {
+	t.Helper()
 	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Update " + slug, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
 	require.NoError(t, err)
-	source, err := putAnalysisUpdateSource(ctx, h.store, h.owner, "update-"+slug, book.Title, "Tag Guten Wort Ende", "sha256:update-"+slug, language)
+	source, err := putAnalysisUpdateSource(ctx, h.store, h.owner, "update-"+slug, book.Title, text, "sha256:update-"+slug, language)
 	require.NoError(t, err)
 	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner, book.ID, source.ID))
 	handle, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner, book.ID, source.ID)
@@ -586,7 +628,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
-		"el": {Name: "modern-greek", Version: "3"},
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion},
 	}
 	h.pipeline.mu.Unlock()
 
@@ -760,4 +802,249 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
 	assert.Empty(t, offers, "every Book is current again")
+}
+
+// TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly
+// holds that a Greek Book analysed under the earlier Modern Greek
+// normalization version is offered an Analysis update when the shipped
+// modern-greek profile becomes current, while German, Italian and French Books
+// stay current, and that the update carries the Greek Book's Lemma correction
+// and Occurrence exclusion (ADR 0107, ADR 0126).
+func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-greek")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"el", "de", "it", "fr"}
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: "6"},
+		"de": {Name: canonicalization.GermanPost1996().Name(), Version: canonicalization.GermanPost1996().Version()},
+		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
+	}
+	h.pipeline.mu.Unlock()
+
+	greek, greekSource, original := h.analyzedToReadBookIn(t, ctx, "greek", "el")
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian", "it")
+	_, frenchSource, _ := h.analyzedToReadBookIn(t, ctx, "french", "fr")
+	sources := []string{greekSource.ID, germanSource.ID, italianSource.ID, frenchSource.ID}
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err = h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,0,3,'ετικετα','modern-greek','6',false),
+		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, greek.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["el"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion,
+	}
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Greek Book is offered an update")
+	offer, offered := offers[greekSource.ID]
+	require.True(t, offered)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.ModernGreekProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ModernGreekProfileVersion, offer.Target.NormalizationVersion)
+	assert.Equal(t, 1, offer.LemmaCorrections)
+	assert.Equal(t, 1, offer.OccurrenceExclusions)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, greek.ID, greekSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, greek.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, greekSource.ID))
+
+	type carried struct {
+		Start    int
+		Lemma    string
+		Excluded bool
+	}
+	rows, err := h.store.Pool().Query(ctx, `SELECT start_offset, COALESCE(canonical_lemma,''), excluded FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 ORDER BY start_offset`, h.owner, greek.ID, update.RunID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var got []carried
+	for rows.Next() {
+		var decision carried
+		require.NoError(t, rows.Scan(&decision.Start, &decision.Lemma, &decision.Excluded))
+		got = append(got, decision)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []carried{{0, "ετικετα", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "every Book is current again")
+}
+
+// TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela holds ADR 0186
+// §8 end to end for the procomplementari. An Italian Book analysed under version
+// 13 is offered an update against version 14. The update moves fatta in ce
+// l'ho fatta from fare to farcela, carries a Lemma correction on another word,
+// and leaves the learner's Study progress and material for fare intact.
+// farcela has an eligible occurrence and clears the Study frequency floor, so it
+// enters Study under the normal rules. German and French Books get no offer.
+func TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-procomplementare")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"it", "de", "fr"}
+	h.pipeline.italian = true
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"it": {Name: canonicalization.ItalianProfileName, Version: "13"},
+		"de": {Name: "german-standard-post-1996", Version: "16"},
+		"fr": {Name: "french", Version: "4"},
+	}
+	h.pipeline.mu.Unlock()
+
+	const italianText = "ce l'ho fatta a superare l'esame"
+	italian, italianSource, original := h.analyzedToReadBookTextIn(t, ctx, "italian-farcela", "it", italianText)
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-farcela", "de")
+	_, frenchSource, _ := h.analyzedToReadBookIn(t, ctx, "french-farcela", "fr")
+	sources := []string{italianSource.ID, germanSource.ID, frenchSource.ID}
+
+	var oldCanonical string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=8`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "fare", oldCanonical, "the pre-version-14 analysis keeps the base verb")
+
+	// The learner studies fare and has its material; the update must not touch either.
+	var materialID, progressID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state)
+		VALUES ($1, 'it', 'fare', 'VERB', 'pending') RETURNING id::text`, h.owner).Scan(&materialID))
+	introducedAt := time.Now().Add(-48 * time.Hour)
+	dueAt := time.Now().Add(time.Hour)
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id,
+		introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+		VALUES ($1, 'it', 'fare', 'VERB', $2, $3, 'to do', 'review', $4, 30, 5, 30, 1, $3) RETURNING id::text`,
+		h.owner, materialID, introducedAt, dueAt).Scan(&progressID))
+	type fareSchedule struct {
+		State          string
+		Due            time.Time
+		Stability      float64
+		Difficulty     float64
+		ScheduledDays  int
+		Reps           int
+		LastReview     time.Time
+		LearnedMeaning string
+		WithdrawnAt    *time.Time
+	}
+	readFareSchedule := func() fareSchedule {
+		t.Helper()
+		var schedule fareSchedule
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state, due, stability, difficulty,
+			scheduled_days, reps, last_review, learned_meaning, withdrawn_at
+			FROM study_progress WHERE owner_id=$1 AND id=$2`, h.owner, progressID).Scan(
+			&schedule.State, &schedule.Due, &schedule.Stability, &schedule.Difficulty,
+			&schedule.ScheduledDays, &schedule.Reps, &schedule.LastReview,
+			&schedule.LearnedMeaning, &schedule.WithdrawnAt))
+		return schedule
+	}
+	fareBefore := readFareSchedule()
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,27,32,'esami','italian','13',false)`, h.owner, italian.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["it"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion,
+	}
+	h.pipeline.rewritten = true
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Italian Book is offered an update")
+	offer, offered := offers[italianSource.ID]
+	require.True(t, offered)
+	assert.NotContains(t, offers, germanSource.ID)
+	assert.NotContains(t, offers, frenchSource.ID)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.ItalianProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ItalianProfileVersion, offer.Target.NormalizationVersion)
+	assert.Equal(t, 1, offer.LemmaCorrections)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, italian.ID, italianSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, italian.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, italianSource.ID))
+
+	var canonical, raw string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma, raw_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=8`, h.owner, update.RunID).Scan(&canonical, &raw))
+	assert.Equal(t, "farcela", canonical, "the update moves fatta to its Full lemma")
+	assert.Equal(t, "fare", raw, "the raw lemma is preserved")
+
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=8`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "fare", oldCanonical, "the earlier analysis is not rewritten")
+
+	var carried string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND start_offset=27`, h.owner, italian.ID, update.RunID).Scan(&carried))
+	assert.Equal(t, "esami", carried, "the Lemma correction on another word carries over")
+
+	var progressCount, materialCount int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_progress
+		WHERE owner_id=$1 AND id=$2 AND language='it' AND canonical_lemma='fare' AND withdrawn_at IS NULL`, h.owner, progressID).Scan(&progressCount))
+	assert.Equal(t, 1, progressCount, "fare keeps its Study progress")
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_material
+		WHERE owner_id=$1 AND id=$2 AND language='it' AND canonical_lemma='fare'`, h.owner, materialID).Scan(&materialCount))
+	assert.Equal(t, 1, materialCount, "fare keeps its Study material")
+	assert.Equal(t, fareBefore, readFareSchedule(), "the update leaves fare's scheduling state untouched")
+
+	var occurrences int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT occurrence_count FROM vocabulary_browse_counts
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND canonical_lemma='farcela' AND upos='VERB'`,
+		h.owner, italian.ID, update.RunID).Scan(&occurrences))
+	assert.Equal(t, 1, occurrences, "farcela has an eligible occurrence in the new analysis")
+	assert.True(t, domain.OccurrenceEligible("it", "farcela", "VERB", "root"))
+	table := domain.StudyFrequencyTableFor("it")
+	require.NotNil(t, table)
+	assert.GreaterOrEqual(t, table["farcela"], domain.StudyFrequencyFloor, "farcela clears the Study frequency floor")
+
+	// The Study frequency floor runs in planning, not in the candidate read:
+	// plan under the replacement analysis and assert farcela reserved
+	// preparation material while fare's scheduling state stayed as it was.
+	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
+	require.NoError(t, err)
+	planner := study.NewService(h.store, riverClient).WithReviewContexts(false).WithPrimer(false)
+	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "it"))
+	var farcelaState string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
+		WHERE owner_id=$1 AND language='it' AND canonical_lemma='farcela' AND upos='VERB'`,
+		h.owner).Scan(&farcelaState))
+	assert.Equal(t, string(domain.StudyMaterialPending), farcelaState, "planning reserves farcela's material above the floor")
+	assert.Equal(t, fareBefore, readFareSchedule(), "planning leaves fare's scheduling state untouched")
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "the replacement is current")
 }

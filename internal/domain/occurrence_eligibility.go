@@ -23,9 +23,9 @@ func VocabularyPartsOfSpeech() []string {
 // an allowed part of speech (trimmed and upper-cased), must not be a separable
 // verb particle, and must not be a language stopword whose part of speech is
 // otherwise eligible (French ADV ne/n', pas, non, point and que, ADR 0102 and
-// #3903; the Ancient Greek and Latin ADV function words, ADR 0140). Selection's
-// projection and both store adapters call it so none duplicates the rule in SQL
-// (ADR 0180).
+// #3903; the Ancient Greek and Latin ADV function words, ADR 0140; the Modern
+// Greek ADV δε, μα and καν, #3936). Selection's projection and both store
+// adapters call it so none duplicates the rule in SQL (ADR 0180).
 func OccurrenceEligible(language, lemma string, upos UPOS, dependency string) bool {
 	return dependency != SeparablePrefixDependency &&
 		IsAdmissibleLemma(language, lemma) &&

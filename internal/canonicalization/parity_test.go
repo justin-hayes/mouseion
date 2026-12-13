@@ -30,11 +30,18 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 		var fixture struct {
 			Raw       string `json:"raw"`
 			Canonical string `json:"canonical"`
+			Version   string `json:"version"`
 		}
 		require.NoError(t, json.Unmarshal(scanner.Bytes(), &fixture))
 		rows++
 		t.Run(fixture.Raw, func(t *testing.T) {
-			require.Equal(t, fixture.Canonical, profile.Canonical(fixture.Raw))
+			selected := profile
+			if fixture.Version != "" {
+				versioned, err := Lookup(profile.Language(), fixture.Version)
+				require.NoError(t, err, "the fixture's version must stay registered")
+				selected = versioned
+			}
+			require.Equal(t, fixture.Canonical, selected.Canonical(fixture.Raw))
 		})
 	}
 	require.NoError(t, scanner.Err())
@@ -54,7 +61,7 @@ func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, v
 	version := producerConstant(t, source, versionConstant)
 
 	assert.Equal(t, goName, name, "Go profile name matches the producer")
-	assert.Equal(t, goVersion, version, "raise the Go profile version with every producer bump")
+	assert.Equal(t, goVersion, version, "raise the Go profile version with every producer %s bump", language)
 	active, err := For(language)
 	require.NoError(t, err)
 	assert.Equal(t, name, active.Name())
@@ -78,6 +85,7 @@ func assertRegisteredVersionsContiguous(t *testing.T, language, name, version st
 	}
 }
 
+// producerConstant returns the quoted value of a producer.py assignment.
 func producerConstant(t *testing.T, source []byte, constant string) string {
 	t.Helper()
 	match := regexp.MustCompile(`(?m)^` + constant + ` = "([^"]+)"$`).FindSubmatch(source)

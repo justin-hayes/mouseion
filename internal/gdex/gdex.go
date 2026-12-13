@@ -1,5 +1,5 @@
-// Package gdex scores German, Italian and French sentences as representative
-// vocabulary examples.
+// Package gdex scores German, Italian, Modern Greek and French sentences as
+// representative vocabulary examples.
 package gdex
 
 import (
@@ -53,7 +53,20 @@ func ScoreSentenceQuality(sentence analyzer.Sentence, targetIndices []int) Sente
 // Italian deictic openers in place of the German list. targetIndices and the
 // named-entity density are as in ScoreSentenceQuality.
 func ScoreItalianSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
-	return scoreSentenceQuality(sentence, targetIndices, hasItalianFiniteRootWithSubject, isItalianDeixis)
+	return scoreSentenceQuality(sentence, targetIndices, hasProDropFiniteRootWithSubject, isItalianDeixis)
+}
+
+// ScoreGreekSentenceQuality scores a Modern Greek sentence using its normalized
+// tokens and dependency structure. Greek drops its subject pronouns, so it
+// shares the Italian pro-drop knock-out: a finite verb carrying Person
+// morphology counts as having a subject, and voice is never read. The Greek
+// deictic factors count only strong pronouns, the listed space and time adverbs
+// and the demonstrative sentence openers; the weak object clitics Greek attaches
+// to a verb point at a referent the learner has already met, so they never
+// count. targetIndices and the named-entity density are as in
+// ScoreSentenceQuality.
+func ScoreGreekSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
+	return scoreSentenceQuality(sentence, targetIndices, hasProDropFiniteRootWithSubject, isGreekDeixis)
 }
 
 // ScoreFrenchSentenceQuality scores a French sentence using its normalized
@@ -167,12 +180,14 @@ func hasFiniteRootWithSubject(tokens []analyzer.Token) bool {
 	return false
 }
 
-// hasItalianFiniteRootWithSubject is the Italian finite-verb-and-subject test.
-// It keeps the German clause shape (a finite verb at the root or among its
-// direct dependents) but accepts the verb's Person morphology as subject
-// evidence: Italian leaves the subject pronoun out, so the agreement the verb
-// carries is the only subject the parse can show.
-func hasItalianFiniteRootWithSubject(tokens []analyzer.Token) bool {
+// hasProDropFiniteRootWithSubject is the finite-verb-and-subject test for the
+// languages that leave the subject pronoun out. It keeps the German clause
+// shape (a finite verb at the root or among its direct dependents) but accepts
+// the verb's Person morphology as subject evidence: the agreement the verb
+// carries is the only subject the parse can show. Italian and Modern Greek both
+// use it. Voice is never read, because a second-person singular mediopassive is
+// tagged active.
+func hasProDropFiniteRootWithSubject(tokens []analyzer.Token) bool {
 	for root, token := range tokens {
 		if !strings.EqualFold(strings.TrimSpace(token.Dependency), "root") {
 			continue
@@ -191,8 +206,8 @@ func hasItalianFiniteRootWithSubject(tokens []analyzer.Token) bool {
 }
 
 // hasPerson reports whether the verb's agreement identifies a subject. A
-// finite Italian verb always agrees with its subject in person, even when no
-// subject pronoun or noun is written.
+// finite verb in a pro-drop language always agrees with its subject in person,
+// even when no subject pronoun or noun is written.
 func hasPerson(token analyzer.Token) bool {
 	return strings.TrimSpace(token.Morphology["Person"]) != ""
 }
@@ -278,7 +293,10 @@ func targetSet(tokens []analyzer.Token, indices []int) (map[int]bool, []int) {
 	return set, valid
 }
 
-var subordinateDependencies = map[string]struct{}{
+// SubordinateDependencies are the Universal Dependencies relations that open
+// a subordinate clause. The measurement harness reads the same set, so the two
+// cannot drift.
+var SubordinateDependencies = map[string]struct{}{
 	"acl": {}, "advcl": {}, "ccomp": {}, "csubj": {},
 }
 
@@ -298,7 +316,7 @@ func isInSubordinateSubtree(tokens []analyzer.Token, index int) bool {
 	seen := make(map[int]bool)
 	for index >= 0 && index < len(tokens) && !seen[index] {
 		seen[index] = true
-		if _, ok := subordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
+		if _, ok := SubordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
 			return true
 		}
 		if uint64(tokens[index].Head) >= uint64(len(tokens)) {
@@ -362,12 +380,76 @@ var italianSentenceInitialDeixis = map[string]struct{}{
 }
 
 func isItalianDeixis(tokens []analyzer.Token, index int, token analyzer.Token) bool {
+	if !isSentenceInitial(tokens, index) {
+		return false
+	}
+	_, ok := italianSentenceInitialDeixis[strings.ToLower(strings.TrimSpace(token.Surface))]
+	return ok
+}
+
+// isSentenceInitial reports whether only punctuation precedes index. A dialogue
+// dash or an opening quotation mark therefore does not hide an opener.
+func isSentenceInitial(tokens []analyzer.Token, index int) bool {
 	for previous := range index {
 		if !strings.EqualFold(strings.TrimSpace(string(tokens[previous].UPOS)), "PUNCT") {
 			return false
 		}
 	}
-	_, ok := italianSentenceInitialDeixis[strings.ToLower(strings.TrimSpace(token.Surface))]
+	return true
+}
+
+// The Greek space and time adverbs mirror the German list: they point at the
+// situation of the utterance rather than at a referent the sentence itself
+// supplies. They count wherever they appear, as the German terms do.
+var greekSpaceTimeDeixis = map[string]struct{}{
+	"εδώ": {}, "εκεί": {}, "τότε": {}, "σήμερα": {}, "χθες": {}, "αύριο": {},
+}
+
+// The Greek demonstratives count only as sentence openers, where a card built
+// from the sentence would lack the referent, as the Italian openers do.
+var greekSentenceInitialDeixis = map[string]struct{}{
+	"αυτός": {}, "αυτή": {}, "αυτό": {},
+}
+
+// greekWeakPronounSurfaces are the unstressed object pronouns Greek attaches to
+// a verb. They are clitics, not pointing words: the referent is in the
+// discourse, and the learner has already met it, so they never count as deixis.
+// The accented enclitic spellings are listed beside the proclitic ones.
+var greekWeakPronounSurfaces = map[string]struct{}{
+	"μ": {}, "σ": {}, "τ": {},
+	"με": {}, "μέ": {}, "σε": {}, "σέ": {},
+	"μου": {}, "μού": {}, "σου": {}, "σού": {}, "του": {}, "τού": {},
+	"της": {}, "τής": {}, "μας": {}, "μάς": {}, "σας": {}, "σάς": {},
+	"τους": {}, "τούς": {}, "τον": {}, "τόν": {}, "την": {}, "τήν": {},
+	"τη": {}, "τή": {}, "το": {}, "τό": {}, "τα": {}, "τά": {},
+	"τις": {}, "τίς": {},
+}
+
+// isGreekDeixis counts a strong personal pronoun wherever it appears, a listed
+// space or time adverb, and a demonstrative at the sentence opening. Weak
+// object clitics never count, however the tagger labels them.
+func isGreekDeixis(tokens []analyzer.Token, index int, token analyzer.Token) bool {
+	surface := strings.ToLower(strings.TrimSpace(token.Surface))
+	if strings.EqualFold(strings.TrimSpace(string(token.UPOS)), "PRON") &&
+		strings.EqualFold(strings.TrimSpace(token.Morphology["PronType"]), "Prs") {
+		return !isGreekWeakPronoun(surface)
+	}
+	if _, ok := greekSpaceTimeDeixis[surface]; ok {
+		return true
+	}
+	if !isSentenceInitial(tokens, index) {
+		return false
+	}
+	_, ok := greekSentenceInitialDeixis[surface]
+	return ok
+}
+
+// isGreekWeakPronoun reports whether surface is an unstressed object pronoun.
+// A clitic written with an apostrophe (μ', σ', τ') keeps only its consonant.
+func isGreekWeakPronoun(surface string) bool {
+	surface = strings.TrimSuffix(surface, "'")
+	surface = strings.TrimSuffix(surface, "’")
+	_, ok := greekWeakPronounSurfaces[surface]
 	return ok
 }
 

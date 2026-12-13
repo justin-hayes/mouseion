@@ -9,10 +9,8 @@ func TestItalianNormalizationMatchesProducerParityFixture(t *testing.T) {
 	assertNormalizationMatchesParityFixture(t, "../../nlp/testdata/italian_normalization_parity.jsonl", Italian())
 }
 
-// TestItalianProfileVersionMatchesProducer reads the profile name and version
-// the producer stamps on Italian analyses and fails when Go has not registered
-// them: the active profile must carry the stamped version, and every earlier
-// version must stay addressable, so Lookup by any stamped version resolves.
+// TestItalianProfileVersionMatchesProducer fails when Go has not registered the
+// profile name and version the producer stamps on Italian analyses.
 func TestItalianProfileVersionMatchesProducer(t *testing.T) {
 	assertProfileVersionMatchesProducer(t, "it",
 		"ITALIAN_NORMALIZATION_PROFILE", "ITALIAN_NORMALIZATION_VERSION",

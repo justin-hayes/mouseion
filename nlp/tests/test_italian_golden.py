@@ -5,9 +5,8 @@ regression corpus (``testdata/italian_golden_corpus.json``) through the real,
 pinned Stanza 1.15.1 combined pipeline and asserts the reviewed sentence
 boundaries, tokens, canonical lemmas, parts of speech, Multiword-token spans,
 person Named-entity spans and every target's document-absolute span. The corpus
-holds the #3872 probe's reviewed observations with its corpus fixes applied;
-targets that depend on the #3873 identity policy are marked ``pending_policy``
-and are still checked: the marker is metadata, never a waiver.
+holds the #3872 probe's reviewed observations with its corpus fixes applied; the
+#3873 identity rules are recorded as each target's expected canonical lemma.
 
 The corpus carries the analyzer morphology, dependency and head #3887 reads and
 the reviewed Multiword and Named-entity spans #3883 changes. Those inputs are
@@ -201,8 +200,6 @@ def _check_sentence_shape(
             for multiword in sentence["multiword_tokens"]
         )
         assert covered, (entry["id"], target)
-        if "pending_policy" in target:
-            assert isinstance(target["pending_policy"], bool), (entry["id"], target)
     return (
         end,
         len(tokens),

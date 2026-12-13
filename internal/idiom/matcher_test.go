@@ -205,6 +205,35 @@ func TestMatchUnanchoredKeepsTheReviewedRulesForItalianAndGreek(t *testing.T) {
 	}
 }
 
+func TestMatchUnanchoredFoldsAGreekTypographicApostrophe(t *testing.T) {
+	tokens := []Token{
+		testToken(0, "σχωρέσ\u2019", "σχωρέσ\u2019", tokenSyntax{upos: "VERB", dependency: "root", head: 0}),
+		testToken(1, "την", "την", tokenSyntax{upos: "PRON", dependency: "obj", head: 0}),
+	}
+	entry := Entry{
+		Language: "el",
+		Headword: "σχωρέσ' την",
+		Words:    []string{"σχωρέσ'", "την"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+
+	got := MatchUnanchored(ParametersForLanguage("el"), tokens, []Entry{entry})
+
+	require.Len(t, got, 1, "the ASCII elision in the derived headword matches the source's U+2019")
+	assert.Equal(t, []int{0, 1}, got[0].MatchedTokenOrdinals)
+
+	// The Greek fold is scoped: an Italian entry cannot match through it.
+	italian := Entry{
+		Language: "it",
+		Headword: "σχωρέσ' την",
+		Words:    []string{"σχωρέσ'", "την"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	assert.Empty(t, MatchUnanchored(ParametersForLanguage("it"), tokens, []Entry{italian}))
+}
+
 func TestMatchUnanchoredRecordsTheFrenchMatcherVersion(t *testing.T) {
 	tokens := []Token{
 		testToken(0, "d'", "d'", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),

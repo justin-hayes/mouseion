@@ -18,7 +18,7 @@ SELECT cai.book_id::text AS book_id,
    AND b.language_tag = $1::text
   JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
    AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-   AND r.language = $1::text AND r.builder_version = 6
+   AND r.language = $1::text AND r.builder_version = 7
  WHERE cai.owner_id = $2::uuid
  ORDER BY cai.book_id
 `
@@ -69,7 +69,7 @@ WITH eligible AS MATERIALIZED (
      AND b.language_tag = $1::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = $1::text AND r.builder_version = 6
+     AND r.language = $1::text AND r.builder_version = 7
    WHERE cai.owner_id = $2::uuid
      AND cai.book_id = ANY($3::uuid[])
 ),

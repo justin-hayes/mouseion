@@ -17,20 +17,30 @@ from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     FRENCH_IMPERATIVE_HOST_LEMMAS,
+    GREEK_ANO_TELEIA,
     FrenchLemmaException,
+    ItalianClitic,
     TokenizerToken,
     french_clitic_split,
     french_compound_headword,
     french_is_elided_function_word,
     french_study_frequency,
+    italian_reflexive_clitic,
+    italian_verb_clitics,
     load_french_lemma_exceptions,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
+    merge_greek_abbreviation_sentences,
+    merge_greek_ano_teleia_sentences,
+    merge_greek_dialogue_sentences,
+    merge_greek_quoted_speech_sentences,
+    merge_greek_sentences,
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
     repair_french_clitic_tokens,
+    split_greek_ano_teleia_sentences,
     split_italian_ellipsis_sentences,
 )
 
@@ -1164,14 +1174,16 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     result = SimpleNamespace(
         sentences=[
             SimpleNamespace(
-                text="ΟΔΟΣ οδός οδοσ πού που.",
+                text="ΟΔΟΣ οδός οδοσ πού που κ. δίνει·.",
                 tokens=[
                     SimpleNamespace(words=[word("ΟΔΟΣ", "ΟΔΟΣ", "NOUN", None, 0, 4)]),
                     SimpleNamespace(words=[word("οδός", "οδός", "NOUN", None, 5, 9)]),
                     SimpleNamespace(words=[word("οδοσ", "οδοσ", "NOUN", None, 10, 14)]),
                     SimpleNamespace(words=[word("πού", "που\u0301", "ADV", None, 15, 18)]),
                     SimpleNamespace(words=[word("που", "που", "SCONJ", None, 19, 22)]),
-                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 22, 23)]),
+                    SimpleNamespace(words=[word("κ.", "κ.", "NOUN", None, 23, 25)]),
+                    SimpleNamespace(words=[word("δίνει·", "δίνει·", "VERB", None, 26, 32)]),
+                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 32, 33)]),
                 ],
             )
         ]
@@ -1188,18 +1200,119 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         "οδοσ",
         "που\u0301",
         "που",
+        "κ.",
+        "δίνει·",
         ".",
     ]
+    # An abbreviation's trailing full stop and a glued ano teleia are edge
+    # decoration, so the canonical lemma drops them while the raw lemma keeps
+    # them.
     assert [token.canonical_lemma for token in tokens] == [
         "οδοσ",
         "οδόσ",
         "οδοσ",
         "πού",
         "που",
+        "κ",
+        "δίνει",
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "3"
+    assert artifact.normalization_profile.version == "9"
+
+
+def _greek_parity_rows() -> list[dict]:
+    """The shared fixture the Go Modern Greek profile reads in greek_parity_test.go."""
+    text = (
+        Path(__file__).parent.parent / "testdata" / "greek_normalization_parity.jsonl"
+    ).read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> None:
+    """Accents and diaeresis stay significant; the canonical lemma cleans edges."""
+    rows = _greek_parity_rows()
+    assert rows, "the parity fixture must not be empty"
+    for row in rows:
+        assert Producer._canonical_lemma("el", row["raw"]) == row["canonical"], row
+    canonical = {row["raw"]: row["canonical"] for row in rows}
+    assert canonical["ΟΔΟΣ"] == canonical["οδοσ"], "final and medial sigma share one identity"
+    assert canonical["πού"] != canonical["που"], "tonos is significant"
+    assert canonical["προϊόν"] != canonical["προιον"], "diaeresis is significant"
+    assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
+    assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
+    assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
+
+
+def test_greek_retags_analyzer_marked_abbreviations_as_x() -> None:
+    """*Abbr=Yes* markers make a listed abbreviation X, whatever its case."""
+    text = "π.χ. Ο.Η.Ε. κ.ά. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ.", "ADV", "Abbr=Yes", 0, 4, id=1)),
+        token("Ο.Η.Ε", word("Ο.Η.Ε", "Ο.Η.Ε.", "PROPN", "Abbr=Yes", 5, 11, id=2)),
+        token("κ.ά", word("κ.ά", "κ.άς", "NOUN", "Abbr=Yes", 12, 16, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 17, 20, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "X", "ADJ"]
+    assert [token.raw_lemma for token in sentence.tokens] == [
+        "π.χ.",
+        "Ο.Η.Ε.",
+        "κ.άς",
+        "νέος",
+    ], "the raw lemma and the source text stay untouched"
+
+
+def test_greek_retags_an_abbreviation_whose_span_absorbs_its_full_stop() -> None:
+    """The GDT tokenizer leaves the stop on the span or the raw lemma, not Abbr."""
+    text = "π.χ. αι. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ", "ADV", None, 0, 4, id=1)),
+        token("αι", word("αι", "αι.", "NOUN", None, 5, 8, id=2)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 9, 12, id=3)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "ADJ"]
+    assert sentence.tokens[1].raw_lemma == "αι."
+
+
+def test_greek_retags_a_listed_abbreviation_with_a_separate_full_stop() -> None:
+    """*κτλ.* arrives with neither Abbr=Yes nor the stop on its span."""
+    text = "φρούτα κτλ. νέα"
+    tokens = [
+        token("φρούτα", word("φρούτα", "φρούτο", "NOUN", None, 0, 6, id=1)),
+        token("κτλ", word("κτλ", "κτλ", "ADV", None, 7, 10, id=2)),
+        token(".", word(".", ".", "PUNCT", None, 10, 11, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 12, 15, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["NOUN", "X", "PUNCT", "ADJ"]
+
+
+def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
+    """A sentence-final word, an all-capital word and a stopless entry stay as-is."""
+    text = "θα πω. δηλ νέα ΕΛΛΑΔΑ"
+    tokens = [
+        token("θα", word("θα", "θα", "AUX", None, 0, 2, id=1)),
+        token("πω", word("πω", "λέγω", "VERB", None, 3, 6, id=2)),
+        token("δηλ", word("δηλ", "δηλ", "NOUN", None, 7, 10, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 11, 14, id=4)),
+        token("ΕΛΛΑΔΑ", word("ΕΛΛΑΔΑ", "ΕΛΛΑΔΑ", "NOUN", "Abbr=Yes", 15, 21, id=5)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ", "NOUN"]
+    assert sentence.tokens[1].canonical_lemma == "λέγω"
+    assert sentence.tokens[4].pos == "NOUN", (
+        "the all-capital Abbr=Yes marker is not an abbreviation"
+    )
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
@@ -1256,6 +1369,303 @@ def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
     assert tokens[1].morphology == {"Case": "Acc", "Gender": "Neut", "Number": "Sing"}
     assert [token.dependency for token in tokens] == ["case", "det", "root", "punct"]
     assert [token.head for token in tokens] == [2, 2, 2, 2]
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_splitter_splits_a_trailing_ano_teleia(ano_teleia: str) -> None:
+    sentences = [["Η", "Μαρία", "δίνει" + ano_teleia], ["Το", "σπίτι", "."]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "Μαρία", "δίνει", ano_teleia],
+        ["Το", "σπίτι", "."],
+    ]
+
+
+def test_greek_ano_teleia_splitter_leaves_a_word_internal_middle_dot_alone() -> None:
+    sentences = [["α·β", "και", "γ"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_a_separate_ano_teleia_alone() -> None:
+    sentences = [["κουρασμένος", "\u0387", "έγινε"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_abbreviations_alone() -> None:
+    # #3938 owns π.χ., κ. and their like: a full stop is not an ano teleia.
+    sentences = [["π.χ.", "κ.", "λόγος"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_preserves_multiword_tokens() -> None:
+    sentences = [[("στο", True), "σπίτι·"]]
+
+    split = split_greek_ano_teleia_sentences(sentences)
+
+    assert split == [[("στο", True), "σπίτι", "·"]]
+    assert split[0][0] == ("στο", True)
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_merge_joins_a_lowercase_continuation(ano_teleia: str) -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+    ]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia, "κανείς", "δεν", "κολύμπησε", "."]
+    ]
+
+
+def test_greek_ano_teleia_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Η", "θάλασσα", "ήταν", "άγρια", "·"], ["Κανείς", "δεν", "κολύμπησε", "."]]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_merge_guards_an_empty_sentence() -> None:
+    # Every merge predicate refuses a missing sentence before reading its token.
+    assert not producer_module._greek_quoted_speech_continues([], [])
+    assert not producer_module._greek_ano_teleia_continues([], [])
+
+
+def test_greek_trailing_abbreviation_needs_a_token_and_a_period_with_a_body() -> None:
+    assert producer_module._greek_trailing_abbreviation([]) is None
+    assert producer_module._greek_trailing_abbreviation(["."]) is None
+    assert producer_module._greek_trailing_abbreviation(["κ.ά", "."]) == "κ.ά", (
+        "a listed abbreviation's full stop may arrive as the next token"
+    )
+
+
+@pytest.mark.parametrize("mark", [";", "\u037e", "!", "?"])
+def test_greek_dialogue_merge_joins_a_lowercase_attribution(mark: str) -> None:
+    sentences = [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark],
+        ["ρώτησε", "η", "Ελένη", "."],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark, "ρώτησε", "η", "Ελένη", "."]
+    ]
+
+
+def test_greek_dialogue_merge_leaves_a_capital_after_a_question() -> None:
+    sentences = [["—", "Θα", "έρθεις", "μαζί", "μας", ";"], ["Ναι", ",", "είπε", "."]]
+
+    assert merge_greek_dialogue_sentences(sentences) == sentences
+
+
+def test_greek_dialogue_merge_attaches_an_orphan_closing_guillemet() -> None:
+    sentences = [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+def test_greek_quoted_speech_merge_joins_a_colon_introduction() -> None:
+    sentences = [
+        ["Μετά", "μου", "είπε", ":"],
+        ["«", "Μην", "ανησυχείς", ",", "θα", "τα", "πούμε", "αύριο", ".", "»"],
+    ]
+
+    assert merge_greek_quoted_speech_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+@pytest.mark.parametrize("abbreviation", ["κ.ά.", ("κ.ά", ".")])
+def test_greek_abbreviation_merge_joins_a_lowercase_continuation(
+    abbreviation: str | tuple[str, ...],
+) -> None:
+    trailing = list(abbreviation) if isinstance(abbreviation, tuple) else [abbreviation]
+    sentences = [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_abbreviation_sentences(sentences) == [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing, "ανακοίνωσαν", "νέα", "μέτρα", "…"]
+    ]
+
+
+def test_greek_abbreviation_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."], ["Κανείς", "δεν", "ξέρει", "."]]
+
+    assert merge_greek_abbreviation_sentences(sentences) == sentences
+
+
+def test_greek_sentence_merge_leaves_plain_prose_alone() -> None:
+    sentences = [["Το", "βιβλίο", "είναι", "εδώ", "."], ["Το", "διαβάζω", "."]]
+
+    assert merge_greek_sentences(sentences) == sentences
+
+
+def test_greek_postprocessor_runs_every_sentence_repair() -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·"],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";"],
+        ["ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·", "κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";", "ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", ".", "ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+
+def _greek_postprocessed_result(text: str, tokenizer_sentences: list[list[str]]):
+    """Build a tagged Stanza result from the Greek post-processor's output."""
+    processed = merge_greek_sentences([list(tokens) for tokens in tokenizer_sentences])
+    search = 0
+    sentences = []
+    for sentence_tokens in processed:
+        tokens = []
+        for ordinal, surface in enumerate(sentence_tokens, start=1):
+            start = text.index(surface, search)
+            end = start + len(surface)
+            search = end
+            if surface in GREEK_ANO_TELEIA:
+                upos, dependency = "SCONJ", "mark"
+            elif surface.isalpha():
+                upos, dependency = "VERB", "root"
+            else:
+                upos, dependency = "PUNCT", "punct"
+            tokens.append(
+                token(
+                    surface,
+                    word(surface, surface, upos, None, start, end, id=ordinal, deprel=dependency),
+                )
+            )
+        sentences.append(SimpleNamespace(text=text, tokens=tokens, ents=[]))
+    return SimpleNamespace(sentences=sentences)
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_retags_the_ano_teleia_the_split_produced(ano_teleia: str) -> None:
+    text = f"Η Μαρία δίνει{ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", f"δίνει{ano_teleia}", "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
+    )
+    artifact = producer.analyze(text, "el")
+
+    assert producer.greek_split_starts() == frozenset({text.index(ano_teleia)})
+    tokens = artifact.sentences[0].tokens
+    assert [token.surface for token in tokens] == ["Η", "Μαρία", "δίνει", ano_teleia, "."]
+    assert tokens[3].pos == "PUNCT"
+    assert tokens[3].raw_lemma == ano_teleia
+    assert tokens[3].canonical_lemma == "·"
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_leaves_a_separately_tokenised_ano_teleia_alone(
+    ano_teleia: str,
+) -> None:
+    text = f"Η Μαρία δίνει {ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", "δίνει", ano_teleia, "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
+    )
+    artifact = producer.analyze(text, "el")
+
+    assert producer.greek_split_starts() == frozenset(), "the tokenizer already emitted it"
+    tokens = artifact.sentences[0].tokens
+    assert tokens[3].surface == ano_teleia
+    assert tokens[3].pos == "SCONJ", "the tagger's analysis of an already-separate mark stays"
 
 
 def test_normalized_corpus_round_trip() -> None:
@@ -1362,6 +1772,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
         model_dir=stanza.resources.common.DEFAULT_MODEL_DIR,
         processors=config.processors,
         package=config.package,
+        tokenize_postprocessor=merge_greek_sentences,
         lemma_pretrain_path=str(
             Path(stanza.resources.common.DEFAULT_MODEL_DIR) / "el" / "pretrain" / "conll17.pt"
         ),
@@ -1838,6 +2249,15 @@ def _french_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | Non
     return producer.analyze(text, "fr").sentences[0]
 
 
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
+
+
 def test_italian_recovers_the_host_verb_from_a_clitic_cluster() -> None:
     """*dandoglielo*, *fallo*, *Dimmi* and their doubles count as their verb."""
     text = "Dandoglielo, fallo, Alzati, Dimmi, dillo, dirtelo, dirgli, smettila, Dimostramelo."
@@ -1950,6 +2370,969 @@ def test_italian_clitic_recovery_restores_a_gerund_host_and_rejects_an_open_endi
         ("vedere", "VERB"),
         ("vedolare", "VERB"),
     ]
+
+
+def _italian_sequence(text: str, specs: list[tuple[str, str, str, str, int]]) -> list[Any]:
+    """Build staged Stanza tokens with contiguous spans in ``text``.
+
+    Each spec is ``(surface, lemma, upos, dependency, head_id)`` and its id is
+    its position, so a clitic's ``head`` names the verb it depends on.
+    """
+    cursor = 0
+    tokens = []
+    for ordinal, (surface, lemma, upos, dependency, head) in enumerate(specs, start=1):
+        start = text.index(surface, cursor)
+        end = start + len(surface)
+        cursor = end
+        tokens.append(
+            token(
+                surface,
+                word(
+                    surface, lemma, upos, None, start, end, id=ordinal, head=head, deprel=dependency
+                ),
+            )
+        )
+    return tokens
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+def test_italian_inherently_pronominal_verbs_take_their_si_headword(apostrophe: str) -> None:
+    """A reflexive clitic on a closed-list verb rewrites only the canonical lemma."""
+    text = f"Mi pento, si accorse, s{apostrophe}arrabbia, ci vergogniamo, ti lamenti, vi fidate."
+    specs = [
+        ("Mi", "mi", "PRON", "iobj", 2),
+        ("pento", "pentire", "VERB", "root", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("si", "si", "PRON", "expl", 5),
+        ("accorse", "accorgere", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        (f"s{apostrophe}", "si", "PRON", "expl", 8),
+        ("arrabbia", "arrabbiare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("ci", "ci", "PRON", "expl", 11),
+        ("vergogniamo", "vergognare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("ti", "ti", "PRON", "iobj", 14),
+        ("lamenti", "lamentare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("vi", "vi", "PRON", "expl", 17),
+        ("fidate", "fidare", "VERB", "conj", 2),
+        (".", ".", "PUNCT", "punct", 2),
+    ]
+
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+
+    assert {
+        token.surface: (token.raw_lemma, token.canonical_lemma)
+        for token in sentence.tokens
+        if token.pos == "VERB"
+    } == {
+        "pento": ("pentire", "pentirsi"),
+        "accorse": ("accorgere", "accorgersi"),
+        "arrabbia": ("arrabbiare", "arrabbiarsi"),
+        "vergogniamo": ("vergognare", "vergognarsi"),
+        "lamenti": ("lamentare", "lamentarsi"),
+        "fidate": ("fidare", "fidarsi"),
+    }
+
+
+def test_italian_cluster_reflexive_forms_need_a_following_clitic() -> None:
+    """*me/te/se/ce/ve* mark a reflexive only before another clitic (ADR 0186 §3)."""
+    cluster_text = "Me ne pento."
+    cluster = _italian_stub_sentence(
+        cluster_text,
+        _italian_sequence(
+            cluster_text,
+            [
+                ("Me", "me", "PRON", "iobj", 3),
+                ("ne", "ne", "PRON", "expl", 3),
+                ("pento", "pentire", "VERB", "root", 3),
+                (".", ".", "PUNCT", "punct", 3),
+            ],
+        ),
+    )
+
+    lone_text = "Me pento."
+    lone = _italian_stub_sentence(
+        lone_text,
+        _italian_sequence(
+            lone_text,
+            [
+                ("Me", "me", "PRON", "iobj", 2),
+                ("pento", "pentire", "VERB", "root", 2),
+                (".", ".", "PUNCT", "punct", 2),
+            ],
+        ),
+    )
+
+    assert [token.canonical_lemma for token in cluster.tokens if token.pos == "VERB"] == [
+        "pentirsi"
+    ]
+    assert [token.canonical_lemma for token in lone.tokens if token.pos == "VERB"] == ["pentire"]
+
+
+def test_italian_pronominal_headword_evidence_covers_the_closed_list() -> None:
+    """Every closed-list entry carries its committed dictionary evidence."""
+    evidence_document = json.loads(
+        Path(producer_module.__file__)
+        .with_name("italian_pronominal_headwords.json")
+        .read_text(encoding="utf-8")
+    )
+    entries = {row["base"]: row for row in evidence_document["entries"]}
+
+    assert {
+        base: row["headword"] for base, row in entries.items()
+    } == producer_module.ITALIAN_PRONOMINAL_HEADWORDS
+    assert evidence_document["source"]
+    assert evidence_document["dump_date"]
+    assert evidence_document["wiktextract_commit"]
+    for row in entries.values():
+        assert row["headword_glosses"], row["headword"]
+        assert row["note"], row["headword"]
+        if row["base_status"] == "absent":
+            assert row["base_glosses"] == [], row["headword"]
+        else:
+            assert row["base_status"] == "contrasting", row["headword"]
+            assert row["base_glosses"], row["headword"]
+
+
+def test_italian_reflexive_helper_rejects_a_lone_written_cluster_form() -> None:
+    """*se* written on a verb marks a reflexive only with another clitic."""
+    lone = (ItalianClitic("se", "", None, 1, "attached", "enclitic"),)
+    cluster = (
+        ItalianClitic("se", "", None, 1, "attached", "enclitic"),
+        ItalianClitic("la", "obj", 1, 2, "attached", "dependency"),
+    )
+
+    assert italian_reflexive_clitic(lone) is None
+    assert italian_reflexive_clitic(cluster) == cluster[0]
+
+
+def test_italian_alternating_reflexives_keep_the_base_verb() -> None:
+    """*alzarsi* and *lavarsi* share the base verb, so no identity changes."""
+    text = "Mi alzo e mi lavo."
+    specs = [
+        ("Mi", "mi", "PRON", "expl", 2),
+        ("alzo", "alzare", "VERB", "root", 2),
+        ("e", "e", "CCONJ", "cc", 5),
+        ("mi", "mi", "PRON", "obj", 5),
+        ("lavo", "lavare", "VERB", "conj", 2),
+        (".", ".", "PUNCT", "punct", 2),
+    ]
+
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+
+    assert [token.canonical_lemma for token in sentence.tokens if token.pos == "VERB"] == [
+        "alzare",
+        "lavare",
+    ]
+
+
+def test_italian_impersonal_and_passive_si_keep_the_base_verb() -> None:
+    """An impersonal or passive *si* is not a reflexive clitic (ADR 0186 §6)."""
+    impersonal_text = "si pento"
+    impersonal = _italian_stub_sentence(
+        impersonal_text,
+        _italian_sequence(
+            impersonal_text,
+            [
+                ("si", "si", "PRON", "expl:impers", 2),
+                ("pento", "pentire", "VERB", "root", 2),
+            ],
+        ),
+    )
+
+    passive_text = "si è pentito"
+    passive = _italian_stub_sentence(
+        passive_text,
+        _italian_sequence(
+            passive_text,
+            [
+                ("si", "si", "PRON", "expl", 3),
+                ("è", "essere", "AUX", "aux:pass", 3),
+                ("pentito", "pentire", "VERB", "root", 3),
+            ],
+        ),
+    )
+
+    assert [token.canonical_lemma for token in impersonal.tokens if token.pos == "VERB"] == [
+        "pentire"
+    ]
+    assert [token.canonical_lemma for token in passive.tokens if token.pos == "VERB"] == ["pentire"]
+
+
+def test_italian_enclitic_infinitives_take_the_si_headword() -> None:
+    """*fidarti* and a split *lamentarsi* recover from the written surfaces."""
+    text = "Devi fidarti, e il continuo lamentarsi stanca."
+    tokens = [
+        token("Devi", word("Devi", "dovere", "AUX", None, 0, 4, id=1, head=2, deprel="aux")),
+        token("fidarti", word("fidarti", "fidare", "VERB", None, 5, 12, id=2, head=2)),
+        token(",", word(",", ",", "PUNCT", None, 12, 13, id=3, head=2, deprel="punct")),
+        token("e", word("e", "e", "CCONJ", None, 14, 15, id=4, head=9, deprel="cc")),
+        token("il", word("il", "il", "DET", None, 16, 18, id=5, head=7, deprel="det")),
+        token(
+            "continuo",
+            word("continuo", "continuo", "ADJ", None, 19, 27, id=6, head=7, deprel="amod"),
+        ),
+        token(
+            "lamentarsi",
+            word("lamentar", "lamentare", "VERB", None, 28, 36, id=7, head=9, deprel="nsubj"),
+            word("si", "si", "PRON", None, 36, 38, id=8, head=9, deprel="expl"),
+        ),
+        token(
+            "stanca",
+            word("stanca", "stancare", "VERB", None, 39, 45, id=9, head=2, deprel="conj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 45, 46, id=10, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert {
+        token.surface: token.canonical_lemma for token in sentence.tokens if token.pos == "VERB"
+    } == {
+        "fidarti": "fidarsi",
+        "lamentar": "lamentarsi",
+        "stanca": "stancare",
+    }
+
+
+def test_italian_clitic_reader_reads_surfaces_not_the_lemma_flip() -> None:
+    """The elided clitic's lemma flips lo/il; its folded surface is stable."""
+    for apostrophe in ("'", "’"):
+        text = f"ce l{apostrophe}ho fatta"
+        sentence = _italian_stub_sentence(
+            text,
+            _italian_sequence(
+                text,
+                [
+                    ("ce", "ce", "PRON", "expl", 4),
+                    (f"l{apostrophe}", "il", "PRON", "obj", 4),
+                    ("ho", "avere", "AUX", "aux", 4),
+                    ("fatta", "fare", "VERB", "root", 4),
+                ],
+            ),
+        )
+
+        assert [
+            (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+            for clitic in italian_verb_clitics(
+                list(sentence.tokens), 3, multiword_tokens=sentence.multiword_tokens
+            )
+        ] == [
+            ("ce", "expl", 3, 0, "separate"),
+            ("l'", "obj", 3, 1, "separate"),
+        ]
+
+
+def test_italian_clitic_reader_reports_attached_placement_and_actual_relation() -> None:
+    """A Multiword clitic keeps its analyzer relation and reads as attached."""
+    text = "Non prendertela."
+    tokens = [
+        token("Non", word("Non", "non", "ADV", None, 0, 3, id=1, head=0)),
+        token(
+            "prendertela",
+            word("prender", "prendere", "VERB", None, 4, 15, id=2, head=0),
+            word("te", "te", "PRON", None, 4, 15, id=3, head=2, deprel="expl"),
+            word("la", "la", "PRON", None, 4, 15, id=4, head=2, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 15, 16, id=5, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens), 1, multiword_tokens=sentence.multiword_tokens
+        )
+    ] == [
+        ("te", "expl", 1, 2, "attached"),
+        ("la", "obj", 1, 3, "attached"),
+    ]
+
+
+def test_italian_clitic_reader_scopes_the_split_fallback_to_section_three() -> None:
+    """A misattached split *lamentarsi* is spelling evidence, not dependency."""
+    text = "Il continuo lamentarsi stanca."
+    tokens = [
+        token("Il", word("Il", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token("continuo", word("continuo", "continuo", "ADJ", None, 3, 11, id=2, head=3)),
+        token(
+            "lamentarsi",
+            word("lamentar", "lamentare", "VERB", None, 12, 20, id=3, head=0),
+            word("si", "si", "PRON", None, 20, 22, id=4, head=5, deprel="expl"),
+        ),
+        token("stanca", word("stanca", "stancare", "VERB", None, 23, 29, id=5, head=0)),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        italian_verb_clitics(list(sentence.tokens), 2, multiword_tokens=sentence.multiword_tokens)
+        == ()
+    )
+    assert (
+        italian_verb_clitics(
+            list(sentence.tokens), 2, base_lemma="lamentare", include_spelling=True
+        )
+        == ()
+    )
+    assert [
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens),
+            2,
+            base_lemma="lamentare",
+            multiword_tokens=sentence.multiword_tokens,
+            include_spelling=True,
+        )
+    ] == [("si", "expl", 4, 3, "attached")]
+
+
+def test_italian_reflexive_helper_skips_a_non_reflexive_clitic() -> None:
+    """A clitic outside the reflexive surfaces never marks a -si headword."""
+    clitics = (
+        ItalianClitic("la", "obj", 1, 2, "attached", "dependency"),
+        ItalianClitic("ne", "expl", 1, 3, "separate", "dependency"),
+    )
+
+    assert italian_reflexive_clitic(clitics) is None
+
+
+def test_italian_clitic_reader_needs_a_following_token_for_a_spelling_fallback() -> None:
+    """A final verb-shaped token with no clitic and no neighbour reads nothing."""
+    text = "pentir"
+    sentence = _italian_stub_sentence(
+        text,
+        [token("pentir", word("pentir", "pentire", "VERB", None, 0, 6, id=1))],
+    )
+
+    assert (
+        italian_verb_clitics(
+            list(sentence.tokens),
+            0,
+            base_lemma="pentire",
+            include_spelling=True,
+        )
+        == ()
+    )
+
+
+def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
+    """*di me* is a strong pronoun, not a clitic, so the enclitic still reads."""
+    text = "Devi darti di me."
+    sentence = _italian_stub_sentence(
+        text,
+        _italian_sequence(
+            text,
+            [
+                ("Devi", "dovere", "AUX", "aux", 2),
+                ("darti", "dare", "VERB", "root", 2),
+                ("di", "di", "ADP", "case", 4),
+                ("me", "me", "PRON", "obl", 2),
+                (".", ".", "PUNCT", "punct", 2),
+            ],
+        ),
+    )
+
+    assert [
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens),
+            1,
+            multiword_tokens=sentence.multiword_tokens,
+            include_spelling=True,
+        )
+    ] == [("ti", "", None, 1, "attached")]
+
+
+@pytest.mark.parametrize(
+    ("text", "specs", "surface", "expected"),
+    [
+        (
+            "ce l'ho fatta a superare l'esame",
+            [
+                ("ce", "ce", "PRON", "expl", 4),
+                ("l'", "il", "PRON", "obj", 4),
+                ("ho", "avere", "AUX", "aux", 4),
+                ("fatta", "fare", "VERB", "root", 4),
+                ("a", "a", "ADP", "mark", 6),
+                ("superare", "superare", "VERB", "xcomp", 4),
+                ("l'", "il", "DET", "det", 8),
+                ("esame", "esame", "NOUN", "obj", 6),
+            ],
+            "fatta",
+            "farcela",
+        ),
+        (
+            "Lucia se la prende con il fratello",
+            [
+                ("Lucia", "Lucia", "PROPN", "nsubj", 4),
+                ("se", "se", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("prende", "prendere", "VERB", "root", 4),
+                ("con", "con", "ADP", "case", 7),
+                ("il", "il", "DET", "det", 7),
+                ("fratello", "fratello", "NOUN", "obl", 4),
+            ],
+            "prende",
+            "prendersela",
+        ),
+        (
+            "se la cava in ogni situazione",
+            [
+                ("se", "se", "PRON", "expl", 3),
+                ("la", "la", "PRON", "obj", 3),
+                ("cava", "cavare", "VERB", "root", 3),
+                ("in", "in", "ADP", "case", 6),
+                ("ogni", "ogni", "DET", "det", 6),
+                ("situazione", "situazione", "NOUN", "obl", 3),
+            ],
+            "cava",
+            "cavarsela",
+        ),
+        (
+            "non me la sento di uscire",
+            [
+                ("non", "non", "ADV", "advmod", 4),
+                ("me", "me", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("sento", "sentire", "VERB", "root", 4),
+                ("di", "di", "ADP", "mark", 6),
+                ("uscire", "uscire", "VERB", "xcomp", 4),
+            ],
+            "sento",
+            "sentirsela",
+        ),
+        (
+            "ce l'ha con me",
+            [
+                ("ce", "ce", "PRON", "iobj", 3),
+                ("l'", "il", "PRON", "obj", 3),
+                ("ha", "avere", "VERB", "root", 3),
+                ("con", "con", "ADP", "case", 5),
+                ("me", "me", "PRON", "obl", 3),
+            ],
+            "ha",
+            "avercela",
+        ),
+        (
+            "ci metti a prepararti",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("metti", "mettere", "VERB", "root", 2),
+                ("a", "a", "ADP", "mark", 4),
+                ("prepararti", "preparare", "VERB", "ccomp", 2),
+            ],
+            "metti",
+            "metterci",
+        ),
+        (
+            "ci vogliono due ore",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("vogliono", "volere", "VERB", "root", 2),
+                ("due", "due", "NUM", "nummod", 4),
+                ("ore", "ora", "NOUN", "nsubj", 2),
+            ],
+            "vogliono",
+            "volerci",
+        ),
+        (
+            "non c'entra niente",
+            [
+                ("non", "non", "ADV", "advmod", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+                ("niente", "niente", "PRON", "nsubj", 3),
+            ],
+            "entra",
+            "entrarci",
+        ),
+        (
+            "non c'entra con te",
+            [
+                ("non", "non", "ADV", "advmod", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+                ("con", "con", "ADP", "case", 5),
+                ("te", "te", "PRON", "obl", 3),
+            ],
+            "entra",
+            "entrarci",
+        ),
+        (
+            "ci sto",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sto", "stare", "VERB", "root", 2),
+            ],
+            "sto",
+            "starci",
+        ),
+        (
+            "C'entrano le vecchie commedie",
+            [
+                ("C'", "ci", "PRON", "expl", 2),
+                ("entrano", "entrare", "VERB", "root", 2),
+                ("le", "il", "DET", "det", 4),
+                ("vecchie", "vecchio", "ADJ", "amod", 4),
+                ("commedie", "commedia", "NOUN", "nsubj", 2),
+            ],
+            "entrano",
+            "entrarci",
+        ),
+        (
+            "Me la sento.",
+            [
+                ("Me", "me", "PRON", "expl", 3),
+                ("la", "la", "PRON", "obj", 3),
+                ("sento", "sentire", "VERB", "root", 3),
+            ],
+            "sento",
+            "sentirsela",
+        ),
+    ],
+)
+def test_italian_procomplementari_take_their_full_lemma(
+    text: str, specs: list[tuple[str, str, str, str, int]], surface: str, expected: str
+) -> None:
+    """A full clitic signature rewrites only the canonical lemma (ADR 0186 §2)."""
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+    token = next(candidate for candidate in sentence.tokens if candidate.surface == surface)
+
+    assert token.canonical_lemma == expected
+    assert token.raw_lemma == next(lemma for name, lemma, *_ in specs if name == surface)
+
+
+def test_italian_procomplementari_recover_an_attached_enclitic() -> None:
+    """*prendertela* and *farcela* carry the same signature as proclitics."""
+    text = "Non prendertela. Devi farcela."
+    tokens = [
+        token("Non", word("Non", "non", "ADV", None, 0, 3, id=1, head=2, deprel="advmod")),
+        token(
+            "prendertela",
+            word("prender", "prendere", "VERB", None, 4, 15, id=2, head=2),
+            word("te", "te", "PRON", None, 4, 15, id=3, head=2, deprel="expl"),
+            word("la", "la", "PRON", None, 4, 15, id=4, head=2, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 15, 16, id=5, head=2, deprel="punct")),
+        token("Devi", word("Devi", "dovere", "AUX", None, 17, 21, id=6, head=7, deprel="aux")),
+        token(
+            "farcela",
+            word("far", "fare", "VERB", None, 22, 29, id=7, head=7),
+            word("ce", "ce", "PRON", None, 22, 29, id=8, head=7, deprel="expl"),
+            word("la", "la", "PRON", None, 22, 29, id=9, head=7, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 29, 30, id=10, head=7, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert {
+        candidate.surface: (candidate.raw_lemma, candidate.canonical_lemma)
+        for candidate in sentence.tokens
+        if candidate.pos == "VERB"
+    } == {
+        "prender": ("prendere", "prendersela"),
+        "far": ("fare", "farcela"),
+    }
+
+
+def test_italian_ci_procomplementari_recover_an_attached_clitic() -> None:
+    """*metterci*, *volerci*, *entrarci* and *starci* read an attached *ci*."""
+    text = "metterci a preparare volerci entrarci starci"
+    tokens = [
+        token(
+            "metterci",
+            word("metter", "mettere", "VERB", None, 0, 8, id=1, head=1),
+            word("ci", "ci", "PRON", None, 0, 8, id=2, head=1, deprel="expl"),
+        ),
+        token("a", word("a", "a", "ADP", None, 9, 10, id=3, head=4, deprel="mark")),
+        token(
+            "preparare",
+            word("preparare", "preparare", "VERB", None, 11, 20, id=4, head=1, deprel="ccomp"),
+        ),
+        token(
+            "volerci",
+            word("voler", "volere", "VERB", None, 21, 28, id=5, head=5),
+            word("ci", "ci", "PRON", None, 21, 28, id=6, head=5, deprel="expl"),
+        ),
+        token(
+            "entrarci",
+            word("entrar", "entrare", "VERB", None, 29, 37, id=7, head=7),
+            word("ci", "ci", "PRON", None, 29, 37, id=8, head=7, deprel="expl"),
+        ),
+        token(
+            "starci",
+            word("star", "stare", "VERB", None, 38, 44, id=9, head=9),
+            word("ci", "ci", "PRON", None, 38, 44, id=10, head=9, deprel="expl"),
+        ),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert {
+        candidate.surface: candidate.canonical_lemma
+        for candidate in sentence.tokens
+        if candidate.pos == "VERB"
+    } == {
+        "metter": "metterci",
+        "preparare": "preparare",
+        "voler": "volerci",
+        "entrar": "entrarci",
+        "star": "starci",
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "specs", "surface", "expected"),
+    [
+        (
+            "ci mette il sale",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("mette", "mettere", "VERB", "root", 2),
+                ("il", "il", "DET", "det", 4),
+                ("sale", "sale", "NOUN", "obj", 2),
+            ],
+            "mette",
+            "mettere",
+        ),
+        (
+            "la prende",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("prende", "prendere", "VERB", "root", 2),
+            ],
+            "prende",
+            "prendere",
+        ),
+        (
+            "la cava",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("cava", "cavare", "VERB", "root", 2),
+            ],
+            "cava",
+            "cavare",
+        ),
+        (
+            "la sento",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("sento", "sentire", "VERB", "root", 2),
+            ],
+            "sento",
+            "sentire",
+        ),
+        (
+            "la faccio",
+            [
+                ("la", "la", "PRON", "obj", 2),
+                ("faccio", "fare", "VERB", "root", 2),
+            ],
+            "faccio",
+            "fare",
+        ),
+        (
+            "ce lo faccio",
+            [
+                ("ce", "ce", "PRON", "expl", 3),
+                ("lo", "lo", "PRON", "obj", 3),
+                ("faccio", "fare", "VERB", "root", 3),
+            ],
+            "faccio",
+            "fare",
+        ),
+        (
+            "ce l'ho",
+            [
+                ("ce", "ce", "PRON", "iobj", 3),
+                ("l'", "lo", "PRON", "obj", 3),
+                ("ho", "avere", "VERB", "root", 3),
+            ],
+            "ho",
+            "avere",
+        ),
+        (
+            "ci voglio andare",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("voglio", "volere", "VERB", "root", 2),
+                ("andare", "andare", "VERB", "xcomp", 2),
+            ],
+            "voglio",
+            "volere",
+        ),
+        (
+            "lui ci sta",
+            [
+                ("lui", "lui", "PRON", "nsubj", 3),
+                ("ci", "ci", "PRON", "iobj", 3),
+                ("sta", "stare", "VERB", "root", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta in casa",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("in", "in", "ADP", "case", 4),
+                ("casa", "casa", "NOUN", "obl", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta lui",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("sta", "stare", "VERB", "root", 3),
+                ("lui", "lui", "PRON", "nsubj", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta tutto",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("tutto", "tutto", "PRON", "obj", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta che piove",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("che", "che", "SCONJ", "mark", 4),
+                ("piove", "piovere", "VERB", "ccomp", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci si mette",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("mette", "mettere", "VERB", "root", 3),
+            ],
+            "mette",
+            "mettere",
+        ),
+        (
+            "ci si sta",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("sta", "stare", "VERB", "root", 3),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci si entra",
+            [
+                ("ci", "ci", "PRON", "expl", 3),
+                ("si", "si", "PRON", "expl:impers", 3),
+                ("entra", "entrare", "VERB", "root", 3),
+            ],
+            "entra",
+            "entrare",
+        ),
+        (
+            "ci entra in casa",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("entra", "entrare", "VERB", "root", 2),
+                ("in", "in", "ADP", "case", 4),
+                ("casa", "casa", "NOUN", "obl", 2),
+            ],
+            "entra",
+            "entrare",
+        ),
+        (
+            "quando c'entrai la prima volta",
+            [
+                ("quando", "quando", "SCONJ", "mark", 3),
+                ("c'", "ci", "PRON", "expl", 3),
+                ("entrai", "entrare", "VERB", "root", 3),
+                ("la", "il", "DET", "det", 6),
+                ("prima", "primo", "ADJ", "amod", 6),
+                ("volta", "volta", "NOUN", "obl", 3),
+            ],
+            "entrai",
+            "entrare",
+        ),
+        (
+            "che ci sarebbe entrato per ritto un pagliaio",
+            [
+                ("che", "che", "PRON", "nsubj", 4),
+                ("ci", "ci", "PRON", "expl", 4),
+                ("sarebbe", "essere", "AUX", "aux", 4),
+                ("entrato", "entrare", "VERB", "root", 4),
+                ("per", "per", "ADP", "case", 6),
+                ("ritto", "ritto", "NOUN", "obl", 4),
+                ("un", "uno", "DET", "det", 8),
+                ("pagliaio", "pagliaio", "NOUN", "nsubj", 4),
+            ],
+            "entrato",
+            "entrare",
+        ),
+        (
+            "Io me la sentivo rombare",
+            [
+                ("Io", "io", "PRON", "nsubj", 4),
+                ("me", "me", "PRON", "expl", 4),
+                ("la", "la", "PRON", "obj", 4),
+                ("sentivo", "sentire", "VERB", "root", 4),
+                ("rombare", "rombare", "VERB", "xcomp", 4),
+            ],
+            "sentivo",
+            "sentire",
+        ),
+        (
+            "ci sta a fare",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("a", "a", "ADP", "mark", 4),
+                ("fare", "fare", "VERB", "xcomp", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta che sia tardi",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("che", "che", "SCONJ", "mark", 4),
+                ("sia", "essere", "VERB", "csubj", 2),
+                ("tardi", "tardi", "ADV", "advmod", 4),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "me ne vado",
+            [
+                ("me", "me", "PRON", "expl", 3),
+                ("ne", "ne", "PRON", "iobj", 3),
+                ("vado", "andare", "VERB", "root", 3),
+            ],
+            "vado",
+            "andare",
+        ),
+        (
+            "andarsene",
+            [("andarsene", "andare", "VERB", "root", 1)],
+            "andarsene",
+            "andare",
+        ),
+        (
+            "smettila",
+            [("smettila", "smettilare", "VERB", "root", 1)],
+            "smettila",
+            "smettere",
+        ),
+        (
+            "c'è",
+            [
+                ("c'", "ci", "PRON", "expl", 2),
+                ("è", "essere", "VERB", "root", 2),
+            ],
+            "è",
+            "essere",
+        ),
+    ],
+)
+def test_italian_procomplementari_keep_the_base_verb_on_an_ambiguous_signature(
+    text: str, specs: list[tuple[str, str, str, str, int]], surface: str, expected: str
+) -> None:
+    """An ambiguous signature, an exclusion or a non-list verb keeps the base (§2, §6)."""
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+    token = next(candidate for candidate in sentence.tokens if candidate.surface == surface)
+
+    assert token.canonical_lemma == expected
+
+
+def test_italian_volerci_keeps_the_base_verb_for_a_first_person_verb() -> None:
+    """A first- or second-person *ci* is reciprocal or locative, not *volerci*."""
+    text = "ci volevamo bene"
+    tokens = [
+        token("ci", word("ci", "ci", "PRON", None, 0, 2, id=1, head=2, deprel="expl")),
+        token(
+            "volevamo",
+            word(
+                "volevamo",
+                "volere",
+                "VERB",
+                "Mood=Ind|Number=Plur|Person=1|Tense=Imp|VerbForm=Fin",
+                3,
+                12,
+                id=2,
+                head=2,
+            ),
+        ),
+        token("bene", word("bene", "bene", "ADV", None, 13, 17, id=3, head=2, deprel="advmod")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        next(
+            candidate.canonical_lemma
+            for candidate in sentence.tokens
+            if candidate.surface == "volevamo"
+        )
+        == "volere"
+    )
+
+
+def test_italian_volerci_reads_third_person_from_the_auxiliary() -> None:
+    """A compound *ci è voluto* carries its third person on the auxiliary."""
+    text = "ci è voluto"
+    tokens = [
+        token("ci", word("ci", "ci", "PRON", None, 0, 2, id=1, head=3, deprel="expl")),
+        token(
+            "è",
+            word(
+                "è",
+                "essere",
+                "AUX",
+                "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin",
+                3,
+                4,
+                id=2,
+                head=3,
+                deprel="aux",
+            ),
+        ),
+        token(
+            "voluto",
+            word("voluto", "volere", "VERB", "Tense=Past|VerbForm=Part", 5, 11, id=3, head=3),
+        ),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        next(
+            candidate.canonical_lemma
+            for candidate in sentence.tokens
+            if candidate.surface == "voluto"
+        )
+        == "volerci"
+    )
 
 
 def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:
@@ -4928,8 +6311,11 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
     rows = _italian_parity_rows()
     assert rows, "the parity fixture must not be empty"
     for row in rows:
-        assert Producer._canonical_lemma("it", row["raw"]) == row["canonical"], row
-    canonical = {row["raw"]: row["canonical"] for row in rows}
+        assert (
+            Producer._canonical_lemma("it", row["raw"], version=row.get("version"))
+            == row["canonical"]
+        ), row
+    canonical = {row["raw"]: row["canonical"] for row in rows if not row.get("version")}
     for accented, plain in (
         ("là", "la"),
         ("lì", "li"),
@@ -4937,11 +6323,39 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
         ("sé", "se"),
         ("né", "ne"),
         ("è", "e"),
+        ("tè", "te"),
     ):
         assert canonical[accented] != canonical[plain], (accented, plain)
     assert canonical["po\u2019"] == canonical["po'"], "both apostrophes share one identity"
     assert canonical["S."] == "s", "trailing punctuation is edge decoration"
     assert canonical["1°"] == "1", "the degree sign is edge decoration"
+
+
+def test_canonical_lemma_helper_selects_the_italian_version_tables() -> None:
+    """The public helper applies each closed table from its introducing version."""
+    assert Producer._canonical_lemma("it", "perchè", version="10") == "perchè"
+    assert Producer._canonical_lemma("it", "perchè", version="11") == "perché"
+    assert Producer._canonical_lemma("it", "po'", version="12") == "po'"
+    assert Producer._canonical_lemma("it", "po'", version="13") == "poco"
+    assert producer_module.canonical_lemma("it", "po'") == "poco"
+    assert producer_module.canonical_lemma("it", "po'", version="custom") == "poco"
+
+
+def test_italian_version_predicate_treats_an_absent_version_as_active() -> None:
+    """A missing version applies the active rules, like an unparseable one."""
+    assert producer_module._italian_version_at_least(None, 11) is True
+
+
+def test_italian_full_lemmas_match_the_shared_fixture() -> None:
+    """The Go presentation list and the producer's closed lists share one fixture."""
+    path = Path(__file__).parent.parent / "testdata" / "italian_full_lemmas.txt"
+    fixture = {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line}
+    producer_list = {
+        *(entry.headword for entry in producer_module.ITALIAN_PROCOMPLEMENTARI.values()),
+        *producer_module.ITALIAN_PRONOMINAL_HEADWORDS.values(),
+    }
+
+    assert producer_list == fixture
 
 
 def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
@@ -4963,7 +6377,54 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "10"
+    assert artifact.normalization_profile.version == "14"
+
+
+def test_italian_accent_misspellings_share_one_canonical_identity() -> None:
+    """A book that prints an accent misspelling studies the corrected word."""
+    corrections = {
+        "perchè": "perché",
+        "poichè": "poiché",
+        "finchè": "finché",
+        "affinchè": "affinché",
+        "benchè": "benché",
+        "giacchè": "giacché",
+        "dacchè": "dacché",
+        "nonchè": "nonché",
+        "allorchè": "allorché",
+        "sicchè": "sicché",
+        "caffé": "caffè",
+        "E'": "è",
+        "e'": "è",
+    }
+    for misspelled, corrected in corrections.items():
+        assert Producer._canonical_lemma("it", misspelled) == corrected, misspelled
+
+
+def test_italian_accent_misspellings_are_italian_only() -> None:
+    """The closed accent table never changes another language's identity."""
+    assert Producer._canonical_lemma("fr", "perchè") == "perchè"
+    assert Producer._canonical_lemma("de", "perchè") == "perchè"
+
+
+def test_italian_accent_correction_keeps_the_raw_lemma_and_source_text() -> None:
+    text = "Perchè"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word(text, "perchè", "PRON", None, 0, len(text))]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[0]
+    assert token.raw_lemma == "perchè", "the raw lemma keeps the printed spelling"
+    assert token.canonical_lemma == "perché", "only the canonical lemma is corrected"
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -5171,6 +6632,111 @@ def test_ordinal_rule_ignores_a_lone_roman_letter_tagged_as_an_adjective() -> No
     ).analyze(text, "fr")
 
     assert artifact.sentences[0].tokens[0].pos == "ADJ"
+
+
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
+
+
+def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
+    """Digit and keraia ordinals are NUM, so eligibility never counts them.
+
+    *5ο*, *1η* and *20ό* are digit ordinals; *Αʹ* (U+0374), *Βʹ* (the NFC U+02B9
+    form) and *Γ΄* (U+0384, with the keraia only on the raw lemma) are keraia
+    numerals. *Δ´* uses U+00B4 as its keraia.
+    """
+    text = "5ο 1η 20ό Α\u0374 Β\u02b9 Γ\u0384 Δ\u00b4"
+    tokens = [
+        token("5ο", word("5ο", "5ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 0, 2)),
+        token("1η", word("1η", "1ος", "ADJ", "Case=Nom|Gender=Fem|Number=Sing|NumType=Ord", 3, 5)),
+        token(
+            "20ό",
+            word("20ό", "20ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 6, 9),
+        ),
+        token("Α\u0374", word("Α\u0374", "Α\u0374", "ADJ", "Case=Acc|Gender=Neut", 10, 12)),
+        token("Β\u02b9", word("Β\u02b9", "Β\u02b9", "ADJ", "Case=Acc|Gender=Masc", 13, 15)),
+        # The analyzer drops the keraia from this token's surface but keeps it
+        # on the raw lemma.
+        token("Γ", word("Γ", "Γ\u0384", "NOUN", "Case=Nom|Gender=Neut", 16, 18)),
+        token("Δ\u00b4", word("Δ\u00b4", "Δ\u00b4", "NOUN", "Case=Nom|Gender=Neut", 19, 21)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["NUM"] * 7
+    assert [candidate.raw_lemma for candidate in sentence.tokens] == [
+        "5ος",
+        "1ος",
+        "20ος",
+        "Α\u0374",
+        "Β\u02b9",
+        "Γ\u0384",
+        "Δ\u00b4",
+    ]
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    [
+        "5ο",
+        "5ό",
+        "5ος",
+        "5ός",
+        "5ου",
+        "5ού",
+        "5ους",
+        "5ούς",
+        "5ον",
+        "5όν",
+        "5οι",
+        "5οί",
+        "5ων",
+        "5ών",
+        "5η",
+        "5ή",
+        "5ης",
+        "5ής",
+        "5ην",
+        "5ήν",
+        "5ες",
+        "5ές",
+        "5α",
+        "5ά",
+        "5ε",
+        "5έ",
+    ],
+)
+def test_greek_digit_ordinal_surface_matches_every_reviewed_inflection(surface: str) -> None:
+    assert producer_module._is_greek_digit_ordinal_surface(surface)
+
+
+@pytest.mark.parametrize("surface", ["5", "5ω", "5όυ", "5όυς", "5ηςς", "5αα", "5εσ", "ό5ο"])
+def test_greek_digit_ordinal_surface_rejects_lookalikes(surface: str) -> None:
+    assert not producer_module._is_greek_digit_ordinal_surface(surface)
+
+
+def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
+    """Only written ordinals are retagged; a spelled-out one or an acute stays."""
+    text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9 μία\u0301"
+    tokens = [
+        token("πρώτος", word("πρώτος", "πρώτος", "ADJ", "Case=Nom|Gender=Masc|NumType=Ord", 0, 6)),
+        token("γιατί", word("γιατί", "γιατί", "ADV", None, 7, 12)),
+        # A noun ending in an apostrophe is not a keraia numeral.
+        token("στου'", word("στου'", "στου'", "NOUN", None, 13, 18)),
+        # Four letters plus a keraia is not a numeral.
+        token("ΑΒΓΔ\u02b9", word("ΑΒΓΔ\u02b9", "ΑΒΓΔ\u02b9", "ADJ", None, 19, 24)),
+        # A short adjective ending in a combining acute is a word, not a numeral.
+        token("μία\u0301", word("μία\u0301", "μία\u0301", "ADJ", None, 25, 29)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "NOUN", "ADJ", "ADJ"]
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
@@ -5944,9 +7510,9 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "3"
+    assert producer.normalization_identity("el")[1] == "9"
     assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
-    assert producer.normalization_identity("it") == ("italian", "10")
+    assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

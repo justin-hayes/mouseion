@@ -14,7 +14,7 @@ réparer* — and it rejects only a subset of the sentences German already rejec
 so French loses no clause the product accepts today. The generic rubric gives
 every accepted candidate the same score, so its Representative sentence is
 simply the first occurrence; the overlay ranks candidates by GDEX and the
-reviewed choices are overwhelmingly better or neutral. `GateVersion` is 5 and
+reviewed choices are overwhelmingly better or neutral. `GateVersion` is 7 and
 the French corpus companion pins every target's outcome.
 
 ## Provenance

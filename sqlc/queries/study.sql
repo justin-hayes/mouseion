@@ -21,7 +21,7 @@ WITH eligible AS MATERIALIZED (
      AND b.language_tag = sqlc.arg('language')::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = sqlc.arg('language')::text AND r.builder_version = 6
+     AND r.language = sqlc.arg('language')::text AND r.builder_version = 7
    WHERE cai.owner_id = sqlc.arg('owner')
 )
 SELECT c.canonical_lemma::text AS canonical_lemma,
@@ -53,7 +53,7 @@ WITH ready AS MATERIALIZED (
        SELECT r.book_id, r.analysis_run_id, r.corpus_id
          FROM vocabulary_browse_count_readiness r
          JOIN books b ON b.owner_id = r.owner_id AND b.id = r.book_id AND b.language_tag = sqlc.arg('language')::text
-        WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language')::text AND r.builder_version = 6)
+        WHERE r.owner_id = sqlc.arg('owner') AND r.language = sqlc.arg('language')::text AND r.builder_version = 7)
 )
 SELECT c.canonical_lemma::text AS canonical_lemma, c.upos::text AS upos,
        c.lexical_discriminator::text AS lexical_discriminator, sum(c.occurrence_count)::bigint AS occurrences
@@ -83,7 +83,7 @@ WITH RECURSIVE eligible AS MATERIALIZED (
      AND b.language_tag = sqlc.arg('language')::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = sqlc.arg('language')::text AND r.builder_version = 6
+     AND r.language = sqlc.arg('language')::text AND r.builder_version = 7
    WHERE cai.owner_id = sqlc.arg('owner')
 ),
 wanted AS MATERIALIZED (

@@ -140,6 +140,26 @@ def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path)
     assert "| a | `x` |" in report
 
 
+def test_render_report_has_no_pending_policy_marker(tmp_path: Path) -> None:
+    """The retired #3873 marker never reaches the report format (issue #3895)."""
+    corpus_path = tmp_path / "corpus.json"
+    corpus_path.write_text(json.dumps({"description": "synthetic"}), encoding="utf-8")
+
+    report = render_report(
+        sample_results(),
+        ReportProvenance(
+            corpus_path=corpus_path,
+            corpus_description="synthetic",
+            stanza_version="test",
+            provisioning=Provisioning(sizes={}),
+            boundaries_identical=True,
+        ),
+    )
+
+    assert "Policy" not in report
+    assert "pending" not in report
+
+
 class FakeProducer:
     def __init__(self, *, pipeline_factory=None) -> None:
         self.pipeline_factory = pipeline_factory

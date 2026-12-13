@@ -120,6 +120,8 @@ func runeIndex(text []rune, want string, from int) int {
 // buildGoldenSentence rebuilds the analyzer sentence the corpus records, with
 // document-absolute code-point offsets, so the product's anchor and
 // eligibility functions can judge it.
+//
+//nolint:dupl // the Greek corpus keeps its own types with the same analyzer-sentence shape.
 func buildGoldenSentence(t *testing.T, start int, sentence goldenSentence) analyzer.Sentence {
 	t.Helper()
 	startOffset, err := checked.Uint64FromInt(start)

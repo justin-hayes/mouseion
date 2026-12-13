@@ -62,9 +62,11 @@ type ReviewContext struct {
 	Form        StudyContextForm
 	RankingStep int
 	// MatchedTokenOrdinals are the sentence tokens the card marks: a separable
-	// verb's verb token and its particles, in sentence order (ADR 0067
-	// decision 3). It is empty for every other word, and for a context prepared
-	// before particles were stored, which marks the verb alone.
+	// verb's verb token and its particles, or an Italian Full lemma's verb and
+	// clitics written apart from it, in sentence order (ADR 0067 decision 3,
+	// ADR 0186 §7). It is empty for every other word, for a clitic written on
+	// the verb (which the card's Multiword written form covers), and for a
+	// context prepared before marks were stored, which marks the word alone.
 	MatchedTokenOrdinals []int
 	// Cited are the dictionary senses the context's Gloss cites, for a
 	// source-evidence language; they are empty for a modern language.

@@ -15,6 +15,9 @@ How to build, test, and change Mouseion. For running an installation, see the
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the
   `go.mod` tool directive, with no install step)
+- sqlc `v1.31.1` for `make sqlc` and the generation-freshness check in
+  `make preflight`; install the prebuilt release binary (for example
+  `mise use -g sqlc@1.31.1`), since building it needs cgo
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
@@ -80,7 +83,7 @@ Split a function it flags rather than suppressing it.
 | `make test-go RACE=1` | Go unit tests under the race detector; CI runs it with `GO_COVERAGE=1`, which also writes the coverage profile. `RACE=1` is shared with `make test` and the integration targets |
 | `make coverage` | Python, JavaScript, and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites); `make coverage-python` and `make coverage-js` write only their part |
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
-| `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; run it on a draft before marking it ready |
+| `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; lists the uncovered lines behind a failed coverage condition |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
 | `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
@@ -631,9 +634,9 @@ here. A full run takes about four and a half minutes on a 16-core machine.
 
 `make coverage-new-ci PR=<n>` runs the same preview against the reports pull
 request `<n>`'s latest CI run uploaded, so the whole branch is checked in
-seconds without running the suites again (`tools/coverage-new-ci.sh`). CI skips
-SonarQube Cloud's analysis on drafts, so run it on a draft before marking it
-ready. It needs a clean checkout of the pull request's head commit and a
+seconds without running the suites again (`tools/coverage-new-ci.sh`). Use it
+to list the uncovered lines behind a failed coverage condition, file by file.
+It needs a clean checkout of the pull request's head commit and a
 successful CI run for that commit; it exits 3 while CI is still running. A
 report CI did not upload belongs to a check the change did not need and is
 skipped. The artifacts are kept for one day; after that, re-run CI.
@@ -651,7 +654,7 @@ unrelated, and a figure from one never describes the other.
 ### Static analysis (SonarQube Cloud)
 
 SonarQube Cloud (organisation `justin-hayes`, project `justin-hayes_mouseion`)
-analyses every pull request that is ready for review and every push to `main`.
+analyses every pull request, drafts included, and every push to `main`.
 
 - Pull requests: the `SonarQube Cloud analysis` job in `ci.yml` runs after
   "Build and test", "Go lint", and "Integration tests", downloads the coverage
@@ -659,13 +662,14 @@ analyses every pull request that is ready for review and every push to `main`.
   whatever the change classes are; a report from a check the change did not
   run is absent, which the gate tolerates because it judges only new code. It
   does not run when one of those jobs failed, so the gate never sees partial
-  coverage. Draft pull requests are skipped, because a pull-request analysis
-  compares the head with `main` and only the commit about to merge decides the
-  gate. `ci.yml` also runs on `ready_for_review`, so marking a draft ready runs
-  CI once more, analysis included, and later pushes run it again.
-  `make coverage-new` previews the coverage condition locally while a pull
-  request is a draft, and `make coverage-new-ci PR=<n>` previews it against
-  the draft's own CI reports.
+  coverage. Draft pull requests are analysed too, so gate findings surface
+  while a branch is still being built. Each push re-runs the gate against
+  `main`, and the latest push decides it; a newer push cancels the older run.
+  `ci.yml` does not run on `ready_for_review`: marking a draft ready keeps the
+  last push's results instead of running every suite again on the same commit.
+  `make coverage-new` previews the coverage condition locally before a push,
+  and `make coverage-new-ci PR=<n>` lists the uncovered lines from a pull
+  request's own CI reports.
 - `main`: `.github/workflows/sonarqube.yml` runs on every push, with no change
   classification and no cancellation, so the analysis history has no gaps. It
   runs on a GitHub-hosted runner, which provides Docker for the integration
@@ -889,13 +893,11 @@ Verification runs in three tiers:
 
 | Stage | What runs |
 |---|---|
-| Draft pull request | Every `ci.yml` job the changes call for, on every push; a newer push cancels the older run |
-| Pull request ready for review | The same, plus the SonarQube Cloud analysis and its quality gate |
+| Pull request, draft or ready | Every `ci.yml` job the changes call for, then the SonarQube Cloud analysis and its quality gate, on every push; a newer push cancels the older run |
 | Push to `main` | The SonarQube Cloud analysis only, which runs `make coverage` (Python, JavaScript, Go unit, and Go integration tests) and is never cancelled |
 
-The quality gate reports only once a pull request is ready for review, so a
-draft pull request cannot merge, and gate findings are fixed after marking it
-ready.
+The quality gate reports on every push, drafts included, so gate findings are
+fixed while the branch is built, before it is marked ready.
 
 ### CI change classes
 

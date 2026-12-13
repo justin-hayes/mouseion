@@ -167,7 +167,7 @@ WITH eligible AS MATERIALIZED (
      AND b.language_tag = $2::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = $2::text AND r.builder_version = 6
+     AND r.language = $2::text AND r.builder_version = 7
    WHERE cai.owner_id = $1
 ),
 read_units AS MATERIALIZED (
@@ -366,7 +366,7 @@ WITH eligible AS MATERIALIZED (
      AND EXISTS (SELECT 1 FROM vocabulary_browse_count_readiness r
                   WHERE r.owner_id = cai.owner_id AND r.book_id = cai.book_id
                     AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-                    AND r.language = $2::text AND r.builder_version = 6)
+                    AND r.language = $2::text AND r.builder_version = 7)
 ),
 counted AS (
   -- Every token of the library.

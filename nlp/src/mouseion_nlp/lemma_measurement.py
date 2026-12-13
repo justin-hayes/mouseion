@@ -124,7 +124,6 @@ class TargetResult:
     form: str
     expected_lemma: str
     expected_pos: str
-    pending_policy: bool
     current_raw: tuple[str, ...]
     variant_raw: tuple[str, ...]
     current_canonical: tuple[str, ...]
@@ -133,6 +132,7 @@ class TargetResult:
     variant_match: bool
     current_canonical_match: bool
     variant_canonical_match: bool
+    pending_policy: bool = False
 
     @property
     def changed(self) -> bool:
@@ -179,7 +179,9 @@ class LemmaPackageProfile:
     lemma_error_intro: str
     model_files: Mapping[str, tuple[str, ...]]
     tokenize_postprocessor: Callable[[Any], Any] | None
-    pending_policy: str
+    # The policy a corpus target marked pending_policy waits on, or None when
+    # the corpus carries no such marker and the report omits it.
+    pending_policy: str | None
     provisioning_note: str
     recommendation: Callable[[Sequence[TargetResult], Provisioning], str]
 
@@ -205,11 +207,7 @@ def _italian_recommendation(results: Sequence[TargetResult], provisioning: Provi
         "miss under either package: the preposition `col` becomes the noun "
         "`mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: "
         "`spensero` changes to a different wrong lemma, and `accorse`, `pentito` "
-        "and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` "
-        "-> `senza`, is a pending-policy target: the corpus records today's UD "
-        "base form `senz`, and the #3873 identity spec's apocope table may adopt "
-        "the full `senza`, so it is not by itself a reason to reject the "
-        "checkpoint. "
+        "and `addormentati` are unchanged. "
         f"A marginal score change does not justify a {growth} checkpoint, a fresh "
         "Book-evidence change and the Italian identity bump that follows. The "
         "reviewed lemma-exception table and invented-lemma fallback remain "
@@ -302,7 +300,7 @@ ITALIAN_PROFILE = LemmaPackageProfile(
     ),
     model_files=MODEL_FILES,
     tokenize_postprocessor=merge_italian_sentences,
-    pending_policy="#3873 identity policy",
+    pending_policy=None,
     provisioning_note=(
         "The pinned Italian default already provisions the same `conll17` "
         "character models for `pos` and `depparse`, so switching the lemma "
@@ -592,18 +590,22 @@ def _changed_table(results: Sequence[TargetResult]) -> str:
     return "\n".join(lines)
 
 
-def _all_targets_table(results: Sequence[TargetResult]) -> str:
-    lines = [
-        "| Target id | Form | Expected | Current raw lemma | Variant raw lemma | Raw outcome | Policy |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
-    ]
+def _all_targets_table(results: Sequence[TargetResult], *, with_policy: bool = False) -> str:
+    header = "| Target id | Form | Expected | Current raw lemma | Variant raw lemma | Raw outcome |"
+    rule = "| --- | --- | --- | --- | --- | --- |"
+    if with_policy:
+        header += " Policy |"
+        rule += " --- |"
+    lines = [header, rule]
     for result in results:
-        policy = "pending" if result.pending_policy else ""
-        lines.append(
+        row = (
             f"| {result.id} | `{result.form}` | `{result.expected_lemma}` | "
             f"{_join(result.current_raw)} | {_join(result.variant_raw)} | "
-            f"{_outcome(result)} | {policy} |"
+            f"{_outcome(result)} |"
         )
+        if with_policy:
+            row += f" {'pending' if result.pending_policy else ''} |"
+        lines.append(row)
     return "\n".join(lines)
 
 
@@ -689,9 +691,14 @@ def render_report(
             "a raw-lemma match when the expected lemma is the raw lemma of at least "
             "one emitted word overlapping the target's document-absolute span. "
             "Multiword tokens contribute every word they expand to. Canonical matches "
-            "apply the same test to the producer's canonical lemma. Targets marked "
-            f"`pending` in the appendix depend on the {profile.pending_policy} and are "
-            "still measured, because the marker is metadata, not a waiver.",
+            "apply the same test to the producer's canonical lemma."
+            + (
+                " Targets marked `pending` in the appendix depend on the "
+                f"{profile.pending_policy} and are still measured, because the marker "
+                "is metadata, not a waiver."
+                if profile.pending_policy
+                else ""
+            ),
             "",
             "Token surfaces and document-absolute spans were identical in both "
             f"runs: **{'yes' if provenance.boundaries_identical else 'no'}**. "
@@ -712,7 +719,11 @@ def render_report(
             f"- Broken by the variant: {len(broken)} ("
             + (", ".join(f"`{result.form}`" for result in broken) or "none")
             + ")",
-            f"- Targets pending the {profile.pending_policy}: {len(pending)}",
+            *(
+                [f"- Targets pending the {profile.pending_policy}: {len(pending)}"]
+                if profile.pending_policy
+                else []
+            ),
             "",
             profile.lemma_error_section_title,
             "",
@@ -738,7 +749,7 @@ def render_report(
             "",
             "## Every corpus target",
             "",
-            _all_targets_table(results),
+            _all_targets_table(results, with_policy=profile.pending_policy is not None),
             "",
         ]
     )

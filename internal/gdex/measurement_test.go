@@ -309,6 +309,11 @@ type overlayTally struct {
 	droppedRows       strings.Builder
 }
 
+// hasDeicticReason reports whether a rubric marked the sentence deictic.
+func hasDeicticReason(quality sentencequality.SentenceQuality) bool {
+	return slices.Contains(quality.Reasons, "deictic context")
+}
+
 // tallyOverlay counts the two rubrics over one sample and renders the changed
 // and dropped rows. A lemma that gains an accepted sentence under the overlay
 // is an error: the overlay can only narrow acceptance.
@@ -321,7 +326,7 @@ func tallyOverlay(candidates []overlayCandidate) (overlayTally, error) {
 		if candidate.overlayQuality.Accepted {
 			tally.overlayAccepted++
 		}
-		if slices.Contains(candidate.overlayQuality.Reasons, "deictic context") {
+		if hasDeicticReason(candidate.overlayQuality) {
 			tally.deicticCandidates++
 		}
 	}
@@ -334,8 +339,7 @@ func tallyOverlay(candidates []overlayCandidate) (overlayTally, error) {
 			}
 			if choice.genericOK && choice.generic.sentence.Location.StartOffset != choice.overlay.sentence.Location.StartOffset {
 				tally.changed++
-				if slices.Contains(choice.generic.overlayQuality.Reasons, "deictic context") &&
-					!slices.Contains(choice.overlay.overlayQuality.Reasons, "deictic context") {
+				if hasDeicticReason(choice.generic.overlayQuality) && !hasDeicticReason(choice.overlay.overlayQuality) {
 					tally.deicticDriven++
 				}
 				fmt.Fprintf(&tally.changedRows, "| %s | %d / %s | %.3f / %s |\n",
