@@ -28,6 +28,8 @@ from mouseion_nlp.producer import (
     italian_reflexive_clitic,
     italian_verb_clitics,
     load_french_lemma_exceptions,
+    load_greek_lemma_exceptions,
+    load_greek_lemma_repair,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
@@ -1206,7 +1208,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     ]
     # An abbreviation's trailing full stop and a glued ano teleia are edge
     # decoration, so the canonical lemma drops them while the raw lemma keeps
-    # them.
+    # them. The glued verb's inflected lemma is then repaired to *δίνω*.
     assert [token.canonical_lemma for token in tokens] == [
         "οδοσ",
         "οδόσ",
@@ -1214,11 +1216,11 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         "πού",
         "που",
         "κ",
-        "δίνει",
+        "δίνω",
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "12"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -3494,6 +3496,705 @@ def test_italian_lemma_exception_loader_rejects_a_target_outside_the_frequency_t
 
     with pytest.raises(ValueError, match="not in the Study frequency table"):
         load_italian_lemma_exceptions(path)
+
+
+def _greek_lemma_repair_document() -> dict:
+    return {
+        "version": 1,
+        "forms": [{"form": "είδα", "upos": "VERB", "lemma": "βλέπω"}],
+        "headwords": {"VERB": ["βλέπω"]},
+        "surface_headwords": {"VERB": ["βλέπω"]},
+    }
+
+
+def _write_greek_lemma_repair(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_lemma_repair_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_lemma_repair(
+        tmp_path / "greek_lemma_repair.json", _greek_lemma_repair_document()
+    )
+
+    repair = load_greek_lemma_repair(path)
+
+    assert repair.forms[("είδα", "VERB")] == ("βλέπω", "VERB")
+    assert repair.headword_lemmas == frozenset({"βλέπω"})
+
+
+def test_greek_lemma_repair_loader_rejects_an_empty_form_table(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"] = []
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="no forms"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_non_object_record(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"] = ["είδα"]
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_duplicate_form(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"].append({"form": "Είδα", "upos": "VERB", "lemma": "βλέπω"})
+    document["forms"][1]["form"] = "είδα"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="duplicate Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_malformed_upos(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["upos"] = "verb"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair record"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_an_uncanonical_key(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["form"] = "Είδα"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma-repair form"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_loader_rejects_a_non_headword_target(tmp_path: Path) -> None:
+    document = _greek_lemma_repair_document()
+    document["forms"][0]["lemma"] = "βλέπωσ"
+    path = _write_greek_lemma_repair(tmp_path / "greek_lemma_repair.json", document)
+
+    with pytest.raises(ValueError, match="targets non-headword"):
+        load_greek_lemma_repair(path)
+
+
+def test_greek_lemma_repair_gives_an_invented_lemma_its_surface_headword() -> None:
+    """*είδα* is lemmatised *έδω*; the table gives it *βλέπω*."""
+    text = "είδα"
+    sentence = _greek_stub_sentence(text, [token("είδα", word("είδα", "έδω", "VERB", None, 0, 4))])
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "βλέπω"
+    assert repaired.raw_lemma == "έδω", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_lemma_repair_joins_an_inflected_form_to_its_headword() -> None:
+    """*βιβλία* is left as its own lemma; the table gives *βιβλίο*."""
+    sentence = _greek_stub_sentence(
+        "βιβλία", [token("βιβλία", word("βιβλία", "βιβλία", "NOUN", None, 0, 6))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "βιβλίο"
+
+
+def test_greek_lemma_repair_follows_a_compositional_passive_to_the_active() -> None:
+    sentence = _greek_stub_sentence(
+        "πλύθηκα", [token("πλύθηκα", word("πλύθηκα", "πλύω", "VERB", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "πλένω"
+
+
+def test_greek_lemma_repair_keeps_a_deponents_headword() -> None:
+    sentence = _greek_stub_sentence(
+        "φοβάσαι", [token("φοβάσαι", word("φοβάσαι", "φοβάζω", "VERB", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "φοβάμαι"
+
+
+def test_greek_lemma_repair_keeps_a_diminutive_word() -> None:
+    """*σπιτάκι* is a diminutive of *σπίτι* and must stay its own word."""
+    sentence = _greek_stub_sentence(
+        "σπιτάκι", [token("σπιτάκι", word("σπιτάκι", "σπιτάκι", "NOUN", None, 0, 7))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "σπιτάκι"
+
+
+def test_greek_lemma_repair_keeps_a_word_with_its_own_sense() -> None:
+    sentence = _greek_stub_sentence(
+        "γράφω", [token("γράφω", word("γράφω", "γράφω", "VERB", None, 0, 5))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γράφω"
+
+
+def test_greek_lemma_repair_gives_an_invented_lemma_the_surface_headword() -> None:
+    """*γιαγί* is invented; the surface *γιαγιά* is itself the dictionary word."""
+    sentence = _greek_stub_sentence(
+        "γιαγιά", [token("γιαγιά", word("γιαγιά", "γιαγί", "NOUN", None, 0, 6))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γιαγιά"
+    assert sentence.tokens[0].pos == "NOUN"
+
+
+def test_greek_lemma_repair_never_takes_a_surface_headword_of_another_upos() -> None:
+    """*ίντερνετ* is a NOUN headword, so its ADJ tag gets no surface repair (#3940).
+
+    The corpus token's exact analysis is a reviewed lemma exception instead.
+    """
+    sentence = _greek_stub_sentence(
+        "ίντερνετ", [token("ίντερνετ", word("ίντερνετ", "ίντερνοσ", "ADJ", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "ίντερνοσ"
+    assert sentence.tokens[0].pos == "ADJ"
+
+
+def test_greek_lemma_repair_keeps_an_accent_distinct_word() -> None:
+    """*πού* ("where") is a dictionary headword; *που* is a different word."""
+    sentence = _greek_stub_sentence("πού", [token("πού", word("πού", "πού", "ADV", None, 0, 3))])
+
+    assert sentence.tokens[0].canonical_lemma == "πού"
+
+
+def test_greek_lemma_repair_never_takes_a_form_of_another_upos() -> None:
+    """The table knows *ήσυχο* only as an ADJ form, so a NOUN tag keeps its lemma.
+
+    The repair maps a form to a headword of the same UPOS (#3940); a mistagged
+    corpus token is a reviewed lemma exception instead.
+    """
+    sentence = _greek_stub_sentence(
+        "ήσυχο", [token("ήσυχο", word("ήσυχο", "ήσυχο", "NOUN", None, 0, 5))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "ήσυχο"
+    assert sentence.tokens[0].pos == "NOUN"
+
+
+def test_greek_lemma_repair_keeps_the_upos_of_a_verb_form_tagged_aux() -> None:
+    """*φαίνεσαι* is a VERB row of *φαίνομαι*; an AUX tag is not repaired."""
+    sentence = _greek_stub_sentence(
+        "φαίνεσαι", [token("φαίνεσαι", word("φαίνεσαι", "φαίνεσαι", "AUX", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "φαίνεσαι"
+    assert sentence.tokens[0].pos == "AUX"
+
+
+def test_greek_lemma_exceptions_repair_the_corpus_tokens_of_another_upos() -> None:
+    """The reviewed exceptions give the corpus's mistagged tokens their headword."""
+    cases = [
+        (
+            "Φαίνεσαι",
+            "AUX",
+            {
+                "Aspect": "Imp",
+                "Mood": "Ind",
+                "Person": "1",
+                "VerbForm": "Fin",
+                "Voice": "Pass",
+                "Tense": "Pres",
+                "Number": "Sing",
+            },
+            ("φαίνομαι", "VERB"),
+        ),
+        ("ήσυχο", "NOUN", {"Case": "Acc", "Gender": "Neut", "Number": "Sing"}, ("ήσυχοσ", "ADJ")),
+        (
+            "ίντερνετ",
+            "ADJ",
+            {"Case": "Nom", "Gender": "Neut", "Degree": "Cmp", "Number": "Sing"},
+            ("ίντερνετ", "NOUN"),
+        ),
+    ]
+    for surface, upos, morphology, expected in cases:
+        feats = "|".join(f"{key}={value}" for key, value in sorted(morphology.items()))
+        sentence = _greek_stub_sentence(
+            surface,
+            [token(surface, word(surface, surface.lower(), upos, feats, 0, len(surface)))],
+        )
+
+        assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == expected
+
+
+def test_greek_lemma_repair_keeps_a_participle_with_its_verb() -> None:
+    """*γραμμένο* is a lexicalised participle (#3952), not the form table's ADJ.
+
+    ADR 0188 §4: a -μένος participle is a Full lemma only from the closed list,
+    never from the form table, and no same-UPOS path reaches the ADJ rows.
+    """
+    sentence = _greek_stub_sentence(
+        "γραμμένο", [token("γραμμένο", word("γραμμένο", "γραμμένω", "VERB", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γραμμένω"
+    assert sentence.tokens[0].pos == "VERB"
+
+
+def test_greek_lemma_repair_never_rewrites_a_proper_name() -> None:
+    """There is no Greek NER, so an invented name lemma keeps its identity."""
+    sentence = _greek_stub_sentence(
+        "Νίκη", [token("Νίκη", word("Νίκη", "νίκησ", "PROPN", None, 0, 4))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "νίκησ"
+    assert sentence.tokens[0].pos == "PROPN"
+
+
+def _greek_feats(morphology: dict[str, str]) -> str | None:
+    return "|".join(f"{key}={value}" for key, value in morphology.items()) or None
+
+
+def _greek_lemma_exception_document() -> dict:
+    return {
+        "version": 1,
+        "exceptions": [
+            {
+                "surface": "ήπιε",
+                "upos": "VERB",
+                "morphology": {"Aspect": "Perf"},
+                "lemma": "πίνω",
+            }
+        ],
+    }
+
+
+def _write_greek_lemma_exceptions(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_lemma_exception_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_lemma_exceptions(
+        tmp_path / "greek_lemma_exceptions.json", _greek_lemma_exception_document()
+    )
+
+    exceptions = load_greek_lemma_exceptions(path)
+
+    assert exceptions[("ήπιε", "VERB", (("Aspect", "Perf"),))] == ("πίνω", "VERB")
+
+
+def test_greek_lemma_exception_loader_accepts_the_committed_table() -> None:
+    exceptions = load_greek_lemma_exceptions()
+    morphology = tuple(
+        sorted(
+            {
+                "Aspect": "Perf",
+                "Mood": "Ind",
+                "Person": "3",
+                "VerbForm": "Fin",
+                "Voice": "Act",
+                "Tense": "Past",
+                "Number": "Sing",
+            }.items()
+        )
+    )
+
+    assert exceptions[("ήπιε", "VERB", morphology)][0] == "πίνω"
+
+
+def test_greek_lemma_exception_loader_rejects_an_empty_table(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"] = []
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="no exceptions"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_an_unknown_version(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["version"] = 2
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="no version 1"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_a_non_object_record(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"] = ["ήπιε"]
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma exception"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_a_duplicate_key(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"].append(dict(document["exceptions"][0]))
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="duplicate Greek lemma exception"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_a_malformed_morphology(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"][0]["morphology"] = ["Aspect=Perf"]
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma exception"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_an_out_of_set_upos(tmp_path: Path) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"][0]["upos"] = "VERBAL"
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma exception"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_loader_rejects_an_out_of_set_target_upos(
+    tmp_path: Path,
+) -> None:
+    document = _greek_lemma_exception_document()
+    document["exceptions"][0]["target_upos"] = "VERBAL"
+    path = _write_greek_lemma_exceptions(tmp_path / "greek_lemma_exceptions.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek lemma exception"):
+        load_greek_lemma_exceptions(path)
+
+
+def test_greek_lemma_exception_repairs_a_wrong_real_headword() -> None:
+    """*ήπιε* is lemmatised *θέτω*; the reviewed exception gives it *πίνω*."""
+    text = "ήπιε"
+    sentence = _greek_stub_sentence(
+        text,
+        [
+            token(
+                "ήπιε",
+                word(
+                    "ήπιε",
+                    "θέτω",
+                    "VERB",
+                    "Aspect=Perf|Mood=Ind|Person=3|VerbForm=Fin|Voice=Act|Tense=Past|Number=Sing",
+                    0,
+                    4,
+                ),
+            )
+        ],
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "πίνω"
+    assert repaired.pos == "VERB"
+    assert repaired.raw_lemma == "θέτω", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_lemma_exception_requires_the_reviewed_morphology() -> None:
+    """The same surface and UPOS with another FEATS keeps the analyzer lemma."""
+    sentence = _greek_stub_sentence(
+        "ήπιε",
+        [
+            token(
+                "ήπιε",
+                word(
+                    "ήπιε",
+                    "θέτω",
+                    "VERB",
+                    "Aspect=Imp|Mood=Ind|Person=3|VerbForm=Fin|Voice=Act|Tense=Pres|Number=Sing",
+                    0,
+                    4,
+                ),
+            )
+        ],
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "θέτω"
+
+
+def test_greek_lemma_exception_requires_the_reviewed_upos() -> None:
+    sentence = _greek_stub_sentence(
+        "ήπιε",
+        [
+            token(
+                "ήπιε",
+                word(
+                    "ήπιε",
+                    "θέτω",
+                    "NOUN",
+                    "Aspect=Perf|Mood=Ind|Person=3|VerbForm=Fin|Voice=Act|Tense=Past|Number=Sing",
+                    0,
+                    4,
+                ),
+            )
+        ],
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "θέτω"
+    assert sentence.tokens[0].pos == "NOUN"
+
+
+def test_greek_lemma_exception_moves_a_wrong_upos() -> None:
+    """*απόψε* is tagged NOUN; the reviewed exception makes it the adverb."""
+    sentence = _greek_stub_sentence(
+        "απόψε",
+        [
+            token(
+                "απόψε",
+                word("απόψε", "άποψη", "NOUN", "Case=Nom|Gender=Fem|Number=Sing", 0, 5),
+            )
+        ],
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "απόψε"
+    assert repaired.pos == "ADV"
+
+
+def test_greek_lemma_exception_repairs_an_elided_form() -> None:
+    """*'ρθω* keeps an invented lemma; the exception gives it *έρχομαι*."""
+    sentence = _greek_stub_sentence(
+        "'ρθω",
+        [
+            token(
+                "'ρθω",
+                word(
+                    "'ρθω",
+                    "'ρθω",
+                    "VERB",
+                    "Aspect=Perf|Mood=Ind|Person=1|Number=Sing|VerbForm=Fin|Voice=Act",
+                    0,
+                    4,
+                ),
+            )
+        ],
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "έρχομαι"
+
+
+def test_greek_lemma_exception_repairs_the_verb_behind_an_aphaeretic_form() -> None:
+    """*φέρ'* is tagged ADP; the reviewed exception restores the verb *φέρνω*."""
+    sentence = _greek_stub_sentence(
+        "φέρ'", [token("φέρ'", word("φέρ'", "φέρ'", "ADP", None, 0, 4))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "φέρνω"
+    assert repaired.pos == "VERB"
+
+
+@pytest.mark.parametrize("analyzer_lemma", ["λέγοντάς", "λέγοντας"])
+def test_greek_lemma_exception_repairs_a_reviewed_gerund(analyzer_lemma: str) -> None:
+    """*Λέγοντάς* is the gerund of *λέγω*, whose dictionary headword is *λέω*.
+
+    The pinned pipeline tags the token ADV with the raw lemma *λέγοντάς*. The
+    exception keys on the written surface, so it still fires after #3939 drops
+    the enclitic accent from the lemma (*λέγοντας*).
+    """
+    sentence = _greek_stub_sentence(
+        "Λέγοντάς",
+        [token("Λέγοντάς", word("Λέγοντάς", analyzer_lemma, "ADV", None, 0, 8))],
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "λέω"
+    assert repaired.pos == "VERB"
+
+
+def test_greek_lemma_exception_runs_after_the_form_table_and_wins(monkeypatch) -> None:
+    """A reviewed exception supersedes a form-table repair of the same token.
+
+    The exception keys on the analyzer's UPOS captured before the form table,
+    so a repair that also moved the UPOS cannot hide the reviewed exception.
+    """
+    repair = producer_module.GreekLemmaRepair(
+        forms={("σfoo", "VERB"): ("πηγαίνω", "NOUN")},
+        headwords=frozenset({("πηγαίνω", "NOUN"), ("φέρνω", "VERB")}),
+        headword_lemmas=frozenset({"πηγαίνω", "φέρνω"}),
+        surface_headwords={},
+    )
+    monkeypatch.setattr(producer_module, "GREEK_LEMMA_REPAIR", repair)
+    monkeypatch.setitem(
+        producer_module.GREEK_LEMMA_EXCEPTIONS, ("σfoo", "VERB", ()), ("φέρνω", "VERB")
+    )
+
+    sentence = _greek_stub_sentence(
+        "σfoo", [token("σfoo", word("σfoo", "invented", "VERB", None, 0, 4))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "φέρνω"
+    assert sentence.tokens[0].pos == "VERB"
+
+
+def test_greek_lemma_exception_drops_the_superseded_form_table_measurement(
+    monkeypatch,
+) -> None:
+    """A repair an exception overrides is not credited to the form table."""
+    repair = producer_module.GreekLemmaRepair(
+        forms={("σfoo", "VERB"): ("πηγαίνω", "VERB")},
+        headwords=frozenset({("πηγαίνω", "VERB"), ("φέρνω", "VERB")}),
+        headword_lemmas=frozenset({"πηγαίνω", "φέρνω"}),
+        surface_headwords={},
+    )
+    monkeypatch.setattr(producer_module, "GREEK_LEMMA_REPAIR", repair)
+    monkeypatch.setitem(
+        producer_module.GREEK_LEMMA_EXCEPTIONS, ("σfoo", "VERB", ()), ("φέρνω", "VERB")
+    )
+    text = "σfoo"
+    sentence = SimpleNamespace(
+        text=text, tokens=[token(text, word(text, "invented", "VERB", None, 0, len(text)))]
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+
+    corpus = producer.analyze(text, "el")
+
+    assert corpus.sentences[0].tokens[0].canonical_lemma == "φέρνω"
+    assert producer.greek_lemma_repairs() == {}
+
+
+def test_greek_lemma_exceptions_apply_every_reviewed_record() -> None:
+    """Every committed record repairs the analyzed key it was reviewed for."""
+    for (surface, upos, morphology), (
+        lemma,
+        target_upos,
+    ) in producer_module.GREEK_LEMMA_EXCEPTIONS.items():
+        sentence = _greek_stub_sentence(
+            surface,
+            [
+                token(
+                    surface,
+                    word(
+                        surface, "invented", upos, _greek_feats(dict(morphology)), 0, len(surface)
+                    ),
+                )
+            ],
+        )
+        repaired = sentence.tokens[0]
+        assert repaired.canonical_lemma == lemma, (surface, upos, morphology)
+        assert repaired.pos == target_upos, (surface, upos, morphology)
+
+
+def test_greek_lemma_exception_keeps_accent_and_diaeresis_distinctions() -> None:
+    """An accentless homograph and a diaeresis word are never folded or matched."""
+    accentless = _greek_stub_sentence(
+        "φιλε",
+        [
+            token(
+                "φιλε",
+                word(
+                    "φιλε",
+                    "φιλε",
+                    "VERB",
+                    "Aspect=Imp|Mood=Ind|Person=1|VerbForm=Fin|Voice=Act|Tense=Pres|Number=Sing",
+                    0,
+                    4,
+                ),
+            )
+        ],
+    )
+    diaeresis = _greek_stub_sentence(
+        "προϊόν",
+        [
+            token(
+                "προϊόν", word("προϊόν", "προϊόν", "NOUN", "Case=Acc|Gender=Neut|Number=Sing", 0, 6)
+            )
+        ],
+    )
+
+    assert accentless.tokens[0].canonical_lemma == "φιλε"
+    assert diaeresis.tokens[0].canonical_lemma == "προϊόν"
+
+
+@pytest.mark.parametrize(
+    ("surface", "lemma", "upos", "expected_lemma"),
+    [
+        ("αυτοκίνητό", "αυτοκίνητό", "NOUN", "αυτοκίνητο"),
+        ("δάσκαλός", "δάσκαλόσ", "NOUN", "δάσκαλοσ"),
+        ("όμορφό", "όμορφόσ", "ADJ", "όμορφοσ"),
+    ],
+)
+def test_greek_enclitic_accent_is_dropped_from_nouns_and_adjectives(
+    surface: str, lemma: str, upos: str, expected_lemma: str
+) -> None:
+    """*αυτοκίνητό*, *δάσκαλός* and *όμορφό* keep one identity, not two."""
+    sentence = _greek_stub_sentence(
+        surface, [token(surface, word(surface, lemma, upos, None, 0, len(surface)))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == expected_lemma
+    assert repaired.raw_lemma == lemma, "the raw lemma is preserved"
+    assert sentence.text == surface, "the source text is never rewritten"
+
+
+def test_greek_enclitic_accent_drop_feeds_the_reviewed_gerund_exception() -> None:
+    """*Λέγοντάς* loses its enclitic accent; the reviewed exception gives *λέω*.
+
+    The form table has no *λέγοντας* row, so the de-accented gerund is repaired
+    by the committed lemma-exception table (#3941).
+    """
+    sentence = _greek_stub_sentence(
+        "Λέγοντάς", [token("Λέγοντάς", word("Λέγοντάς", "λέγοντάς", "ADV", None, 0, 8))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "λέω"
+    assert repaired.pos == "VERB"
+    assert repaired.raw_lemma == "λέγοντάς"
+
+
+def test_greek_enclitic_accent_recovers_a_gerunds_verb_from_the_form_table() -> None:
+    """*Ακούγοντάς* is the gerund of *ακούω*, which the form table knows as a VERB."""
+    sentence = _greek_stub_sentence(
+        "Ακούγοντάς", [token("Ακούγοντάς", word("Ακούγοντάς", "ακούγοντάς", "VERB", None, 0, 10))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "ακούω"
+    assert repaired.pos == "VERB"
+    assert repaired.raw_lemma == "ακούγοντάς", "the raw lemma is preserved"
+
+
+def test_greek_enclitic_accent_records_the_form_table_repair_for_measurement() -> None:
+    """The precision tooling sees a gerund recovered through the form table."""
+    text = "Ακούγοντάς"
+    sentence = SimpleNamespace(
+        text=text,
+        tokens=[token(text, word(text, "ακούγοντάς", "VERB", None, 0, len(text)))],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+
+    producer.analyze(text, "el")
+
+    assert producer.greek_lemma_repairs() == {
+        0: ("Ακούγοντάς", "ακούγοντάς", "ακούγοντάσ", "VERB", "ακούω", "VERB")
+    }
+
+
+@pytest.mark.parametrize(
+    ("surface", "upos"),
+    [
+        ("αυτοκίνητο", "NOUN"),
+        ("λέγοντας", "ADV"),
+        ("πού", "ADV"),
+        ("πώς", "ADV"),
+        ("προϊόν", "NOUN"),
+        ("γαϊδούρί", "NOUN"),
+    ],
+)
+def test_greek_enclitic_accent_leaves_one_accent_diaeresis_and_pairs_unchanged(
+    surface: str, upos: str
+) -> None:
+    """A one-accent, diaeresis or accent-distinct word keeps its identity."""
+    sentence = _greek_stub_sentence(
+        surface, [token(surface, word(surface, surface, upos, None, 0, len(surface)))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == producer_module.canonical_lemma("el", surface)
+    assert sentence.tokens[0].raw_lemma == surface
 
 
 @pytest.mark.parametrize(
@@ -7519,7 +8220,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "9"
+    assert producer.normalization_identity("el")[1] == "12"
     assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

@@ -49,7 +49,7 @@ configured, rather than writing a report with empty provider output.
 
 ### Case set
 
-The case set is versioned (`gloss-review-v3`) and carries the v15 failure and win
+The case set is versioned (`gloss-review-v4`) and carries the v15 failure and win
 classes from #2325:
 
 - `plain_equivalent` — must become the plain lemma equivalent.
@@ -85,9 +85,22 @@ classes from #2325:
   tower and *le tour* a turn or a trick; *la mode* is fashion and *le mode* a
   method.
 
-`cmd/glossreview/testdata/gloss_review_cases_v1.json` and
-`gloss_review_cases_v2.json` preserve the earlier sets, and a test asserts every
-v1 and v2 case still appears unchanged in v3.
+`gloss-review-v4` keeps every v3 case unchanged and adds Greek cases:
+
+- **Formal doublets** — `el-milo-doublet` (*μιλώ* mapped to *μιλάω*) and
+  `el-agapo-doublet` (*αγαπώ* mapped to *αγαπάω*) follow ADR 0188 §3's headword
+  mapping. They guard the post-repair path: the provider is offered the
+  everyday headword's real senses, and each Gloss must give them rather than a
+  lemma mismatch. The "formal variant" meta-sense is not offered as evidence.
+- **Mediopassive senses** — `el-vriskomai-mediopassive`,
+  `el-hanomai-mediopassive` and `el-pantrevomai-mediopassive` follow ADR 0188
+  §1's opaque Full lemmas: *βρίσκομαι* ("to be located"), *χάνομαι* ("to
+  disappear") and *παντρεύομαι* ("to marry"), not the active verbs' meanings.
+
+`cmd/glossreview/testdata/gloss_review_cases_v1.json`,
+`gloss_review_cases_v2.json` and `gloss_review_cases_v3.json` preserve the
+earlier sets, and a test asserts every v1, v2 and v3 case still appears
+unchanged in v4.
 
 Every case carries language, lemma, UPOS, target form, representative sentence,
 frozen meaning evidence, an expected verdict class and, unless it is a mismatch
@@ -130,7 +143,7 @@ operator has recorded every verdict.
 ## Idiom card review
 
 `cmd/glossreview -review idiom` runs the frozen idiom case set
-`idiom-review-v5` through the real idiom codec and the configured provider, at
+`idiom-review-v6` through the real idiom codec and the configured provider, at
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
@@ -210,15 +223,17 @@ go run ./cmd/glossreview -review idiom -language it \
 
 ### Case set
 
-`idiom-review-v5` contains five review classes. It keeps every
-`idiom-review-v4` case unchanged (`testdata/idiom_review_cases_v4.json`), which
+`idiom-review-v6` contains five review classes. It keeps every
+`idiom-review-v5` case unchanged (`testdata/idiom_review_cases_v5.json`), which
+kept every `idiom-review-v4` case (`testdata/idiom_review_cases_v4.json`), which
 kept every `idiom-review-v3` case (`testdata/idiom_review_cases_v3.json`), which
 kept every `idiom-review-v2` case (`testdata/idiom_review_cases_v2.json`) and,
 through v2, every `idiom-review-v1` case
 (`testdata/idiom_review_cases_v1.json`). v2 added cards 4, 13 and 25 of the
 failed [2026-11-08 Italian review](idiom-review-2026-11-08.md) (#2378); v3 added
 cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
-[ADR 0158](../adr/0158-german-idiom-matching.md) §5; v5 adds the French cases:
+[ADR 0158](../adr/0158-german-idiom-matching.md) §5; v5 adds the French cases.
+The classes are:
 
 - **Positive cases** — *in gamba*, *in bocca al lupo* ("good luck"), *macchina
   da scrivere* ("typewriter"), *κάνω τα στραβά μάτια* ("to turn a blind eye")
@@ -267,6 +282,23 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   carries its matching words, and the matcher yields no candidate for it, so a
   token window that joined the clauses would fail it. Missing the entry or a
   word makes the check *inconclusive* rather than a false pass.
+
+`idiom-review-v6` adds the Greek cases:
+
+- **Clitic idioms** — *μου τη δίνει* ("to get on someone's nerves"), with the
+  second-person *σου τη δίνει* proving the weak-pronoun class of ADR 0188 §5,
+  *την πάτησα* ("to get caught out") and *τα φτιάχνω* ("to make up"). The weak
+  pronoun and the object clitics belong to the headword. Their senses are
+  provisional reviewed data until `nlp/reviewed_idioms.json` carries the
+  entries.
+- **Literal-use controls** — *Τα έφτιαξα μόνος μου.* against *τα φτιάχνω*,
+  where the pronoun is literal, and *άκου τι έχω να σου πω* against *τι να σου
+  πω*, where the matcher pairs the idiom's words (ordinals 7, 9, 10, 11) across
+  *έχω* within the gap bound but the clause means "what I have to tell you".
+  Both must return `literal_use`. The *τι να σου πω* case is the guard for the
+  confirmed false positive: it is latent today only because the index has no
+  Greek idiom entry, and #3954 must keep it passing when it adds Greek clitic
+  Idioms (spec #3926 user story 25).
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -354,7 +386,7 @@ Italian idiom cards stay off until a committed report shows all of
 A literal-use or ambiguous control whose card is omitted passes. One whose
 card is confirmed fails its automatic check, which flags the card for grading;
 the gate then counts it like any other card. The report states this gate and leaves the final verdict to the operator. The
-case set stays frozen at `idiom-review-v5`: a failed review does not add its
+case set stays frozen at `idiom-review-v6`: a failed review does not add its
 failures as cases. Reports written before ADR 0115 used a zero-tolerance gate
 and are not re-graded.
 
@@ -399,3 +431,13 @@ and are not re-graded.
   — first French idiom measurement on `idiom-review-v5`, without a Book
   sample: 3/3 French cases correct, both *en fait* clitic controls omitted
   (#3912).
+- [Contextual Gloss v22 Greek baseline, 2026-12-13](contextual-gloss-v22-greek-2026-12-13.md)
+  — first Greek Gloss measurement on `gloss-review-v4`: 5/5 Greek cases
+  correct; the other 34 match the French baseline within run-to-run variance
+  (#3945).
+- [Idiom card Greek baseline, 2026-12-13](idiom-review-v6-greek-2026-12-13.md)
+  — first Greek idiom measurement on `idiom-review-v6`, without a Book sample:
+  4/4 clitic positives confirmed (including the weak-pronoun *σου τη δίνει*),
+  both Greek controls omitted, and the *τι να σου πω* matcher false positive
+  confirmed but latent (#3945); #3954 owns the guard when it adds Greek clitic
+  Idioms.

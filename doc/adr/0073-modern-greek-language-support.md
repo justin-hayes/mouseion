@@ -1,6 +1,6 @@
 # ADR 0073: Modern Greek language support
 
-Status: **Accepted** · Date: 2026-09-19 · Author: Justin + opencode
+Status: **Accepted; canonicalization section amended by [ADR 0188](0188-modern-greek-vocabulary-identity.md) §2** · Date: 2026-09-19 · Author: Justin + opencode
 
 Builds on **ADR 0023** (the NLP service owns language capabilities) and
 **ADR 0063** (Stanza models provisioned on a volume, not the image). Amends
