@@ -109,7 +109,15 @@ Italian is also guarded by the spec #3872 proof tiers:
   `— Vieni? — chiese lui.` stays with the question it follows, and a lone
   leading em or en dash joins the line it opens. Plain prose and the French and
   German behaviours are unchanged, and tokens and source text are never
-  rewritten. This raises Italian's Analysis pipeline identity to version 3.
+  rewritten. This raised Italian's Analysis pipeline identity to version 3.
+- **Ordinal retagging.** An Italian ordinal written as digits (with an optional
+  `°`) or as a Roman numeral is an adjective with `NumType=Ord` whose lemma is
+  the spelled-out ordinal, and that lemma clears the Study frequency floor. The
+  producer emits such a token with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
+  never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
+  stays eligible. The raw lemma and the source text are never rewritten, and
+  lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
+  This raises Italian's Analysis pipeline identity to version 4.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;

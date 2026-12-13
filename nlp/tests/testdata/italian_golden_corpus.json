@@ -18452,7 +18452,7 @@
        "surface": "XVII",
        "raw_lemma": "diciassettesimo",
        "canonical_lemma": "diciassettesimo",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         43,
         47
@@ -18518,8 +18518,8 @@
       },
       {
        "form": "XVII",
-       "lemma": "XVII",
-       "pos": "ADJ",
+       "lemma": "diciassettesimo",
+       "pos": "NUM",
        "span": [
         43,
         47
@@ -18580,7 +18580,7 @@
        "surface": "1",
        "raw_lemma": "1°",
        "canonical_lemma": "1",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         59,
         61
@@ -18677,7 +18677,7 @@
       {
        "form": "1°",
        "lemma": "1",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         59,
         61
@@ -18734,7 +18734,7 @@
        "surface": "XIV",
        "raw_lemma": "XIV",
        "canonical_lemma": "xiv",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         6,
         9
@@ -18828,7 +18828,7 @@
       {
        "form": "XIV",
        "lemma": "xiv",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         6,
         9
@@ -27154,18 +27154,6 @@
   },
   {
    "scope": "target",
-   "id": "sent-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "ordinal-vocabulary",
-   "span": [
-    43,
-    47
-   ],
-   "ticket": "#3877"
-  },
-  {
-   "scope": "target",
    "id": "elis-04",
    "check": "python",
    "invariant": "upos",
@@ -27411,18 +27399,6 @@
     38
    ],
    "ticket": "#3881"
-  },
-  {
-   "scope": "target",
-   "id": "sent-08",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-vocabulary",
-   "span": [
-    43,
-    47
-   ],
-   "ticket": "#3877"
   },
   {
    "scope": "target",
