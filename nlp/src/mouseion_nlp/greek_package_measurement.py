@@ -45,7 +45,7 @@ from mouseion_nlp.model_config import (
 DEFAULT_CORPUS = Path("nlp/tests/testdata/greek_golden_corpus.json")
 DEFAULT_OUTPUT = Path("doc/evidence/greek-package-measurement.md")
 GENERATOR_COMMAND = (
-    "OMP_NUM_THREADS=1 STANZA_RESOURCES_DIR=.stanza_resources "
+    "OMP_NUM_THREADS=4 STANZA_RESOURCES_DIR=.stanza_resources "
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
     "nlp/scripts/measure_greek_packages.py"
 )
@@ -186,6 +186,7 @@ class ReportProvenance:
     stanza_version: str
     provisioning: Provisioning
     boundaries_identical: bool
+    cpu_threads: str = "unset"
 
 
 def _fold(value: str | None) -> str | None:
@@ -725,8 +726,10 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             f"- Corpus: `{provenance.corpus_path}` — {provenance.corpus_description}",
             f"- Corpus SHA-256: `{hashlib.sha256(corpus_bytes).hexdigest()}`",
             f"- Stanza version: `{provenance.stanza_version}`",
-            "- CPU threads: `1` (`OMP_NUM_THREADS=1`); torch oversubscribes a 16-core "
-            "host, and the thread count is a runtime cost, not a model input",
+            "- CPU threads: "
+            f"`{provenance.cpu_threads}` (`OMP_NUM_THREADS={provenance.cpu_threads}`); torch "
+            "oversubscribes a multi-core host, and the thread count is a runtime cost, not "
+            "a model input",
             "- Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the two "
             "variant checkpoints)",
             f"- Regenerate: `{GENERATOR_COMMAND}`",
@@ -894,6 +897,7 @@ def run(corpus_path: Path, output_path: Path) -> int:
                 lemma_dependencies=declared_dependencies(model_dir, "lemma", VARIANT_LEMMA_PACKAGE),
             ),
             boundaries_identical=token_boundaries_match(analyzed),
+            cpu_threads=os.getenv("OMP_NUM_THREADS", "unset"),
         ),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
