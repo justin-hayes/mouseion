@@ -5,8 +5,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import sqlite3
 import stat
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -26,6 +28,21 @@ def load_script():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def test_script_runs_without_pythonpath():
+    # `make dictionary-index` runs the script with no PYTHONPATH, so it must
+    # find mouseion_nlp and the generated protobuf modules on its own.
+    path = Path(__file__).parents[1] / "scripts" / "derive_dictionary_index.py"
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    result = subprocess.run(  # noqa: S603 - fixed interpreter and script path
+        [sys.executable, "-I", str(path), "--help"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
