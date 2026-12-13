@@ -278,11 +278,11 @@ def _french_recommendation(results: Sequence[TargetResult], provisioning: Provis
         + _form_notation(repaired_changed_wrong)
         + f". It fixes {len(fixed)} targets overall and breaks {len(broken)}"
         + _form_notation(broken)
-        + f". The lemma checkpoint grows by {growth}. Every #3908 target needs the "
-        "reviewed lemma-exception table under either package, so the checkpoint "
-        "offers no repair the exception table does not supply more cheaply. "
-        "Switching the French lemma package is a later decision; this measurement "
-        "does not make it."
+        + f". The lemma checkpoint grows by {growth}. Under the variant the "
+        f"{len(repaired_still_wrong)} remaining #3908 targets still need the "
+        "reviewed lemma-exception table, so a checkpoint switch does not retire "
+        "that table. Switching the French lemma package is a later decision; this "
+        "measurement does not make it."
     )
 
 
