@@ -877,8 +877,9 @@ def split_italian_ellipsis_sentences(
     boundary, lets the word be tagged and lemmatized and keeps the ellipsis as
     punctuation. The source text and offsets are never rewritten: Stanza
     reassembles the document by searching for each token in the raw text, so
-    both halves keep their true offsets. A standalone ellipsis, and an ellipsis
-    the tokenizer already emits separately mid-sentence, are left alone.
+    both halves keep their true offsets. A standalone ellipsis, a
+    punctuation-only token such as ``....``, and an ellipsis the tokenizer
+    already emits separately mid-sentence, are left alone.
     """
     split_sentences: list[list[TokenizerToken]] = []
     for tokens in sentences:
@@ -889,14 +890,25 @@ def split_italian_ellipsis_sentences(
             if isinstance(token, tuple):
                 split_tokens.append(token)
                 continue
-            for ellipsis in ITALIAN_ELLIPSES:
-                if token.endswith(ellipsis) and len(token) > len(ellipsis):
-                    split_tokens.extend((token[: -len(ellipsis)], ellipsis))
-                    break
-            else:
-                split_tokens.append(token)
+            split_tokens.extend(_split_fused_italian_ellipsis(token))
         split_sentences.append(split_tokens)
     return split_sentences
+
+
+def _split_fused_italian_ellipsis(token: str) -> tuple[str, ...]:
+    """Split ``token`` into a word and its trailing ellipsis, or keep it whole.
+
+    Only a word fuses with an ellipsis: the part before the ellipsis must hold a
+    letter or digit and must not itself end in a period or an ellipsis, so a
+    punctuation-only token such as ``……`` or ``....`` is never split.
+    """
+    for ellipsis in ITALIAN_ELLIPSES:
+        if not token.endswith(ellipsis):
+            continue
+        stem = token[: -len(ellipsis)]
+        if any(character.isalnum() for character in stem) and stem[-1] not in ".\u2026":
+            return (stem, ellipsis)
+    return (token,)
 
 
 def _italian_abbreviation_stem(token: TokenizerToken) -> str:

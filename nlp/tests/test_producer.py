@@ -2450,12 +2450,38 @@ def test_italian_postprocessor_runs_the_dialogue_merge() -> None:
     assert merge_italian_sentences(sentences) == [["–", "Dimostramelo", "."]]
 
 
-def test_italian_ellipsis_splitter_splits_a_fused_sentence_final_ellipsis() -> None:
-    sentences = [["Era…", "una", "persona", "strana", "."]]
+@pytest.mark.parametrize("ellipsis", ["…", "..."])
+def test_italian_ellipsis_splitter_splits_a_fused_sentence_final_ellipsis(ellipsis: str) -> None:
+    sentences = [["Non", "sapeva", "se", "ridere" + ellipsis], ["Poi", "rise", "."]]
 
     assert split_italian_ellipsis_sentences(sentences) == [
-        ["Era", "…", "una", "persona", "strana", "."]
+        ["Non", "sapeva", "se", "ridere", ellipsis],
+        ["Poi", "rise", "."],
     ]
+
+
+@pytest.mark.parametrize("ellipsis", ["…", "..."])
+def test_italian_ellipsis_splitter_splits_a_fused_ellipsis_inside_a_sentence(
+    ellipsis: str,
+) -> None:
+    sentences = [["Era" + ellipsis, "una", "persona", "strana", "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == [
+        ["Era", ellipsis, "una", "persona", "strana", "."]
+    ]
+
+
+@pytest.mark.parametrize("token", ["……", "....", "…...", "!...", ".…"])
+def test_italian_ellipsis_splitter_leaves_punctuation_only_tokens_whole(token: str) -> None:
+    sentences = [["Aspettava", token], [token], ["Ma", token, "."]]
+
+    assert split_italian_ellipsis_sentences(sentences) == sentences
+
+
+def test_italian_ellipsis_splitter_splits_a_number_before_the_ellipsis() -> None:
+    sentences = [["Nel", "1990…", "Ma"]]
+
+    assert split_italian_ellipsis_sentences(sentences) == [["Nel", "1990", "…", "Ma"]]
 
 
 def test_italian_ellipsis_splitter_splits_a_fused_mid_sentence_ellipsis() -> None:
