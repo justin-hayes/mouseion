@@ -41,6 +41,10 @@ type italianGoldenTarget struct {
 	Pos        string    `json:"pos"`
 	Span       [2]uint64 `json:"span"`
 	Vocabulary bool      `json:"vocabulary"`
+	// Repaired marks a target whose canonical lemma a producer repair replaces
+	// (clitic-host recovery, lemma exception), so Go normalization is compared
+	// with the reviewed lemma, not the analyzer's raw lemma.
+	Repaired bool `json:"repaired"`
 }
 
 type italianGoldenMultiword struct {
@@ -328,7 +332,15 @@ func TestItalianGoldenCompanion(t *testing.T) {
 
 				person := personEntityAt(sentence, ordinal)
 				eligibility := domain.OccurrenceEligible("it", primary.CanonicalLemma, primary.UPOS, primary.Dependency)
-				normalized, err := canonicalization.Normalize("it", primary.RawLemma)
+				// A producer repair replaces the analyzer lemma, so the canonical
+				// lemma is the normalization of the reviewed identity the target
+				// records, not of the raw lemma. Unrepaired targets still compare
+				// the raw lemma, so a Go/Python normalization divergence cannot hide.
+				lemmaSource := primary.RawLemma
+				if target.Repaired {
+					lemmaSource = target.Lemma
+				}
+				normalized, err := canonicalization.Normalize("it", lemmaSource)
 				require.NoError(t, err)
 
 				replay.check(
