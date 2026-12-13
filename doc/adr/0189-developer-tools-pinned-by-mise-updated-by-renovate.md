@@ -1,4 +1,4 @@
-# ADR 0187: Developer tools are pinned by mise and updated by Renovate
+# ADR 0189: Developer tools are pinned by mise and updated by Renovate
 
 Status: **Proposed; amends [ADR 0089](0089-nlp-python-dependency-locking.md) in its §5 and §6** · Date: 2026-12-13 · Author: Justin + OpenCode
 
