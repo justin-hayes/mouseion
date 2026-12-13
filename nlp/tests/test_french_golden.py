@@ -1066,7 +1066,6 @@ def test_french_golden_entry_selection_reads_ids_and_tickets() -> None:
     records = [
         {"id": "op-01", "ticket": "#3904"},
         {"id": "op-03", "ticket": "#3904"},
-        {"id": "mw-07", "ticket": "#3915"},
         {"id": "rg-06", "defect": "accepted-model-limit", "reason": "model limit"},
     ]
     assert _selection(None, records) is None
