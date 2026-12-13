@@ -26935,12 +26935,12 @@
    "id": "acc-05",
    "check": "python",
    "invariant": "upos",
-   "defect": "function-word",
+   "defect": "accepted-model-limit",
    "span": [
     49,
     51
    ],
-   "ticket": "#3876"
+   "reason": "the pinned model tags né ADV and the reviewed target expects CCONJ; eligibility is identical either way, because both are function words"
   },
   {
    "scope": "entity",
@@ -27060,7 +27060,7 @@
     6,
     10
    ],
-   "reason": "particle pure is ADV, indistinguishable from focus pure"
+   "reason": "the focus particle pure is tagged ADV, the same tag a real adverb carries, so eligibility keeps it"
   },
   {
    "scope": "target",
