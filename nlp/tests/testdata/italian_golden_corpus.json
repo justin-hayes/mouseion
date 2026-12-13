@@ -549,7 +549,7 @@
       {
        "surface": "dandoglielo",
        "raw_lemma": "dandogliere",
-       "canonical_lemma": "dandogliere",
+       "canonical_lemma": "dare",
        "pos": "VERB",
        "span": [
         43,
@@ -743,7 +743,7 @@
       {
        "surface": "Dimmi",
        "raw_lemma": "Dimmi",
-       "canonical_lemma": "dimmi",
+       "canonical_lemma": "dire",
        "pos": "VERB",
        "span": [
         0,
@@ -996,8 +996,8 @@
       {
        "surface": "fallo",
        "raw_lemma": "fallo",
-       "canonical_lemma": "fallo",
-       "pos": "NOUN",
+       "canonical_lemma": "fare",
+       "pos": "VERB",
        "span": [
         25,
         30
@@ -1188,8 +1188,8 @@
       {
        "surface": "Alzati",
        "raw_lemma": "alzato",
-       "canonical_lemma": "alzato",
-       "pos": "NOUN",
+       "canonical_lemma": "alzare",
+       "pos": "VERB",
        "span": [
         0,
         6
@@ -1403,7 +1403,7 @@
        "surface": "Fammi",
        "raw_lemma": "fare",
        "canonical_lemma": "fare",
-       "pos": "AUX",
+       "pos": "VERB",
        "span": [
         0,
         5
@@ -1510,7 +1510,7 @@
       {
        "surface": "dillo",
        "raw_lemma": "dillare",
-       "canonical_lemma": "dillare",
+       "canonical_lemma": "dire",
        "pos": "VERB",
        "span": [
         39,
@@ -1692,7 +1692,7 @@
       {
        "surface": "dirtelo",
        "raw_lemma": "dirtelare",
-       "canonical_lemma": "dirtelare",
+       "canonical_lemma": "dire",
        "pos": "VERB",
        "span": [
         10,
@@ -8995,7 +8995,7 @@
        "surface": "Di'",
        "raw_lemma": "dire",
        "canonical_lemma": "dire",
-       "pos": "ADP",
+       "pos": "VERB",
        "span": [
         0,
         3
@@ -11343,7 +11343,7 @@
       {
        "surface": "lasciala",
        "raw_lemma": "lascialare",
-       "canonical_lemma": "lascialare",
+       "canonical_lemma": "lasciare",
        "pos": "VERB",
        "span": [
         45,
@@ -13638,7 +13638,7 @@
       {
        "surface": "smettila",
        "raw_lemma": "smettilare",
-       "canonical_lemma": "smettilare",
+       "canonical_lemma": "smettere",
        "pos": "VERB",
        "span": [
         20,
@@ -13730,13 +13730,14 @@
       },
       {
        "form": "smettila",
-       "lemma": "smetterla",
+       "lemma": "smettere",
        "pos": "VERB",
        "span": [
         20,
         28
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "pending_policy": true
       },
       {
        "form": "gridare",
@@ -17250,7 +17251,7 @@
       {
        "surface": "Dimostramelo",
        "raw_lemma": "dimostramelale",
-       "canonical_lemma": "dimostramelale",
+       "canonical_lemma": "dimostrare",
        "pos": "VERB",
        "span": [
         32,
@@ -21451,7 +21452,7 @@
       {
        "surface": "Smettila",
        "raw_lemma": "smettilare",
-       "canonical_lemma": "smettilare",
+       "canonical_lemma": "smettere",
        "pos": "VERB",
        "span": [
         0,
@@ -24825,7 +24826,7 @@
       {
        "surface": "dirgli",
        "raw_lemma": "dirglire",
-       "canonical_lemma": "dirglire",
+       "canonical_lemma": "dire",
        "pos": "VERB",
        "span": [
         9,
@@ -26918,138 +26919,6 @@
    "id": "encl-02",
    "check": "python",
    "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    43,
-    54
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    0,
-    5
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    25,
-    30
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    25,
-    30
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    0,
-    6
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    0,
-    6
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    0,
-    5
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    39,
-    44
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    10,
-    17
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "apoc-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    20,
-    28
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "morph-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    9,
-    15
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "encl-02",
-   "check": "python",
-   "invariant": "lemma",
    "defect": "lemma-error",
    "span": [
     77,
@@ -27107,18 +26976,6 @@
   },
   {
    "scope": "target",
-   "id": "elis-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "imperative-upos",
-   "span": [
-    0,
-    3
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
    "id": "acc-05",
    "check": "python",
    "invariant": "upos",
@@ -27131,18 +26988,6 @@
   },
   {
    "scope": "entity",
-   "id": "sent-04",
-   "check": "python",
-   "invariant": "entity",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    32,
-    44
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "entity",
    "id": "prep-06",
    "check": "python",
    "invariant": "entity",
@@ -27152,18 +26997,6 @@
     9
    ],
    "reason": "the common noun monti is tagged a person"
-  },
-  {
-   "scope": "target",
-   "id": "sent-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    32,
-    44
-   ],
-   "ticket": "#3883"
   },
   {
    "scope": "target",
@@ -27248,30 +27081,6 @@
     107
    ],
    "reason": "quantifier poca is tagged ADV"
-  },
-  {
-   "scope": "target",
-   "id": "encl-06",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "mwt-enclitic-unsplit",
-   "span": [
-    0,
-    5
-   ],
-   "ticket": "#3883"
-  },
-  {
-   "scope": "target",
-   "id": "elis-04",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "imperative-upos",
-   "span": [
-    0,
-    3
-   ],
-   "ticket": "#3883"
   },
   {
    "scope": "target",

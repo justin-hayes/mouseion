@@ -1773,6 +1773,151 @@ def test_italian_does_not_split_a_contraction_that_is_a_content_word() -> None:
     assert sentence.multiword_tokens == []
 
 
+def _italian_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | None = None):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = ents or []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "it").sentences[0]
+
+
+def test_italian_recovers_the_host_verb_from_a_clitic_cluster() -> None:
+    """*dandoglielo*, *fallo*, *Dimmi* and their doubles count as their verb."""
+    text = "Dandoglielo, fallo, Alzati, Dimmi, dillo, dirtelo, dirgli, smettila, Dimostramelo."
+    tokens = [
+        token("Dandoglielo", word("Dandoglielo", "dandogliere", "VERB", None, 0, 11, id=1)),
+        token(",", word(",", ",", "PUNCT", None, 11, 12, id=2, head=1, deprel="punct")),
+        token("fallo", word("fallo", "fallo", "NOUN", None, 13, 18, id=3, head=1, deprel="conj")),
+        token(",", word(",", ",", "PUNCT", None, 18, 19, id=4, head=3, deprel="punct")),
+        token("Alzati", word("Alzati", "alzato", "NOUN", None, 20, 26, id=5)),
+        token(",", word(",", ",", "PUNCT", None, 26, 27, id=6, head=5, deprel="punct")),
+        token("Dimmi", word("Dimmi", "Dimmi", "VERB", None, 28, 33, id=7)),
+        token(",", word(",", ",", "PUNCT", None, 33, 34, id=8, head=7, deprel="punct")),
+        token("dillo", word("dillo", "dillare", "VERB", None, 35, 40, id=9)),
+        token(",", word(",", ",", "PUNCT", None, 40, 41, id=10, head=9, deprel="punct")),
+        token("dirtelo", word("dirtelo", "dirtelare", "VERB", None, 42, 49, id=11)),
+        token(",", word(",", ",", "PUNCT", None, 49, 50, id=12, head=11, deprel="punct")),
+        token("dirgli", word("dirgli", "dirglire", "VERB", None, 51, 57, id=13)),
+        token(",", word(",", ",", "PUNCT", None, 57, 58, id=14, head=13, deprel="punct")),
+        token("smettila", word("smettila", "smettilare", "VERB", None, 59, 67, id=15)),
+        token(",", word(",", ",", "PUNCT", None, 67, 68, id=16, head=15, deprel="punct")),
+        token("Dimostramelo", word("Dimostramelo", "dimostramelale", "VERB", None, 69, 81, id=17)),
+        token(".", word(".", ".", "PUNCT", None, 81, 82, id=18, head=17, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    recovered = {
+        token.surface: (token.raw_lemma, token.canonical_lemma, token.pos)
+        for token in sentence.tokens
+        if token.pos == "VERB"
+    }
+    assert recovered == {
+        "Dandoglielo": ("dandogliere", "dare", "VERB"),
+        "fallo": ("fallo", "fare", "VERB"),
+        "Alzati": ("alzato", "alzare", "VERB"),
+        "Dimmi": ("Dimmi", "dire", "VERB"),
+        "dillo": ("dillare", "dire", "VERB"),
+        "dirtelo": ("dirtelare", "dire", "VERB"),
+        "dirgli": ("dirglire", "dire", "VERB"),
+        "smettila": ("smettilare", "smettere", "VERB"),
+        "Dimostramelo": ("dimostramelale", "dimostrare", "VERB"),
+    }
+
+
+def test_italian_imperative_truncations_count_as_their_verbs() -> None:
+    """*Di'*, *Fa'*, *Da'*, *Sta'* and *Va'* are verbs, not an ADP or a typo."""
+    tokens = [
+        token("Di'", word("Di'", "dire", "ADP", None, 0, 3, id=1, head=4, deprel="case")),
+        token("Fa'", word("Fa'", "fare", "VERB", None, 4, 7, id=2)),
+        token("Da'", word("Da'", "da", "ADP", None, 8, 11, id=3, head=4, deprel="case")),
+        token("Sta'", word("Sta'", "stare", "VERB", None, 12, 16, id=4)),
+        token("Va'", word("Va'", "andare", "VERB", None, 17, 20, id=5)),
+    ]
+
+    sentence = _italian_stub_sentence("Di' Fa' Da' Sta' Va'", tokens)
+
+    assert [(token.surface, token.canonical_lemma, token.pos) for token in sentence.tokens] == [
+        ("Di'", "dire", "VERB"),
+        ("Fa'", "fare", "VERB"),
+        ("Da'", "dare", "VERB"),
+        ("Sta'", "stare", "VERB"),
+        ("Va'", "andare", "VERB"),
+    ]
+
+
+def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> None:
+    """A determiner noun, a non-verb ending and an invented stem are untouched."""
+    tokens = [
+        token("Il", word("Il", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token("fallo", word("fallo", "fallo", "NOUN", None, 3, 8, id=2)),
+        token("bello", word("bello", "bello", "NOUN", None, 9, 14, id=3)),
+        token("collo", word("collo", "collo", "NOUN", None, 15, 20, id=4)),
+        token("stati", word("stati", "essere", "AUX", None, 21, 26, id=5)),
+        token("addormentati", word("addormentati", "addormentato", "VERB", None, 27, 39, id=6)),
+        token("qwxzalo", word("qwxzalo", "qwxzare", "VERB", None, 40, 47, id=7)),
+    ]
+
+    sentence = _italian_stub_sentence("Il fallo bello collo stati addormentati qwxzalo", tokens)
+
+    assert [(token.canonical_lemma, token.pos) for token in sentence.tokens] == [
+        ("il", "DET"),
+        ("fallo", "NOUN"),
+        ("bello", "NOUN"),
+        ("collo", "NOUN"),
+        ("essere", "AUX"),
+        ("addormentato", "VERB"),
+        ("qwxzare", "VERB"),
+    ]
+
+
+def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
+    """*Dimostramelo* is a verb, so the model's person tag on it is dropped."""
+    text = "Dimostramelo."
+    tokens = [
+        token("Dimostramelo", word("Dimostramelo", "dimostramelale", "VERB", None, 0, 12, id=1)),
+        token(".", word(".", ".", "PUNCT", None, 12, 13, id=2, head=1, deprel="punct")),
+    ]
+    entity = SimpleNamespace(type="PER", start_char=0, end_char=12)
+    sentence = _italian_stub_sentence(text, tokens, ents=[entity])
+
+    assert sentence.tokens[0].canonical_lemma == "dimostrare"
+    assert sentence.tokens[0].pos == "VERB"
+    assert list(sentence.named_entities) == []
+
+    # A place name is not a clitic verb and survives the mapping.
+    place = SimpleNamespace(type="LOC", start_char=0, end_char=12)
+    sentinel = [
+        token("Dimostramelo", word("Dimostramelo", "dimostramelale", "VERB", None, 0, 12, id=1)),
+        token(".", word(".", ".", "PUNCT", None, 12, 13, id=2, head=1, deprel="punct")),
+    ]
+    kept = _italian_stub_sentence(text, sentinel, ents=[place])
+    assert [(entity.type, entity.first_word_ordinal) for entity in kept.named_entities] == [
+        ("place", 0)
+    ]
+
+
+def test_italian_rejoins_an_unreviewed_multiword_split() -> None:
+    """An analyzer split that is neither a contraction nor a clitic is one word."""
+    text = "Il pane."
+    tokens = [
+        token("Il", word("Il", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token(
+            "pane",
+            word("pa", "pa", "NOUN", None, 3, 7, id=2, head=0),
+            word("ne", "ne", "PRON", None, 3, 7, id=3, head=2, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 7, 8, id=4, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["Il", "pane", "."]
+    assert sentence.tokens[1].canonical_lemma == "pane"
+    assert sentence.multiword_tokens == []
+
+
 def test_greek_linguistic_regression_fixture() -> None:
     """Lock the normalized contract to representative Greek Stanza output."""
     first = "ΣΤΟ σπίτι ο Νίκος διαβάζει ιστορίες."
@@ -4036,7 +4181,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == "8"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -4289,7 +4434,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "7")
+    assert producer.normalization_identity("it") == ("italian", "8")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

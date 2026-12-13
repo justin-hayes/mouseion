@@ -18,7 +18,7 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "7"
+	ItalianProfileVersion = "8"
 
 	// italianLanguage is the base language tag the profile serves.
 	italianLanguage = "it"
@@ -26,7 +26,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7"}
 
 // ItalianProfile derives vocabulary identity keys for Italian. It applies NFC
 // normalization and full Unicode case folding while keeping accents

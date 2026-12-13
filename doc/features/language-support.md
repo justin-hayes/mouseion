@@ -97,11 +97,27 @@ Italian is also guarded by the spec #3872 proof tiers:
   collapse back to one word, so *bel* is *bello* ADJ and *nulla* is one PRON.
   Contraction components are ADP + DET, never content-word identities
   ([ADR 0102](../adr/0102-french-language-support.md)), and a content word
-  that shares a written form (*collo*, *pelle*) keeps its analysis. Every other
-  analyzer split, including a clitic cluster, passes through unchanged until
-  #3883 adds the closed clitic-cluster set. This raised Italian's Analysis
-  pipeline identity to version 7, so existing Italian Books are offered an
-  Analysis update.
+  that shares a written form (*collo*, *pelle*) keeps its analysis. A
+  Multiword split is accepted only for a table contraction or one of the
+  reviewed clitic clusters; any other analyzer split is rejoined as one word.
+  This raised Italian's Analysis pipeline identity to version 7, so existing
+  Italian Books are offered an Analysis update.
+- **Clitic-on-verb host recovery (producer).** When the analyzer leaves a
+  clitic-on-verb written form whole, the producer gives it the host verb as
+  canonical lemma and VERB: *dillo* → *dire*, *dandoglielo* → *dare*,
+  *Dimostramelo* → *dimostrare*, *Alzati* → *alzare*. It uses the clitic-chain
+  suffixes (*-mi*, *-ti*, *-si*, *-ci*, *-vi*, *-lo*, *-la*, *-li*, *-le*,
+  *-ne*, *-gli*, *-glie-* and the doubled chains), a closed imperative table
+  (*di'*, *fa'*, *da'*, *sta'*, *va'* and the doubled-clitic imperatives), and
+  infinitive restoration (*dir* → *dire*). A recovery is accepted only when
+  the recovered lemma is in the committed Italian Study frequency table, so an
+  invented stem never becomes a word; a determiner before a noun keeps the
+  noun reading (*il fallo*). The raw lemma and the source text are never
+  rewritten. A person Named entity that had covered a recovered verb
+  (*Dimostramelo*) is dropped. The precision measurement is
+  [evidence](../evidence/italian-clitic-recovery-precision.md). This raised
+  Italian's Analysis pipeline identity to version 8, so existing Italian Books
+  are offered an Analysis update.
 - **Dedicated normalization profile.** Italian analyses carry the `italian`
   profile, registered under the same name in the Go canonicalization registry
   and the producer (the canonicalization profile is version 2). It applies NFC

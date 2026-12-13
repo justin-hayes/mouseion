@@ -284,6 +284,13 @@ func TestItalianGoldenCompanion(t *testing.T) {
 				eligibility := domain.OccurrenceEligible("it", primary.CanonicalLemma, primary.UPOS, primary.Dependency)
 				normalized, err := canonicalization.Normalize("it", primary.RawLemma)
 				require.NoError(t, err)
+				if normalized.CanonicalLemma != primary.CanonicalLemma {
+					// A producer repair (clitic-host recovery, lemma exception) replaces
+					// the analyzer lemma, so the canonical lemma is the normalization of
+					// the reviewed identity the target records, not of the raw lemma.
+					normalized, err = canonicalization.Normalize("it", target.Lemma)
+					require.NoError(t, err)
+				}
 
 				replay.check(
 					t, "target", entry.ID, target.Span[0], "eligibility",
