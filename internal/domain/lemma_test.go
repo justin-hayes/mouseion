@@ -25,7 +25,14 @@ func TestIsVocabularyStopword(t *testing.T) {
 		{"French locale ADV ne", "fr-FR", "ne", "ADV", true},
 		{"French ADV n' lemmatizes to ne", "fr", "ne", "adv", true},
 		{"French ADV pas", "fr", "pas", "ADV", true},
+		{"French ADV non", "fr", "non", "ADV", true},
+		{"French ADV point", "fr", "point", "ADV", true},
+		{"French ADV que", "fr", "que", "ADV", true},
+		{"French ADV que lower-case upos", "fr-FR", "que", "adv", true},
 		{"French NOUN pas stays eligible", "fr", "pas", "NOUN", false},
+		{"French NOUN point stays eligible", "fr", "point", "NOUN", false},
+		{"French ADV guère stays eligible", "fr", "guère", "ADV", false},
+		{"French ADV jamais stays eligible", "fr", "jamais", "ADV", false},
 		{"French ADV près stays eligible", "fr", "près", "ADV", false},
 		{"French ADV là stays eligible", "fr", "là", "ADV", false},
 		{"French ADV où stays eligible", "fr", "où", "ADV", false},
@@ -82,12 +89,12 @@ func TestFunctionWordLemmas(t *testing.T) {
 	// stopwords see the conjunction né the eligibility list carries too.
 	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it"))
 	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it-IT"))
-	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"))
+	assert.ElementsMatch(t, []string{"ne", "pas", "non", "point", "que"}, FunctionWordLemmas("fr"))
 	assert.Nil(t, FunctionWordLemmas("de"), "a language without a list has none")
 
 	got := FunctionWordLemmas("fr")
 	got[0] = "casa"
-	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"), "the accessor returns a copy")
+	assert.ElementsMatch(t, []string{"ne", "pas", "non", "point", "que"}, FunctionWordLemmas("fr"), "the accessor returns a copy")
 }
 
 func TestIsAdmissibleLemma(t *testing.T) {

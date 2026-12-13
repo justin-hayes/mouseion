@@ -2134,12 +2134,68 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         )
 
 
-def test_idiom_headword_normalisation_is_italian_only():
+def test_french_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
+    module = load_script()
+    cases = {
+        # Already the analysis's words.
+        "avoir beau": ["avoir", "beau"],
+        "prendre la mouche": ["prendre", "la", "mouche"],
+        # An elision splits at the apostrophe, typographic apostrophe included.
+        "s'en prendre à": ["s'", "en", "prendre", "à"],
+        "d'œil": ["d'", "œil"],
+        "d\u2019accord": ["d'", "accord"],
+        # A contraction expands into its two words, including after an elision.
+        "au fur et à mesure": ["à", "le", "fur", "et", "à", "mesure"],
+        "du jour au lendemain": ["de", "le", "jour", "à", "le", "lendemain"],
+        "des fois": ["de", "les", "fois"],
+        "aux abois": ["à", "les", "abois"],
+        "jusqu'au bout": ["jusqu'", "à", "le", "bout"],
+        "jusqu'aux dents": ["jusqu'", "à", "les", "dents"],
+    }
+    for headword, expected in cases.items():
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("fr", words) == expected
+
+
+def test_french_single_word_idiom_splits_into_matchable_words():
+    module = load_script()
+    # *d'accord* is one whitespace word that is never multiword until split.
+    assert module.idiom_matching_words("fr", ["d'accord"]) == ["d'", "accord"]
+
+
+def test_french_idioms_already_matched_keep_their_headword_words():
+    module = load_script()
+    # The probe's 14 matches carry no fused word, so normalisation leaves them
+    # unchanged and the ordered matcher still sees them.
+    matched = [
+        "avoir beau",
+        "faire semblant",
+        "prendre la mouche",
+        "laisser de côté",
+        "en vouloir",
+        "chemin de fer",
+        "pomme de terre",
+        "tout à coup",
+        "quand même",
+        "il y a",
+        "à peu près",
+        "le long de",
+        "à la mode",
+        "sans cesse",
+    ]
+    for headword in matched:
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("fr", words) == words
+
+
+def test_idiom_headword_normalisation_is_french_and_italian():
     module = load_script()
     function_words = module.GermanFunctionWords()
     cases = [
         ("de", "in den Arm nehmen", ["in", "den", "Arm", "nehmen"]),
-        ("fr", "tomber d'accord", ["tomber", "d'accord"]),
+        ("fr", "tomber d'accord", ["tomber", "d'", "accord"]),
+        # Italian does not split a contraction that follows an elision.
+        ("it", "tutt'al più", ["tutt'", "al", "più"]),
         ("el", "κάνω τα στραβά μάτια", ["κάνω", "τα", "στραβά", "μάτια"]),
     ]
     for language, headword, expected in cases:
@@ -2190,6 +2246,39 @@ def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_
         "per amor del cielo": {"per", "amore", "di", "il", "cielo"},
         "essere d'accordo": {"essere", "d'", "accordo"},
         "voler dire": {"volere", "dire"},
+    }
+
+
+def test_idiom_lookup_indexes_french_contraction_and_elision_words(tmp_path: Path):
+    module = load_script()
+    headwords = ["coup d'œil", "s'en prendre à", "pour l'instant", "du jour", "jusqu'au bout"]
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "fr",
+                "pos": "phrase",
+                "senses": [{"glosses": ["fixture"]}],
+            }
+            for headword in headwords
+        ],
+    )
+
+    # The source headword stays the display form.
+    assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
+        headwords
+    )
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "coup d'œil": {"coup", "d'", "œil"},
+        "s'en prendre à": {"s'", "en", "prendre", "à"},
+        "pour l'instant": {"pour", "l'", "instant"},
+        "du jour": {"de", "le", "jour"},
+        "jusqu'au bout": {"jusqu'", "à", "le", "bout"},
     }
 
 

@@ -585,7 +585,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
-		"fr": {Name: "french", Version: canonicalization.FrenchProfileVersion},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
 		"el": {Name: "modern-greek", Version: "3"},
 	}
 	h.pipeline.mu.Unlock()
@@ -667,11 +667,10 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 }
 
 // TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
-// holds that a French Book analysed under the previous French identity is
-// offered an Analysis update when the shipped french profile becomes current,
-// while German, Italian and Greek Books stay current, and that the update
-// carries the French Book's Lemma correction and Occurrence exclusion
-// (ADR 0107, ADR 0126).
+// holds that a French Book analysed under the previous French version is
+// offered an Analysis update when the shipped French profile advances, while
+// German, Italian and Greek Books stay current, and that the update carries the
+// French Book's Lemma correction and Occurrence exclusion (ADR 0107, ADR 0126).
 func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -680,17 +679,17 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 	h.pipeline.mu.Lock()
 	h.pipeline.languages = []string{"fr", "de", "it", "el"}
 	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
-		"fr": {Name: canonicalization.FrenchProfileName, Version: "5"},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: "4"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
 		"el": {Name: "modern-greek", Version: "3"},
 	}
 	h.pipeline.mu.Unlock()
 
-	french, frenchSource, original := h.analyzedToReadBookIn(t, ctx, "french", "fr")
-	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german", "de")
-	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian", "it")
-	_, greekSource, _ := h.analyzedToReadBookIn(t, ctx, "greek", "el")
+	french, frenchSource, original := h.analyzedToReadBookIn(t, ctx, "french-raise", "fr")
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-raise", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian-raise", "it")
+	_, greekSource, _ := h.analyzedToReadBookIn(t, ctx, "greek-raise", "el")
 	sources := []string{frenchSource.ID, germanSource.ID, italianSource.ID, greekSource.ID}
 
 	var analysedProfile, analysedVersion, analysedLanguage string
@@ -701,7 +700,7 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 		JOIN normalized_corpus_artifacts a ON a.content_hash=c.artifact_hash
 		WHERE cai.owner_id=$1 AND cai.book_id=$2`, h.owner, french.ID).
 		Scan(&analysedProfile, &analysedVersion, &analysedLanguage))
-	assert.Equal(t, []string{"french", "5", "fr"}, []string{analysedProfile, analysedVersion, analysedLanguage})
+	assert.Equal(t, []string{canonicalization.FrenchProfileName, "4", "fr"}, []string{analysedProfile, analysedVersion, analysedLanguage})
 
 	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
@@ -711,7 +710,7 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
 	_, err = h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
-		VALUES($1,$2,$3,$4,$5,0,3,'plus','french','5',false),
+		VALUES($1,$2,$3,$4,$5,0,3,'étiquette','french','4',false),
 		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, french.ID, corpusID, original.RunID, documentID)
 	require.NoError(t, err)
 
@@ -756,7 +755,7 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 		got = append(got, decision)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []carried{{0, "plus", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+	assert.Equal(t, []carried{{0, "étiquette", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
 
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
