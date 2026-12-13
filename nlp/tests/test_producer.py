@@ -18,6 +18,8 @@ from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_lang
 from mouseion_nlp.producer import (
     FrenchLemmaException,
     TokenizerToken,
+    french_compound_headword,
+    french_is_elided_function_word,
     load_french_lemma_exceptions,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
@@ -5209,6 +5211,177 @@ def test_french_elision_contraction_and_clitic_expansion() -> None:
     assert artifact.normalization_profile.name == "french"
 
 
+def _french_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "fr").sentences[0]
+
+
+def test_french_rejoins_a_split_compound_as_the_dictionary_headword() -> None:
+    """*rendez-vous* is one NOUN, and a head naming the dropped half follows it."""
+    text = "Notre rendez-vous approche ."
+    tokens = [
+        token("Notre", word("Notre", "son", "DET", None, 0, 5, id=1, head=2, deprel="det")),
+        token(
+            "rendez",
+            word(
+                "rendez",
+                "rendre",
+                "NOUN",
+                "Gender=Masc|Number=Sing",
+                6,
+                12,
+                id=2,
+                head=4,
+                deprel="obj",
+            ),
+        ),
+        token("-vous", word("vous", "vous", "PRON", None, 12, 17, id=3, head=2, deprel="appos")),
+        token("approche", word("approche", "approcher", "VERB", None, 18, 26, id=4, head=0)),
+        token(".", word(".", ".", "PUNCT", None, 27, 28, id=5, head=3, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Notre",
+        "rendez-vous",
+        "approche",
+        ".",
+    ]
+    merged = sentence.tokens[1]
+    assert (merged.canonical_lemma, merged.pos) == ("rendez-vous", "NOUN")
+    assert (merged.location.start_offset, merged.location.end_offset) == (6, 17)
+    assert merged.morphology == {"Gender": "Masc", "Number": "Sing"}
+    assert sentence.tokens[3].head == 1, "the dropped half's dependents follow the merged word"
+
+
+def test_french_rejoins_presqu_ile_as_one_noun() -> None:
+    text = "La presqu'île est belle."
+    tokens = [
+        token("La", word("La", "le", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token(
+            "presqu'",
+            word("presqu'", "presque", "ADJ", None, 3, 10, id=2, head=3, deprel="amod"),
+        ),
+        token("île", word("île", "île", "NOUN", None, 10, 13, id=3, head=4, deprel="nsubj")),
+        token("est", word("est", "être", "AUX", None, 14, 17, id=4, head=0)),
+        token("belle", word("belle", "beau", "ADJ", None, 18, 23, id=5, head=4, deprel="xcomp")),
+        token(".", word(".", ".", "PUNCT", None, 23, 24, id=6, head=4, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "La",
+        "presqu'île",
+        "est",
+        "belle",
+        ".",
+    ]
+    merged = sentence.tokens[1]
+    assert (merged.canonical_lemma, merged.pos) == ("presqu'île", "NOUN")
+    assert (merged.dependency, merged.head) == ("nsubj", 2)
+
+
+def test_french_rejoins_a_dated_compound_form_to_its_current_headword() -> None:
+    """*entr'ouvrit* is a form of the dated *entr'ouvrir*, so it is *entrouvrir*."""
+    text = "Elle entr'ouvrit la porte."
+    tokens = [
+        token("Elle", word("Elle", "lui", "PRON", None, 0, 4, id=1, head=2, deprel="nsubj")),
+        token("entr'", word("entr'", "entrer", "VERB", None, 5, 10, id=2, head=0)),
+        token(
+            "ouvrit",
+            word("ouvrit", "ouvrir", "VERB", None, 10, 16, id=3, head=2, deprel="xcomp"),
+        ),
+        token("la", word("la", "le", "DET", None, 17, 19, id=4, head=5, deprel="det")),
+        token("porte", word("porte", "porte", "NOUN", None, 20, 25, id=5, head=2, deprel="obj")),
+        token(".", word(".", ".", "PUNCT", None, 25, 26, id=6, head=2, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Elle",
+        "entr'ouvrit",
+        "la",
+        "porte",
+        ".",
+    ]
+    merged = sentence.tokens[1]
+    assert (merged.canonical_lemma, merged.pos) == ("entrouvrir", "VERB")
+    assert merged.raw_lemma == "entrouvrir", "the dictionary headword is the raw lemma too"
+    assert (merged.dependency, merged.head) == ("root", 1), "the compound is the sentence root"
+
+
+def test_french_keeps_whole_compounds_and_unlisted_hyphen_pairs_split() -> None:
+    """A whole compound is untouched; a pair the dictionary does not hold stays split."""
+    text = "aujourd'hui dit-il."
+    tokens = [
+        token("aujourd'hui", word("aujourd'hui", "aujourd'hui", "ADV", None, 0, 11, id=1)),
+        token("dit", word("dit", "dire", "VERB", None, 12, 15, id=2, head=0)),
+        token("-il", word("il", "lui", "PRON", None, 15, 18, id=3, head=2, deprel="nsubj")),
+        token(".", word(".", ".", "PUNCT", None, 18, 19, id=4, head=2, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["aujourd'hui", "dit", "il", "."]
+
+
+def test_french_verb_plus_clitic_cluster_stays_split() -> None:
+    """A dictionary-listed inversion is still a verb phrase, not one compound."""
+    text = "Y a-t-il un danger ?"
+    tokens = [
+        token("Y", word("Y", "y", "PRON", None, 0, 1, id=1, head=3, deprel="obl")),
+        token("a", word("a", "avoir", "AUX", None, 2, 3, id=2, head=0)),
+        token("-t-il", word("il", "lui", "PRON", None, 3, 8, id=3, head=2, deprel="nsubj")),
+        token("un", word("un", "un", "DET", None, 9, 11, id=4, head=5, deprel="det")),
+        token("danger", word("danger", "danger", "NOUN", None, 12, 18, id=5, head=2, deprel="obj")),
+        token("?", word("?", "?", "PUNCT", None, 19, 20, id=6, head=2, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["Y", "a", "il", "un", "danger", "?"]
+
+
+@pytest.mark.parametrize(
+    ("elided", "word_text"),
+    [("l'", "île"), ("d'", "accord"), ("qu'", "il"), ("jusqu'", "à")],
+)
+def test_french_never_merges_an_elided_function_word(elided: str, word_text: str) -> None:
+    text = f"{elided}{word_text} fin"
+    tokens = [
+        token(elided, word(elided, word_text, "DET", None, 0, len(elided))),
+        token(
+            word_text,
+            word(word_text, word_text, "NOUN", None, len(elided), len(text) - 4, id=2, head=0),
+        ),
+        token("fin", word("fin", "fin", "NOUN", None, len(text) - 3, len(text), id=3, head=2)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [elided, word_text, "fin"]
+
+
+def test_french_compound_headword_guard_shares_the_closed_lexicon() -> None:
+    """The guard #3907 reuses answers for lexical compounds only."""
+    assert french_compound_headword("rendez-vous") == ("rendez-vous", "NOUN")
+    assert french_compound_headword("presqu’île") == ("presqu'île", "NOUN")
+    assert french_compound_headword("chez-soi") == ("chez-soi", "NOUN")
+    assert french_compound_headword("celui-là") == ("celui-là", "PRON")
+    # A dictionary-listed verb plus clitic is a verb phrase, not a compound.
+    for cluster in ("a-t-il", "appelez-vous", "savez-vous", "Excusez-moi", "puis-je", "Vas-y"):
+        assert french_compound_headword(cluster) is None, cluster
+    assert french_is_elided_function_word("Qu'")
+    assert not french_is_elided_function_word("presqu'")
+
+
 def _french_producer_sentence(*parts: tuple[str, str, str, str | None]) -> SimpleNamespace:
     """Build one French sentence from (surface, lemma, upos, feats) words."""
     tokens = []
@@ -5866,3 +6039,43 @@ def test_german_recoveries_and_hin_verbs_still_reattach() -> None:
             spec.append(("sie", "sie", "PRON", 2, "obl"))
         spec.append((particle, particle, "ADV", 2, "compound:prt"))
         assert _separable_case(text, spec)[1].canonical_lemma == expected
+
+
+def test_french_compound_merge_takes_an_outside_governor_or_becomes_root() -> None:
+    """When every fragment's governor is inside the compound, it is the root."""
+    text = "rendez-vous"
+    tokens = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 0, 6, id=1, head=2)),
+        token("-vous", word("vous", "vous", "PRON", None, 6, 11, id=2, head=1)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["rendez-vous"]
+    assert (sentence.tokens[0].dependency, sentence.tokens[0].head) == ("root", 0)
+
+
+def test_french_compound_pair_separated_by_a_space_stays_split() -> None:
+    text = "rendez vous"
+    tokens = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 0, 6, id=1, head=0)),
+        token("vous", word("vous", "vous", "PRON", None, 7, 11, id=2, head=0)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["rendez", "vous"]
+
+
+def test_french_compound_merge_reads_token_text_not_document_offsets() -> None:
+    """The written form comes from the tokens; offsets are document-global."""
+    text = "rendez-vous"
+    tokens = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 100, 106, id=1, head=0)),
+        token("-vous", word("vous", "vous", "PRON", None, 106, 111, id=2, head=1)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["rendez-vous"]
+    assert sentence.tokens[0].canonical_lemma == "rendez-vous"
