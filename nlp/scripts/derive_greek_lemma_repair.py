@@ -21,7 +21,9 @@ Study frequency tables. A form is kept only when:
 - the row's senses name exactly one target, and that target is a headword of
   the same Universal POS;
 - the relation is not a diminutive or augmentative (*σπιτάκι*, *κοριτσάκι* keep
-  their own headwords).
+  their own headwords);
+- the target is not a nominalised masculine plural (*φτωχοί*, "the poor"),
+  whose identity ADR 0188 §7 gives to the adjective (*φτωχός*).
 
 A target the dictionary lists only as "passive of X" is followed one hop to X,
 so a compositional passive (*πλύθηκα*) counts as its active verb (*πλένω*).
@@ -268,6 +270,27 @@ def headword_evidence(
     return headwords, surface, participles
 
 
+def nominalised_plurals(entries: dict[str, list[tuple[str, list[dict]]]]) -> set[tuple[str, str]]:
+    """Return the nominalised masculine-plural headwords (*φτωχοί*, "the poor").
+
+    ADR 0188 §7 gives a nominalised adjective the adjective's identity. The
+    index lists "the poor" as a NOUN headword *φτωχοί* whose own lemma is only
+    the masculine plural of the adjective *φτωχός*, so its inflected NOUN rows
+    (*φτωχούς*) would rewrite the adjective's reviewed identity whenever the
+    analyzer tags the token NOUN. A NOUN headword whose lemma's adjective row
+    is only masculine-plural form-of senses is therefore never a repair target;
+    another POS of the same lemma (the pronoun *μερικοί*) is unaffected.
+    """
+    return {
+        (lemma, "NOUN")
+        for lemma, rows in entries.items()
+        for upos, senses in rows
+        if upos == "ADJ"
+        and senses
+        and all(is_form_of(sense) and {"masculine", "plural"} <= tags_of(sense) for sense in senses)
+    }
+
+
 def form_target(senses: list[dict], passives: dict[str, str]) -> tuple[str, bool] | None:
     """Return a row's unique headword and whether a passive hop reached it.
 
@@ -326,7 +349,12 @@ def derive_forms(
     passives: dict[str, str],
     participles: set[str],
 ) -> dict[tuple[str, str], str]:
-    """Return each qualifying (form, UPOS) row's dictionary headword."""
+    """Return each qualifying (form, UPOS) row's dictionary headword.
+
+    ``headwords`` are the rows a form may target; the caller leaves out the
+    nominalised plurals (ADR 0188 §7) here while still publishing them as
+    ordinary-sense rows.
+    """
     forms: dict[tuple[str, str], str] = {}
     for lemma, rows in entries.items():
         for upos, senses in rows:
@@ -342,7 +370,8 @@ def derive(
 ) -> tuple[list[dict[str, str]], dict[str, list[str]], dict[str, list[str]]]:
     """Return the sorted forms, headwords and surface headwords of the table."""
     headwords, surface, participles = headword_evidence(entries)
-    forms = derive_forms(entries, frequency, headwords, passive_map(entries), participles)
+    targets = headwords - nominalised_plurals(entries)
+    forms = derive_forms(entries, frequency, targets, passive_map(entries), participles)
     form_records = [
         {"form": form, "upos": upos, "lemma": forms[(form, upos)]} for form, upos in sorted(forms)
     ]

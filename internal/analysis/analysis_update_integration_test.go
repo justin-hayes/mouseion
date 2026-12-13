@@ -110,16 +110,17 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		}
 	}
 	length := uint64(len([]rune(req.Document.Text)))
+	// parsed builds one token of a fixture sentence with its parse.
+	parsed := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
+		return analyzer.Token{
+			Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
+			Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
+		}
+	}
 	if req.Language == "el" && greekEnclitic {
 		car := "αυτοκίνητό"
 		if greekFixed {
 			car = "αυτοκίνητο"
-		}
-		token := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
-			return analyzer.Token{
-				Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
-				Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
-			}
 		}
 		return analyzer.Result{
 			SchemaVersion: "1.0.0", Language: req.Language,
@@ -128,9 +129,9 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			Sentences: []analyzer.Sentence{{
 				Text: req.Document.Text,
 				Tokens: []analyzer.Token{
-					token("το", "ο", "ο", "DET", "det", 0, 2, 1),
-					token("αυτοκίνητό", "αυτοκίνητό", car, "NOUN", "root", 3, 13, 1),
-					token("μου", "μου", "μου", "PRON", "nmod", 14, 17, 1),
+					parsed("το", "ο", "ο", "DET", "det", 0, 2, 1),
+					parsed("αυτοκίνητό", "αυτοκίνητό", car, "NOUN", "root", 3, 13, 1),
+					parsed("μου", "μου", "μου", "PRON", "nmod", 14, 17, 1),
 				},
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
 			}},
@@ -142,12 +143,6 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			eida = "βλέπω"
 		}
 		patéra := "πατέρα"
-		token := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
-			return analyzer.Token{
-				Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
-				Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
-			}
-		}
 		return analyzer.Result{
 			SchemaVersion: "1.0.0", Language: req.Language,
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
@@ -155,9 +150,9 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			Sentences: []analyzer.Sentence{{
 				Text: req.Document.Text,
 				Tokens: []analyzer.Token{
-					token("είδα", "έδω", eida, "VERB", "root", 0, 4, 0),
-					token("τον", "ο", "ο", "DET", "det", 5, 8, 2),
-					token("πατέρα", "πατέρα", patéra, "NOUN", "obj", 9, 15, 0),
+					parsed("είδα", "έδω", eida, "VERB", "root", 0, 4, 0),
+					parsed("τον", "ο", "ο", "DET", "det", 5, 8, 2),
+					parsed("πατέρα", "πατέρα", patéra, "NOUN", "obj", 9, 15, 0),
 				},
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
 			}},
@@ -188,12 +183,6 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		if rewritten {
 			fatta = "farcela"
 		}
-		token := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
-			return analyzer.Token{
-				Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
-				Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
-			}
-		}
 		return analyzer.Result{
 			SchemaVersion: "1.0.0", Language: req.Language,
 			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
@@ -201,14 +190,14 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 			Sentences: []analyzer.Sentence{{
 				Text: req.Document.Text,
 				Tokens: []analyzer.Token{
-					token("ce", "ce", "ce", "PRON", "expl", 0, 2, 3),
-					token("l'", "lo", "lo", "PRON", "obj", 3, 5, 3),
-					token("ho", "avere", "avere", "AUX", "aux", 5, 7, 3),
-					token("fatta", "fare", fatta, "VERB", "root", 8, 13, 3),
-					token("a", "a", "a", "ADP", "mark", 14, 15, 5),
-					token("superare", "superare", "superare", "VERB", "xcomp", 16, 24, 3),
-					token("l'", "il", "il", "DET", "det", 25, 27, 7),
-					token("esame", "esame", "esame", "NOUN", "obj", 27, 32, 5),
+					parsed("ce", "ce", "ce", "PRON", "expl", 0, 2, 3),
+					parsed("l'", "lo", "lo", "PRON", "obj", 3, 5, 3),
+					parsed("ho", "avere", "avere", "AUX", "aux", 5, 7, 3),
+					parsed("fatta", "fare", fatta, "VERB", "root", 8, 13, 3),
+					parsed("a", "a", "a", "ADP", "mark", 14, 15, 5),
+					parsed("superare", "superare", "superare", "VERB", "xcomp", 16, 24, 3),
+					parsed("l'", "il", "il", "DET", "det", 25, 27, 7),
+					parsed("esame", "esame", "esame", "NOUN", "obj", 27, 32, 5),
 				},
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
 			}},

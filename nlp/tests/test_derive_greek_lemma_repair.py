@@ -56,6 +56,25 @@ def build_index(path: Path) -> None:
         ("χτεσ", "ADV", [sense("alternative form of χθες", "alt-of")]),
         ("σπάνιο", "ADJ", [sense("rare")]),
         ("σπάνια", "ADJ", [sense("neuter plural of σπάνιο (spánio)", "form-of")]),
+        ("φτωχόσ", "ADJ", [sense("poor")]),
+        (
+            "φτωχοί",
+            "ADJ",
+            [sense("nominative masculine plural of φτωχός", "form-of", "masculine", "plural")],
+        ),
+        ("φτωχοί", "NOUN", [sense("the poor", "masculine", "plural")]),
+        (
+            "φτωχούσ",
+            "NOUN",
+            [sense("accusative masculine plural of φτωχοί", "form-of", "masculine", "plural")],
+        ),
+        ("μερικοί", "PRON", [sense("some")]),
+        (
+            "μερικοί",
+            "ADJ",
+            [sense("nominative masculine plural of μερικός", "form-of", "masculine", "plural")],
+        ),
+        ("μερικέσ", "PRON", [sense("feminine plural of μερικοί", "form-of")]),
     ]
     connection = sqlite3.connect(path)
     connection.execute(
@@ -96,6 +115,8 @@ def build_frequency(path: Path) -> None:
         "ίντερνετ",
         "χθεσ",
         "χτεσ",
+        "φτωχούσ",
+        "μερικέσ",
     ]
     path.write_text("".join(f"{form}\t4.0\n" for form in forms), encoding="utf-8")
 
@@ -128,6 +149,20 @@ def test_diminutive_relations_keep_their_own_headword(monkeypatch, tmp_path: Pat
     forms, _headwords, _surface = derive(module, tmp_path)
 
     assert not any(row["form"] == "σπιτάκι" for row in forms)
+
+
+def test_a_nominalised_masculine_plural_is_not_a_noun_target(monkeypatch, tmp_path: Path) -> None:
+    """ADR 0188 §7: *φτωχούς* NOUN never becomes the nominalised *φτωχοί*."""
+    module = load_script()
+
+    forms, headwords, _surface = derive(module, tmp_path)
+    table = {(row["form"], row["upos"]): row["lemma"] for row in forms}
+
+    assert ("φτωχούσ", "NOUN") not in table
+    # The nominalised row stays an ordinary-sense headword the analyzer keeps.
+    assert "φτωχοί" in headwords["NOUN"]
+    # Another POS of a masculine-plural lemma is still a target.
+    assert table[("μερικέσ", "PRON")] == "μερικοί"
 
 
 def test_a_passive_of_entry_is_followed_to_its_active(monkeypatch, tmp_path: Path) -> None:
