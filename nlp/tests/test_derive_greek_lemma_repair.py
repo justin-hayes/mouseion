@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -189,6 +190,7 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
     ]
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(module, "repository_roots", lambda: (tmp_path.resolve(),))
     monkeypatch.setattr(sys, "argv", argv)
     assert module.main() == 0
     first = output.read_text(encoding="utf-8")
@@ -207,17 +209,91 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
     assert "is stale" in capsys.readouterr().err
 
 
-def test_a_path_outside_the_working_directory_is_rejected(monkeypatch, tmp_path: Path) -> None:
+def two_checkouts(tmp_path: Path) -> tuple[Path, Path]:
+    worktree = tmp_path / "worktree"
+    main = tmp_path / "main"
+    worktree.mkdir()
+    main.mkdir()
+    return worktree.resolve(), main.resolve()
+
+
+def test_a_path_inside_the_main_checkout_is_accepted_from_a_worktree(
+    monkeypatch, tmp_path: Path
+) -> None:
     module = load_script()
-    root = tmp_path / "repo"
-    root.mkdir()
-    monkeypatch.chdir(root)
+    worktree, main = two_checkouts(tmp_path)
+    index = main / "dictionary" / "dictionary-index.sqlite"
+    monkeypatch.chdir(worktree)
+
+    resolved = module.confined(index, "--index", (worktree, main))
+
+    assert resolved == index
+    assert module.confined(Path("nlp/out.json"), "--output", (worktree, main)) == (
+        worktree / "nlp" / "out.json"
+    )
+
+
+def test_a_path_outside_both_checkouts_is_rejected(monkeypatch, tmp_path: Path) -> None:
+    module = load_script()
+    worktree, main = two_checkouts(tmp_path)
+    monkeypatch.chdir(worktree)
+    monkeypatch.setattr(module, "repository_roots", lambda: (worktree, main))
     monkeypatch.setattr(
         sys, "argv", ["derive_greek_lemma_repair.py", "--index", "../index.sqlite?mode=rwc"]
     )
 
-    with pytest.raises(SystemExit, match=r"--index .* resolves outside the working directory"):
+    with pytest.raises(SystemExit, match=r"--index .* resolves outside this repository"):
         module.main()
+
+
+def test_a_symlink_out_of_the_checkouts_is_rejected(monkeypatch, tmp_path: Path) -> None:
+    module = load_script()
+    worktree, main = two_checkouts(tmp_path)
+    outside = tmp_path / "outside.sqlite"
+    outside.write_bytes(b"")
+    link = worktree / "index.sqlite"
+    link.symlink_to(outside)
+    monkeypatch.chdir(worktree)
+
+    with pytest.raises(SystemExit, match=r"--index .* resolves outside this repository"):
+        module.confined(Path("index.sqlite"), "--index", (worktree, main))
+
+
+def test_repository_roots_names_this_checkout() -> None:
+    module = load_script()
+
+    roots = module.repository_roots()
+
+    assert Path(__file__).resolve().parents[2] in roots
+
+
+def test_repository_roots_adds_the_main_checkout_of_a_worktree(monkeypatch, tmp_path: Path) -> None:
+    module = load_script()
+    worktree, main = two_checkouts(tmp_path)
+    completed = subprocess.CompletedProcess(
+        [], 0, stdout=f"{worktree}\n{main / '.git'}\n", stderr=""
+    )
+    monkeypatch.setattr(module.subprocess, "run", lambda *_args, **_kwargs: completed)
+
+    assert module.repository_roots() == (worktree, main)
+
+
+def test_repository_roots_fails_outside_a_repository(monkeypatch, tmp_path: Path) -> None:
+    module = load_script()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GIT_DIR", raising=False)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+    with pytest.raises(SystemExit, match="cannot find this repository's checkouts"):
+        module.repository_roots()
+
+
+def test_repository_roots_fails_without_git(monkeypatch) -> None:
+    module = load_script()
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+
+    with pytest.raises(SystemExit, match="git is not on PATH"):
+        module.repository_roots()
 
 
 def test_a_missing_index_is_reported(tmp_path: Path) -> None:
