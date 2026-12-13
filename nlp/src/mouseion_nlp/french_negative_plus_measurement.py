@@ -206,13 +206,13 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "verdict is the reviewer's judgement; the false-positive count above is",
         "their aggregate.",
         "",
-        "| Sentence | Surface | Raw -> canonical lemma | Polarity | Verdict | Full sentence context |",
-        "| ---: | --- | --- | --- | --- | --- |",
+        "| Sentence | Ordinal | Surface | Raw -> canonical lemma | Polarity | Verdict | Full sentence context |",
+        "| ---: | ---: | --- | --- | --- | --- | --- |",
     ]
     for row in measurement.spot_checks:
         context = row.sentence.replace("|", "\\|")
         lines.append(
-            f"| {row.sentence_number} | `{row.surface}` | `{row.raw_lemma}` -> "
+            f"| {row.sentence_number} | {row.ordinal} | `{row.surface}` | `{row.raw_lemma}` -> "
             f"`{row.canonical_lemma}` | {row.polarity} | {_verdict(row)} | {context} |"
         )
     lines.append("")
