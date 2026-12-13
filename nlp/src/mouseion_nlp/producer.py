@@ -83,19 +83,22 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 7 rejoins a sentence the tokenizer splits after a semicolon when the
-# next one starts lower-case and stays in the same paragraph. Version 6 gives a
-# known analyzer lemma error its reviewed canonical lemma from the
-# surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
-# *faire semblant* -> NOUN *semblant*); version 5 retags a written ordinal
+# Version 4 adds Named entities (ADR 0148). Version 5 retags a written ordinal
 # (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
-# spelled-out ordinal (*deuxième*) stays an adjective; version 4 adds Named
-# entities (ADR 0148). Version 8 rejoins an analyzer split French compound when
-# the joined written form is a committed dictionary headword (*rendez-vous*,
-# *presqu'île*, *entr'ouvrit*). Later French producer repairs raise this
-# version, and only this one, so an existing French Book is offered an Analysis
-# update without touching another language.
-FRENCH_NORMALIZATION_VERSION = "8"
+# Version 4 adds Named entities (ADR 0148). Version 5 retags a written ordinal
+# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
+# spelled-out ordinal (*deuxième*) stays an adjective. Version 6 gives a known
+# analyzer lemma error its reviewed canonical lemma from the
+# surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
+# *faire semblant* -> NOUN *semblant*). Version 7 rejoins a sentence the
+# tokenizer splits after a semicolon when the next one starts lower-case and
+# stays in the same paragraph, and version 8 retags a negative *plus* as PART so
+# it is never vocabulary. Version 9 rejoins an analyzer split French compound
+# when the joined written form is a committed dictionary headword
+# (*rendez-vous*, *presqu'île*, *entr'ouvrit*). Later French producer repairs
+# raise this version, and only this one, so an existing French Book is offered
+# an Analysis update without touching another language.
+FRENCH_NORMALIZATION_VERSION = "9"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -781,6 +784,15 @@ FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
 FRENCH_CLOSING_GUILLEMETS = frozenset({FRENCH_CLOSING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# French negation. Stanza gives a *plus* that takes part in a negation
+# (ne…plus, plus jamais, non plus) the feature Polarity=Neg, and never gives it
+# to the comparative or quantitative *plus* (plus étroit, plus d'un million).
+# The producer retags that token as PART, UD's negation particle, so
+# eligibility, which sees only lemma and UPOS, keeps it out of vocabulary while
+# the raw lemma and the source text stay untouched. The rule is a closed list:
+# *guère* and *jamais* also carry Polarity=Neg and stay vocabulary.
+FRENCH_NEGATION_PARTICLES = frozenset({"plus"})
 
 # Italian reuses the French dialogue merge. It adds the typographic right double
 # quote (U+201D) as a closer, and its tokenizer leaves the attribution dash at
@@ -2435,6 +2447,7 @@ class Producer:
             # Every other French repair runs first, then the reviewed lemma
             # exceptions correct what those repairs and the analyzer left.
             _retag_written_ordinals(tokens, _is_french_written_ordinal)
+            self._retag_french_negation_particles(tokens)
             self._apply_french_lemma_exceptions(tokens)
         elif self._is_italian(language):
             _retag_written_ordinals(tokens, _is_italian_written_ordinal)
@@ -2843,6 +2856,24 @@ class Producer:
             return False
         head_lemma = _french_folded_surface(tokens[head].canonical_lemma)
         return head_lemma == exception.head_lemma.casefold()
+
+    @staticmethod
+    def _retag_french_negation_particles(tokens: list[Any]) -> None:
+        """Emit a negative *plus* as PART so it is never vocabulary.
+
+        Stanza marks the *plus* of *ne…plus*, *plus jamais* and *non plus* with
+        Polarity=Neg, and never marks the comparative or quantitative *plus*,
+        so the morphology is the discriminator. Eligibility sees only lemma and
+        UPOS, so retagging the token PART keeps it out of vocabulary while the
+        raw lemma and the source text stay untouched. Only the closed list is
+        retagged: *guère* and *jamais* also carry Polarity=Neg and stay
+        vocabulary.
+        """
+        for token in tokens:
+            if token.pos != "ADV" or token.morphology.get("Polarity") != "Neg":
+                continue
+            if token.surface.casefold() in FRENCH_NEGATION_PARTICLES:
+                token.pos = "PART"
 
     @staticmethod
     def _is_german(language: str) -> bool:

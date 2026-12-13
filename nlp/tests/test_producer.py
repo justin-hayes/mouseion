@@ -5382,6 +5382,92 @@ def test_french_compound_headword_guard_shares_the_closed_lexicon() -> None:
     assert not french_is_elided_function_word("presqu'")
 
 
+def _french_producer_sentence(*parts: tuple[str, str, str, str | None]) -> SimpleNamespace:
+    """Build one French sentence from (surface, lemma, upos, feats) words."""
+    tokens = []
+    offset = 0
+    for surface, lemma, upos, feats in parts:
+        end = offset + len(surface)
+        tokens.append(SimpleNamespace(words=[word(surface, lemma, upos, feats, offset, end)]))
+        offset = end + 1
+    text = " ".join(part[0] for part in parts) + "."
+    return SimpleNamespace(text=text, tokens=tokens)
+
+
+def _analyze_french_sentence(sentence: SimpleNamespace) -> Any:
+    return Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    ).analyze(sentence.text, "fr")
+
+
+def test_french_negative_plus_is_retagged_part_and_keeps_its_lemma() -> None:
+    """A negative *plus* becomes UD's negation particle, never vocabulary."""
+    sentence = _french_producer_sentence(
+        ("Il", "lui", "PRON", None),
+        ("ne", "ne", "ADV", None),
+        ("boit", "boire", "VERB", None),
+        ("plus", "plus", "ADV", "Polarity=Neg"),
+        ("jamais", "jamais", "ADV", "Polarity=Neg"),
+    )
+
+    artifact = _analyze_french_sentence(sentence)
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.pos for token in tokens] == ["PRON", "ADV", "VERB", "PART", "ADV"]
+    assert tokens[3].raw_lemma == "plus"
+    assert tokens[3].canonical_lemma == "plus", "only the UPOS changes"
+    assert artifact.sentences[0].text == sentence.text, "the source text is never rewritten"
+
+
+def test_french_comparative_and_quantity_plus_keep_their_adverb() -> None:
+    """Stanza marks only the negative *plus*, so these stay eligible."""
+    sentence = _french_producer_sentence(
+        ("Il", "lui", "PRON", None),
+        ("est", "être", "VERB", None),
+        ("plus", "plus", "ADV", None),
+        ("étroit", "étroit", "ADJ", None),
+        ("mais", "mais", "CCONJ", None),
+        ("plus", "plus", "ADV", None),
+        ("d'un", "de", "ADP", None),
+        ("million", "million", "NOUN", None),
+        ("restent", "rester", "VERB", None),
+    )
+
+    tokens = _analyze_french_sentence(sentence).sentences[0].tokens
+
+    assert [tokens[2].pos, tokens[5].pos] == ["ADV", "ADV"]
+
+
+def test_french_guere_and_jamais_stay_vocabulary_despite_polarity() -> None:
+    """The rule is a closed list: other Polarity=Neg adverbs are untouched."""
+    sentence = _french_producer_sentence(
+        ("Il", "lui", "PRON", None),
+        ("ne", "ne", "ADV", None),
+        ("boit", "boire", "VERB", None),
+        ("guère", "guère", "ADV", "Polarity=Neg"),
+        ("et", "et", "CCONJ", None),
+        ("ne", "ne", "ADV", None),
+        ("vient", "venir", "VERB", None),
+        ("jamais", "jamais", "ADV", "Polarity=Neg"),
+    )
+
+    tokens = _analyze_french_sentence(sentence).sentences[0].tokens
+
+    assert [tokens[3].pos, tokens[7].pos] == ["ADV", "ADV"]
+
+
+def test_french_negative_plus_retagging_ignores_other_parts_of_speech() -> None:
+    """Only an adverb *plus* is retagged; a noun keeps its UPOS."""
+    sentence = _french_producer_sentence(
+        ("le", "le", "DET", None),
+        ("plus", "plus", "NOUN", "Polarity=Neg"),
+    )
+
+    tokens = _analyze_french_sentence(sentence).sentences[0].tokens
+
+    assert [token.pos for token in tokens] == ["DET", "NOUN"]
+
+
 def _multiword_producer(sentence_tokens: list[Any]) -> Producer:
     sentences = [SimpleNamespace(text="Er geht zum Haus", tokens=sentence_tokens)]
     return Producer(
