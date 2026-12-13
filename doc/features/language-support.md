@@ -249,6 +249,17 @@ Modern Greek (`el`):
    form, the ordered matcher stays, every other language's idiom headwords are
    unchanged, and no Analysis update is needed because matching runs over the
    persisted analysis and the counts rebuild on the idiom index version.
+11. a trailing ano teleia (U+0387, or its canonical U+00B7 twin) no longer
+   hides the word it follows: the tokenizer post-processor splits the word and
+   its attached ano teleia before tagging, so the word is analyzed and
+   lemmatized as a word and the punctuation is its own PUNCT token with
+   unchanged offsets and source text. A standalone ano teleia is PUNCT even
+   when the tagger would call it SCONJ or NOUN, a middle dot inside a word
+   stays put, and an abbreviation's full stop is untouched. The producer's
+   Greek normalization version rises to 6, so existing Greek Books are offered
+   an Analysis update while German, Italian and French Books stay current. The
+   split's precision on a local Modern Greek novel is recorded in the
+   [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

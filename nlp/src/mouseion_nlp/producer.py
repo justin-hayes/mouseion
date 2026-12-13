@@ -80,7 +80,13 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # predicative adjective to the verb (ADR 0183).
 GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-GREEK_NORMALIZATION_VERSION = "3"
+# Version 6 splits a trailing ano teleia fused to a word (*δίνει·*) into the
+# word and its own punctuation token before tagging, so the word is analyzed as
+# a word instead of swallowing the punctuation and losing its lemma; the
+# split-off ano teleia is PUNCT. Later Greek producer repairs raise this
+# version and only this one, so an existing Greek Book is offered an Analysis
+# update without touching another language.
+GREEK_NORMALIZATION_VERSION = "6"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"
@@ -121,6 +127,9 @@ ITALIAN_NORMALIZATION_VERSION = "10"
 GERMAN_NATIVE_TAG_SCHEME = "stts"
 ITALIAN_NATIVE_TAG_SCHEME = "isdt"
 GREEK_NATIVE_TAG_SCHEME = "gdt"
+# The Greek ano teleia is punctuation in every use. U+0387 is the Greek
+# keyboard's character and U+00B7 is its canonical twin, which NFC folds it to.
+GREEK_ANO_TELEIA = frozenset({"\u00b7", "\u0387"})
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
@@ -1079,6 +1088,52 @@ def _split_fused_italian_ellipsis(token: str) -> tuple[str, ...]:
     return (token,)
 
 
+def split_greek_ano_teleia_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Split a trailing ano teleia fused to a Greek word into its own token.
+
+    Stanza's tokenizer sometimes emits a word and its trailing ano teleia
+    (U+0387 or U+00B7) as one token (``δίνει·``), so the downstream processors
+    analyze the combined string and the word loses its lemma. Splitting the
+    token here, at the tokenizer boundary, lets the word be tagged and
+    lemmatized and keeps the ano teleia as punctuation. The source text and
+    offsets are never rewritten: Stanza reassembles the document by searching
+    for each token in the raw text, so both halves keep their true offsets. A
+    standalone ano teleia, a word-internal middle dot, and an ano teleia the
+    tokenizer already emits separately are left alone. ``#3934`` composes its
+    sentence merges into this Greek post-processor.
+    """
+    split_sentences: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        split_tokens: list[TokenizerToken] = []
+        for token in tokens:
+            # A Multiword token's written form is unwrapped by the dialogue
+            # helpers; leave it whole so its expansion is not lost.
+            if isinstance(token, tuple):
+                split_tokens.append(token)
+                continue
+            split_tokens.extend(_split_fused_greek_ano_teleia(token))
+        split_sentences.append(split_tokens)
+    return split_sentences
+
+
+def _split_fused_greek_ano_teleia(token: str) -> tuple[str, ...]:
+    """Split ``token`` into a word and its trailing ano teleia, or keep it whole.
+
+    Only a word fuses with an ano teleia: the part before it must hold a letter,
+    so a punctuation-only token is never split, and a middle dot inside a word
+    is not trailing and stays whole.
+    """
+    for ano_teleia in GREEK_ANO_TELEIA:
+        if not token.endswith(ano_teleia):
+            continue
+        stem = token[: -len(ano_teleia)]
+        if any(character.isalpha() for character in stem):
+            return (stem, ano_teleia)
+    return (token,)
+
+
 def _italian_abbreviation_stem(token: TokenizerToken) -> str:
     """Return an abbreviation token's stem without its period, case-folded."""
     return _dialogue_token_text(token).strip().rstrip(".").casefold()
@@ -1270,6 +1325,9 @@ def _stanza_pipeline(language: str) -> Any:
     elif Producer._is_italian(config.language):
         # Rejoin Italian dialogue before the syntactic processors run.
         kwargs["tokenize_postprocessor"] = merge_italian_sentences
+    elif Producer._is_greek(config.language):
+        # Keep a trailing ano teleia out of the word it would otherwise hide.
+        kwargs["tokenize_postprocessor"] = split_greek_ano_teleia_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the
@@ -1795,6 +1853,8 @@ class Producer:
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
+        elif self._is_greek(language):
+            self._retag_greek_ano_teleia(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
@@ -2149,6 +2209,19 @@ class Producer:
                 continue
             if ITALIAN_ORDINAL_SURFACE.match(token.surface):
                 token.pos = "NUM"
+
+    @staticmethod
+    def _retag_greek_ano_teleia(tokens: list[Any]) -> None:
+        """Emit a standalone ano teleia as punctuation.
+
+        The tagger labels the ano teleia SCONJ, ADV or NOUN in some contexts,
+        both for a token the splitter produced and for one the tokenizer
+        already separated. The character is punctuation in every use, so retag
+        it PUNCT; the surface, raw lemma and source span stay untouched.
+        """
+        for token in tokens:
+            if token.surface in GREEK_ANO_TELEIA:
+                token.pos = "PUNCT"
 
     @staticmethod
     def _is_german(language: str) -> bool:
