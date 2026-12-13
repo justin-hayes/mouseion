@@ -214,9 +214,9 @@ func frenchQualityKey(id string, start uint64) string {
 // committed corpus: every target's eligibility, Go/Python canonical parity and
 // card anchoring, plus the recorded Multiword-token and Named-entity spans the
 // vocabulary decision consumes. It runs in default CI, without models. The
-// allowlist records today's failing invariant per target by defect class; a
-// target invariant that starts passing while still allowlisted fails the test,
-// so each repair must delete its own record.
+// allowlist holds the accepted model limits; a target invariant that starts
+// passing while still allowlisted fails the test, so a repair must delete its
+// own record.
 func TestFrenchGoldenCompanion(t *testing.T) {
 	corpus := loadFrenchGolden(t)
 

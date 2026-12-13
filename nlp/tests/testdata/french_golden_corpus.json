@@ -37325,8 +37325,8 @@
    ],
    "check": "python",
    "invariant": "upos",
-   "defect": "upos-error",
-   "ticket": "#3915"
+   "defect": "accepted-model-limit",
+   "reason": "the pinned model tags fur ADJ inside au fur et à mesure; the target is vocabulary either way, so only the identity's part of speech differs"
   },
   {
    "scope": "target",
@@ -37337,8 +37337,8 @@
    ],
    "check": "python",
    "invariant": "upos",
-   "defect": "upos-error",
-   "ticket": "#3915"
+   "defect": "accepted-model-limit",
+   "reason": "the pinned model tags the sentence-initial adjective Rouge NOUN; the target is vocabulary either way, so only the identity's part of speech differs"
   },
   {
    "scope": "target",
