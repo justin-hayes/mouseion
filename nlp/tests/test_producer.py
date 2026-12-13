@@ -3307,7 +3307,100 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "s", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "2"
+    assert artifact.normalization_profile.version == "3"
+
+
+def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
+    """A Roman numeral or a digit ordinal is NUM, so it is never vocabulary."""
+    text = "XVII 1° XIV"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "XVII",
+                            "diciassettesimo",
+                            "ADJ",
+                            "Number=Sing|NumType=Ord",
+                            0,
+                            4,
+                        )
+                    ]
+                ),
+                SimpleNamespace(words=[word("1°", "1°", "ADJ", "Number=Sing|NumType=Ord", 5, 7)]),
+                SimpleNamespace(
+                    words=[word("XIV", "XIV", "ADJ", "Number=Sing|NumType=Ord", 8, 11)]
+                ),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.pos for token in tokens] == ["NUM", "NUM", "NUM"]
+    assert [token.raw_lemma for token in tokens] == ["diciassettesimo", "1°", "XIV"]
+    assert [token.canonical_lemma for token in tokens] == ["diciassettesimo", "1", "xiv"]
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+
+
+def test_italian_spelled_out_ordinal_stays_an_adjective() -> None:
+    """Only the written form is retagged; a spelled-out ordinal stays eligible."""
+    text = "il diciassettesimo secolo"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word("il", "il", "DET", "PronType=Art", 0, 2)]),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "diciassettesimo",
+                            "diciassettesimo",
+                            "ADJ",
+                            "Number=Sing|NumType=Ord",
+                            3,
+                            18,
+                        )
+                    ]
+                ),
+                SimpleNamespace(words=[word("secolo", "secolo", "NOUN", "Number=Sing", 19, 25)]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[1]
+    assert token.pos == "ADJ", "a spelled-out ordinal keeps its adjective"
+    assert token.canonical_lemma == "diciassettesimo"
+
+
+def test_italian_ordinal_retagging_ignores_lookalikes() -> None:
+    """Lower-case words and a Roman-numeral noun are not ordinals."""
+    text = "Mi di mille CD"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                # Lower-case Roman-numeral letters are words, not numbers.
+                SimpleNamespace(words=[word("Mi", "mi", "ADJ", "Number=Sing|NumType=Ord", 0, 2)]),
+                SimpleNamespace(words=[word("di", "di", "ADP", None, 3, 5)]),
+                SimpleNamespace(words=[word("mille", "mille", "NUM", None, 6, 11)]),
+                # CD is a noun here; a Roman numeral ordinal must be an adjective.
+                SimpleNamespace(words=[word("CD", "CD", "NOUN", "Number=Sing", 12, 14)]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    assert [token.pos for token in artifact.sentences[0].tokens] == ["ADJ", "ADP", "NUM", "NOUN"]
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
@@ -3467,7 +3560,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "2")
+    assert producer.normalization_identity("it") == ("italian", "3")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

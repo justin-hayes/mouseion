@@ -84,15 +84,20 @@ Italian is also guarded by the spec #3872 proof tiers:
   limit names its reason instead of a ticket. A check fails when an allowlisted
   invariant starts passing, so every repair ticket deletes only its own records
   and the allowlist can only shrink; the list may be absent once empty.
-- **Dedicated normalization profile.** Italian analyses carry the `italian`
-  profile at version 2, registered under the same name and version in the Go
-  canonicalization registry and the producer. It applies NFC and full case
+- **Dedicated normalization profile.** Italian canonicalization is the
+  `italian` profile at version 2, registered under that version in the Go
+  canonicalization registry and applied by the producer: NFC and full case
   folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*,
-  *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical lemma only,
-  U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one item) and the
-  same Unicode punctuation and symbol edge cleaning runs in both
-  implementations (*S.* → *s*, *1°* → *1*). The raw lemma and the source text
-  are never rewritten. Raising the version raises only Italian's Analysis
+  *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical
+  lemma only, U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one
+  item) and the same Unicode punctuation and symbol edge cleaning runs in both
+  implementations (*S.* → *s*, *1°* → *1*). The producer stamps analyses with
+  the `italian` analysis identity at version 3, which adds the ordinal
+  retagging: an adjective ordinal written as digits (with an optional `°`) or
+  as a Roman numeral is emitted with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
+  never vocabulary while a spelled-out *diciassettesimo* stays an adjective and
+  remains eligible. The raw lemma and the source text are never rewritten.
+  Raising the version raises only Italian's Analysis
   pipeline identity, so existing Italian Books are offered an Analysis update
   that carries Lemma corrections and Occurrence exclusions onto unchanged words
   ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md),
