@@ -121,10 +121,15 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # δάσκαλός μας* -> *δάσκαλοσ*), so the enclitic does not create a second
 # identity; the de-accented surface recovers the verb and UPOS from the form
 # table where the table has it, and a one-accent or diaeresis word is unchanged.
-# The raw lemma is never touched. Later Greek producer repairs raise this
-# version, and only this one, so an existing Greek Book is offered an Analysis
-# update without touching another language.
-GREEK_NORMALIZATION_VERSION = "11"
+# Version 12 applies the reviewed surface, UPOS and morphology exception table
+# after the form table, overriding what the dictionary-derived table cannot see:
+# wrong real headwords (*ήπιε* -> *πίνω*, *κάθεται* -> *κάθομαι*), elided and
+# aphaeretic forms (*'ρθω* -> *έρχομαι*, *φέρ'* -> *φέρνω*, *μ’* -> *εγώ*), and
+# a reviewed UPOS where it differs (*απόψε* as ADV). The raw lemma is never
+# touched. Later Greek producer repairs raise this version, and only this one,
+# so an existing Greek Book is offered an Analysis update without touching
+# another language.
+GREEK_NORMALIZATION_VERSION = "12"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Per-version French history: internal/canonicalization/french.go.
 FRENCH_NORMALIZATION_VERSION = "10"
@@ -844,6 +849,78 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
 
 
 GREEK_LEMMA_REPAIR = load_greek_lemma_repair()
+
+
+# The Universal POS tags a Greek lemma-exception key or target may name. The
+# producer compares UPOS verbatim, so a value outside this closed set is
+# malformed; it is the same set the lemma-repair table uses.
+GREEK_LEMMA_EXCEPTION_UPOS = GREEK_LEMMA_REPAIR_UPOS
+
+
+def _greek_lemma_exception_path() -> Path:
+    """Return the reviewed Greek lemma-exception table beside the package."""
+    return Path(__file__).resolve().parents[2] / "greek_lemma_exceptions.json"
+
+
+def _greek_morphology_key(morphology: dict[str, str]) -> tuple[tuple[str, str], ...]:
+    """Return the exact analyzer FEATS a Greek exception key matches."""
+    return tuple(sorted(morphology.items()))
+
+
+def load_greek_lemma_exceptions(
+    path: Path | None = None,
+) -> dict[tuple[str, str, tuple[tuple[str, str], ...]], tuple[str, str]]:
+    """Load and validate the reviewed Greek lemma-exception table.
+
+    The table repairs an analyzer lemma error the dictionary-derived form table
+    cannot see, keyed by the surface, the analyzer's UPOS and its exact
+    morphology. A malformed record, an out-of-set UPOS or a duplicate key is an
+    error. The target must be a Dictionary index headword; that is checked when
+    the reviewed table is built, because the producer has no dictionary at
+    analysis time.
+    """
+    with (path or _greek_lemma_exception_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != 1:
+        raise ValueError("the Greek lemma-exception table has no version 1")
+    records = document.get("exceptions")
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Greek lemma-exception table has no exceptions")
+    exceptions: dict[tuple[str, str, tuple[tuple[str, str], ...]], tuple[str, str]] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed Greek lemma exception: {record!r}")
+        surface = record.get("surface")
+        upos = record.get("upos")
+        morphology = record.get("morphology")
+        lemma = record.get("lemma")
+        target_upos = record.get("target_upos", upos)
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or not isinstance(upos, str)
+            or upos not in GREEK_LEMMA_EXCEPTION_UPOS
+            or not isinstance(morphology, dict)
+            or any(
+                not isinstance(key, str) or not key or not isinstance(value, str) or not value
+                for key, value in morphology.items()
+            )
+            or not isinstance(lemma, str)
+            or not lemma
+            or lemma != lemma.strip()
+            or not isinstance(target_upos, str)
+            or target_upos not in GREEK_LEMMA_EXCEPTION_UPOS
+        ):
+            raise ValueError(f"malformed Greek lemma exception: {record!r}")
+        key = (_greek_lemma_repair_key(surface), upos, _greek_morphology_key(morphology))
+        if key in exceptions:
+            raise ValueError(f"duplicate Greek lemma exception {key!r}")
+        exceptions[key] = (lemma, target_upos)
+    return exceptions
+
+
+GREEK_LEMMA_EXCEPTIONS = load_greek_lemma_exceptions()
 
 
 def _french_compound_headwords_path() -> Path:
@@ -4073,8 +4150,10 @@ class Producer:
                 if index < len(sentence.tokens) and sentence.tokens[index].start_char is not None
             }
             self._retag_greek_ano_teleia(tokens, split_starts)
+            analyzer_upos = [token.pos for token in tokens]
             self._drop_greek_enclitic_accent(tokens)
             self._apply_greek_lemma_repair(tokens)
+            self._apply_greek_lemma_exceptions(tokens, analyzer_upos)
 
         named_entities = self._named_entities(sentence, words, recovered)
 
@@ -4438,6 +4517,30 @@ class Producer:
                 target[0],
                 target[1],
             )
+            token.canonical_lemma = self._canonical_lemma("el", target[0])
+            token.pos = target[1]
+
+    def _apply_greek_lemma_exceptions(self, tokens: list[Any], analyzer_upos: list[str]) -> None:
+        """Give a reviewed analyzer error its committed canonical lemma and UPOS.
+
+        ADR 0188 §2: a reviewed, committed exception table overrides what the
+        dictionary-derived form table cannot see (a wrong real headword or an
+        elided or aphaeretic form). It runs after the form table and before
+        canonicalization, keyed by the analyzer's surface, UPOS and exact
+        morphology captured before any repair, so a reviewed exception
+        supersedes the form table for the same token. Only the canonical lemma
+        and the UPOS change; the raw lemma and the source text stay untouched.
+        """
+        for token, analyzer_pos in zip(tokens, analyzer_upos, strict=True):
+            target = GREEK_LEMMA_EXCEPTIONS.get(
+                (
+                    _greek_lemma_repair_key(token.surface),
+                    analyzer_pos,
+                    _greek_morphology_key(dict(token.morphology)),
+                )
+            )
+            if target is None:
+                continue
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
