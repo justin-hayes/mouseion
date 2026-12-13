@@ -110,13 +110,21 @@ Italian is also guarded by the spec #3872 proof tiers:
   leading em or en dash joins the line it opens. Plain prose and the French and
   German behaviours are unchanged, and tokens and source text are never
   rewritten. This raised Italian's Analysis pipeline identity to version 3.
+- **Ordinal retagging.** An Italian ordinal written as digits (with an optional
+  `°`) or as a Roman numeral is an adjective with `NumType=Ord` whose lemma is
+  the spelled-out ordinal, and that lemma clears the Study frequency floor. The
+  producer emits such a token with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
+  never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
+  stays eligible. The raw lemma and the source text are never rewritten, and
+  lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
+  This raised Italian's Analysis pipeline identity to version 4.
 - **Ellipsis token split.** Stanza's tokenizer fuses a trailing ellipsis to a
   word (as in `Era…`), so the word is lost as a lemma. The tokenizer
   post-processor now splits `…` and ASCII `...` off the word as their own
   punctuation token, backing the word's lemma and part of speech. A
   mid-sentence ellipsis followed by a lower-case word still continues the
   sentence, and source text and offsets are unchanged. This raises Italian's
-  Analysis pipeline identity to version 4, so existing Italian Books are
+  Analysis pipeline identity to version 5, so existing Italian Books are
   offered an Analysis update.
 
 German remains covered by its existing analysis, selection, coverage, display,
