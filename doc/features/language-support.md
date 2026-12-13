@@ -215,12 +215,20 @@ Modern Greek (`el`):
 5. selection and coverage aggregate the shared Greek canonical lemma identity
    while keeping Known, Generated, and Reserved vocabulary owner- and
    language-scoped;
-6. representative sentences use the generic quality rubric. A Greek question
-   that otherwise passes the rubric is complete when it ends in `;` (U+003B) or
-   the Greek question mark (U+037E), as Ancient Greek already accepts; the ano
-   teleia stays non-terminal and the capitalised-start rule is unchanged.
-   `GateVersion` is 5 because acceptance changed. German GDEX resources are
-   intentionally not applied to Greek;
+6. representative sentences are ranked by the Greek GDEX overlay: a finite verb
+   carrying `Person` morphology counts as having a subject, because Greek drops
+   its subject pronouns and voice is never read; the weak object clitics never
+   count as deixis, while a strong personal pronoun, the space and time adverbs
+   *εδώ*, *εκεί*, *τότε*, *σήμερα*, *χθες* and *αύριο*, and the sentence-initial
+   demonstratives *αυτός*, *αυτή* and *αυτό* do. A Greek question that otherwise
+   passes the rubric is complete when it ends in `;` (U+003B) or the Greek
+   question mark (U+037E), as Ancient Greek already accepts; the ano teleia stays
+   non-terminal and the capitalised-start rule is unchanged. It was measured
+   against the generic rubric on the corpus and on real Greek books before
+   switching on; the reviewed result and its limits are in the
+   [evidence report](../evidence/greek-sentence-quality-overlay.md).
+   `GateVersion` is 6 because acceptance and ranking changed, and German,
+   Italian and French scoring is unchanged;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
@@ -288,10 +296,9 @@ Modern Greek (`el`):
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
 forms in the shared index and never invented, so a verb the dictionary records
-no aorist for keeps a card without one. Greek sentence quality remains on the
-generic path until language-specific resources are justified. If Greek warmup
-fails, cached/stored labels remain legible and ready German and Italian
-capabilities remain available.
+no aorist for keeps a card without one. If Greek warmup fails, cached/stored
+labels remain legible and ready German and Italian capabilities remain
+available.
 
 ## French vertical
 

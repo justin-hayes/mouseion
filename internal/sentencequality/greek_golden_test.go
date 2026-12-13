@@ -380,6 +380,84 @@ func checkIdioms(t *testing.T, replay *greekGoldenReplay, entry greekGoldenEntry
 	}
 }
 
+// greekGoldenQualityControl pins one corpus sentence's Sentence-quality
+// outcome. The sentence text is looked up in the corpus, so a tokenisation
+// repair that changes it fails here instead of silently pinning an old parse.
+type greekGoldenQualityControl struct {
+	ID       string
+	Text     string
+	Target   string
+	Accepted bool
+	Deictic  bool
+}
+
+// greekGoldenQualityControls exercise the Greek GDEX overlay: the pro-drop
+// knock-out, the weak clitics the deixis ignores, a listed space and time
+// adverb, a demonstrative opener, a strong pronoun and a knock-out loss.
+var greekGoldenQualityControls = []greekGoldenQualityControl{
+	{
+		ID: "wp-02", Text: "Η γιαγιά μου μού το έδωσε το πρωί.", Target: "έδωσε",
+		Accepted: true, Deictic: false,
+	},
+	{
+		ID: "vi-01", Text: "Χθες έγραψα ένα γράμμα, είδα έναν φίλο και του είπα τα νέα.", Target: "έγραψα",
+		Accepted: true, Deictic: true,
+	},
+	{
+		ID: "pn-06", Text: "Αύριο, λένε, θα χιονίσει στην Πάρνηθα.", Target: "χιονίσει",
+		Accepted: true, Deictic: true,
+	},
+	{
+		ID: "mw-03", Text: "Αυτός ο θόρυβος μου τη δίνει· αντίθετα, η Άννα μου δίνει πάντα καλές συμβουλές.", Target: "δίνει",
+		Accepted: true, Deictic: true,
+	},
+	{
+		ID: "fw-06", Text: "Δεν ήρθε ούτε καν να μας χαιρετήσει, ενώ εμείς τον περιμέναμε όλο το πρωί.", Target: "περιμέναμε",
+		Accepted: true, Deictic: true,
+	},
+	{
+		ID: "or-02", Text: "Η ΕΛΛΑΔΑ ΕΙΝΑΙ ΜΙΑ ΜΙΚΡΗ ΧΩΡΑ ΜΕ ΜΕΓΑΛΗ ΙΣΤΟΡΙΑ.", Target: "ΧΩΡΑ",
+		Accepted: false, Deictic: false,
+	},
+}
+
+// checkQualityControls asserts the overlay's accept/reject and deictic outcome
+// for each controlled corpus sentence. The parsed sentence comes from the
+// corpus, whose parse the opt-in Python gate verifies against the pinned model.
+func checkQualityControls(t *testing.T, corpus greekGoldenCorpus) {
+	t.Helper()
+	for _, control := range greekGoldenQualityControls {
+		entry, sentence, ok := greekGoldenControlSentence(corpus, control)
+		require.True(t, ok, "quality control %s: sentence %q not in the corpus", control.ID, control.Text)
+		start := greekRuneIndex([]rune(entry.Text), sentence.Text, 0)
+		require.NotEqual(t, -1, start, "quality control %s: sentence %q not found", control.ID, control.Text)
+		quality := sentencequality.ScoreSentenceQuality("el", control.Target, 0, greekSentence(t, start, sentence))
+		if quality.Accepted != control.Accepted {
+			t.Errorf("quality control %s: accepted=%v, want %v (%v)", control.ID, quality.Accepted, control.Accepted, quality.Reasons)
+		}
+		deictic := slices.Contains(quality.Reasons, "deictic context")
+		if deictic != control.Deictic {
+			t.Errorf("quality control %s: deictic=%v, want %v (%v)", control.ID, deictic, control.Deictic, quality.Reasons)
+		}
+	}
+}
+
+// greekGoldenControlSentence returns the corpus entry and reviewed sentence a
+// quality control names.
+func greekGoldenControlSentence(corpus greekGoldenCorpus, control greekGoldenQualityControl) (greekGoldenEntry, greekGoldenSentence, bool) {
+	for _, entry := range corpus.Strings {
+		if entry.ID != control.ID {
+			continue
+		}
+		for _, sentence := range entry.Sentences {
+			if sentence.Text == control.Text {
+				return entry, sentence, true
+			}
+		}
+	}
+	return greekGoldenEntry{}, greekGoldenSentence{}, false
+}
+
 // TestGreekGoldenCompanion pins the deterministic Go decisions over the
 // committed corpus: every target's eligibility and learner-visible headword
 // display over its reviewed lemma and UPOS, Go/Python canonical parity and the
@@ -393,6 +471,7 @@ func TestGreekGoldenCompanion(t *testing.T) {
 	parityInputs, idiomInputs := loadGreekGoldenInputs(t)
 	checkBoundaryControls(t)
 	checkDisplayControls(t)
+	checkQualityControls(t, corpus)
 
 	replay := &greekGoldenReplay{
 		allowlisted: map[string]greekGoldenException{},
