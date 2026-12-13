@@ -107,7 +107,7 @@ func concordanceLemmaDisplay(result domain.ConcordanceResult, key string) string
 	}
 	// No citation form is stored for the key (a correction stores only the key),
 	// so unfold its sigma rather than show the folded key.
-	return canonicalization.AncientGreekDisplayForm(key)
+	return canonicalization.GreekDisplayForm(key)
 }
 
 // concordanceOnlyWithLabel is the lemma filter's accessible name.

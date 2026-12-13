@@ -676,11 +676,11 @@ func sentenceStudyDisplayLemma(language string, token domain.SentenceStudyToken)
 }
 
 // sentenceStudyKeyDisplay is the learner-facing form of a lemma key with no
-// known citation form. A dedicated-profile language's key is folded, so its
-// word-final sigma is unfolded; any other language's key is shown unchanged.
+// known citation form. A Greek key is folded, so its word-final sigma is
+// unfolded; any other language's key is shown unchanged.
 func sentenceStudyKeyDisplay(language, key string) string {
-	if dedicatedProfileLanguage(language) {
-		return canonicalization.AncientGreekDisplayForm(key)
+	if canonicalization.IsGreek(language) {
+		return canonicalization.GreekDisplayForm(key)
 	}
 	return key
 }
