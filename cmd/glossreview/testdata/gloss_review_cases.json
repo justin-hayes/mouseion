@@ -1,5 +1,5 @@
 {
-  "version": "gloss-review-v3",
+  "version": "gloss-review-v4",
   "cases": [
     {
       "id": "de-kalt",
@@ -866,6 +866,141 @@
       "expected_verdict_class": "protected_win",
       "expected_gloss": "method",
       "notes": "Gender doublet: le mode is a method or way; la mode is fashion. The article decides."
+    },
+    {
+      "id": "el-milo-doublet",
+      "language": "el",
+      "lemma": "μιλάω",
+      "upos": "VERB",
+      "target_form": "μιλώ",
+      "sentence": "Μιλώ ελληνικά κάθε μέρα.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:el:milao:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to speak; to talk"
+        },
+        {
+          "evidence_id": "wikt:el:milao:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to have friendly relations; to be on speaking terms"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to speak; to talk",
+      "notes": "Post-repair doublet: the lemmatiser gives μιλώ, and ADR 0188 §3 maps it to the everyday headword μιλάω, so the provider sees only μιλάω's real senses. The case guards that the repaired path yields the meaning, not a lemma mismatch; the \"formal variant of μιλάω\" meta-sense is not offered as evidence."
+    },
+    {
+      "id": "el-agapo-doublet",
+      "language": "el",
+      "lemma": "αγαπάω",
+      "upos": "VERB",
+      "target_form": "αγαπώ",
+      "sentence": "Αγαπώ πολύ την οικογένειά μου.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:el:agapao:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to love"
+        },
+        {
+          "evidence_id": "wikt:el:agapao:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to like"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to love",
+      "notes": "Formal doublet: the lemmatiser gives αγαπώ, and ADR 0188 §3 maps it to αγαπάω. The sentence uses love, not the weaker like."
+    },
+    {
+      "id": "el-vriskomai-mediopassive",
+      "language": "el",
+      "lemma": "βρίσκομαι",
+      "upos": "VERB",
+      "target_form": "βρίσκεται",
+      "sentence": "Το σπίτι βρίσκεται κοντά στη θάλασσα.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:el:vriskomai:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to be located, to find oneself somewhere"
+        },
+        {
+          "evidence_id": "wikt:el:vriskomai:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to be found, to be discovered"
+        },
+        {
+          "evidence_id": "wikt:el:vriskomai:3",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to meet, get together"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to be located",
+      "notes": "Opaque mediopassive: ADR 0188 §1 makes βρίσκομαι its own headword. The sentence uses the locative sense, not the active βρίσκω \"to find\"."
+    },
+    {
+      "id": "el-hanomai-mediopassive",
+      "language": "el",
+      "lemma": "χάνομαι",
+      "upos": "VERB",
+      "target_form": "χάθηκε",
+      "sentence": "Ο ήλιος χάθηκε πίσω από τα σύννεφα.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:el:hanomai:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to vanish, disappear"
+        },
+        {
+          "evidence_id": "wikt:el:hanomai:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to perish"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to disappear",
+      "notes": "Opaque mediopassive: ADR 0188 §1 makes χάνομαι its own headword. The active χάνω means \"to lose\" and does not fit."
+    },
+    {
+      "id": "el-pantrevomai-mediopassive",
+      "language": "el",
+      "lemma": "παντρεύομαι",
+      "upos": "VERB",
+      "target_form": "παντρεύτηκαν",
+      "sentence": "Παντρεύτηκαν πέρσι το καλοκαίρι.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:el:pantrevomai:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to marry, wed (to take a husband or wife)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to marry",
+      "notes": "Opaque mediopassive: ADR 0188 §1 makes παντρεύομαι its own headword. The active παντρεύω means \"to marry off\", so the passive form must not show that."
     }
   ]
 }
