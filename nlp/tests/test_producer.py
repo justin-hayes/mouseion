@@ -4034,6 +4034,97 @@ def test_greek_lemma_exception_keeps_accent_and_diaeresis_distinctions() -> None
 
 
 @pytest.mark.parametrize(
+    ("surface", "lemma", "upos", "expected_lemma"),
+    [
+        ("αυτοκίνητό", "αυτοκίνητό", "NOUN", "αυτοκίνητο"),
+        ("δάσκαλός", "δάσκαλόσ", "NOUN", "δάσκαλοσ"),
+        ("όμορφό", "όμορφόσ", "ADJ", "όμορφοσ"),
+    ],
+)
+def test_greek_enclitic_accent_is_dropped_from_nouns_and_adjectives(
+    surface: str, lemma: str, upos: str, expected_lemma: str
+) -> None:
+    """*αυτοκίνητό*, *δάσκαλός* and *όμορφό* keep one identity, not two."""
+    sentence = _greek_stub_sentence(
+        surface, [token(surface, word(surface, lemma, upos, None, 0, len(surface)))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == expected_lemma
+    assert repaired.raw_lemma == lemma, "the raw lemma is preserved"
+    assert sentence.text == surface, "the source text is never rewritten"
+
+
+def test_greek_enclitic_accent_drop_feeds_the_reviewed_gerund_exception() -> None:
+    """*Λέγοντάς* loses its enclitic accent; the reviewed exception gives *λέω*.
+
+    The form table has no *λέγοντας* row, so the de-accented gerund is repaired
+    by the committed lemma-exception table (#3941).
+    """
+    sentence = _greek_stub_sentence(
+        "Λέγοντάς", [token("Λέγοντάς", word("Λέγοντάς", "λέγοντάς", "ADV", None, 0, 8))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "λέω"
+    assert repaired.pos == "VERB"
+    assert repaired.raw_lemma == "λέγοντάς"
+
+
+def test_greek_enclitic_accent_recovers_a_gerunds_verb_from_the_form_table() -> None:
+    """*Ακούγοντάς* is the gerund of *ακούω*, which the form table knows."""
+    sentence = _greek_stub_sentence(
+        "Ακούγοντάς", [token("Ακούγοντάς", word("Ακούγοντάς", "ακούγοντάς", "ADV", None, 0, 10))]
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "ακούω"
+    assert repaired.pos == "VERB"
+    assert repaired.raw_lemma == "ακούγοντάς", "the raw lemma is preserved"
+
+
+def test_greek_enclitic_accent_records_the_form_table_repair_for_measurement() -> None:
+    """The precision tooling sees a gerund recovered through the form table."""
+    text = "Ακούγοντάς"
+    sentence = SimpleNamespace(
+        text=text,
+        tokens=[token(text, word(text, "ακούγοντάς", "ADV", None, 0, len(text)))],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+
+    producer.analyze(text, "el")
+
+    assert producer.greek_lemma_repairs() == {
+        0: ("Ακούγοντάς", "ακούγοντάς", "ακούγοντάσ", "ADV", "ακούω", "VERB")
+    }
+
+
+@pytest.mark.parametrize(
+    ("surface", "upos"),
+    [
+        ("αυτοκίνητο", "NOUN"),
+        ("λέγοντας", "ADV"),
+        ("πού", "ADV"),
+        ("πώς", "ADV"),
+        ("προϊόν", "NOUN"),
+        ("γαϊδούρί", "NOUN"),
+    ],
+)
+def test_greek_enclitic_accent_leaves_one_accent_diaeresis_and_pairs_unchanged(
+    surface: str, upos: str
+) -> None:
+    """A one-accent, diaeresis or accent-distinct word keeps its identity."""
+    sentence = _greek_stub_sentence(
+        surface, [token(surface, word(surface, surface, upos, None, 0, len(surface)))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == producer_module.canonical_lemma("el", surface)
+    assert sentence.tokens[0].raw_lemma == surface
+
+
+@pytest.mark.parametrize(
     ("surface", "raw_lemma", "upos", "feats", "lemma", "pos"),
     [
         ("fiche", "fiche", "VERB", "Mood=Ind|VerbForm=Fin", "ficher", "VERB"),
