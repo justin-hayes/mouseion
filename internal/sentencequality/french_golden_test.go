@@ -210,7 +210,16 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 					}
 				}
 
-				normalized, err := canonicalization.Normalize("fr", primary.RawLemma)
+				// A producer repair replaces the analyzer lemma, so the
+				// canonical lemma is the normalization of the reviewed identity
+				// the target records, not of the raw lemma. Unrepaired targets
+				// still compare the raw lemma, so a Go/Python normalization
+				// divergence cannot hide.
+				lemmaSource := primary.RawLemma
+				if target.Repaired {
+					lemmaSource = target.Lemma
+				}
+				normalized, err := canonicalization.Normalize("fr", lemmaSource)
 				require.NoError(t, err)
 				replay.check(
 					t, "target", entry.ID, target.Span, member, "parity",
