@@ -260,15 +260,15 @@ contract.
    typographic-apostrophe copies and 25 extended inputs, the last five covering
    the ADR 0102 dialogue repairs) and the #3898 learner-outcome corpus (90
    strings, 552 targets). The check replays both through the exact pinned
-   Stanza 1.15.1 runtime and `stanza-1.15.0-fr-combined` package and compares the
-   reviewed sentence boundaries, tokens, canonical lemmas, parts of speech,
+   Stanza 1.15.1 runtime and `stanza-1.15.0-fr-combined` package and compares
+   the reviewed sentence boundaries, tokens, canonical lemmas, parts of speech,
    dependency relations and heads, Multiword tokens, Named entities, target
    lemmas and UPOS, and the production Idiom headword normalisation. Every
-   eligible target anchors on its written span: 116/116 in the anchoring
-   section, 19 of which only the persisted-token anchor reaches. An allowlist
-   carries only accepted model limits, each with a reason; a record whose
-   invariant starts passing fails the check, and the 15 targets pending #3899
-   stay marked `pending_policy` rather than waived. Run it with
+   anchoring-section target keeps its reviewed span and anchor (116/116, 19 of
+   which only the persisted-token anchor reaches). An allowlist carries only
+   accepted model limits, each with a reason; a record whose invariant starts
+   passing fails the check, and the 15 targets pending #3899 stay marked
+   `pending_policy` rather than waived. Run it with
    `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make
    french-golden`; the [operations guide](../operations.md) has the provisioning
    steps. `make test` skips it, so default CI never needs the models. The
