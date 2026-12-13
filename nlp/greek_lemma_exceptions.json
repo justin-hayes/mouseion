@@ -3,6 +3,7 @@
   "version": 1,
   "exceptions": [
     {"surface": "φέρ'", "upos": "ADP", "morphology": {}, "lemma": "φέρνω", "target_upos": "VERB"},
+    {"surface": "Λέγοντάς", "upos": "ADV", "morphology": {}, "lemma": "λέω", "target_upos": "VERB"},
     {"surface": "ένιωσε", "upos": "VERB", "morphology": {"Aspect": "Perf", "Mood": "Ind", "Person": "3", "VerbForm": "Fin", "Voice": "Act", "Tense": "Past", "Number": "Sing"}, "lemma": "νιώθω"},
     {"surface": "ήπιε", "upos": "VERB", "morphology": {"Aspect": "Perf", "Mood": "Ind", "Person": "3", "VerbForm": "Fin", "Voice": "Act", "Tense": "Past", "Number": "Sing"}, "lemma": "πίνω"},
     {"surface": "γράψει", "upos": "VERB", "morphology": {"Aspect": "Perf", "VerbForm": "Inf", "Voice": "Act"}, "lemma": "γράφω"},

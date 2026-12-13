@@ -3919,6 +3919,24 @@ def test_greek_lemma_exception_repairs_the_verb_behind_an_aphaeretic_form() -> N
     assert repaired.pos == "VERB"
 
 
+@pytest.mark.parametrize("analyzer_lemma", ["λέγοντάς", "λέγοντας"])
+def test_greek_lemma_exception_repairs_a_reviewed_gerund(analyzer_lemma: str) -> None:
+    """*Λέγοντάς* is the gerund of *λέγω*, whose dictionary headword is *λέω*.
+
+    The pinned pipeline tags the token ADV with the raw lemma *λέγοντάς*. The
+    exception keys on the written surface, so it still fires after #3939 drops
+    the enclitic accent from the lemma (*λέγοντας*).
+    """
+    sentence = _greek_stub_sentence(
+        "Λέγοντάς",
+        [token("Λέγοντάς", word("Λέγοντάς", analyzer_lemma, "ADV", None, 0, 8))],
+    )
+
+    repaired = sentence.tokens[0]
+    assert repaired.canonical_lemma == "λέω"
+    assert repaired.pos == "VERB"
+
+
 def test_greek_lemma_exception_runs_after_the_form_table_and_wins(monkeypatch) -> None:
     """A reviewed exception supersedes a form-table repair of the same token.
 

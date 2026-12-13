@@ -35510,30 +35510,6 @@
    "id": "wp-04",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-enclitic-accent-kept",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3939"
-  },
-  {
-   "scope": "target",
-   "id": "wp-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-enclitic-accent-kept",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3939"
-  },
-  {
-   "scope": "target",
-   "id": "wp-04",
-   "check": "python",
-   "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
     9,
