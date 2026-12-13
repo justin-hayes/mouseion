@@ -16,7 +16,9 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    ItalianClitic,
     TokenizerToken,
+    italian_reflexive_clitic,
     italian_verb_clitics,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
@@ -2000,6 +2002,78 @@ def test_italian_inherently_pronominal_verbs_take_their_si_headword(apostrophe: 
     }
 
 
+def test_italian_cluster_reflexive_forms_need_a_following_clitic() -> None:
+    """*me/te/se/ce/ve* mark a reflexive only before another clitic (ADR 0186 §3)."""
+    cluster_text = "Me ne pento."
+    cluster = _italian_stub_sentence(
+        cluster_text,
+        _italian_sequence(
+            cluster_text,
+            [
+                ("Me", "me", "PRON", "iobj", 3),
+                ("ne", "ne", "PRON", "expl", 3),
+                ("pento", "pentire", "VERB", "root", 3),
+                (".", ".", "PUNCT", "punct", 3),
+            ],
+        ),
+    )
+
+    lone_text = "Me pento."
+    lone = _italian_stub_sentence(
+        lone_text,
+        _italian_sequence(
+            lone_text,
+            [
+                ("Me", "me", "PRON", "iobj", 2),
+                ("pento", "pentire", "VERB", "root", 2),
+                (".", ".", "PUNCT", "punct", 2),
+            ],
+        ),
+    )
+
+    assert [token.canonical_lemma for token in cluster.tokens if token.pos == "VERB"] == [
+        "pentirsi"
+    ]
+    assert [token.canonical_lemma for token in lone.tokens if token.pos == "VERB"] == ["pentire"]
+
+
+def test_italian_pronominal_headword_evidence_covers_the_closed_list() -> None:
+    """Every closed-list entry carries its committed dictionary evidence."""
+    evidence_document = json.loads(
+        Path(producer_module.__file__)
+        .with_name("italian_pronominal_headwords.json")
+        .read_text(encoding="utf-8")
+    )
+    entries = {row["base"]: row for row in evidence_document["entries"]}
+
+    assert {
+        base: row["headword"] for base, row in entries.items()
+    } == producer_module.ITALIAN_PRONOMINAL_HEADWORDS
+    assert evidence_document["source"]
+    assert evidence_document["dump_date"]
+    assert evidence_document["wiktextract_commit"]
+    for row in entries.values():
+        assert row["headword_glosses"], row["headword"]
+        assert row["note"], row["headword"]
+        if row["base_status"] == "absent":
+            assert row["base_glosses"] == [], row["headword"]
+        else:
+            assert row["base_status"] == "contrasting", row["headword"]
+            assert row["base_glosses"], row["headword"]
+
+
+def test_italian_reflexive_helper_rejects_a_lone_written_cluster_form() -> None:
+    """*se* written on a verb marks a reflexive only with another clitic."""
+    lone = (ItalianClitic("se", "", None, 1, "attached", "enclitic"),)
+    cluster = (
+        ItalianClitic("se", "", None, 1, "attached", "enclitic"),
+        ItalianClitic("la", "obj", 1, 2, "attached", "dependency"),
+    )
+
+    assert italian_reflexive_clitic(lone) is None
+    assert italian_reflexive_clitic(cluster) == cluster[0]
+
+
 def test_italian_alternating_reflexives_keep_the_base_verb() -> None:
     """*alzarsi* and *lavarsi* share the base verb, so no identity changes."""
     text = "Mi alzo e mi lavo."
@@ -2056,20 +2130,29 @@ def test_italian_impersonal_and_passive_si_keep_the_base_verb() -> None:
 def test_italian_enclitic_infinitives_take_the_si_headword() -> None:
     """*fidarti* and a split *lamentarsi* recover from the written surfaces."""
     text = "Devi fidarti, e il continuo lamentarsi stanca."
-    specs = [
-        ("Devi", "dovere", "AUX", "aux", 2),
-        ("fidarti", "fidare", "VERB", "root", 2),
-        (",", ",", "PUNCT", "punct", 2),
-        ("e", "e", "CCONJ", "cc", 9),
-        ("il", "il", "DET", "det", 7),
-        ("continuo", "continuo", "ADJ", "amod", 7),
-        ("lamentar", "lamentare", "VERB", "nsubj", 9),
-        ("si", "si", "PRON", "expl", 9),
-        ("stanca", "stancare", "VERB", "conj", 2),
-        (".", ".", "PUNCT", "punct", 2),
+    tokens = [
+        token("Devi", word("Devi", "dovere", "AUX", None, 0, 4, id=1, head=2, deprel="aux")),
+        token("fidarti", word("fidarti", "fidare", "VERB", None, 5, 12, id=2, head=2)),
+        token(",", word(",", ",", "PUNCT", None, 12, 13, id=3, head=2, deprel="punct")),
+        token("e", word("e", "e", "CCONJ", None, 14, 15, id=4, head=9, deprel="cc")),
+        token("il", word("il", "il", "DET", None, 16, 18, id=5, head=7, deprel="det")),
+        token(
+            "continuo",
+            word("continuo", "continuo", "ADJ", None, 19, 27, id=6, head=7, deprel="amod"),
+        ),
+        token(
+            "lamentarsi",
+            word("lamentar", "lamentare", "VERB", None, 28, 36, id=7, head=9, deprel="nsubj"),
+            word("si", "si", "PRON", None, 36, 38, id=8, head=9, deprel="expl"),
+        ),
+        token(
+            "stanca",
+            word("stanca", "stancare", "VERB", None, 39, 45, id=9, head=2, deprel="conj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 45, 46, id=10, head=2, deprel="punct")),
     ]
 
-    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+    sentence = _italian_stub_sentence(text, tokens)
 
     assert {
         token.surface: token.canonical_lemma for token in sentence.tokens if token.pos == "VERB"
@@ -2098,9 +2181,79 @@ def test_italian_clitic_reader_reads_surfaces_not_the_lemma_flip() -> None:
         )
 
         assert [
-            (clitic.surface, clitic.relation)
-            for clitic in italian_verb_clitics(list(sentence.tokens), 3)
-        ] == [("ce", "expl"), ("l'", "obj")]
+            (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+            for clitic in italian_verb_clitics(
+                list(sentence.tokens), 3, multiword_tokens=sentence.multiword_tokens
+            )
+        ] == [
+            ("ce", "expl", 3, 0, "separate"),
+            ("l'", "obj", 3, 1, "separate"),
+        ]
+
+
+def test_italian_clitic_reader_reports_attached_placement_and_actual_relation() -> None:
+    """A Multiword clitic keeps its analyzer relation and reads as attached."""
+    text = "Non prendertela."
+    tokens = [
+        token("Non", word("Non", "non", "ADV", None, 0, 3, id=1, head=0)),
+        token(
+            "prendertela",
+            word("prender", "prendere", "VERB", None, 4, 15, id=2, head=0),
+            word("te", "te", "PRON", None, 4, 15, id=3, head=2, deprel="expl"),
+            word("la", "la", "PRON", None, 4, 15, id=4, head=2, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 15, 16, id=5, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens), 1, multiword_tokens=sentence.multiword_tokens
+        )
+    ] == [
+        ("te", "expl", 1, 2, "attached"),
+        ("la", "obj", 1, 3, "attached"),
+    ]
+
+
+def test_italian_clitic_reader_scopes_the_split_fallback_to_section_three() -> None:
+    """A misattached split *lamentarsi* is spelling evidence, not dependency."""
+    text = "Il continuo lamentarsi stanca."
+    tokens = [
+        token("Il", word("Il", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token("continuo", word("continuo", "continuo", "ADJ", None, 3, 11, id=2, head=3)),
+        token(
+            "lamentarsi",
+            word("lamentar", "lamentare", "VERB", None, 12, 20, id=3, head=0),
+            word("si", "si", "PRON", None, 20, 22, id=4, head=5, deprel="expl"),
+        ),
+        token("stanca", word("stanca", "stancare", "VERB", None, 23, 29, id=5, head=0)),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (
+        italian_verb_clitics(list(sentence.tokens), 2, multiword_tokens=sentence.multiword_tokens)
+        == ()
+    )
+    assert (
+        italian_verb_clitics(
+            list(sentence.tokens), 2, base_lemma="lamentare", include_spelling=True
+        )
+        == ()
+    )
+    assert [
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens),
+            2,
+            base_lemma="lamentare",
+            multiword_tokens=sentence.multiword_tokens,
+            include_spelling=True,
+        )
+    ] == [("si", "expl", 4, 3, "attached")]
 
 
 def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
@@ -2121,9 +2274,14 @@ def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
     )
 
     assert [
-        (clitic.surface, clitic.relation)
-        for clitic in italian_verb_clitics(list(sentence.tokens), 1)
-    ] == [("ti", "enclitic")]
+        (clitic.surface, clitic.relation, clitic.head, clitic.ordinal, clitic.placement)
+        for clitic in italian_verb_clitics(
+            list(sentence.tokens),
+            1,
+            multiword_tokens=sentence.multiword_tokens,
+            include_spelling=True,
+        )
+    ] == [("ti", "", None, 1, "attached")]
 
 
 def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:

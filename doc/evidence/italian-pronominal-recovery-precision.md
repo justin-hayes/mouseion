@@ -24,20 +24,24 @@ source text stay untouched.
 | Sentences | 3261 |
 | Tokens | 57183 |
 | Recovery events (*-si* headword tokens) | 18 |
-| … of which the canonical lemma changed | 18 |
-| Recovered through a reflexive dependent | 16 |
-| Recovered through an enclitic | 2 |
+| … of which the canonical lemma changed (actual rewrites) | 18 |
+| Rewrites matched to a reflexive dependent | 16 |
+| Rewrites matched to an enclitic | 2 |
+| Rewrites with no matched signature | 0 |
 | Spot-check rows reviewed | 18 |
 | Identity false positives in the reviewed rows | 0 |
 | Precision on the reviewed rows | 100.0% |
 
 A recovery event is a token whose canonical lemma is one of the closed
-list's *-si* headwords; a lemma change moves it away from the analyzer's
-raw lemma. The latter is the class reviewed here. The sample is
+list's *-si* headwords; an actual rewrite moves the canonical lemma away
+from the analyzer's raw lemma, before any producer repair. Only actual
+rewrites are counted by rule and reviewed here. The sample is
 deterministic: one occurrence of every recovered surface, then rows in
-document order up to the cap, so every changed row is reviewed when fewer
-than the cap change. Precision counts a wrong identity (a word that is not
-the verb's dictionary headword), not a morphological misfire.
+document order up to the cap. Precision counts a wrong identity (a word
+that is not the verb's dictionary headword), not a morphological
+misfire. Verdicts are bound to the
+sample SHA-256 and one occurrence, so a different input has no reviewed
+rows and this report makes no precision claim.
 
 ## Recovered Forms
 
@@ -80,27 +84,28 @@ the verb's dictionary headword), not a morphological misfire.
 ## Reviewed Spot Checks
 
 Each row is one token with its complete sentence context. `rule` says
-whether a reflexive clitic dependent or an enclitic produced it. A
-reviewer checked these rows against the sentence; the false-positive
+whether a reflexive clitic dependent or an enclitic produced it, and
+`placement` and `signature` are the shared clitic reading that matched.
+A reviewer checked these rows against the sentence; the false-positive
 count above is their aggregate.
 
-| Sentence | Surface | Raw -> recovered lemma | Rule | Full sentence context |
-| ---: | --- | --- | --- | --- |
-| 54 | `lamentar` | `lamentare` -> `lamentarsi` | reflexive-dependent | Che sia per caso questo pezzo di legno che abbia imparato a piangere e a lamentarsi come un bambino? |
-| 62 | `lamentasse` | `lamentare` -> `lamentarsi` | reflexive-dependent | Poi si messe in ascolto, per sentire se c'era qualche vocina che si lamentasse. |
-| 464 | `vergognarsi` | `vergognare` -> `vergognarsi` | enclitic | — Pinocchio che aveva addosso la febbre della curiosità, perse ogni ritegno e disse, senza vergognarsi, al ragazzetto col quale parlava: |
-| 640 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | — Pinocchio, non dar retta ai consigli dei cattivi compagni: se no, te ne pentirai! |
-| 758 | `pentono` | `pentire` -> `pentirsi` | reflexive-dependent | — Ricordati che i ragazzi che vogliono fare di capriccio e a modo loro, prima o poi se ne pentono. |
-| 964 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | — Ragazzo mio, te ne pentirai.... |
-| 1072 | `accorse` | `accorrere` -> `accorgersi` | reflexive-dependent | — Nel tempo che parlavano così, Pinocchio si accorse che il gatto era zoppo dalla gamba destra davanti, perchè gli mancava in fondo tutto lo zampetto cogli unghioli; per cui gli domandò: |
-| 1105 | `vergognavano` | `vergognare` -> `vergognarsi` | reflexive-dependent | Appena entrato in città, Pinocchio vide tutte le strade popolate di cani spelacchiati, che sbadigliavano dall'appetito, di pecore tosate, che tremavano dal freddo, e di galline rimaste senza cresta e senza bargigli, che chiedevano l'elemosina d'un chicco di granturco, di grosse farfalle che non potevano più volare, perchè avevano venduto le loro bellissime ali colorite, di pavoni tutti scodati, che si vergognavano a farsi vedere, e di fagiani che zampettavano cheti cheti, rimpiangendo le loro scintillanti penne d'oro e d'argento, ormai perdute per sempre. |
-| 1329 | `accorto` | `accorgere` -> `accorgersi` | reflexive-dependent | E dire che Melampo, il mio fido Melampo, non s'era mai accorto di nulla!... |
-| 1490 | `vergognava` | `vergognare` -> `vergognarsi` | reflexive-dependent | A chiedere l'elemosina si vergognava: perchè il suo babbo gli aveva predicato sempre che l'elemosina hanno il diritto di chiederla solamente i vecchi e gl'infermi. |
-| 1509 | `vergogni` | `vergognare` -> `vergognarsi` | reflexive-dependent | — Non ti vergogni? |
-| 1551 | `accorto` | `accorgere` -> `accorgersi` | reflexive-dependent | Come mai ti sei accorto che ero io? |
-| 1856 | `fidarsi` | `fidare` -> `fidarsi` | enclitic | Per altro il burattino, non volendo fare a fidarsi troppo, stimò cosa prudente di gettarsi novamente in mare; e allontanandosi dalla spiaggia, gridò all'amico salvato: |
-| 1984 | `accorse` | `accorrere` -> `accorgersi` | reflexive-dependent | — Mentre il burattino sfilava a faccia fresca tutte queste bugie, si toccò il naso e si accorse che il naso gli era allungato più di un palmo. |
-| 2122 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | Credilo a me, che se non vieni, te ne pentirai. |
-| 2231 | `lamentava` | `lamentare` -> `lamentarsi` | reflexive-dependent | Stavano male, stavano pigiati, non potevano quasi respirare: ma nessuno diceva _ohi!_ nessuno si lamentava. |
-| 2279 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | Hai voluto fare a modo tuo, ma te ne pentirai! |
-| 2462 | `lamentar` | `lamentare` -> `lamentarsi` | reflexive-dependent | Vinti allora dalla vergogna e dal dolore, si provarono a piangere e a lamentarsi del loro destino. |
+| Sentence | Surface | Raw -> recovered lemma | Rule | Placement | Signature | Full sentence context |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 54 | `lamentar` | `lamentare` -> `lamentarsi` | reflexive-dependent | attached | `si/expl` | Che sia per caso questo pezzo di legno che abbia imparato a piangere e a lamentarsi come un bambino? |
+| 62 | `lamentasse` | `lamentare` -> `lamentarsi` | reflexive-dependent | separate | `si/expl` | Poi si messe in ascolto, per sentire se c'era qualche vocina che si lamentasse. |
+| 464 | `vergognarsi` | `vergognare` -> `vergognarsi` | enclitic | attached | `si` | — Pinocchio che aveva addosso la febbre della curiosità, perse ogni ritegno e disse, senza vergognarsi, al ragazzetto col quale parlava: |
+| 640 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | separate | `te/expl` | — Pinocchio, non dar retta ai consigli dei cattivi compagni: se no, te ne pentirai! |
+| 758 | `pentono` | `pentire` -> `pentirsi` | reflexive-dependent | separate | `se/expl` | — Ricordati che i ragazzi che vogliono fare di capriccio e a modo loro, prima o poi se ne pentono. |
+| 964 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | separate | `te/expl` | — Ragazzo mio, te ne pentirai.... |
+| 1072 | `accorse` | `accorrere` -> `accorgersi` | reflexive-dependent | separate | `si/expl` | — Nel tempo che parlavano così, Pinocchio si accorse che il gatto era zoppo dalla gamba destra davanti, perchè gli mancava in fondo tutto lo zampetto cogli unghioli; per cui gli domandò: |
+| 1105 | `vergognavano` | `vergognare` -> `vergognarsi` | reflexive-dependent | separate | `si/expl` | Appena entrato in città, Pinocchio vide tutte le strade popolate di cani spelacchiati, che sbadigliavano dall'appetito, di pecore tosate, che tremavano dal freddo, e di galline rimaste senza cresta e senza bargigli, che chiedevano l'elemosina d'un chicco di granturco, di grosse farfalle che non potevano più volare, perchè avevano venduto le loro bellissime ali colorite, di pavoni tutti scodati, che si vergognavano a farsi vedere, e di fagiani che zampettavano cheti cheti, rimpiangendo le loro scintillanti penne d'oro e d'argento, ormai perdute per sempre. |
+| 1329 | `accorto` | `accorgere` -> `accorgersi` | reflexive-dependent | separate | `s'/expl` | E dire che Melampo, il mio fido Melampo, non s'era mai accorto di nulla!... |
+| 1490 | `vergognava` | `vergognare` -> `vergognarsi` | reflexive-dependent | separate | `si/expl` | A chiedere l'elemosina si vergognava: perchè il suo babbo gli aveva predicato sempre che l'elemosina hanno il diritto di chiederla solamente i vecchi e gl'infermi. |
+| 1509 | `vergogni` | `vergognare` -> `vergognarsi` | reflexive-dependent | separate | `ti/iobj` | — Non ti vergogni? |
+| 1551 | `accorto` | `accorgere` -> `accorgersi` | reflexive-dependent | separate | `ti/iobj` | Come mai ti sei accorto che ero io? |
+| 1856 | `fidarsi` | `fidare` -> `fidarsi` | enclitic | attached | `si` | Per altro il burattino, non volendo fare a fidarsi troppo, stimò cosa prudente di gettarsi novamente in mare; e allontanandosi dalla spiaggia, gridò all'amico salvato: |
+| 1984 | `accorse` | `accorrere` -> `accorgersi` | reflexive-dependent | separate | `si/expl` | — Mentre il burattino sfilava a faccia fresca tutte queste bugie, si toccò il naso e si accorse che il naso gli era allungato più di un palmo. |
+| 2122 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | separate | `te/expl` | Credilo a me, che se non vieni, te ne pentirai. |
+| 2231 | `lamentava` | `lamentare` -> `lamentarsi` | reflexive-dependent | separate | `si/expl` | Stavano male, stavano pigiati, non potevano quasi respirare: ma nessuno diceva _ohi!_ nessuno si lamentava. |
+| 2279 | `pentirai` | `pentire` -> `pentirsi` | reflexive-dependent | separate | `te/expl` | Hai voluto fare a modo tuo, ma te ne pentirai! |
+| 2462 | `lamentar` | `lamentare` -> `lamentarsi` | reflexive-dependent | attached | `si/expl` | Vinti allora dalla vergogna e dal dolore, si provarono a piangere e a lamentarsi del loro destino. |

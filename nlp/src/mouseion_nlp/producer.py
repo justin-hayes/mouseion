@@ -298,11 +298,13 @@ ITALIAN_IMPERATIVE_CLITICS = {
 ITALIAN_IMPERATIVE_ENDINGS = ("are", "ere", "ire")
 # The closed list of inherently pronominal Italian verbs (ADR 0186 section 3),
 # keyed by the analyzer's base lemma and mapped to the *-si* headword a
-# dictionary cites. An entry is added only with committed dictionary evidence
-# that the base verb has no non-pronominal sense, or a different one
-# (*lamentare* "to lament" is not *lamentarsi* "to complain"). Every headword is
-# in the committed Italian Study frequency table (ADR 0160). The recovery reads
-# a reflexive clitic surface, never the clitic lemma.
+# dictionary cites. Each entry's dictionary evidence — the headword's glosses
+# and the base verb's contrasting or absent sense — is committed beside this
+# module in italian_pronominal_headwords.json, and
+# test_italian_pronominal_headword_evidence_covers_the_closed_list keeps the two
+# in step. Every headword is in the committed Italian Study frequency table
+# (ADR 0160). The recovery reads a reflexive clitic surface, never the clitic
+# lemma.
 ITALIAN_PRONOMINAL_HEADWORDS = {
     "accorgere": "accorgersi",
     "arrabbiare": "arrabbiarsi",
@@ -346,6 +348,9 @@ ITALIAN_CLITIC_SURFACES = frozenset(
 ITALIAN_REFLEXIVE_CLITICS = frozenset(
     {"mi", "ti", "si", "ci", "vi", "me", "te", "se", "ce", "ve", "m'", "t'", "s'", "c'", "v'"}
 )
+# The reflexive forms that only mark a verb when another clitic follows them
+# (*me la*, *te ne*, *se lo*, *ce l'*): alone they are an object or oblique.
+ITALIAN_CLUSTER_REFLEXIVES = frozenset({"me", "te", "se", "ce", "ve"})
 
 
 def _italian_study_frequency_path() -> Path:
@@ -1664,17 +1669,37 @@ def _italian_clitic_surface(text: str) -> str | None:
 class ItalianClitic:
     """One clitic read from an Italian verb's dependents or written form.
 
-    ``relation`` is the analyzer's dependency relation for a separate clitic
-    token (*expl*, *obj*, *iobj*, *expl:impers*, ...), or ``enclitic`` for a
-    clitic written on the verb, whether attached (*fidarti*) or split off and
-    still part of the same written form (*lamentar si* under *lamentarsi*).
+    ``relation`` and ``head`` are the analyzer's actual dependency relation and
+    head ordinal for a clitic token. A clitic that only the written form shows
+    has no dependency evidence: ``origin`` is ``enclitic`` and ``relation`` is
+    empty, while ``head`` is ``None`` when the clitic is not a token at all
+    (*fidarti*) or the token's real head when the analyzer split it off but
+    attached it elsewhere (*lamentar si* under *lamentarsi*). ``ordinal`` is
+    the clitic token's ordinal, or the verb's when the clitic is written on it,
+    and ``placement`` is ``attached`` when the clitic and verb share a
+    Multiword token, ``separate`` otherwise.
     """
 
     surface: str
     relation: str
+    head: int | None
+    ordinal: int
+    placement: str
+    origin: str
 
 
-def _italian_dependent_clitics(tokens: list[Any], verb_ordinal: int) -> list[ItalianClitic]:
+def _italian_shared_written_form(multiword_tokens: Any, verb_ordinal: int, clitic: int) -> bool:
+    """Report whether the verb and clitic are words of one Multiword token."""
+    return any(
+        token.first_word_ordinal <= verb_ordinal <= token.last_word_ordinal
+        and token.first_word_ordinal <= clitic <= token.last_word_ordinal
+        for token in multiword_tokens
+    )
+
+
+def _italian_dependent_clitics(
+    tokens: list[Any], verb_ordinal: int, multiword_tokens: Any
+) -> list[ItalianClitic]:
     """Read the clitic tokens that depend on the verb, by surface and relation."""
     clitics: list[ItalianClitic] = []
     for ordinal, token in enumerate(tokens):
@@ -1686,17 +1711,34 @@ def _italian_dependent_clitics(tokens: list[Any], verb_ordinal: int) -> list[Ita
             continue
         clitic = _italian_clitic_surface(token.surface)
         if clitic is not None:
-            clitics.append(ItalianClitic(clitic, token.dependency))
+            clitics.append(
+                ItalianClitic(
+                    surface=clitic,
+                    relation=token.dependency,
+                    head=token.head,
+                    ordinal=ordinal,
+                    placement=(
+                        "attached"
+                        if _italian_shared_written_form(multiword_tokens, verb_ordinal, ordinal)
+                        else "separate"
+                    ),
+                    origin="dependency",
+                )
+            )
     return clitics
 
 
 def _italian_enclitic(
-    tokens: list[Any], verb_ordinal: int, stem: str, surface: str
+    tokens: list[Any],
+    verb_ordinal: int,
+    stem: str,
+    surface: str,
+    multiword_tokens: Any,
 ) -> ItalianClitic | None:
     """Read a clitic written on the verb, attached or split off as its own token."""
     for clitic in sorted(ITALIAN_REFLEXIVE_CLITICS):
         if surface == stem + clitic:
-            return ItalianClitic(clitic, "enclitic")
+            return ItalianClitic(clitic, "", None, verb_ordinal, "attached", "enclitic")
     next_ordinal = verb_ordinal + 1
     if next_ordinal >= len(tokens):
         return None
@@ -1708,37 +1750,85 @@ def _italian_enclitic(
         and following.dependency in {"expl", "iobj"}
         and surface == stem
         and following.location.start_offset == tokens[verb_ordinal].location.end_offset
+        and _italian_shared_written_form(multiword_tokens, verb_ordinal, next_ordinal)
     ):
-        return ItalianClitic(following_clitic, "enclitic")
+        return ItalianClitic(
+            following_clitic,
+            following.dependency,
+            following.head,
+            next_ordinal,
+            "attached",
+            "enclitic",
+        )
     return None
 
 
 def italian_verb_clitics(
-    tokens: list[Any], verb_ordinal: int, *, base_lemma: str | None = None
+    tokens: list[Any],
+    verb_ordinal: int,
+    *,
+    base_lemma: str | None = None,
+    multiword_tokens: Any = (),
+    include_spelling: bool = False,
 ) -> tuple[ItalianClitic, ...]:
     """Read an Italian verb's clitics by surface and relation, never by lemma.
 
     A proclitic is a dependent token, so it carries the analyzer's dependency
-    relation. An enclitic has no dependent token: it is either written on the
-    verb's own surface (*fidarti*) or split off without being attached to the
-    verb (*lamentar si*, which together spell the written form *lamentarsi*), and
-    both read as ``enclitic``. Only surfaces are matched, because an elided
-    clitic's analyzer lemma flips between *lo* and *il* with the apostrophe form
-    while its surface does not.
+    relation (``expl``, ``obj``, ``iobj``, ...), head and ordinal. A clitic
+    written on the verb is either a dependent token of the same Multiword token
+    (*prendertela*: ``te/expl`` and ``la/obj``, both ``attached``) or only
+    visible in the written form. The written-form read is a spelling fallback,
+    not dependency evidence, and a caller must ask for it with
+    ``include_spelling``: section 3 needs it for *fidarti* and a misattached
+    split *lamentarsi*, while section 2 signature matching must not treat it as
+    a dependent. Only surfaces are matched, because an elided clitic's analyzer
+    lemma flips between *lo* and *il* with the apostrophe form while its
+    surface does not.
 
-    The verb's canonical lemma is the base the enclitic is checked against, so
-    the reader must run on the base lemma, before a caller rewrites it, or take
-    the analyzer's base through ``base_lemma``.
+    ``multiword_tokens`` is the artifact Sentence's list, so a clitic and verb
+    that share a written form report ``attached``; pass it whenever the caller
+    has the Sentence. The verb's canonical lemma is the base the written-form
+    fallback is checked against, so the reader must run on the base lemma,
+    before a caller rewrites it, or take the analyzer's base through
+    ``base_lemma``.
     """
-    clitics = _italian_dependent_clitics(tokens, verb_ordinal)
+    clitics = _italian_dependent_clitics(tokens, verb_ordinal, multiword_tokens)
     if clitics:
         return tuple(clitics)
+    if not include_spelling:
+        return ()
     lemma = _italian_folded_surface(base_lemma or tokens[verb_ordinal].canonical_lemma)
     stem = lemma[:-1] if lemma.endswith("e") else lemma
     enclitic = _italian_enclitic(
-        tokens, verb_ordinal, stem, _italian_folded_surface(tokens[verb_ordinal].surface)
+        tokens,
+        verb_ordinal,
+        stem,
+        _italian_folded_surface(tokens[verb_ordinal].surface),
+        multiword_tokens,
     )
     return (enclitic,) if enclitic is not None else ()
+
+
+def italian_reflexive_clitic(clitics: tuple[ItalianClitic, ...]) -> ItalianClitic | None:
+    """Return the clitic that marks an inherently pronominal verb, if any.
+
+    A reflexive is ``mi``/``ti``/``si``/``ci``/``vi`` (or an elided form) as an
+    ``expl``/``iobj`` dependent or written on the verb. The cluster forms
+    ``me``/``te``/``se``/``ce``/``ve`` only mark a reflexive before another
+    clitic (ADR 0186 section 3), so alone they are an object or oblique.
+    """
+    for clitic in clitics:
+        if clitic.surface not in ITALIAN_REFLEXIVE_CLITICS:
+            continue
+        if clitic.surface in ITALIAN_CLUSTER_REFLEXIVES and not any(
+            other.ordinal > clitic.ordinal for other in clitics
+        ):
+            continue
+        if clitic.origin == "enclitic":
+            return clitic
+        if clitic.relation in {"expl", "iobj"}:
+            return clitic
+    return None
 
 
 def italian_clitic_host_lemma(
@@ -1954,6 +2044,7 @@ class Producer:
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         recovered: set[int] = set()
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
@@ -1963,9 +2054,8 @@ class Producer:
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
-            self._rewrite_italian_pronominal_headwords(tokens)
+            self._rewrite_italian_pronominal_headwords(tokens, multiword_tokens)
 
-        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
 
         start = tokens[0].location.start_offset if tokens else 0
@@ -2303,14 +2393,16 @@ class Producer:
             token.canonical_lemma = cls._canonical_lemma("it", lemma)
 
     @classmethod
-    def _rewrite_italian_pronominal_headwords(cls, tokens: list[Any]) -> None:
+    def _rewrite_italian_pronominal_headwords(
+        cls, tokens: list[Any], multiword_tokens: Any
+    ) -> None:
         """Give an inherently pronominal verb its *-si* headword (ADR 0186 §3).
 
         The verb must be on the closed list and carry a reflexive clitic
-        dependent or enclitic; only the canonical lemma changes, so the raw
-        lemma and the source text stay untouched. Alternating reflexives are not
-        on the list, and an impersonal or passive *si* is not a reflexive clitic
-        (ADR 0186 §6).
+        dependent or a clitic written on the verb; only the canonical lemma
+        changes, so the raw lemma and the source text stay untouched.
+        Alternating reflexives are not on the list, and an impersonal or
+        passive *si* is not a reflexive clitic (ADR 0186 §6).
         """
         for ordinal, token in enumerate(tokens):
             headword = ITALIAN_PRONOMINAL_HEADWORDS.get(token.canonical_lemma)
@@ -2318,11 +2410,13 @@ class Producer:
                 continue
             if cls._italian_clause_is_passive(tokens, ordinal):
                 continue
-            if any(
-                clitic.surface in ITALIAN_REFLEXIVE_CLITICS
-                and clitic.relation in {"expl", "iobj", "enclitic"}
-                for clitic in italian_verb_clitics(tokens, ordinal)
-            ):
+            clitics = italian_verb_clitics(
+                tokens,
+                ordinal,
+                multiword_tokens=multiword_tokens,
+                include_spelling=True,
+            )
+            if italian_reflexive_clitic(clitics) is not None:
                 token.canonical_lemma = headword
 
     @staticmethod
