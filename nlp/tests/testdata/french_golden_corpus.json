@@ -5556,7 +5556,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 18
       },
       {
        "surface": "quand",
@@ -5569,7 +5569,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 2
+       "head": 14
       },
       {
        "surface": "il",
@@ -5589,7 +5589,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 2
+       "head": 14
       },
       {
        "surface": "gagne",
@@ -5608,7 +5608,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "advcl",
-       "head": 6
+       "head": 18
       },
       {
        "surface": ",",
@@ -5621,7 +5621,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 14
       },
       {
        "surface": "il",
@@ -5641,7 +5641,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 6
+       "head": 18
       },
       {
        "surface": "en",
@@ -5658,7 +5658,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 9
+       "head": 21
       },
       {
        "surface": "prend",
@@ -5676,8 +5676,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 6
+       "dependency": "advcl",
+       "head": 7
       },
       {
        "surface": "tout",
@@ -5693,7 +5693,7 @@
         "Number": "Sing"
        },
        "dependency": "amod",
-       "head": 9
+       "head": 21
       },
       {
        "surface": "le",
@@ -5711,7 +5711,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 9
+       "head": 21
       },
       {
        "surface": "mérite",
@@ -5727,7 +5727,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 6
+       "head": 18
       },
       {
        "surface": ".",
@@ -5740,7 +5740,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 6
+       "head": 7
       }
      ],
      "multiword_tokens": [],
@@ -6434,7 +6434,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 9
+       "head": 13
       },
       {
        "surface": "le",
@@ -6452,7 +6452,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 1
+       "head": 12
       },
       {
        "surface": "capitaine",
@@ -6468,7 +6468,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 2
+       "head": 13
       },
       {
        "surface": "ouvrit",
@@ -6486,8 +6486,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 2
+       "dependency": "conj",
+       "head": 9
       },
       {
        "surface": "sa",
@@ -6507,7 +6507,7 @@
         "PronType": "Prs"
        },
        "dependency": "det",
-       "head": 4
+       "head": 15
       },
       {
        "surface": "malle",
@@ -6523,7 +6523,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 2
+       "head": 13
       },
       {
        "surface": "et",
@@ -6536,7 +6536,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 7
+       "head": 18
       },
       {
        "surface": "en",
@@ -6553,7 +6553,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 9
+       "head": 20
       },
       {
        "surface": "sortit",
@@ -6572,7 +6572,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "conj",
-       "head": 2
+       "head": 13
       },
       {
        "surface": "une",
@@ -6590,7 +6590,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 9
+       "head": 20
       },
       {
        "surface": "bouteille",
@@ -6606,7 +6606,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 7
+       "head": 18
       },
       {
        "surface": ".",
@@ -6619,7 +6619,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 9
       }
      ],
      "multiword_tokens": [],
@@ -25191,7 +25191,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 6
+       "head": 11
       },
       {
        "surface": "il",
@@ -25211,7 +25211,7 @@
         "PronType": "Prs"
        },
        "dependency": "expl:subj",
-       "head": 1
+       "head": 11
       },
       {
        "surface": "fallait",
@@ -25229,8 +25229,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 1
+       "dependency": "parataxis",
+       "head": 6
       },
       {
        "surface": "qu'",
@@ -25243,7 +25243,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 5
+       "head": 15
       },
       {
        "surface": "il",
@@ -25263,7 +25263,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 5
+       "head": 15
       },
       {
        "surface": "la",
@@ -25283,7 +25283,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 5
+       "head": 15
       },
       {
        "surface": "lût",
@@ -25302,7 +25302,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "ccomp",
-       "head": 1
+       "head": 11
       },
       {
        "surface": "avant",
@@ -25315,7 +25315,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 11
+       "head": 21
       },
       {
        "surface": "que",
@@ -25328,7 +25328,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 11
+       "head": 21
       },
       {
        "surface": "la",
@@ -25346,7 +25346,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 9
+       "head": 19
       },
       {
        "surface": "nuit",
@@ -25362,7 +25362,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 11
+       "head": 21
       },
       {
        "surface": "ne",
@@ -25377,7 +25377,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 11
+       "head": 21
       },
       {
        "surface": "tombât",
@@ -25396,7 +25396,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "advcl",
-       "head": 5
+       "head": 15
       },
       {
        "surface": ".",
@@ -25409,7 +25409,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 1
+       "head": 6
       }
      ],
      "multiword_tokens": [],
@@ -26318,7 +26318,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 15
       },
       {
        "surface": "je",
@@ -26337,7 +26337,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "l'",
@@ -26356,7 +26356,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "ai",
@@ -26375,7 +26375,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "aux:tense",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "cru",
@@ -26392,8 +26392,8 @@
         "Gender": "Masc",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 3
+       "dependency": "conj",
+       "head": 2
       },
       {
        "surface": "aussi",
@@ -26406,7 +26406,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 3
+       "head": 15
       },
       {
        "surface": ".",
@@ -26419,7 +26419,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 2
       }
      ],
      "multiword_tokens": [],
@@ -26636,7 +26636,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 18
       },
       {
        "surface": "les",
@@ -26653,7 +26653,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 1
+       "head": 9
       },
       {
        "surface": "lettres",
@@ -26668,8 +26668,8 @@
         "Gender": "Fem",
         "Number": "Plur"
        },
-       "dependency": "dislocated",
-       "head": 10
+       "dependency": "nsubj",
+       "head": 18
       },
       {
        "surface": "qu'",
@@ -26684,7 +26684,7 @@
         "PronType": "Rel"
        },
        "dependency": "obj",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "elle",
@@ -26704,7 +26704,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "avait",
@@ -26723,7 +26723,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "aux:tense",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "écrites",
@@ -26741,7 +26741,7 @@
         "Number": "Plur"
        },
        "dependency": "acl:relcl",
-       "head": 1
+       "head": 9
       },
       {
        "surface": ",",
@@ -26754,7 +26754,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 1
+       "head": 9
       },
       {
        "surface": "elle",
@@ -26774,7 +26774,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 10
+       "head": 18
       },
       {
        "surface": "les",
@@ -26793,7 +26793,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 10
+       "head": 18
       },
       {
        "surface": "avait",
@@ -26812,7 +26812,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "aux:tense",
-       "head": 10
+       "head": 18
       },
       {
        "surface": "brûlées",
@@ -26829,8 +26829,8 @@
         "Gender": "Fem",
         "Number": "Plur"
        },
-       "dependency": "root",
-       "head": 10
+       "dependency": "conj",
+       "head": 3
       },
       {
        "surface": ".",
@@ -26843,7 +26843,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 10
+       "head": 3
       }
      ],
      "multiword_tokens": [
@@ -30066,7 +30066,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 6
+       "head": 13
       },
       {
        "surface": "lui",
@@ -30085,7 +30085,7 @@
         "PronType": "Prs"
        },
        "dependency": "iobj",
-       "head": 1
+       "head": 13
       },
       {
        "surface": "aime",
@@ -30103,8 +30103,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 1
+       "dependency": "parataxis",
+       "head": 6
       },
       {
        "surface": "le",
@@ -30122,7 +30122,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "beau",
@@ -30138,7 +30138,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 1
+       "head": 13
       },
       {
        "surface": ",",
@@ -30151,7 +30151,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 5
+       "head": 17
       },
       {
        "surface": "méprise",
@@ -30170,7 +30170,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "conj",
-       "head": 1
+       "head": 6
       },
       {
        "surface": "l'",
@@ -30188,7 +30188,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 7
+       "head": 19
       },
       {
        "surface": "utile",
@@ -30204,7 +30204,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 5
+       "head": 17
       },
       {
        "surface": "et",
@@ -30217,7 +30217,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 9
+       "head": 21
       },
       {
        "surface": "préfère",
@@ -30236,7 +30236,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "conj",
-       "head": 1
+       "head": 6
       },
       {
        "surface": "ce",
@@ -30253,7 +30253,7 @@
         "PronType": "Dem"
        },
        "dependency": "det",
-       "head": 11
+       "head": 23
       },
       {
        "surface": "savoir",
@@ -30269,7 +30269,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 9
+       "head": 21
       },
       {
        "surface": "à",
@@ -30282,7 +30282,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 14
+       "head": 26
       },
       {
        "surface": "le",
@@ -30300,7 +30300,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 14
+       "head": 26
       },
       {
        "surface": "dîner",
@@ -30316,7 +30316,7 @@
         "Number": "Sing"
        },
        "dependency": "obl:arg",
-       "head": 9
+       "head": 21
       },
       {
        "surface": ".",
@@ -30329,7 +30329,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 1
+       "head": 6
       }
      ],
      "multiword_tokens": [
@@ -30579,7 +30579,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 13
       },
       {
        "surface": "un",
@@ -30597,7 +30597,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 2
+       "head": 10
       },
       {
        "surface": "tel",
@@ -30613,7 +30613,7 @@
         "Number": "Sing"
        },
        "dependency": "amod",
-       "head": 2
+       "head": 10
       },
       {
        "surface": "événement",
@@ -30629,7 +30629,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj:pass",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "ne",
@@ -30644,7 +30644,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "se",
@@ -30661,7 +30661,7 @@
         "PronType": "Prs"
        },
        "dependency": "expl:pass",
-       "head": 5
+       "head": 13
       },
       {
        "surface": "reproduira",
@@ -30679,8 +30679,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 5
+       "dependency": "parataxis",
+       "head": 3
       },
       {
        "surface": "pas",
@@ -30695,7 +30695,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 5
+       "head": 13
       },
       {
        "surface": ".",
@@ -30708,7 +30708,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 5
+       "head": 3
       }
      ],
      "multiword_tokens": [],
@@ -30910,7 +30910,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 4
+       "head": 10
       },
       {
        "surface": "je",
@@ -30929,7 +30929,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 1
+       "head": 10
       },
       {
        "surface": "crois",
@@ -30947,8 +30947,8 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "root",
-       "head": 1
+       "dependency": "parataxis",
+       "head": 4
       },
       {
        "surface": "le",
@@ -30968,7 +30968,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 3
+       "head": 12
       },
       {
        "surface": "connaitre",
@@ -30983,7 +30983,7 @@
         "VerbForm": "Inf"
        },
        "dependency": "xcomp",
-       "head": 1
+       "head": 10
       },
       {
        "surface": ",",
@@ -30996,7 +30996,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 8
+       "head": 17
       },
       {
        "surface": "mais",
@@ -31009,7 +31009,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 8
+       "head": 17
       },
       {
        "surface": "il",
@@ -31029,7 +31029,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 8
+       "head": 17
       },
       {
        "surface": "ne",
@@ -31044,7 +31044,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 8
+       "head": 17
       },
       {
        "surface": "parait",
@@ -31063,7 +31063,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "conj",
-       "head": 1
+       "head": 4
       },
       {
        "surface": "pas",
@@ -31078,7 +31078,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 8
+       "head": 17
       },
       {
        "surface": "me",
@@ -31097,7 +31097,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 11
+       "head": 20
       },
       {
        "surface": "reconnaître",
@@ -31112,7 +31112,7 @@
         "VerbForm": "Inf"
        },
        "dependency": "xcomp",
-       "head": 8
+       "head": 17
       },
       {
        "surface": ".",
@@ -31125,7 +31125,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 1
+       "head": 4
       }
      ],
      "multiword_tokens": [],
@@ -37484,14 +37484,6 @@
    "ticket": "#3915"
   },
   {
-   "scope": "boundary",
-   "id": "na-06",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
-  },
-  {
    "scope": "target",
    "id": "ng-01",
    "span": [
@@ -37514,22 +37506,6 @@
    "invariant": "upos",
    "defect": "negative-plus-retag",
    "ticket": "#3904"
-  },
-  {
-   "scope": "boundary",
-   "id": "op-01",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
-  },
-  {
-   "scope": "boundary",
-   "id": "op-03",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
   },
   {
    "scope": "target",
@@ -37566,22 +37542,6 @@
    "invariant": "upos",
    "defect": "tokenization-hyphenated-imperative",
    "ticket": "#3907"
-  },
-  {
-   "scope": "boundary",
-   "id": "or-01",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
-  },
-  {
-   "scope": "boundary",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
   },
   {
    "scope": "target",
@@ -37678,30 +37638,6 @@
    "invariant": "entity",
    "defect": "accepted-model-limit",
    "reason": "the all-caps heading CHAPITRE PREMIER is one person span, so the person-entity rule hides the heading words"
-  },
-  {
-   "scope": "boundary",
-   "id": "vm-01",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
-  },
-  {
-   "scope": "boundary",
-   "id": "vm-04",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
-  },
-  {
-   "scope": "boundary",
-   "id": "vm-05",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3902"
   }
  ]
 }

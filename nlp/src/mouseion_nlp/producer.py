@@ -8,6 +8,7 @@ import os
 import re
 import unicodedata
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
@@ -82,15 +83,17 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148). Version 7 retags a written ordinal
-# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
-# spelled-out ordinal (*deuxième*) stays an adjective. Version 8 gives a known
-# analyzer lemma error its reviewed canonical lemma from the
+# Version 7 rejoins a sentence the tokenizer splits after a semicolon when the
+# next one starts lower-case and stays in the same paragraph. Version 6 gives a
+# known analyzer lemma error its reviewed canonical lemma from the
 # surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
-# *faire semblant* -> NOUN *semblant*). Later French producer repairs raise this
-# version, and only this one, so an existing French Book is offered an Analysis
-# update without touching another language.
-FRENCH_NORMALIZATION_VERSION = "8"
+# *faire semblant* -> NOUN *semblant*); version 5 retags a written ordinal
+# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
+# spelled-out ordinal (*deuxième*) stays an adjective; version 4 adds Named
+# entities (ADR 0148). Later French producer repairs raise this version, and
+# only this one, so an existing French Book is offered an Analysis update
+# without touching another language.
+FRENCH_NORMALIZATION_VERSION = "7"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -1205,24 +1208,116 @@ def _merge_dialogue_sentences(
     return merged
 
 
+# Stanza calls the tokenizer post-processor with token texts only, never the
+# document, so the source text rides along in a context variable that
+# Producer.analyze sets around the pipeline call. It lets the semicolon rule
+# tell an in-paragraph cut from a paragraph break.
+_french_source_text: ContextVar[str] = ContextVar("french_source_text", default="")
+# A blank line separates paragraphs in extracted unit text; a single newline is
+# an authorial line break inside a paragraph.
+_FRENCH_PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
+
+
+def _source_token_spans(
+    sentences: list[list[TokenizerToken]], source_text: str
+) -> list[list[tuple[int, int]]] | None:
+    """Locate every token in its source text, in the order Stanza reassembles them."""
+    spans: list[list[tuple[int, int]]] = []
+    position = 0
+    for tokens in sentences:
+        sentence_spans: list[tuple[int, int]] = []
+        for token in tokens:
+            text = _dialogue_token_text(token)
+            start = source_text.find(text, position)
+            if start < 0:
+                return None
+            sentence_spans.append((start, start + len(text)))
+            position = start + len(text)
+        spans.append(sentence_spans)
+    return spans
+
+
+def _semicolon_continues(
+    previous: list[TokenizerToken],
+    current: list[TokenizerToken],
+    *,
+    source_text: str,
+    previous_span: tuple[int, int] | None,
+    current_span: tuple[int, int] | None,
+) -> bool:
+    """Detect a French sentence cut straight after a semicolon.
+
+    A semicolon joins two clauses of one sentence. The tokenizer sometimes
+    splits after it, and a lower-case start on the next sentence proves the
+    cut is not a real boundary; a capitalised start opens a new sentence. A
+    semicolon that ends a paragraph stays sentence-final even when the next
+    paragraph starts lower-case.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]) != ";":
+        return False
+    if not _dialogue_begins_lowercase(current[0]):
+        return False
+    if source_text and previous_span is not None and current_span is not None:
+        gap = source_text[previous_span[1] : current_span[0]]
+        if _FRENCH_PARAGRAPH_BREAK.search(gap):
+            return False
+    return True
+
+
+def _merge_semicolon_sentences(
+    sentences: list[list[TokenizerToken]], source_text: str
+) -> list[list[TokenizerToken]]:
+    """Rejoin a sentence cut after a semicolon with its lower-case continuation."""
+    spans = _source_token_spans(sentences, source_text) if source_text else None
+    merged: list[list[TokenizerToken]] = []
+    previous_span: tuple[int, int] | None = None
+    for index, tokens in enumerate(sentences):
+        current_start = spans[index][0] if spans and spans[index] else None
+        current_end = spans[index][-1] if spans and spans[index] else None
+        if merged and _semicolon_continues(
+            merged[-1],
+            tokens,
+            source_text=source_text,
+            previous_span=previous_span,
+            current_span=current_start,
+        ):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+        previous_span = current_end
+    return merged
+
+
 def merge_french_dialogue_sentences(
     sentences: list[list[TokenizerToken]],
+    *,
+    source_text: str | None = None,
 ) -> list[list[TokenizerToken]]:
-    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+    """Rejoin French sentences that Stanza's tokenizer splits.
 
     Stanza splits a closing guillemet off the sentence it closes, sometimes
     emits an opening guillemet as its own sentence, splits a dialogue dash
     incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
     emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
-    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
-    each representative sentence whole and leaves the downstream processors to
-    analyze one complete sentence.
+    its own sentence. It also splits after a semicolon in running prose, which
+    cuts one sentence into two fragments. Rejoining them here, at the
+    tokenizer boundary, keeps each representative sentence whole and leaves
+    the downstream processors to analyze one complete sentence. A semicolon
+    followed by a capitalised start is a real boundary and stays split, as
+    does one that ends a paragraph. ``source_text`` defaults to the document
+    text Producer.analyze carries in ``_french_source_text``.
     """
-    return _merge_dialogue_sentences(
-        sentences,
-        closing_quotes=FRENCH_CLOSING_GUILLEMETS,
-        incise_boundaries=FRENCH_INCISE_BOUNDARY,
-        incise_after_leading_dash=False,
+    text = _french_source_text.get() if source_text is None else source_text
+    return _merge_semicolon_sentences(
+        _merge_dialogue_sentences(
+            sentences,
+            closing_quotes=FRENCH_CLOSING_GUILLEMETS,
+            incise_boundaries=FRENCH_INCISE_BOUNDARY,
+            incise_after_leading_dash=False,
+        ),
+        text,
     )
 
 
@@ -1950,7 +2045,15 @@ class Producer:
         source = document or SourceDocument()
         analyzed = analyzed_at or datetime.now(UTC)
         pipeline = self._pipeline_factory(language)
-        stanza_document = pipeline(text)
+        # Stanza's tokenizer post-processor sees token texts only. Carry the
+        # source text alongside the call so the French semicolon rule can tell
+        # a paragraph break from an in-paragraph cut.
+        french_source = _french_source_text.set(text) if self._is_french(language) else None
+        try:
+            stanza_document = pipeline(text)
+        finally:
+            if french_source is not None:
+                _french_source_text.reset(french_source)
         sentences = [
             self._map_sentence(stanza_sentence, source, language)
             for stanza_sentence in stanza_document.sentences
