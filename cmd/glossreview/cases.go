@@ -33,7 +33,7 @@ var reviewVerdictClasses = []verdictClass{
 }
 
 // reviewLanguages are the languages the frozen case set must cover.
-var reviewLanguages = []string{"de", "it", "el"}
+var reviewLanguages = []string{"de", "it", "el", "fr"}
 
 // reviewCaseSet is the versioned repository test data one review runs. Cases
 // carry only what normal preparation sends: the lemma, target form, one

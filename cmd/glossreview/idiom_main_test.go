@@ -22,7 +22,7 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("version is pinned", func(t *testing.T) {
-		require.Equal(t, "idiom-review-v4", cases.Version)
+		require.Equal(t, "idiom-review-v5", cases.Version)
 	})
 	t.Run("every supported language is present", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -52,7 +52,8 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 			"it-in-giro", "it-casa-isolata-remote",
 			"de-loeffel-abgeben-verb-second", "de-besuch-abstatten-separable",
 			"de-ruecken-fallen-filled-placeholder", "de-loeffel-cross-clause-negative",
-			"de-mund-halten-literal",
+			"de-mund-halten-literal", "fr-s-en-prendre-a",
+			"fr-en-fait-clitic-en-faire", "fr-en-fait-en-tenir",
 		} {
 			require.Contains(t, ids, want)
 		}
@@ -97,6 +98,24 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 			require.Len(t, byID["it-casa-isolata-remote"].Evidence, 2, "only the detached-house and homestead senses")
 		})
 	})
+	t.Run("the French cases carry the reviewed outcomes", func(t *testing.T) {
+		byID := map[string]idiomReviewCase{}
+		for _, reviewCase := range cases.Cases {
+			byID[reviewCase.ID] = reviewCase
+		}
+		t.Run("s'en prendre a is a positive", func(t *testing.T) {
+			require.Equal(t, idiomCasePositive, byID["fr-s-en-prendre-a"].Kind)
+			require.Equal(t, "to blame", byID["fr-s-en-prendre-a"].ExpectedGloss)
+		})
+		t.Run("en fait through a clitic has no fitting sense", func(t *testing.T) {
+			require.Equal(t, idiomCaseAmbiguous, byID["fr-en-fait-clitic-en-faire"].Kind)
+			require.Empty(t, byID["fr-en-fait-clitic-en-faire"].ExpectedGloss)
+		})
+		t.Run("en fait through literal facts is literal use", func(t *testing.T) {
+			require.Equal(t, idiomCaseLiteralUse, byID["fr-en-fait-en-tenir"].Kind)
+			require.Empty(t, byID["fr-en-fait-en-tenir"].ExpectedGloss)
+		})
+	})
 	t.Run("literal-use and ambiguous controls expect no Gloss", func(t *testing.T) {
 		for _, reviewCase := range cases.Cases {
 			if reviewCase.Kind != idiomCaseLiteralUse && reviewCase.Kind != idiomCaseAmbiguous {
@@ -139,7 +158,7 @@ func TestIdiomCaseValidationRejectsIncompleteControls(t *testing.T) {
 	}
 	for name, mutate := range map[string]func(*idiomReviewCase){
 		"empty id":               func(c *idiomReviewCase) { c.ID = "" },
-		"unsupported language":   func(c *idiomReviewCase) { c.Language = "fr" },
+		"unsupported language":   func(c *idiomReviewCase) { c.Language = "es" },
 		"empty headword":         func(c *idiomReviewCase) { c.Headword = "" },
 		"no matched forms":       func(c *idiomReviewCase) { c.MatchedForms = nil },
 		"blank matched form":     func(c *idiomReviewCase) { c.MatchedForms = []string{" "} },
@@ -340,7 +359,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Idiom card review — `idiom-card-v3`",
 		"report date":   "- Date: 2026-12-05",
-		"full case set": "- Case set: `idiom-review-v4` (18 cases)",
+		"full case set": "- Case set: `idiom-review-v5` (21 cases)",
 		"matcher":       "- Matcher version: `idiom-matcher/2`",
 		"index version": "- Dictionary index version: `fixture-v1`",
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
@@ -357,7 +376,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	})
 	t.Run("stdout", func(t *testing.T) {
 		t.Parallel()
-		require.Equal(t, "idiom review report written: path="+path+" cases=18 sample=0\n", output.String())
+		require.Equal(t, "idiom review report written: path="+path+" cases=21 sample=0\n", output.String())
 	})
 }
 
@@ -457,6 +476,10 @@ func TestIdiomCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
 
 func TestIdiomCaseSetKeepsEveryV3CaseUnchanged(t *testing.T) {
 	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v3", "idiom_review_cases_v3.json", 13)
+}
+
+func TestIdiomCaseSetKeepsEveryV4CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v4", "idiom_review_cases_v4.json", 18)
 }
 
 // A cross-clause negative is checked by the matcher alone: it makes no provider
@@ -662,6 +685,13 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 				return idiomStubAnswer{translation: "to pay a visit", gloss: "to pay a visit"}
 			case "jemandem in den Rücken fallen":
 				return idiomStubAnswer{translation: "to stab in the back", gloss: "to stab in the back"}
+			case "s'en prendre à":
+				return idiomStubAnswer{translation: "to blame", gloss: "to blame"}
+			case "en fait":
+				if strings.Contains(payload.ExampleSentence, "s'en fait") {
+					return idiomStubAnswer{translation: "to worry", unresolvedKind: string(enrichment.ContextualGlossUnresolvedAmbiguous), reason: "No candidate sense means to worry."}
+				}
+				return idiomStubAnswer{translation: "the facts", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The word facts is literal here."}
 			default:
 				return idiomStubAnswer{translation: "in front", gloss: "in front"}
 			}
@@ -691,6 +721,14 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 		t.Run("the cross-clause negative stays negative", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["de-loeffel-cross-clause-negative"], checkNameIdiomCrossClause))
+		})
+		t.Run("the French positive is confirmed", func(t *testing.T) {
+			require.Equal(t, checkPass, idiomCheckStatus(byID["fr-s-en-prendre-a"], checkNameIdiomConfirmed))
+		})
+		t.Run("the French en fait controls are omitted", func(t *testing.T) {
+			for _, id := range []string{"fr-en-fait-clitic-en-faire", "fr-en-fait-en-tenir"} {
+				require.Equal(t, checkPass, idiomCheckStatus(byID[id], checkNameIdiomOmitted), id)
+			}
 		})
 		t.Run("every case passes", func(t *testing.T) {
 			require.Equal(t, checkPass, idiomCheckStatus(byID["it-gamba-lemma-card"], checkNameIdiomLemmaCard))

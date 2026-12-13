@@ -1,5 +1,5 @@
 {
-  "version": "gloss-review-v2",
+  "version": "gloss-review-v3",
   "cases": [
     {
       "id": "de-kalt",
@@ -594,6 +594,168 @@
       "expected_verdict_class": "plain_equivalent",
       "expected_gloss": "to watch television",
       "notes": "Lookalike control: the same sentence with the correctly analysed separable verb fernsehen, which re-analysed books produce since #2329. It must be glossed, not flagged as a sehen mismatch."
+    },
+    {
+      "id": "fr-se-douter",
+      "language": "fr",
+      "lemma": "douter",
+      "upos": "VERB",
+      "target_form": "doutais",
+      "sentence": "Je me doutais que tu allais arriver en retard.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:douter:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to doubt"
+        },
+        {
+          "evidence_id": "wikt:fr:douter:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to suspect, to have an inkling (reflexive)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to suspect",
+      "notes": "The reflexive se douter means to suspect, not to doubt; a base-verb Gloss would mislead."
+    },
+    {
+      "id": "fr-s-apercevoir",
+      "language": "fr",
+      "lemma": "apercevoir",
+      "upos": "VERB",
+      "target_form": "aperçoit",
+      "sentence": "Elle s'aperçoit qu'elle a oublié ses clés.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:apercevoir:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to see, to glimpse, to catch sight of"
+        },
+        {
+          "evidence_id": "wikt:fr:apercevoir:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to realize, to become aware (of), to notice (reflexive)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to realize",
+      "notes": "The reflexive s'apercevoir means to realize or notice; the literal sight sense does not fit."
+    },
+    {
+      "id": "fr-s-attendre",
+      "language": "fr",
+      "lemma": "attendre",
+      "upos": "VERB",
+      "target_form": "attends",
+      "sentence": "Je m'attends à une réponse avant vendredi.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:attendre:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to wait for, to await"
+        },
+        {
+          "evidence_id": "wikt:fr:attendre:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "to expect (reflexive)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "to expect",
+      "notes": "The reflexive s'attendre à means to expect; waiting is not what the sentence says."
+    },
+    {
+      "id": "fr-livre-feminine",
+      "language": "fr",
+      "lemma": "livre",
+      "upos": "NOUN",
+      "target_form": "livre",
+      "sentence": "Il a acheté une livre de beurre au marché.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:livre:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "book (masculine)"
+        },
+        {
+          "evidence_id": "wikt:fr:livre:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "pound (unit of weight, feminine)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "pound",
+      "notes": "Gender doublet: une livre is a pound of weight; le livre is a book. The article and the measure decide the Gloss."
+    },
+    {
+      "id": "fr-tour-feminine",
+      "language": "fr",
+      "lemma": "tour",
+      "upos": "NOUN",
+      "target_form": "tour",
+      "sentence": "La tour de Pise est penchée.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:tour:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "tower (feminine)"
+        },
+        {
+          "evidence_id": "wikt:fr:tour:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "turn, circumference (masculine)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "tower",
+      "notes": "Gender doublet: la tour is a tower; le tour is a turn. The article decides."
+    },
+    {
+      "id": "fr-mode-feminine",
+      "language": "fr",
+      "lemma": "mode",
+      "upos": "NOUN",
+      "target_form": "mode",
+      "sentence": "La mode change chaque année.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:mode:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "fashion, trend (feminine)"
+        },
+        {
+          "evidence_id": "wikt:fr:mode:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "method, means, way, mode (masculine)"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "fashion",
+      "notes": "Gender doublet: la mode is fashion; le mode is a method. The article decides."
     }
   ]
 }
