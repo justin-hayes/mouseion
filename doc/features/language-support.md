@@ -249,6 +249,14 @@ Modern Greek (`el`):
    form, the ordered matcher stays, every other language's idiom headwords are
    unchanged, and no Analysis update is needed because matching runs over the
    persisted analysis and the counts rebuild on the idiom index version.
+11. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
+    with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
+    one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
+    counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
+    and a word ending in an acute accent or apostrophe are unchanged. The
+    producer and the Go registry share normalization version 4 for Greek, so
+    existing Greek Books are offered an Analysis update; German, Italian and
+    French versions do not move.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
