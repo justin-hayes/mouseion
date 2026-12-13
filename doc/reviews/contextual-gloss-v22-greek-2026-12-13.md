@@ -29,17 +29,23 @@ expected sense:
 | `el-hanomai-mediopassive` | opaque mediopassive *χάνομαι* (ADR 0188 §1) | "to vanish, disappear" |
 | `el-pantrevomai-mediopassive` | opaque mediopassive *παντρεύομαι* (ADR 0188 §1) | "to marry" |
 
-The one equality failure among them (`el-milo-doublet`) is punctuation only:
-the provider wrote "to speak, to talk" as the Gloss and "to speak; to talk" as
-the translation. No Greek case returned a formal-variant meta-gloss, the active
-verb's meaning, or `lemma_mismatch`.
+The two doublet cases measure the post-repair path: ADR 0188 §3 makes *μιλάω*
+and *αγαπάω* the identities, so the provider is offered only the everyday
+headwords' real senses, not the "formal variant" meta-sense. The cases guard
+that the repaired path yields the meaning rather than a lemma mismatch; they do
+not measure a pre-repair formal-variant card. The one equality failure among
+the Greek cases (`el-milo-doublet`) is punctuation only: the provider wrote
+"to speak, to talk" as the Gloss and "to speak; to talk" as the translation.
+No Greek case returned the active verb's meaning or `lemma_mismatch`.
 
 ## Other languages
 
-The 34 v3 cases match the French baseline and the v22 run of record within the
-run-to-run variance those runs recorded. `de-biegen` returned "to turn" this
-time, `de-faehig` "capable", `de-umhauen` "to bowl over", `it-macchina` "car",
-and `de-liegt-fern` "to be situated". `el-kano-kryo` remains the known
+The 34 v3 cases stay within the run-to-run variance the French baseline
+recorded. The equality check flipped in both directions: `de-schiessen` and
+`fr-s-attendre` now pass, while `it-in-gamba`, `fr-s-apercevoir` and
+`el-kano-kryo` now fail; each Gloss still gives the sense the sentence uses.
+`de-faehig` returned "capable", `de-umhauen` "to bowl over", `it-macchina`
+"car", and `de-liegt-fern` "to be situated". `el-kano-kryo` remains the known
 limitation (#2351), returning "to be cold" for the weather expression. Every
 `lemma_mismatch` case and lookalike control passes.
 
@@ -1550,7 +1556,7 @@ Verdicts drafted by Claude on 2026-12-13; **awaiting operator confirmation**.
 - Expected verdict class: protected contextual win
 - Expected Gloss: `to speak; to talk`
 - Representative sentence: `Μιλώ ελληνικά κάθε μέρα.`
-- Notes: Formal doublet: the lemmatiser gives μιλώ, and ADR 0188 §3 maps it to the everyday headword μιλάω. The Gloss must give the verb's meaning, not the dictionary's "a more formal variant of μιλάω" meta-sense.
+- Notes: Post-repair doublet: the lemmatiser gives μιλώ, and ADR 0188 §3 maps it to the everyday headword μιλάω, so the provider sees only μιλάω's real senses. The case guards that the repaired path yields the meaning, not a lemma mismatch; the "formal variant of μιλάω" meta-sense is not offered as evidence.
 
 ### Request summary
 

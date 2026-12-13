@@ -7,7 +7,7 @@ Status: **Greek baseline (#3945); verdicts drafted, awaiting operator confirmati
 - Reasoning setting: `medium`
 - Prompt contract: `idiom-card-v3`
 - Provider: `openai-compatible` (`gpt-5.6-luna/idiom-card-v3-reasoning-medium`)
-- Case set: `idiom-review-v6` (26 cases)
+- Case set: `idiom-review-v6` (27 cases)
 - Matcher version: `idiom-matcher/2`
 - Matcher gap bound: 2
 - Dictionary index version: `dump=2026-10-01;extraction=2026-10-30;wiktextract=19f9a30`
@@ -16,14 +16,19 @@ Status: **Greek baseline (#3945); verdicts drafted, awaiting operator confirmati
 - Rubric: [doc/reviews/README.md](README.md)
 
 This is the first idiom review of Greek (#3945, spec #3926). It runs
-`idiom-review-v6`, which adds five Greek cases to the v5 set, at the configured
+`idiom-review-v6`, which adds six Greek cases to the v5 set, at the configured
 idiom reasoning setting (`medium`), with no Greek Book sample.
 
-**Greek Idiom precision on the case set: 3/3 positives, 2/2 controls omitted.**
-The positive *μου τη δίνει* is confirmed as "to annoy"; *την πάτησα* as "to get
-caught out"; *τα φτιάχνω* as "to make up, reconcile". The literal *Τα έφτιαξα
-μόνος μου* control and the *τι να σου πω* control are both omitted as
-`literal_use`, so no misleading card reaches the learner.
+**Greek Idiom precision on the case set: 4/4 positives, 2/2 controls omitted.**
+The positives *μου τη δίνει* and *σου τη δίνει* are both confirmed; the second
+pairs the headword's first-person clitic *μου* with the sentence's *σου*, which
+is the weak-pronoun class of ADR 0188 §5. Both return the raw Gloss "to
+irritate" and the translation "to get on someone's nerves". *την πάτησα* is
+confirmed as "to get caught out", and *τα φτιάχνω* as "to make up". The literal
+*Τα έφτιαξα μόνος μου* control and the *τι να σου πω* control are both omitted
+as `literal_use`, so no misleading card reaches the learner. The clitic idioms'
+senses are provisional reviewed data until `nlp/reviewed_idioms.json` carries
+the entries.
 
 ***τι να σου πω* false positive.** The matcher-level false match is real. With
 a reviewed `τι να σου πω` entry and the golden corpus's analysis of *Έλα εδώ,
@@ -33,8 +38,11 @@ Dictionary index carries no such entry today: `nlp/reviewed_idioms.json`'s
 Greek list is empty and Wiktionary has no *τι να σου πω* idiom entry, so the
 false match is latent and no candidate reaches a Book. The case set supplies
 the words the matcher would pair and the provider omits the card as literal
-use. The false positive is therefore confirmed and remains a matcher guard for
-a later identity ticket; this baseline records it rather than fixing it.
+use. Spec #3926 user story 25 says the idiom must not match if the review set
+confirms the false positive, and this run confirms it at the matcher level.
+No ticket currently owns the matcher guard: #3948 is the golden-allowlist
+close-out and #3926 names no extra ticket. This baseline records the gap rather
+than fixing it here.
 
 Outside Greek, the results match the French baseline: `it-rispetto-a-comparative`
 and `it-fare-bene-literal` are confirmed again, both as near-misses, and the
@@ -45,9 +53,9 @@ Verdicts drafted by Claude on 2026-12-13; **awaiting operator confirmation**.
 
 ## Summary
 
-- Cases run: 26
-- Outcomes: confirmed=15, literal_use=8, ambiguous=0, unresolved=0, invalid response=0, provider error=0, lemma-card controls=2, cross-clause negatives=1
-- Automatic checks: 24 passed, 2 failed, 1 inconclusive
+- Cases run: 27
+- Outcomes: confirmed=16, literal_use=8, ambiguous=0, unresolved=0, invalid response=0, provider error=0, lemma-card controls=2, cross-clause negatives=1
+- Automatic checks: 25 passed, 2 failed, 1 inconclusive
 
 ## Gate
 
@@ -257,7 +265,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The words are used literally: he cut the string of the package, not 'ran away.'`
+- Unresolved reason: `The words are used literally: he cut the string of the package.`
 
 ### Automatic checks
 
@@ -298,7 +306,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The sentence uses the words literally: she picks up and holds the child in her arms.`
+- Unresolved reason: `The words are used literally: she takes the child in her arms, not idiomatically.`
 
 ### Automatic checks
 
@@ -417,7 +425,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 ### Provider result
 
 - Outcome: `confirmed`
-- Translation: `do well`
+- Translation: `to do well`
 - Raw Gloss: `to do well`
 - Evidence IDs: `wikt:fare bene:1`
 - Context only: false
@@ -507,7 +515,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The words form a literal noun phrase meaning an isolated house, not an idiom.`
+- Unresolved reason: `The words are used literally: “isolata” describes the house rather than forming an idiom.`
 
 ### Automatic checks
 
@@ -579,7 +587,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 
 - Outcome: `confirmed`
 - Translation: `kick the bucket`
-- Raw Gloss: `to die`
+- Raw Gloss: `to kick the bucket`
 - Evidence IDs: `wikt:den Löffel abgeben:1`
 - Context only: false
 - Unresolved kind: —
@@ -662,8 +670,8 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 ### Provider result
 
 - Outcome: `confirmed`
-- Translation: `stab someone in the back`
-- Raw Gloss: `to stab someone in the back`
+- Translation: `to stab someone in the back`
+- Raw Gloss: `to betray`
 - Evidence IDs: `wikt:jemandem in den Rücken fallen:1`
 - Context only: false
 - Unresolved kind: —
@@ -718,7 +726,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The words are used literally: he held the child's mouth shut, rather than using the idiom meaning to keep quiet.`
+- Unresolved reason: `The words are used literally: he holds the child's mouth shut, rather than using the idiom meaning to keep quiet.`
 
 ### Automatic checks
 
@@ -756,7 +764,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 
 - Outcome: `confirmed`
 - Translation: `to lash out at`
-- Raw Gloss: `to lash out at`
+- Raw Gloss: `to attack`
 - Evidence IDs: `wikt:s'en prendre à:2`
 - Context only: false
 - Unresolved kind: —
@@ -801,7 +809,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The sentence uses “en” as a pronoun and “fait” as part of the verb phrase “s’en fait,” not the idiom “en fait” meaning “in fact.”`
+- Unresolved reason: `The words en and fait occur in s'en fait, where en is part of the pronominal verb s'en faire, not the idiom en fait meaning actually or in fact.`
 
 ### Automatic checks
 
@@ -842,7 +850,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The sentence uses faits literally in aux faits, while en is a pronoun in tenons-nous-en; the matched forms do not form the idiom en fait.`
+- Unresolved reason: `The sentence uses faits literally to mean facts; en fait is not functioning as the idiom.`
 
 ### Automatic checks
 
@@ -880,7 +888,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 
 - Outcome: `confirmed`
 - Translation: `to get on someone's nerves`
-- Raw Gloss: `to annoy`
+- Raw Gloss: `to irritate`
 - Evidence IDs: `reviewed:mou ti dinei:1`
 - Context only: false
 - Unresolved kind: —
@@ -897,7 +905,49 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - [x] Citation form — verdict: pass
 - [x] No definition paraphrase — verdict: pass
 - [x] No sentence inflection or arguments — verdict: pass
-- [x] Meaning in context (correct, near-miss or misleading) — verdict: correct — "to annoy" is the idiom's sense; the clitic pair is not the literal give
+- [x] Meaning in context (correct, near-miss or misleading) — verdict: correct — the raw Gloss "to irritate" is the idiom's sense; the translation is "to get on someone's nerves"
+
+## `el-sou-ti-dinei` — el `μου τη δίνει` (positive)
+
+- Matched words: `σου, τη, δίνει`
+- Representative sentence: `Αυτός ο θόρυβος σου τη δίνει.`
+- Expected Gloss: `to get on someone's nerves`
+- Notes: Clitic idiom (ADR 0188 §5): the headword's first-person indirect-object clitic μου matches the second-person σου as a weak-pronoun class, while the object clitic τη stays literal. The reviewed sense is provisional until the reviewed-idioms entry lands.
+
+### Request summary
+
+| Field | Value |
+| --- | --- |
+| item_id | `c1` |
+| language | `el` |
+| target_language | `en` |
+| headword | `μου τη δίνει` |
+| matched_forms | `σου, τη, δίνει` |
+| example_sentence | `Αυτός ο θόρυβος σου τη δίνει.` |
+| candidate_senses | `e1 reviewed:mou ti dinei:1: to get on someone's nerves, to irritate` |
+
+### Provider result
+
+- Outcome: `confirmed`
+- Translation: `to get on someone's nerves`
+- Raw Gloss: `to irritate`
+- Evidence IDs: `reviewed:mou ti dinei:1`
+- Context only: false
+- Unresolved kind: —
+- Unresolved reason: —
+
+### Automatic checks
+
+| Check | Result |
+| --- | --- |
+| outcome is `confirmed` | **PASS** |
+
+### Reviewer verdicts
+
+- [x] Citation form — verdict: pass
+- [x] No definition paraphrase — verdict: pass
+- [x] No sentence inflection or arguments — verdict: pass
+- [x] Meaning in context (correct, near-miss or misleading) — verdict: correct — the weak indirect-object clitic *σου* stands for the headword's *μου* (ADR 0188 §5); the raw Gloss "to irritate" is the idiom's sense
 
 ## `el-tin-patisa` — el `την πάτησα` (positive)
 
@@ -921,7 +971,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 ### Provider result
 
 - Outcome: `confirmed`
-- Translation: `get caught out`
+- Translation: `to get caught out`
 - Raw Gloss: `to get caught out`
 - Evidence IDs: `reviewed:tin patisa:1`
 - Context only: false
@@ -963,8 +1013,8 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 ### Provider result
 
 - Outcome: `confirmed`
-- Translation: `make up, reconcile`
-- Raw Gloss: `to make up, reconcile`
+- Translation: `make up`
+- Raw Gloss: `to make up`
 - Evidence IDs: `reviewed:ta ftiachno:1`
 - Context only: false
 - Unresolved kind: —
@@ -981,7 +1031,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - [x] Citation form — verdict: pass
 - [x] No definition paraphrase — verdict: pass
 - [x] No sentence inflection or arguments — verdict: pass
-- [x] Meaning in context (correct, near-miss or misleading) — verdict: correct — "to make up, reconcile", not the literal make or fix
+- [x] Meaning in context (correct, near-miss or misleading) — verdict: correct — "to make up", not the literal make or fix
 
 ## `el-ta-ftiachno-literal` — el `τα φτιάχνω` (literal-use control)
 
@@ -1009,7 +1059,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The matched forms are used literally: τα is the object “them,” and έφτιαξα means “made,” modified by μόνος μου.`
+- Unresolved reason: `The words are used literally to mean that the speaker made the objects themselves, not idiomatically to reconcile.`
 
 ### Automatic checks
 
@@ -1050,7 +1100,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 - Evidence IDs: —
 - Context only: true
 - Unresolved kind: `literal_use`
-- Unresolved reason: `The sentence uses τι έχω να σου πω to mean “what I have to tell you,” not the idiom τι να σου πω meaning “what can I tell you.”`
+- Unresolved reason: `The matched words occur in the regular clause τι έχω να σου πω, meaning “what I have to tell you,” not as the idiom τι να σου πω.`
 
 ### Automatic checks
 

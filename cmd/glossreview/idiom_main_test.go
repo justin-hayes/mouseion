@@ -54,7 +54,7 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 			"de-ruecken-fallen-filled-placeholder", "de-loeffel-cross-clause-negative",
 			"de-mund-halten-literal", "fr-s-en-prendre-a",
 			"fr-en-fait-clitic-en-faire", "fr-en-fait-en-tenir",
-			"el-mou-ti-dinei", "el-tin-patisa", "el-ta-ftiachno",
+			"el-mou-ti-dinei", "el-sou-ti-dinei", "el-tin-patisa", "el-ta-ftiachno",
 			"el-ta-ftiachno-literal", "el-ti-na-sou-po-literal",
 		} {
 			require.Contains(t, ids, want)
@@ -126,6 +126,7 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 		t.Run("the clitic idioms are positives", func(t *testing.T) {
 			for id, gloss := range map[string]string{
 				"el-mou-ti-dinei": "to get on someone's nerves",
+				"el-sou-ti-dinei": "to get on someone's nerves",
 				"el-tin-patisa":   "to get caught out",
 				"el-ta-ftiachno":  "to make up",
 			} {
@@ -383,7 +384,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Idiom card review — `idiom-card-v3`",
 		"report date":   "- Date: 2026-12-05",
-		"full case set": "- Case set: `idiom-review-v6` (26 cases)",
+		"full case set": "- Case set: `idiom-review-v6` (27 cases)",
 		"matcher":       "- Matcher version: `idiom-matcher/2`",
 		"index version": "- Dictionary index version: `fixture-v1`",
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
@@ -400,7 +401,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	})
 	t.Run("stdout", func(t *testing.T) {
 		t.Parallel()
-		require.Equal(t, "idiom review report written: path="+path+" cases=26 sample=0\n", output.String())
+		require.Equal(t, "idiom review report written: path="+path+" cases=27 sample=0\n", output.String())
 	})
 }
 

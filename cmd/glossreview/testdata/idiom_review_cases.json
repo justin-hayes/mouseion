@@ -533,6 +533,26 @@
       "notes": "Clitic idiom (ADR 0188 §5). The weak indirect-object clitic and the object clitic belong to the headword; the Gloss is the idiom's sense, not the literal give."
     },
     {
+      "id": "el-sou-ti-dinei",
+      "language": "el",
+      "kind": "positive",
+      "headword": "μου τη δίνει",
+      "matched_forms": [
+        "σου",
+        "τη",
+        "δίνει"
+      ],
+      "sentence": "Αυτός ο θόρυβος σου τη δίνει.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:mou ti dinei:1",
+          "gloss": "to get on someone's nerves, to irritate"
+        }
+      ],
+      "expected_gloss": "to get on someone's nerves",
+      "notes": "Clitic idiom (ADR 0188 §5): the headword's first-person indirect-object clitic μου matches the second-person σου as a weak-pronoun class, while the object clitic τη stays literal. The reviewed sense is provisional until the reviewed-idioms entry lands."
+    },
+    {
       "id": "el-tin-patisa",
       "language": "el",
       "kind": "positive",

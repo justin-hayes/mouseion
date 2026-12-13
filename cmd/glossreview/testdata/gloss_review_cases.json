@@ -892,7 +892,7 @@
       ],
       "expected_verdict_class": "protected_win",
       "expected_gloss": "to speak; to talk",
-      "notes": "Formal doublet: the lemmatiser gives μιλώ, and ADR 0188 §3 maps it to the everyday headword μιλάω. The Gloss must give the verb's meaning, not the dictionary's \"a more formal variant of μιλάω\" meta-sense."
+      "notes": "Post-repair doublet: the lemmatiser gives μιλώ, and ADR 0188 §3 maps it to the everyday headword μιλάω, so the provider sees only μιλάω's real senses. The case guards that the repaired path yields the meaning, not a lemma mismatch; the \"formal variant of μιλάω\" meta-sense is not offered as evidence."
     },
     {
       "id": "el-agapo-doublet",

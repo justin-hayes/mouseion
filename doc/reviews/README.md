@@ -89,8 +89,9 @@ classes from #2325:
 
 - **Formal doublets** — `el-milo-doublet` (*μιλώ* mapped to *μιλάω*) and
   `el-agapo-doublet` (*αγαπώ* mapped to *αγαπάω*) follow ADR 0188 §3's headword
-  mapping; each Gloss must give the everyday verb's meaning, not the
-  dictionary's "formal variant" meta-sense.
+  mapping. They guard the post-repair path: the provider is offered the
+  everyday headword's real senses, and each Gloss must give them rather than a
+  lemma mismatch. The "formal variant" meta-sense is not offered as evidence.
 - **Mediopassive senses** — `el-vriskomai-mediopassive`,
   `el-hanomai-mediopassive` and `el-pantrevomai-mediopassive` follow ADR 0188
   §1's opaque Full lemmas: *βρίσκομαι* ("to be located"), *χάνομαι* ("to
@@ -222,7 +223,8 @@ through v2, every `idiom-review-v1` case
 (`testdata/idiom_review_cases_v1.json`). v2 added cards 4, 13 and 25 of the
 failed [2026-11-08 Italian review](idiom-review-2026-11-08.md) (#2378); v3 added
 cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
-[ADR 0158](../adr/0158-german-idiom-matching.md) §5; v5 adds the French cases:
+[ADR 0158](../adr/0158-german-idiom-matching.md) §5; v5 adds the French cases.
+The classes are:
 
 - **Positive cases** — *in gamba*, *in bocca al lupo* ("good luck"), *macchina
   da scrivere* ("typewriter"), *κάνω τα στραβά μάτια* ("to turn a blind eye")
@@ -234,20 +236,14 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), *Sie fiel
   ihm in den Rücken.* against *jemandem in den Rücken fallen* ("to stab in the
   back"), and the French *Il s'en est pris à son frère.* against *s'en prendre
-  à* ("to blame"). `idiom-review-v6` adds the Greek clitic idioms *μου τη δίνει*
-  ("to get on someone's nerves"), *την πάτησα* ("to get caught out") and *τα
-  φτιάχνω* ("to make up"): ADR 0188 §5 puts the weak pronoun and the object
-  clitics in the headword. Each must be confirmed with a citation-form Gloss.
+  à* ("to blame"). Each must be confirmed with a citation-form Gloss.
 - **Literal-use controls** — *Tagliò la corda del pacco.* against *tagliare la
   corda*, *Sie nimmt das Kind auf den Arm.* against *jemanden auf den Arm
   nehmen*, *fare le cose fatte bene* against *fare bene*, whose senses include
   Wiktionary's "Used other than figuratively or idiomatically" marker, *Er
-  hielt den Mund des Kindes zu.* against *den Mund halten*, the French
-  *Tenons-nous-en aux faits.* against *en fait*, and the Greek *Τα έφτιαξα
-  μόνος μου.* against *τα φτιάχνω* and *άκου τι έχω να σου πω* against *τι να
-  σου πω*. The matcher can pair the Greek idiom's words across *έχω* within the
-  gap bound, but the clause means "what I have to tell you". The words are
-  meant literally, so each must return `literal_use`.
+  hielt den Mund des Kindes zu.* against *den Mund halten*, and the French
+  *Tenons-nous-en aux faits.* against *en fait*. The words are meant literally,
+  so each must return `literal_use`.
 - **Ambiguous controls** — the comparative *rispetto a* ("compared with"),
   whose dictionary senses list only "with respect to" and "in relation to", and
   *casa isolata* for a remote house beyond the hills, whose senses list only
@@ -277,6 +273,20 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   carries its matching words, and the matcher yields no candidate for it, so a
   token window that joined the clauses would fail it. Missing the entry or a
   word makes the check *inconclusive* rather than a false pass.
+
+`idiom-review-v6` adds the Greek cases:
+
+- **Clitic idioms** — *μου τη δίνει* ("to get on someone's nerves"), with the
+  second-person *σου τη δίνει* proving the weak-pronoun class of ADR 0188 §5,
+  *την πάτησα* ("to get caught out") and *τα φτιάχνω* ("to make up"). The weak
+  pronoun and the object clitics belong to the headword. Their senses are
+  provisional reviewed data until `nlp/reviewed_idioms.json` carries the
+  entries.
+- **Literal-use controls** — *Τα έφτιαξα μόνος μου.* against *τα φτιάχνω*,
+  where the pronoun is literal, and *άκου τι έχω να σου πω* against *τι να σου
+  πω*, where the matcher can pair the idiom's words across *έχω* within the gap
+  bound but the clause means "what I have to tell you". Both must return
+  `literal_use`.
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -415,5 +425,6 @@ and are not re-graded.
   (#3945).
 - [Idiom card Greek baseline, 2026-12-13](idiom-review-v6-greek-2026-12-13.md)
   — first Greek idiom measurement on `idiom-review-v6`, without a Book sample:
-  3/3 clitic positives confirmed, both Greek controls omitted, and the
-  *τι να σου πω* matcher false positive confirmed but latent (#3945).
+  4/4 clitic positives confirmed (including the weak-pronoun *σου τη δίνει*),
+  both Greek controls omitted, and the *τι να σου πω* matcher false positive
+  confirmed but latent (#3945).
