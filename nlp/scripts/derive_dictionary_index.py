@@ -398,13 +398,16 @@ def normalize(language: str, value: str) -> str:
         value = " ".join(clean_lemma_edges(primary_lemma(value)).strip().lower().split())
         equivalences = GERMAN_NORMALIZATION_POLICY["equivalences"]
         return GERMAN_V6_EQUIVALENCES.get(value, equivalences.get(value, value))
+    if language == FRENCH_LANGUAGE:
+        # The French profile keeps accents significant (où≠ou, sûr≠sur),
+        # folds the typographic apostrophe to ASCII in the canonical lemma
+        # only, so aujourd'hui and aujourd’hui share one identity, and strips
+        # lemma-edge decoration before and after normalizing. This mirrors
+        # Go's french profile and the producer.
+        value = clean_lemma_edges(value)
     normalized = " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
     if language == FRENCH_LANGUAGE:
-        # The French profile keeps accents significant (où≠ou, sûr≠sur) and
-        # folds the typographic apostrophe to ASCII in the canonical lemma
-        # only, so aujourd'hui and aujourd’hui share one identity. This
-        # mirrors Go's french profile and the producer.
-        return normalized.replace("\u2019", "'")
+        return clean_lemma_edges(normalized).replace("\u2019", "'")
     return normalized
 
 

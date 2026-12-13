@@ -2,7 +2,6 @@ package canonicalization
 
 import (
 	"strings"
-	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -70,32 +69,9 @@ func (ItalianProfile) Canonical(value string) string {
 	// Clean the edges before and after normalizing, exactly as the producer
 	// does: the analyzer may leave decoration separated by whitespace
 	// (*« S. »*), and the second clean removes what the first exposed.
-	value = cleanItalianLemmaEdges(value)
+	value = cleanLemmaEdges(value)
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
-	value = cleanItalianLemmaEdges(value)
+	value = cleanLemmaEdges(value)
 	return strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
-}
-
-// cleanItalianLemmaEdges removes Unicode punctuation and symbol decoration
-// from both edges of a lemma while preserving apostrophes, which are lexical in
-// elided forms such as l' and dell'. A lemma that is entirely decoration is
-// returned unchanged, so a standalone punctuation token keeps its identity.
-func cleanItalianLemmaEdges(value string) string {
-	runes := []rune(value)
-	start, end := 0, len(runes)
-	for start < end && isItalianEdgeDecoration(runes[start]) {
-		start++
-	}
-	for end > start && isItalianEdgeDecoration(runes[end-1]) {
-		end--
-	}
-	if start == end {
-		return value
-	}
-	return string(runes[start:end])
-}
-
-func isItalianEdgeDecoration(r rune) bool {
-	return r != '\'' && r != '\u2019' && (unicode.IsPunct(r) || unicode.IsSymbol(r))
 }

@@ -2171,17 +2171,18 @@ class Producer:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
-        if Producer._is_italian(language):
+        if Producer._is_french(language) or Producer._is_italian(language):
             # Clean the edges before normalizing as well as after: the analyst
             # may leave decoration separated by whitespace (*« S. »*), and the
-            # Go profile applies the same two-step cleaning.
+            # Go profiles apply the same two-step cleaning.
             lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and
             # sûr≠sur. Only the canonical lemma folds the typographic
-            # apostrophe; the raw lemma and source text are untouched.
-            value = value.replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+            # apostrophe and strips edge decoration; the raw lemma and source
+            # text are untouched.
+            value = _clean_surface(value).replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
