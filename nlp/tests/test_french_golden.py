@@ -299,15 +299,23 @@ def test_french_golden_corpus_is_self_consistent() -> None:
     _check_corpus_idioms(entries)
 
 
-def _golden_idiom_token(surface: str, lemma: str, pos: str, head: int) -> dict:
-    return {"surface": surface, "canonical_lemma": lemma, "pos": pos, "head": head}
+def _golden_idiom_token(
+    surface: str, lemma: str, pos: str, head: int, dependency: str = ""
+) -> dict:
+    return {
+        "surface": surface,
+        "canonical_lemma": lemma,
+        "pos": pos,
+        "head": head,
+        "dependency": dependency,
+    }
 
 
 def test_french_golden_idiom_mirror_requires_the_reflexive_class() -> None:
     """The Python check mirrors the matcher's refused non-reflexive sentence."""
     reflexive = [
         _golden_idiom_token("il", "lui", "PRON", 2),
-        _golden_idiom_token("se", "soi", "PRON", 2),
+        _golden_idiom_token("se", "soi", "PRON", 2, "expl:pv"),
         _golden_idiom_token("rend", "rendre", "VERB", 2),
         _golden_idiom_token("compte", "compte", "NOUN", 2),
     ]
@@ -317,20 +325,44 @@ def test_french_golden_idiom_mirror_requires_the_reflexive_class() -> None:
 
     # Every person fills the class, and s'il's s' keeps its surface match.
     first_person = [
-        _golden_idiom_token("je", "lui", "PRON", 3),
-        _golden_idiom_token("m'", "soi", "PRON", 3),
-        _golden_idiom_token("en", "en", "PRON", 3),
+        _golden_idiom_token("je", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("m'", "soi", "PRON", 3, "expl:pv"),
+        _golden_idiom_token("en", "en", "PRON", 3, "expl:comp"),
         _golden_idiom_token("prends", "prendre", "VERB", 3),
         _golden_idiom_token("à", "à", "ADP", 3),
     ]
     assert _idiom_matches("s'en prendre à", first_person)
     please = [
-        _golden_idiom_token("s'", "si", "SCONJ", 3),
-        _golden_idiom_token("il", "lui", "PRON", 3),
-        _golden_idiom_token("te", "lui", "PRON", 3),
+        _golden_idiom_token("s'", "si", "SCONJ", 3, "expl:pv"),
+        _golden_idiom_token("il", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("te", "lui", "PRON", 3, "iobj"),
         _golden_idiom_token("plaît", "plaire", "VERB", 3),
     ]
     assert _idiom_matches("s'il te plaît", please)
+
+    # A subject pronoun with the clitic surface is not a clitic.
+    subject_only = [
+        _golden_idiom_token("nous", "lui", "PRON", 2, "nsubj"),
+        _golden_idiom_token("en", "en", "PRON", 2, "expl:comp"),
+        _golden_idiom_token("sortirons", "sortir", "VERB", 2),
+    ]
+    assert not _idiom_matches("s'en sortir", subject_only)
+    nous_nous = [
+        _golden_idiom_token("nous", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("nous", "soi", "PRON", 3, "obj"),
+        _golden_idiom_token("en", "en", "PRON", 3, "expl:comp"),
+        _golden_idiom_token("sortirons", "sortir", "VERB", 3),
+    ]
+    assert _idiom_matches("s'en sortir", nous_nous)
+
+    # s'y connaître, the acceptance's third example.
+    connaitre = [
+        _golden_idiom_token("il", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("s'", "soi", "PRON", 3, "expl:pv"),
+        _golden_idiom_token("y", "y", "PRON", 3, "iobj"),
+        _golden_idiom_token("connaît", "connaître", "VERB", 3),
+    ]
+    assert _idiom_matches("s'y connaître", connaitre)
 
 
 def _check_anchoring_section() -> None:
@@ -462,6 +494,9 @@ _FRENCH_REFLEXIVE_SURFACES = frozenset({"me", "te", "se", "nous", "vous", "m'", 
 
 def _idiom_is_reflexive_clitic(token) -> bool:
     """Mirror idiom.isFrenchReflexiveClitic: the clitic's surface, not lemma."""
+    dependency = _token_field(token, "dependency")
+    if dependency.split(":", 1)[0] in {"nsubj", "csubj"}:
+        return False
     surface = unicodedata.normalize("NFC", _token_field(token, "surface")).casefold()
     return surface.replace("\u2019", "'") in _FRENCH_REFLEXIVE_SURFACES
 

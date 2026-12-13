@@ -326,12 +326,33 @@ func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
 		testToken(2, "te", "lui", tokenSyntax{upos: "PRON", dependency: "iobj", head: 3}),
 		testToken(3, "plaît", "plaire", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
 	}
+	// *il s'y connaît*: the elided clitic is attached to *connaît*.
+	thirdPersonConnaitre := []Token{
+		testToken(0, "Mon", "son", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "oncle", "oncle", tokenSyntax{upos: "NOUN", dependency: "nsubj", head: 4}),
+		frenchClitic(2, "s'", 4, "expl:pv"),
+		testToken(3, "y", "y", tokenSyntax{upos: "PRON", dependency: "iobj", head: 4}),
+		testToken(4, "connaît", "connaître", tokenSyntax{upos: "VERB", dependency: "root", head: 4}),
+	}
+	firstPersonConnaitre := []Token{
+		testToken(0, "je", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+		frenchClitic(1, "m'", 3, "expl:pv"),
+		testToken(2, "y", "y", tokenSyntax{upos: "PRON", dependency: "iobj", head: 3}),
+		testToken(3, "connais", "connaître", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
 	// The verb but no reflexive clitic: *il rend compte* must not match *se
 	// rendre compte*.
 	withoutReflexive := []Token{
 		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
 		testToken(1, "rend", "rendre", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
 		testToken(2, "compte", "compte", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+	}
+	// A subject pronoun with the same surface is not a clitic: *nous en
+	// sortirons* has no reflexive and must not match *s'en sortir*.
+	subjectOnly := []Token{
+		testToken(0, "nous", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 2}),
+		testToken(1, "en", "en", tokenSyntax{upos: "PRON", dependency: "expl:comp", head: 2}),
+		testToken(2, "sortirons", "sortir", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
 	}
 	// A non-reflexive pronoun in the same position does not satisfy it.
 	otherPronoun := []Token{
@@ -354,6 +375,7 @@ func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
 	rendreCompte := frenchReflexiveEntry("se rendre compte", []int{0}, "se", "rendre", "compte")
 	silTePlait := frenchReflexiveEntry("s'il te plaît", []int{0}, "s'", "il", "te", "plaît")
 	enAller := frenchReflexiveEntry("s'en aller", []int{0}, "s'", "en", "aller")
+	connaitre := frenchReflexiveEntry("s'y connaître", []int{0}, "s'", "y", "connaître")
 
 	tests := []struct {
 		name    string
@@ -368,7 +390,10 @@ func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
 		{name: "second person plural", tokens: secondPersonPlural, entries: []Entry{sortir}, want: []int{0, 1, 2}},
 		{name: "third person non-elided se", tokens: nonElided, entries: []Entry{rendreCompte}, want: []int{1, 2, 3}},
 		{name: "s'il te plaît keeps matching", tokens: please, entries: []Entry{silTePlait}, want: []int{0, 1, 2, 3}},
+		{name: "il s'y connaît", tokens: thirdPersonConnaitre, entries: []Entry{connaitre}, want: []int{2, 3, 4}},
+		{name: "je m'y connais", tokens: firstPersonConnaitre, entries: []Entry{connaitre}, want: []int{1, 2, 3}},
 		{name: "the verb without the reflexive does not match", tokens: withoutReflexive, entries: []Entry{rendreCompte}},
+		{name: "a subject pronoun does not fill the class", tokens: subjectOnly, entries: []Entry{sortir}},
 		{name: "a non-reflexive pronoun does not fill the class", tokens: otherPronoun, entries: []Entry{enAller}},
 		{name: "an unattached clitic does not match", tokens: unattached, entries: []Entry{prendre}},
 	}
@@ -400,6 +425,8 @@ func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {
 
 		require.Len(t, got, 1)
 		assert.Equal(t, "s'en sortir", got[0].Entry.Headword)
+		// The subject is not a clitic, so the second nous fills the class.
+		assert.Equal(t, []int{1, 2, 3}, got[0].MatchedTokenOrdinals)
 	})
 }
 

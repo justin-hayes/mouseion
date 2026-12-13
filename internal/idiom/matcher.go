@@ -434,9 +434,14 @@ func headwordWordMatches(wordIndex int, word string, token Token, foldApostrophe
 }
 
 // isFrenchReflexiveClitic reports whether a token is a reflexive clitic
-// surface. ADR 0187 §2 matches the clitic's surface, not its lemma or a
-// dependency relation: the probe saw expl:pv, expl:pass, obj and iobj.
+// surface. ADR 0187 §2 matches the clitic's surface, not its lemma or one
+// dependency relation: the probe saw expl:pv, expl:pass, obj and iobj. A
+// subject is not a clitic even when its surface is nous/vous, so a subject
+// relation cannot fill the class.
 func isFrenchReflexiveClitic(token Token) bool {
+	if isSubjectRelation(token.Dependency) {
+		return false
+	}
 	surface := strings.ToLower(strings.ReplaceAll(
 		strings.TrimSpace(norm.NFC.String(token.Surface)), "\u2019", "'"))
 	switch surface {
@@ -444,6 +449,12 @@ func isFrenchReflexiveClitic(token Token) bool {
 		return true
 	}
 	return false
+}
+
+// isSubjectRelation reports whether a token's dependency is a subject relation.
+func isSubjectRelation(dependency string) bool {
+	base, _, _ := strings.Cut(dependency, ":")
+	return base == "nsubj" || base == "csubj"
 }
 
 // reflexivesAttached reports whether every French reflexive word matched a
