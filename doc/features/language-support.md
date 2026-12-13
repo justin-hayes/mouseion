@@ -392,10 +392,23 @@ Modern Greek (`el`):
     duplicate or non-headword record is rejected. Only the canonical lemma and
     the UPOS change; the raw lemma and the source text are never rewritten. The
     repair's precision on a local Modern Greek novel is in the
-    [evidence report](../evidence/greek-lemma-repair-precision.md). The
-    producer's Greek normalization version is 10, so existing Greek Books are
-    offered an Analysis update while German, Italian and French Books stay
-    current.
+    [evidence report](../evidence/greek-lemma-repair-precision.md).
+16. a reviewed, committed Greek lemma-exception table
+    (`nlp/greek_lemma_exceptions.json`) overrides what the dictionary-derived
+    form table cannot see: wrong real headwords (*ήπιε* → *πίνω*, *κάθεται* →
+    *κάθομαι*, *βρέχει* → *βρέχω*, *απόψε* as ADV) and elided or aphaeretic
+    forms (*'ρθω* → *έρχομαι*, *'πα* → *λέω*, *'χω* → *έχω*, *'ναι* → *είμαι*,
+    *φέρ'* → *φέρνω*, *μ'* → *εγώ*). Each record is keyed by the surface, the
+    analyzer's UPOS and its exact morphology, so a homograph with another
+    morphology or UPOS keeps its analysis. It applies after the form table and
+    before canonicalization, and a reviewed exception supersedes the form table
+    for the same token; only the canonical lemma and the UPOS change, and the
+    raw lemma and source text are never rewritten. Every target is a Dictionary
+    index headword, checked when the table is reviewed because the producer has
+    no dictionary at analysis time, and every record is validated on load, so a
+    malformed, out-of-set or duplicate record is rejected. The producer's Greek
+    normalization version is 12, so existing Greek Books are offered an Analysis
+    update while German, Italian and French Books stay current.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
