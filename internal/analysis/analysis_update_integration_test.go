@@ -667,10 +667,10 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 }
 
 // TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
-// holds that a French Book analysed under version 4 is offered an Analysis
-// update when the shipped French profile becomes current, while German,
-// Italian and Greek Books stay current, and that the update reports the French
-// profile as its target (ADR 0107, ADR 0126).
+// holds that a French Book analysed under the previous French version is
+// offered an Analysis update when the shipped French profile advances, while
+// German, Italian and Greek Books stay current, and that the update carries the
+// French Book's Lemma correction and Occurrence exclusion (ADR 0107, ADR 0126).
 func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -682,19 +682,37 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 		"fr": {Name: canonicalization.FrenchProfileName, Version: "4"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
-		"el": {Name: canonicalization.ModernGreekProfileName, Version: "3"},
+		"el": {Name: "modern-greek", Version: "3"},
 	}
 	h.pipeline.mu.Unlock()
 
-	_, frenchSource, original := h.analyzedToReadBookIn(t, ctx, "french", "fr")
-	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german", "de")
-	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian", "it")
-	_, greekSource, _ := h.analyzedToReadBookIn(t, ctx, "greek", "el")
+	french, frenchSource, original := h.analyzedToReadBookIn(t, ctx, "french-raise", "fr")
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-raise", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian-raise", "it")
+	_, greekSource, _ := h.analyzedToReadBookIn(t, ctx, "greek-raise", "el")
 	sources := []string{frenchSource.ID, germanSource.ID, italianSource.ID, greekSource.ID}
+
+	var analysedProfile, analysedVersion, analysedLanguage string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT a.normalization_profile, a.normalization_version, s.language
+		FROM current_analysis_identity cai
+		JOIN source_materials s ON s.owner_id=cai.owner_id AND s.id=cai.source_material_id
+		JOIN corpora c ON c.owner_id=cai.owner_id AND c.id=cai.corpus_id
+		JOIN normalized_corpus_artifacts a ON a.content_hash=c.artifact_hash
+		WHERE cai.owner_id=$1 AND cai.book_id=$2`, h.owner, french.ID).
+		Scan(&analysedProfile, &analysedVersion, &analysedLanguage))
+	assert.Equal(t, []string{canonicalization.FrenchProfileName, "4", "fr"}, []string{analysedProfile, analysedVersion, analysedLanguage})
 
 	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
 	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err = h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,0,3,'étiquette','french','4',false),
+		      ($1,$2,$3,$4,$5,10,14,NULL,NULL,NULL,true)`, h.owner, french.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
 
 	h.pipeline.mu.Lock()
 	h.pipeline.identities["fr"] = analyzer.NormalizationProfile{
@@ -710,4 +728,36 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 	assert.Equal(t, original.RunID, offer.PublishedRunID)
 	assert.Equal(t, canonicalization.FrenchProfileName, offer.Target.NormalizationProfile)
 	assert.Equal(t, canonicalization.FrenchProfileVersion, offer.Target.NormalizationVersion)
+	assert.Equal(t, 1, offer.LemmaCorrections)
+	assert.Equal(t, 1, offer.OccurrenceExclusions)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, french.ID, frenchSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, french.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, frenchSource.ID))
+
+	type carried struct {
+		Start    int
+		Lemma    string
+		Excluded bool
+	}
+	rows, err := h.store.Pool().Query(ctx, `SELECT start_offset, COALESCE(canonical_lemma,''), excluded FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 ORDER BY start_offset`, h.owner, french.ID, update.RunID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var got []carried
+	for rows.Next() {
+		var decision carried
+		require.NoError(t, rows.Scan(&decision.Start, &decision.Lemma, &decision.Excluded))
+		got = append(got, decision)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []carried{{0, "étiquette", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "every Book is current again")
 }

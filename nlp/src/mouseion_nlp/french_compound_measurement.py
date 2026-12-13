@@ -23,8 +23,8 @@ from .producer import (
     repair_french_compound_tokens,
 )
 
-SOURCE_TITLE = "Le tour du monde en quatre-vingts jours"
-SOURCE_URL = "https://www.gutenberg.org/ebooks/800"
+SOURCE_TITLE = "Candide, ou l'optimisme"
+SOURCE_URL = "https://www.gutenberg.org/ebooks/4650"
 GENERATOR_COMMAND = (
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
     "nlp/scripts/measure_french_compound_remerge.py --input <local French prose>"
@@ -63,9 +63,9 @@ class Measurement:
     reviewed_false_positives: int
 
 
-def _merged_tokens(raw_tokens: list[Any], sentence: Any) -> list[Any]:
+def _merged_tokens(raw_tokens: list[Any]) -> list[Any]:
     """Return the tokens the compound rule rebuilt as one word in a sentence."""
-    repaired = repair_french_compound_tokens(list(raw_tokens), sentence.text)
+    repaired = repair_french_compound_tokens(list(raw_tokens))
     return [token for token in repaired if all(token is not raw for raw in raw_tokens)]
 
 
@@ -111,7 +111,7 @@ def measure(corpus: Any, raw_sentences: list[Any]) -> Measurement:
     ):
         raw_tokens = list(raw.tokens)
         token_count += len(list(sentence.tokens))
-        for merged in _merged_tokens(raw_tokens, sentence):
+        for merged in _merged_tokens(raw_tokens):
             merges.append(_merge_row(number, sentence, raw_tokens, merged))
     spot_checks = _spot_checks(merges)
     reviewed = sum(

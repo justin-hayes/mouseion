@@ -22220,7 +22220,7 @@
        "surface": "XIXe",
        "raw_lemma": "XIXe",
        "canonical_lemma": "xixe",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         3,
         7
@@ -23003,7 +23003,7 @@
        "surface": "2e",
        "raw_lemma": "2e",
        "canonical_lemma": "2e",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         73,
         75
@@ -37255,18 +37255,6 @@
   },
   {
    "scope": "target",
-   "id": "el-04",
-   "span": [
-    31,
-    34
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
    "id": "el-05",
    "span": [
     27,
@@ -37279,18 +37267,6 @@
   },
   {
    "scope": "target",
-   "id": "el-06",
-   "span": [
-    44,
-    47
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
-  },
-  {
-   "scope": "target",
    "id": "inv-03",
    "span": [
     23,
@@ -37399,18 +37375,6 @@
   },
   {
    "scope": "target",
-   "id": "inv-04",
-   "span": [
-    36,
-    41
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
-  },
-  {
-   "scope": "target",
    "id": "mw-04",
    "span": [
     33,
@@ -37432,18 +37396,6 @@
    "invariant": "upos",
    "defect": "lemma-error",
    "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "mw-07",
-   "span": [
-    3,
-    6
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
   },
   {
    "scope": "target",
@@ -37456,18 +37408,6 @@
    "invariant": "upos",
    "defect": "upos-error",
    "ticket": "#3915"
-  },
-  {
-   "scope": "target",
-   "id": "mw-08",
-   "span": [
-    2,
-    8
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
   },
   {
    "scope": "target",
@@ -37514,42 +37454,6 @@
    "ticket": "#3904"
   },
   {
-   "scope": "target",
-   "id": "ng-04",
-   "span": [
-    14,
-    17
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
-   "id": "ng-05",
-   "span": [
-    46,
-    49
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
-   "id": "ng-06",
-   "span": [
-    11,
-    16
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
    "scope": "boundary",
    "id": "op-01",
    "check": "python",
@@ -37558,36 +37462,12 @@
    "ticket": "#3902"
   },
   {
-   "scope": "target",
-   "id": "op-01",
-   "span": [
-    23,
-    28
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
-  },
-  {
    "scope": "boundary",
    "id": "op-03",
    "check": "python",
    "invariant": "boundaries",
    "defect": "sentence-boundary",
    "ticket": "#3902"
-  },
-  {
-   "scope": "target",
-   "id": "op-03",
-   "span": [
-    40,
-    46
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
   },
   {
    "scope": "target",
@@ -37636,42 +37516,6 @@
    "invariant": "upos",
    "defect": "tokenization-hyphenated-imperative",
    "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "op-07",
-   "span": [
-    14,
-    21
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
-  },
-  {
-   "scope": "target",
-   "id": "op-08",
-   "span": [
-    7,
-    14
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
-  },
-  {
-   "scope": "target",
-   "id": "op-12",
-   "span": [
-    17,
-    25
-   ],
-   "check": "python",
-   "invariant": "idiom",
-   "defect": "idiom-headword-shape",
-   "ticket": "#3911"
   },
   {
    "scope": "boundary",
@@ -37784,54 +37628,6 @@
    "invariant": "lemma",
    "defect": "lemma-error",
    "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "span": [
-    3,
-    7
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "span": [
-    3,
-    7
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "span": [
-    73,
-    75
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "span": [
-    73,
-    75
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
   },
   {
    "scope": "target",

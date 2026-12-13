@@ -16,6 +16,7 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    FRENCH_NORMALIZATION_VERSION,
     TokenizerToken,
     french_compound_headword,
     french_is_elided_function_word,
@@ -4440,7 +4441,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == FRENCH_NORMALIZATION_VERSION
 
 
 def _italian_parity_rows() -> list[dict]:
@@ -4585,6 +4586,87 @@ def test_italian_ordinal_retagging_ignores_lookalikes() -> None:
     ).analyze(text, "it")
 
     assert [token.pos for token in artifact.sentences[0].tokens] == ["ADJ", "ADP", "NUM", "NOUN"]
+
+
+def test_french_written_ordinals_are_emitted_num_and_lookalikes_stay() -> None:
+    """The ordinal rule serves French too: written ordinals are NUM, words stay.
+
+    *XIXe*, *2e*, *IIIe* and *1er* keep their raw lemma but become NUM, so
+    eligibility never counts them. The sentence-initial *Le*, *Ce*, *De* and
+    *Me* are pronouns or determiners; a single Roman letter plus *e* is only an
+    ordinal when the analyzer tags it NumType=Ord or a second letter makes it
+    unambiguous, and a spelled-out ordinal stays an adjective.
+    """
+    text = "XIXe 2e IIIe 1er Le Ce De Me deuxième"
+    words = [
+        ("XIXe", "xixe", "ADJ", "Gender=Masc|Number=Sing|NumType=Ord", 0, 4),
+        # Real Stanza gives 2e no NumType: the digit suffix alone marks it.
+        ("2e", "2e", "ADJ", "Number=Sing", 5, 7),
+        ("IIIe", "iiie", "ADJ", None, 8, 12),
+        ("1er", "1er", "ADJ", "Number=Sing|NumType=Ord", 13, 16),
+        ("Le", "le", "DET", "Definite=Def|PronType=Art", 17, 19),
+        ("Ce", "ce", "PRON", "PronType=Dem", 20, 22),
+        ("De", "de", "ADP", None, 23, 25),
+        ("Me", "me", "PRON", None, 26, 28),
+        ("deuxième", "deuxième", "ADJ", "Number=Sing|NumType=Ord", 29, 37),
+    ]
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word(w[0], w[1], w[2], w[3], w[4], w[5])]) for w in words
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "fr")
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.pos for token in tokens] == [
+        "NUM",
+        "NUM",
+        "NUM",
+        "NUM",
+        "DET",
+        "PRON",
+        "ADP",
+        "PRON",
+        "ADJ",
+    ]
+    assert [token.raw_lemma for token in tokens] == [w[1] for w in words]
+    assert [token.canonical_lemma for token in tokens] == [
+        "xixe",
+        "2e",
+        "iiie",
+        "1er",
+        "le",
+        "ce",
+        "de",
+        "me",
+        "deuxième",
+    ]
+    assert artifact.normalization_profile.version == FRENCH_NORMALIZATION_VERSION
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+
+
+def test_ordinal_rule_ignores_a_lone_roman_letter_tagged_as_an_adjective() -> None:
+    """A single Roman letter plus *e* is a word, not an ordinal, without NumType."""
+    text = "Le"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                # Le is normally a determiner; retagging must not rely on that.
+                SimpleNamespace(words=[word("Le", "le", "ADJ", None, 0, 2)]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "fr")
+
+    assert artifact.sentences[0].tokens[0].pos == "ADJ"
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
@@ -4783,6 +4865,23 @@ def test_french_keeps_whole_compounds_and_unlisted_hyphen_pairs_split() -> None:
     assert [token.surface for token in sentence.tokens] == ["aujourd'hui", "dit", "il", "."]
 
 
+def test_french_verb_plus_clitic_cluster_stays_split() -> None:
+    """A dictionary-listed inversion is still a verb phrase, not one compound."""
+    text = "Y a-t-il un danger ?"
+    tokens = [
+        token("Y", word("Y", "y", "PRON", None, 0, 1, id=1, head=3, deprel="obl")),
+        token("a", word("a", "avoir", "AUX", None, 2, 3, id=2, head=0)),
+        token("-t-il", word("il", "lui", "PRON", None, 3, 8, id=3, head=2, deprel="nsubj")),
+        token("un", word("un", "un", "DET", None, 9, 11, id=4, head=5, deprel="det")),
+        token("danger", word("danger", "danger", "NOUN", None, 12, 18, id=5, head=2, deprel="obj")),
+        token("?", word("?", "?", "PUNCT", None, 19, 20, id=6, head=2, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["Y", "a", "il", "un", "danger", "?"]
+
+
 @pytest.mark.parametrize(
     ("elided", "word_text"),
     [("l'", "île"), ("d'", "accord"), ("qu'", "il"), ("jusqu'", "à")],
@@ -4807,8 +4906,11 @@ def test_french_compound_headword_guard_shares_the_closed_lexicon() -> None:
     """The guard #3907 reuses answers for lexical compounds only."""
     assert french_compound_headword("rendez-vous") == ("rendez-vous", "NOUN")
     assert french_compound_headword("presqu’île") == ("presqu'île", "NOUN")
-    assert french_compound_headword("Vas-y") is None
     assert french_compound_headword("chez-soi") == ("chez-soi", "NOUN")
+    assert french_compound_headword("celui-là") == ("celui-là", "PRON")
+    # A dictionary-listed verb plus clitic is a verb phrase, not a compound.
+    for cluster in ("a-t-il", "appelez-vous", "savez-vous", "Excusez-moi", "puis-je", "Vas-y"):
+        assert french_compound_headword(cluster) is None, cluster
     assert french_is_elided_function_word("Qu'")
     assert not french_is_elided_function_word("presqu'")
 
@@ -4894,7 +4996,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
 
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "8"
+    assert producer.normalization_identity("fr")[1] == FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
@@ -5410,3 +5512,17 @@ def test_french_compound_pair_separated_by_a_space_stays_split() -> None:
     sentence = _french_stub_sentence(text, tokens)
 
     assert [token.surface for token in sentence.tokens] == ["rendez", "vous"]
+
+
+def test_french_compound_merge_reads_token_text_not_document_offsets() -> None:
+    """The written form comes from the tokens; offsets are document-global."""
+    text = "rendez-vous"
+    tokens = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 100, 106, id=1, head=0)),
+        token("-vous", word("vous", "vous", "PRON", None, 106, 111, id=2, head=1)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["rendez-vous"]
+    assert sentence.tokens[0].canonical_lemma == "rendez-vous"

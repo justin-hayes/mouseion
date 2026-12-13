@@ -17,13 +17,15 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	//
-	// Version 4 adds Named entities (ADR 0148); version 8 rejoins a French
-	// compound the analyzer split at a hyphen or apostrophe when the joined
-	// written form is a committed dictionary headword (*rendez-vous*,
-	// *presqu'île*, *entr'ouvrit*); versions 5-7 are the parallel repairs that
-	// landed between them. Version 2 records the dialogue segmentation that
-	// keeps an en dash or horizontal bar with the line it introduces; version 1
-	// stays registered for reproducible historical analysis.
+	// Version 7 retags a written ordinal (*XIXe*, *2e*, *IIIe*) NUM so it is
+	// never vocabulary, while a spelled-out ordinal stays an adjective; version
+	// 8 rejoins a French compound the analyzer split at a hyphen or apostrophe
+	// when the joined written form is a committed dictionary headword
+	// (*rendez-vous*, *presqu'île*, *entr'ouvrit*), using the dictionary's
+	// current headword as the canonical lemma; version 4 adds Named entities
+	// (ADR 0148); version 2 records the dialogue segmentation that keeps an en
+	// dash or horizontal bar with the line it introduces; version 1 stays
+	// registered for reproducible historical analysis.
 	FrenchProfileName    = "french"
 	FrenchProfileVersion = "8"
 

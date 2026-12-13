@@ -82,9 +82,13 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148). Version 8 rejoins an analyzer split
-# French compound when the joined written form is a committed dictionary
-# headword (*rendez-vous*, *presqu'île*, *entr'ouvrit*).
+# Version 4 adds Named entities (ADR 0148). Version 7 retags a written ordinal
+# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
+# spelled-out ordinal (*deuxième*) stays an adjective. Version 8 rejoins an
+# analyzer split French compound when the joined written form is a committed
+# dictionary headword (*rendez-vous*, *presqu'île*, *entr'ouvrit*). Later French
+# producer repairs raise this version, and only this one, so an existing French
+# Book is offered an Analysis update without touching another language.
 FRENCH_NORMALIZATION_VERSION = "8"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
@@ -134,6 +138,49 @@ ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+# A French ordinal written as digits carries one of these suffixes, optionally
+# pluralised: *1er*, *2e*, *1re*, *2nd*.
+FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$")
+# A French ordinal written as a Roman numeral carries a suffix too: *XIXe*,
+# *IIIe*. *Le*, *Ce*, *De* and *Me* are a single Roman letter plus *e*, so a
+# one-letter numeral is only an ordinal when the analyzer tags it NumType=Ord or
+# it has at least two Roman letters; the surface has already lost edge
+# punctuation. The suffix set is narrower than the digit one because *ère*,
+# *nd* and *nde* are not written on Roman numerals, and a plural *XIXes* is not
+# an ordinal.
+FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
+
+
+def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
+    """Emit a written ordinal as NUM so it is never vocabulary.
+
+    Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
+    keeps it out of vocabulary while the raw lemma and source text stay
+    untouched. A spelled-out ordinal carries no written form and stays an
+    adjective. Italian and French share this rule and differ only in which
+    surfaces and tags mark the ordinal. Both retag only an ADJ token: a written
+    form the analyzer tagged another part of speech is left alone.
+    """
+    for token in tokens:
+        if token.pos == "ADJ" and is_written_ordinal(token):
+            token.pos = "NUM"
+
+
+def _is_italian_written_ordinal(token: Any) -> bool:
+    return (
+        token.morphology.get("NumType") == "Ord"
+        and ITALIAN_ORDINAL_SURFACE.match(token.surface) is not None
+    )
+
+
+def _is_french_written_ordinal(token: Any) -> bool:
+    if FRENCH_ORDINAL_DIGIT_SURFACE.match(token.surface):
+        return True
+    roman = FRENCH_ORDINAL_ROMAN_SURFACE.match(token.surface)
+    if roman is None:
+        return False
+    return token.morphology.get("NumType") == "Ord" or len(roman.group(1)) >= 2
+
 
 # ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
 # derivation so an idiom headword expands the same way the analysis tokenizes.
@@ -428,6 +475,40 @@ FRENCH_ELIDED_FUNCTION_WORDS = frozenset(
         "jusqu'",
     }
 )
+# A French hyphen after a verb introduces a pronoun clitic: an inversion
+# (*a-t-il*, *puis-je*) or an imperative cluster (*donne-le-moi*, *vas-y*). The
+# written form may be a dictionary entry, but it is a verb phrase, not one
+# lexical compound, so the headword guard must not keep it whole. The closed
+# suffix table is shared with the hyphenated-imperative split.
+FRENCH_CLITIC_SUFFIXES = frozenset(
+    {
+        "-je",
+        "-tu",
+        "-il",
+        "-elle",
+        "-on",
+        "-nous",
+        "-vous",
+        "-ils",
+        "-elles",
+        "-moi",
+        "-toi",
+        "-le",
+        "-la",
+        "-les",
+        "-lui",
+        "-leur",
+        "-y",
+        "-en",
+        "-t-il",
+        "-t-elle",
+        "-t-on",
+        "-t-en",
+        "-t-y",
+        "-m'en",
+        "-t'en",
+    }
+)
 
 
 @cache
@@ -481,15 +562,31 @@ def _french_folded_compound(surface: str) -> str:
     return _clean_surface(unicodedata.normalize("NFC", surface)).casefold().replace("\u2019", "'")
 
 
+def french_hyphenates_a_clitic(surface: str) -> bool:
+    """Say whether a French written form ends in a pronoun clitic chain."""
+    folded = _french_folded_compound(surface)
+    return any(folded.endswith(suffix) for suffix in FRENCH_CLITIC_SUFFIXES)
+
+
 def french_compound_headword(surface: str) -> tuple[str, str] | None:
     """Return a French compound word's current headword and UPOS, or None.
 
     This is the shared headword guard: a component the analyzer split at the
     same hyphen or apostrophe is one dictionary word and must not be split (or
     must be rejoined), while a form the dictionary does not hold stays as the
-    analyzer produced it.
+    analyzer produced it. A hyphenated verb plus clitic (*a-t-il*,
+    *appelez-vous*, *excusez-moi*) is a verb phrase even when the dictionary
+    lists the written form, so the guard refuses it; a noun that happens to end
+    in a clitic-looking word (*rendez-vous*) is still a compound.
     """
-    return french_compound_headwords().get(_french_folded_compound(surface))
+    folded = _french_folded_compound(surface)
+    entry = french_compound_headwords().get(folded)
+    if entry is None:
+        return None
+    _lemma, upos = entry
+    if upos in {"VERB", "AUX", "INTJ"} and french_hyphenates_a_clitic(folded):
+        return None
+    return entry
 
 
 def french_is_elided_function_word(surface: str) -> bool:
@@ -1807,20 +1904,20 @@ def _french_boundary_is_tight(left: Any, right: Any) -> bool:
     return left_end is not None and right_start is not None and left_end == right_start
 
 
-def _french_joined_surface(tokens: list[Any], first: int, last: int, text: str) -> str | None:
-    """Return the source slice the run spans, or None when it holds whitespace."""
-    start = getattr(tokens[first], "start_char", None)
-    end = getattr(tokens[last], "end_char", None)
-    if start is None or end is None or not isinstance(text, str) or end > len(text):
-        return None
-    joined = text[start:end]
+def _french_joined_surface(tokens: list[Any], first: int, last: int) -> str | None:
+    """Return a token run's written form, or None when it holds whitespace.
+
+    Analyzer offsets are document-global, so the written form comes from the
+    tokens themselves rather than from a slice of the sentence text.
+    """
+    joined = "".join(str(getattr(token, "text", "")) for token in tokens[first : last + 1])
     if not joined or any(character.isspace() for character in joined):
         return None
     return joined
 
 
 def _french_compound_run(
-    tokens: list[Any], first: int, text: str
+    tokens: list[Any], first: int
 ) -> tuple[int, tuple[str, str]] | None:
     """Return the longest compound headword run starting at one lexical token."""
     head = _single_word(tokens[first])
@@ -1839,7 +1936,7 @@ def _french_compound_run(
             break
         if not word.upos or word.upos == "PUNCT":
             continue
-        joined = _french_joined_surface(tokens, first, last, text)
+        joined = _french_joined_surface(tokens, first, last)
         if joined is None:
             break
         entry = french_compound_headword(joined)
@@ -1849,7 +1946,7 @@ def _french_compound_run(
 
 
 def _merge_french_compound(
-    tokens: list[Any], first: int, last: int, entry: tuple[str, str], text: str
+    tokens: list[Any], first: int, last: int, entry: tuple[str, str]
 ) -> tuple[_SyntheticToken, dict[int, int]]:
     """Rebuild one split French compound as the dictionary's single word.
 
@@ -1863,7 +1960,7 @@ def _merge_french_compound(
     # compound's lexical head (*ouvrit* after the dated *entr'*), so its
     # morphology describes the joined word.
     source = next((word for word in reversed(parts) if word.upos == upos), parts[-1])
-    written = _french_joined_surface(tokens, first, last, text) or "".join(
+    written = _french_joined_surface(tokens, first, last) or "".join(
         getattr(part, "text", "") for part in parts
     )
     start = getattr(tokens[first], "start_char", None)
@@ -1912,7 +2009,7 @@ def _merge_french_compound(
     )
 
 
-def repair_french_compound_tokens(tokens: list[Any], text: str) -> list[Any]:
+def repair_french_compound_tokens(tokens: list[Any]) -> list[Any]:
     """Rejoin a French compound the analyzer split at a hyphen or apostrophe.
 
     Adjacent words with no space between them are re-merged only when the joined
@@ -1924,13 +2021,13 @@ def repair_french_compound_tokens(tokens: list[Any], text: str) -> list[Any]:
     remap: dict[int, int] = {}
     index = 0
     while index < len(tokens):
-        matched = _french_compound_run(tokens, index, text)
+        matched = _french_compound_run(tokens, index)
         if matched is None:
             repaired.append(tokens[index])
             index += 1
             continue
         last, entry = matched
-        merged, dropped = _merge_french_compound(tokens, index, last, entry, text)
+        merged, dropped = _merge_french_compound(tokens, index, last, entry)
         repaired.append(merged)
         remap.update(dropped)
         index = last + 1
@@ -2047,7 +2144,7 @@ class Producer:
         # its pipeline supplies a language-specific POS.
         sentence_tokens = sentence.tokens
         if self._is_french(language):
-            sentence_tokens = repair_french_compound_tokens(sentence_tokens, sentence.text)
+            sentence_tokens = repair_french_compound_tokens(sentence_tokens)
         if self._is_italian(language):
             sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
         words = self._sentence_words(sentence_tokens)
@@ -2058,8 +2155,10 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
+        elif self._is_french(language):
+            _retag_written_ordinals(tokens, _is_french_written_ordinal)
         elif self._is_italian(language):
-            self._retag_italian_ordinals(tokens)
+            _retag_written_ordinals(tokens, _is_italian_written_ordinal)
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
@@ -2400,23 +2499,6 @@ class Producer:
             if lemma is None:
                 continue
             token.canonical_lemma = cls._canonical_lemma("it", lemma)
-
-    @staticmethod
-    def _retag_italian_ordinals(tokens: list[Any]) -> None:
-        """Emit a written ordinal as NUM so it is never vocabulary.
-
-        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
-        whose lemma is the spelled-out ordinal, and that lemma is above the
-        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
-        the token NUM keeps it out of vocabulary while the raw lemma and the
-        source text stay untouched. The surface is checked too, because a
-        spelled-out ordinal keeps its adjective.
-        """
-        for token in tokens:
-            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
-                continue
-            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
-                token.pos = "NUM"
 
     @staticmethod
     def _is_german(language: str) -> bool:

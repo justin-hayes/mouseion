@@ -8,7 +8,7 @@ text stay untouched.
 
 ## Provenance
 
-- Source: [Le tour du monde en quatre-vingts jours](https://www.gutenberg.org/ebooks/800)
+- Source: [Candide, ou l'optimisme](https://www.gutenberg.org/ebooks/4650)
 - Sample SHA-256: `8190db7be0fb33977d02d4fe2f53356610b57c0b0357f9d3ee92b504bb84b0c6`
 - Stanza version: `stanza-1.15.0-fr-combined`
 - Regenerate: `PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_french_compound_remerge.py --input <local French prose>`
@@ -22,11 +22,11 @@ text stay untouched.
 | Measure | Count |
 | --- | ---: |
 | Sentences | 2520 |
-| Tokens | 46172 |
-| Re-merge events | 0 |
-| Spot-check rows reviewed | 0 |
+| Tokens | 46162 |
+| Re-merge events | 10 |
+| Spot-check rows reviewed | 10 |
 | False merges in the reviewed rows | 0 |
-| Precision on the reviewed rows | 0.0% |
+| Precision on the reviewed rows | 100.0% |
 
 A re-merge event is a place where two or more analyzer tokens became one
 word because the dictionary holds the joined written form. The sample is
@@ -40,6 +40,12 @@ that the context reads as something else.
 
 | Surface | Re-merges |
 | --- | ---: |
+| `celui-là` | 1 |
+| `entr’acte` | 1 |
+| `entr’ouvert` | 1 |
+| `entr’ouvre` | 1 |
+| `jusque-là` | 2 |
+| `rendez-vous` | 4 |
 
 ## Reviewed Spot Checks
 
@@ -48,3 +54,13 @@ the dictionary headword it became, and the complete sentence context.
 
 | Sentence | Written form | Analyzer pieces | Canonical lemma | UPOS | Full sentence context |
 | ---: | --- | --- | --- | --- | --- |
+| 346 | `entr’ouvert` | entr’ (être) + ouvert (ouvrir) | `entrouvert` | ADJ | les voiles étaient déchirées, les mâts brisés, le vaisseau entr’ouvert. |
+| 356 | `entr’ouvre` | entr’ (entir) + ouvre (ouvrir) | `entrouvrir` | VERB | Tandis qu’il le prouvait _à priori_, le vaisseau s’entr’ouvre, tout périt à la réserve de Pangloss, de Candide, et de ce brutal de matelot qui avait noyé le vertueux anabaptiste; |
+| 501 | `jusque-là` | jusque (jusque) + -là (là) | `jusque-là` | ADV | J’avais cru jusque-là qu’il n’y avait rien sur la terre de si beau que le château de Thunder-ten-tronckh; |
+| 608 | `celui-là` | celui (celui) + -là (là) | `celui-là` | PRON | c’est dans celui-là, sans doute, que tout est bien: car il faut avouer qu’on pourrait gémir un peu de ce qui se passe dans le nôtre en physique et en morale. |
+| 1299 | `rendez-vous` | rendez (rendre) + -vous (vous) | `rendez-vous` | NOUN | Il leur donna rendez-vous dans un cabaret. |
+| 1521 | `entr’acte` | entr’ (entre) + acte (acte) | `entr'acte` | NOUN | Un des raisonneurs qui étaient à ses côtés lui dit dans un entr’acte: |
+| 1546 | `rendez-vous` | rendez (rendre) + -vous (vous) | `rendez-vous` | NOUN | Je n’ai qu’un jour ou deux à lui donner, répondit Candide, parceque j’ai un rendez-vous à Venise, qui presse. |
+| 1548 | `rendez-vous` | rendez (rendre) + -vous (vous) | `rendez-vous` | NOUN | Vous avez donc, monsieur, lui dit-il, un rendez-vous à Venise, etc.» (Voyez page 306.) |
+| 1686 | `rendez-vous` | rendez (rendre) + -vous (vous) | `rendez-vous` | NOUN | Vous avez donc, monsieur, lui dit-il, un rendez-vous à Venise? |
+| 1843 | `jusque-là` | jusque (jusque) + -là (là) | `jusque-là` | ADV | A ces mots Candide, qui ne l’avait pas considérée jusque-là avec attention, parcequ’il n’était occupé que de Cunégonde, lui dit: Hélas! ma pauvre enfant, c’est donc vous qui avez mis le docteur Pangloss dans le bel état où je l’ai vu? |
