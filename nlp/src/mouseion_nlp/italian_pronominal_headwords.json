@@ -1,0 +1,63 @@
+{
+  "source": "Kaikki.org Wiktextract enwiktionary JSONL, Italian entries",
+  "dump_date": "2026-10-01",
+  "extraction_date": "2026-10-30",
+  "wiktextract_commit": "19f9a30",
+  "entries": [
+    {
+      "headword": "accorgersi",
+      "base": "accorgere",
+      "headword_glosses": ["to notice", "to realize"],
+      "base_glosses": [],
+      "base_status": "absent",
+      "note": "The pinned dictionary index has no accorgere entry, so the base has no non-pronominal sense."
+    },
+    {
+      "headword": "arrabbiarsi",
+      "base": "arrabbiare",
+      "headword_glosses": ["to get angry, get cross, get mad, lose one's temper, see red"],
+      "base_glosses": [
+        "to have rabies; to be rabid (rare)",
+        "to get angry, to lose one's temper (rare)"
+      ],
+      "base_status": "contrasting",
+      "note": "The standard headword is the pronominal verb; the base entry is rare and, where it overlaps, is a non-pronominal variant."
+    },
+    {
+      "headword": "fidarsi",
+      "base": "fidare",
+      "headword_glosses": ["to trust", "to rely (on)"],
+      "base_glosses": [
+        "to entrust (something to someone); see affidare",
+        "to give on credit, rent out",
+        "to have faith (in something or someone)"
+      ],
+      "base_status": "contrasting",
+      "note": "The base is transitive (entrust, give credit); the standard headword for the trusting sense is fidarsi."
+    },
+    {
+      "headword": "lamentarsi",
+      "base": "lamentare",
+      "headword_glosses": ["to complain", "to grouch (figurative)"],
+      "base_glosses": ["to lament"],
+      "base_status": "contrasting",
+      "note": "lamentare means 'to lament', a different sense from lamentarsi 'to complain'."
+    },
+    {
+      "headword": "pentirsi",
+      "base": "pentire",
+      "headword_glosses": ["to repent", "to regret"],
+      "base_glosses": [],
+      "base_status": "absent",
+      "note": "The pinned dictionary index has no pentire entry, so the base has no non-pronominal sense."
+    },
+    {
+      "headword": "vergognarsi",
+      "base": "vergognare",
+      "headword_glosses": ["to be ashamed, feel ashamed", "to feel embarrassed, be shy"],
+      "base_glosses": ["to shame (archaic)", "to embarrass (archaic)"],
+      "base_status": "contrasting",
+      "note": "The base senses are archaic and transitive (to shame, to embarrass); the standard headword is vergognarsi."
+    }
+  ]
+}

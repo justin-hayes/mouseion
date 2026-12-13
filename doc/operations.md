@@ -341,8 +341,7 @@ Stanza 1.15.1 combined package and asserts the reviewed sentence boundaries,
 tokens, canonical lemmas, parts of speech, Multiword-token spans, person
 Named-entity spans and target spans. The corpus fixes the probe's reviewed
 errors (nominalised infinitives and *Fui* take the UD UPOS, *poveri* is ADJ,
-*po'* and *Monte* are eligible under ADR 0148, *usati* maps to *usare*);
-targets that wait on the #3873 identity policy are marked `pending_policy`. It
+*po'* and *Monte* are eligible under ADR 0148, *usati* maps to *usare*). It
 also carries the analyzer morphology, dependency and head the Italian GDEX
 overlay (#3887) reads, and the Multiword and person Named-entity spans the
 clitic and entity repairs change.

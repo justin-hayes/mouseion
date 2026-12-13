@@ -191,8 +191,8 @@ coverage-new: coverage
 
 # The same preview for pull request PR, against the coverage reports its latest
 # CI run uploaded, without running the suites again. Run it from a clean
-# checkout of the PR's head commit once CI has passed, before marking a draft
-# ready: CI skips SonarQube Cloud's analysis on drafts.
+# checkout of the PR's head commit once CI has passed, to list the uncovered
+# lines behind a failed coverage condition.
 coverage-new-ci:
 	@test -n "$(PR)" || { echo "usage: make coverage-new-ci PR=<pull request number>" >&2; exit 2; }
 	tools/coverage-new-ci_test.sh

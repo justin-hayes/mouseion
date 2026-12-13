@@ -2,9 +2,10 @@ name: CI
 
 on:
   pull_request:
-    # ready_for_review runs CI again when a draft is marked ready, because the
-    # SonarQube Cloud job below skips drafts and its quality gate is required.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # Not ready_for_review: the SonarQube Cloud job below analyses drafts too,
+    # so marking a draft ready reuses its last run instead of running every
+    # suite again on a commit CI has already checked.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -777,9 +778,11 @@ jobs:
   # the SonarQube Cloud app as "SonarCloud Code Analysis", a required check;
   # this job is not the gate, because the scan does not wait for it.
   #
-  # Drafts are skipped: the analysis compares the head with main, so only the
-  # commit about to merge decides the gate, and ready_for_review runs it. It
-  # runs for every pull request that is ready, whatever the change classes, and
+  # Drafts are analysed too, so gate findings surface while the branch is still
+  # being built. Each push re-runs the gate against main and the latest one
+  # decides it; a newer push cancels an older run, so a burst of pushes
+  # analyses only the last. It runs for every pull request, whatever the
+  # change classes, and
   # a report from a class the change did not run is simply absent: the gate
   # judges only new code. It does not run when a job it reads failed, so a
   # failed test can never leave a gate computed from partial coverage; the gate
@@ -789,7 +792,6 @@ jobs:
     needs: [changes, ci, golangci, integration]
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request'
-      && !github.event.pull_request.draft
       && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

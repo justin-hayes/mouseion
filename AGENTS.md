@@ -59,8 +59,9 @@ Before handoff:
   branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line
   it lists until it passes. The usual misses are error returns
   (`if err != nil { return ... }`): add a test that makes the call fail.
-- On a draft pull request, run `make coverage-new-ci PR=<n>` once its CI has
-  passed and before marking it ready: CI skips SonarQube Cloud on drafts.
+- CI runs the SonarQube Cloud analysis on every push, drafts included. When
+  its coverage condition fails, `make coverage-new-ci PR=<n>` lists the
+  uncovered lines from that run's reports in seconds.
 
 SonarQube Cloud's gate stays the authority.
 `make lint-go` verifies `.golangci.yml` with the pinned binary's
