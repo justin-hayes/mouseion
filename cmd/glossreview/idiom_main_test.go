@@ -22,7 +22,7 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("version is pinned", func(t *testing.T) {
-		require.Equal(t, "idiom-review-v5", cases.Version)
+		require.Equal(t, "idiom-review-v6", cases.Version)
 	})
 	t.Run("every supported language is present", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -54,6 +54,8 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 			"de-ruecken-fallen-filled-placeholder", "de-loeffel-cross-clause-negative",
 			"de-mund-halten-literal", "fr-s-en-prendre-a",
 			"fr-en-fait-clitic-en-faire", "fr-en-fait-en-tenir",
+			"el-mou-ti-dinei", "el-tin-patisa", "el-ta-ftiachno",
+			"el-ta-ftiachno-literal", "el-ti-na-sou-po-literal",
 		} {
 			require.Contains(t, ids, want)
 		}
@@ -114,6 +116,28 @@ func TestEmbeddedIdiomCaseSetCoversEveryKindAndLanguage(t *testing.T) {
 		t.Run("en fait through literal facts is literal use", func(t *testing.T) {
 			require.Equal(t, idiomCaseLiteralUse, byID["fr-en-fait-en-tenir"].Kind)
 			require.Empty(t, byID["fr-en-fait-en-tenir"].ExpectedGloss)
+		})
+	})
+	t.Run("the Greek cases carry the reviewed outcomes", func(t *testing.T) {
+		byID := map[string]idiomReviewCase{}
+		for _, reviewCase := range cases.Cases {
+			byID[reviewCase.ID] = reviewCase
+		}
+		t.Run("the clitic idioms are positives", func(t *testing.T) {
+			for id, gloss := range map[string]string{
+				"el-mou-ti-dinei": "to get on someone's nerves",
+				"el-tin-patisa":   "to get caught out",
+				"el-ta-ftiachno":  "to make up",
+			} {
+				require.Equal(t, idiomCasePositive, byID[id].Kind, id)
+				require.Equal(t, gloss, byID[id].ExpectedGloss, id)
+			}
+		})
+		t.Run("the literal controls are omitted", func(t *testing.T) {
+			for _, id := range []string{"el-ta-ftiachno-literal", "el-ti-na-sou-po-literal"} {
+				require.Equal(t, idiomCaseLiteralUse, byID[id].Kind, id)
+				require.Empty(t, byID[id].ExpectedGloss, id)
+			}
 		})
 	})
 	t.Run("literal-use and ambiguous controls expect no Gloss", func(t *testing.T) {
@@ -359,7 +383,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Idiom card review — `idiom-card-v3`",
 		"report date":   "- Date: 2026-12-05",
-		"full case set": "- Case set: `idiom-review-v5` (21 cases)",
+		"full case set": "- Case set: `idiom-review-v6` (26 cases)",
 		"matcher":       "- Matcher version: `idiom-matcher/2`",
 		"index version": "- Dictionary index version: `fixture-v1`",
 		"sample absent": "- Sample: not requested; the rollout gate cannot pass without one",
@@ -376,7 +400,7 @@ func TestExecuteIdiomCommandWritesTheDatedCaseSetReport(t *testing.T) {
 	})
 	t.Run("stdout", func(t *testing.T) {
 		t.Parallel()
-		require.Equal(t, "idiom review report written: path="+path+" cases=21 sample=0\n", output.String())
+		require.Equal(t, "idiom review report written: path="+path+" cases=26 sample=0\n", output.String())
 	})
 }
 
@@ -480,6 +504,10 @@ func TestIdiomCaseSetKeepsEveryV3CaseUnchanged(t *testing.T) {
 
 func TestIdiomCaseSetKeepsEveryV4CaseUnchanged(t *testing.T) {
 	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v4", "idiom_review_cases_v4.json", 18)
+}
+
+func TestIdiomCaseSetKeepsEveryV5CaseUnchanged(t *testing.T) {
+	assertFrozenIdiomCasesUnchanged(t, "idiom-review-v5", "idiom_review_cases_v5.json", 21)
 }
 
 // A cross-clause negative is checked by the matcher alone: it makes no provider
@@ -628,10 +656,11 @@ func TestIdiomCaseValidationRejectsAnAmbiguousControlWithAnExpectedGloss(t *test
 }
 
 // The embedded set's v2 cases come from the failed 2026-11-08 Italian review,
-// its v3 cases from the failed v2 re-run, and its v4 cases from the German
-// matcher rules. A provider that confirms every idiom must fail the rispetto a,
-// fare bene and casa isolata controls and the in giro exclusion; one that
-// answers as v4 asks passes them.
+// its v3 cases from the failed v2 re-run, its v4 cases from the German matcher
+// rules, its v5 cases from the French repairs and its v6 cases from the Greek
+// identity decisions. A provider that confirms every idiom must fail the
+// rispetto a, fare bene and casa isolata controls and the in giro exclusion;
+// one that answers as the frozen set asks passes them.
 func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 	cases, err := loadIdiomCaseSet(bytes.NewReader(idiomReviewCases))
 	require.NoError(t, err)
@@ -668,7 +697,7 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 		})
 	})
 
-	t.Run("a provider that answers as v4 asks passes every case", func(t *testing.T) {
+	t.Run("a provider that answers as the frozen set asks passes every case", func(t *testing.T) {
 		answerAsV4 := stubIdiomClient(t, func(payload idiomProviderRequestPayload) idiomStubAnswer {
 			switch payload.Headword {
 			case "in giro":
@@ -692,6 +721,17 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 					return idiomStubAnswer{translation: "to worry", unresolvedKind: string(enrichment.ContextualGlossUnresolvedAmbiguous), reason: "No candidate sense means to worry."}
 				}
 				return idiomStubAnswer{translation: "the facts", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The word facts is literal here."}
+			case "μου τη δίνει":
+				return idiomStubAnswer{translation: "to get on someone's nerves", gloss: "to get on someone's nerves"}
+			case "την πάτησα":
+				return idiomStubAnswer{translation: "to get caught out", gloss: "to get caught out"}
+			case "τα φτιάχνω":
+				if strings.Contains(payload.ExampleSentence, "Τα έφτιαξα") {
+					return idiomStubAnswer{translation: "to fix", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The pronoun is literal here."}
+				}
+				return idiomStubAnswer{translation: "to make up", gloss: "to make up"}
+			case "τι να σου πω":
+				return idiomStubAnswer{translation: "what I have to tell you", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The words are literal here."}
 			default:
 				return idiomStubAnswer{translation: "in front", gloss: "in front"}
 			}

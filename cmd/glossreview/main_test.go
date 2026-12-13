@@ -28,7 +28,7 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("version is pinned", func(t *testing.T) {
-		require.Equal(t, "gloss-review-v3", cases.Version)
+		require.Equal(t, "gloss-review-v4", cases.Version)
 	})
 	t.Run("every supported language is present", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -99,6 +99,22 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 			})
 		}
 	})
+	t.Run("the Greek cases cover doublets and mediopassive senses", func(t *testing.T) {
+		byID := casesByID(cases)
+		for id, gloss := range map[string]string{
+			"el-milo-doublet":             "to speak; to talk",
+			"el-agapo-doublet":            "to love",
+			"el-vriskomai-mediopassive":   "to be located",
+			"el-hanomai-mediopassive":     "to disappear",
+			"el-pantrevomai-mediopassive": "to marry",
+		} {
+			t.Run(id, func(t *testing.T) {
+				require.Equal(t, "el", byID[id].Language)
+				require.Equal(t, verdictProtectedWin, byID[id].ExpectedVerdictClass)
+				require.Equal(t, gloss, byID[id].ExpectedGloss)
+			})
+		}
+	})
 	t.Run("cases carry evidence and an expected Gloss", func(t *testing.T) {
 		for _, reviewCase := range cases.Cases {
 			t.Run(reviewCase.ID, func(t *testing.T) {
@@ -141,6 +157,10 @@ func TestCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
 
 func TestCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
 	assertFrozenGlossCasesUnchanged(t, "gloss-review-v2", "gloss_review_cases_v2.json", 25)
+}
+
+func TestCaseSetKeepsEveryV3CaseUnchanged(t *testing.T) {
+	assertFrozenGlossCasesUnchanged(t, "gloss-review-v3", "gloss_review_cases_v3.json", 34)
 }
 
 func TestReviewScoresFlaggedControlsAndMissedParticleCases(t *testing.T) {
@@ -329,15 +349,15 @@ func TestRunWithEnvironmentWritesTheDatedReportAndSummary(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Contextual Gloss review — `translation-v16-citation-form-gloss`",
 		"report date":   "- Date: 2026-10-29",
-		"full case set": "- Case set: `gloss-review-v3` (34 cases)",
-		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 34/34 (100.0%)",
+		"full case set": "- Case set: `gloss-review-v4` (39 cases)",
+		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 39/39 (100.0%)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Contains(t, string(rendered), fragment)
 		})
 	}
 	t.Run("stdout", func(t *testing.T) {
-		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=34")
+		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=39")
 	})
 }
 

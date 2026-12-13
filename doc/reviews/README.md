@@ -49,7 +49,7 @@ configured, rather than writing a report with empty provider output.
 
 ### Case set
 
-The case set is versioned (`gloss-review-v3`) and carries the v15 failure and win
+The case set is versioned (`gloss-review-v4`) and carries the v15 failure and win
 classes from #2325:
 
 - `plain_equivalent` — must become the plain lemma equivalent.
@@ -85,9 +85,21 @@ classes from #2325:
   tower and *le tour* a turn or a trick; *la mode* is fashion and *le mode* a
   method.
 
-`cmd/glossreview/testdata/gloss_review_cases_v1.json` and
-`gloss_review_cases_v2.json` preserve the earlier sets, and a test asserts every
-v1 and v2 case still appears unchanged in v3.
+`gloss-review-v4` keeps every v3 case unchanged and adds Greek cases:
+
+- **Formal doublets** — `el-milo-doublet` (*μιλώ* mapped to *μιλάω*) and
+  `el-agapo-doublet` (*αγαπώ* mapped to *αγαπάω*) follow ADR 0188 §3's headword
+  mapping; each Gloss must give the everyday verb's meaning, not the
+  dictionary's "formal variant" meta-sense.
+- **Mediopassive senses** — `el-vriskomai-mediopassive`,
+  `el-hanomai-mediopassive` and `el-pantrevomai-mediopassive` follow ADR 0188
+  §1's opaque Full lemmas: *βρίσκομαι* ("to be located"), *χάνομαι* ("to
+  disappear") and *παντρεύομαι* ("to marry"), not the active verbs' meanings.
+
+`cmd/glossreview/testdata/gloss_review_cases_v1.json`,
+`gloss_review_cases_v2.json` and `gloss_review_cases_v3.json` preserve the
+earlier sets, and a test asserts every v1, v2 and v3 case still appears
+unchanged in v4.
 
 Every case carries language, lemma, UPOS, target form, representative sentence,
 frozen meaning evidence, an expected verdict class and, unless it is a mismatch
@@ -130,7 +142,7 @@ operator has recorded every verdict.
 ## Idiom card review
 
 `cmd/glossreview -review idiom` runs the frozen idiom case set
-`idiom-review-v5` through the real idiom codec and the configured provider, at
+`idiom-review-v6` through the real idiom codec and the configured provider, at
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
@@ -201,8 +213,9 @@ go run ./cmd/glossreview -review idiom -language it \
 
 ### Case set
 
-`idiom-review-v5` contains five review classes. It keeps every
-`idiom-review-v4` case unchanged (`testdata/idiom_review_cases_v4.json`), which
+`idiom-review-v6` contains five review classes. It keeps every
+`idiom-review-v5` case unchanged (`testdata/idiom_review_cases_v5.json`), which
+kept every `idiom-review-v4` case (`testdata/idiom_review_cases_v4.json`), which
 kept every `idiom-review-v3` case (`testdata/idiom_review_cases_v3.json`), which
 kept every `idiom-review-v2` case (`testdata/idiom_review_cases_v2.json`) and,
 through v2, every `idiom-review-v1` case
@@ -221,14 +234,20 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), *Sie fiel
   ihm in den Rücken.* against *jemandem in den Rücken fallen* ("to stab in the
   back"), and the French *Il s'en est pris à son frère.* against *s'en prendre
-  à* ("to blame"). Each must be confirmed with a citation-form Gloss.
+  à* ("to blame"). `idiom-review-v6` adds the Greek clitic idioms *μου τη δίνει*
+  ("to get on someone's nerves"), *την πάτησα* ("to get caught out") and *τα
+  φτιάχνω* ("to make up"): ADR 0188 §5 puts the weak pronoun and the object
+  clitics in the headword. Each must be confirmed with a citation-form Gloss.
 - **Literal-use controls** — *Tagliò la corda del pacco.* against *tagliare la
   corda*, *Sie nimmt das Kind auf den Arm.* against *jemanden auf den Arm
   nehmen*, *fare le cose fatte bene* against *fare bene*, whose senses include
   Wiktionary's "Used other than figuratively or idiomatically" marker, *Er
-  hielt den Mund des Kindes zu.* against *den Mund halten*, and the French
-  *Tenons-nous-en aux faits.* against *en fait*. The words are meant literally,
-  so each must return `literal_use`.
+  hielt den Mund des Kindes zu.* against *den Mund halten*, the French
+  *Tenons-nous-en aux faits.* against *en fait*, and the Greek *Τα έφτιαξα
+  μόνος μου.* against *τα φτιάχνω* and *άκου τι έχω να σου πω* against *τι να
+  σου πω*. The matcher can pair the Greek idiom's words across *έχω* within the
+  gap bound, but the clause means "what I have to tell you". The words are
+  meant literally, so each must return `literal_use`.
 - **Ambiguous controls** — the comparative *rispetto a* ("compared with"),
   whose dictionary senses list only "with respect to" and "in relation to", and
   *casa isolata* for a remote house beyond the hills, whose senses list only
@@ -345,7 +364,7 @@ Italian idiom cards stay off until a committed report shows all of
 A literal-use or ambiguous control whose card is omitted passes. One whose
 card is confirmed fails its automatic check, which flags the card for grading;
 the gate then counts it like any other card. The report states this gate and leaves the final verdict to the operator. The
-case set stays frozen at `idiom-review-v5`: a failed review does not add its
+case set stays frozen at `idiom-review-v6`: a failed review does not add its
 failures as cases. Reports written before ADR 0115 used a zero-tolerance gate
 and are not re-graded.
 
@@ -390,3 +409,11 @@ and are not re-graded.
   — first French idiom measurement on `idiom-review-v5`, without a Book
   sample: 3/3 French cases correct, both *en fait* clitic controls omitted
   (#3912).
+- [Contextual Gloss v22 Greek baseline, 2026-12-13](contextual-gloss-v22-greek-2026-12-13.md)
+  — first Greek Gloss measurement on `gloss-review-v4`: 5/5 Greek cases
+  correct; the other 34 match the French baseline within run-to-run variance
+  (#3945).
+- [Idiom card Greek baseline, 2026-12-13](idiom-review-v6-greek-2026-12-13.md)
+  — first Greek idiom measurement on `idiom-review-v6`, without a Book sample:
+  3/3 clitic positives confirmed, both Greek controls omitted, and the
+  *τι να σου πω* matcher false positive confirmed but latent (#3945).

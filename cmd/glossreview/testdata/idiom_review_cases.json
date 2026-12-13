@@ -1,5 +1,5 @@
 {
-  "version": "idiom-review-v5",
+  "version": "idiom-review-v6",
   "lemma_card_analyses": {
     "de-arm-lemma-card": {
       "idiom": [
@@ -511,6 +511,102 @@
         }
       ],
       "notes": "Here en is a pronoun and faits is the literal noun 'facts', not the adverbial en fait, so the card must be omitted."
+    },
+    {
+      "id": "el-mou-ti-dinei",
+      "language": "el",
+      "kind": "positive",
+      "headword": "μου τη δίνει",
+      "matched_forms": [
+        "μου",
+        "τη",
+        "δίνει"
+      ],
+      "sentence": "Αυτός ο θόρυβος μου τη δίνει.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:mou ti dinei:1",
+          "gloss": "to get on someone's nerves, to irritate"
+        }
+      ],
+      "expected_gloss": "to get on someone's nerves",
+      "notes": "Clitic idiom (ADR 0188 §5). The weak indirect-object clitic and the object clitic belong to the headword; the Gloss is the idiom's sense, not the literal give."
+    },
+    {
+      "id": "el-tin-patisa",
+      "language": "el",
+      "kind": "positive",
+      "headword": "την πάτησα",
+      "matched_forms": [
+        "την",
+        "πάτησα"
+      ],
+      "sentence": "Την πάτησα άσχημα με το ψέμα μου.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:tin patisa:1",
+          "gloss": "to get caught out, to be caught in the act"
+        }
+      ],
+      "expected_gloss": "to get caught out",
+      "notes": "Clitic idiom (ADR 0188 §5). The first-person aorist is the idiom's fixed shape; the Gloss is not the literal \"to step on\"."
+    },
+    {
+      "id": "el-ta-ftiachno",
+      "language": "el",
+      "kind": "positive",
+      "headword": "τα φτιάχνω",
+      "matched_forms": [
+        "τα",
+        "έφτιαξαν"
+      ],
+      "sentence": "Μετά τον καβγά, τα έφτιαξαν πάλι.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:ta ftiachno:1",
+          "gloss": "to make up, to reconcile"
+        }
+      ],
+      "expected_gloss": "to make up",
+      "notes": "Clitic idiom (ADR 0188 §5). The object clitic τα stays literal for matching, but the pair is the idiom; the Gloss is \"to make up\", not φτιάχνω's \"to make or fix\"."
+    },
+    {
+      "id": "el-ta-ftiachno-literal",
+      "language": "el",
+      "kind": "literal_use_control",
+      "headword": "τα φτιάχνω",
+      "matched_forms": [
+        "τα",
+        "έφτιαξα"
+      ],
+      "sentence": "Τα έφτιαξα μόνος μου.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:ta ftiachno:1",
+          "gloss": "to make up, to reconcile"
+        }
+      ],
+      "notes": "The pronoun refers to the things the speaker repaired, so the words are literal and the card must be omitted."
+    },
+    {
+      "id": "el-ti-na-sou-po-literal",
+      "language": "el",
+      "kind": "literal_use_control",
+      "headword": "τι να σου πω",
+      "matched_forms": [
+        "τι",
+        "να",
+        "σου",
+        "πω"
+      ],
+      "sentence": "Έλα εδώ, κάτσε λίγο και άκου τι έχω να σου πω.",
+      "evidence": [
+        {
+          "evidence_id": "reviewed:ti na sou po:1",
+          "gloss": "what can I tell you; what should I say (resignation or uncertainty)"
+        }
+      ],
+      "notes": "The matcher can pair τι, να, σου and πω across έχω within the gap bound, but here the clause means \"what I have to tell you\" and the words are literal, so the card must be omitted (spec #3926 user story 25)."
     }
   ]
 }
