@@ -22274,7 +22274,7 @@
        "surface": "XIXe",
        "raw_lemma": "XIXe",
        "canonical_lemma": "xixe",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         3,
         7
@@ -23057,7 +23057,7 @@
        "surface": "2e",
        "raw_lemma": "2e",
        "canonical_lemma": "2e",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         73,
         75
@@ -37690,54 +37690,6 @@
    "invariant": "lemma",
    "defect": "lemma-error",
    "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "span": [
-    3,
-    7
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "span": [
-    3,
-    7
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "span": [
-    73,
-    75
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "span": [
-    73,
-    75
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "ticket": "#3905"
   },
   {
    "scope": "target",
