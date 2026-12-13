@@ -1,6 +1,6 @@
 # Language Support
 
-Status: Implemented; French and Italian guarded by opt-in pinned-model golden checks · Date: 2026-12-13 · Issues: #222, #223, #224, #225, #2156, #3872
+Status: Implemented; French, Italian and Modern Greek guarded by opt-in pinned-model golden checks · Date: 2026-12-13 · Issues: #222, #223, #224, #225, #2156, #3872, #3926
 
 > **Study cutover.** [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)
 > retired Known, Generated and Reserved vocabulary, the prepared-deck path and
@@ -285,108 +285,195 @@ per-layer evidence.
 
 ## Greek vertical
 
-The deterministic Greek regression fixture proves the same learner loop for
-Modern Greek (`el`):
+Modern Greek (`el`, display name **Greek**) follows the same learner loop.
+[#3926](https://github.com/justin-hayes/mouseion/issues/3926) landed the
+analysis repairs that bring it to the German standard, and
+[ADR 0188](../adr/0188-modern-greek-vocabulary-identity.md) records its
+vocabulary-identity policy. This section is the acceptance contract.
 
-1. capability discovery exposes a warmed Greek pipeline as **Greek**;
-2. a pushed or added Greek Book is admitted from capability identity, without
-   an application language allowlist;
-3. chosen Greek Books derive Greek as a study language and can be selected as
-   the active study-language context;
-4. the normalized-corpus boundary preserves accents, capitalization, final
-   sigma, `στο`/`στην` multiword-token expansion, noun gender, inflected verbs,
-   and dependency heads;
-5. selection and coverage aggregate the shared Greek canonical lemma identity
-   while keeping Known, Generated, and Reserved vocabulary owner- and
-   language-scoped;
-6. representative sentences are ranked by the Greek GDEX overlay: a finite verb
-   carrying `Person` morphology counts as having a subject, because Greek drops
-   its subject pronouns and voice is never read; the weak object clitics never
-   count as deixis, while a strong personal pronoun, the space and time adverbs
-   *εδώ*, *εκεί*, *τότε*, *σήμερα*, *χθες* and *αύριο*, and the sentence-initial
-   demonstratives *αυτός*, *αυτή* and *αυτό* do. A Greek question that otherwise
-   passes the rubric is complete when it ends in `;` (U+003B) or the Greek
-   question mark (U+037E), as Ancient Greek already accepts; the ano teleia stays
-   non-terminal and the capitalised-start rule is unchanged. It was measured
-   against the generic rubric on the corpus and on real Greek books before
-   switching on; the reviewed result and its limits are in the
-   [evidence report](../evidence/greek-sentence-quality-overlay.md).
-   `GateVersion` rose to 6 because acceptance and ranking changed, and is 7
-   since the French overlay; German and Italian scoring is unchanged;
-7. prepared decks remain separate from Known vocabulary and use
-   `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
-   articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
-   when the dictionary records one) are rendered through the frozen card
-   contract;
-8. every learner-facing headword restores a word-final ς from the folded
-   vocabulary key, so Study, the primer, discards, reports, the forms line,
-   sentence study, and concordance show *δάσκαλος* and *πώς*, never
-   *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity
-   keeps the folded σ, so there is no normalization version change;
-9. the closed-list function words *δε*, *μα* and *καν* as ADV never become
-   vocabulary: they are excluded from Study new words and coverage and added to
-   the Greek context stopwords through the same domain list as French negation
-   (ADR 0102), the Ancient Greek and Latin words (ADR 0140) and the eligibility
-   rule (ADR 0180). *πού*, *πώς*, *πότε*, *πριν* and *ως* stay eligible as
-   interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ
-   stays eligible, and every other language is unchanged.
-10. idioms whose headword spells an articulated preposition (*στο κάτω κάτω*),
-   an elision (*σχωρέσ' την*) or a comma (*άκουσον, άκουσον*, *ό,τι*) reach
-   Study as Idiom candidates: the dictionary derivation normalises each
-   headword word the way the analysis tokenises text — *στο* → *σε το*, *στη*
-   → *σε τη*, *στην* → *σε την*, *στον* → *σε τον*, *στα* → *σε τα*, *στους* →
-   *σε τους* and *στις* → *σε τις*; an elision keeps the one word the analyzer
-   emits, folding its typographic apostrophe to the ASCII one; and every
-   comma in a headword word is dropped. The source headword stays the display
-   form, the ordered matcher stays, every other language's idiom headwords are
-   unchanged, and no Analysis update is needed because matching runs over the
-   persisted analysis and the counts rebuild on the idiom index version.
-11. the reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*,
-   *μ.Χ.*, *π.μ.*, *μ.μ.*, *κ.λπ.*, *κ.τ.λ.*, *βλ.*, *σελ.*, *τηλ.*, *οδ.*,
-   *αρ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the producer
-   retags a listed abbreviation `X` when the analyzer marks it `Abbr=Yes` or
-   writes it with its full stop, whether the stop stays on the token's raw
-   lemma or span or arrives as the next token (as with *κτλ.*). The list trades
-   recall for safety: an unlisted abbreviation keeps its analysis, and a listed
-   short stem (*αρ*, *οδ*) that is also an ordinary word is retagged when it
-   carries the abbreviations' full stop. An all-capital word, an ordinary
-   sentence-final word, and *κα* written without the stop keep their analysis.
-   Eligibility sees only lemma and UPOS, so `X` is excluded.
-12. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
-    with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
-    one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
-    counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
-    and a word ending in an acute accent or apostrophe are unchanged.
-13. a trailing ano teleia (U+0387, or its canonical U+00B7 twin) no longer
-    hides the word it follows: the tokenizer post-processor splits the word and
-    its attached ano teleia before tagging, so the word is analyzed and
-    lemmatized as a word and the punctuation is its own PUNCT token with
-    unchanged offsets and source text. Only the token the split produced is
-    retagged PUNCT when the tagger would call it SCONJ, ADV or NOUN; one the
-    tokenizer already emitted separately keeps its analysis. A middle dot
-    inside a word stays put, and an abbreviation's full stop is untouched.
-    The split's precision on a local Modern Greek novel is recorded in the
-    [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
-14. a Greek sentence stays one representative sentence across the tokenizer's
-    cuts: an ano-teleia continuation (*Η θάλασσα ήταν άγρια· κανείς δεν
-    κολύμπησε.*), a dialogue question or exclamation followed by a lower-case
-    attribution (*— Θα έρθεις μαζί μας; ρώτησε η Ελένη.*), a quoted sentence
-    introduced by a colon with its orphan closing guillemet (*Μετά μου είπε:
-    «Μην ανησυχείς, θα τα πούμε αύριο.»*), and an abbreviation followed by a
-    lower-case word (*Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…*) each merge
-    at the tokenizer boundary; a question followed by a capital still ends the
-    sentence, and plain prose is unchanged. Only sentence boundaries change, and
-    the French and Italian dialogue and abbreviation repairs are unchanged. The
-    producer's Greek normalization version is 9, so existing Greek Books are
-    offered an Analysis update while German, Italian and French Books stay
-    current.
+### Proof tiers
 
-The Greek contract deliberately does not add a language enum, persistence table,
-or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
-forms in the shared index and never invented, so a verb the dictionary records
-no aorist for keeps a card without one. If Greek warmup fails, cached/stored
-labels remain legible and ready German and Italian capabilities remain
-available.
+1. **Deterministic Greek regression fixture, in default CI.** It proves the
+   learner loop without a live model or database:
+   1. capability discovery exposes a warmed Greek pipeline as **Greek**;
+   2. a pushed or added Greek Book is admitted from capability identity, without
+      an application language allowlist;
+   3. chosen Greek Books derive Greek as a study language and can be selected as
+      the active study-language context;
+   4. the normalized corpus preserves accents, capitalization, final sigma,
+      `στο`/`στην` Multiword-token expansion, noun gender, inflected verbs and
+      dependency heads;
+   5. selection and coverage, including the 95/97/99 threshold insights,
+      aggregate the shared Greek canonical lemma identity while keeping Study
+      vocabulary owner- and language-scoped;
+   6. the prepared deck uses `Mouseion::el::<book title>` and the `lang::el`
+      tag, and stays separate from Study vocabulary; dictionary articles,
+      glosses, plurals, IPA and a verb's aorist (with its passive aorist when the
+      dictionary records one) render through the frozen card contract.
+2. **Deterministic Go companion, in default CI.**
+   `TestGreekGoldenCompanion` in `internal/sentencequality` reads the committed
+   corpus and the generated `greek_golden_go_inputs.json` and asserts every
+   target's eligibility and learner-visible headword display over its reviewed
+   lemma and UPOS, Go/Python canonical parity, the boundary rule over every
+   reviewed sentence, the reviewed Idiom candidates, and the Greek GDEX
+   overlay's accept/reject and deictic outcomes. It needs no model or database,
+   so the Go path cannot drift from the corpus.
+3. **Pinned-model golden check, opt-in.** This is the recorded Greek release
+   gate, run outside default CI. The committed corpus is
+   `nlp/tests/testdata/greek_golden_corpus.json`: the #3926 probe's 90 reviewed
+   sentences in 12 categories (114 sentences, 1,448 tokens, 44 Multiword tokens
+   and 711 targets), with the probe's corpus fixes applied (*πού*, *πώς*,
+   *πότε*, *πριν* and *ως* are vocabulary; *γονείς* → *γονέας*,
+   *αργότερα* → *αργά* and *μορφωμένο* → *μορφώνω*; months and feasts are PROPN
+   for now; *Χάθηκα* and *δυσκολεύτηκε* are pending-policy). Each target
+   records its surface, expected canonical lemma, UPOS, vocabulary decision and
+   document-absolute span. The check replays the corpus through the exact pinned
+   Stanza 1.15.1 Greek pipeline (`tokenize`/`mwt` package `gdt`,
+   `pos`/`lemma` package `gdt_nocharlm`, `depparse` package `gdt_greek-bert`,
+   model version `stanza-1.15.0-gdt-accurate`) and asserts the reviewed
+   sentence boundaries, tokens and document-absolute spans, Multiword tokens,
+   every target's lemma and UPOS, the lemma and UPOS of reviewed tokens, and
+   the parse fields GDEX reads on the sentences whose parse is evidence. An
+   allowlist carries only accepted model limits, each with a reason; a record
+   whose invariant starts passing fails the check. The 71 targets
+   pending #3927 stay marked `pending_policy` rather than waived. Run it with
+   `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make greek-golden`;
+   `make test` skips it, so default CI never needs the models. The
+   [operations guide](../operations.md) has the provisioning steps.
+4. **Frozen enrichment review cases, opt-in.** `gloss-review-v4` adds five
+   Greek cases (two formal doublets and three opaque mediopassives); the first
+   Greek Gloss baseline is 5/5 on the case set
+   ([report](../reviews/contextual-gloss-v22-greek-2026-12-13.md)).
+   `idiom-review-v6` adds six Greek cases (four clitic idioms and two
+   literal-use controls); the first Greek Idiom baseline confirms 4/4 positives
+   and omits 2/2 controls as `literal_use`
+   ([report](../reviews/idiom-review-v6-greek-2026-12-13.md)). The reports are
+   drafted and await operator confirmation. The *τι να σου πω* control is the
+   guard for a confirmed matcher-level false positive that is latent while the
+   index carries no Greek idiom entry; #3954 owns it when Greek clitic Idioms
+   land. These are measurements, not default-CI checks.
+
+### Identity contract
+
+Modern Greek follows
+[ADR 0188](../adr/0188-modern-greek-vocabulary-identity.md). The profile may
+rewrite lemmas (§2), and the producer does so only from committed,
+dictionary-derived or reviewed artifacts: the enclitic-accent rule, then the
+form table, then the reviewed exception table, before canonicalization. Only the
+canonical lemma and UPOS change; the raw lemma and the source text are never
+rewritten. The policy decisions still pending #3927 are recorded as
+`pending_policy` targets rather than applied: opaque mediopassive Full lemmas
+(§1), the formal/variant doublet table (§3), lexicalised *-μένος* participles
+(§4), the weak-pronoun word class and reviewed clitic Idioms (§5), and all-caps
+and polytonic tagging-input normalisation (§6). Study state stays with its
+identity (ADR 0154); an identity split starts the new word under the normal
+rules, including the Study frequency floor (ADR 0160).
+
+### Acceptance checks
+
+| Area | Check |
+|---|---|
+| Headword display | Every learner-facing headword restores a word-final ς from the folded vocabulary key, so Study, the primer, discards, reports, the forms line, sentence study and concordance show *δάσκαλος* and *πώς*, never *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity keeps the folded σ, so there is no normalization version change. |
+| Sentence boundaries | A Greek question ending in `;` (U+003B) or the Greek question mark (U+037E) is complete, as Ancient Greek already accepts; the ano teleia stays non-terminal and the capitalised-start rule is unchanged. |
+| Ano-teleia split | A trailing ano teleia (U+0387, or its canonical U+00B7 twin) no longer hides the word it follows: the tokenizer post-processor splits the word and its attached ano teleia before tagging, so the word is analysed and lemmatised as a word and the punctuation is its own PUNCT token with unchanged offsets and source text. Only the token the split produced is retagged PUNCT when the tagger would call it SCONJ, ADV or NOUN; one the tokenizer already emitted separately keeps its analysis. A middle dot inside a word stays put, and an abbreviation's full stop is untouched. The split's precision on a local Modern Greek novel is recorded in the [evidence report](../evidence/greek-ano-teleia-split.md). |
+| Sentence repairs | A Greek sentence stays one representative sentence across the tokenizer's cuts: an ano-teleia continuation (*Η θάλασσα ήταν άγρια· κανείς δεν κολύμπησε.*), a dialogue question or exclamation followed by a lower-case attribution (*— Θα έρθεις μαζί μας; ρώτησε η Ελένη.*), a quoted sentence introduced by a colon with its orphan closing guillemet (*Μετά μου είπε: «Μην ανησυχείς, θα τα πούμε αύριο.»*), and an abbreviation followed by a lower-case word (*Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…*) each merge at the tokenizer boundary; a question followed by a capital still ends the sentence, and plain prose is unchanged. Only sentence boundaries change, and the French and Italian dialogue and abbreviation repairs are unchanged. |
+| Abbreviations | The reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*, *μ.Χ.*, *π.μ.*, *μ.μ.*, *κ.λπ.*, *κ.τ.λ.*, *βλ.*, *σελ.*, *τηλ.*, *οδ.*, *αρ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the producer retags a listed abbreviation `X` when the analyzer marks it `Abbr=Yes` or writes it with its full stop, whether the stop stays on the token's raw lemma or span or arrives as the next token (as with *κτλ.*). The list trades recall for safety: an unlisted abbreviation keeps its analysis, and a listed short stem (*αρ*, *οδ*) that is also an ordinary word is retagged when it carries the abbreviations' full stop. An all-capital word, an ordinary sentence-final word, and *κα* written without the stop keep their analysis; *κα* as the title abbreviation is an accepted model limit. Eligibility sees only lemma and UPOS, so `X` is excluded. |
+| Ordinals | A written ordinal is retagged NUM, so it never becomes vocabulary: a digit with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop counting as new words or coverage, while a spelled-out ordinal (*πρώτος*) and a word ending in an acute accent or apostrophe are unchanged. |
+| Function words | The closed-list function words *δε*, *μα* and *καν* as ADV never become vocabulary: they are excluded from Study new words and coverage and added to the Greek context stopwords through the same domain list as French negation (ADR 0102), the Ancient Greek and Latin words (ADR 0140) and the eligibility rule (ADR 0180). *πού*, *πώς*, *πότε*, *πριν* and *ως* stay eligible as interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ stays eligible, and every other language is unchanged. |
+| Latin script | For Greek, a lemma written in Latin script is not admissible, following the Latin script check in the admissibility rule, so *email* stays in the text but never becomes a Greek identity, card or Recurring vocabulary. A Greek-script loanword (*ίντερνετ*) stays admissible, and a diaeresis and final sigma pass. Other languages are unchanged. |
+| Idioms | Idioms whose headword spells an articulated preposition (*στο κάτω κάτω*), an elision (*σχωρέσ' την*) or a comma (*άκουσον, άκουσον*, *ό,τι*) reach Study as Idiom candidates: the dictionary derivation normalises each headword word the way the analysis tokenises text — *στο* → *σε το*, *στη* → *σε τη*, *στην* → *σε την*, *στον* → *σε τον*, *στα* → *σε τα*, *στους* → *σε τους* and *στις* → *σε τις*; an elision keeps the one word the analyzer emits, folding its typographic apostrophe to the ASCII one; and every comma in a headword word is dropped. The source headword stays the display form, the ordered matcher stays, every other language's idiom headwords are unchanged, and no Analysis update is needed because matching runs over the persisted analysis and the counts rebuild on the idiom index version. |
+| Lemma repair | A lemma the analyzer invented or left as an inflected form is repaired from the committed, dictionary-derived form-to-headword table (`nlp/greek_lemma_repair.json`), which maps a form only to a headword of the same UPOS: *είδα* becomes *βλέπω* and *βιβλία* becomes *βιβλίο*, a compositional passive follows its active verb (*πλύθηκα* → *πλένω*, *ντύθηκα* → *ντύνω*) while a deponent keeps its *-ομαι* headword (*φοβάμαι*), and a lemma the dictionary gives an ordinary sense keeps its identity. Diminutives and augmentatives (*σπιτάκι*, *κοριτσάκι*) stay their own words, and a nominalised masculine plural (*φτωχοί*, "the poor") is never a target, so *φτωχούς* keeps the adjective *φτωχός* (ADR 0188 §7); the table also records the headword evidence, so the NLP service needs no dictionary at analysis time. The generator derives it from the Dictionary index's form-of and alt-of senses (`nlp/scripts/derive_greek_lemma_repair.py`, with `--check` reproducing the committed bytes), every record is validated on load, and a malformed, duplicate or non-headword record is rejected. Only the canonical lemma changes, never the UPOS: a token the analyzer tags with another part of speech is left to the reviewed lemma-exception table, and the raw lemma and the source text are never rewritten. The repair's precision on a local Modern Greek novel is in the [evidence report](../evidence/greek-lemma-repair-precision.md). |
+| Enclitic accent | A proparoxytone followed by an enclitic no longer keeps the second accent in its lemma: when a lemma carries two acute accents, the last one is dropped, so *το αυτοκίνητό μου* gives *αυτοκίνητο* and *ο δάσκαλός μας* gives *δάσκαλοσ*, and the word no longer splits into a second identity. The de-accented surface is then looked up in the committed dictionary form table where the table has it, so a gerund tagged VERB recovers its verb (*ακούγοντάς* → *ακούω*); where the table has no row, only the accent goes, and the reviewed lemma-exception table repairs the forms the table cannot see. A one-accent word and a word with a diaeresis are unchanged, an accent-distinct pair (*πού*/*που*, *πώς*/*πως*) keeps its identity, and only the canonical lemma and the UPOS change while the raw lemma and the source text are never rewritten. |
+| Lemma exceptions | A reviewed, committed Greek lemma-exception table (`nlp/greek_lemma_exceptions.json`) overrides what the dictionary-derived form table cannot see: wrong real headwords (*ήπιε* → *πίνω*, *κάθεται* → *κάθομαι*, *βρέχει* → *βρέχω*, *απόψε* as ADV), elided or aphaeretic forms (*'ρθω* → *έρχομαι*, *'πα* → *λέω*, *'χω* → *έχω*, *'ναι* → *είμαι*, *φέρ'* → *φέρνω*, *μ'* → *εγώ*), the de-accented gerund *λέγοντάς* → *λέω* VERB, and a token tagged with the wrong part of speech, which the same-UPOS form table never changes (*Φαίνεσαι* AUX → *φαίνομαι* VERB, *ήσυχο* NOUN → *ήσυχος* ADJ, *ίντερνετ* ADJ → NOUN, *μωρέ* VERB → INTJ). Each record is keyed by the surface, the analyzer's UPOS and its exact morphology, so a homograph with another morphology or UPOS keeps its analysis. It applies after the form table and before canonicalization, and a reviewed exception supersedes the form table for the same token; only the canonical lemma and the UPOS change, and the raw lemma and source text are never rewritten. Every target is a Dictionary index headword, checked when the table is reviewed because the producer has no dictionary at analysis time, and every record is validated on load, so a malformed, out-of-set or duplicate record is rejected. |
+| Representative sentences | Representative sentences are ranked by the Greek GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, because Greek drops its subject pronouns and voice is never read; the weak object clitics never count as deixis, while a strong personal pronoun, the space and time adverbs *εδώ*, *εκεί*, *τότε*, *σήμερα*, *χθες* and *αύριο*, and the sentence-initial demonstratives *αυτός*, *αυτή* and *αυτό* do. It was measured against the generic rubric on the corpus and on real Greek books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/greek-sentence-quality-overlay.md). `GateVersion` rose to 6 because acceptance and ranking changed, and is 7 since the French overlay; German and Italian scoring is unchanged. |
+| Verb forms | A Greek verb card shows the aorist, and the passive aorist where the dictionary records one, derived only from tagged dictionary forms in the shared index. A verb the dictionary records no aorist for keeps a card without one; nothing is invented. |
+| Analysis update | The producer's Greek normalization version is 12, so existing Greek Books are offered an Analysis update while German, Italian and French Books stay current. The update carries the learner's Lemma corrections and Occurrence exclusions on unchanged words (ADR 0126). |
+| Offline serving | The serving process runs with Hugging Face offline mode on: `mouseion_nlp.server` imports `mouseion_nlp.offline` before Stanza, which sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, overriding an explicit opt-out. Provisioning imports `mouseion_nlp.languages` and keeps network access; tests assert both. Serving therefore loads only the models `nlp-init` provisioned, honouring ADR 0073's no-egress promise. |
+| Package selection | The running configuration is `tokenize: gdt`, `mwt: gdt`, `pos: gdt_nocharlm`, `lemma: gdt_nocharlm`, `depparse: gdt_greek-bert` (`nlp/src/mouseion_nlp/model_config.py`). ADR 0073's package block records `pos = gdt_nocharlm` as Stanza's `default_accurate`; that is inaccurate, because the pinned manifest's accurate default for POS is `gdt_greek-bert`. The #3942 measurement compared them on the corpus: POS `gdt_greek-bert` with lemma `gdt_nocharlm` moves UPOS matches from 620 to 626 (+0.8 pp) and lemma matches from 549 to 554 (+0.7 pp), below the report's 1 pp bar, and lemma `gud_nocharlm` moves lemma matches from 549 to 494 (−7.7 pp). The measurement therefore keeps `pos: gdt_nocharlm` and `lemma: gdt_nocharlm`, and this contract corrects ADR 0073's description while keeping its package decision ([evidence](../evidence/greek-package-measurement.md)). |
+| Failure isolation | A failed Greek warmup leaves the other configured languages ready, and stored Greek labels stay legible. |
+
+### Proposed validations
+
+The human runs these after implementation. They have not been measured yet and
+are not CI checks; the probe's bounded results and the repair precision reports
+on a local novel are the only measurements so far.
+
+- **Dictionary coverage.** Derive the full pinned Greek index. Take the most
+  frequent content lemmas from the analysis of 2–3 real Modern Greek books in
+  the human's own catalogue; these stay local and are never committed. At least
+  95% of the top 2,000 must have an English gloss row. Misses are triaged as
+  isolated or systematic, not failed automatically.
+- **Real-book card review.** Review 50 random prepared cards from one real
+  Greek book. Each card is checked for a correct identity under the repaired
+  lemma, an anchored target, a whole and unmodified sentence, a defensible Gloss
+  and translation, and no wrong article, gender or IPA (omission is fine). The
+  pass bar is at least 90% clean, with zero wrong articles and zero rewritten
+  sentences.
+
+### Accepted limitations
+
+- **There is no Greek Named-entity recogniser.** The pinned Stanza resources
+  carry no Greek NER package. A capitalised name tagged NOUN therefore merges
+  into its common homograph (*Νίκη*/*νίκη*, *Ελπίδα*/*ελπίδα*, *Ζωή*/*ζωή*),
+  and the month *Μαΐου* is tagged a common noun. The corpus reviews those tokens
+  PROPN and not vocabulary and records the mismatch as accepted model limits;
+  ADR 0188 §7 records the limit.
+- **All-capital Greek is written without accents, and the pinned model
+  mis-analyses it.** It mis-tags words, vocabulary verbs included, or leaves
+  them unlemmatised. The corpus reviews the intended reading and records 17
+  accepted model limits; no ticket in #3926 repairs all-caps analysis, and
+  ADR 0188 §6 leaves the tagging-input normalisation to #3927.
+- **Polytonic input is mis-analysed.** The model is trained on monotonic
+  Greek; the corpus reviews the intended reading and records 9 accepted model
+  limits. ADR 0188 §6 leaves polytonic normalisation to #3927.
+- **Policy decisions pending #3927 are not applied.** 71 targets are marked
+  `pending_policy` for the decisions of ADR 0188 §1, §3, §4, §5 and §6. The
+  marker is metadata, not a waiver, and this contract does not resolve them.
+- **The repair tables are closed.** An invented lemma outside the committed
+  form table and reviewed exception table keeps the analyzer's identity; the
+  lemma-repair precision report records the measured rows.
+- **The lexical verb *έχω* is tagged AUX and is not counted.** The pinned model
+  tags a lexical *έχει* AUX, which the eligibility rule treats as a function
+  word, so the occurrence is not vocabulary even though the corpus reviews it
+  VERB. The lemma is already *έχω*, and lexical AUX tagging is out of scope.
+- **The copula *είμαι* is tagged VERB, not AUX.** The Dictionary lists *είμαι*
+  as VERB, so the form table repairs *ήμουν* to *είμαι* VERB; the corpus
+  reviews AUX, which no form-table repair or reviewed exception can derive from
+  the Dictionary. In production the copula is therefore counted under *είμαι*
+  VERB, while the corpus records the reviewed AUX as an accepted model limit.
+- **A multiword headword is an Idiom, not a Full lemma.** It keeps the token's
+  base-verb identity and is reached through the Dictionary index (ADR 0137).
+- **The *τι να σου πω* false positive is latent.** With a reviewed *τι να σου
+  πω* entry the matcher pairs *τι*, *να*, *σου* and *πω* across *έχω*; the
+  index carries no such entry today, so no card reaches a learner. The
+  `idiom-review-v6` control is the guard, and #3954 owns it when Greek clitic
+  Idioms land.
+- **Clitic idiom senses are provisional.** The Greek clitic idiom entries in
+  the review case set are reviewed data until `nlp/reviewed_idioms.json`
+  carries them.
+- **A verb the dictionary records no aorist for shows no aorist line**, and no
+  value is invented.
+- **An Analysis update carries the learner's decisions only onto unchanged
+  tokens.** A Lemma correction or Occurrence exclusion on a word the repair
+  re-tokenised is not carried onto the new tokens (ADR 0126).
+
+The Greek contract adds no language enum, persistence table, migration or
+Greek-specific workflow state.
+
+### Licence and provenance
+
+Greek artifacts are downloaded at deployment time and never baked into the
+image or redistributed. Stanza is Apache-2.0, GreekBERT is MIT, and the UD
+Greek-GDT data used by the Stanza package is CC BY-NC-SA 3.0. The `conll17`
+embeddings the lemma package depends on are CC BY-NC-SA 4.0, as they are for
+every warmed language. The dictionary index is derived from English Wiktionary
+through Wiktextract/Kaikki; Wiktionary text is available under CC BY-SA 4.0 or
+GFDL with attribution, and the extractor's MIT licence does not cover the
+content. Greek support is assessed for personal self-hosted use only under
+[ADR 0111](../adr/0111-third-party-licence-posture.md); no third-party licence
+question is declared resolved, and redistribution and public or commercial
+hosting are unsupported. [Third-party data](../third-party-data.md) records the
+per-layer evidence.
 
 ## French vertical
 
