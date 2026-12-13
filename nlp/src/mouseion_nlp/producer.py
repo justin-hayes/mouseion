@@ -115,10 +115,15 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # *βιβλίο*, a compositional passive follows its active verb, and a deponent
 # keeps its *-ομαι* headword. A lemma the dictionary gives an ordinary sense
 # keeps its identity, diminutives stay their own words, and the raw lemma is
-# never touched. Later Greek producer repairs raise this
+# never touched. Version 11 drops the enclitic second accent from a Greek lemma
+# that carries two acute accents (*το αυτοκίνητό μου* -> *αυτοκίνητο*, *ο
+# δάσκαλός μας* -> *δάσκαλοσ*), so the enclitic does not create a second
+# identity; the de-accented surface recovers the verb and UPOS from the form
+# table where the table has it, and a one-accent or diaeresis word is unchanged.
+# The raw lemma is never touched. Later Greek producer repairs raise this
 # version, and only this one, so an existing Greek Book is offered an Analysis
 # update without touching another language.
-GREEK_NORMALIZATION_VERSION = "10"
+GREEK_NORMALIZATION_VERSION = "11"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"
@@ -295,6 +300,32 @@ GREEK_ORDINAL_LETTERS = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγ�
 GREEK_ORDINAL_KERAIA_SURFACE = re.compile(
     rf"^[{GREEK_ORDINAL_LETTERS}]{{1,3}}[{GREEK_ORDINAL_KERAIA}]$"
 )
+# Modern Greek writes its accent as tonos; a proparoxytone that takes an
+# enclitic gains a second one (*το αυτοκίνητό μου*) and the analyzer keeps it
+# in the lemma. The rule counts and drops the combining acute in NFD, so a
+# precomposed or decomposed spelling behaves the same. A diaeresis is
+# significant (*προϊόν*, *γαϊδούρι*), so a word that carries one is never
+# touched.
+GREEK_ACUTE = "\u0301"
+GREEK_DIAERESIS = "\u0308"
+
+
+def _greek_acute_accents(value: str) -> int:
+    """Count a Greek word's acute accents (tonoi) in NFD."""
+    return unicodedata.normalize("NFD", value).count(GREEK_ACUTE)
+
+
+def _drop_greek_enclitic_acute(value: str) -> str:
+    """Drop the last acute accent of a word that carries two.
+
+    A one-accent word is returned unchanged, so a surface that does not repeat
+    the enclitic accent is never de-accented.
+    """
+    decomposed = unicodedata.normalize("NFD", value)
+    if decomposed.count(GREEK_ACUTE) < 2:
+        return value
+    index = decomposed.rfind(GREEK_ACUTE)
+    return unicodedata.normalize("NFC", decomposed[:index] + decomposed[index + 1 :])
 
 
 def _is_greek_digit_ordinal_surface(surface: str) -> bool:
@@ -2991,6 +3022,7 @@ class Producer:
                 if index < len(sentence.tokens) and sentence.tokens[index].start_char is not None
             }
             self._retag_greek_ano_teleia(tokens, split_starts)
+            self._drop_greek_enclitic_accent(tokens)
             self._apply_greek_lemma_repair(tokens)
 
         named_entities = self._named_entities(sentence, words, recovered)
@@ -3496,6 +3528,36 @@ class Producer:
         for token in tokens:
             if token.surface in GREEK_ANO_TELEIA and token.location.start_offset in split_starts:
                 token.pos = "PUNCT"
+
+    @classmethod
+    def _drop_greek_enclitic_accent(cls, tokens: list[Any]) -> None:
+        """Drop the enclitic second accent from a Greek lemma (ADR 0188 §2).
+
+        A proparoxytone followed by an enclitic gains a second acute accent
+        (*το αυτοκίνητό μου*, *ο δάσκαλός μας*) and the analyzer keeps it in
+        the lemma, creating a second identity. When the lemma carries two acute
+        accents, the last one is dropped. A one-accent word and a word with a
+        diaeresis are never touched, so an accent-distinct pair (*πού*/*που*)
+        keeps its identity. The de-accented surface is then looked up in the
+        committed dictionary form table where the table has it, so a gerund
+        recovers its verb and UPOS; where the table is silent only the accent
+        goes. The raw lemma and the source text stay untouched.
+        """
+        for token in tokens:
+            lemma = token.canonical_lemma
+            if _greek_acute_accents(lemma) != 2 or GREEK_DIAERESIS in unicodedata.normalize(
+                "NFD", lemma
+            ):
+                continue
+            deaccented_lemma = _drop_greek_enclitic_acute(lemma)
+            target = cls.greek_lemma_repair_target(
+                _drop_greek_enclitic_acute(token.surface), deaccented_lemma, token.pos
+            )
+            if target is None:
+                token.canonical_lemma = deaccented_lemma
+                continue
+            token.canonical_lemma = cls._canonical_lemma("el", target[0])
+            token.pos = target[1]
 
     @staticmethod
     def _is_german(language: str) -> bool:

@@ -35534,24 +35534,24 @@
    "id": "wp-04",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-enclitic-accent-kept",
+   "defect": "de-accented-gerund-surface-absent-from-dictionary-index",
    "span": [
     0,
     8
    ],
-   "ticket": "#3939"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
    "id": "wp-04",
    "check": "python",
    "invariant": "upos",
-   "defect": "lemma-enclitic-accent-kept",
+   "defect": "de-accented-gerund-surface-absent-from-dictionary-index",
    "span": [
     0,
     8
    ],
-   "ticket": "#3939"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35582,36 +35582,12 @@
    "id": "wp-05",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-enclitic-accent-kept",
-   "span": [
-    3,
-    13
-   ],
-   "ticket": "#3939"
-  },
-  {
-   "scope": "target",
-   "id": "wp-05",
-   "check": "python",
-   "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
     14,
     17
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "wp-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-enclitic-accent-kept",
-   "span": [
-    38,
-    46
-   ],
-   "ticket": "#3939"
   },
   {
    "scope": "target",
