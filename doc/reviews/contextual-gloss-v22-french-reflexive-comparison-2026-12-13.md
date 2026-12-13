@@ -12,7 +12,7 @@ Status: **Not adopted — the French Gloss set does not improve**
   [contextual-gloss-v22-french-2026-12-13.md](contextual-gloss-v22-french-2026-12-13.md)
 - With the preference:
   [contextual-gloss-v22-french-reflexive-preference-2026-12-13.md](contextual-gloss-v22-french-reflexive-preference-2026-12-13.md)
-- Experiment code: commit `292f5a4c8`, reverted in the same change
+- Experiment code: commit `292f5a4c8`, reverted in commit `33c2c1d9a`
 
 ## Decision
 
@@ -57,10 +57,13 @@ request, so each reflexive sense was sent first:
 The provider's Glosses did not change. Its plain translations followed the
 reordered first sense in two cases (`douter`: "to doubt" → "to suspect";
 `attendre`: "to wait for, to await" → "to expect"), and `apercevoir` returned
-the finite form "realizes". Those are not Gloss improvements; they narrow the
-plain translation that the review records separately. The other 25 cases show
-the run-to-run variance already recorded in the v22 reviews; none is a French
-case and none bears on this decision.
+the finite form "realizes". `fr-se-douter` and `fr-s-attendre` therefore now
+pass the automatic "Gloss equals translation" check, but that is not a Gloss
+improvement: the Gloss was already the reflexive sense, and the plain
+translation narrowed to match it. The other 25 cases show the run-to-run
+variance the v22 reviews record (`de-biegen`, `de-doch`, `de-umhauen` and
+`el-kano-kryo` all pick differently worded evidence); none is a French case
+and none bears on this decision.
 
 ## Measurement limitation
 
@@ -68,14 +71,35 @@ The review command's frozen evidence normally bypasses the dictionary lookup
 that orders Gloss evidence. The with-preference run therefore applied the
 production ordering to the frozen evidence in `cmd/glossreview`; that
 harness-only change was part of experiment commit `292f5a4c8` and is reverted
-with it. The committed with-preference report prints the frozen evidence's
-dictionary order in its `candidate_senses` row; the request that produced its
-answers sent the reflexive sense first, as the translations above show.
+with it. The hunk was:
+
+```go
+evidence := enrichment.PreferReflexiveSenses(enrichment.LexicalLookupRequest{
+	Language:               c.Language,
+	TargetWord:             c.TargetForm,
+	RepresentativeSentence: c.Sentence,
+}, c.Evidence)
+// CandidateSenses: evidence
+```
+
+`PreferReflexiveSenses` was the production evidence-order step: it stably
+moved the senses tagged `reflexive` ahead of the others for a French request
+whose verb carries a reflexive clitic. The experiment's tests covered both the
+reflexive and the no-clitic cases. The committed with-preference report prints
+the frozen evidence's dictionary order in its `candidate_senses` row, not the
+order the request sent.
+
+Because the preference is not adopted, the final tree keeps no ordering tests
+or ordering code, per the ticket's not-adopted branch. The experiment's tests
+are in commit `292f5a4c8` and are reverted with it; the comparison above is
+the surviving evidence.
 
 ## Checks
 
 - The experiment's ordering tests passed before the revert:
   `go test ./internal/enrichment/ ./internal/dictionary/ ./internal/study/ ./cmd/glossreview/`.
-- The French golden targets this ticket owns (op-09, op-10 and the `sb-06`
-  `attendait` target) keep their current expectations and drop
-  `pending_policy`; `make french-golden` passes on the merged tree.
+- The French golden targets this ticket owns (op-09, op-10 and the `attendait`
+  target in entry `sb-06`; the brief calls it `sb-07`, but the sentence
+  "Personne ne s'y attendait" is in `sb-06` in the corpus) keep their current
+  expectations and drop `pending_policy`; `make french-golden` passes on the
+  merged tree.
