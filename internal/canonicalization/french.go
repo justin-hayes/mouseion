@@ -8,12 +8,21 @@ import (
 
 const (
 	// FrenchProfileName and FrenchProfileVersion identify the normalization
-	// profile registered for the fr language. Version 2 records the dialogue
+	// profile registered for the fr language. FrenchProfileVersion equals the
+	// producer's FRENCH_NORMALIZATION_VERSION, the version stamped on every
+	// French analysis, so Lookup by a stamped version always resolves. Every
+	// change that raises the producer's French version raises this constant to
+	// match and keeps the previous version registered in the default registry
+	// (frenchHistoricalVersions); TestFrenchProfileVersionMatchesProducer
+	// fails otherwise. The canonical-lemma normalization is the same in every
+	// version; the versions differ in the producer's analysis only.
+	//
+	// Version 4 adds Named entities (ADR 0148); version 2 records the dialogue
 	// segmentation that keeps an en dash or horizontal bar with the line it
 	// introduces; version 1 stays registered for reproducible historical
 	// analysis.
 	FrenchProfileName    = "french"
-	FrenchProfileVersion = "2"
+	FrenchProfileVersion = "4"
 
 	// frenchLanguage is the base language tag the profile serves and the
 	// language the registry treats as a dedicated-profile language.
@@ -28,13 +37,17 @@ const (
 	asciiApostrophe = "'"
 )
 
+// frenchHistoricalVersions are the earlier French profile versions that stay
+// registered so an analysis stamped with one can still be reproduced.
+var frenchHistoricalVersions = []string{"1", "2", "3"}
+
 // FrenchProfile derives vocabulary identity keys for French. It applies NFC
 // normalization and full Unicode case folding while keeping accents
 // significant, so où and ou, and sûr and sur, stay distinct. In the canonical
-// lemma only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE.
-// Raw lemmas and source text are never rewritten. Version 2 records the
-// dialogue segmentation that keeps an en dash or horizontal bar with the line
-// it introduces; version 1 remains addressable for reproducible analysis.
+// lemma only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE and
+// Unicode punctuation and symbol decoration is stripped from the lemma's edges,
+// the same cleaning the producer applies. Raw lemmas and source text are never
+// rewritten.
 type FrenchProfile struct{ version string }
 
 func French() FrenchProfile        { return FrenchProfile{} }
@@ -47,7 +60,12 @@ func (p FrenchProfile) Version() string {
 }
 func (FrenchProfile) Language() string { return frenchLanguage }
 func (FrenchProfile) Canonical(value string) string {
+	// Clean the edges before and after normalizing, exactly as the producer
+	// does: the analyzer may leave decoration separated by whitespace
+	// (*« S. »*), and the second clean removes what the first exposed.
+	value = cleanLemmaEdges(value)
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
+	value = cleanLemmaEdges(value)
 	return strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
 }
