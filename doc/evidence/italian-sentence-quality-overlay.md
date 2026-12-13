@@ -44,11 +44,13 @@ verb off the root clause. The corpus companion pins every target's outcome and
 
   corpus = json.loads(Path("nlp/tests/testdata/italian_golden_corpus.json").read_text(encoding="utf-8"))
   text = "\n\n".join(entry["text"] for entry in corpus["strings"])
-  Path("/home/justin/.cache/scratch/gdex-italian/it-golden.json").write_text(
+  out = Path.home() / ".cache/scratch/gdex-italian/it-golden.json"
+  out.parent.mkdir(parents=True, exist_ok=True)
+  out.write_text(
       json_format.MessageToJson(Producer().analyze(text, "it"), ensure_ascii=False), encoding="utf-8")
   PY
 
-  GDEX_MEASUREMENT_ANALYSIS=/home/justin/.cache/scratch/gdex-italian/it-golden.json \
+  GDEX_MEASUREMENT_ANALYSIS=$HOME/.cache/scratch/gdex-italian/it-golden.json \
     GOTMPDIR=$HOME/.cache/gotmp go test ./internal/gdex \
     -run TestMeasureItalianOverlay -v
   ```
