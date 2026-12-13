@@ -1,8 +1,6 @@
 package sentencequality_test
 
 import (
-	"encoding/json"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,9 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
-	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
@@ -24,208 +20,9 @@ import (
 // deterministic default-CI companion (no models required).
 const italianGoldenPath = "../../nlp/tests/testdata/italian_golden_corpus.json"
 
-type italianGoldenToken struct {
-	Surface        string            `json:"surface"`
-	RawLemma       string            `json:"raw_lemma"`
-	CanonicalLemma string            `json:"canonical_lemma"`
-	Pos            string            `json:"pos"`
-	Span           [2]uint64         `json:"span"`
-	Morphology     map[string]string `json:"morphology"`
-	Dependency     string            `json:"dependency"`
-	Head           uint32            `json:"head"`
-}
-
-type italianGoldenTarget struct {
-	Form       string    `json:"form"`
-	Lemma      string    `json:"lemma"`
-	Pos        string    `json:"pos"`
-	Span       [2]uint64 `json:"span"`
-	Vocabulary bool      `json:"vocabulary"`
-	// Repaired marks a target whose canonical lemma a producer repair replaces
-	// (clitic-host recovery, procomplementare recovery, lemma exception), so Go
-	// normalization is compared with the reviewed lemma, not the analyzer's raw
-	// lemma.
-	Repaired bool `json:"repaired"`
-}
-
-type italianGoldenMultiword struct {
-	WrittenForm string    `json:"written_form"`
-	FirstWord   uint32    `json:"first_word_ordinal"`
-	LastWord    uint32    `json:"last_word_ordinal"`
-	Span        [2]uint64 `json:"span"`
-}
-
-type italianGoldenEntity struct {
-	Type      string `json:"type"`
-	FirstWord uint32 `json:"first_word_ordinal"`
-	LastWord  uint32 `json:"last_word_ordinal"`
-}
-
-type italianGoldenSentence struct {
-	Text            string                   `json:"text"`
-	Tokens          []italianGoldenToken     `json:"tokens"`
-	MultiwordTokens []italianGoldenMultiword `json:"multiword_tokens"`
-	NamedEntities   []italianGoldenEntity    `json:"named_entities"`
-	Targets         []italianGoldenTarget    `json:"targets"`
-}
-
-type italianGoldenEntry struct {
-	ID        string                  `json:"id"`
-	Category  string                  `json:"category"`
-	Text      string                  `json:"text"`
-	Sentences []italianGoldenSentence `json:"sentences"`
-}
-
-// italianGoldenException is one allowlist record: the exact failing invariant
-// of one corpus object. Later tickets delete only the records they fix.
-type italianGoldenException struct {
-	Scope     string    `json:"scope"`
-	ID        string    `json:"id"`
-	Span      [2]uint64 `json:"span"`
-	Check     string    `json:"check"`
-	Invariant string    `json:"invariant"`
-	Defect    string    `json:"defect"`
-	Ticket    string    `json:"ticket"`
-	Reason    string    `json:"reason"`
-}
-
-type italianGoldenCorpus struct {
-	Strings   []italianGoldenEntry     `json:"strings"`
-	Allowlist []italianGoldenException `json:"allowlist"`
-}
-
-func loadItalianGolden(t *testing.T) italianGoldenCorpus {
+func loadItalianGolden(t *testing.T) goldenCorpus {
 	t.Helper()
-	data, err := os.ReadFile(italianGoldenPath)
-	require.NoError(t, err)
-	var corpus italianGoldenCorpus
-	require.NoError(t, json.Unmarshal(data, &corpus))
-	require.NotEmpty(t, corpus.Strings)
-	return corpus
-}
-
-// runeIndex returns the code-point index of want in text at or after from.
-func runeIndex(text []rune, want string, from int) int {
-	offset := strings.Index(string(text[from:]), want)
-	if offset < 0 {
-		return -1
-	}
-	return from + len([]rune(string(text[from:])[:offset]))
-}
-
-// italianSentence rebuilds the analyzer sentence the corpus records, with
-// document-absolute code-point offsets, so the product's anchor and
-// eligibility functions can judge it.
-//
-//nolint:dupl // the Italian and Greek corpora are separate types with the same analyzer-sentence shape.
-func italianSentence(t *testing.T, start int, sentence italianGoldenSentence) analyzer.Sentence {
-	t.Helper()
-	startOffset, err := checked.Uint64FromInt(start)
-	require.NoError(t, err)
-	endOffset, err := checked.Uint64FromInt(start + len([]rune(sentence.Text)))
-	require.NoError(t, err)
-	out := analyzer.Sentence{
-		Text:     sentence.Text,
-		Location: analyzer.SourceLocation{StartOffset: startOffset, EndOffset: endOffset},
-	}
-	for _, token := range sentence.Tokens {
-		out.Tokens = append(out.Tokens, analyzer.Token{
-			Surface:        token.Surface,
-			RawLemma:       token.RawLemma,
-			CanonicalLemma: token.CanonicalLemma,
-			UPOS:           domain.UPOS(token.Pos),
-			Dependency:     token.Dependency,
-			Head:           token.Head,
-			Morphology:     token.Morphology,
-			Location:       analyzer.SourceLocation{StartOffset: token.Span[0], EndOffset: token.Span[1]},
-		})
-	}
-	for _, multiword := range sentence.MultiwordTokens {
-		out.MultiwordTokens = append(out.MultiwordTokens, analyzer.MultiwordToken{
-			FirstWord:   multiword.FirstWord,
-			LastWord:    multiword.LastWord,
-			WrittenForm: multiword.WrittenForm,
-			Location:    analyzer.SourceLocation{StartOffset: multiword.Span[0], EndOffset: multiword.Span[1]},
-		})
-	}
-	return out
-}
-
-// italianTargetKey identifies one allowlist record: the object's scope and
-// start offset plus the exact invariant that fails.
-func italianTargetKey(scope, id string, start uint64, invariant string) string {
-	return scope + "\x00" + id + "\x00" + strconv.FormatUint(start, 10) + "\x00" + invariant
-}
-
-type italianGoldenReplay struct {
-	allowlisted map[string]italianGoldenException
-	evaluated   map[string]bool
-	failed      map[string]bool
-}
-
-func (replay *italianGoldenReplay) check(t *testing.T, scope, id string, start uint64, invariant, detail string, passed bool) {
-	t.Helper()
-	key := italianTargetKey(scope, id, start, invariant)
-	replay.evaluated[key] = true
-	if passed {
-		return
-	}
-	replay.failed[key] = true
-	if _, ok := replay.allowlisted[key]; !ok {
-		t.Errorf("%s %s %s at %d: %s", scope, id, invariant, start, detail)
-	}
-}
-
-func (replay *italianGoldenReplay) finish(t *testing.T) {
-	t.Helper()
-	for key, item := range replay.allowlisted {
-		switch {
-		case !replay.evaluated[key]:
-			t.Errorf("allowlisted %q is not in the corpus", key)
-		case !replay.failed[key]:
-			t.Errorf("allowlisted %q now passes (%s): delete its allowlist entry", key, item.Defect)
-		}
-	}
-}
-
-// tokenOrdinalAt returns the ordinal of the first token at start (a Multiword
-// token's words share their written token's start; the first is the word the
-// target names).
-func tokenOrdinalAt(sentence analyzer.Sentence, start uint64) (int, analyzer.Token, bool) {
-	for ordinal, token := range sentence.Tokens {
-		if token.Location.StartOffset == start {
-			return ordinal, token, true
-		}
-	}
-	return 0, analyzer.Token{}, false
-}
-
-func personEntityAt(corpusSentence italianGoldenSentence, ordinal int) bool {
-	for _, entity := range corpusSentence.NamedEntities {
-		if entity.Type == "person" && ordinal >= int(entity.FirstWord) && ordinal <= int(entity.LastWord) {
-			return true
-		}
-	}
-	return false
-}
-
-func multiwordOf(sentence analyzer.Sentence, ordinal int) (analyzer.MultiwordToken, bool) {
-	for _, multiword := range sentence.MultiwordTokens {
-		if ordinal >= int(multiword.FirstWord) && ordinal <= int(multiword.LastWord) {
-			return multiword, true
-		}
-	}
-	return analyzer.MultiwordToken{}, false
-}
-
-func uniqueSurface(sentence analyzer.Sentence, target string) bool {
-	count := 0
-	for _, token := range sentence.Tokens {
-		if strings.EqualFold(textmatch.CleanLexicalSurface(token.Surface), target) {
-			count++
-		}
-	}
-	return count == 1
+	return loadGoldenCorpus(t, italianGoldenPath)
 }
 
 // italianGoldenQualityRejections pins every corpus target the Sentence quality
@@ -282,15 +79,15 @@ func italianQualityKey(id string, start uint64) string {
 func TestItalianGoldenCompanion(t *testing.T) {
 	corpus := loadItalianGolden(t)
 
-	replay := &italianGoldenReplay{
-		allowlisted: map[string]italianGoldenException{},
+	replay := &goldenReplay{
+		allowlisted: map[string]goldenException{},
 		evaluated:   map[string]bool{},
 		failed:      map[string]bool{},
 	}
 	seenQuality := make(map[string]bool, len(italianGoldenQualityRejections))
 	for _, item := range corpus.Allowlist {
 		if item.Check == "go" {
-			key := italianTargetKey(item.Scope, item.ID, item.Span[0], item.Invariant)
+			key := goldenTargetKey(item.Scope, item.ID, item.Span, exceptionMember(item), item.Invariant)
 			require.NotContains(t, replay.allowlisted, key, "duplicate allowlist record %s/%s %s", item.ID, item.Invariant, item.Defect)
 			replay.allowlisted[key] = item
 		}
@@ -303,7 +100,7 @@ func TestItalianGoldenCompanion(t *testing.T) {
 			start := runeIndex(entryText, sentence.Text, cursor)
 			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
 			cursor = start + len([]rune(sentence.Text))
-			parsed := italianSentence(t, start, sentence)
+			parsed := buildGoldenSentence(t, start, sentence)
 
 			for _, multiword := range sentence.MultiwordTokens {
 				valid := int(multiword.FirstWord) <= int(multiword.LastWord) &&
@@ -316,17 +113,18 @@ func TestItalianGoldenCompanion(t *testing.T) {
 					valid = written == multiword.WrittenForm
 					detail = "written form " + written + " is not " + multiword.WrittenForm
 				}
-				replay.check(t, "multiword", entry.ID, multiword.Span[0], "multiword", detail, valid)
+				replay.check(t, "multiword", entry.ID, multiword.Span, 0, "multiword", detail, valid)
 			}
 			for _, entity := range sentence.NamedEntities {
 				valid := slices.Contains([]string{"person", "place", "organisation", "other"}, entity.Type) &&
 					int(entity.FirstWord) <= int(entity.LastWord) &&
 					int(entity.LastWord) < len(sentence.Tokens)
-				spanStart := uint64(0)
-				if int(entity.FirstWord) < len(sentence.Tokens) {
+				spanStart, spanEnd := uint64(0), uint64(0)
+				if int(entity.LastWord) < len(sentence.Tokens) {
 					spanStart = parsed.Tokens[entity.FirstWord].Location.StartOffset
+					spanEnd = parsed.Tokens[entity.LastWord].Location.EndOffset
 				}
-				replay.check(t, "entity", entry.ID, spanStart, "entity", "invalid named-entity span", valid)
+				replay.check(t, "entity", entry.ID, [2]uint64{spanStart, spanEnd}, 0, "entity", "invalid named-entity span", valid)
 			}
 
 			for _, target := range sentence.Targets {
@@ -347,17 +145,17 @@ func TestItalianGoldenCompanion(t *testing.T) {
 				require.NoError(t, err)
 
 				replay.check(
-					t, "target", entry.ID, target.Span[0], "eligibility",
-					"eligibility "+strconv.FormatBool(eligibility)+" disagrees with vocabulary decision "+strconv.FormatBool(target.Vocabulary),
-					person || eligibility == target.Vocabulary,
+					t, "target", entry.ID, target.Span, 0, "eligibility",
+					"eligibility "+strconv.FormatBool(eligibility)+" disagrees with vocabulary decision "+strconv.FormatBool(*target.Vocabulary),
+					person || eligibility == *target.Vocabulary,
 				)
-				if person && target.Vocabulary {
-					replay.check(t, "target", entry.ID, target.Span[0], "entity", "a person entity still counts as vocabulary", false)
+				if person && *target.Vocabulary {
+					replay.check(t, "target", entry.ID, target.Span, 0, "entity", "a person entity still counts as vocabulary", false)
 				} else {
-					replay.check(t, "target", entry.ID, target.Span[0], "entity", "person entity decision", true)
+					replay.check(t, "target", entry.ID, target.Span, 0, "entity", "person entity decision", true)
 				}
 				replay.check(
-					t, "target", entry.ID, target.Span[0], "parity",
+					t, "target", entry.ID, target.Span, 0, "parity",
 					"Go lemma "+normalized.CanonicalLemma+" is not "+primary.CanonicalLemma,
 					normalized.CanonicalLemma == primary.CanonicalLemma,
 				)
@@ -385,7 +183,7 @@ func TestItalianGoldenCompanion(t *testing.T) {
 						detail = "anchor lands on " + observed
 					}
 				}
-				replay.check(t, "target", entry.ID, target.Span[0], "anchor", detail, anchored)
+				replay.check(t, "target", entry.ID, target.Span, 0, "anchor", detail, anchored)
 
 				qualityKey := italianQualityKey(entry.ID, target.Span[0])
 				seenQuality[qualityKey] = true
@@ -419,7 +217,7 @@ func TestItalianProcomplementareCliticsAreNotEligible(t *testing.T) {
 			start := runeIndex(entryText, sentence.Text, cursor)
 			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
 			cursor = start + len([]rune(sentence.Text))
-			parsed := italianSentence(t, start, sentence)
+			parsed := buildGoldenSentence(t, start, sentence)
 			for _, target := range sentence.Targets {
 				if !domain.IsItalianFullLemma("it", target.Lemma) {
 					continue
@@ -460,7 +258,7 @@ func TestItalianFullLemmaComponentsAnchor(t *testing.T) {
 			start := runeIndex(entryText, sentence.Text, cursor)
 			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
 			cursor = start + len([]rune(sentence.Text))
-			parsed := italianSentence(t, start, sentence)
+			parsed := buildGoldenSentence(t, start, sentence)
 			for _, target := range sentence.Targets {
 				if !domain.IsItalianFullLemma("it", target.Lemma) {
 					continue

@@ -293,6 +293,31 @@ def test_derivation_extracts_italian_principal_parts_from_tagged_forms(tmp_path:
     }
 
 
+def test_derivation_extracts_french_verb_forms_from_tagged_forms(tmp_path: Path):
+    module = load_script()
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(
+        Path(__file__).parents[1] / "testdata" / "dictionary_french_verb_forms.jsonl",
+        output,
+        "fixture-v1",
+    )
+
+    connection = sqlite3.connect(output)
+    rows = dict(connection.execute("SELECT lemma, principal_parts FROM entries"))
+    connection.close()
+    assert rows == {
+        "venir": "venu · être",
+        "prendre": "pris · avoir",
+        "passer": "passé · avoir/être",
+        "vêtir": "vêtu · avoir",
+        "bénir": "bénit · avoir",
+        "falloir": "fallu · avoir",
+        "férir": "",
+        "gésir": "",
+        "haïr": "",
+    }
+
+
 def test_italian_spelling_keeps_only_the_final_accent():
     module = load_script()
 
@@ -2171,6 +2196,107 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         )
 
 
+def test_french_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
+    module = load_script()
+    cases = {
+        # Already the analysis's words.
+        "avoir beau": ["avoir", "beau"],
+        "prendre la mouche": ["prendre", "la", "mouche"],
+        # An elision splits at the apostrophe, typographic apostrophe included.
+        "s'en prendre à": ["s'", "en", "prendre", "à"],
+        "d'œil": ["d'", "œil"],
+        "d\u2019accord": ["d'", "accord"],
+        # A contraction expands into its two words, including after an elision.
+        "au fur et à mesure": ["à", "le", "fur", "et", "à", "mesure"],
+        "du jour au lendemain": ["de", "le", "jour", "à", "le", "lendemain"],
+        "des fois": ["de", "les", "fois"],
+        "aux abois": ["à", "les", "abois"],
+        "jusqu'au bout": ["jusqu'", "à", "le", "bout"],
+        "jusqu'aux dents": ["jusqu'", "à", "les", "dents"],
+    }
+    for headword, expected in cases.items():
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("fr", words) == expected
+
+
+def test_french_single_word_idiom_splits_into_matchable_words():
+    module = load_script()
+    # *d'accord* is one whitespace word that is never multiword until split.
+    assert module.idiom_matching_words("fr", ["d'accord"]) == ["d'", "accord"]
+
+
+def test_french_idiom_word_bound_counts_written_and_analysed_words():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    # The minimum counts the analysis's words: an elision splits one written
+    # word into two (*d'accord* is *d'* *accord*). The maximum counts written
+    # words: *au fur et à mesure* is five written words, six analyzed ones, and
+    # a heavily elided four-word headword keeps matching.
+    for headword in ("d'accord", "au fur et à mesure", "l'argent n'a pas d'odeur"):
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_within_word_bound("fr", words), headword
+        item = {
+            "word": headword,
+            "lang_code": "fr",
+            "pos": "phrase",
+            "senses": [{"glosses": ["fixture"]}],
+        }
+        candidate = module.idiom_entry_candidate(item, function_words, frozenset())
+        assert candidate is not None
+        assert candidate[1] == headword
+
+    # A sixth written word is out, and German and Italian keep their own bound.
+    assert not module.idiom_within_word_bound("fr", module.idiom_headword_words("a b c d e f"))
+    assert module.idiom_word_bounds("fr") == (2, 5)
+    assert module.idiom_word_bounds("de") == (2, 4)
+    for language in ("de", "it", "el"):
+        words = module.idiom_headword_words("a b c d e")
+        assert not module.idiom_within_word_bound(language, words), language
+
+    # German still counts its headword words without the placeholders.
+    assert module.idiom_within_word_bound("de", ["etwas", "a", "b", "c"])
+    assert not module.idiom_within_word_bound("de", ["etwas", "a", "b", "c", "d", "e"])
+
+
+def test_french_tagged_forms_skips_malformed_entries():
+    module = load_script()
+    assert module.french_tagged_forms(None) == []
+    assert module.french_tagged_forms(
+        [
+            "not-a-dict",
+            {"form": 3},
+            {"form": "   "},
+            {"form": "-"},
+            {"form": " Rendez-vous ", "tags": ["Masculine"]},
+        ]
+    ) == [("Rendez-vous", {"masculine"})]
+
+
+def test_french_idioms_already_matched_keep_their_headword_words():
+    module = load_script()
+    # The probe's 14 matches carry no fused word, so normalisation leaves them
+    # unchanged and the ordered matcher still sees them.
+    matched = [
+        "avoir beau",
+        "faire semblant",
+        "prendre la mouche",
+        "laisser de côté",
+        "en vouloir",
+        "chemin de fer",
+        "pomme de terre",
+        "tout à coup",
+        "quand même",
+        "il y a",
+        "à peu près",
+        "le long de",
+        "à la mode",
+        "sans cesse",
+    ]
+    for headword in matched:
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("fr", words) == words
+
+
 def test_greek_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
     module = load_script()
     cases = {
@@ -2310,12 +2436,14 @@ def test_italian_idiom_apostrophe_table_is_the_producer_table():
     assert module.ITALIAN_APOSTROPHE_APOCOPES is ITALIAN_APOSTROPHE_APOCOPES
 
 
-def test_idiom_headword_normalisation_is_italian_and_greek_only():
+def test_idiom_headword_normalisation_is_italian_greek_and_french_only():
     module = load_script()
     function_words = module.GermanFunctionWords()
     cases = [
         ("de", "in den Arm nehmen", ["in", "den", "Arm", "nehmen"]),
-        ("fr", "tomber d'accord", ["tomber", "d'accord"]),
+        ("fr", "tomber d'accord", ["tomber", "d'", "accord"]),
+        # Italian does not split a contraction that follows an elision.
+        ("it", "tutt'al più", ["tutt'", "al", "più"]),
         # The Italian control has no fused word, so its words are unchanged.
         ("it", "in gamba", ["in", "gamba"]),
     ]
@@ -2399,6 +2527,39 @@ def test_idiom_lookup_indexes_greek_contraction_and_comma_words(tmp_path: Path):
         "στα χέρια": {"σε", "τα", "χέρια"},
         "άκουσον, άκουσον": {"άκουσον"},
         "σχωρέσ' την": {"σχωρέσ'", "την"},
+    }
+
+
+def test_idiom_lookup_indexes_french_contraction_and_elision_words(tmp_path: Path):
+    module = load_script()
+    headwords = ["coup d'œil", "s'en prendre à", "pour l'instant", "du jour", "jusqu'au bout"]
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "fr",
+                "pos": "phrase",
+                "senses": [{"glosses": ["fixture"]}],
+            }
+            for headword in headwords
+        ],
+    )
+
+    # The source headword stays the display form.
+    assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
+        headwords
+    )
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "coup d'œil": {"coup", "d'", "œil"},
+        "s'en prendre à": {"s'", "en", "prendre", "à"},
+        "pour l'instant": {"pour", "l'", "instant"},
+        "du jour": {"de", "le", "jour"},
+        "jusqu'au bout": {"jusqu'", "à", "le", "bout"},
     }
 
 

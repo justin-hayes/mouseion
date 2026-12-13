@@ -71,9 +71,12 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 INDEX_FORMAT_VERSION = 14
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
-# the matcher; shorter ones are a single lemma already.
+# the matcher; shorter ones are a single lemma already. French allows a fifth
+# written word, because *au fur et à mesure* is five written words whose
+# contraction expands to six analysed ones (ADR 0114).
 IDIOM_MIN_WORDS = 2
 IDIOM_MAX_WORDS = 4
+FRENCH_IDIOM_MAX_WORDS = 5
 # The derived index records which evidence source supplied an idiom entry.
 # Wiktionary entries keep the index's provider version; Mouseion's reviewed list
 # carries its own version so a refresh can be told apart from dictionary data.
@@ -112,6 +115,16 @@ ITALIAN_IDIOM_APOCOPES = {
     "signor": "signore",
     "veder": "vedere",
     "voler": "volere",
+}
+# A French contraction is one written word but two analysis tokens (*au* is
+# *à* + *le*). The analyzer splits all four correctly, so the headword word
+# expands to the same pair or the ordered matcher never sees the tokens.
+# French has no idiom apocope rule.
+FRENCH_IDIOM_CONTRACTIONS = {
+    "au": ("à", "le"),
+    "aux": ("à", "les"),
+    "du": ("de", "le"),
+    "des": ("de", "les"),
 }
 # A Greek idiom headword spells an articulated preposition as one word (*στο*),
 # while the analyzer emits the preposition and the article as two tokens (*σ*
@@ -224,7 +237,7 @@ ITALIAN_OTHER_FORM_TAGS = frozenset(
     }
 )
 # A form carrying one of these tags is a variant, not the learner's first choice.
-ITALIAN_VARIANT_TAGS = frozenset(
+VARIANT_FORM_TAGS = frozenset(
     {
         "uncommon",
         "archaic",
@@ -237,6 +250,14 @@ ITALIAN_VARIANT_TAGS = frozenset(
         "regional",
     }
 )
+# French verb forms read the conjugation table's tagged forms too: the past
+# participle, and the auxiliary a compound-tense head names ("avoir + past
+# participle"). Agreement forms are not the learner's citation form.
+FRENCH_PAST_PARTICIPLE_SLOT = frozenset({"participle", "past"})
+FRENCH_OTHER_FORM_TAGS = frozenset({"plural", "masculine", "feminine"})
+FRENCH_AUXILIARY_HEAD_TAGS = frozenset({"infinitive", "multiword-construction"})
+FRENCH_AUXILIARIES = frozenset({"avoir", "être"})
+FRENCH_PAST_PARTICIPLE_SUFFIX = " + past participle"
 # Modern Greek aorist reads the entry's tagged forms. Verified against Kaikki's
 # el-verb entries: the conjugation tables tag the first-person singular aorist
 # with first-person, singular, indicative, past, perfective plus active or
@@ -447,13 +468,16 @@ def normalize(language: str, value: str) -> str:
         value = " ".join(clean_lemma_edges(primary_lemma(value)).strip().lower().split())
         equivalences = GERMAN_NORMALIZATION_POLICY["equivalences"]
         return GERMAN_V6_EQUIVALENCES.get(value, equivalences.get(value, value))
+    if language == FRENCH_LANGUAGE:
+        # The French profile keeps accents significant (où≠ou, sûr≠sur),
+        # folds the typographic apostrophe to ASCII in the canonical lemma
+        # only, so aujourd'hui and aujourd’hui share one identity, and strips
+        # lemma-edge decoration before and after normalizing. This mirrors
+        # Go's french profile and the producer.
+        value = clean_lemma_edges(value)
     normalized = " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
     if language == FRENCH_LANGUAGE:
-        # The French profile keeps accents significant (où≠ou, sûr≠sur) and
-        # folds the typographic apostrophe to ASCII in the canonical lemma
-        # only, so aujourd'hui and aujourd’hui share one identity. This
-        # mirrors Go's french profile and the producer.
-        return normalized.replace("\u2019", "'")
+        return clean_lemma_edges(normalized).replace("\u2019", "'")
     return normalized
 
 
@@ -647,7 +671,7 @@ def italian_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
 def italian_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
     """The first non-variant form carrying every required tag, or ""."""
     for text, tags in tagged:
-        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | ITALIAN_VARIANT_TAGS):
+        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | VARIANT_FORM_TAGS):
             return text
     return ""
 
@@ -675,6 +699,53 @@ def italian_principal_parts(forms: object) -> str:
         return ""
     auxiliary = italian_auxiliaries(tagged)
     return " · ".join([*parts, auxiliary] if auxiliary else parts)
+
+
+def french_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
+    """The entry's usable forms, each with its lowercased tags."""
+    tagged = []
+    for form in forms if isinstance(forms, list) else []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        text = " ".join(form["form"].strip().split())
+        if text and text != "-":
+            tagged.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
+    return tagged
+
+
+def french_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
+    """The first non-variant form carrying every required tag, or ""."""
+    for text, tags in tagged:
+        if required <= tags and not tags & (FRENCH_OTHER_FORM_TAGS | VARIANT_FORM_TAGS):
+            return text
+    return ""
+
+
+def french_auxiliaries(tagged: list[tuple[str, set[str]]]) -> str:
+    """Every auxiliary a compound-tense head names, joined by "/" in its order."""
+    found: list[str] = []
+    for text, tags in tagged:
+        if not tags >= FRENCH_AUXILIARY_HEAD_TAGS:
+            continue
+        auxiliary = text.removesuffix(FRENCH_PAST_PARTICIPLE_SUFFIX).strip()
+        if auxiliary in FRENCH_AUXILIARIES and auxiliary not in found:
+            found.append(auxiliary)
+    return "/".join(found)
+
+
+def french_verb_forms(forms: object) -> str:
+    """The past participle, then the auxiliary or auxiliaries it takes.
+
+    Both parts are required, and only the entry's tagged forms are read, so
+    nothing is invented. A verb taking both auxiliaries keeps the table's
+    order ("passé · avoir/être").
+    """
+    tagged = french_tagged_forms(forms)
+    participle = french_slot_form(tagged, FRENCH_PAST_PARTICIPLE_SLOT)
+    auxiliary = french_auxiliaries(tagged)
+    if not participle or not auxiliary:
+        return ""
+    return " · ".join([participle, auxiliary])
 
 
 def greek_tagged_form(form: object) -> tuple[str, set[str]] | None:
@@ -758,14 +829,14 @@ def modern_greek_principal_parts(forms: object) -> str:
 
 
 def principal_parts_for(language: str, upos: str, item: dict) -> str:
-    # French verbs have no principal parts or conjugation summary in the
-    # index: the German extractor is not reused, and nothing is invented.
-    if language == FRENCH_LANGUAGE or upos != "VERB":
+    if upos != "VERB":
         return ""
     if language == "el":
         return modern_greek_principal_parts(item.get("forms"))
-    if language == "it":
+    if language == ITALIAN_LANGUAGE:
         return italian_principal_parts(item.get("forms"))
+    if language == FRENCH_LANGUAGE:
+        return french_verb_forms(item.get("forms"))
     for template in item.get("head_templates", []):
         if not isinstance(template, dict):
             continue
@@ -1010,85 +1081,103 @@ def _italian_idiom_identity(language: str, words: list[str]) -> str:
     return " ".join(_italian_idiom_full_form(word) or word for word in words)
 
 
-def _idiom_word_tokens(
-    word: str,
-    contractions: dict[str, tuple[str, str]],
-    apocopes: dict[str, str],
-    apostrophe_apocopes: dict[str, str],
-    drop_commas: bool,
-) -> list[str]:
+@dataclass(frozen=True)
+class IdiomWordRules:
+    """The per-language tables the shared idiom-word normaliser reads.
+
+    contractions and apocopes are the fused words and consonant apocopes the
+    analysis expands, and apostrophe_apocopes the apostrophe apocopes it
+    restores (*mo'*). drop_commas removes a word's in-word commas, and
+    expand_contraction_suffix also expands a contraction that follows an
+    elision (*jusqu'aux* is *jusqu'* *à* *les*).
+    """
+
+    contractions: dict[str, tuple[str, str]]
+    apocopes: dict[str, str] = field(default_factory=dict)
+    apostrophe_apocopes: dict[str, str] = field(default_factory=dict)
+    drop_commas: bool = False
+    expand_contraction_suffix: bool = False
+
+
+def _idiom_word_tokens(word: str, rules: IdiomWordRules) -> list[str]:
     """Return the analyzer's token forms of one idiom headword word.
 
     The analysis separates a fused word the way prose does not: a contraction
-    (*al*, *στο*) becomes its two words, and an elided word (*d'accordo*,
-    *dell'acqua*) splits at its apostrophe. A consonant apocope takes the full
-    form the analysis restores, and an apostrophe apocope (*mo'*,
+    (*al*, *au*, *στο*) becomes its two words, and an elided word (*d'accordo*,
+    *s'en*, *dell'acqua*) splits at its apostrophe. A consonant apocope takes
+    the full form the analysis restores, and an apostrophe apocope (*mo'*,
     *sant'*) its full form. A Greek headword's commas are normalised away:
     most are edge punctuation the analysis emits as its own token (*άκουσον,*),
     and the rule drops every comma, so the matcher sees the word without it.
+    When the language also splits a contraction that follows an elision
+    (*jusqu'aux* is *jusqu'* *à* *les*), the split's suffix expands too.
     """
     folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
-    if drop_commas:
+    if rules.drop_commas:
         folded = folded.replace(",", "")
         if not folded:
             return []
-    contraction = contractions.get(folded)
+    contraction = rules.contractions.get(folded)
     if contraction is not None:
         return list(contraction)
     apostrophe = folded.find("'")
     if 0 < apostrophe < len(folded) - 1:
-        # An elided word splits at its apostrophe. When the elided prefix is a
-        # fused preposition and article (*dell'*), expand the prefix first; an
-        # apostrophe apocope prefix takes its full form (*sant'antonio*).
-        prefix, rest = folded[: apostrophe + 1], folded[apostrophe + 1 :]
-        contraction = contractions.get(prefix)
-        if contraction is not None:
-            return [*contraction, rest]
-        apocope = apostrophe_apocopes.get(prefix)
-        if apocope is not None:
-            return [apocope, rest]
-        return [prefix, rest]
+        return _elided_idiom_word_tokens(folded[: apostrophe + 1], folded[apostrophe + 1 :], rules)
     # An apostrophe apocope (*mo'*) ends in its apostrophe, so it never
     # reaches the elision split above.
-    apocope = apostrophe_apocopes.get(folded) or apocopes.get(folded)
+    apocope = rules.apostrophe_apocopes.get(folded) or rules.apocopes.get(folded)
     return [apocope] if apocope is not None else [folded]
 
 
-# The per-language tables the shared normaliser reads (contractions, consonant
-# apocopes, apostrophe apocopes) and whether a word's in-word commas are
-# dropped. A language absent from this map keeps its headword words unchanged.
-IDIOM_WORD_RULES: dict[
-    str, tuple[dict[str, tuple[str, str]], dict[str, str], dict[str, str], bool]
-] = {
-    ITALIAN_LANGUAGE: (
+def _elided_idiom_word_tokens(prefix: str, rest: str, rules: IdiomWordRules) -> list[str]:
+    """Split an elided idiom word at its apostrophe.
+
+    When the elided prefix is a fused preposition and article (*dell'*), the
+    prefix expands first; an apostrophe apocope prefix takes its full form
+    (*sant'antonio*).
+    """
+    contraction = rules.contractions.get(prefix)
+    if contraction is not None:
+        return [*contraction, rest]
+    if rules.expand_contraction_suffix:
+        suffix = rules.contractions.get(rest)
+        if suffix is not None:
+            return [prefix, *suffix]
+    apocope = rules.apostrophe_apocopes.get(prefix)
+    if apocope is not None:
+        return [apocope, rest]
+    return [prefix, rest]
+
+
+# The per-language rules the shared normaliser reads. A language absent from
+# this map keeps its headword words unchanged.
+IDIOM_WORD_RULES: dict[str, IdiomWordRules] = {
+    ITALIAN_LANGUAGE: IdiomWordRules(
         ITALIAN_IDIOM_CONTRACTIONS,
-        ITALIAN_IDIOM_APOCOPES,
-        ITALIAN_APOSTROPHE_APOCOPES,
-        False,
+        apocopes=ITALIAN_IDIOM_APOCOPES,
+        apostrophe_apocopes=ITALIAN_APOSTROPHE_APOCOPES,
     ),
-    GREEK_LANGUAGE: (GREEK_IDIOM_CONTRACTIONS, {}, {}, True),
+    GREEK_LANGUAGE: IdiomWordRules(GREEK_IDIOM_CONTRACTIONS, drop_commas=True),
+    FRENCH_LANGUAGE: IdiomWordRules(FRENCH_IDIOM_CONTRACTIONS, expand_contraction_suffix=True),
 }
 
 
 def idiom_matching_words(language: str, words: list[str]) -> list[str]:
     """Return an idiom's words in the forms the analysis matches.
 
-    Italian and Greek headwords spell words the way prose does, while the
-    analyzer expands contractions, splits elisions and (for Italian) restores
-    consonant apocopes; a Greek headword may also carry commas inside a word.
-    Normalising the headword words the same way lets the ordered matcher see
-    them (spec #3872, spec #3926). Every other language keeps its headword
-    words.
+    Italian, Greek and French headwords spell words the way prose does, while
+    the analyzer expands contractions, splits elisions and (for Italian)
+    restores consonant apocopes; a Greek headword may also carry commas inside
+    a word. Normalising the headword words the same way lets the ordered
+    matcher see them (spec #3872, spec #3926, spec #3898). Every other
+    language, such as German, keeps its headword words.
     """
     rules = IDIOM_WORD_RULES.get(language)
     if rules is None:
         return list(words)
-    contractions, apocopes, apostrophe_apocopes, drop_commas = rules
     matching: list[str] = []
     for word in words:
-        matching.extend(
-            _idiom_word_tokens(word, contractions, apocopes, apostrophe_apocopes, drop_commas)
-        )
+        matching.extend(_idiom_word_tokens(word, rules))
     return matching
 
 
@@ -1188,14 +1277,14 @@ def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
     normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
     normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
     headword_words = normalized_headword.split()
-    # The bound is on the headword's own words, as in the dictionary path:
-    # an Italian contraction expands to two analyzed tokens without
-    # lengthening the headword, just as a German placeholder does not count.
-    matching_headword_words = german_matching_words(language, headword_words)
-    if not IDIOM_MIN_WORDS <= len(matching_headword_words) <= IDIOM_MAX_WORDS:
-        raise ValueError(
-            f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
-        )
+    # The bound is counted the same way as in the dictionary path: an Italian
+    # contraction expands to two analyzed tokens without lengthening the
+    # headword, a German placeholder does not count, and French counts the
+    # analysis's words for its minimum and the written headword's words for its
+    # maximum.
+    if not idiom_within_word_bound(language, headword_words):
+        minimum, maximum = idiom_word_bounds(language)
+        raise ValueError(f"reviewed idiom {headword!r} must have {minimum}-{maximum} words")
     # A row spells its headword either exactly as it reads or with the
     # analysis's words, so an Italian contraction row writes *a il* where
     # the headword writes *al* and still matches.
@@ -1409,6 +1498,31 @@ def german_matching_words(language: str, words: list[str]) -> list[str]:
     return [word for word in words if not is_german_placeholder(language, word)]
 
 
+def idiom_word_bounds(language: str) -> tuple[int, int]:
+    """Return the minimum and maximum words an idiom headword may have."""
+    if language == FRENCH_LANGUAGE:
+        return IDIOM_MIN_WORDS, FRENCH_IDIOM_MAX_WORDS
+    return IDIOM_MIN_WORDS, IDIOM_MAX_WORDS
+
+
+def idiom_within_word_bound(language: str, words: list[str]) -> bool:
+    """Report whether an idiom headword has the words its language allows.
+
+    An elision splits one written French word into two analysed ones
+    (*d'accord* is *d'* *accord*), so the French minimum counts the analysis's
+    words. A contraction expands without lengthening the written headword
+    (*au* is *à* *le*), so the maximum counts the written words and allows the
+    five of *au fur et à mesure*. Every other language counts the headword's
+    own words and leaves out a German placeholder.
+    """
+    if language == FRENCH_LANGUAGE:
+        return (
+            len(idiom_matching_words(language, words)) >= IDIOM_MIN_WORDS
+            and len(words) <= FRENCH_IDIOM_MAX_WORDS
+        )
+    return IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS
+
+
 def collect_german_verb_lemmas(input_path: Path) -> frozenset[str]:
     """Collect the German verb lemmas the dump lists.
 
@@ -1493,10 +1607,12 @@ def idiom_entry_candidate(
     if not isinstance(word, str) or not word.strip():
         return None
     words = idiom_headword_words(word)
-    # The 2-4 word bound is on the headword's own words (ADR 0114); an Italian
+    # The word bound is counted the way matching reads the entry: an Italian
     # contraction expands to two analyzed tokens without lengthening the
-    # headword, just as a German placeholder does not count (ADR 0158 §3).
-    if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
+    # headword, a German placeholder does not count (ADR 0158 §3), and French
+    # counts the analysis's words for its minimum and the written headword's
+    # words for its maximum.
+    if not idiom_within_word_bound(language, words):
         return None
     if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
         return None
