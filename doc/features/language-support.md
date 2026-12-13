@@ -64,8 +64,18 @@ Italian is also guarded by the spec #3872 proof tiers:
 
 - **Deterministic fixture in default CI.** A Go companion test in
   `internal/sentencequality` reads the committed corpus and asserts every
-  target's vocabulary decision, Go/Python canonical parity and card anchoring,
-  so the Go path cannot drift without a model or database.
+  target's vocabulary decision, Go/Python canonical parity, card anchoring and
+  Sentence quality outcome, so the Go path cannot drift without a model or
+  database.
+- **Italian Sentence quality overlay.** Italian Representative sentences are
+  ranked by an Italian GDEX overlay: a finite verb carrying `Person` morphology
+  counts as having a subject, because Italian drops subject pronouns, and the
+  sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count
+  against a candidate. It was measured against the generic rubric on the corpus
+  and on real Italian books before switching on; the reviewed result and its
+  accepted limitations are in
+  [the evidence report](../evidence/italian-sentence-quality-overlay.md).
+  Italian's `GateVersion` is 4.
 - **Pinned-model golden check, opt-in.** The committed corpus is
   `nlp/tests/testdata/italian_golden_corpus.json`: the #3872 probe's 90
   reviewed sentences in 13 categories, with the probe's corpus fixes applied

@@ -72,10 +72,7 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 		}
 	}
 
-	choices, err := italianChoices(candidates)
-	if err != nil {
-		return "", err
-	}
+	choices := italianChoices(candidates)
 	var acceptedBoth, changed, dropped int
 	var changedRows, droppedRows strings.Builder
 	for _, choice := range choices {
@@ -189,7 +186,7 @@ type italianChoice struct {
 // italianChoices returns each lemma's Representative under both rubrics: the
 // generic score then source order, and the production overlay's GDEX score,
 // gate score then source order.
-func italianChoices(candidates []italianCandidate) ([]italianChoice, error) {
+func italianChoices(candidates []italianCandidate) []italianChoice {
 	byLemma := make(map[string][]italianCandidate)
 	for _, candidate := range candidates {
 		byLemma[candidate.lemma] = append(byLemma[candidate.lemma], candidate)
@@ -209,33 +206,17 @@ func italianChoices(candidates []italianCandidate) ([]italianChoice, error) {
 			genericOK: genericOK, overlayOK: overlayOK,
 		})
 	}
-	return choices, nil
+	return choices
 }
 
 func bestItalian(candidates []italianCandidate, overlay bool) (italianCandidate, bool) {
-	accepted := make([]italianCandidate, 0, len(candidates))
-	for _, candidate := range candidates {
-		if italianQualityOf(candidate, overlay).Accepted {
-			accepted = append(accepted, candidate)
-		}
-	}
-	if len(accepted) == 0 {
-		return italianCandidate{}, false
-	}
-	sort.SliceStable(accepted, func(i, j int) bool {
-		a, b := italianQualityOf(accepted[i], overlay), italianQualityOf(accepted[j], overlay)
-		switch {
-		case a.GDEXScore != b.GDEXScore:
-			return a.GDEXScore > b.GDEXScore
-		case a.Score != b.Score:
-			return a.Score > b.Score
-		case accepted[i].sentence.Location.StartOffset != accepted[j].sentence.Location.StartOffset:
-			return accepted[i].sentence.Location.StartOffset < accepted[j].sentence.Location.StartOffset
-		default:
-			return accepted[i].sentence.Text < accepted[j].sentence.Text
-		}
-	})
-	return accepted[0], true
+	return bestAccepted(candidates,
+		func(candidate italianCandidate) sentencequality.SentenceQuality {
+			return italianQualityOf(candidate, overlay)
+		},
+		func(candidate italianCandidate) uint64 { return candidate.sentence.Location.StartOffset },
+		func(candidate italianCandidate) string { return candidate.sentence.Text },
+	)
 }
 
 func italianQualityOf(candidate italianCandidate, overlay bool) sentencequality.SentenceQuality {
