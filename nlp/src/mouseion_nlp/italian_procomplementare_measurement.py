@@ -146,9 +146,7 @@ def _match(
     headword token with no matching signature is ``unmatched``; it is never
     assumed to be a recovery.
     """
-    base = HEADWORD_BASES.get(canonical_lemma)
-    if base is None:
-        return "unmatched", "", ""
+    base = HEADWORD_BASES[canonical_lemma]
     matched = italian_procomplementare_match(base, tokens, verb_ordinal, multiword_tokens)
     if matched is None:
         return "unmatched", "", ""
