@@ -17514,8 +17514,14 @@
         52,
         55
        ],
-       "morphology": {},
-       "dependency": "",
+       "morphology": {
+        "Tense": "Imp",
+        "Mood": "Ind",
+        "Person": "3",
+        "Number": "Sing",
+        "VerbForm": "Fin"
+       },
+       "dependency": "root",
        "head": 0
       },
       {
@@ -17528,8 +17534,8 @@
         56
        ],
        "morphology": {},
-       "dependency": "",
-       "head": 0
+       "dependency": "punct",
+       "head": 3
       },
       {
        "surface": "come",
@@ -17542,7 +17548,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 2
+       "head": 3
       },
       {
        "surface": "dire",
@@ -17556,8 +17562,8 @@
        "morphology": {
         "VerbForm": "Inf"
        },
-       "dependency": "root",
-       "head": 2
+       "dependency": "ccomp",
+       "head": 0
       },
       {
        "surface": "…",
@@ -17569,8 +17575,8 @@
         67
        ],
        "morphology": {},
-       "dependency": "",
-       "head": 0
+       "dependency": "punct",
+       "head": 3
       },
       {
        "surface": "una",
@@ -17588,7 +17594,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 4
+       "head": 6
       },
       {
        "surface": "persona",
@@ -17604,7 +17610,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 2
+       "head": 3
       },
       {
        "surface": "strana",
@@ -17620,7 +17626,7 @@
         "Number": "Sing"
        },
        "dependency": "amod",
-       "head": 4
+       "head": 6
       },
       {
        "surface": ".",
@@ -17633,7 +17639,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 0
       }
      ],
      "multiword_tokens": [],

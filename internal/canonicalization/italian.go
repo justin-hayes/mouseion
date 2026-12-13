@@ -9,14 +9,24 @@ import (
 
 const (
 	// ItalianProfileName and ItalianProfileVersion identify the normalization
-	// profile registered for the it language. Version 1 stays registered for
-	// reproducible historical analysis; version 2 is active.
+	// profile registered for the it language. ItalianProfileVersion equals the
+	// producer's ITALIAN_NORMALIZATION_VERSION, the version stamped on every
+	// Italian analysis, so Lookup by a stamped version always resolves. Every
+	// change that raises the producer's Italian version raises this constant
+	// to match and keeps the previous version registered in the default
+	// registry (italianHistoricalVersions); TestItalianProfileVersionMatchesProducer
+	// fails otherwise. The canonical-lemma normalization is the same in every
+	// version; the versions differ in the producer's analysis only.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "2"
+	ItalianProfileVersion = "7"
 
 	// italianLanguage is the base language tag the profile serves.
 	italianLanguage = "it"
 )
+
+// italianHistoricalVersions are the earlier Italian profile versions that stay
+// registered so an analysis stamped with one can still be reproduced.
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6"}
 
 // ItalianProfile derives vocabulary identity keys for Italian. It applies NFC
 // normalization and full Unicode case folding while keeping accents
