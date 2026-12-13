@@ -274,6 +274,152 @@ func TestScoreItalianSentenceQualityDeixis(t *testing.T) {
 	})
 }
 
+// greekFixture is a subjectless Modern Greek clause, the shape the shared
+// pro-drop rule exists for: the finite root agrees in Person but no subject is
+// written.
+func greekFixture() analyzer.Sentence {
+	tokens := make([]analyzer.Token, 12)
+	for index := range tokens {
+		tokens[index] = analyzer.Token{Surface: "λέξη", UPOS: "NOUN", Dependency: "obl", Head: 2}
+	}
+	tokens[0] = analyzer.Token{Surface: "Συχνά", UPOS: "ADV", Dependency: "advmod", Head: 2}
+	tokens[1] = analyzer.Token{Surface: "αγόρασα", UPOS: "VERB", Dependency: "root", Head: 2, Morphology: map[string]string{"VerbForm": "Fin", "Person": "1", "Number": "Sing", "Voice": "Act"}}
+	tokens[2] = analyzer.Token{Surface: "βιβλίο", UPOS: "NOUN", Dependency: "obj", Head: 2}
+	return analyzer.Sentence{Text: "Συχνά αγόρασα ένα βιβλίο από το βιβλιοπωλείο.", Tokens: tokens}
+}
+
+func TestScoreGreekSentenceQualityProDrop(t *testing.T) {
+	t.Run("finite verb with Person counts as having a subject", func(t *testing.T) {
+		quality := ScoreGreekSentenceQuality(greekFixture(), []int{2})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("finite verb without Person and no subject is rejected", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[1].Morphology = map[string]string{"VerbForm": "Fin"}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.False(t, quality.Accepted)
+		assert.Zero(t, quality.Score)
+		assert.Contains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("voice is not read", func(t *testing.T) {
+		// A second-person singular mediopassive is tagged active. Even a
+		// passive tag must not remove the Person evidence.
+		sentence := greekFixture()
+		sentence.Tokens[1].Morphology["Voice"] = "Pass"
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("finite dependent carrying Person counts as having a subject", func(t *testing.T) {
+		// Ήταν ωραία. The root is the predicate; the copula agrees with the
+		// dropped subject.
+		sentence := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "Ήταν", UPOS: "AUX", Dependency: "cop", Head: 1, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+			{Surface: "ωραία", UPOS: "ADJ", Dependency: "root", Head: 1},
+		}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{1})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("verbless fragment is rejected", func(t *testing.T) {
+		sentence := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "Μια", UPOS: "DET", Dependency: "det", Head: 2},
+			{Surface: "όμορφη", UPOS: "ADJ", Dependency: "amod", Head: 2},
+			{Surface: "μέρα", UPOS: "NOUN", Dependency: "root", Head: 2},
+		}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.False(t, quality.Accepted)
+		assert.Contains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+}
+
+func TestScoreGreekSentenceQualityDeixis(t *testing.T) {
+	t.Run("space and time adverbs count wherever they appear", func(t *testing.T) {
+		for _, adverb := range []string{"εδώ", "εκεί", "τότε", "σήμερα", "χθες", "αύριο"} {
+			t.Run(adverb, func(t *testing.T) {
+				sentence := greekFixture()
+				sentence.Tokens[3] = analyzer.Token{Surface: adverb, UPOS: "ADV", Dependency: "advmod", Head: 2}
+				quality := ScoreGreekSentenceQuality(sentence, []int{2})
+				assert.Contains(t, quality.Reasons, reasonDeicticContext)
+			})
+		}
+	})
+
+	t.Run("the demonstratives count as sentence openers", func(t *testing.T) {
+		for _, opener := range []string{"Αυτός", "Αυτή", "Αυτό"} {
+			t.Run(opener, func(t *testing.T) {
+				sentence := greekFixture()
+				sentence.Tokens[0] = analyzer.Token{Surface: opener, UPOS: "DET", Dependency: "det", Head: 2}
+				quality := ScoreGreekSentenceQuality(sentence, []int{2})
+				assert.Contains(t, quality.Reasons, reasonDeicticContext)
+			})
+		}
+	})
+
+	t.Run("a non-initial demonstrative is not an opener", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "αυτό", UPOS: "DET", Dependency: "det", Head: 4}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("a dialogue dash does not hide the opener", func(t *testing.T) {
+		dashed := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "—", UPOS: "PUNCT", Dependency: "punct", Head: 2},
+			{Surface: "Αυτός", UPOS: "DET", Dependency: "det", Head: 3},
+			{Surface: "αγόρασε", UPOS: "VERB", Dependency: "root", Head: 2, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+		}}
+		quality := ScoreGreekSentenceQuality(dashed, []int{2})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("weak clitics never count", func(t *testing.T) {
+		for _, clitic := range []string{"μου", "μού", "σου", "του", "της", "μας", "σας", "τους", "με", "σε", "τον", "την", "το", "τα", "τις"} {
+			t.Run(clitic, func(t *testing.T) {
+				sentence := greekFixture()
+				sentence.Tokens[3] = analyzer.Token{Surface: clitic, UPOS: "PRON", Dependency: "obj", Head: 2, Morphology: map[string]string{"PronType": "Prs", "Person": "3", "Case": "Acc"}}
+				quality := ScoreGreekSentenceQuality(sentence, []int{2})
+				assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+			})
+		}
+	})
+
+	t.Run("an apostrophe clitic never counts", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "Μ'", UPOS: "PRON", Dependency: "obj", Head: 2, Morphology: map[string]string{"PronType": "Prs", "Person": "1", "Case": "Acc"}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("a strong personal pronoun counts", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "εγώ", UPOS: "PRON", Dependency: "nsubj", Head: 2, Morphology: map[string]string{"PronType": "Prs", "Person": "1", "Case": "Nom"}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("a non-initial strong pronoun still counts", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "αυτόν", UPOS: "PRON", Dependency: "obj", Head: 2, Morphology: map[string]string{"PronType": "Prs", "Person": "3", "Case": "Acc"}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("German and Italian deixis do not apply to Greek", func(t *testing.T) {
+		for _, surface := range []string{"heute", "questo"} {
+			sentence := greekFixture()
+			sentence.Tokens[0] = analyzer.Token{Surface: surface, UPOS: "ADV", Dependency: "advmod", Head: 2}
+			quality := ScoreGreekSentenceQuality(sentence, []int{2})
+			assert.NotContains(t, quality.Reasons, reasonDeicticContext, surface)
+		}
+	})
+}
+
 // TestScoreSentenceQualityAcceptsFiniteVerbBelowTheRoot pins #2219: UD German
 // roots a compound tense at its participle or infinitive and a copula sentence
 // at its predicate, so the finite verb is a direct dependent of the root.

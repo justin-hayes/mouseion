@@ -93,8 +93,9 @@ func TestScoreSentenceQualityItalianOverlayDeixis(t *testing.T) {
 	assert.NotContains(t, neutral.Reasons, "deictic context")
 }
 
-// TestGDEXOverlaysStayLanguageSpecific pins that switching the Italian overlay
-// on changes no other language: only German and Italian hand a parse to GDEX.
+// TestGDEXOverlaysStayLanguageSpecific pins that each production overlay is
+// switched on for its own language only: German, Italian and Modern Greek hand
+// a parse to GDEX, and French does not.
 func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 	tokens := []analyzer.Token{
 		{Surface: "Mangiava", UPOS: "VERB", Dependency: "root", Head: 0, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
@@ -107,7 +108,7 @@ func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0},
 	}
 	text := "Mangiava il pane con i suoi amici."
-	overlaid := map[string]bool{"de": true, "it": true}
+	overlaid := map[string]bool{"de": true, "it": true, "el": true}
 	for _, language := range []string{"de", "it", "fr", "el"} {
 		t.Run(language, func(t *testing.T) {
 			quality := ScoreSentenceQuality(language, "pane", 10, analyzer.Sentence{Text: text, Tokens: tokens})
