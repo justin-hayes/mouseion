@@ -46,9 +46,10 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import unicodedata
 from collections import defaultdict
 from pathlib import Path
+
+from mouseion_nlp.greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 
 GREEK_LANGUAGE = "el"
 DEFAULT_INDEX = Path("dictionary/dictionary-index.sqlite")
@@ -61,29 +62,6 @@ DESCRIPTION = (
     'relations are excluded and a "passive of X" headword is followed to X. The '
     "headwords and surface headwords let the producer apply the repair without a "
     "dictionary: a lemma with an ordinary sense is never rewritten."
-)
-# The Universal POS tags a form record may name. The analyzer compares UPOS
-# verbatim, and the empty POS the index gives a name or month is not one.
-UNIVERSAL_UPOS = frozenset(
-    {
-        "ADJ",
-        "ADP",
-        "ADV",
-        "AUX",
-        "CCONJ",
-        "DET",
-        "INTJ",
-        "NOUN",
-        "NUM",
-        "PART",
-        "PRON",
-        "PROPN",
-        "PUNCT",
-        "SCONJ",
-        "SYM",
-        "VERB",
-        "X",
-    }
 )
 # The first Greek word after "of"/"for" in a form-of or alt-of gloss. The
 # analyzer's target is followed by its Latin transliteration in parentheses and
@@ -102,11 +80,6 @@ REVIEWED_COMPOSITIONAL_PASSIVES = {
     "ντύνομαι": "ντύνω",
     "μεταφράζομαι": "μεταφράζω",
 }
-
-
-def fold(value: str) -> str:
-    """Return the index's Greek key: NFC, case folded, trimmed."""
-    return " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
 
 
 def tags_of(sense: dict) -> set[str]:
@@ -142,7 +115,7 @@ def is_diminutive_or_augmentative(sense: dict) -> bool:
 def gloss_target(sense: dict) -> str | None:
     """Return the Greek headword a form-of or alt-of gloss names, if any."""
     match = HEADWORD.search(str(sense.get("Gloss", "")))
-    return fold(match.group(1)) if match else None
+    return greek_lemma_repair_key(match.group(1)) if match else None
 
 
 def repository_roots() -> tuple[Path, ...]:
@@ -227,7 +200,7 @@ def read_frequency(path: Path) -> set[str]:
         for line in source:
             form, separator, _zipf = line.partition("\t")
             if separator and form.strip():
-                forms.add(fold(form))
+                forms.add(greek_lemma_repair_key(form))
     if not forms:
         raise SystemExit(f"{path} is empty")
     return forms
@@ -275,7 +248,7 @@ def headword_evidence(
         if " " in lemma:
             continue
         for upos, senses in rows:
-            if upos not in UNIVERSAL_UPOS:
+            if upos not in GREEK_LEMMA_REPAIR_UPOS:
                 continue
             if any(not is_form_of(sense) for sense in senses):
                 headwords.add((lemma, upos))
@@ -329,7 +302,7 @@ def form_mapping(  # noqa: PLR0913 - the row and the table filters are one decis
     participles: set[str],
 ) -> tuple[tuple[str, str], str] | None:
     """Return one row's (form, UPOS) key and headword, or None when it fails."""
-    if upos not in UNIVERSAL_UPOS:
+    if upos not in GREEK_LEMMA_REPAIR_UPOS:
         return None
     result = form_target(senses, passives)
     if result is None:

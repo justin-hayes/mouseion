@@ -22,6 +22,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
@@ -705,36 +706,6 @@ def load_italian_lemma_exceptions(
 ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
 
 
-# The Universal POS tags a Greek lemma-repair record may name. The producer
-# compares UPOS verbatim, so a key outside this closed set is malformed.
-GREEK_LEMMA_REPAIR_UPOS = frozenset(
-    {
-        "ADJ",
-        "ADP",
-        "ADV",
-        "AUX",
-        "CCONJ",
-        "DET",
-        "INTJ",
-        "NOUN",
-        "NUM",
-        "PART",
-        "PRON",
-        "PROPN",
-        "PUNCT",
-        "SCONJ",
-        "SYM",
-        "VERB",
-        "X",
-    }
-)
-
-
-def _greek_lemma_repair_key(value: str) -> str:
-    """Return the Greek key the committed lemma-repair table is written in."""
-    return " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
-
-
 def _greek_lemma_repair_path() -> Path:
     """Return the dictionary-derived lemma-repair table beside the package."""
     return Path(__file__).resolve().parents[2] / "greek_lemma_repair.json"
@@ -757,7 +728,7 @@ def _greek_repair_key(record: dict, *, upos_closed: frozenset[str]) -> tuple[str
     upos = record.get("upos")
     if not isinstance(lemma, str) or not lemma or lemma != lemma.strip():
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
-    if lemma != _greek_lemma_repair_key(lemma) or not isinstance(upos, str):
+    if lemma != greek_lemma_repair_key(lemma) or not isinstance(upos, str):
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
     if upos not in upos_closed:
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
@@ -780,7 +751,7 @@ def _greek_grouped_rows(document: dict, name: str) -> dict[str, list[str]]:
                 not isinstance(lemma, str)
                 or not lemma
                 or lemma != lemma.strip()
-                or lemma != _greek_lemma_repair_key(lemma)
+                or lemma != greek_lemma_repair_key(lemma)
                 or lemma in seen
             ):
                 raise ValueError(f"malformed Greek lemma-repair {name} entry: {lemma!r}")
@@ -795,7 +766,7 @@ def _greek_form_record(
     if not isinstance(record, dict):
         raise ValueError(f"malformed Greek lemma-repair form: {record!r}")
     form = record.get("form")
-    if not isinstance(form, str) or not form or form != _greek_lemma_repair_key(form):
+    if not isinstance(form, str) or not form or form != greek_lemma_repair_key(form):
         raise ValueError(f"malformed Greek lemma-repair form: {record!r}")
     target = _greek_repair_key(record, upos_closed=GREEK_LEMMA_REPAIR_UPOS)
     if target not in headwords:
@@ -913,7 +884,7 @@ def load_greek_lemma_exceptions(
             or target_upos not in GREEK_LEMMA_EXCEPTION_UPOS
         ):
             raise ValueError(f"malformed Greek lemma exception: {record!r}")
-        key = (_greek_lemma_repair_key(surface), upos, _greek_morphology_key(morphology))
+        key = (greek_lemma_repair_key(surface), upos, _greek_morphology_key(morphology))
         if key in exceptions:
             raise ValueError(f"duplicate Greek lemma exception {key!r}")
         exceptions[key] = (lemma, target_upos)
@@ -4534,7 +4505,7 @@ class Producer:
         for token, analyzer_pos in zip(tokens, analyzer_upos, strict=True):
             target = GREEK_LEMMA_EXCEPTIONS.get(
                 (
-                    _greek_lemma_repair_key(token.surface),
+                    greek_lemma_repair_key(token.surface),
                     analyzer_pos,
                     _greek_morphology_key(dict(token.morphology)),
                 )

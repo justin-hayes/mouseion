@@ -1,0 +1,45 @@
+"""The Greek lemma-repair key and UPOS set shared by the generator and producer.
+
+``nlp/scripts/derive_greek_lemma_repair.py`` writes the committed form table in
+this key and with these tags, and the producer reads it back with the same
+definitions, so the two sides cannot drift apart. The module imports nothing
+heavy: the generator runs without the analyzer.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+
+# The Universal POS tags a Greek lemma-repair or lemma-exception record may
+# name. The producer compares UPOS verbatim, so a value outside this closed set
+# is malformed, and the empty POS the index gives a name or month is not one.
+GREEK_LEMMA_REPAIR_UPOS = frozenset(
+    {
+        "ADJ",
+        "ADP",
+        "ADV",
+        "AUX",
+        "CCONJ",
+        "DET",
+        "INTJ",
+        "NOUN",
+        "NUM",
+        "PART",
+        "PRON",
+        "PROPN",
+        "PUNCT",
+        "SCONJ",
+        "SYM",
+        "VERB",
+        "X",
+    }
+)
+
+
+def greek_lemma_repair_key(value: str) -> str:
+    """Return the Greek key the lemma-repair table is written in.
+
+    NFC, trimmed, case folded and with inner whitespace collapsed: the
+    Dictionary index's own key for a Greek lemma.
+    """
+    return " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
