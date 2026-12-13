@@ -23,7 +23,7 @@ func TestItalianProfileCleansLemmaEdges(t *testing.T) {
 	assert.Equal(t, "s", profile.Canonical("S."), "trailing period is decoration")
 	assert.Equal(t, "1", profile.Canonical("1°"), "degree sign is decoration")
 	assert.Equal(t, "dott", profile.Canonical("Dott."), "abbreviation period is decoration")
-	assert.Equal(t, "po'", profile.Canonical("po'."), "apostrophe survives edge cleaning")
+	assert.Equal(t, "poco", profile.Canonical("po'."), "edge cleaning then the apostrophe-apocope table")
 	assert.Equal(t, "d'accordo", profile.Canonical("d'accordo"), "internal apostrophe is lexical")
 	assert.Equal(t, "...", profile.Canonical("..."), "a standalone punctuation token keeps its identity")
 }

@@ -20,7 +20,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
-from .italian_tables import ITALIAN_CONTRACTIONS
+from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
 
@@ -119,10 +119,14 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # verb its *-si* headword when it carries a reflexive clitic, finite,
 # participle-shaped or enclitic (*mi pento* -> *pentirsi*, *fidarti* ->
 # *fidarsi*), while alternating reflexives and impersonal or passive *si* keep
-# the base verb (ADR 0186 sections 3 and 6). Later Italian producer repairs raise
-# this version, and only this one, so an existing Italian Book is offered an
-# Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "12"
+# the base verb (ADR 0186 sections 3 and 6). Version 13 adds the closed
+# apostrophe-apocope table (*mo'* -> *modo*, *be'* -> *beh*, *po'* -> *poco*,
+# *Sant'* -> *santo*, *Senz'* -> *senza*, ADR 0186 §5); the same table
+# normalizes Italian idiom headwords in the dictionary derivation. Later
+# Italian producer repairs raise this version, and only this one, so an
+# existing Italian Book is offered an Analysis update without touching another
+# language.
+ITALIAN_NORMALIZATION_VERSION = "13"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -2386,6 +2390,9 @@ class Producer:
             # share one identity.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
             value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
+            # ADR 0186 §5: identity is always the full form. The closed table
+            # runs after the apostrophe fold, so both spellings reach one entry.
+            value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod
