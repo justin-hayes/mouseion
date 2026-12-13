@@ -1,7 +1,6 @@
 package canonicalization
 
 import (
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -16,11 +15,12 @@ const (
 	// change that raises the producer's Italian version raises this constant
 	// to match and keeps the previous version registered in the default
 	// registry (italianHistoricalVersions); TestItalianProfileVersionMatchesProducer
-	// fails otherwise. Version 11 introduced the apostrophe-apocope table in the
-	// canonical lemma; an earlier registered version keeps the canonical lemmas
-	// its analyses stored, so a Lookup by that stamp still reproduces.
+	// fails otherwise. Every registered version derives the canonical lemma
+	// with the same current rules, including the closed accent-misspelling and
+	// apostrophe-apocope tables; only the producer's analysis differs by
+	// version, so this package has no version-specific canonicalization.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "11"
+	ItalianProfileVersion = "12"
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -34,7 +34,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}
 
 // italianApostropheApocopes is the closed identity table of ADR 0186 §5: the
 // analyzer returns the full word for consonant apocopes (bel -> bello), but
@@ -51,11 +51,6 @@ var italianApostropheApocopes = map[string]string{
 	"senz'": "senza",
 }
 
-// italianApostropheApocopesVersion is the first profile version that applies
-// the closed table. Earlier registered versions keep the canonical lemmas their
-// analyses stored, so an old stamped version still reproduces.
-const italianApostropheApocopesVersion = 11
-
 // italianLegacyProfile resolves the pre-profile analyses: they were normalized
 // with the language-neutral unicode-casefold rules under the producer's 1.5.0
 // stamp. Lookup is keyed by language and version, so the legacy identity has to
@@ -70,13 +65,36 @@ func (italianLegacyProfile) Canonical(value string) string {
 	return LanguageNeutralProfile{}.Canonical(value)
 }
 
+// italianAccentCorrections is the closed table of grave-for-acute accent
+// misspellings ADR 0186 §4 defines. It applies to the canonical lemma only, so
+// a book that prints *perchè* and one that prints *perché* study one word while
+// the card keeps the printed spelling. It never folds one real word onto
+// another: the accent-distinct pairs (là/la, tè/te) stay distinct. The table is
+// mirrored in the producer and pinned by the shared parity fixture.
+var italianAccentCorrections = map[string]string{
+	"perchè":   "perché",
+	"poichè":   "poiché",
+	"finchè":   "finché",
+	"affinchè": "affinché",
+	"benchè":   "benché",
+	"giacchè":  "giacché",
+	"dacchè":   "dacché",
+	"nonchè":   "nonché",
+	"allorchè": "allorché",
+	"sicchè":   "sicché",
+	"caffé":    "caffè",
+	"e'":       "è",
+}
+
 // ItalianProfile derives vocabulary identity keys for Italian. It applies NFC
 // normalization and full Unicode case folding while keeping accents
 // significant, so là and la, and è and e, stay distinct. In the canonical lemma
-// only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE and
-// Unicode punctuation and symbol decoration is stripped from the lemma's edges,
-// the same cleaning the producer applies. Raw lemmas and source text are never
-// rewritten.
+// only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE, Unicode
+// punctuation and symbol decoration is stripped from the lemma's edges, the same
+// cleaning the producer applies, a closed table corrects the grave-for-acute
+// accent misspellings (*perchè* -> *perché*), and a closed apostrophe-apocope
+// table returns the full form (*po'* -> *poco*, *Sant'* -> *santo*). Raw lemmas
+// and source text are never rewritten.
 type ItalianProfile struct{ version string }
 
 func Italian() ItalianProfile       { return ItalianProfile{} }
@@ -97,20 +115,13 @@ func (p ItalianProfile) Canonical(value string) string {
 	value = strings.Join(strings.Fields(value), " ")
 	value = cleanItalianLemmaEdges(value)
 	value = strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
-	if p.appliesApostropheApocopes() {
-		if full, ok := italianApostropheApocopes[value]; ok {
-			return full
-		}
+	if corrected, ok := italianAccentCorrections[value]; ok {
+		value = corrected
+	}
+	if full, ok := italianApostropheApocopes[value]; ok {
+		return full
 	}
 	return value
-}
-
-// appliesApostropheApocopes reports whether this profile version normalizes the
-// closed table. The legacy stamp is a different profile, so a non-numeric
-// version never reaches it.
-func (p ItalianProfile) appliesApostropheApocopes() bool {
-	version, err := strconv.Atoi(p.Version())
-	return err == nil && version >= italianApostropheApocopesVersion
 }
 
 // cleanItalianLemmaEdges removes Unicode punctuation and symbol decoration

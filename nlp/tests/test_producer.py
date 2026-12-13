@@ -4463,6 +4463,7 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
         ("sé", "se"),
         ("né", "ne"),
         ("è", "e"),
+        ("tè", "te"),
     ):
         assert canonical[accented] != canonical[plain], (accented, plain)
     assert canonical["po\u2019"] == canonical["po'"], "both apostrophes share one identity"
@@ -4489,7 +4490,54 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "11"
+    assert artifact.normalization_profile.version == "12"
+
+
+def test_italian_accent_misspellings_share_one_canonical_identity() -> None:
+    """A book that prints an accent misspelling studies the corrected word."""
+    corrections = {
+        "perchè": "perché",
+        "poichè": "poiché",
+        "finchè": "finché",
+        "affinchè": "affinché",
+        "benchè": "benché",
+        "giacchè": "giacché",
+        "dacchè": "dacché",
+        "nonchè": "nonché",
+        "allorchè": "allorché",
+        "sicchè": "sicché",
+        "caffé": "caffè",
+        "E'": "è",
+        "e'": "è",
+    }
+    for misspelled, corrected in corrections.items():
+        assert Producer._canonical_lemma("it", misspelled) == corrected, misspelled
+
+
+def test_italian_accent_misspellings_are_italian_only() -> None:
+    """The closed accent table never changes another language's identity."""
+    assert Producer._canonical_lemma("fr", "perchè") == "perchè"
+    assert Producer._canonical_lemma("de", "perchè") == "perchè"
+
+
+def test_italian_accent_correction_keeps_the_raw_lemma_and_source_text() -> None:
+    text = "Perchè"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word(text, "perchè", "PRON", None, 0, len(text))]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[0]
+    assert token.raw_lemma == "perchè", "the raw lemma keeps the printed spelling"
+    assert token.canonical_lemma == "perché", "only the canonical lemma is corrected"
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -4742,7 +4790,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "11")
+    assert producer.normalization_identity("it") == ("italian", "12")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
