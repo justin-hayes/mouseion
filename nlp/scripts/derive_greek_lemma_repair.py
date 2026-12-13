@@ -21,7 +21,9 @@ Study frequency tables. A form is kept only when:
 - the row's senses name exactly one target, and that target is a headword of
   the same Universal POS;
 - the relation is not a diminutive or augmentative (*σπιτάκι*, *κοριτσάκι* keep
-  their own headwords).
+  their own headwords);
+- the target is not a nominalised masculine plural (*φτωχοί*, "the poor"),
+  whose identity ADR 0188 §7 gives to the adjective (*φτωχός*).
 
 A target the dictionary lists only as "passive of X" is followed one hop to X,
 so a compositional passive (*πλύθηκα*) counts as its active verb (*πλένω*).
@@ -46,9 +48,10 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import unicodedata
 from collections import defaultdict
 from pathlib import Path
+
+from mouseion_nlp.greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 
 GREEK_LANGUAGE = "el"
 DEFAULT_INDEX = Path("dictionary/dictionary-index.sqlite")
@@ -61,29 +64,6 @@ DESCRIPTION = (
     'relations are excluded and a "passive of X" headword is followed to X. The '
     "headwords and surface headwords let the producer apply the repair without a "
     "dictionary: a lemma with an ordinary sense is never rewritten."
-)
-# The Universal POS tags a form record may name. The analyzer compares UPOS
-# verbatim, and the empty POS the index gives a name or month is not one.
-UNIVERSAL_UPOS = frozenset(
-    {
-        "ADJ",
-        "ADP",
-        "ADV",
-        "AUX",
-        "CCONJ",
-        "DET",
-        "INTJ",
-        "NOUN",
-        "NUM",
-        "PART",
-        "PRON",
-        "PROPN",
-        "PUNCT",
-        "SCONJ",
-        "SYM",
-        "VERB",
-        "X",
-    }
 )
 # The first Greek word after "of"/"for" in a form-of or alt-of gloss. The
 # analyzer's target is followed by its Latin transliteration in parentheses and
@@ -102,11 +82,6 @@ REVIEWED_COMPOSITIONAL_PASSIVES = {
     "ντύνομαι": "ντύνω",
     "μεταφράζομαι": "μεταφράζω",
 }
-
-
-def fold(value: str) -> str:
-    """Return the index's Greek key: NFC, case folded, trimmed."""
-    return " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
 
 
 def tags_of(sense: dict) -> set[str]:
@@ -142,7 +117,7 @@ def is_diminutive_or_augmentative(sense: dict) -> bool:
 def gloss_target(sense: dict) -> str | None:
     """Return the Greek headword a form-of or alt-of gloss names, if any."""
     match = HEADWORD.search(str(sense.get("Gloss", "")))
-    return fold(match.group(1)) if match else None
+    return greek_lemma_repair_key(match.group(1)) if match else None
 
 
 def repository_roots() -> tuple[Path, ...]:
@@ -227,7 +202,7 @@ def read_frequency(path: Path) -> set[str]:
         for line in source:
             form, separator, _zipf = line.partition("\t")
             if separator and form.strip():
-                forms.add(fold(form))
+                forms.add(greek_lemma_repair_key(form))
     if not forms:
         raise SystemExit(f"{path} is empty")
     return forms
@@ -275,7 +250,7 @@ def headword_evidence(
         if " " in lemma:
             continue
         for upos, senses in rows:
-            if upos not in UNIVERSAL_UPOS:
+            if upos not in GREEK_LEMMA_REPAIR_UPOS:
                 continue
             if any(not is_form_of(sense) for sense in senses):
                 headwords.add((lemma, upos))
@@ -293,6 +268,27 @@ def headword_evidence(
         if len(pos) == 1 and lemma not in participles
     }
     return headwords, surface, participles
+
+
+def nominalised_plurals(entries: dict[str, list[tuple[str, list[dict]]]]) -> set[tuple[str, str]]:
+    """Return the nominalised masculine-plural headwords (*φτωχοί*, "the poor").
+
+    ADR 0188 §7 gives a nominalised adjective the adjective's identity. The
+    index lists "the poor" as a NOUN headword *φτωχοί* whose own lemma is only
+    the masculine plural of the adjective *φτωχός*, so its inflected NOUN rows
+    (*φτωχούς*) would rewrite the adjective's reviewed identity whenever the
+    analyzer tags the token NOUN. A NOUN headword whose lemma's adjective row
+    is only masculine-plural form-of senses is therefore never a repair target;
+    another POS of the same lemma (the pronoun *μερικοί*) is unaffected.
+    """
+    return {
+        (lemma, "NOUN")
+        for lemma, rows in entries.items()
+        for upos, senses in rows
+        if upos == "ADJ"
+        and senses
+        and all(is_form_of(sense) and {"masculine", "plural"} <= tags_of(sense) for sense in senses)
+    }
 
 
 def form_target(senses: list[dict], passives: dict[str, str]) -> tuple[str, bool] | None:
@@ -329,7 +325,7 @@ def form_mapping(  # noqa: PLR0913 - the row and the table filters are one decis
     participles: set[str],
 ) -> tuple[tuple[str, str], str] | None:
     """Return one row's (form, UPOS) key and headword, or None when it fails."""
-    if upos not in UNIVERSAL_UPOS:
+    if upos not in GREEK_LEMMA_REPAIR_UPOS:
         return None
     result = form_target(senses, passives)
     if result is None:
@@ -353,7 +349,12 @@ def derive_forms(
     passives: dict[str, str],
     participles: set[str],
 ) -> dict[tuple[str, str], str]:
-    """Return each qualifying (form, UPOS) row's dictionary headword."""
+    """Return each qualifying (form, UPOS) row's dictionary headword.
+
+    ``headwords`` are the rows a form may target; the caller leaves out the
+    nominalised plurals (ADR 0188 §7) here while still publishing them as
+    ordinary-sense rows.
+    """
     forms: dict[tuple[str, str], str] = {}
     for lemma, rows in entries.items():
         for upos, senses in rows:
@@ -369,7 +370,8 @@ def derive(
 ) -> tuple[list[dict[str, str]], dict[str, list[str]], dict[str, list[str]]]:
     """Return the sorted forms, headwords and surface headwords of the table."""
     headwords, surface, participles = headword_evidence(entries)
-    forms = derive_forms(entries, frequency, headwords, passive_map(entries), participles)
+    targets = headwords - nominalised_plurals(entries)
+    forms = derive_forms(entries, frequency, targets, passive_map(entries), participles)
     form_records = [
         {"form": form, "upos": upos, "lemma": forms[(form, upos)]} for form, upos in sorted(forms)
     ]

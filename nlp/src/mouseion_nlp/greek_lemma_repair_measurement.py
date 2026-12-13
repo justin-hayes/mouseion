@@ -34,14 +34,10 @@ COUNT_TABLE_RULE = "| --- | ---: |"
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset(
     {
-        (45, "όσον", "όσο"),  # the adverb "as much as", not the pronoun όσος
-        (47, "Αγαπητέ", "αγαπητώ"),  # the vocative adjective; the base is αγαπητός
-        (49, "χάριν", "χάρι"),  # the noun "favour", not the preposition χάριν
-        (67, "απείρου", "απείρω"),  # the adjective "infinite", not the noun άπειρο
         (90, "δυνάμεθα", "δυναμέθω"),  # the verb form; the base is δύναμαι
         (211, "Έπρεπε", "γρέπω"),  # the impersonal verb; the base is πρέπει
-        (242, "τριανταφυλλί", "τριανταφυλλόσ"),  # attributive adjective, not the noun
-        (248, "πλάγια", "πλάγι"),  # "from the sides": the noun, not the adverb
+        (398, "πρώτα", "πρώτα"),  # "first, then": the adverb πρώτα, not πρώτος
+        (410, "Ωραία", "χραίοσ"),  # "Fine," said Charlotte: the adverb ωραία
     }
 )
 

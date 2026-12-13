@@ -143,7 +143,7 @@ indirect-object clitic (*μου*) match any person (*σου*, *του*, *της*
 *σας*, *τους*), so *σου τη δίνει* matches the Idiom *μου τη δίνει*. Object
 clitics (*τη*, *τα*) stay literal. The class shares the mechanism of the
 reflexive word class planned for French in ADR 0187
-([#3916](https://github.com/justin-hayes/mouseion/issues/3916)), so the idiom
+([#3917](https://github.com/justin-hayes/mouseion/issues/3917)), so the idiom
 matcher gains one concept, not two.
 
 ### 6. Tagging-input normalisation

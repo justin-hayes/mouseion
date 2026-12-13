@@ -22,6 +22,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
@@ -112,14 +113,15 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # followed by a lower-case word (*κ.ά. ανακοίνωσαν*); a question followed by a
 # capital still ends the sentence. Version 10 repairs an invented or inflected
 # analyzer lemma from the committed Dictionary-derived form-to-headword table
-# (ADR 0188 §2): *είδα* stops being *έδω* and becomes *βλέπω*, *βιβλία* becomes
-# *βιβλίο*, a compositional passive follows its active verb, and a deponent
-# keeps its *-ομαι* headword. A lemma the dictionary gives an ordinary sense
-# keeps its identity, diminutives stay their own words, and the raw lemma is
-# never touched. Version 11 drops the enclitic second accent from a Greek lemma
-# that carries two acute accents (*το αυτοκίνητό μου* -> *αυτοκίνητο*, *ο
-# δάσκαλός μας* -> *δάσκαλοσ*), so the enclitic does not create a second
-# identity; the de-accented surface recovers the verb and UPOS from the form
+# (ADR 0188 §2), which maps a form only to a headword of the same UPOS: *είδα*
+# stops being *έδω* and becomes *βλέπω*, *βιβλία* becomes *βιβλίο*, a
+# compositional passive follows its active verb, and a deponent keeps its
+# *-ομαι* headword. A lemma the dictionary gives an ordinary sense keeps its
+# identity, diminutives and nominalised plurals (*φτωχούς*) stay apart, the UPOS
+# never changes, and the raw lemma is never touched. Version 11 drops the
+# enclitic second accent from a Greek lemma that carries two acute accents (*το
+# αυτοκίνητό μου* -> *αυτοκίνητο*, *ο δάσκαλός μας* -> *δάσκαλοσ*), so the
+# enclitic does not create a second identity; the de-accented surface recovers the verb from the same-UPOS form
 # table where the table has it, and a one-accent or diaeresis word is unchanged.
 # Version 12 applies the reviewed surface, UPOS and morphology exception table
 # after the form table, overriding what the dictionary-derived table cannot see:
@@ -705,36 +707,6 @@ def load_italian_lemma_exceptions(
 ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
 
 
-# The Universal POS tags a Greek lemma-repair record may name. The producer
-# compares UPOS verbatim, so a key outside this closed set is malformed.
-GREEK_LEMMA_REPAIR_UPOS = frozenset(
-    {
-        "ADJ",
-        "ADP",
-        "ADV",
-        "AUX",
-        "CCONJ",
-        "DET",
-        "INTJ",
-        "NOUN",
-        "NUM",
-        "PART",
-        "PRON",
-        "PROPN",
-        "PUNCT",
-        "SCONJ",
-        "SYM",
-        "VERB",
-        "X",
-    }
-)
-
-
-def _greek_lemma_repair_key(value: str) -> str:
-    """Return the Greek key the committed lemma-repair table is written in."""
-    return " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
-
-
 def _greek_lemma_repair_path() -> Path:
     """Return the dictionary-derived lemma-repair table beside the package."""
     return Path(__file__).resolve().parents[2] / "greek_lemma_repair.json"
@@ -748,7 +720,6 @@ class GreekLemmaRepair:
     headwords: frozenset[tuple[str, str]]
     headword_lemmas: frozenset[str]
     surface_headwords: dict[str, str]
-    unique_forms: dict[str, tuple[str, str] | None]
 
 
 def _greek_repair_key(record: dict, *, upos_closed: frozenset[str]) -> tuple[str, str]:
@@ -757,7 +728,7 @@ def _greek_repair_key(record: dict, *, upos_closed: frozenset[str]) -> tuple[str
     upos = record.get("upos")
     if not isinstance(lemma, str) or not lemma or lemma != lemma.strip():
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
-    if lemma != _greek_lemma_repair_key(lemma) or not isinstance(upos, str):
+    if lemma != greek_lemma_repair_key(lemma) or not isinstance(upos, str):
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
     if upos not in upos_closed:
         raise ValueError(f"malformed Greek lemma-repair record: {record!r}")
@@ -780,7 +751,7 @@ def _greek_grouped_rows(document: dict, name: str) -> dict[str, list[str]]:
                 not isinstance(lemma, str)
                 or not lemma
                 or lemma != lemma.strip()
-                or lemma != _greek_lemma_repair_key(lemma)
+                or lemma != greek_lemma_repair_key(lemma)
                 or lemma in seen
             ):
                 raise ValueError(f"malformed Greek lemma-repair {name} entry: {lemma!r}")
@@ -795,7 +766,7 @@ def _greek_form_record(
     if not isinstance(record, dict):
         raise ValueError(f"malformed Greek lemma-repair form: {record!r}")
     form = record.get("form")
-    if not isinstance(form, str) or not form or form != _greek_lemma_repair_key(form):
+    if not isinstance(form, str) or not form or form != greek_lemma_repair_key(form):
         raise ValueError(f"malformed Greek lemma-repair form: {record!r}")
     target = _greek_repair_key(record, upos_closed=GREEK_LEMMA_REPAIR_UPOS)
     if target not in headwords:
@@ -826,13 +797,11 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
     )
     surface_headwords = {lemma: upos for upos, lemmas in surface_groups.items() for lemma in lemmas}
     forms: dict[tuple[str, str], tuple[str, str]] = {}
-    by_form: dict[str, set[tuple[str, str]]] = {}
     for record in records:
         key, target = _greek_form_record(record, headwords)
         if key in forms:
             raise ValueError(f"duplicate Greek lemma-repair form {key!r}")
         forms[key] = target
-        by_form.setdefault(key[0], set()).add(target)
     for lemma, upos in surface_headwords.items():
         if (lemma, upos) not in headwords:
             raise ValueError(f"Greek surface headword {lemma!r} is not a headword row")
@@ -841,10 +810,6 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
         headwords=headwords,
         headword_lemmas=frozenset(lemma for lemma, _upos in headwords),
         surface_headwords=surface_headwords,
-        unique_forms={
-            form: (next(iter(targets)) if len(targets) == 1 else None)
-            for form, targets in by_form.items()
-        },
     )
 
 
@@ -913,7 +878,7 @@ def load_greek_lemma_exceptions(
             or target_upos not in GREEK_LEMMA_EXCEPTION_UPOS
         ):
             raise ValueError(f"malformed Greek lemma exception: {record!r}")
-        key = (_greek_lemma_repair_key(surface), upos, _greek_morphology_key(morphology))
+        key = (greek_lemma_repair_key(surface), upos, _greek_morphology_key(morphology))
         if key in exceptions:
             raise ValueError(f"duplicate Greek lemma exception {key!r}")
         exceptions[key] = (lemma, target_upos)
@@ -4501,8 +4466,9 @@ class Producer:
         meaning keeps its identity. The surface's unique form-of/alt-of target
         supplies the headword; a target listed only as "passive of X" already
         followed that hop when the table was generated. An invented lemma whose
-        surface is itself a sole dictionary headword becomes that headword, and
-        its UPOS follows. The raw lemma and the source text stay untouched.
+        surface is itself a sole dictionary headword of the same UPOS becomes
+        that headword. The UPOS never changes here; a mistagged token is a
+        reviewed exception. The raw lemma and the source text stay untouched.
         """
         for token in tokens:
             target = self.greek_lemma_repair_target(token.surface, token.canonical_lemma, token.pos)
@@ -4528,19 +4494,22 @@ class Producer:
         elided or aphaeretic form). It runs after the form table and before
         canonicalization, keyed by the analyzer's surface, UPOS and exact
         morphology captured before any repair, so a reviewed exception
-        supersedes the form table for the same token. Only the canonical lemma
-        and the UPOS change; the raw lemma and the source text stay untouched.
+        supersedes the form table for the same token, and its form-table
+        measurement row is dropped so the precision report never credits the
+        form table with a superseded repair. Only the canonical lemma and the
+        UPOS change; the raw lemma and the source text stay untouched.
         """
         for token, analyzer_pos in zip(tokens, analyzer_upos, strict=True):
             target = GREEK_LEMMA_EXCEPTIONS.get(
                 (
-                    _greek_lemma_repair_key(token.surface),
+                    greek_lemma_repair_key(token.surface),
                     analyzer_pos,
                     _greek_morphology_key(dict(token.morphology)),
                 )
             )
             if target is None:
                 continue
+            self._last_greek_lemma_repairs.pop(token.location.start_offset, None)
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
@@ -4574,16 +4543,14 @@ class Producer:
         target = table.forms.get((folded_surface, upos))
         if target is not None or lemma in table.headword_lemmas:
             return target
-        surface_upos = table.surface_headwords.get(folded_surface)
-        if surface_upos is not None:
-            return folded_surface, surface_upos
-        unique = table.unique_forms.get(folded_surface)
-        # A lexicalised -μένος participle is a Full lemma only from the closed
-        # list of ADR 0188 §4 (#3952), never from the form table's adjective
-        # forms. The analyzer's VERB reading of *γραμμένο* stays, while the
-        # adjective *ήσυχο* and the verb *φαίνεται* still recover their UPOS.
-        if unique is not None and not (unique[1] == "ADJ" and unique[0].endswith("μένοσ")):
-            return unique
+        # Every repair keeps the analyzer's UPOS (#3940): a form or a surface
+        # headword of another POS is never a target, so a mistagged token
+        # (*ήσυχο* as NOUN) needs a reviewed exception, and the noun *χάριν*
+        # never becomes the preposition. A lexicalised -μένος participle is
+        # therefore never reached from the analyzer's VERB reading either; it
+        # is a Full lemma only from the closed list of ADR 0188 §4 (#3952).
+        if table.surface_headwords.get(folded_surface) == upos:
+            return folded_surface, upos
         return None
 
     @classmethod
@@ -4774,8 +4741,8 @@ class Producer:
         diaeresis are never touched, so an accent-distinct pair (*πού*/*που*)
         keeps its identity. The de-accented surface is then looked up in the
         committed dictionary form table where the table has it, so a gerund
-        recovers its verb and UPOS; where the table is silent only the accent
-        goes. The raw lemma and the source text stay untouched.
+        tagged VERB recovers its verb; where the table is silent only the
+        accent goes. The raw lemma and the source text stay untouched.
         """
         for token in tokens:
             lemma = token.canonical_lemma

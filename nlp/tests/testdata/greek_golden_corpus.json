@@ -33071,7 +33071,8 @@
         13,
         17
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "pending_policy": true
       },
       {
        "form": "φίλε",
@@ -36835,7 +36836,7 @@
     13,
     17
    ],
-   "reason": "the pinned model's lemma for πάμε is wrong and the form table repairs it to the dictionary's alt-of headword πάω; the corpus reviews the main headword πηγαίνω, which only the #3927 doublet table (#3951) can choose. No ticket in #3926 owns that identity, so the difference is an accepted limit here; #3951 must delete this record when it lands."
+   "reason": "πάμε is pending the #3927 doublet policy (ADR 0188 §3, #3950): the form table repairs the pinned model's invented lemma to the dictionary's alt-of headword πάω, and the doublet table maps πάω to the main headword πηγαίνω, the reviewed label. No #3926 ticket owns that identity, so the difference is accepted here until #3950 lands and deletes this record."
   },
   {
    "scope": "target",
@@ -36956,18 +36957,6 @@
     24
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "na-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    41,
-    48
-   ],
-   "reason": "the dictionary lists φτωχούς as a noun form of φτωχοί (\"the poor\"), while the reviewed label is the adjective φτωχός; the same-POS form table cannot tell the two readings apart. This is the probe's one non-diminutive false positive."
   }
  ]
 }

@@ -35,6 +35,10 @@
     {"surface": "'πα", "upos": "NOUN", "morphology": {"Case": "Acc", "Gender": "Neut", "Number": "Sing"}, "lemma": "λέω", "target_upos": "VERB"},
     {"surface": "'χω", "upos": "AUX", "morphology": {"Aspect": "Imp", "Mood": "Ind", "Person": "1", "VerbForm": "Fin", "Voice": "Act", "Tense": "Pres", "Number": "Sing"}, "lemma": "έχω"},
     {"surface": "'ναι", "upos": "AUX", "morphology": {"Aspect": "Imp", "Mood": "Ind", "Person": "3", "VerbForm": "Fin", "Voice": "Pass", "Tense": "Pres", "Number": "Sing"}, "lemma": "είμαι"},
-    {"surface": "Μ'", "upos": "PRON", "morphology": {"Case": "Acc", "Person": "1", "Gender": "Masc", "Number": "Sing", "PronType": "Prs"}, "lemma": "εγώ"}
+    {"surface": "Μ'", "upos": "PRON", "morphology": {"Case": "Acc", "Person": "1", "Gender": "Masc", "Number": "Sing", "PronType": "Prs"}, "lemma": "εγώ"},
+    {"surface": "Φαίνεσαι", "upos": "AUX", "morphology": {"Aspect": "Imp", "Mood": "Ind", "Person": "1", "VerbForm": "Fin", "Voice": "Pass", "Tense": "Pres", "Number": "Sing"}, "lemma": "φαίνομαι", "target_upos": "VERB"},
+    {"surface": "ήσυχο", "upos": "NOUN", "morphology": {"Case": "Acc", "Gender": "Neut", "Number": "Sing"}, "lemma": "ήσυχοσ", "target_upos": "ADJ"},
+    {"surface": "ίντερνετ", "upos": "ADJ", "morphology": {"Case": "Nom", "Gender": "Neut", "Degree": "Cmp", "Number": "Sing"}, "lemma": "ίντερνετ", "target_upos": "NOUN"},
+    {"surface": "μωρέ", "upos": "VERB", "morphology": {"Aspect": "Imp", "Mood": "Ind", "Person": "1", "VerbForm": "Fin", "Voice": "Act", "Tense": "Pres", "Number": "Sing"}, "lemma": "μωρέ", "target_upos": "INTJ"}
   ]
 }
