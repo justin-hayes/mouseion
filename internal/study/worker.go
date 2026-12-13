@@ -514,7 +514,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	}
 	return sentenceChoice{
 		occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface,
-		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: separableMarks(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations,
+		quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: componentMarks(material.StudyItem, sentence.Tokens, sentence.MultiwordTokens, occurrence.TokenOrdinal), citations: sentence.Citations,
 	}, occurrence, true, nil
 }
 
@@ -594,8 +594,9 @@ type sentenceChoice struct {
 	quality    sentencequality.SentenceQuality
 	// form is the form the word takes in the occurrence, for a Study context.
 	form domain.StudyContextForm
-	// marks are a separable verb's verb token and particles, which the card
-	// marks together; nil for any other word.
+	// marks are a German separable verb's verb and particles, or an Italian
+	// Full lemma's verb and separate clitics, which the card marks together;
+	// nil for any other word and for a clitic written on the verb.
 	marks []int
 	// citations are the cited source sections the sentence touches; they are
 	// empty for a modern-language analysis.
@@ -626,20 +627,48 @@ func studyContextFormOf(tokens []analyzer.Token, ordinal int64) domain.StudyCont
 	return domain.NewStudyContextForm(token.Surface, token.Morphology, len(separableParticles(tokens, ordinal)) > 0)
 }
 
-// separableMarks are the tokens a card marks for the word at ordinal (ADR 0067
-// decision 3): the observed verb token plus each compound:prt particle whose
-// head is that token, in sentence order. The analyzer normalises a particle
-// recovered from ADV/advmod to compound:prt (ADR 0113), so those count. A word
-// with no particle, a joined form such as aufgestanden, and a non-separable
-// verb return nil: they keep their single-span marking.
-func separableMarks(tokens []analyzer.Token, ordinal int64) []int {
-	particles := separableParticles(tokens, ordinal)
-	if len(particles) == 0 {
+// componentMarks are the tokens a card marks for the word at ordinal (ADR 0067
+// decision 3, ADR 0186 §7): the observed word plus its components, in sentence
+// order. A German separable verb marks its compound:prt particles; an Italian
+// Full lemma marks its clitic dependents when they are written as their own
+// tokens (*ce l'ho fatta*, *c'entra*). A clitic written on the verb
+// (*prendertela*, *farcela*) belongs to the target's Multiword token, which the
+// card bolds as one written form already, so it is not a separate mark. A word
+// with no component returns nil and keeps its single-span marking.
+func componentMarks(identity domain.StudyItem, tokens []analyzer.Token, multiwords []analyzer.MultiwordToken, ordinal int64) []int {
+	components := separableParticles(tokens, ordinal)
+	if domain.IsItalianFullLemma(identity.Language, identity.CanonicalLemma) {
+		components = append(components, cliticComponents(tokens, multiwords, ordinal)...)
+	}
+	if len(components) == 0 {
 		return nil
 	}
-	particles = append(particles, int(ordinal))
-	sort.Ints(particles)
-	return particles
+	components = append(components, int(ordinal))
+	sort.Ints(components)
+	return components
+}
+
+// cliticComponents are the ordinals of an Italian Full lemma's clitic
+// dependents: PRON tokens in the expl, obj or iobj relation whose head is the
+// verb at ordinal, in sentence order. A clitic inside the target's Multiword
+// token is part of the written form the card bolds as a whole and is not a
+// separate component; a clitic written as its own token, before the verb or
+// apart from it, is. A stressed pronoun in an oblique relation is not a clitic
+// of the expression.
+func cliticComponents(tokens []analyzer.Token, multiwords []analyzer.MultiwordToken, ordinal int64) []int {
+	var clitics []int
+	for index, other := range tokens {
+		if int64(index) == ordinal || int64(other.Head) != ordinal || other.UPOS != domain.UPOSPronoun {
+			continue
+		}
+		switch other.Dependency {
+		case "expl", "obj", "iobj":
+			if sentencequality.WrittenFormOf(multiwords, int64(index)) == "" {
+				clitics = append(clitics, index)
+			}
+		}
+	}
+	return clitics
 }
 
 // separableParticles are the ordinals of the compound:prt tokens headed by the
@@ -1190,7 +1219,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if err != nil {
 		return sentenceChoice{}, scoredSkipped, err
 	}
-	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: separableMarks(sentence.Tokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
+	return sentenceChoice{occurrence: occurrence, sentence: strings.TrimSpace(occurrence.SentenceText), target: occurrence.Surface, quality: quality, form: studyContextFormOf(sentence.Tokens, occurrence.TokenOrdinal), marks: componentMarks(identity, sentence.Tokens, sentence.MultiwordTokens, occurrence.TokenOrdinal), citations: sentence.Citations, inIdiom: inIdiom, metAt: occurrence.LastMet}, scoredAccepted, nil
 }
 
 // insideNamedEntity reports whether the word at ordinal lies inside any Named
