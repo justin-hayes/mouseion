@@ -28,6 +28,7 @@ from stanza.resources.common import DEFAULT_MODEL_DIR
 
 from mouseion_nlp import Producer
 from mouseion_nlp.model_config import model_config_for_language
+from mouseion_nlp.producer import merge_italian_sentences
 
 DEFAULT_CORPUS = Path("nlp/tests/testdata/italian_golden_corpus.json")
 DEFAULT_OUTPUT = Path("doc/evidence/italian-lemma-package-charlm.md")
@@ -73,11 +74,11 @@ def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning)
         f"points) and the canonical score from {canonical_current} to "
         f"{canonical_variant}. It fixes the `arrossì` hallucination and the "
         "invented `dirglire` clitic lemma, but it changes "
-        f"{changed} targets and introduces its own bad lemmas on words the target "
-        "score never reaches: the preposition `col` becomes the noun `mosto` and "
-        "`coi` becomes `co`. Four of the five D5 targets stay wrong: `spensero` "
-        "changes to a different wrong lemma, and `accorse`, `pentito` and "
-        "`addormentati` are unchanged. The one corpus-listed regression, `Senz'` "
+        f"{changed} targets and introduces its own bad lemmas on targets that "
+        "miss under either package: the preposition `col` becomes the noun "
+        "`mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: "
+        "`spensero` changes to a different wrong lemma, and `accorse`, `pentito` "
+        "and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` "
         "-> `senza`, is a pending-policy target: the corpus records today's UD "
         "base form `senz`, and the #3873 identity spec's apocope table may adopt "
         "the full `senza`, so it is not by itself a reason to reject the "
@@ -145,6 +146,7 @@ class Provisioning:
     """Stable inputs to the provisioning-cost section."""
 
     sizes: dict[str, int | None]
+    dependencies: tuple[str, ...] = ()
 
 
 def _overlapping_words(words: Sequence[Word], span: Sequence[int]) -> tuple[Word, ...]:
@@ -222,7 +224,12 @@ def analyze(producer: Producer, corpus: Sequence[dict[str, Any]]) -> list[Analyz
 
 @cache
 def _variant_pipeline(language: str) -> Any:
-    """Build the product pipeline with only the lemma package swapped."""
+    """Build the product pipeline with only the lemma package swapped.
+
+    Mirrors ``producer._stanza_pipeline`` for Italian, including the Italian
+    tokenize postprocessor, so sentence segmentation is identical and only the
+    lemma checkpoint differs.
+    """
     config = model_config_for_language(language)
     if config.package is not None and not isinstance(config.package, Mapping):
         raise ValueError(
@@ -231,14 +238,17 @@ def _variant_pipeline(language: str) -> Any:
         )
     package = dict(config.package or {})
     package["lemma"] = VARIANT_LEMMA_PACKAGE
-    return stanza.Pipeline(
-        lang=config.language,
-        model_dir=os.getenv("STANZA_RESOURCES_DIR", DEFAULT_MODEL_DIR),
-        processors=config.processors,
-        download_method=DownloadMethod.NONE,
-        verbose=False,
-        package=package,
-    )
+    kwargs: dict[str, Any] = {
+        "lang": config.language,
+        "model_dir": os.getenv("STANZA_RESOURCES_DIR", DEFAULT_MODEL_DIR),
+        "processors": config.processors,
+        "download_method": DownloadMethod.NONE,
+        "verbose": False,
+        "package": package,
+    }
+    if config.language == "it":
+        kwargs["tokenize_postprocessor"] = merge_italian_sentences
+    return stanza.Pipeline(**kwargs)
 
 
 def model_sizes(model_dir: Path) -> dict[str, int | None]:
@@ -247,6 +257,19 @@ def model_sizes(model_dir: Path) -> dict[str, int | None]:
         path = model_dir.joinpath(*parts)
         sizes[label] = path.stat().st_size if path.is_file() else None
     return sizes
+
+
+def declared_variant_dependencies(model_dir: Path) -> tuple[str, ...]:
+    """Read the variant's declared dependencies from the Stanza manifest."""
+    manifest = model_dir / "resources.json"
+    if not manifest.is_file():
+        return ()
+    resources = json.loads(manifest.read_text(encoding="utf-8"))
+    entry = resources.get("it", {}).get("lemma", {}).get(VARIANT_LEMMA_PACKAGE, {})
+    return tuple(
+        f"{dependency.get('model')}/{dependency.get('package')}"
+        for dependency in entry.get("dependencies", [])
+    )
 
 
 def _join(lemmas: Sequence[str]) -> str:
@@ -377,12 +400,20 @@ def _provisioning_section(provisioning: Provisioning) -> str:
     if current_size is not None and variant_size is not None:
         delta = variant_size - current_size
         lines.append(f"\nThe lemma checkpoint grows by {delta:,} bytes ({delta / 2**20:.2f} MiB).")
-    lines.append(
-        "\nThe variant declares the same `conll17` forward and backward character "
-        "models the pinned Italian default already provisions for `pos` and "
-        "`depparse`, so switching the lemma package adds no character-model "
-        "download to a deployment that runs the default package."
-    )
+    if provisioning.dependencies:
+        declared = ", ".join(f"`{dependency}`" for dependency in provisioning.dependencies)
+        lines.append(f"\nThe variant declares these dependencies: {declared}.")
+        lines.append(
+            "The pinned Italian default already provisions the same `conll17` "
+            "character models for `pos` and `depparse`, so switching the lemma "
+            "package adds no character-model download to a deployment that runs "
+            "the default package."
+        )
+    else:
+        lines.append(
+            "\nThe resource manifest was not available, so the variant's "
+            "declared dependencies are not recorded here."
+        )
     return "\n".join(lines)
 
 
@@ -514,7 +545,10 @@ def run(corpus_path: Path, output_path: Path) -> int:
         corpus_path=corpus_path,
         corpus_description=corpus["description"],
         stanza_version=stanza.__version__,
-        provisioning=Provisioning(sizes=model_sizes(model_dir)),
+        provisioning=Provisioning(
+            sizes=model_sizes(model_dir),
+            dependencies=declared_variant_dependencies(model_dir),
+        ),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(report, encoding="utf-8")

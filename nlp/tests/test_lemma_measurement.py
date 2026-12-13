@@ -12,10 +12,12 @@ from mouseion_nlp.lemma_measurement import (
     _matches,
     _overlapping_words,
     analyze,
+    declared_variant_dependencies,
     measure,
     render_report,
     run,
 )
+from mouseion_nlp.producer import merge_italian_sentences
 
 EXIT_OK = 0
 EXIT_SKIPPED = 3
@@ -113,6 +115,7 @@ def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path)
                 "forward charlm conll17": None,
                 "backward charlm conll17": None,
             },
+            dependencies=("forward_charlm/conll17", "backward_charlm/conll17"),
         ),
     )
 
@@ -120,6 +123,7 @@ def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path)
     assert "**fixed**" in report
     assert "**broken**" in report
     assert "The lemma checkpoint grows by 200 bytes" in report
+    assert "`forward_charlm/conll17`, `backward_charlm/conll17`" in report
     assert "## Recommendation" in report
     assert "| a | `x` |" in report
 
@@ -206,3 +210,47 @@ def test_run_skips_when_a_model_is_unavailable(tmp_path: Path, monkeypatch, caps
     assert status == EXIT_SKIPPED
     assert not output.exists()
     assert "SKIP" in capsys.readouterr().err
+
+
+def test_variant_pipeline_keeps_the_product_tokenize_postprocessor(monkeypatch) -> None:
+    captured = {}
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(lemma_measurement.stanza, "Pipeline", FakePipeline)
+    lemma_measurement._variant_pipeline.cache_clear()
+    try:
+        lemma_measurement._variant_pipeline("it")
+    finally:
+        lemma_measurement._variant_pipeline.cache_clear()
+
+    assert captured["tokenize_postprocessor"] is merge_italian_sentences
+    assert captured["package"]["lemma"] == "combined_charlm"
+
+
+def test_declared_variant_dependencies_reads_the_manifest(tmp_path: Path) -> None:
+    (tmp_path / "resources.json").write_text(
+        json.dumps(
+            {
+                "it": {
+                    "lemma": {
+                        "combined_charlm": {
+                            "dependencies": [
+                                {"model": "forward_charlm", "package": "conll17"},
+                                {"model": "backward_charlm", "package": "conll17"},
+                            ]
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert declared_variant_dependencies(tmp_path) == (
+        "forward_charlm/conll17",
+        "backward_charlm/conll17",
+    )
+    assert declared_variant_dependencies(tmp_path / "missing") == ()

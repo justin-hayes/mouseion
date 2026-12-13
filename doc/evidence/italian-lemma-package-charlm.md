@@ -93,11 +93,12 @@ The five targets the #3872 probe recorded as Stanza lemma errors on correctly to
 
 The lemma checkpoint grows by 6,554,653 bytes (6.25 MiB).
 
-The variant declares the same `conll17` forward and backward character models the pinned Italian default already provisions for `pos` and `depparse`, so switching the lemma package adds no character-model download to a deployment that runs the default package.
+The variant declares these dependencies: `forward_charlm/conll17`, `backward_charlm/conll17`.
+The pinned Italian default already provisions the same `conll17` character models for `pos` and `depparse`, so switching the lemma package adds no character-model download to a deployment that runs the default package.
 
 ## Recommendation
 
-Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma score from 359 to 360 (+0.3 percentage points) and the canonical score from 360 to 361. It fixes the `arrossì` hallucination and the invented `dirglire` clitic lemma, but it changes 8 targets and introduces its own bad lemmas on words the target score never reaches: the preposition `col` becomes the noun `mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: `spensero` changes to a different wrong lemma, and `accorse`, `pentito` and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` -> `senza`, is a pending-policy target: the corpus records today's UD base form `senz`, and the #3873 identity spec's apocope table may adopt the full `senza`, so it is not by itself a reason to reject the checkpoint. A marginal score change does not justify a 6.25 MiB checkpoint, a fresh Book-evidence change and the Italian identity bump that follows. The reviewed lemma-exception table and invented-lemma fallback remain necessary under either package.
+Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma score from 359 to 360 (+0.3 percentage points) and the canonical score from 360 to 361. It fixes the `arrossì` hallucination and the invented `dirglire` clitic lemma, but it changes 8 targets and introduces its own bad lemmas on targets that miss under either package: the preposition `col` becomes the noun `mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: `spensero` changes to a different wrong lemma, and `accorse`, `pentito` and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` -> `senza`, is a pending-policy target: the corpus records today's UD base form `senz`, and the #3873 identity spec's apocope table may adopt the full `senza`, so it is not by itself a reason to reject the checkpoint. A marginal score change does not justify a 6.25 MiB checkpoint, a fresh Book-evidence change and the Italian identity bump that follows. The reviewed lemma-exception table and invented-lemma fallback remain necessary under either package.
 
 ## Every corpus target
 
