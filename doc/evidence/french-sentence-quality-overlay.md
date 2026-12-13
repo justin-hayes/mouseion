@@ -118,9 +118,9 @@ the French corpus companion pins every target's outcome.
 | Changed choices that drop a deictic generic sentence | 0 | 0 | 7 |
 
 The French knock-out rejects only a subset of the German one: it rescues five
-corpus sentences and four Candide sentences that German rejects, and it rejects
-no sentence German accepts. The rescued corpus rows are the headline fixes and
-their siblings:
+corpus sentences, five Candide sentences and thirteen Verne sentences that
+German rejects, and it rejects no sentence German accepts. The rescued corpus
+rows are the headline fixes and their siblings:
 
 | Sentence the German knock-out rejects | Why |
 | --- | --- |
@@ -162,9 +162,9 @@ the wider subject rule.
 To avoid reading only convenient examples, the changed lemmas were sorted and
 every tenth one was reviewed: three corpus rows, seventeen Candide rows and
 twenty-three Verne rows, forty-three in total. Of those, twenty-one improve,
-twenty-one are neutral and one is worse (*frais* in Verne). The sampled rows are the ordinary case: the overlay usually replaces a
-first-occurrence sentence with a shorter complete clause, or leaves a choice
-equally good.
+twenty-one are neutral and one is worse (*frais* in Verne). The sampled rows are
+the ordinary case: the overlay usually replaces a first-occurrence sentence with
+a shorter complete clause, or leaves a choice equally good.
 
 ## Losses
 
@@ -178,8 +178,8 @@ equally good.
   d'Eldorado[1].“); *paiement* is in a sentence whose root is an imperative
   („Pardonnez-nous si nous nous sommes mis à rire quand vous nous avez offert en
   paiement les cailloux de nos grands chemins.“).
-- **Le tour du monde:** thirty-one lemmas lose their only Representative, 2.9%
-  of accepted lemmas. Most come from verbless fragments and headings („De là,
+- **Le tour du monde:** thirty-one lemmas lose their only Representative. Most
+  come from verbless fragments and headings („De là,
   nécessité d'acheter les vêtements et objets nécessaires au voyage.“, „Au
   milieu, une table éclairée par une lampe de roulis.“, „Pas une voile qui ne
   fût vigoureusement étarquée!“), from dialogue tails the splitter leaves short
@@ -198,7 +198,7 @@ equally good.
   German.
 - The generic rubric cannot rank: every accepted candidate scores 110, so its
   Representative is the first occurrence. That is why 29/162/230 choices change
-  even though the overlay only removes 23/26/80 candidates.
+  even though the overlay only removes 22/26/79 candidates.
 - The deictic list is a small re-ranking factor: it marks 0/17/60 candidate
   sentences and alone changes seven Verne choices, all of them improvements that
   drop one deictic-opener sentence. Its 1/32-per-opener penalty moves near-ties.
