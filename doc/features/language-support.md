@@ -41,11 +41,24 @@ contract where a live model or database is unavailable:
 4. selection aggregates canonical content-word lemmas while filtering
    punctuation, determiners, adpositions, pronouns, conjunctions, and proper
    names under the same rules used for German;
-5. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
+5. the closed-list function words *non*, *mica* and *eccetera* (as ADV) and
+   *né* (as CCONJ or ADV) never become vocabulary in Italian, and they are
+   context stopwords for lexical sense ordering, under the same mechanism as
+   French negation (ADR 0102) and the Ancient Greek and Latin function words
+   (ADR 0140), under the domain eligibility rule (ADR 0180; #3876);
+6. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
    the learner's owner-scoped known and reserved vocabulary;
-6. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
+7. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
    the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
     Goal's prepared artifact and historical provenance.
+
+Italian Idioms use the ordered matcher (ADR 0158). When the Dictionary index is
+built, each Italian headword word is normalised to the analyzer's token forms:
+articulated prepositions expand (*al* → *a il*, *del* → *di il*), elisions
+split (*d'accordo* → *d' accordo*), and consonant apocopes take the full word
+(*voler* → *volere*, *amor* → *amore*). The source headword stays the display
+form, so *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and
+*voler dire* reach Study as Idiom candidates.
 
 Italian is also guarded by the spec #3872 proof tiers:
 
@@ -76,6 +89,19 @@ Italian is also guarded by the spec #3872 proof tiers:
   limit names its reason instead of a ticket. A check fails when an allowlisted
   invariant starts passing, so every repair ticket deletes only its own records
   and the allowlist can only shrink; the list may be absent once empty.
+- **Dedicated normalization profile.** Italian analyses carry the `italian`
+  profile at version 2, registered under the same name and version in the Go
+  canonicalization registry and the producer. It applies NFC and full case
+  folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*,
+  *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical lemma only,
+  U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one item) and the
+  same Unicode punctuation and symbol edge cleaning runs in both
+  implementations (*S.* → *s*, *1°* → *1*). The raw lemma and the source text
+  are never rewritten. Raising the version raises only Italian's Analysis
+  pipeline identity, so existing Italian Books are offered an Analysis update
+  that carries Lemma corrections and Occurrence exclusions onto unchanged words
+  ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md),
+  [ADR 0126](../adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)).
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;
