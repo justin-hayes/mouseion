@@ -129,6 +129,18 @@ Italian is also guarded by the spec #3872 proof tiers:
   [evidence](../evidence/italian-clitic-recovery-precision.md). This raised
   Italian's Analysis pipeline identity to version 8, so existing Italian Books
   are offered an Analysis update.
+- **Lemma-exception table (producer).** A reviewed, committed table
+  (`nlp/italian_lemma_exceptions.json`) repairs an analyzer lemma error on a
+  correctly tokenized word, keyed by the cleaned surface and the analyzer's
+  UPOS: *arrossì* → *arrossire*, *spensero* → *spegnere*, *accorse* →
+  *accorgere*, *pentito* → *pentire* and the unlemmatised participle
+  *addormentati* → *addormentare*. It applies after clitic-host recovery, so a
+  recovered verb keeps its host lemma. The loader rejects a malformed key and
+  any override target absent from the committed Italian Study frequency table,
+  so an exception can only name a word the learner could study. The raw lemma
+  and the source text are never rewritten. This raised Italian's Analysis
+  pipeline identity to version 9, so existing Italian Books are offered an
+  Analysis update.
 - **Dedicated normalization profile.** Italian analyses carry the `italian`
   profile, registered under the same name in the Go canonicalization registry
   and the producer (the canonicalization profile is version 2). It applies NFC

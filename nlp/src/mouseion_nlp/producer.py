@@ -105,10 +105,13 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # recovers a clitic-on-verb host: *dillo*, *Dimmi*, *dandoglielo* and their
 # doubles get their host verb as canonical lemma and UPOS, guarded by the
 # committed Study frequency table; a person Named entity no longer covers a
-# recovered verb. Later Italian producer repairs raise this version, and only
-# this one, so an existing Italian Book is offered an Analysis update without
-# touching another language.
-ITALIAN_NORMALIZATION_VERSION = "8"
+# recovered verb. Version 9 overrides a known analyzer lemma error with the
+# reviewed surface+UPOS exception table (*arrossì* -> *arrossire*, *spensero* ->
+# *spegnere*), applied after clitic-host recovery; every override target is in
+# the committed Study frequency table. Later Italian producer repairs raise
+# this version, and only this one, so an existing Italian Book is offered an
+# Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "9"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -342,6 +345,86 @@ def italian_study_frequency() -> dict[str, float]:
     if not table:
         raise ValueError("the Italian Study frequency table is empty")
     return table
+
+
+def _italian_lemma_exceptions_path() -> Path:
+    """Return the reviewed Italian lemma-exception table beside the package."""
+    return Path(__file__).resolve().parents[2] / "italian_lemma_exceptions.json"
+
+
+# The Universal POS tags an exception key may name. A key outside this closed
+# set is malformed: the producer compares UPOS verbatim, and the corpus records
+# the analyzer's own tag.
+ITALIAN_LEMMA_EXCEPTION_UPOS = frozenset(
+    {
+        "ADJ",
+        "ADP",
+        "ADV",
+        "AUX",
+        "CCONJ",
+        "DET",
+        "INTJ",
+        "NOUN",
+        "NUM",
+        "PART",
+        "PRON",
+        "PROPN",
+        "PUNCT",
+        "SCONJ",
+        "SYM",
+        "VERB",
+        "X",
+    }
+)
+
+
+def load_italian_lemma_exceptions(
+    path: Path | None = None,
+) -> dict[tuple[str, str], str]:
+    """Load and validate the reviewed Italian lemma-exception table.
+
+    The table repairs an analyzer lemma error on a correctly tokenized word,
+    keyed by the cleaned surface and its UPOS. A malformed record or an
+    override target absent from the committed Study frequency table is an
+    error, so an exception can only name a word the learner could study.
+    """
+    with (path or _italian_lemma_exceptions_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    records = document.get("exceptions") if isinstance(document, dict) else None
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Italian lemma-exception table has no exceptions")
+    frequency = italian_study_frequency()
+    exceptions: dict[tuple[str, str], str] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed Italian lemma exception: {record!r}")
+        surface = record.get("surface")
+        upos = record.get("upos")
+        lemma = record.get("lemma")
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or not isinstance(upos, str)
+            or upos not in ITALIAN_LEMMA_EXCEPTION_UPOS
+            or not isinstance(lemma, str)
+            or not lemma
+            or lemma != lemma.strip()
+        ):
+            raise ValueError(f"malformed Italian lemma exception: {record!r}")
+        key = (surface.casefold(), upos)
+        if key in exceptions:
+            raise ValueError(f"duplicate Italian lemma exception {key!r}")
+        if lemma not in frequency:
+            raise ValueError(
+                f"Italian lemma exception {surface!r} -> {lemma!r} "
+                "is not in the Study frequency table"
+            )
+        exceptions[key] = lemma
+    return exceptions
+
+
+ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
 
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
@@ -1724,6 +1807,7 @@ class Producer:
             self._retag_italian_ordinals(tokens)
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
+            self._apply_italian_lemma_exceptions(tokens, recovered)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
@@ -2017,6 +2101,25 @@ class Producer:
             token.pos = "VERB"
             recovered.add(ordinal)
         return recovered
+
+    @classmethod
+    def _apply_italian_lemma_exceptions(cls, tokens: list[Any], recovered: set[int]) -> None:
+        """Give a known analyzer lemma error its reviewed canonical lemma.
+
+        The table is keyed by the cleaned surface and the analyzer's UPOS. It
+        runs after clitic-host recovery, so a recovered token keeps the host
+        verb and is never re-overridden. The raw lemma and the source text stay
+        untouched; only the canonical lemma changes.
+        """
+        for ordinal, token in enumerate(tokens):
+            if ordinal in recovered:
+                continue
+            lemma = ITALIAN_LEMMA_EXCEPTIONS.get(
+                (_italian_folded_surface(token.surface), token.pos)
+            )
+            if lemma is None:
+                continue
+            token.canonical_lemma = cls._canonical_lemma("it", lemma)
 
     @staticmethod
     def _retag_italian_ordinals(tokens: list[Any]) -> None:

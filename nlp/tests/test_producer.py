@@ -16,6 +16,7 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     TokenizerToken,
+    load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
     merge_italian_abbreviation_sentences,
@@ -1857,14 +1858,14 @@ def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> No
         token("bello", word("bello", "bello", "NOUN", None, 9, 14, id=3)),
         token("collo", word("collo", "collo", "NOUN", None, 15, 20, id=4)),
         token("stati", word("stati", "essere", "AUX", None, 21, 26, id=5)),
-        token("addormentati", word("addormentati", "addormentato", "VERB", None, 27, 39, id=6)),
-        token("senza", word("senza", "senza", "ADP", None, 40, 45, id=7)),
-        token("falle", word("falle", "falla", "NOUN", None, 46, 51, id=8)),
-        token("qwxzalo", word("qwxzalo", "qwxzare", "VERB", None, 52, 59, id=9)),
+        token("dimenticati", word("dimenticati", "dimenticato", "VERB", None, 27, 38, id=6)),
+        token("senza", word("senza", "senza", "ADP", None, 39, 44, id=7)),
+        token("falle", word("falle", "falla", "NOUN", None, 45, 50, id=8)),
+        token("qwxzalo", word("qwxzalo", "qwxzare", "VERB", None, 51, 58, id=9)),
     ]
 
     sentence = _italian_stub_sentence(
-        "Il fallo bello collo stati addormentati senza falle qwxzalo", tokens
+        "Il fallo bello collo stati dimenticati senza falle qwxzalo", tokens
     )
 
     assert [(token.canonical_lemma, token.pos) for token in sentence.tokens] == [
@@ -1873,11 +1874,94 @@ def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> No
         ("bello", "NOUN"),
         ("collo", "NOUN"),
         ("essere", "AUX"),
-        ("addormentato", "VERB"),
+        ("dimenticato", "VERB"),
         ("senza", "ADP"),
         ("falla", "NOUN"),
         ("qwxzare", "VERB"),
     ]
+
+
+def test_italian_lemma_exceptions_repair_the_reviewed_analyzer_errors() -> None:
+    """A reviewed surface and UPOS pair takes its UD lemma, raw lemma intact."""
+    text = "arrossì pentito accorse addormentati spensero"
+    tokens = [
+        token(
+            "arrossì",
+            word("arrossì", "arrossiressiessiassiassiare", "VERB", None, 0, 7, id=1),
+        ),
+        token("pentito", word("pentito", "pentito", "VERB", None, 8, 15, id=2)),
+        token("accorse", word("accorse", "accorrere", "VERB", None, 16, 23, id=3)),
+        token(
+            "addormentati",
+            word("addormentati", "addormentato", "VERB", None, 24, 36, id=4),
+        ),
+        token("spensero", word("spensero", "spendere", "VERB", None, 37, 45, id=5)),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [(token.raw_lemma, token.canonical_lemma, token.pos) for token in sentence.tokens] == [
+        ("arrossiressiessiassiassiare", "arrossire", "VERB"),
+        ("pentito", "pentire", "VERB"),
+        ("accorrere", "accorgere", "VERB"),
+        ("addormentato", "addormentare", "VERB"),
+        ("spendere", "spegnere", "VERB"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("surface", "raw_lemma", "upos"),
+    [("pentito", "pentito", "NOUN"), ("addormentati", "addormentato", "ADJ")],
+)
+def test_italian_lemma_exception_requires_the_reviewed_upos(
+    surface: str, raw_lemma: str, upos: str
+) -> None:
+    """The same surface with a different UPOS keeps the analyzer's lemma."""
+    tokens = [token(surface, word(surface, raw_lemma, upos, None, 0, len(surface), id=1))]
+
+    sentence = _italian_stub_sentence(surface, tokens)
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (raw_lemma, upos)
+
+
+def test_italian_lemma_exception_does_not_re_override_a_recovered_clitic(monkeypatch) -> None:
+    """Clitic recovery runs first, so an exception cannot take its host verb."""
+    from mouseion_nlp import producer as producer_module
+
+    monkeypatch.setitem(producer_module.ITALIAN_LEMMA_EXCEPTIONS, ("dimmi", "VERB"), "arrossire")
+    text = "Dimmi."
+    tokens = [
+        token("Dimmi", word("Dimmi", "Dimmi", "VERB", None, 0, 5, id=1)),
+        token(".", word(".", ".", "PUNCT", None, 5, 6, id=2, head=1, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == ("dire", "VERB")
+
+
+def test_italian_lemma_exception_loader_rejects_a_malformed_key(tmp_path: Path) -> None:
+    path = tmp_path / "italian_lemma_exceptions.json"
+    path.write_text(
+        json.dumps({"exceptions": [{"surface": "pentito", "upos": "verb", "lemma": "pentire"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed Italian lemma exception"):
+        load_italian_lemma_exceptions(path)
+
+
+def test_italian_lemma_exception_loader_rejects_a_target_outside_the_frequency_table(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "italian_lemma_exceptions.json"
+    path.write_text(
+        json.dumps({"exceptions": [{"surface": "qwxzalo", "upos": "VERB", "lemma": "qwxzare"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="not in the Study frequency table"):
+        load_italian_lemma_exceptions(path)
 
 
 def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
@@ -4189,7 +4273,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == "9"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -4442,7 +4526,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "8")
+    assert producer.normalization_identity("it") == ("italian", "9")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
