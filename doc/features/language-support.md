@@ -427,7 +427,7 @@ contract.
    anchoring-section target keeps its reviewed span and anchor (116/116, 19 of
    which only the persisted-token anchor reaches). An allowlist carries only
    accepted model limits, each with a reason; a record whose invariant starts
-   passing fails the check, and the 12 targets pending #3899 stay marked
+   passing fails the check, and the 5 targets pending #3899 stay marked
    `pending_policy` rather than waived. Run it with
    `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make
    french-golden`; the [operations guide](../operations.md) has the provisioning
