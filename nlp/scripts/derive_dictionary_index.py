@@ -982,14 +982,13 @@ def _idiom_word_tokens(
     The analysis separates a fused word the way prose does not: a contraction
     (*al*, *στο*) becomes its two words, and an elided word (*d'accordo*,
     *dell'acqua*) splits at its apostrophe. A consonant apocope takes the full
-    form the analysis restores. A comma the headword attaches to a word's edge
-    is punctuation the analysis emits as its own token (*άκουσον,*), so
-    dropping it lets the ordered matcher cross that token; a comma inside a
-    lexicalised word is part of its identity (*ό,τι*) and stays.
+    form the analysis restores. A Greek headword's commas are normalised away:
+    most are edge punctuation the analysis emits as its own token (*άκουσον,*),
+    and the rule drops every comma, so the matcher sees the word without it.
     """
     folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
     if drop_commas:
-        folded = folded.strip(",")
+        folded = folded.replace(",", "")
         if not folded:
             return []
     contraction = contractions.get(folded)
@@ -1024,7 +1023,7 @@ def idiom_matching_words(language: str, words: list[str]) -> list[str]:
 
     Italian and Greek headwords spell words the way prose does, while the
     analyzer expands contractions, splits elisions and (for Italian) restores
-    consonant apocopes; a Greek headword may also carry a comma inside a word.
+    consonant apocopes; a Greek headword may also carry commas inside a word.
     Normalising the headword words the same way lets the ordered matcher see
     them (spec #3872, spec #3926). Every other language keeps its headword
     words.

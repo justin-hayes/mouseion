@@ -285,7 +285,11 @@ them. The hour is a pilot constant, not a learner setting.
   - A German verb shows its principal parts in the dictionary's order
     ("geht, ging, gegangen"). An Italian verb shows its first three parts
     comma-separated and its auxiliary, when it has one, in parentheses
-    ("vado, andai, andato (essere)"; "vado, andai, andato" without one).
+    ("vado, andai, andato (essere)"; "vado, andai, andato" without one). A
+    Modern Greek verb shows its aorist, and its passive aorist when the
+    dictionary records one, comma-separated ("έγραψα, γράφτηκα"); a deponent's
+    single stored part is its own aorist ("ήρθα"), and a verb with no recorded
+    aorist shows no line.
   - A missing article or plural is left out ("der Krieg"). With no index, no
     entry, or nothing left, there is no forms line (an index built before the
     Ancient Greek forms, which the operator rebuilds, shows none for it; an

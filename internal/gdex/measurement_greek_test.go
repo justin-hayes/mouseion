@@ -192,20 +192,14 @@ func hasPersonalPronoun(sentence analyzer.Sentence) bool {
 	return false
 }
 
-// greekSubordinateDependencies mirrors the GDEX subordinate set. The
-// measurement reads it only to report whether a target sits in a clause that
-// makes a poorer vocabulary example than a main-clause occurrence.
-var greekSubordinateDependencies = map[string]struct{}{
-	"acl": {}, "advcl": {}, "ccomp": {}, "csubj": {},
-}
-
 // inSubordinateClause reports whether the target attaches below a subordinate
-// dependency.
+// dependency. It reads the production set, so a change there reaches the
+// measurement too.
 func inSubordinateClause(tokens []analyzer.Token, index int) bool {
 	seen := make(map[int]bool)
 	for index >= 0 && index < len(tokens) && !seen[index] {
 		seen[index] = true
-		if _, ok := greekSubordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
+		if _, ok := gdex.SubordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
 			return true
 		}
 		head := int(tokens[index].Head)

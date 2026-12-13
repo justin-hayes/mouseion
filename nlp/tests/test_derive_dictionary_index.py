@@ -2181,16 +2181,42 @@ def test_greek_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         # a typographic apostrophe folds to the ASCII form.
         "σχωρέσ' την": ["σχωρέσ'", "την"],
         "σχωρέσ\u2019 την": ["σχωρέσ'", "την"],
-        # A comma the headword attaches to a word's edge is punctuation the
-        # analyzer emits separately, so dropping it leaves the word the matcher
-        # reads. A comma inside a lexicalised word stays.
+        # Every comma in a Greek headword word is dropped; most are edge
+        # punctuation the analysis emits separately, and the written form keeps
+        # the comma.
         "άκουσον, άκουσον": ["άκουσον", "άκουσον"],
         "σπίτι μου, σπιτάκι μου": ["σπίτι", "μου", "σπιτάκι", "μου"],
-        "ό,τι και να": ["ό,τι", "και", "να"],
+        "ό,τι και να": ["ότι", "και", "να"],
     }
     for headword, expected in cases.items():
         words = module.idiom_headword_words(headword)
         assert module.idiom_matching_words("el", words) == expected
+
+
+def test_greek_tagged_form_rejects_a_malformed_or_variant_form():
+    module = load_script()
+
+    assert module.greek_tagged_form("not a form") is None
+    assert module.greek_tagged_form({"form": ""}) is None
+    assert module.greek_tagged_form({"form": "λέξη", "tags": ["archaic"]}) is None
+    assert module.greek_tagged_form({"form": "λέξη", "tags": []}) == ("λέξη", set())
+
+
+def test_greek_summary_past_skips_a_form_it_cannot_read():
+    module = load_script()
+
+    summary, imperfects = module.greek_summary_past(
+        ["not a form", {"form": "", "tags": ["past"]}, {"form": "έλυσα", "tags": ["past"]}]
+    )
+
+    assert summary == "έλυσα"
+    assert imperfects == set()
+
+
+def test_greek_headword_word_that_is_only_commas_adds_nothing():
+    module = load_script()
+
+    assert module.idiom_matching_words("el", [","]) == []
 
 
 def test_greek_idiom_headword_expansion_keeps_the_two_to_four_word_bound():

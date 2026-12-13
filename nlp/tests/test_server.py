@@ -78,6 +78,35 @@ def test_serving_import_turns_on_hugging_face_offline_mode_before_transformers_l
     assert result.returncode == 0, result.stderr
 
 
+def test_serving_import_forces_offline_mode_over_an_explicit_opt_out() -> None:
+    """An explicit HF_HUB_OFFLINE=0 must not keep serving online.
+
+    Serving loads only the provisioned cache (ADR 0073), so importing the
+    serving module overrides the flag; provisioning imports ``languages``
+    instead and keeps network access. A fresh process sets both flags to "0"
+    before the import, then checks what huggingface_hub captured.
+    """
+    script = "\n".join(
+        [
+            "import os",
+            "os.environ['HF_HUB_OFFLINE'] = '0'",
+            "os.environ['TRANSFORMERS_OFFLINE'] = '0'",
+            "import mouseion_nlp.server",
+            "import huggingface_hub.constants",
+            "assert os.environ['HF_HUB_OFFLINE'] == '1'",
+            "assert os.environ['TRANSFORMERS_OFFLINE'] == '1'",
+            "assert huggingface_hub.constants.HF_HUB_OFFLINE is True",
+            "assert huggingface_hub.constants.is_offline_mode() is True",
+        ]
+    )
+
+    result = subprocess.run(  # noqa: S603 -- fixed argv, literal script
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
 def test_grpc_server_serves_a_normalized_corpus() -> None:
     server = create_server(StubProducer())
     port = server.add_insecure_port("127.0.0.1:0")
@@ -207,6 +236,11 @@ def test_named_entity_recognition_is_advertised_only_for_german_italian_and_fren
 def test_configured_languages_supports_legacy_setting() -> None:
     with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGE": "it"}, clear=True):
         assert [descriptor.language for descriptor in configured_languages()] == ["it"]
+
+
+def test_configured_languages_defaults_to_german_when_the_setting_is_empty() -> None:
+    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": ""}, clear=True):
+        assert [descriptor.language for descriptor in configured_languages()] == ["de"]
 
 
 def test_warmup_failure_does_not_mark_another_language_ready(capsys) -> None:

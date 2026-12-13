@@ -78,6 +78,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import runpy
 import sys
 import unicodedata
 from pathlib import Path
@@ -366,6 +367,32 @@ def test_greek_golden_go_inputs_generator_writes_its_output(tmp_path: Path) -> N
     assert written["parity"] == [
         {"id": "x-01", "span": [0, 6], "raw_lemma": "Λιμάνι·", "canonical_lemma": "λιμάνι"}
     ]
+
+
+def test_greek_golden_go_inputs_reports_a_missing_derivation_module(monkeypatch) -> None:
+    generator = _script_module("derive_greek_golden_go_inputs")
+    monkeypatch.setattr(generator.importlib.util, "spec_from_file_location", lambda *_args: None)
+
+    with pytest.raises(ImportError):
+        generator._derivation_module()
+
+
+def test_greek_golden_go_inputs_generator_entry_point_exits_with_main_status(
+    monkeypatch, tmp_path: Path
+) -> None:
+    generator = _script_module("derive_greek_golden_go_inputs")
+    source = tmp_path / "corpus.json"
+    source.write_text(json.dumps({"strings": []}), encoding="utf-8")
+    output = tmp_path / "inputs.json"
+    monkeypatch.setattr(
+        sys, "argv", [str(generator.__file__), "--corpus", str(source), "--output", str(output)]
+    )
+
+    with pytest.raises(SystemExit) as exit:
+        runpy.run_path(str(generator.__file__), run_name="__main__")
+
+    assert exit.value.code == 0
+    assert output.exists()
 
 
 def _check_allowlist_target(item: dict, entry: dict) -> None:

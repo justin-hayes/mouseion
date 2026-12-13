@@ -20,11 +20,14 @@ from mouseion_nlp.greek_package_measurement import (
     ReportProvenance,
     TargetResult,
     Word,
+    _cached_pipeline,
+    _categories_losing_upos,
     _category_table,
     _first_word_at,
     _format,
     _label_outcome,
     _lemma_changes,
+    _most_common_reference,
     _outcome,
     _percent,
     _provisioning_section,
@@ -317,6 +320,39 @@ def test_provisioning_section_without_sizes_still_names_the_external_model() -> 
 
     assert "adds a Hugging Face download" in section
     assert "checkpoint is" not in section
+
+
+def test_provisioning_section_reports_variant_lemma_dependencies() -> None:
+    section = _provisioning_section(
+        Provisioning(sizes={}, lemma_dependencies=("pretrain/conll17",))
+    )
+
+    assert "variant lemma package declares these dependencies: `pretrain/conll17`" in section
+
+
+def test_cached_pipeline_builds_the_requested_combination(monkeypatch) -> None:
+    monkeypatch.setattr(
+        measurement, "_pipeline_for", lambda language, *, combination: (language, combination)
+    )
+    measurement._cached_pipeline.cache_clear()
+
+    try:
+        assert _cached_pipeline("el", CURRENT) == ("el", CURRENT)
+    finally:
+        measurement._cached_pipeline.cache_clear()
+
+
+def test_most_common_reference_names_a_dominant_form() -> None:
+    repeated = [target("a", all_combinations(True, True)) for _ in range(2)]
+
+    assert _most_common_reference(repeated) == " (2 of the 2 are `a`)"
+    assert _most_common_reference([]) == ""
+
+
+def test_categories_losing_upos_lists_a_category_that_drops_a_match() -> None:
+    results = [target("a", {CURRENT: (True, False), POS_VARIANT: (False, False)})]
+
+    assert _categories_losing_upos(results) == ("category",)
 
 
 def test_recommendation_switches_both_packages_when_both_axes_improve() -> None:

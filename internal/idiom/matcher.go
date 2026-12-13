@@ -207,10 +207,17 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 		return Candidate{}, false
 	}
 	words := entry.MatchingWords()
+	foldApostrophe := entry.Language == "el"
+	if foldApostrophe {
+		// The derivation records a Greek elision's typographic apostrophe as
+		// the ASCII one, while the analysis keeps the source's U+2019. Fold
+		// both sides for Greek only.
+		words = foldGreekApostrophes(words)
+	}
 	var ordinals []int
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, words)
-	} else if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil); found {
+	} else if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe); found {
 		ordinals = make([]int, len(positions))
 		for index, position := range positions {
 			ordinals[index] = tokens[position].Ordinal
@@ -249,7 +256,7 @@ func matchVerbDependents(tokens []Token, words []string) []int {
 		if token.UPOS != domain.UPOSVerb && token.UPOS != domain.UPOSAuxiliaryVerb {
 			continue
 		}
-		if !tokenMatches(verbWord, token) {
+		if !tokenMatches(verbWord, token, false) {
 			continue
 		}
 		used := make([]bool, len(tokens))
@@ -276,7 +283,7 @@ func matchVerbWords(tokens []Token, positions map[int]int, words []string, verbP
 		return true
 	}
 	for position := range tokens {
-		if used[position] || !tokenMatches(words[0], tokens[position]) {
+		if used[position] || !tokenMatches(words[0], tokens[position], false) {
 			continue
 		}
 		if !headReachesVerb(tokens, positions, position, verbPosition) {
@@ -354,6 +361,7 @@ func searchWords(
 	words []string,
 	wordIndex, start, lastPosition int,
 	matched []int,
+	foldApostrophe bool,
 ) ([]int, bool) {
 	if wordIndex == len(words) {
 		return clonePositions(matched), true
@@ -362,11 +370,11 @@ func searchWords(
 		if lastPosition >= 0 && position-lastPosition-1 > gapBound {
 			break
 		}
-		if !tokenMatches(words[wordIndex], tokens[position]) {
+		if !tokenMatches(words[wordIndex], tokens[position], foldApostrophe) {
 			continue
 		}
 		next := append(clonePositions(matched), position)
-		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next); found {
+		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe); found {
 			return sequence, true
 		}
 	}
@@ -377,10 +385,26 @@ func clonePositions(positions []int) []int {
 	return append([]int(nil), positions...)
 }
 
-func tokenMatches(word string, token Token) bool {
+// foldGreekApostrophes rewrites a Greek headword word's typographic apostrophe
+// to the ASCII one the analysis matches.
+func foldGreekApostrophes(words []string) []string {
+	folded := make([]string, len(words))
+	for index, word := range words {
+		folded[index] = strings.ReplaceAll(norm.NFC.String(word), "\u2019", "'")
+	}
+	return folded
+}
+
+func tokenMatches(word string, token Token, foldApostrophe bool) bool {
 	word = norm.NFC.String(word)
-	return strings.EqualFold(norm.NFC.String(token.Surface), word) ||
-		strings.EqualFold(norm.NFC.String(token.CanonicalLemma), word)
+	surface := norm.NFC.String(token.Surface)
+	lemma := norm.NFC.String(token.CanonicalLemma)
+	if foldApostrophe {
+		word = strings.ReplaceAll(word, "\u2019", "'")
+		surface = strings.ReplaceAll(surface, "\u2019", "'")
+		lemma = strings.ReplaceAll(lemma, "\u2019", "'")
+	}
+	return strings.EqualFold(surface, word) || strings.EqualFold(lemma, word)
 }
 
 func resolveOverlaps(candidates []Candidate) []Candidate {

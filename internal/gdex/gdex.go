@@ -239,7 +239,10 @@ func targetSet(tokens []analyzer.Token, indices []int) (map[int]bool, []int) {
 	return set, valid
 }
 
-var subordinateDependencies = map[string]struct{}{
+// SubordinateDependencies are the Universal Dependencies relations that open
+// a subordinate clause. The measurement harness reads the same set, so the two
+// cannot drift.
+var SubordinateDependencies = map[string]struct{}{
 	"acl": {}, "advcl": {}, "ccomp": {}, "csubj": {},
 }
 
@@ -259,7 +262,7 @@ func isInSubordinateSubtree(tokens []analyzer.Token, index int) bool {
 	seen := make(map[int]bool)
 	for index >= 0 && index < len(tokens) && !seen[index] {
 		seen[index] = true
-		if _, ok := subordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
+		if _, ok := SubordinateDependencies[strings.ToLower(strings.TrimSpace(tokens[index].Dependency))]; ok {
 			return true
 		}
 		if uint64(tokens[index].Head) >= uint64(len(tokens)) {

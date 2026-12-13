@@ -168,17 +168,29 @@ func TestIsContextWordUsesTheItalianFunctionWordSet(t *testing.T) {
 func TestIsContextWordUsesTheModernGreekFunctionWordSet(t *testing.T) {
 	// The words that leave Greek vocabulary eligibility (#3936) are not Lesk
 	// signal either; the set derives from domain.FunctionWordLemmas.
-	for _, word := range []string{"δε", "μα", "καν"} {
-		assert.False(t, isContextWord("el", word), word)
-		assert.False(t, isContextWord("el-GR", word), word)
+	for _, tc := range []struct {
+		name     string
+		language string
+		word     string
+		want     bool
+	}{
+		{"δε is not context", "el", "δε", false},
+		{"μα is not context", "el", "μα", false},
+		{"καν is not context", "el", "καν", false},
+		{"the locale tag normalizes to Greek", "el-GR", "δε", false},
+		{"πού is context", "el", "πού", true},
+		{"πώς is context", "el", "πώς", true},
+		{"πότε is context", "el", "πότε", true},
+		{"πριν is context", "el", "πριν", true},
+		{"ως is context", "el", "ως", true},
+		{"λόγος is context", "el", "λόγος", true},
+		{"German δε is not Greek", "de", "δε", true},
+		{"unaccented δε is not the Ancient Greek δέ", "grc", "δε", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, isContextWord(tc.language, tc.word))
+		})
 	}
-	for _, word := range []string{"πού", "πώς", "πότε", "πριν", "ως", "λόγος"} {
-		assert.True(t, isContextWord("el", word), word)
-	}
-	// The Greek set is language-scoped, and the accented Ancient Greek δέ is
-	// a different lemma.
-	assert.True(t, isContextWord("de", "δε"), "German δε is not a Greek stopword")
-	assert.True(t, isContextWord("grc", "δε"), "unaccented δε is not the Ancient Greek δέ")
 }
 
 func TestIsContextWordUsesTheClassicalFunctionWordSets(t *testing.T) {

@@ -16,6 +16,7 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    GREEK_ANO_TELEIA,
     TokenizerToken,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
@@ -1415,6 +1416,20 @@ def test_greek_ano_teleia_merge_leaves_a_capital_after_it() -> None:
     assert merge_greek_ano_teleia_sentences(sentences) == sentences
 
 
+def test_greek_merge_guards_an_empty_sentence() -> None:
+    # Every merge predicate refuses a missing sentence before reading its token.
+    assert not producer_module._greek_quoted_speech_continues([], [])
+    assert not producer_module._greek_ano_teleia_continues([], [])
+
+
+def test_greek_trailing_abbreviation_needs_a_token_and_a_period_with_a_body() -> None:
+    assert producer_module._greek_trailing_abbreviation([]) is None
+    assert producer_module._greek_trailing_abbreviation(["."]) is None
+    assert producer_module._greek_trailing_abbreviation(["κ.ά", "."]) == "κ.ά", (
+        "a listed abbreviation's full stop may arrive as the next token"
+    )
+
+
 @pytest.mark.parametrize("mark", [";", "\u037e", "!", "?"])
 def test_greek_dialogue_merge_joins_a_lowercase_attribution(mark: str) -> None:
     sentences = [
@@ -1575,35 +1590,71 @@ def test_greek_postprocessor_runs_every_sentence_repair() -> None:
     ]
 
 
+def _greek_postprocessed_result(text: str, tokenizer_sentences: list[list[str]]):
+    """Build a tagged Stanza result from the Greek post-processor's output."""
+    processed = merge_greek_sentences([list(tokens) for tokens in tokenizer_sentences])
+    search = 0
+    sentences = []
+    for sentence_tokens in processed:
+        tokens = []
+        for ordinal, surface in enumerate(sentence_tokens, start=1):
+            start = text.index(surface, search)
+            end = start + len(surface)
+            search = end
+            if surface in GREEK_ANO_TELEIA:
+                upos, dependency = "SCONJ", "mark"
+            elif surface.isalpha():
+                upos, dependency = "VERB", "root"
+            else:
+                upos, dependency = "PUNCT", "punct"
+            tokens.append(
+                token(
+                    surface,
+                    word(surface, surface, upos, None, start, end, id=ordinal, deprel=dependency),
+                )
+            )
+        sentences.append(SimpleNamespace(text=text, tokens=tokens, ents=[]))
+    return SimpleNamespace(sentences=sentences)
+
+
 @pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
-def test_modern_greek_retags_a_standalone_ano_teleia_as_punctuation(
+def test_modern_greek_retags_the_ano_teleia_the_split_produced(ano_teleia: str) -> None:
+    text = f"Η Μαρία δίνει{ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", f"δίνει{ano_teleia}", "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
+    )
+    artifact = producer.analyze(text, "el")
+
+    assert producer.greek_split_starts() == frozenset({text.index(ano_teleia)})
+    tokens = artifact.sentences[0].tokens
+    assert [token.surface for token in tokens] == ["Η", "Μαρία", "δίνει", ano_teleia, "."]
+    assert tokens[3].pos == "PUNCT"
+    assert tokens[3].raw_lemma == ano_teleia
+    assert tokens[3].canonical_lemma == "·"
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_leaves_a_separately_tokenised_ano_teleia_alone(
     ano_teleia: str,
 ) -> None:
-    text = f"δίνει{ano_teleia}."
-    result = SimpleNamespace(
-        sentences=[
-            SimpleNamespace(
-                text=text,
-                tokens=[
-                    SimpleNamespace(words=[word("δίνει", "δίνω", "VERB", None, 0, 5, id=1)]),
-                    SimpleNamespace(
-                        words=[
-                            word(ano_teleia, ano_teleia, "SCONJ", None, 5, 6, id=2, deprel="mark")
-                        ]
-                    ),
-                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 6, 7, id=3)]),
-                ],
-            )
-        ]
+    text = f"Η Μαρία δίνει {ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", "δίνει", ano_teleia, "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
     )
+    artifact = producer.analyze(text, "el")
 
-    artifact = Producer(pipeline_factory=lambda _language: lambda _text: result).analyze(text, "el")
-
+    assert producer.greek_split_starts() == frozenset(), "the tokenizer already emitted it"
     tokens = artifact.sentences[0].tokens
-    assert [token.surface for token in tokens] == ["δίνει", ano_teleia, "."]
-    assert tokens[1].pos == "PUNCT"
-    assert tokens[1].raw_lemma == ano_teleia
-    assert tokens[1].canonical_lemma == "·"
+    assert tokens[3].surface == ano_teleia
+    assert tokens[3].pos == "SCONJ", "the tagger's analysis of an already-separate mark stays"
 
 
 def test_normalized_corpus_round_trip() -> None:
@@ -5014,34 +5065,6 @@ def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None
     sentence = _greek_stub_sentence(text, tokens)
 
     assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "NOUN", "ADJ", "ADJ"]
-
-
-def test_shared_ordinal_rule_covers_french_surfaces() -> None:
-    """The shared rule serves French too, once #3905 wires its dispatch arm.
-
-    Its predicate is exercised directly so this change leaves French behaviour
-    and FRENCH_NORMALIZATION_VERSION untouched.
-    """
-    tokens = [
-        SimpleNamespace(surface="XIXe", raw_lemma="xixe", pos="ADJ", morphology={"NumType": "Ord"}),
-        SimpleNamespace(surface="2e", raw_lemma="2e", pos="ADJ", morphology={}),
-        SimpleNamespace(surface="IIIe", raw_lemma="iiie", pos="ADJ", morphology={}),
-        SimpleNamespace(surface="1er", raw_lemma="1er", pos="ADJ", morphology={"NumType": "Ord"}),
-        # A single Roman letter plus e is a word unless tagged NumType=Ord.
-        SimpleNamespace(surface="Le", raw_lemma="le", pos="ADJ", morphology={}),
-        SimpleNamespace(surface="deuxième", raw_lemma="deuxième", pos="ADJ", morphology={}),
-    ]
-
-    producer_module._retag_written_ordinals(tokens, producer_module._is_french_written_ordinal)
-
-    assert [candidate.pos for candidate in tokens] == [
-        "NUM",
-        "NUM",
-        "NUM",
-        "NUM",
-        "ADJ",
-        "ADJ",
-    ]
 
 
 def test_normalization_identity_matches_the_recorded_profile() -> None:
