@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -93,8 +94,37 @@ func TestScoreSentenceQualityItalianOverlayDeixis(t *testing.T) {
 	assert.NotContains(t, neutral.Reasons, "deictic context")
 }
 
-// TestGDEXOverlaysStayLanguageSpecific pins that switching the Italian overlay
-// on changes no other language: only German and Italian hand a parse to GDEX.
+// TestScoreSentenceQualityFrenchOverlayCountsSubjectSubtypes pins that the
+// dispatch hands French a parse and the overlay's wider subject relations
+// survive the knock-out: the impersonal expl:subj counts, while a clause with no
+// subject relation at all still fails it.
+func TestScoreSentenceQualityFrenchOverlayCountsSubjectSubtypes(t *testing.T) {
+	tokens := []analyzer.Token{
+		{Surface: "Il", UPOS: "PRON", Dependency: "expl:subj", Head: 2},
+		{Surface: "y", UPOS: "PRON", Dependency: "expl:comp", Head: 2},
+		{Surface: "a", UPOS: "VERB", Dependency: "root", Head: 2, Morphology: map[string]string{"VerbForm": "Fin"}},
+		{Surface: "beaucoup", UPOS: "ADV", Dependency: "advmod", Head: 2},
+		{Surface: "de", UPOS: "ADP", Dependency: "case", Head: 6},
+		{Surface: "monde", UPOS: "NOUN", Dependency: "obl", Head: 2},
+		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 2},
+	}
+	text := "Il y a beaucoup de monde au marché aujourd'hui."
+	accepted := ScoreSentenceQuality("fr", "monde", 10, analyzer.Sentence{Text: text, Tokens: tokens})
+	assert.True(t, accepted.Accepted, "quality=%+v", accepted)
+	assert.NotContains(t, accepted.Reasons, reasonNoFiniteVerbAndSubject)
+	assert.Greater(t, accepted.GDEXScore, 0.0)
+
+	withoutSubject := append([]analyzer.Token(nil), tokens...)
+	withoutSubject[0].Dependency = "expl:comp"
+	rejected := ScoreSentenceQuality("fr", "monde", 10, analyzer.Sentence{Text: text, Tokens: withoutSubject})
+	assert.False(t, rejected.Accepted, "quality=%+v", rejected)
+	assert.Zero(t, rejected.Score)
+	assert.Contains(t, rejected.Reasons, reasonNoFiniteVerbAndSubject)
+}
+
+// TestGDEXOverlaysStayLanguageSpecific pins that switching the Italian and
+// French overlays on changes no other language: only German, Italian and French
+// hand a parse to GDEX.
 func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 	tokens := []analyzer.Token{
 		{Surface: "Mangiava", UPOS: "VERB", Dependency: "root", Head: 0, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
@@ -107,7 +137,7 @@ func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0},
 	}
 	text := "Mangiava il pane con i suoi amici."
-	overlaid := map[string]bool{"de": true, "it": true}
+	overlaid := map[string]bool{"de": true, "it": true, "fr": true}
 	for _, language := range []string{"de", "it", "fr", "el"} {
 		t.Run(language, func(t *testing.T) {
 			quality := ScoreSentenceQuality(language, "pane", 10, analyzer.Sentence{Text: text, Tokens: tokens})
@@ -307,6 +337,30 @@ func TestSentenceQualityAcceptsElidedTarget(t *testing.T) {
 		tokenAt("Je", 0, 2), tokenAt("vois", 3, 7), tokenAt("l'", 8, 10), tokenAt("homme", 10, 15),
 		tokenAt("qui", 16, 19), tokenAt("marche", 20, 26), tokenAt("vers", 27, 31), tokenAt("la", 32, 34), tokenAt("gare", 35, 39), tokenAt(".", 39, 40),
 	}
+	// The French GDEX overlay needs the persisted parse; the subject makes this
+	// an ordinary finite clause.
+	parse := []struct {
+		upos       domain.UPOS
+		dependency string
+		head       uint32
+	}{
+		{"PRON", "nsubj", 1},
+		{"VERB", "root", 1},
+		{"DET", "det", 3},
+		{"NOUN", "obj", 1},
+		{"PRON", "nsubj", 5},
+		{"VERB", "acl:relcl", 3},
+		{"ADP", "case", 8},
+		{"DET", "det", 8},
+		{"NOUN", "obl", 5},
+		{"PUNCT", "punct", 1},
+	}
+	for index := range tokens {
+		tokens[index].UPOS = parse[index].upos
+		tokens[index].Dependency = parse[index].dependency
+		tokens[index].Head = parse[index].head
+	}
+	tokens[1].Morphology = map[string]string{"VerbForm": "Fin"}
 
 	quality := ScoreSentenceQuality("fr", "homme", 0, analyzer.Sentence{Text: sentence, Tokens: tokens})
 	assert.True(t, quality.Accepted, "quality=%+v", quality)

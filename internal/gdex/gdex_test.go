@@ -195,6 +195,21 @@ func italianFixture() analyzer.Sentence {
 	return analyzer.Sentence{Text: "Mangiava sempre il pane con gli amici.", Tokens: tokens}
 }
 
+// frenchFixture is an ordinary French clause with a written subject, the shape
+// the German knock-out already accepts. The subject relation is what the tests
+// vary.
+func frenchFixture() analyzer.Sentence {
+	tokens := make([]analyzer.Token, 10)
+	for index := range tokens {
+		tokens[index] = analyzer.Token{Surface: "mot", UPOS: "NOUN", Dependency: "obl", Head: 1}
+	}
+	tokens[0] = analyzer.Token{Surface: "Le", UPOS: "DET", Dependency: "det", Head: 2}
+	tokens[1] = analyzer.Token{Surface: "dort", UPOS: "VERB", Dependency: "root", Head: 1, Morphology: map[string]string{"VerbForm": "Fin"}}
+	tokens[2] = analyzer.Token{Surface: "chat", UPOS: "NOUN", Dependency: "nsubj", Head: 1}
+	tokens[3] = analyzer.Token{Surface: "tranquillement", UPOS: "ADV", Dependency: "advmod", Head: 1}
+	return analyzer.Sentence{Text: "Le chat dort tranquillement près du feu.", Tokens: tokens}
+}
+
 func TestScoreItalianSentenceQualityProDrop(t *testing.T) {
 	t.Run("finite verb with Person counts as having a subject", func(t *testing.T) {
 		quality := ScoreItalianSentenceQuality(italianFixture(), []int{2})
@@ -270,6 +285,89 @@ func TestScoreItalianSentenceQualityDeixis(t *testing.T) {
 		sentence := italianFixture()
 		sentence.Tokens[0] = analyzer.Token{Surface: "heute", UPOS: "ADV", Dependency: "advmod", Head: 2}
 		quality := ScoreItalianSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+}
+
+// TestScoreFrenchSentenceQualityAcceptsAllSubjectRelations pins the French
+// knock-out's wider subject evidence: the analyzer marks impersonal subjects
+// expl:subj (*il y a*, *il faut*) and causative subjects nsubj:caus (*il a fait
+// réparer*) with subtypes the German test does not count.
+func TestScoreFrenchSentenceQualityAcceptsAllSubjectRelations(t *testing.T) {
+	for _, relation := range []string{"nsubj", "nsubj:pass", "nsubj:caus", "csubj", "csubj:pass", "expl:subj"} {
+		t.Run(relation, func(t *testing.T) {
+			sentence := frenchFixture()
+			sentence.Tokens[2].Dependency = relation
+			quality := ScoreFrenchSentenceQuality(sentence, []int{2})
+			assert.True(t, quality.Accepted)
+			assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+		})
+	}
+
+	t.Run("a non-subject expletive is not subject evidence", func(t *testing.T) {
+		sentence := frenchFixture()
+		sentence.Tokens[2].Dependency = "expl:comp"
+		quality := ScoreFrenchSentenceQuality(sentence, []int{2})
+		assert.False(t, quality.Accepted)
+		assert.Contains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("a causative finite auxiliary under the root counts", func(t *testing.T) {
+		// Il a fait réparer sa voiture. The root is the infinitive; the
+		// finite auxiliary carrying the causative subject is its dependent.
+		sentence := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "Il", UPOS: "PRON", Dependency: "nsubj:caus", Head: 3},
+			{Surface: "a", UPOS: "AUX", Dependency: "aux:tense", Head: 3, Morphology: map[string]string{"VerbForm": "Fin"}},
+			{Surface: "fait", UPOS: "AUX", Dependency: "aux:caus", Head: 3, Morphology: map[string]string{"VerbForm": "Part"}},
+			{Surface: "réparer", UPOS: "VERB", Dependency: "root", Head: 3, Morphology: map[string]string{"VerbForm": "Inf"}},
+			{Surface: "sa", UPOS: "DET", Dependency: "det", Head: 5},
+			{Surface: "voiture", UPOS: "NOUN", Dependency: "obj", Head: 3},
+		}}
+		quality := ScoreFrenchSentenceQuality(sentence, []int{5})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+}
+
+// TestScoreFrenchSentenceQualityDeixis pins the French deictic openers and the
+// limits the German and Italian lists share: only a sentence-initial opener
+// counts, a dialogue dash does not hide it, and the German list does not apply.
+func TestScoreFrenchSentenceQualityDeixis(t *testing.T) {
+	for _, opener := range []string{"Ceci", "Cela", "Ça", "Ici", "Là", "Alors"} {
+		t.Run(opener, func(t *testing.T) {
+			deictic := frenchFixture()
+			deictic.Tokens[0] = analyzer.Token{Surface: opener, UPOS: "ADV", Dependency: "advmod", Head: 2}
+			neutral := frenchFixture()
+			gotDeictic := ScoreFrenchSentenceQuality(deictic, []int{2})
+			gotNeutral := ScoreFrenchSentenceQuality(neutral, []int{2})
+			assert.Greater(t, gotNeutral.Score, gotDeictic.Score)
+			assert.Contains(t, gotDeictic.Reasons, reasonDeicticContext)
+			assert.NotContains(t, gotNeutral.Reasons, reasonDeicticContext)
+		})
+	}
+
+	t.Run("a non-initial occurrence is not a deictic opener", func(t *testing.T) {
+		sentence := frenchFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "alors", UPOS: "ADV", Dependency: "advmod", Head: 2}
+		quality := ScoreFrenchSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("a dialogue dash does not hide the opener", func(t *testing.T) {
+		dashed := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "—", UPOS: "PUNCT", Dependency: "punct", Head: 3},
+			{Surface: "Alors", UPOS: "ADV", Dependency: "advmod", Head: 3},
+			{Surface: "il", UPOS: "PRON", Dependency: "nsubj", Head: 3},
+			{Surface: "mangeait", UPOS: "VERB", Dependency: "root", Head: 3, Morphology: map[string]string{"VerbForm": "Fin"}},
+		}}
+		quality := ScoreFrenchSentenceQuality(dashed, []int{3})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("German deixis does not apply to French", func(t *testing.T) {
+		sentence := frenchFixture()
+		sentence.Tokens[0] = analyzer.Token{Surface: "heute", UPOS: "ADV", Dependency: "advmod", Head: 2}
+		quality := ScoreFrenchSentenceQuality(sentence, []int{2})
 		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
 	})
 }
