@@ -104,7 +104,7 @@ func newFixture(t *testing.T) *fixture {
 	files := libraryfile.NewDir(t.TempDir())
 	return &fixture{
 		t: t, ctx: ctx, store: store, files: files, devices: devices, library: library, owner: owner.ID, device: device,
-		handler: webauth.RequireDeviceBasic(devices, readingfeed.New(store, files)),
+		handler: webauth.RequireDeviceBasic(devices, readingfeed.New(store, files, time.Now)),
 		libs:    map[string]string{owner.ID: library.Library.ID},
 	}
 }

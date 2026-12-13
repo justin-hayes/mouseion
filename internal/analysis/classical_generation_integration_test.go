@@ -247,7 +247,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	devices := auth.NewDeviceService(store)
 	device, err := devices.IssueDevice(ctx, seed.ownerID, "Palma")
 	require.NoError(t, err)
-	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(store, files))
+	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(store, files, time.Now))
 	get := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 		request.SetBasicAuth(device.Device.Username, device.Password)

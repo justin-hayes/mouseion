@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
@@ -83,7 +84,7 @@ type withdrawnReviewStore struct {
 func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
 	return &Service{
 		planning: store, reports: store, material: store,
-		now: time.Now,
+		now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
 	}
 }
 

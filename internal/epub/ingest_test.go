@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,7 +114,8 @@ func (r *recordingStructureChecks) EnqueueSourceStructureCheck(_ context.Context
 
 func TestImportPersistsOwnerScopedArtifactsAndHistory(t *testing.T) {
 	store := &memoryStore{}
-	result, err := NewService(store).Import(context.Background(), "owner-id", "de", fixture(t))
+	completed := time.Date(2026, 8, 24, 9, 30, 0, 0, time.UTC)
+	result, err := NewService(store, testutil.NewManualClock(completed).Func()).Import(context.Background(), "owner-id", "de", fixture(t))
 	require.NoError(t, err)
 	assert.Equal(t, "owner-id", result.Source.OwnerID)
 	assert.Equal(t, "owner-id", result.History.OwnerID)
@@ -125,17 +128,19 @@ func TestImportPersistsOwnerScopedArtifactsAndHistory(t *testing.T) {
 	assert.Equal(t, "epub.import", result.History.Operation)
 	assert.Equal(t, "complete", result.History.Status)
 	assert.NotEmpty(t, result.History.Details)
+	require.NotNil(t, result.History.CompletedAt)
+	assert.True(t, result.History.CompletedAt.Equal(completed), "completed at the injected clock's time, got %v want %v", result.History.CompletedAt, completed)
 	assert.Equal(t, domain.EPUBContentDigest(fixture(t)), result.Source.ContentHash)
 }
 
 func TestImportRequiresAuthenticatedOwner(t *testing.T) {
-	_, err := NewService(&memoryStore{}).Import(context.Background(), "", "de", fixture(t))
+	_, err := NewService(&memoryStore{}, time.Now).Import(context.Background(), "", "de", fixture(t))
 	assert.ErrorIs(t, err, ErrUnauthenticated)
 }
 
 func TestImportForAcquisitionReturnsExistingSourceWithoutRewritingIt(t *testing.T) {
 	store := &acquisitionMemoryStore{existing: domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "existing-source", Title: "Existing"}}
-	result, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
+	result, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
 	require.NoError(t, err)
 	assert.True(t, result.AlreadyPresent)
 	assert.Equal(t, "existing-source", result.Source.ID)
@@ -152,7 +157,7 @@ func TestImportForAcquisitionMatchesEitherTheRetainedOrCatalogDigest(t *testing.
 		existing:  domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "existing-source", Title: "Existing"},
 		foundHash: catalogDigest,
 	}
-	result, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, CatalogDigest: catalogDigest})
+	result, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, CatalogDigest: catalogDigest})
 	require.NoError(t, err)
 	assert.True(t, result.AlreadyPresent)
 	assert.Equal(t, "existing-source", result.Source.ID)
@@ -167,14 +172,14 @@ func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing
 		foundHash: domain.EPUBContentDigest(content),
 	}
 	t.Run("records the digest on the matched revision", func(t *testing.T) {
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+		_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.NoError(t, err)
 		assert.Equal(t, [][3]string{{"owner-id", "revision-1", "59d481d168cca6267322f150c5f6a2a3"}}, store.fills)
 		assert.Zero(t, store.puts)
 	})
 	t.Run("has nothing to record without a digest", func(t *testing.T) {
 		store.fills = nil
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
+		_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
 		require.NoError(t, err)
 		assert.Empty(t, store.fills)
 	})
@@ -183,13 +188,13 @@ func TestImportForAcquisitionFillsTheDocumentDigestOnAMatchedRevision(t *testing
 		other := *store
 		other.existing.ContentDigest = domain.EPUBContentDigest([]byte("another revision"))
 		other.fillErr = nil
-		_, err := NewService(&other).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+		_, err := NewService(&other, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.NoError(t, err)
 		assert.Empty(t, other.fills)
 	})
 	t.Run("reports a failed fill", func(t *testing.T) {
 		store.fillErr = errors.New("fill failed")
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+		_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 		require.ErrorIs(t, err, store.fillErr)
 	})
 }
@@ -198,7 +203,7 @@ func TestImportForAcquisitionLooksUpAnIdenticalCatalogDigestOnce(t *testing.T) {
 	content := fixture(t)
 	digest := domain.EPUBContentDigest(content)
 	store := &catalogDigestStore{foundHash: "never"}
-	_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, CatalogDigest: digest})
+	_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, CatalogDigest: digest})
 	require.NoError(t, err)
 	assert.Equal(t, []string{digest}, store.requested)
 }
@@ -207,7 +212,7 @@ func TestImportForAcquisitionPropagatesLookupAndLinkFailures(t *testing.T) {
 	content := fixture(t)
 	t.Run("lookup failure", func(t *testing.T) {
 		store := &catalogDigestStore{lookupErr: errors.New("database unavailable")}
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
+		_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
 		require.ErrorContains(t, err, "look up existing source material")
 		assert.Zero(t, store.puts, "a failed idempotency lookup was ignored")
 	})
@@ -217,7 +222,7 @@ func TestImportForAcquisitionPropagatesLookupAndLinkFailures(t *testing.T) {
 			existing:  domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "existing-source", Title: "Existing"},
 			linkErr:   errors.New("link failed"),
 		}
-		_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
+		_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content})
 		require.ErrorContains(t, err, "link source existing-source to book")
 		assert.Zero(t, store.puts, "reused content was imported again after a link failure")
 	})
@@ -226,7 +231,7 @@ func TestImportForAcquisitionPropagatesLookupAndLinkFailures(t *testing.T) {
 func TestImportForAcquisitionRecordsCatalogAndSlimmingProvenance(t *testing.T) {
 	store := &memoryStore{}
 	removed := []RemovedResource{{ID: "cover", Href: "images/cover.jpg", MediaType: "image/jpeg", Size: 42}}
-	result, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{
+	result, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{
 		Content:              fixture(t),
 		CatalogDigest:        "sha256:catalog",
 		DocumentDigest:       "59d481d168cca6267322f150c5f6a2a3",
@@ -264,7 +269,7 @@ func TestImportForAcquisitionRecordsCatalogAndSlimmingProvenance(t *testing.T) {
 
 func TestImportForAcquisitionWithoutARevisionLookupImportsNormally(t *testing.T) {
 	store := &memoryStore{}
-	result, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
+	result, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
 	require.NoError(t, err)
 	assert.False(t, result.AlreadyPresent)
 	assert.Equal(t, 1, store.puts)
@@ -273,7 +278,7 @@ func TestImportForAcquisitionWithoutARevisionLookupImportsNormally(t *testing.T)
 func TestImportEnqueuesSourceStructureCheckAfterEvidenceChange(t *testing.T) {
 	store := &memoryStore{}
 	checks := &recordingStructureChecks{}
-	result, err := NewService(store).WithSourceStructureCheckEnqueuer(checks).Import(context.Background(), "owner-id", "de", fixture(t))
+	result, err := NewService(store, time.Now).WithSourceStructureCheckEnqueuer(checks).Import(context.Background(), "owner-id", "de", fixture(t))
 	require.NoError(t, err)
 	require.Len(t, checks.calls, 1)
 	assert.Equal(t, [2]string{"owner-id", result.Source.ID}, checks.calls[0])
@@ -282,7 +287,7 @@ func TestImportEnqueuesSourceStructureCheckAfterEvidenceChange(t *testing.T) {
 func TestImportSucceedsWhenStructureCheckSchedulingFails(t *testing.T) {
 	store := &memoryStore{}
 	checks := &recordingStructureChecks{err: errors.New("river unavailable")}
-	result, err := NewService(store).WithSourceStructureCheckEnqueuer(checks).Import(context.Background(), "owner-id", "de", fixture(t))
+	result, err := NewService(store, time.Now).WithSourceStructureCheckEnqueuer(checks).Import(context.Background(), "owner-id", "de", fixture(t))
 	require.NoError(t, err, "an already-committed import must not fail because check scheduling failed")
 	assert.NotEmpty(t, result.Source.ID)
 	assert.Len(t, checks.calls, 1)
@@ -291,7 +296,7 @@ func TestImportSucceedsWhenStructureCheckSchedulingFails(t *testing.T) {
 func TestAcquisitionReuseDoesNotEnqueueAnotherStructureCheck(t *testing.T) {
 	store := &acquisitionMemoryStore{existing: domain.SourceMaterial{ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "existing-source", Title: "Existing"}}
 	checks := &recordingStructureChecks{}
-	_, err := NewService(store).WithSourceStructureCheckEnqueuer(checks).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
+	_, err := NewService(store, time.Now).WithSourceStructureCheckEnqueuer(checks).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: fixture(t)})
 	require.NoError(t, err)
 	assert.Empty(t, checks.calls, "reusing unchanged evidence is not a source-evidence change")
 }
@@ -299,7 +304,7 @@ func TestAcquisitionReuseDoesNotEnqueueAnotherStructureCheck(t *testing.T) {
 func TestImportForAcquisitionRequiresTheOriginOfADocumentDigest(t *testing.T) {
 	content := fixture(t)
 	store := &catalogDigestStore{}
-	_, err := NewService(store).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
+	_, err := NewService(store, time.Now).ImportForAcquisition(context.Background(), "owner-id", "de", AcquisitionContent{Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3"})
 	require.ErrorContains(t, err, "origin is required")
 	assert.Zero(t, store.puts, "nothing was stored")
 }

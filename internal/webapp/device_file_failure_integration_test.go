@@ -280,7 +280,7 @@ func TestClassicalGenerationFailureShowsInActivityAndBookDetailWithRetry(t *test
 	devices := auth.NewDeviceService(h.store)
 	device, err := devices.IssueDevice(h.ctx, h.owner.ID, "Palma")
 	require.NoError(t, err)
-	reader := webauth.RequireDeviceBasic(devices, readingfeed.New(h.store, h.files))
+	reader := webauth.RequireDeviceBasic(devices, readingfeed.New(h.store, h.files, time.Now))
 	request := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "/opds/books/"+h.bookID+"/file", nil)
 	request.SetBasicAuth(device.Device.Username, device.Password)
 	response := httptest.NewRecorder()

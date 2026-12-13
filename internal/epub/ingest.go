@@ -54,7 +54,9 @@ type Service struct {
 	structureChecks SourceStructureCheckEnqueuer
 }
 
-func NewService(store Store) *Service { return &Service{store: store, now: time.Now} }
+func NewService(store Store, now func() time.Time) *Service {
+	return &Service{store: store, now: now}
+}
 
 // WithSourceStructureCheckEnqueuer attaches the source structure check
 // scheduler. It returns the same service so callers can chain construction.

@@ -87,7 +87,7 @@ func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
 			return h.dir.RemoveUnreferenced(ctx, sha256, h.store.LibraryFileReferenced)
 		},
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
-			return epub.ImportLocalFile(ctx, epub.NewService(h.store), owner, language, bookID, file)
+			return epub.ImportLocalFile(ctx, epub.NewService(h.store, time.Now), owner, language, bookID, file)
 		},
 	})
 }

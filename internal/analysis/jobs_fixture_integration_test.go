@@ -30,7 +30,7 @@ func TestImportedMainTextFixtureAnalysisExcludesAncillaryText(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "main-text-e2e")
 	require.NoError(t, err)
 
-	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-main-text"))
+	imported, err := epub.NewService(store, time.Now).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-main-text"))
 	require.NoError(t, err)
 	assert.Contains(t, imported.Book.FullText, "Dies ist Zusatztext.")
 
@@ -129,7 +129,7 @@ func TestImportedGutenbergFixtureAnalysisExcludesDistributorText(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "gutenberg-e2e")
 	require.NoError(t, err)
 
-	imported, err := epub.NewService(store).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-gutenberg"))
+	imported, err := epub.NewService(store, time.Now).Import(ctx, owner.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-gutenberg"))
 	require.NoError(t, err)
 	assert.Contains(t, imported.Book.FullText, "Project Gutenberg licence text.")
 

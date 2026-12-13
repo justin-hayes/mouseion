@@ -120,7 +120,7 @@ type Service struct {
 	dictionaryPin func(language string) string
 	// idioms is Study's idiom switch; nil leaves Idioms out of the stream.
 	idioms *IdiomAvoidance
-	// now is the clock planning reconciles reports by; see WithClock.
+	// now is the clock planning reconciles reports by; NewService sets it.
 	now func() time.Time
 	// reviewContexts enables Review-context preparation. It is on by default;
 	// a harness that does not exercise rotation turns it off so its jobs and
@@ -144,16 +144,6 @@ func (s *Service) WithDictionaryPin(pin func(language string) string) *Service {
 // join the new-word stream (ADR 0137 §4); without it no Idiom is a candidate.
 func (s *Service) WithIdioms(idioms *IdiomAvoidance) *Service {
 	s.idioms = idioms
-	return s
-}
-
-// WithClock sets the clock planning reconciles Wrong-word reports by and
-// stamps planner trigger identifiers with. It must be the web app's clock: a
-// report the planning job ends releases its word for the start of the Study day
-// after this time, as the page request would (#2786). Without it the wall clock
-// is used.
-func (s *Service) WithClock(now func() time.Time) *Service {
-	s.now = now
 	return s
 }
 
@@ -193,7 +183,12 @@ func (s *Service) currentDictionaryPin(language string) string {
 
 // NewService returns the preparation enqueuer over the store and River client.
 // The one store value is split into the narrow seam each responsibility reads.
-func NewService(store serviceStore, client riverClient) *Service {
+// now is the clock planning reconciles Wrong-word reports by and stamps planner
+// trigger identifiers with. It must be the web app's clock: a report the
+// planning job ends releases its word for the start of the Study day after this
+// time, as the page request would (#2786). It is required, so only NewService
+// sets it.
+func NewService(store serviceStore, client riverClient, now func() time.Time) *Service {
 	return &Service{
 		planning:          store,
 		materialRead:      store,
@@ -204,7 +199,7 @@ func NewService(store serviceStore, client riverClient) *Service {
 		targets:           store,
 		reports:           store,
 		idiomReview:       store,
-		client:            client, now: time.Now, reviewContexts: true, primer: true,
+		client:            client, now: now, reviewContexts: true, primer: true,
 	}
 }
 
