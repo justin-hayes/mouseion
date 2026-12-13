@@ -296,7 +296,7 @@ func italianPrincipalParts(stored string) string {
 
 // frenchVerbForms lists a French verb's stored forms: the past participle and,
 // in parentheses, the auxiliary or auxiliaries it takes ("venu (être)";
-// "passé (être/avoir)"). It is empty unless the value holds two non-empty
+// "passé (avoir/être)"). It is empty unless the value holds two non-empty
 // parts, so a card never shows a half line.
 func frenchVerbForms(stored string) string {
 	parts := strings.Split(stored, principalPartsSeparator)

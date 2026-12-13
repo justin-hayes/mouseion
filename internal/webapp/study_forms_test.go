@@ -71,7 +71,7 @@ func TestStudyFormsLine(t *testing.T) {
 		{name: "French acute-i vowel noun elides", language: "fr", upos: "NOUN", headword: "île", entry: enrichment.LexicalEntry{Gender: "Fem", Plural: "îles"}, want: "l'île (f.), les îles"},
 		{name: "French verb taking être", language: "fr", upos: "VERB", headword: "venir", entry: enrichment.LexicalEntry{PrincipalParts: "venu · être"}, want: "venu (être)"},
 		{name: "French verb taking avoir", language: "fr", upos: "VERB", headword: "prendre", entry: enrichment.LexicalEntry{PrincipalParts: "pris · avoir"}, want: "pris (avoir)"},
-		{name: "French verb taking both auxiliaries", language: "fr", upos: "VERB", headword: "passer", entry: enrichment.LexicalEntry{PrincipalParts: "passé · être/avoir"}, want: "passé (être/avoir)"},
+		{name: "French verb taking both auxiliaries", language: "fr", upos: "VERB", headword: "passer", entry: enrichment.LexicalEntry{PrincipalParts: "passé · avoir/être"}, want: "passé (avoir/être)"},
 		{name: "French verb without forms", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{}, want: ""},
 		{name: "French verb with only a participle", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{PrincipalParts: "allé"}, want: ""},
 		{name: "French verb with an empty auxiliary", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{PrincipalParts: "allé ·  "}, want: ""},

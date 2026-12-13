@@ -369,7 +369,7 @@ committed corpus in default CI, so only the pinned-model replay is opt-in.
 ## Dictionary index
 
 The optional dictionary index supplies dictionary evidence and morphology (article, gender, plural, IPA,
-and German-first verb principal parts) for German, Italian, Modern Greek, French,
+and German, Italian and French verb principal parts) for German, Italian, Modern Greek, French,
 and Ancient Greek
 ([ADR 0064](adr/0064-dictionary-enrichment-provider.md)). It is a build
 artifact, not PostgreSQL state and not a service. After `make setup`, derive it
