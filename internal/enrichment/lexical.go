@@ -337,25 +337,28 @@ var greekContextStopWords = map[string]struct{}{
 	"ένας": {}, "ενας": {}, "ένα": {}, "ενα": {}, "μια": {}, "μία": {}, "μιας": {},
 }
 
-// frenchContextStopWords are basic French function words plus the negation
-// adverbs ne/n' and pas, which are not useful Lesk signal (ADR 0102).
+// frenchContextStopWords are basic French function words, including the elided
+// n' and qu' surfaces. The words that also leave vocabulary eligibility — the
+// negation adverbs ne/n' and pas, the answer non, literary point and restrictive
+// que — arrive through functionContextStopWords below (ADR 0102, #3903).
 var frenchContextStopWords = map[string]struct{}{
 	"a": {}, "ai": {}, "as": {}, "au": {}, "aux": {}, "avec": {}, "ce": {}, "ces": {},
 	"cet": {}, "cette": {}, "comme": {}, "d": {}, "dans": {}, "de": {}, "des": {}, "du": {},
 	"elle": {}, "elles": {}, "en": {}, "est": {}, "et": {}, "eux": {}, "il": {}, "ils": {},
 	"je": {}, "l": {}, "la": {}, "le": {}, "les": {}, "leur": {}, "leurs": {}, "lui": {},
-	"ma": {}, "mais": {}, "me": {}, "mes": {}, "moi": {}, "mon": {}, "n": {}, "ne": {},
+	"ma": {}, "mais": {}, "me": {}, "mes": {}, "moi": {}, "mon": {}, "n": {},
 	"nos": {}, "notre": {}, "nous": {}, "on": {}, "ont": {}, "ou": {}, "où": {}, "par": {},
-	"pas": {}, "pour": {}, "qu": {}, "que": {}, "qui": {}, "sa": {}, "se": {}, "ses": {},
+	"pour": {}, "qu": {}, "qui": {}, "sa": {}, "se": {}, "ses": {},
 	"si": {}, "son": {}, "sont": {}, "sur": {}, "ta": {}, "te": {}, "tes": {}, "toi": {},
 	"ton": {}, "tu": {}, "un": {}, "une": {}, "vos": {}, "votre": {}, "vous": {}, "y": {},
 }
 
 // functionContextStopWords are the function words that leave vocabulary
-// eligibility in their language (ADR 0140, #3876); they are no Lesk signal
-// either. They derive from domain.FunctionWordLemmas, so they cannot drift from
-// the eligibility list.
+// eligibility in their language (ADR 0140, #3876, #3903); they are no Lesk
+// signal either. They derive from domain.FunctionWordLemmas, so they cannot
+// drift from the eligibility list.
 var functionContextStopWords = map[string]map[string]struct{}{
+	"fr":  lexicalFunctionWordSet("fr"),
 	"grc": lexicalFunctionWordSet("grc"),
 	"la":  lexicalFunctionWordSet("la"),
 	"it":  lexicalFunctionWordSet("it"),
@@ -390,7 +393,10 @@ func isContextWord(language, word string) bool {
 		_, stop := greekContextStopWords[word]
 		return !stop
 	case "fr":
-		_, stop := frenchContextStopWords[word]
+		if _, stop := frenchContextStopWords[word]; stop {
+			return false
+		}
+		_, stop := functionContextStopWords["fr"][word]
 		return !stop
 	case "grc":
 		_, stop := functionContextStopWords["grc"][word]
