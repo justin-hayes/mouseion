@@ -46,6 +46,20 @@ def _language_family(language: str) -> str:
     return language.lower().replace("_", "-").split("-", 1)[0]
 
 
+def _italian_version_at_least(version: str | None, minimum: int) -> bool:
+    """Report whether an Italian normalization version includes a table.
+
+    An unparseable version is treated as the active rules, so only the
+    registered historical versions change their canonical output.
+    """
+    if version is None:
+        return True
+    try:
+        return int(version) >= minimum
+    except ValueError:
+        return True
+
+
 # The model's Named-entity labels map onto four types (ADR 0148). OTH and MISC
 # are the models' catch-alls for a name that is none of the three specific
 # types; an unrecognised label is recorded in the provenance and mapped to
@@ -141,6 +155,11 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# The Italian normalization versions that introduced each closed canonical
+# table. An analysis stamped with an earlier version keeps the canonical lemma
+# it recorded; only a new analysis applies the table (ADR 0186 §8).
+ITALIAN_ACCENT_CORRECTIONS_VERSION = 11
+ITALIAN_APOSTROPHE_APOCOPES_VERSION = 13
 # A closed table of grave-for-acute accent misspellings (ADR 0186 §4), applied
 # to the canonical lemma only: a book that prints *perchè* and one that prints
 # *perché* study one word, while the card keeps the printed spelling. It never
@@ -1872,7 +1891,9 @@ class ItalianProcomplementare:
     requires_a_infinitive: bool = False
     forbids_infinitive: bool = False
     requires_con_oblique: bool = False
-    forbids_locative: bool = False
+    forbids_bare_infinitive: bool = False
+    forbids_non_con_oblique: bool = False
+    forbids_first_or_second_person: bool = False
     forbidden_complements: frozenset[str] = frozenset()
 
 
@@ -1899,9 +1920,11 @@ _ITALIAN_CI_EXPL = _italian_clitic_requirement({"ci", "c'"}, {"expl"})
 # full signature match; the raw lemma and the source text stay untouched, and
 # an ambiguous signature keeps the base verb. Eight of the nine Full lemmas are
 # in the committed Italian Study frequency table (ADR 0160), so they enter Study
-# under the normal rules; sentirsela is absent (the table has only sentirselo),
-# so it never clears the floor and stays out of Study. The clitic tokens of a
-# recovered expression are PRON, so OccurrenceEligible never counts them.
+# under the normal rules; sentirsela itself is absent (the table has only
+# sentirselo), but the floor also sums the observed surface forms, and sento
+# alone scores 5.12 against the 3.0 floor, so the identity can enter Study when
+# the text supplies such a form. The clitic tokens of a recovered expression
+# are PRON, so OccurrenceEligible never counts them.
 ITALIAN_PROCOMPLEMENTARI = {
     "avere": ItalianProcomplementare(
         "avercela",
@@ -1909,17 +1932,39 @@ ITALIAN_PROCOMPLEMENTARI = {
         requires_con_oblique=True,
     ),
     "cavare": ItalianProcomplementare("cavarsela", (_ITALIAN_REFLEXIVE_EXPL, _ITALIAN_LA_OBJ)),
-    "entrare": ItalianProcomplementare("entrarci", (_ITALIAN_CI_EXPL,), forbids_locative=True),
+    "entrare": ItalianProcomplementare(
+        "entrarci", (_ITALIAN_CI_EXPL,), forbids_non_con_oblique=True
+    ),
     "fare": ItalianProcomplementare("farcela", (_ITALIAN_CE_EXPL, _ITALIAN_LA_OBJ)),
     "mettere": ItalianProcomplementare("metterci", (_ITALIAN_CI_EXPL,), requires_a_infinitive=True),
     "prendere": ItalianProcomplementare("prendersela", (_ITALIAN_CLUSTER_EXPL, _ITALIAN_LA_OBJ)),
-    "sentire": ItalianProcomplementare("sentirsela", (_ITALIAN_REFLEXIVE_EXPL, _ITALIAN_LA_OBJ)),
+    "sentire": ItalianProcomplementare(
+        "sentirsela",
+        (_ITALIAN_REFLEXIVE_EXPL, _ITALIAN_LA_OBJ),
+        # §2: a bare infinitival complement is the perception construction (*me
+        # la sentivo rombare*), not *sentirsela*; no complement (*Me la sento*)
+        # or a *di*-marked one (*non me la sento di uscire*) still recovers.
+        forbids_bare_infinitive=True,
+    ),
     "stare": ItalianProcomplementare(
         "starci",
         (_ITALIAN_CI_EXPL,),
-        forbidden_complements=frozenset({"nsubj", "obj", "iobj", "obl", "nmod", "ccomp"}),
+        # §2: *ci* is the verb's only complement. A subject (nominal or
+        # clausal), object, locative/oblique complement or clause complement
+        # keeps *stare*; xcomp and csubj are the clausal complements apart
+        # from ccomp.
+        forbidden_complements=frozenset(
+            {"nsubj", "csubj", "obj", "iobj", "obl", "nmod", "ccomp", "xcomp"}
+        ),
     ),
-    "volere": ItalianProcomplementare("volerci", (_ITALIAN_CI_EXPL,), forbids_infinitive=True),
+    "volere": ItalianProcomplementare(
+        "volerci",
+        (_ITALIAN_CI_EXPL,),
+        # §2: a first- or second-person *ci* is reciprocal or locative (*ci
+        # volevamo bene*), not the impersonal third-person *volerci*.
+        forbids_infinitive=True,
+        forbids_first_or_second_person=True,
+    ),
 }
 
 
@@ -2003,38 +2048,89 @@ def _italian_has_con_oblique(tokens: list[Any], verb_ordinal: int) -> bool:
     )
 
 
-_ITALIAN_LOCATIVE_MARKERS = frozenset(
-    {
-        "a",
-        "da",
-        "dentro",
-        "dietro",
-        "fra",
-        "fuori",
-        "in",
-        "presso",
-        "sopra",
-        "sotto",
-        "su",
-        "tra",
-        "verso",
-    }
-)
-_ITALIAN_LOCATIVE_ADVERBS = frozenset(
-    {"dentro", "fuori", "là", "li", "lì", "qua", "qui", "sopra", "sotto", "vicino"}
-)
+def _italian_has_bare_infinitive(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report an infinitival xcomp/ccomp complement not introduced by *di*.
+
+    *sentire* + *la* + a bare infinitive is the perception construction (*me la
+    sentivo rombare*), not *sentirsela*. The idiom takes either no complement
+    (*Me la sento*) or a *di*-marked one (*non me la sento di uscire*), so only
+    the unmarked shape keeps the base verb.
+    """
+    return any(
+        token.head == verb_ordinal
+        and token.dependency in {"xcomp", "ccomp"}
+        and token.pos == "VERB"
+        and not _italian_has_marker(tokens, ordinal, {"di"})
+        for ordinal, token in enumerate(tokens)
+    )
 
 
-def _italian_has_locative(tokens: list[Any], verb_ordinal: int) -> bool:
-    """Report a locative obl or nmod complement of the verb."""
-    for ordinal, token in enumerate(tokens):
-        if token.head != verb_ordinal or token.dependency not in {"obl", "nmod"}:
-            continue
-        if _italian_has_marker(tokens, ordinal, _ITALIAN_LOCATIVE_MARKERS):
-            return True
-        if _italian_folded_surface(token.surface) in _ITALIAN_LOCATIVE_ADVERBS:
-            return True
-    return False
+def _italian_has_non_con_oblique(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report an obl or nmod complement not introduced by *con*.
+
+    A spatial, temporal or measure oblique marks the literal *entrare* (*quando
+    c'entrai la prima volta*, *ci sarebbe entrato per ritto un pagliaio*), so
+    only a *con* oblique recovers the idiomatic *entrarci* (*non c'entra con
+    te*). The clause's own marker is not a complement and is not read here.
+    """
+    return any(
+        token.head == verb_ordinal
+        and token.dependency in {"obl", "nmod"}
+        and not _italian_has_marker(tokens, ordinal, {"con"})
+        for ordinal, token in enumerate(tokens)
+    )
+
+
+def _italian_person(token: Any) -> str | None:
+    """Return the token's analyzer Person, when it supplied one."""
+    morphology = getattr(token, "morphology", None)
+    if not morphology:
+        return None
+    return morphology.get("Person") or None
+
+
+def _italian_first_or_second_person(tokens: list[Any], verb_ordinal: int) -> bool:
+    """Report a first- or second-person finite verb or auxiliary.
+
+    The finite verb carries the person; a compound form carries it on the
+    auxiliary and its participle has none. No Person evidence is not a first or
+    second person, so a parse without morphology keeps the third-person reading.
+    """
+    candidates = [tokens[verb_ordinal]]
+    candidates.extend(
+        token
+        for token in tokens
+        if token.head == verb_ordinal and token.dependency.startswith("aux")
+    )
+    return any(_italian_person(token) in {"1", "2"} for token in candidates)
+
+
+def _italian_forbidden_shape(
+    entry: ItalianProcomplementare, tokens: list[Any], verb_ordinal: int
+) -> bool:
+    """Report a complement or person guard that keeps the base verb (§2)."""
+    return (
+        (
+            bool(entry.forbidden_complements)
+            and _italian_has_complement(tokens, verb_ordinal, entry.forbidden_complements)
+        )
+        or (entry.forbids_infinitive and _italian_has_complement(tokens, verb_ordinal, {"xcomp"}))
+        or (entry.forbids_bare_infinitive and _italian_has_bare_infinitive(tokens, verb_ordinal))
+        or (entry.forbids_non_con_oblique and _italian_has_non_con_oblique(tokens, verb_ordinal))
+        or (
+            entry.forbids_first_or_second_person
+            and _italian_first_or_second_person(tokens, verb_ordinal)
+        )
+    )
+
+
+def _italian_missing_required_shape(
+    entry: ItalianProcomplementare, tokens: list[Any], verb_ordinal: int
+) -> bool:
+    """Report a signature shape the entry requires and the parse lacks (§2)."""
+    return (
+        entry.requires_a_infinitive and not _italian_has_a_infinitive(tokens, verb_ordinal)
+    ) or (entry.requires_con_oblique and not _italian_has_con_oblique(tokens, verb_ordinal))
 
 
 def italian_procomplementare_match(
@@ -2059,16 +2155,9 @@ def italian_procomplementare_match(
     matched = _italian_match_clitic_requirements(clitics, entry.clitics)
     if matched is None:
         return None
-    blocked = (
-        (
-            bool(entry.forbidden_complements)
-            and _italian_has_complement(tokens, verb_ordinal, entry.forbidden_complements)
-        )
-        or (entry.requires_a_infinitive and not _italian_has_a_infinitive(tokens, verb_ordinal))
-        or (entry.forbids_infinitive and _italian_has_complement(tokens, verb_ordinal, {"xcomp"}))
-        or (entry.requires_con_oblique and not _italian_has_con_oblique(tokens, verb_ordinal))
-        or (entry.forbids_locative and _italian_has_locative(tokens, verb_ordinal))
-    )
+    blocked = _italian_forbidden_shape(
+        entry, tokens, verb_ordinal
+    ) or _italian_missing_required_shape(entry, tokens, verb_ordinal)
     return None if blocked else matched
 
 
@@ -2725,7 +2814,7 @@ class Producer:
         return _language_family(language) == "it"
 
     @staticmethod
-    def _canonical_lemma(language: str, lemma: str) -> str:
+    def _canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
@@ -2743,14 +2832,18 @@ class Producer:
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
-            # apostrophe in the canonical lemma only. The closed accent table
-            # then corrects a grave-for-acute misspelling so both spellings
-            # share one identity.
+            # apostrophe in the canonical lemma only. Each closed table applies
+            # from the version that introduced it, so an analysis stamped with
+            # an earlier version reproduces its recorded canonical lemma.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
-            value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
-            # ADR 0186 §5: identity is always the full form. The closed table
-            # runs after the apostrophe fold, so both spellings reach one entry.
-            value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
+            italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
+            if _italian_version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
+                value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
+            if _italian_version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
+                # ADR 0186 §5: identity is always the full form. The closed
+                # table runs after the apostrophe fold, so both spellings reach
+                # one entry.
+                value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod
@@ -2762,3 +2855,14 @@ class Producer:
             start_offset=start,
             end_offset=end,
         )
+
+
+def canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
+    """Return a language's canonical lemma for an analyzer lemma.
+
+    ``version`` selects the Italian normalization version whose closed tables
+    apply; omit it for the active version. This is the public form of
+    ``Producer._canonical_lemma`` for readers that re-derive an analyzer lemma
+    from an already normalized artifact.
+    """
+    return Producer._canonical_lemma(language, lemma, version=version)

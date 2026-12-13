@@ -159,13 +159,6 @@ meaning that exists only under its own pronominal headword, such as `s'en aller`
 "to go away, to leave". The contextual Gloss covers it on the card: `Il s'en
 va…` must get a "go away/leave" Gloss.
 
-**Amendment ([ADR 0186](0186-italian-vocabulary-identity.md) §1).** This
-base-lemma grouping is the **compositional** case of that ADR's opaque-vs-
-compositional rule. French keeps it unchanged: a compositional pronominal verb
-keeps the base verb, and a multiword headword such as *s'en prendre à* is an
-Idiom (ADR 0137). ADR 0186 adds the opaque case for a single-word headword on a
-closed list; it does not change any French identity or behaviour.
-
 ### Eligibility and stopwords
 
 French selection excludes ADV `ne`/`n'` (lemma *ne*) and ADV `pas` from
