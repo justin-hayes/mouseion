@@ -17,6 +17,7 @@ from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     TokenizerToken,
+    italian_verb_clitics,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
@@ -1933,6 +1934,196 @@ def test_italian_clitic_recovery_restores_a_gerund_host_and_rejects_an_open_endi
         ("vedere", "VERB"),
         ("vedolare", "VERB"),
     ]
+
+
+def _italian_sequence(text: str, specs: list[tuple[str, str, str, str, int]]) -> list[Any]:
+    """Build staged Stanza tokens with contiguous spans in ``text``.
+
+    Each spec is ``(surface, lemma, upos, dependency, head_id)`` and its id is
+    its position, so a clitic's ``head`` names the verb it depends on.
+    """
+    cursor = 0
+    tokens = []
+    for ordinal, (surface, lemma, upos, dependency, head) in enumerate(specs, start=1):
+        start = text.index(surface, cursor)
+        end = start + len(surface)
+        cursor = end
+        tokens.append(
+            token(
+                surface,
+                word(
+                    surface, lemma, upos, None, start, end, id=ordinal, head=head, deprel=dependency
+                ),
+            )
+        )
+    return tokens
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+def test_italian_inherently_pronominal_verbs_take_their_si_headword(apostrophe: str) -> None:
+    """A reflexive clitic on a closed-list verb rewrites only the canonical lemma."""
+    text = f"Mi pento, si accorse, s{apostrophe}arrabbia, ci vergogniamo, ti lamenti, vi fidate."
+    specs = [
+        ("Mi", "mi", "PRON", "iobj", 2),
+        ("pento", "pentire", "VERB", "root", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("si", "si", "PRON", "expl", 5),
+        ("accorse", "accorgere", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        (f"s{apostrophe}", "si", "PRON", "expl", 8),
+        ("arrabbia", "arrabbiare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("ci", "ci", "PRON", "expl", 11),
+        ("vergogniamo", "vergognare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("ti", "ti", "PRON", "iobj", 14),
+        ("lamenti", "lamentare", "VERB", "conj", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("vi", "vi", "PRON", "expl", 17),
+        ("fidate", "fidare", "VERB", "conj", 2),
+        (".", ".", "PUNCT", "punct", 2),
+    ]
+
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+
+    assert {
+        token.surface: (token.raw_lemma, token.canonical_lemma)
+        for token in sentence.tokens
+        if token.pos == "VERB"
+    } == {
+        "pento": ("pentire", "pentirsi"),
+        "accorse": ("accorgere", "accorgersi"),
+        "arrabbia": ("arrabbiare", "arrabbiarsi"),
+        "vergogniamo": ("vergognare", "vergognarsi"),
+        "lamenti": ("lamentare", "lamentarsi"),
+        "fidate": ("fidare", "fidarsi"),
+    }
+
+
+def test_italian_alternating_reflexives_keep_the_base_verb() -> None:
+    """*alzarsi* and *lavarsi* share the base verb, so no identity changes."""
+    text = "Mi alzo e mi lavo."
+    specs = [
+        ("Mi", "mi", "PRON", "expl", 2),
+        ("alzo", "alzare", "VERB", "root", 2),
+        ("e", "e", "CCONJ", "cc", 5),
+        ("mi", "mi", "PRON", "obj", 5),
+        ("lavo", "lavare", "VERB", "conj", 2),
+        (".", ".", "PUNCT", "punct", 2),
+    ]
+
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+
+    assert [token.canonical_lemma for token in sentence.tokens if token.pos == "VERB"] == [
+        "alzare",
+        "lavare",
+    ]
+
+
+def test_italian_impersonal_and_passive_si_keep_the_base_verb() -> None:
+    """An impersonal or passive *si* is not a reflexive clitic (ADR 0186 §6)."""
+    impersonal_text = "si pento"
+    impersonal = _italian_stub_sentence(
+        impersonal_text,
+        _italian_sequence(
+            impersonal_text,
+            [
+                ("si", "si", "PRON", "expl:impers", 2),
+                ("pento", "pentire", "VERB", "root", 2),
+            ],
+        ),
+    )
+
+    passive_text = "si è pentito"
+    passive = _italian_stub_sentence(
+        passive_text,
+        _italian_sequence(
+            passive_text,
+            [
+                ("si", "si", "PRON", "expl", 3),
+                ("è", "essere", "AUX", "aux:pass", 3),
+                ("pentito", "pentire", "VERB", "root", 3),
+            ],
+        ),
+    )
+
+    assert [token.canonical_lemma for token in impersonal.tokens if token.pos == "VERB"] == [
+        "pentire"
+    ]
+    assert [token.canonical_lemma for token in passive.tokens if token.pos == "VERB"] == ["pentire"]
+
+
+def test_italian_enclitic_infinitives_take_the_si_headword() -> None:
+    """*fidarti* and a split *lamentarsi* recover from the written surfaces."""
+    text = "Devi fidarti, e il continuo lamentarsi stanca."
+    specs = [
+        ("Devi", "dovere", "AUX", "aux", 2),
+        ("fidarti", "fidare", "VERB", "root", 2),
+        (",", ",", "PUNCT", "punct", 2),
+        ("e", "e", "CCONJ", "cc", 9),
+        ("il", "il", "DET", "det", 7),
+        ("continuo", "continuo", "ADJ", "amod", 7),
+        ("lamentar", "lamentare", "VERB", "nsubj", 9),
+        ("si", "si", "PRON", "expl", 9),
+        ("stanca", "stancare", "VERB", "conj", 2),
+        (".", ".", "PUNCT", "punct", 2),
+    ]
+
+    sentence = _italian_stub_sentence(text, _italian_sequence(text, specs))
+
+    assert {
+        token.surface: token.canonical_lemma for token in sentence.tokens if token.pos == "VERB"
+    } == {
+        "fidarti": "fidarsi",
+        "lamentar": "lamentarsi",
+        "stanca": "stancare",
+    }
+
+
+def test_italian_clitic_reader_reads_surfaces_not_the_lemma_flip() -> None:
+    """The elided clitic's lemma flips lo/il; its folded surface is stable."""
+    for apostrophe in ("'", "’"):
+        text = f"ce l{apostrophe}ho fatta"
+        sentence = _italian_stub_sentence(
+            text,
+            _italian_sequence(
+                text,
+                [
+                    ("ce", "ce", "PRON", "expl", 4),
+                    (f"l{apostrophe}", "il", "PRON", "obj", 4),
+                    ("ho", "avere", "AUX", "aux", 4),
+                    ("fatta", "fare", "VERB", "root", 4),
+                ],
+            ),
+        )
+
+        assert [
+            (clitic.surface, clitic.relation)
+            for clitic in italian_verb_clitics(list(sentence.tokens), 3)
+        ] == [("ce", "expl"), ("l'", "obj")]
+
+
+def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
+    """*di me* is a strong pronoun, not a clitic, so the enclitic still reads."""
+    text = "Devi darti di me."
+    sentence = _italian_stub_sentence(
+        text,
+        _italian_sequence(
+            text,
+            [
+                ("Devi", "dovere", "AUX", "aux", 2),
+                ("darti", "dare", "VERB", "root", 2),
+                ("di", "di", "ADP", "case", 4),
+                ("me", "me", "PRON", "obl", 2),
+                (".", ".", "PUNCT", "punct", 2),
+            ],
+        ),
+    )
+
+    assert [
+        (clitic.surface, clitic.relation)
+        for clitic in italian_verb_clitics(list(sentence.tokens), 1)
+    ] == [("ti", "enclitic")]
 
 
 def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:
@@ -4490,7 +4681,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "11"
+    assert artifact.normalization_profile.version == "12"
 
 
 def test_italian_accent_misspellings_share_one_canonical_identity() -> None:
@@ -4790,7 +4981,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "11")
+    assert producer.normalization_identity("it") == ("italian", "12")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

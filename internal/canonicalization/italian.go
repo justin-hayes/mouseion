@@ -20,7 +20,7 @@ const (
 	// table; only the producer's analysis differs by version, so this package
 	// has no version-specific canonicalization.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "11"
+	ItalianProfileVersion = "12"
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -34,7 +34,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}
 
 // italianLegacyProfile resolves the pre-profile analyses: they were normalized
 // with the language-neutral unicode-casefold rules under the producer's 1.5.0

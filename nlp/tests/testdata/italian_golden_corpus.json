@@ -1772,7 +1772,7 @@
       {
        "surface": "fidarti",
        "raw_lemma": "fidare",
-       "canonical_lemma": "fidare",
+       "canonical_lemma": "fidarsi",
        "pos": "VERB",
        "span": [
         34,
@@ -1843,14 +1843,14 @@
       },
       {
        "form": "fidarti",
-       "lemma": "fidare",
+       "lemma": "fidarsi",
        "pos": "VERB",
        "span": [
         34,
         41
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "posso",
@@ -5035,7 +5035,7 @@
       {
        "surface": "pentito",
        "raw_lemma": "pentito",
-       "canonical_lemma": "pentire",
+       "canonical_lemma": "pentirsi",
        "pos": "VERB",
        "span": [
         5,
@@ -5183,14 +5183,13 @@
      "targets": [
       {
        "form": "pentito",
-       "lemma": "pentire",
+       "lemma": "pentirsi",
        "pos": "VERB",
        "span": [
         5,
         12
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {
@@ -5263,7 +5262,7 @@
       {
        "surface": "accorse",
        "raw_lemma": "accorrere",
-       "canonical_lemma": "accorgere",
+       "canonical_lemma": "accorgersi",
        "pos": "VERB",
        "span": [
         11,
@@ -5397,14 +5396,13 @@
      "targets": [
       {
        "form": "accorse",
-       "lemma": "accorgere",
+       "lemma": "accorgersi",
        "pos": "VERB",
        "span": [
         11,
         18
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "repaired": true
       },
       {
@@ -5461,7 +5459,7 @@
       {
        "surface": "vergogno",
        "raw_lemma": "vergognare",
-       "canonical_lemma": "vergognare",
+       "canonical_lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         3,
@@ -5600,14 +5598,14 @@
      "targets": [
       {
        "form": "vergogno",
-       "lemma": "vergognare",
+       "lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         3,
         11
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "scritto",
@@ -5900,7 +5898,7 @@
       {
        "surface": "arrabbiati",
        "raw_lemma": "arrabbiare",
-       "canonical_lemma": "arrabbiare",
+       "canonical_lemma": "arrabbiarsi",
        "pos": "VERB",
        "span": [
         75,
@@ -5954,14 +5952,14 @@
       },
       {
        "form": "arrabbiati",
-       "lemma": "arrabbiare",
+       "lemma": "arrabbiarsi",
        "pos": "VERB",
        "span": [
         75,
         85
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "guardavamo",
@@ -11761,7 +11759,7 @@
       {
        "surface": "vergognava",
        "raw_lemma": "vergognare",
-       "canonical_lemma": "vergognare",
+       "canonical_lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         38,
@@ -11881,14 +11879,14 @@
       },
       {
        "form": "vergognava",
-       "lemma": "vergognare",
+       "lemma": "vergognarsi",
        "pos": "VERB",
        "span": [
         38,
         48
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "stesso",
@@ -20420,7 +20418,7 @@
       {
        "surface": "lamentar",
        "raw_lemma": "lamentare",
-       "canonical_lemma": "lamentare",
+       "canonical_lemma": "lamentarsi",
        "pos": "VERB",
        "span": [
         53,
@@ -20532,14 +20530,14 @@
       },
       {
        "form": "lamentarsi",
-       "lemma": "lamentare",
+       "lemma": "lamentarsi",
        "pos": "VERB",
        "span": [
         53,
         63
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "repaired": true
       },
       {
        "form": "continuo",
