@@ -82,8 +82,10 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148).
-FRENCH_NORMALIZATION_VERSION = "4"
+# Version 4 adds Named entities (ADR 0148). Version 8 rejoins an analyzer split
+# French compound when the joined written form is a committed dictionary
+# headword (*rendez-vous*, *presqu'île*, *entr'ouvrit*).
+FRENCH_NORMALIZATION_VERSION = "8"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -373,6 +375,126 @@ def load_italian_lemma_exceptions(
 
 
 ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
+
+
+def _french_compound_headwords_path() -> Path:
+    """Return the reviewed French compound-headword artifact beside the package."""
+    return Path(__file__).resolve().parents[2] / "french_compound_headwords.json"
+
+
+# The Universal POS tags a compound-headword record may name. A record outside
+# this closed set is malformed: the merge stamps the dictionary's own reading.
+FRENCH_COMPOUND_UPOS = frozenset(
+    {
+        "ADJ",
+        "ADP",
+        "ADV",
+        "AUX",
+        "CCONJ",
+        "DET",
+        "INTJ",
+        "NOUN",
+        "NUM",
+        "PART",
+        "PRON",
+        "PROPN",
+        "PUNCT",
+        "SCONJ",
+        "SYM",
+        "VERB",
+        "X",
+    }
+)
+FRENCH_COMPOUND_SEPARATORS = frozenset({"-", "'", "\u2019"})
+# French elides these function words before the word they introduce. A merge
+# must never absorb one into the next word, so they are refused before the
+# headword lookup even when the joined string is a dictionary entry
+# (*d'abord*, *jusqu'à*). Content-word elisions (*presqu'île*, *aujourd'hui*,
+# *quelqu'un*, *entr'ouvrir*) are not in this closed set.
+FRENCH_ELIDED_FUNCTION_WORDS = frozenset(
+    {
+        "c'",
+        "d'",
+        "j'",
+        "l'",
+        "lorsqu'",
+        "m'",
+        "n'",
+        "puisqu'",
+        "qu'",
+        "quoiqu'",
+        "s'",
+        "t'",
+        "jusqu'",
+    }
+)
+
+
+@cache
+def load_french_compound_headwords(
+    path: Path | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Load and validate the reviewed French compound-headword artifact.
+
+    The artifact is closed: each key is a single word joined by a hyphen or an
+    internal apostrophe, and each value is the dictionary's current headword and
+    its Universal POS. The producer cannot read the SQLite dictionary index at
+    serve time, so this committed derivation from the same Kaikki dump is the
+    only headword evidence a re-merge may consult.
+    """
+    with (path or _french_compound_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != ("french-compound-headwords/1"):
+        raise ValueError("the French compound-headword artifact has an unknown version")
+    records = document.get("headwords")
+    if not isinstance(records, dict) or not records:
+        raise ValueError("the French compound-headword artifact has no headwords")
+    headwords: dict[str, tuple[str, str]] = {}
+    for surface, record in records.items():
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or any(character.isspace() for character in surface)
+            or not any(separator in surface[1:-1] for separator in FRENCH_COMPOUND_SEPARATORS)
+            or not isinstance(record, list)
+            or len(record) != 2
+            or not all(isinstance(value, str) and value for value in record)
+        ):
+            raise ValueError(f"malformed French compound headword: {surface!r} -> {record!r}")
+        lemma, upos = record
+        if lemma != lemma.strip() or any(character.isspace() for character in lemma):
+            raise ValueError(f"malformed French compound lemma: {surface!r} -> {lemma!r}")
+        if upos not in FRENCH_COMPOUND_UPOS:
+            raise ValueError(f"unknown French compound UPOS: {surface!r} -> {upos!r}")
+        headwords[surface] = (lemma, upos)
+    return headwords
+
+
+def french_compound_headwords() -> dict[str, tuple[str, str]]:
+    """Return the reviewed French compound-headword lexicon, loaded once."""
+    return load_french_compound_headwords()
+
+
+def _french_folded_compound(surface: str) -> str:
+    """Return a French written form folded for the compound-headword lookup."""
+    return _clean_surface(unicodedata.normalize("NFC", surface)).casefold().replace("\u2019", "'")
+
+
+def french_compound_headword(surface: str) -> tuple[str, str] | None:
+    """Return a French compound word's current headword and UPOS, or None.
+
+    This is the shared headword guard: a component the analyzer split at the
+    same hyphen or apostrophe is one dictionary word and must not be split (or
+    must be rejoined), while a form the dictionary does not hold stays as the
+    analyzer produced it.
+    """
+    return french_compound_headwords().get(_french_folded_compound(surface))
+
+
+def french_is_elided_function_word(surface: str) -> bool:
+    """Say whether a French surface is an elided function word that never merges."""
+    return _french_folded_compound(surface) in FRENCH_ELIDED_FUNCTION_WORDS
 
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
@@ -1519,8 +1641,8 @@ def _collapse_italian_unaccepted_split(token: Any) -> tuple[_SyntheticToken, dic
     )
 
 
-def _remap_italian_heads(tokens: list[Any], remap: dict[int, int]) -> None:
-    """Point every head that named a dropped split fragment at its merged word."""
+def _remap_merged_heads(tokens: list[Any], remap: dict[int, int]) -> None:
+    """Point every head that named a dropped merged fragment at its kept word."""
     if not remap:
         return
     for token in tokens:
@@ -1668,7 +1790,151 @@ def repair_italian_multiword_tokens(tokens: list[Any]) -> list[Any]:
             repaired.append(split_token)
             continue
         repaired.append(token)
-    _remap_italian_heads(repaired, remap)
+    _remap_merged_heads(repaired, remap)
+    return repaired
+
+
+def _single_word(token: Any) -> Any | None:
+    """Return a token's only word, or None when it has several or none."""
+    words = getattr(token, "words", [])
+    return words[0] if len(words) == 1 else None
+
+
+def _french_boundary_is_tight(left: Any, right: Any) -> bool:
+    """Say whether two tokens are adjacent with no source character between."""
+    left_end = getattr(left, "end_char", None)
+    right_start = getattr(right, "start_char", None)
+    return left_end is not None and right_start is not None and left_end == right_start
+
+
+def _french_joined_surface(tokens: list[Any], first: int, last: int, text: str) -> str | None:
+    """Return the source slice the run spans, or None when it holds whitespace."""
+    start = getattr(tokens[first], "start_char", None)
+    end = getattr(tokens[last], "end_char", None)
+    if start is None or end is None or not isinstance(text, str) or end > len(text):
+        return None
+    joined = text[start:end]
+    if not joined or any(character.isspace() for character in joined):
+        return None
+    return joined
+
+
+def _french_compound_run(
+    tokens: list[Any], first: int, text: str
+) -> tuple[int, tuple[str, str]] | None:
+    """Return the longest compound headword run starting at one lexical token."""
+    head = _single_word(tokens[first])
+    if head is None or not head.upos or head.upos == "PUNCT":
+        return None
+    if french_is_elided_function_word(getattr(head, "text", "")):
+        return None
+    best: tuple[int, tuple[str, str]] | None = None
+    last = first
+    while last + 1 < len(tokens):
+        if not _french_boundary_is_tight(tokens[last], tokens[last + 1]):
+            break
+        last += 1
+        word = _single_word(tokens[last])
+        if word is None:
+            break
+        if not word.upos or word.upos == "PUNCT":
+            continue
+        joined = _french_joined_surface(tokens, first, last, text)
+        if joined is None:
+            break
+        entry = french_compound_headword(joined)
+        if entry is not None:
+            best = (last, entry)
+    return best
+
+
+def _merge_french_compound(
+    tokens: list[Any], first: int, last: int, entry: tuple[str, str], text: str
+) -> tuple[_SyntheticToken, dict[int, int]]:
+    """Rebuild one split French compound as the dictionary's single word.
+
+    The fragment whose analyzer reading the dictionary's part of speech matches
+    keeps its id, dependency and morphology, so the compound lands where the
+    analyzer put the word inside it; every dropped fragment's id is remapped.
+    """
+    lemma, upos = entry
+    parts = [tokens[index].words[0] for index in range(first, last + 1)]
+    # The rightmost reading that matches the dictionary's part of speech is the
+    # compound's lexical head (*ouvrit* after the dated *entr'*), so its
+    # morphology describes the joined word.
+    source = next((word for word in reversed(parts) if word.upos == upos), parts[-1])
+    written = _french_joined_surface(tokens, first, last, text) or "".join(
+        getattr(part, "text", "") for part in parts
+    )
+    start = getattr(tokens[first], "start_char", None)
+    end = getattr(tokens[last], "end_char", None)
+    kept_id = getattr(source, "id", None) or 0
+    dropped = {
+        word.id for word in parts if getattr(word, "id", None) is not None and word.id != kept_id
+    }
+    remap = dict.fromkeys(dropped, kept_id)
+    head = getattr(source, "head", 0)
+    deprel = str(getattr(source, "deprel", ""))
+    if head in dropped or head == kept_id:
+        # The source fragment's own governor is inside the compound (*ouvrit*
+        # heads to the dropped *entr'*), so take a governor from outside it.
+        outside = next(
+            (
+                word
+                for word in parts
+                if getattr(word, "head", 0) not in dropped and getattr(word, "head", 0) != kept_id
+            ),
+            None,
+        )
+        head = getattr(outside, "head", 0) if outside is not None else 0
+        deprel = str(getattr(outside, "deprel", "root")) if outside is not None else "root"
+    return (
+        _SyntheticToken(
+            text=written,
+            start_char=start,
+            end_char=end,
+            words=[
+                _SyntheticWord(
+                    text=written,
+                    lemma=lemma,
+                    upos=upos,
+                    feats=getattr(source, "feats", None),
+                    start_char=start,
+                    end_char=end,
+                    id=kept_id,
+                    head=head,
+                    deprel=deprel,
+                    xpos=getattr(source, "xpos", None),
+                )
+            ],
+        ),
+        remap,
+    )
+
+
+def repair_french_compound_tokens(tokens: list[Any], text: str) -> list[Any]:
+    """Rejoin a French compound the analyzer split at a hyphen or apostrophe.
+
+    Adjacent words with no space between them are re-merged only when the joined
+    written form is a committed dictionary headword, and the canonical lemma is
+    the dictionary's current headword (*entr'ouvrit* -> *entrouvrir*). Elided
+    function words (*l'*, *d'*, *qu'*, *jusqu'*) never merge.
+    """
+    repaired: list[Any] = []
+    remap: dict[int, int] = {}
+    index = 0
+    while index < len(tokens):
+        matched = _french_compound_run(tokens, index, text)
+        if matched is None:
+            repaired.append(tokens[index])
+            index += 1
+            continue
+        last, entry = matched
+        merged, dropped = _merge_french_compound(tokens, index, last, entry, text)
+        repaired.append(merged)
+        remap.update(dropped)
+        index = last + 1
+    _remap_merged_heads(repaired, remap)
     return repaired
 
 
@@ -1780,6 +2046,8 @@ class Producer:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
         sentence_tokens = sentence.tokens
+        if self._is_french(language):
+            sentence_tokens = repair_french_compound_tokens(sentence_tokens, sentence.text)
         if self._is_italian(language):
             sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
         words = self._sentence_words(sentence_tokens)

@@ -17,12 +17,15 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	//
-	// Version 4 adds Named entities (ADR 0148); version 2 records the dialogue
-	// segmentation that keeps an en dash or horizontal bar with the line it
-	// introduces; version 1 stays registered for reproducible historical
-	// analysis.
+	// Version 4 adds Named entities (ADR 0148); version 8 rejoins a French
+	// compound the analyzer split at a hyphen or apostrophe when the joined
+	// written form is a committed dictionary headword (*rendez-vous*,
+	// *presqu'île*, *entr'ouvrit*); versions 5-7 are the parallel repairs that
+	// landed between them. Version 2 records the dialogue segmentation that
+	// keeps an en dash or horizontal bar with the line it introduces; version 1
+	// stays registered for reproducible historical analysis.
 	FrenchProfileName    = "french"
-	FrenchProfileVersion = "4"
+	FrenchProfileVersion = "8"
 
 	// frenchLanguage is the base language tag the profile serves and the
 	// language the registry treats as a dedicated-profile language.
@@ -39,7 +42,7 @@ const (
 
 // frenchHistoricalVersions are the earlier French profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var frenchHistoricalVersions = []string{"1", "2", "3"}
+var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7"}
 
 // FrenchProfile derives vocabulary identity keys for French. It applies NFC
 // normalization and full Unicode case folding while keeping accents
