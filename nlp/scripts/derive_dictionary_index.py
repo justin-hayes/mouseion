@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unicodedata
 from collections import OrderedDict
@@ -22,6 +23,11 @@ from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
 from xml.etree import ElementTree
+
+# The script runs directly from the Makefile without PYTHONPATH, so put the
+# package root on the path before importing the shared Italian contraction table.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
 
 LANGUAGES = {"de", "it", "el", "fr"}
 # Ancient Greek entries come from English Wiktionary too, but they are stored
@@ -84,62 +90,10 @@ DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 GERMAN_IDIOM_PLACEHOLDERS = frozenset(
     {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
 )
-# An Italian articulated preposition is one written word but two analysis
-# tokens (*al* is *a* + *il*). An idiom headword word must expand to the same
-# pair, or the ordered matcher never sees the tokens the analyzer produced.
-# The elided forms keep the apostrophe in the first component, as the analyzer
-# writes it (*dell'* is *di* + *l'*).
-ITALIAN_IDIOM_CONTRACTIONS = {
-    "al": ("a", "il"),
-    "allo": ("a", "lo"),
-    "alla": ("a", "la"),
-    "all'": ("a", "l'"),
-    "ai": ("a", "i"),
-    "agli": ("a", "gli"),
-    "alle": ("a", "le"),
-    "del": ("di", "il"),
-    "dello": ("di", "lo"),
-    "della": ("di", "la"),
-    "dell'": ("di", "l'"),
-    "dei": ("di", "i"),
-    "degli": ("di", "gli"),
-    "delle": ("di", "le"),
-    "nel": ("in", "il"),
-    "nello": ("in", "lo"),
-    "nella": ("in", "la"),
-    "nell'": ("in", "l'"),
-    "nei": ("in", "i"),
-    "negli": ("in", "gli"),
-    "nelle": ("in", "le"),
-    "sul": ("su", "il"),
-    "sullo": ("su", "lo"),
-    "sulla": ("su", "la"),
-    "sull'": ("su", "l'"),
-    "sui": ("su", "i"),
-    "sugli": ("su", "gli"),
-    "sulle": ("su", "le"),
-    "dal": ("da", "il"),
-    "dallo": ("da", "lo"),
-    "dalla": ("da", "la"),
-    "dall'": ("da", "l'"),
-    "dai": ("da", "i"),
-    "dagli": ("da", "gli"),
-    "dalle": ("da", "le"),
-    "col": ("con", "il"),
-    "collo": ("con", "lo"),
-    "colla": ("con", "la"),
-    "coll'": ("con", "l'"),
-    "coi": ("con", "i"),
-    "cogli": ("con", "gli"),
-    "colle": ("con", "le"),
-    "pel": ("per", "il"),
-    "pello": ("per", "lo"),
-    "pella": ("per", "la"),
-    "pell'": ("per", "l'"),
-    "pei": ("per", "i"),
-    "pegli": ("per", "gli"),
-    "pelle": ("per", "le"),
-}
+# An Italian idiom headword word must expand to the same pair the producer
+# splits, or the ordered matcher never sees the tokens the analyzer produced.
+# The producer and this script share one table (mouseion_nlp.italian_tables).
+ITALIAN_IDIOM_CONTRACTIONS = ITALIAN_CONTRACTIONS
 # A consonant apocope drops the final vowel in fixed phrases (*voler dire*,
 # *per amor del cielo*). The analysis restores the full word, so the headword
 # word maps to that full form too.

@@ -52,6 +52,19 @@ func TestItalianProfileIdentity(t *testing.T) {
 	assert.Equal(t, "1", historical.Version())
 }
 
+func TestItalianLegacyStampedVersionResolves(t *testing.T) {
+	// Italian Books analysed before the dedicated profile carry the shared
+	// profile's name and the producer's 1.5.0 stamp; a Lookup by that stamp must
+	// resolve to the normalization those analyses actually used.
+	legacy, err := Lookup("it", "1.5.0")
+	require.NoError(t, err)
+	assert.Equal(t, UnicodeCasefoldProfile, legacy.Name())
+	assert.Equal(t, "1.5.0", legacy.Version())
+	assert.Equal(t, italianLanguage, legacy.Language())
+	assert.Equal(t, "s.", legacy.Canonical("S."), "the legacy identity did not clean lemma edges")
+	assert.Equal(t, Italian().Canonical("là"), legacy.Canonical("là"), "accents stay significant")
+}
+
 func TestItalianProfileNormalizePreservesRawLemma(t *testing.T) {
 	normalized, err := Normalize("it", "S.")
 	require.NoError(t, err)

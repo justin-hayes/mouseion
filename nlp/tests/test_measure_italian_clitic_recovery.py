@@ -4,7 +4,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from mouseion_nlp import italian_clitic_measurement
-from mouseion_nlp.italian_clitic_measurement import EXIT_OK, EXIT_SKIPPED, measure, run
+from mouseion_nlp.italian_clitic_measurement import (
+    EXIT_OK,
+    EXIT_SKIPPED,
+    ReportProvenance,
+    measure,
+    render_report,
+    run,
+)
 
 
 def write_input(tmp_path: Path) -> Path:
@@ -123,3 +130,79 @@ def test_measure_counts_recoveries_and_reviewed_rows() -> None:
     assert measurement.reviewed_rows == 2
     assert measurement.reviewed_false_positives == 0
     assert [row.surface for row in measurement.spot_checks] == ["Dandoglielo", "fallo"]
+
+
+RECOVERY_FORMS = {
+    "dillo": ("dillare", "dire"),
+    "fallo": ("fallo", "fare"),
+    "mettilo": ("mettilare", "mettere"),
+}
+
+
+def recovery_corpus(surfaces: list[str]) -> SimpleNamespace:
+    return SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text=" ".join(surfaces),
+                tokens=[token(surface, *RECOVERY_FORMS[surface], "VERB") for surface in surfaces],
+            )
+        ]
+    )
+
+
+def test_measure_skips_a_recovery_whose_canonical_lemma_is_not_the_emitted_one() -> None:
+    corpus = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text="dillo.",
+                tokens=[
+                    token("dillo", "dillare", "dillare", "VERB"),
+                    token(".", ".", ".", "PUNCT"),
+                ],
+            )
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.recovery_count == 0
+
+
+def test_spot_checks_stop_at_the_limit_while_forms_are_distinct(monkeypatch) -> None:
+    monkeypatch.setattr(italian_clitic_measurement, "SPOT_CHECK_LIMIT", 2)
+
+    measurement = measure(recovery_corpus(["dillo", "fallo", "mettilo"]))
+
+    assert [row.surface for row in measurement.spot_checks] == ["dillo", "fallo"]
+
+
+def test_spot_checks_fill_the_sample_with_repeated_forms(monkeypatch) -> None:
+    monkeypatch.setattr(italian_clitic_measurement, "SPOT_CHECK_LIMIT", 3)
+
+    measurement = measure(recovery_corpus(["dillo", "dillo", "fallo"]))
+
+    assert [row.surface for row in measurement.spot_checks] == ["dillo", "fallo", "dillo"]
+
+
+def test_render_report_escapes_pipes_in_the_spot_check_context() -> None:
+    corpus = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text="Dillo | fallo.",
+                tokens=[token("dillo", "dillare", "dire", "VERB")],
+            )
+        ]
+    )
+
+    report = render_report(
+        measure(corpus),
+        ReportProvenance(
+            source_title="title",
+            source_url="url",
+            source_sha256="hash",
+            stanza_version="stanza",
+            generator_command="command",
+        ),
+    )
+
+    assert "Dillo \\| fallo." in report

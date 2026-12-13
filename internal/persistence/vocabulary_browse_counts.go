@@ -13,11 +13,13 @@ import (
 	"github.com/justin-hayes/mouseion/internal/selection"
 )
 
-// Version 5 drops the closed Ancient Greek and Latin function-word lists (ADR
-// 0140) from the projection. Version 4 applies exact-snapshot speaker spans through selection.Project.
-// Version 3 derived counts only through selection.Project (ADR 0087). Version 2
-// normalized identities like the projection in SQL; version 1 matched verbatim.
-const vocabularyBrowseCountBuilderVersion = 5
+// Version 6 adds the Italian function words (#3876) to the projection. Version
+// 5 drops the closed Ancient Greek and Latin function-word lists (ADR 0140)
+// from the projection. Version 4 applies exact-snapshot speaker spans through
+// selection.Project. Version 3 derived counts only through selection.Project
+// (ADR 0087). Version 2 normalized identities like the projection in SQL;
+// version 1 matched verbatim.
+const vocabularyBrowseCountBuilderVersion = 6
 
 var ErrBrowseCountDecisionsChanged = errors.New("occurrence decisions changed during Browse count rebuild")
 

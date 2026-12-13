@@ -17713,7 +17713,7 @@
       },
       {
        "surface": "Sig",
-       "raw_lemma": "signore",
+       "raw_lemma": "Sig",
        "canonical_lemma": "signore",
        "pos": "PROPN",
        "span": [
@@ -17783,7 +17783,7 @@
       },
       {
        "surface": "Dott",
-       "raw_lemma": "dottore",
+       "raw_lemma": "Dott",
        "canonical_lemma": "dottore",
        "pos": "PROPN",
        "span": [
@@ -17935,7 +17935,8 @@
         3,
         7
        ],
-       "vocabulary": false
+       "vocabulary": false,
+       "repaired": true
       },
       {
        "form": "Dott.",
@@ -17945,7 +17946,8 @@
         19,
         24
        ],
-       "vocabulary": false
+       "vocabulary": false,
+       "repaired": true
       },
       {
        "form": "arrivarono",
@@ -18515,7 +18517,7 @@
       },
       {
        "surface": "S",
-       "raw_lemma": "santo",
+       "raw_lemma": "S.",
        "canonical_lemma": "santo",
        "pos": "PROPN",
        "span": [
@@ -18673,7 +18675,8 @@
         15,
         17
        ],
-       "vocabulary": false
+       "vocabulary": false,
+       "repaired": true
       },
       {
        "form": "XVII",

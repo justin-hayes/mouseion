@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from mouseion_nlp import lemma_measurement
 from mouseion_nlp.lemma_measurement import (
     AnalyzedEntry,
@@ -11,7 +13,9 @@ from mouseion_nlp.lemma_measurement import (
     ReportProvenance,
     Word,
     _matches,
+    _outcome,
     _overlapping_words,
+    _stanza_lemma_error_table,
     analyze,
     declared_variant_dependencies,
     measure,
@@ -276,3 +280,82 @@ def test_token_boundaries_match() -> None:
 
     assert token_boundaries_match([entry], [other])
     assert not token_boundaries_match([entry], [])
+
+
+def test_outcome_reports_changed_and_unchanged_when_both_packages_miss() -> None:
+    corpus = [
+        {
+            "id": "a",
+            "category": "category",
+            "text": "x y",
+            "sentences": [
+                {
+                    "targets": [
+                        {"form": "x", "lemma": "good", "pos": "VERB", "span": [0, 1]},
+                        {"form": "y", "lemma": "good", "pos": "VERB", "span": [2, 3]},
+                    ]
+                }
+            ],
+        }
+    ]
+    current = [
+        AnalyzedEntry(
+            id="a",
+            category="category",
+            words=(word("x", "bad", "bad", 0, 1), word("y", "same", "same", 2, 3)),
+        )
+    ]
+    variant = [
+        AnalyzedEntry(
+            id="a",
+            category="category",
+            words=(word("x", "worse", "worse", 0, 1), word("y", "same", "same", 2, 3)),
+        )
+    ]
+
+    results = measure(corpus, current, variant)
+
+    assert _outcome(results[0]) == "changed (both miss)"
+    assert _outcome(results[1]) == "same (miss)"
+
+
+def test_stanza_lemma_error_table_marks_a_form_that_is_in_the_corpus() -> None:
+    corpus = [
+        {
+            "id": "a",
+            "category": "lemma",
+            "text": "arrossì",
+            "sentences": [
+                {
+                    "targets": [
+                        {"form": "arrossì", "lemma": "arrossire", "pos": "VERB", "span": [0, 7]}
+                    ]
+                }
+            ],
+        }
+    ]
+    current = [
+        AnalyzedEntry(
+            id="a",
+            category="lemma",
+            words=(word("arrossì", "arrossiressiessiassiassiare", "arrossire", 0, 7),),
+        )
+    ]
+
+    table = _stanza_lemma_error_table(measure(corpus, current, current))
+
+    assert "| `arrossì` | `arrossire` |" in table
+
+
+def test_variant_pipeline_rejects_a_string_package(monkeypatch) -> None:
+    monkeypatch.setattr(
+        lemma_measurement,
+        "model_config_for_language",
+        lambda language: SimpleNamespace(language=language, package="combined", processors=()),
+    )
+    lemma_measurement._variant_pipeline.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="processor-to-package mapping"):
+            lemma_measurement._variant_pipeline("it")
+    finally:
+        lemma_measurement._variant_pipeline.cache_clear()

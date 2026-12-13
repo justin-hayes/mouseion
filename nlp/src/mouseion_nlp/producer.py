@@ -20,6 +20,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .italian_tables import ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
 
@@ -108,10 +109,13 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # recovered verb. Version 9 overrides a known analyzer lemma error with the
 # reviewed surface+UPOS exception table (*arrossì* -> *arrossire*, *spensero* ->
 # *spegnere*), applied after clitic-host recovery; every override target is in
-# the committed Study frequency table. Later Italian producer repairs raise
+# the committed Study frequency table. Version 10 repairs the final-review
+# defects: a forced contraction split never feeds clitic-host recovery, a title
+# abbreviation keeps the analyzer's raw lemma, and *p. es.* is recognised under
+# both of the analyzer's tokenizations. Later Italian producer repairs raise
 # this version, and only this one, so an existing Italian Book is offered an
 # Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "9"
+ITALIAN_NORMALIZATION_VERSION = "10"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -129,64 +133,8 @@ ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
 
-# An Italian articulated preposition is one written word but two analysis
-# tokens (*col* is *con* + *il*). A closed table forces the split when Stanza's
-# tokenizer leaves the written form whole, and accepts the split when it already
-# makes it. The elided forms keep the apostrophe in the article component, as
-# the analyzer writes it (*dell'* is *di* + *l'*). Lookup strips edge decoration
-# and folds case, so *Agli* and a quote-adjacent *“Alle* reach the same entry.
-# The dictionary derivation carries the same table for idiom headwords.
-ITALIAN_CONTRACTIONS = {
-    "al": ("a", "il"),
-    "allo": ("a", "lo"),
-    "alla": ("a", "la"),
-    "all'": ("a", "l'"),
-    "ai": ("a", "i"),
-    "agli": ("a", "gli"),
-    "alle": ("a", "le"),
-    "del": ("di", "il"),
-    "dello": ("di", "lo"),
-    "della": ("di", "la"),
-    "dell'": ("di", "l'"),
-    "dei": ("di", "i"),
-    "degli": ("di", "gli"),
-    "delle": ("di", "le"),
-    "nel": ("in", "il"),
-    "nello": ("in", "lo"),
-    "nella": ("in", "la"),
-    "nell'": ("in", "l'"),
-    "nei": ("in", "i"),
-    "negli": ("in", "gli"),
-    "nelle": ("in", "le"),
-    "sul": ("su", "il"),
-    "sullo": ("su", "lo"),
-    "sulla": ("su", "la"),
-    "sull'": ("su", "l'"),
-    "sui": ("su", "i"),
-    "sugli": ("su", "gli"),
-    "sulle": ("su", "le"),
-    "dal": ("da", "il"),
-    "dallo": ("da", "lo"),
-    "dalla": ("da", "la"),
-    "dall'": ("da", "l'"),
-    "dai": ("da", "i"),
-    "dagli": ("da", "gli"),
-    "dalle": ("da", "le"),
-    "col": ("con", "il"),
-    "collo": ("con", "lo"),
-    "colla": ("con", "la"),
-    "coll'": ("con", "l'"),
-    "coi": ("con", "i"),
-    "cogli": ("con", "gli"),
-    "colle": ("con", "le"),
-    "pel": ("per", "il"),
-    "pello": ("per", "lo"),
-    "pella": ("per", "la"),
-    "pell'": ("per", "l'"),
-    "pei": ("per", "i"),
-    "pegli": ("per", "gli"),
-    "pelle": ("per", "le"),
-}
+# ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
+# derivation so an idiom headword expands the same way the analysis tokenizes.
 # A contraction the analyzer leaves whole is split only when it is not a content
 # word: *collo* (neck), *pelle* (skin) and *cogli* (*cogliere*) are nouns and
 # verbs in their own right, and keep their analysis.
@@ -1164,6 +1112,34 @@ def _italian_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
     return None
 
 
+def _italian_trailing_period_stem(tokens: list[TokenizerToken]) -> str | None:
+    """Return the stem of a sentence's last token when a period follows it.
+
+    The analyzer either keeps the period on the abbreviation (*p.*, *es.*) or
+    emits it as its own token (*p* ``.``).
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    if last == ".":
+        return _italian_abbreviation_stem(tokens[-2]) if len(tokens) >= 2 else None
+    if last.endswith("."):
+        return _italian_abbreviation_stem(tokens[-1])
+    return None
+
+
+def _italian_leading_period_stem(tokens: list[TokenizerToken]) -> str | None:
+    """Return the stem of a sentence's first token when a period follows it."""
+    if not tokens:
+        return None
+    first = _dialogue_token_text(tokens[0]).strip()
+    if first != "." and first.endswith("."):
+        return _italian_abbreviation_stem(tokens[0])
+    if len(tokens) >= 2 and _dialogue_token_text(tokens[1]).strip() == ".":
+        return _italian_abbreviation_stem(tokens[0])
+    return None
+
+
 def _italian_abbreviation_continues(
     previous: list[TokenizerToken], current: list[TokenizerToken]
 ) -> bool:
@@ -1171,10 +1147,17 @@ def _italian_abbreviation_continues(
 
     A title abbreviation never ends a sentence. *ecc.* continues only when the
     next sentence opens with a lower-case word; a sentence-final *ecc.* before a
-    capital stays its own sentence. The two pieces of *p. es.* never end one.
+    capital stays its own sentence. The two pieces of *p. es.* never end one,
+    including a cut between *p.* and *es.* where the trailing sentence holds only
+    the first piece.
     """
     kind = _italian_trailing_abbreviation(previous)
-    if kind is None or not current:
+    if kind is None:
+        return (
+            _italian_trailing_period_stem(previous) == "p"
+            and _italian_leading_period_stem(current) == "es"
+        )
+    if not current:
         return False
     if kind == "eccetera":
         return _dialogue_begins_lowercase(current[0])
@@ -1607,6 +1590,10 @@ def italian_clitic_host_lemma(
     """
     folded = _italian_folded_surface(surface)
     table = italian_study_frequency()
+    if upos == "ADP" and folded in ITALIAN_CONTRACTIONS:
+        # A forced contraction split makes its preposition component carry the
+        # whole written form, so *dalla* must not become the verb *dare*.
+        return None
     if upos == "NOUN" and previous_upos in {"DET", "ADP", "ADJ"}:
         return None
     imperative = ITALIAN_IMPERATIVE_CLITICS.get(folded)
@@ -2052,34 +2039,59 @@ class Producer:
             return True
         return token.location.end_offset - token.location.start_offset > len(token.surface)
 
+    @staticmethod
+    def _italian_period_follows(tokens: list[Any], ordinal: int) -> bool:
+        """Report a period on the token or emitted as the next token."""
+        return Producer._italian_token_carries_period(tokens[ordinal]) or (
+            ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
+        )
+
     @classmethod
     def _repair_italian_abbreviations(cls, tokens: list[Any]) -> None:
         """Give a title abbreviation its expanded lemma and mark *p. es.* pieces.
 
         A title keeps the analyzer's PROPN, which keeps it out of vocabulary,
-        but its raw and canonical lemma name the expanded title so canonicals
-        stay in parity. The pieces of *p. es.* are not words and take UPOS X.
+        but its canonical lemma names the expanded title so canonicals stay in
+        parity. The raw lemma stays exactly as the analyzer returned it. The
+        pieces of *p. es.* are not words and take UPOS X; the analyzer may keep
+        each period attached or emit it as its own token.
         """
+        cls._repair_italian_title_lemmas(tokens)
+        cls._mark_italian_example_pieces(tokens)
+
+    @classmethod
+    def _repair_italian_title_lemmas(cls, tokens: list[Any]) -> None:
         for ordinal, token in enumerate(tokens):
             expanded = ITALIAN_TITLE_ABBREVIATIONS.get(token.surface.casefold())
-            if expanded is None:
-                continue
-            has_period = cls._italian_token_carries_period(token) or (
-                ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
-            )
-            if has_period:
-                token.raw_lemma = expanded
+            if expanded is not None and cls._italian_period_follows(tokens, ordinal):
                 token.canonical_lemma = expanded
-        for ordinal in range(len(tokens) - 1):
-            first, second = tokens[ordinal], tokens[ordinal + 1]
-            if (
-                first.surface.casefold() == "p"
-                and second.surface.casefold() == "es"
-                and cls._italian_token_carries_period(first)
-                and cls._italian_token_carries_period(second)
-            ):
-                first.pos = "X"
-                second.pos = "X"
+
+    @classmethod
+    def _italian_example_pieces(cls, tokens: list[Any], ordinal: int) -> tuple[Any, Any] | None:
+        """Return the *p* and *es* tokens of *p. es.* starting at ``ordinal``."""
+        if tokens[ordinal].surface.casefold() != "p" or not cls._italian_period_follows(
+            tokens, ordinal
+        ):
+            return None
+        second_ordinal = ordinal + 1
+        if second_ordinal < len(tokens) and tokens[second_ordinal].surface == ".":
+            second_ordinal += 1
+        if second_ordinal >= len(tokens):
+            return None
+        second = tokens[second_ordinal]
+        if second.surface.casefold() != "es" or not cls._italian_period_follows(
+            tokens, second_ordinal
+        ):
+            return None
+        return tokens[ordinal], second
+
+    @classmethod
+    def _mark_italian_example_pieces(cls, tokens: list[Any]) -> None:
+        for ordinal in range(len(tokens)):
+            pieces = cls._italian_example_pieces(tokens, ordinal)
+            if pieces is not None:
+                pieces[0].pos = "X"
+                pieces[1].pos = "X"
 
     @classmethod
     def _recover_italian_clitic_hosts(cls, tokens: list[Any]) -> set[int]:
@@ -2159,6 +2171,11 @@ class Producer:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
+        if Producer._is_italian(language):
+            # Clean the edges before normalizing as well as after: the analyst
+            # may leave decoration separated by whitespace (*« S. »*), and the
+            # Go profile applies the same two-step cleaning.
+            lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and

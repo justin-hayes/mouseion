@@ -18,7 +18,13 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "9"
+	ItalianProfileVersion = "10"
+
+	// italianLegacyVersion is the version the shared unicode-casefold producer
+	// stamped on Italian analyses before the dedicated profile existed. It stays
+	// addressable for the it language so a Lookup by the stamped version
+	// resolves, as story 35 requires.
+	italianLegacyVersion = "1.5.0"
 
 	// italianLanguage is the base language tag the profile serves.
 	italianLanguage = "it"
@@ -26,7 +32,21 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+
+// italianLegacyProfile resolves the pre-profile analyses: they were normalized
+// with the language-neutral unicode-casefold rules under the producer's 1.5.0
+// stamp. Lookup is keyed by language and version, so the legacy identity has to
+// be registered for it as its own profile rather than reached through the
+// language-neutral fallback.
+type italianLegacyProfile struct{}
+
+func (italianLegacyProfile) Name() string     { return UnicodeCasefoldProfile }
+func (italianLegacyProfile) Version() string  { return italianLegacyVersion }
+func (italianLegacyProfile) Language() string { return italianLanguage }
+func (italianLegacyProfile) Canonical(value string) string {
+	return LanguageNeutralProfile{}.Canonical(value)
+}
 
 // ItalianProfile derives vocabulary identity keys for Italian. It applies NFC
 // normalization and full Unicode case folding while keeping accents
@@ -47,6 +67,10 @@ func (p ItalianProfile) Version() string {
 }
 func (ItalianProfile) Language() string { return italianLanguage }
 func (ItalianProfile) Canonical(value string) string {
+	// Clean the edges before and after normalizing, exactly as the producer
+	// does: the analyzer may leave decoration separated by whitespace
+	// (*« S. »*), and the second clean removes what the first exposed.
+	value = cleanItalianLemmaEdges(value)
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
 	value = cleanItalianLemmaEdges(value)
