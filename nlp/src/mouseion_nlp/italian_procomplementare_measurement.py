@@ -65,7 +65,7 @@ REVIEWED_CORPUS_SHA256 = "d8269e9850479dc3bca1bf3ef2b26563156392238f984e5fdd5d80
 REVIEWED_OCCURRENCES: dict[tuple[int, str, str], bool] = {
     (552, "vuol", "volere"): True,
     (604, "vuole", "volere"): True,
-    (1161, "entrato", "entrare"): True,
+    (1161, "entrato", "entrare"): False,
     (1275, "vuol", "volere"): True,
     (1679, "vuole", "volere"): True,
     (2044, "vuole", "volere"): True,
@@ -79,7 +79,7 @@ REVIEWED_OCCURRENCES: dict[tuple[int, str, str], bool] = {
     (5467, "vuole", "volere"): True,
     (6275, "sentivo", "sentire"): False,
     (6498, "entra", "entrare"): True,
-    (6630, "sento", "sentire"): False,
+    (6630, "sento", "sentire"): True,
     (6651, "volevamo", "volere"): False,
     (6868, "stai", "stare"): True,
 }

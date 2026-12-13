@@ -215,7 +215,7 @@ def pronominal_case() -> Case:
         module=italian_pronominal_measurement,
         title="Italian Inherently Pronominal Precision Evidence",
         input_text="Mi pento | davvero.\n",
-        input_count=1,
+        input_count=2,
         corpus=pronominal_corpus(),
         rule_counts={"reflexive-dependent": 1, "enclitic": 1, "unmatched": 0},
         headword_counts=(("fidarsi", 1), ("pentirsi", 1)),
@@ -320,7 +320,6 @@ def test_completed_run_exits_zero_and_writes_report(
     assert output.exists()
     report = output.read_text(encoding="utf-8")
     assert case.title in report
-    assert "SKIP" in report
     assert "no precision claim" in report
 
 

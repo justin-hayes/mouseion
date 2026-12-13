@@ -2086,6 +2086,8 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         # An elided apocope expands joined in the identity too, so it agrees
         # with the matching words instead of splitting the Idiom.
         "sant'antonio abate": ("santo antonio abate", ["santo", "antonio", "abate"]),
+        "sant\u2019antonio abate": ("santo antonio abate", ["santo", "antonio", "abate"]),
+        "Sant'Antonio abate": ("Santo Antonio abate", ["santo", "antonio", "abate"]),
         "senz'altro aiuto": ("senza altro aiuto", ["senza", "altro", "aiuto"]),
         # An articulated preposition expands into its two words.
         "in bocca al lupo": ("in bocca al lupo", ["in", "bocca", "a", "il", "lupo"]),
