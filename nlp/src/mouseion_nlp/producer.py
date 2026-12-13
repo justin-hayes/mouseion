@@ -82,10 +82,14 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148). Version 9 gives a known analyzer
-# lemma error its reviewed canonical lemma from the surface+UPOS+morphology
-# exception table (*tue* -> *taire*, *crû* -> *croître*, *faire semblant* ->
-# NOUN *semblant*).
+# Version 4 adds Named entities (ADR 0148). Version 7 retags a written ordinal
+# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
+# spelled-out ordinal (*deuxième*) stays an adjective. Version 9 gives a known
+# analyzer lemma error its reviewed canonical lemma from the
+# surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
+# *faire semblant* -> NOUN *semblant*). Later French producer repairs raise this
+# version, and only this one, so an existing French Book is offered an Analysis
+# update without touching another language.
 FRENCH_NORMALIZATION_VERSION = "9"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
@@ -135,6 +139,49 @@ ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+# A French ordinal written as digits carries one of these suffixes, optionally
+# pluralised: *1er*, *2e*, *1re*, *2nd*.
+FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$")
+# A French ordinal written as a Roman numeral carries a suffix too: *XIXe*,
+# *IIIe*. *Le*, *Ce*, *De* and *Me* are a single Roman letter plus *e*, so a
+# one-letter numeral is only an ordinal when the analyzer tags it NumType=Ord or
+# it has at least two Roman letters; the surface has already lost edge
+# punctuation. The suffix set is narrower than the digit one because *ère*,
+# *nd* and *nde* are not written on Roman numerals, and a plural *XIXes* is not
+# an ordinal.
+FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
+
+
+def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
+    """Emit a written ordinal as NUM so it is never vocabulary.
+
+    Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
+    keeps it out of vocabulary while the raw lemma and source text stay
+    untouched. A spelled-out ordinal carries no written form and stays an
+    adjective. Italian and French share this rule and differ only in which
+    surfaces and tags mark the ordinal. Both retag only an ADJ token: a written
+    form the analyzer tagged another part of speech is left alone.
+    """
+    for token in tokens:
+        if token.pos == "ADJ" and is_written_ordinal(token):
+            token.pos = "NUM"
+
+
+def _is_italian_written_ordinal(token: Any) -> bool:
+    return (
+        token.morphology.get("NumType") == "Ord"
+        and ITALIAN_ORDINAL_SURFACE.match(token.surface) is not None
+    )
+
+
+def _is_french_written_ordinal(token: Any) -> bool:
+    if FRENCH_ORDINAL_DIGIT_SURFACE.match(token.surface):
+        return True
+    roman = FRENCH_ORDINAL_ROMAN_SURFACE.match(token.surface)
+    if roman is None:
+        return False
+    return token.morphology.get("NumType") == "Ord" or len(roman.group(1)) >= 2
+
 
 # ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
 # derivation so an idiom headword expands the same way the analysis tokenizes.
@@ -1959,15 +2006,16 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
-        elif self._is_italian(language):
-            self._retag_italian_ordinals(tokens)
-            self._repair_italian_abbreviations(tokens)
-            recovered = self._recover_italian_clitic_hosts(tokens)
-            self._apply_italian_lemma_exceptions(tokens, recovered)
         elif self._is_french(language):
             # Every other French repair runs first, then the reviewed lemma
             # exceptions correct what those repairs and the analyzer left.
+            _retag_written_ordinals(tokens, _is_french_written_ordinal)
             self._apply_french_lemma_exceptions(tokens)
+        elif self._is_italian(language):
+            _retag_written_ordinals(tokens, _is_italian_written_ordinal)
+            self._repair_italian_abbreviations(tokens)
+            recovered = self._recover_italian_clitic_hosts(tokens)
+            self._apply_italian_lemma_exceptions(tokens, recovered)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
@@ -2354,23 +2402,6 @@ class Producer:
             return False
         head_lemma = _french_folded_surface(tokens[head].canonical_lemma)
         return head_lemma == exception.head_lemma.casefold()
-
-    @staticmethod
-    def _retag_italian_ordinals(tokens: list[Any]) -> None:
-        """Emit a written ordinal as NUM so it is never vocabulary.
-
-        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
-        whose lemma is the spelled-out ordinal, and that lemma is above the
-        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
-        the token NUM keeps it out of vocabulary while the raw lemma and the
-        source text stay untouched. The surface is checked too, because a
-        spelled-out ordinal keeps its adjective.
-        """
-        for token in tokens:
-            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
-                continue
-            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
-                token.pos = "NUM"
 
     @staticmethod
     def _is_german(language: str) -> bool:

@@ -4957,6 +4957,87 @@ def test_italian_ordinal_retagging_ignores_lookalikes() -> None:
     assert [token.pos for token in artifact.sentences[0].tokens] == ["ADJ", "ADP", "NUM", "NOUN"]
 
 
+def test_french_written_ordinals_are_emitted_num_and_lookalikes_stay() -> None:
+    """The ordinal rule serves French too: written ordinals are NUM, words stay.
+
+    *XIXe*, *2e*, *IIIe* and *1er* keep their raw lemma but become NUM, so
+    eligibility never counts them. The sentence-initial *Le*, *Ce*, *De* and
+    *Me* are pronouns or determiners; a single Roman letter plus *e* is only an
+    ordinal when the analyzer tags it NumType=Ord or a second letter makes it
+    unambiguous, and a spelled-out ordinal stays an adjective.
+    """
+    text = "XIXe 2e IIIe 1er Le Ce De Me deuxième"
+    words = [
+        ("XIXe", "xixe", "ADJ", "Gender=Masc|Number=Sing|NumType=Ord", 0, 4),
+        # Real Stanza gives 2e no NumType: the digit suffix alone marks it.
+        ("2e", "2e", "ADJ", "Number=Sing", 5, 7),
+        ("IIIe", "iiie", "ADJ", None, 8, 12),
+        ("1er", "1er", "ADJ", "Number=Sing|NumType=Ord", 13, 16),
+        ("Le", "le", "DET", "Definite=Def|PronType=Art", 17, 19),
+        ("Ce", "ce", "PRON", "PronType=Dem", 20, 22),
+        ("De", "de", "ADP", None, 23, 25),
+        ("Me", "me", "PRON", None, 26, 28),
+        ("deuxième", "deuxième", "ADJ", "Number=Sing|NumType=Ord", 29, 37),
+    ]
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(words=[word(w[0], w[1], w[2], w[3], w[4], w[5])]) for w in words
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "fr")
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.pos for token in tokens] == [
+        "NUM",
+        "NUM",
+        "NUM",
+        "NUM",
+        "DET",
+        "PRON",
+        "ADP",
+        "PRON",
+        "ADJ",
+    ]
+    assert [token.raw_lemma for token in tokens] == [w[1] for w in words]
+    assert [token.canonical_lemma for token in tokens] == [
+        "xixe",
+        "2e",
+        "iiie",
+        "1er",
+        "le",
+        "ce",
+        "de",
+        "me",
+        "deuxième",
+    ]
+    assert artifact.normalization_profile.version == "9"
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+
+
+def test_ordinal_rule_ignores_a_lone_roman_letter_tagged_as_an_adjective() -> None:
+    """A single Roman letter plus *e* is a word, not an ordinal, without NumType."""
+    text = "Le"
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                # Le is normally a determiner; retagging must not rely on that.
+                SimpleNamespace(words=[word("Le", "le", "ADJ", None, 0, 2)]),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "fr")
+
+    assert artifact.sentences[0].tokens[0].pos == "ADJ"
+
+
 def test_normalization_identity_matches_the_recorded_profile() -> None:
     """Capabilities report the same identity the artifact records (ADR 0107)."""
     producer = Producer(
