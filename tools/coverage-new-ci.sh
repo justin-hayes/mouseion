@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the new-code coverage preview (tools/coverage-new.sh) for a pull request
 # against the coverage reports its CI run uploaded, so the whole branch is
-# checked without running the suites again. Use it on a draft pull request,
-# whose SonarQube Cloud analysis CI skips, before marking it ready.
+# checked without running the suites again. Use it to list the uncovered lines
+# behind a failed coverage condition in the SonarQube Cloud gate.
 #
 # Usage: tools/coverage-new-ci.sh <pull request number>
 #
