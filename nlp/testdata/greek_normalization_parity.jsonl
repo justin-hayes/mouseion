@@ -1,0 +1,13 @@
+{"raw":"ΟΔΟΣ","canonical":"οδοσ","note":"full case folding keeps final and medial sigma one identity"}
+{"raw":"οδός","canonical":"οδόσ","note":"accents are significant; final sigma folds"}
+{"raw":"οδοσ","canonical":"οδοσ","note":"medial sigma shares the final-sigma identity"}
+{"raw":"πού","canonical":"πού","note":"tonos is significant"}
+{"raw":"που","canonical":"που","note":"distinct from πού"}
+{"raw":"προϊόν","canonical":"προϊόν","note":"diaeresis is significant"}
+{"raw":"προιον","canonical":"προιον","note":"distinct from προϊόν"}
+{"raw":"κ.","canonical":"κ","note":"an abbreviation's trailing full stop is edge decoration"}
+{"raw":"δίνει·","canonical":"δίνει","note":"a glued ano teleia is edge decoration"}
+{"raw":"Γ΄","canonical":"γ","note":"the Greek numeral sign is edge decoration"}
+{"raw":"« S. »","canonical":"s","note":"decoration separated by whitespace is cleaned on both edges"}
+{"raw":"…","canonical":"…","note":"a standalone punctuation token keeps its identity"}
+{"raw":"  ΟΔΟΣ  ","canonical":"οδοσ","note":"surrounding whitespace is collapsed"}

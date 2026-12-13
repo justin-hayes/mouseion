@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"regexp"
+	"strconv"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,4 +39,41 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 	}
 	require.NoError(t, scanner.Err())
 	require.NotEmpty(t, rows)
+}
+
+// assertProfileVersionMatchesProducer reads the profile name and version the
+// producer stamps on language analyses and fails when Go has not registered
+// them: the active profile must carry the stamped version, and every earlier
+// version must stay addressable, so Lookup by any stamped version resolves.
+func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, wantName, wantVersion string) {
+	t.Helper()
+	source, err := os.ReadFile("../../nlp/src/mouseion_nlp/producer.py")
+	require.NoError(t, err)
+	name := producerConstant(t, source, nameConstant)
+	version := producerConstant(t, source, versionConstant)
+
+	assert.Equal(t, wantName, name, "Go profile name matches the producer")
+	assert.Equal(t, wantVersion, version, "raise the Go profile version with every producer %s bump", language)
+	active, err := For(language)
+	require.NoError(t, err)
+	assert.Equal(t, name, active.Name())
+	assert.Equal(t, version, active.Version())
+
+	latest, err := strconv.Atoi(version)
+	require.NoError(t, err)
+	for v := 1; v <= latest; v++ {
+		stamped := strconv.Itoa(v)
+		profile, err := Lookup(language, stamped)
+		require.NoError(t, err, "%s version %s must stay registered", language, stamped)
+		assert.Equal(t, name, profile.Name())
+		assert.Equal(t, stamped, profile.Version())
+	}
+}
+
+// producerConstant returns the quoted value of a producer.py assignment.
+func producerConstant(t *testing.T, source []byte, constant string) string {
+	t.Helper()
+	match := regexp.MustCompile(`(?m)^` + constant + ` = "([^"]+)"$`).FindSubmatch(source)
+	require.NotNil(t, match, "producer.py must declare %s", constant)
+	return string(match[1])
 }

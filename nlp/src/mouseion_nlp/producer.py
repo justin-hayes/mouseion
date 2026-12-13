@@ -2176,6 +2176,11 @@ class Producer:
             # may leave decoration separated by whitespace (*« S. »*), and the
             # Go profile applies the same two-step cleaning.
             lemma = _clean_surface(lemma)
+        if Producer._is_greek(language):
+            # The Greek profile applies the same lemma-edge cleaning as Go, so
+            # an abbreviation's trailing full stop (κ.) and a glued ano teleia
+            # (δίνει·) stay out of the canonical lemma.
+            lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and
@@ -2187,6 +2192,10 @@ class Producer:
             # so S. becomes s and 1° becomes 1, and folds the typographic
             # apostrophe in the canonical lemma only.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+        elif Producer._is_greek(language):
+            # The second clean removes what the first exposed after NFC and
+            # case folding, mirroring the Go profile.
+            value = _clean_surface(value)
         return value
 
     @staticmethod
