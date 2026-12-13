@@ -155,6 +155,11 @@ both an adjective and an adverb), the senses of every part of speech are pooled
 in part-of-speech order before the bound applies (`idiom-matcher/2`, #2378). It
 sends no learner identity, Book title, whole Book or reading history.
 
+French matches under its own `idiom-matcher/4`: a French headword's bound is two
+to five words, counting analyzed words for the minimum and written words for the
+maximum, so it is wider than the default and the v5 French baseline
+(`idiom-review-v5-fr-2026-12-13.md`) predates it and records `idiom-matcher/2`.
+
 ### Usage
 
 Run the case set with the configured provider:

@@ -187,14 +187,14 @@ func TestMatchUnanchoredRecordsProvenanceForInGamba(t *testing.T) {
 	assert.Equal(t, "fixture-v1", got[0].Provenance.Version)
 }
 
-func TestMatchUnanchoredKeepsTheReviewedRulesForItalianGreekAndFrench(t *testing.T) {
+func TestMatchUnanchoredKeepsTheReviewedRulesForItalianAndGreek(t *testing.T) {
 	tokens := []Token{
 		testToken(0, "in", "in", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
 		testToken(1, "gamba", "gamba", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
 	}
 	entry := testEntry("in gamba", "in", "gamba")
 
-	for _, language := range []string{"it", "el", "fr"} {
+	for _, language := range []string{"it", "el"} {
 		t.Run(language, func(t *testing.T) {
 			got := MatchUnanchored(ParametersForLanguage(language), tokens, []Entry{entry})
 
@@ -203,6 +203,27 @@ func TestMatchUnanchoredKeepsTheReviewedRulesForItalianGreekAndFrench(t *testing
 			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
 		})
 	}
+}
+
+func TestMatchUnanchoredRecordsTheFrenchMatcherVersion(t *testing.T) {
+	tokens := []Token{
+		testToken(0, "d'", "d'", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
+		testToken(1, "accord", "accord", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+	}
+	entry := Entry{
+		Language: "fr",
+		Headword: "d'accord",
+		UPOS:     "ADV",
+		Words:    []string{"d'", "accord"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+
+	got := MatchUnanchored(ParametersForLanguage("fr"), tokens, []Entry{entry})
+
+	require.Len(t, got, 1)
+	assert.Equal(t, FrenchMatcherVersion, got[0].Provenance.MatcherVersion)
+	assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
 }
 
 func TestMatchUnanchoredCountsAFrenchHeadwordByItsAnalyzedWords(t *testing.T) {

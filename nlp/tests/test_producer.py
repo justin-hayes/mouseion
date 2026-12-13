@@ -5719,6 +5719,48 @@ def test_french_joined_surface_rejects_whitespace() -> None:
     assert producer_module._french_joined_surface([token("a b")], 0, 0) is None
 
 
+def _french_imperative_host() -> Any:
+    return token(
+        "Rendez",
+        word(
+            "Rendez",
+            "rendre",
+            "VERB",
+            "Mood=Imp|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin",
+            0,
+            6,
+            id=1,
+        ),
+    )
+
+
+def test_french_imperative_guard_stops_at_a_tight_multiword_token() -> None:
+    """A Multiword token is no single reading, so the guard cannot confirm a clitic."""
+    tokens = [
+        _french_imperative_host(),
+        token(
+            "-vous",
+            word("vous", "vous", "PRON", None, 6, 10, id=2),
+            word("vous", "vous", "PRON", None, 10, 14, id=3),
+        ),
+    ]
+
+    assert producer_module._french_split_reads_as_imperative_clitic(tokens, 0) is False
+
+
+@pytest.mark.parametrize("upos", ["", "PUNCT"])
+def test_french_imperative_guard_skips_a_word_with_no_lexical_reading(upos: str) -> None:
+    """A PUNCT or UPOS-less word is skipped for the clitic that follows it."""
+    tokens = [
+        _french_imperative_host(),
+        token("-", word("-", "-", upos, None, 6, 7, id=2)),
+        token("vous", word("vous", "vous", "PRON", None, 7, 11, id=3)),
+        token("!", word("!", "!", "PUNCT", None, 11, 12, id=4)),
+    ]
+
+    assert producer_module._french_split_reads_as_imperative_clitic(tokens, 0) is True
+
+
 def test_dialogue_offsets_return_none_when_a_token_is_missing() -> None:
     assert producer_module._source_token_spans([["absent"]], "") is None
 
