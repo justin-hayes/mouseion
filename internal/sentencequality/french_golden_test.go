@@ -12,6 +12,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
@@ -45,7 +46,7 @@ func frenchTokenAt(sentence analyzer.Sentence, target goldenTarget) (int, analyz
 			member = *target.TokenMember
 		}
 		if member < 0 || member >= len(candidates) {
-			member = 0
+			return 0, analyzer.Token{}, false
 		}
 		ordinal := candidates[member]
 		return ordinal, sentence.Tokens[ordinal], true
@@ -246,6 +247,12 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 		}
 	}
 	replay.finish(t)
+}
+
+// TestFrenchGoldenIdiomGapBoundMatchesTheMatcher keeps Python's ordered Idiom
+// check in step with the Go matcher it mirrors.
+func TestFrenchGoldenIdiomGapBoundMatchesTheMatcher(t *testing.T) {
+	require.Equal(t, 2, idiom.DefaultGapBound, "update IDIOM_GAP_BOUND in test_french_golden.py")
 }
 
 // TestFrenchGoldenContractionMemberIsSelectedByAddress pins finding 2's

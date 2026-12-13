@@ -49,11 +49,12 @@ MOUSEION_FRENCH_GOLDEN_ONLY=op-01,ng-04,#3908 \\
 
 A ``#ticket`` selects the entries that own one of its allowlist records. To
 refresh one entry's observed analysis after an intended analyzer change, set
-``MOUSEION_FRENCH_GOLDEN_REFRESH`` to the same list; the refresh rewrites only
-that entry's sentences/tokens/Multiword/Named-entity records, keeps every
-reviewed target verbatim, and never touches the allowlist. Run the gate without
-the variable afterwards and delete the ticket's now-passing records. The
-unfiltered ``make french-golden`` remains the final check.
+``MOUSEION_FRENCH_GOLDEN_REFRESH`` to the same list and run with ``-k refresh``
+instead of ``-k learner``; the refresh rewrites only that entry's
+sentences/tokens/Multiword/Named-entity records, keeps every reviewed target
+verbatim, and never touches the allowlist. Run the gate without the variable
+afterwards and delete the ticket's now-passing records. The unfiltered
+``make french-golden`` remains the final check.
 
 Run it after provisioning the pinned models into a persistent directory:
 
@@ -201,19 +202,26 @@ def _allowlist() -> list[dict]:
     return CORPUS.get("allowlist") or []
 
 
-def _selection(raw: str | None) -> set[str] | None:
+def _selection(raw: str | None, records: list[dict] | None = None) -> set[str] | None:
     """Return the selected entry IDs from an entry-ID/ticket list.
 
     ``raw`` is a comma-separated list of entry IDs and ``#ticket`` owners; a
     ticket selects every entry that owns one of its allowlist records. None
-    means the whole corpus.
+    means the whole corpus. An unknown ticket fails instead of selecting
+    nothing, so a typo cannot silently skip a ticket's cases.
     """
     if not raw:
         return None
+    if records is None:
+        records = _allowlist()
     requested = {part.strip() for part in raw.split(",") if part.strip()}
     ids = {part for part in requested if not part.startswith("#")}
     tickets = {part for part in requested if part.startswith("#")}
-    ids |= {item["id"] for item in _allowlist() if item.get("ticket") in tickets}
+    owned = {item["id"] for item in records if item.get("ticket") in tickets}
+    missing = tickets - {item.get("ticket") for item in records}
+    if missing:
+        raise ValueError(f"no allowlist records own {', '.join(sorted(missing))}")
+    ids |= owned
     return ids
 
 
@@ -1071,11 +1079,18 @@ def test_french_golden_refresh_entry(french_producer: Producer, entry: dict) -> 
 
 
 def test_french_golden_entry_selection_reads_ids_and_tickets() -> None:
-    assert _selection(None) is None
-    assert _selection("op-01, ct-04") == {"op-01", "ct-04"}
-    owned = _selection("#3904")
-    assert owned == {"inv-03", "ng-01", "or-06"}
-    assert _selection("op-01,#3904") == {"op-01", "inv-03", "ng-01", "or-06"}
+    records = [
+        {"id": "op-01", "ticket": "#3904"},
+        {"id": "op-03", "ticket": "#3904"},
+        {"id": "mw-07", "ticket": "#3915"},
+        {"id": "rg-06", "defect": "accepted-model-limit", "reason": "model limit"},
+    ]
+    assert _selection(None, records) is None
+    assert _selection("op-01, ct-04", records) == {"op-01", "ct-04"}
+    assert _selection("#3904", records) == {"op-01", "op-03"}
+    assert _selection("ct-04,#3904", records) == {"ct-04", "op-01", "op-03"}
+    with pytest.raises(ValueError, match="#3999"):
+        _selection("#3999", records)
 
 
 def test_french_golden_refresh_preserves_reviewed_targets_and_allowlist() -> None:
@@ -1106,12 +1121,12 @@ def test_french_golden_refresh_preserves_reviewed_targets_and_allowlist() -> Non
             )
         ]
     )
-    allowlist = CORPUS["allowlist"]
+    allowlist = json.dumps(CORPUS.get("allowlist"))
     refreshed = _refreshed_entry(entry, artifact)
     assert refreshed["sentence_count"] == 1
     assert refreshed["sentences"][0]["targets"] == sentence["targets"]
     assert "allowlist" not in refreshed
-    assert CORPUS["allowlist"] is allowlist
+    assert json.dumps(CORPUS.get("allowlist")) == allowlist
 
 
 def test_french_golden_allowlist_keys_distinguish_shared_spans() -> None:
