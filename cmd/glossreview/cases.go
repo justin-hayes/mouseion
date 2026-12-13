@@ -181,6 +181,14 @@ func (c reviewCase) validate() error {
 
 // request builds the exact normal-preparation request for one case.
 func (c reviewCase) request() enrichment.TranslationRequest {
+	// The frozen evidence mirrors what normal preparation sends. Apply the
+	// production evidence-order step so a review measures the same order the
+	// dictionary lookup hands the provider (ADR 0187 §4).
+	evidence := enrichment.PreferReflexiveSenses(enrichment.LexicalLookupRequest{
+		Language:               c.Language,
+		TargetWord:             c.TargetForm,
+		RepresentativeSentence: c.Sentence,
+	}, c.Evidence)
 	return enrichment.TranslationRequest{
 		Language:               c.Language,
 		TargetLanguage:         "en",
@@ -188,7 +196,7 @@ func (c reviewCase) request() enrichment.TranslationRequest {
 		UPOS:                   c.UPOS,
 		TargetWord:             c.TargetForm,
 		ExampleSentence:        c.Sentence,
-		CandidateSenses:        c.Evidence,
+		CandidateSenses:        evidence,
 		RequireContextualGloss: true,
 	}
 }

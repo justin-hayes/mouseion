@@ -135,6 +135,272 @@ func OrderSenses(request LexicalLookupRequest, senses []LexicalSense) []LexicalS
 	return ordered
 }
 
+// PreferReflexiveSenses ranks the French dictionary senses tagged reflexive
+// first when a reflexive clitic attaches to the target verb (ADR 0187 §4).
+// The preference is a stable partition: reflexive senses keep their existing
+// order and every other sense keeps its existing order. A request in another
+// language, or one whose sentence has no reflexive clitic attached to the
+// target verb, keeps the dictionary order unchanged.
+func PreferReflexiveSenses(request LexicalLookupRequest, senses []LexicalSense) []LexicalSense {
+	ordered := CloneLexicalSenses(senses)
+	if canonicalization.NormalizeLanguage(request.Language) != "fr" || len(ordered) < 2 {
+		return ordered
+	}
+	if !reflexiveCliticAttached(request) {
+		return ordered
+	}
+	preferred := make([]LexicalSense, 0, len(ordered))
+	rest := make([]LexicalSense, 0, len(ordered))
+	for _, sense := range ordered {
+		if reflexiveSense(sense) {
+			preferred = append(preferred, sense)
+		} else {
+			rest = append(rest, sense)
+		}
+	}
+	if len(preferred) == 0 {
+		return ordered
+	}
+	return append(preferred, rest...)
+}
+
+// reflexiveSense reports whether a dictionary sense carries Wiktionary's
+// reflexive tag.
+func reflexiveSense(sense LexicalSense) bool {
+	for _, tag := range sense.Tags {
+		if strings.EqualFold(strings.TrimSpace(tag), "reflexive") {
+			return true
+		}
+	}
+	return false
+}
+
+// reflexiveCliticAttached reports whether a reflexive clitic surface attaches
+// to the target verb. Token relations decide when the request carries them;
+// otherwise the representative sentence supplies the clause's surfaces.
+func reflexiveCliticAttached(request LexicalLookupRequest) bool {
+	target := normalizeWord(request.TargetWord)
+	if target == "" {
+		return false
+	}
+	if len(request.SentenceTokens) > 0 {
+		return reflexiveCliticInTokens(request.SentenceTokens, target)
+	}
+	return reflexiveCliticInText(request.RepresentativeSentence, target)
+}
+
+// reflexiveCliticInTokens finds a reflexive clitic whose dependency head is the
+// target token, or an auxiliary that itself heads the target token. It matches
+// surface attachment, not one relation: the probe saw expl:pv, expl:pass, obj
+// and iobj (ADR 0187 §2).
+func reflexiveCliticInTokens(tokens []analyzer.Token, target string) bool {
+	for index, token := range tokens {
+		if !tokenNamesTarget(token, target) {
+			continue
+		}
+		for _, candidate := range tokens {
+			if !isFrenchReflexiveCliticSurface(candidate.Surface) || isSubjectRelation(candidate.Dependency) {
+				continue
+			}
+			if reflexiveHeadReaches(tokens, int(candidate.Head), index) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reflexiveHeadReaches reports whether a clitic's head chain reaches the target
+// token. A clitic attached to an auxiliary counts when the auxiliary heads the
+// target, as in s'est aperçue.
+func reflexiveHeadReaches(tokens []analyzer.Token, head, target int) bool {
+	if head == target {
+		return true
+	}
+	if head < 0 || head >= len(tokens) {
+		return false
+	}
+	parent := int(tokens[head].Head)
+	return parent != head && parent == target
+}
+
+// tokenNamesTarget reports whether a token is the target verb, including a
+// fused elided clitic such as m'attends.
+func tokenNamesTarget(token analyzer.Token, target string) bool {
+	if normalizeWord(token.Surface) == target || normalizeWord(token.CanonicalLemma) == target {
+		return true
+	}
+	_, verb, ok := strings.Cut(strings.ReplaceAll(strings.ToLower(token.Surface), "\u2019", "'"), "'")
+	return ok && normalizeWord(verb) == target
+}
+
+// reflexiveCliticInText finds a reflexive clitic surface in the clause before
+// the target form. It accepts a bare clitic (me doutais), a clitic fused with
+// the verb (s'aperçoit, m'attends), and a clitic fused with an auxiliary or an
+// object clitic before the verb (s'est aperçue, s'y attendait).
+func reflexiveCliticInText(sentence, target string) bool {
+	fields := strings.Fields(sentence)
+	for index, field := range fields {
+		word := trimSentenceField(field)
+		if word == "" || !textFieldNamesTarget(word, target) {
+			continue
+		}
+		if fusedCliticNamesTarget(word, target) {
+			return true
+		}
+		if previousReflexiveClitic(fields, index) {
+			return true
+		}
+	}
+	return false
+}
+
+// fusedCliticNamesTarget reports whether a field fuses a reflexive elision with
+// the target form, as in s'aperçoit or m'attends.
+func fusedCliticNamesTarget(word, target string) bool {
+	prefix, rest, ok := strings.Cut(word, "'")
+	return ok && reflexiveElisionPrefix(prefix) && strings.HasPrefix(rest, target)
+}
+
+// previousReflexiveClitic reports whether a reflexive clitic before the target
+// attaches to it, allowing only auxiliaries and object or negative clitics
+// between them.
+func previousReflexiveClitic(fields []string, targetIndex int) bool {
+	for previous := targetIndex - 1; previous >= 0 && previous >= targetIndex-4; previous-- {
+		candidate := trimSentenceField(fields[previous])
+		if candidate == "" {
+			return false
+		}
+		if prefix, rest, ok := strings.Cut(candidate, "'"); ok && reflexiveElisionPrefix(prefix) {
+			return rest == "" || isFrenchAuxiliary(rest) || isFrenchObjectClitic(rest)
+		}
+		if isBareFrenchReflexiveClitic(candidate) {
+			return !isAmbiguousReflexiveSubject(candidate) || hasEarlierSameSubject(fields, previous, candidate)
+		}
+		if !isFrenchInterposedClitic(candidate) && !isFrenchAuxiliary(candidate) {
+			return false
+		}
+	}
+	return false
+}
+
+// textFieldNamesTarget reports whether a sentence field is the target form,
+// including a fused elided clitic such as s'aperçoit.
+func textFieldNamesTarget(field, target string) bool {
+	if normalizeWord(field) == target {
+		return true
+	}
+	_, verb, ok := strings.Cut(field, "'")
+	return ok && normalizeWord(verb) == target
+}
+
+// isAmbiguousReflexiveSubject reports whether a clitic surface can also be a
+// subject pronoun in French.
+func isAmbiguousReflexiveSubject(surface string) bool {
+	switch strings.ToLower(surface) {
+	case "nous", "vous":
+		return true
+	default:
+		return false
+	}
+}
+
+// hasEarlierSameSubject reports whether the same nous/vous appears earlier in
+// the sentence, which distinguishes the subject from the reflexive clitic.
+func hasEarlierSameSubject(fields []string, before int, surface string) bool {
+	surface = strings.ToLower(surface)
+	for index := range before {
+		if strings.ToLower(trimSentenceField(fields[index])) == surface {
+			return true
+		}
+	}
+	return false
+}
+
+// isFrenchReflexiveCliticSurface reports whether a surface is a reflexive
+// clitic, including a fused elision such as m'attends or s'est.
+func isFrenchReflexiveCliticSurface(surface string) bool {
+	surface = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(surface), "\u2019", "'"))
+	if isBareFrenchReflexiveClitic(surface) {
+		return true
+	}
+	prefix, _, ok := strings.Cut(surface, "'")
+	return ok && reflexiveElisionPrefix(prefix)
+}
+
+// isBareFrenchReflexiveClitic reports whether a surface is one of the reflexive
+// clitic forms without a fused elision remainder.
+func isBareFrenchReflexiveClitic(surface string) bool {
+	switch strings.ToLower(surface) {
+	case "me", "te", "se", "nous", "vous", "m'", "t'", "s'":
+		return true
+	default:
+		return false
+	}
+}
+
+// reflexiveElisionPrefix reports whether an apostrophe prefix is one of the
+// reflexive elisions m', t' or s'.
+func reflexiveElisionPrefix(prefix string) bool {
+	switch strings.ToLower(prefix) {
+	case "m", "t", "s":
+		return true
+	default:
+		return false
+	}
+}
+
+// isFrenchInterposedClitic reports whether a surface may sit between a reflexive
+// clitic and its verb: a negative or an object/adverbial clitic.
+func isFrenchInterposedClitic(surface string) bool {
+	surface = strings.ToLower(strings.ReplaceAll(surface, "\u2019", "'"))
+	switch surface {
+	case "en", "y", "le", "la", "les", "lui", "leur", "l'", "ne", "n'":
+		return true
+	default:
+		return false
+	}
+}
+
+// isFrenchObjectClitic reports whether an elision's remainder is an object or
+// adverbial clitic, as in s'y or m'en.
+func isFrenchObjectClitic(surface string) bool {
+	switch strings.ToLower(surface) {
+	case "en", "y", "le", "la", "les", "lui", "leur":
+		return true
+	default:
+		return false
+	}
+}
+
+// isFrenchAuxiliary reports whether a surface is a form of avoir or être.
+func isFrenchAuxiliary(surface string) bool {
+	switch strings.ToLower(surface) {
+	case "a", "ai", "as", "avons", "avez", "ont", "avais", "avait", "avions", "aviez", "avaient",
+		"aurai", "auras", "aura", "aurons", "aurez", "auront", "aurais", "aurait", "aurions", "auriez", "auraient",
+		"suis", "es", "est", "sommes", "êtes", "sont", "étais", "était", "étions", "étiez", "étaient",
+		"serai", "seras", "sera", "serons", "serez", "seront", "serais", "serait", "serions", "seriez", "seraient",
+		"sois", "soit", "soyons", "soyez", "soient":
+		return true
+	default:
+		return false
+	}
+}
+
+// isSubjectRelation reports whether a token's dependency is a subject relation.
+func isSubjectRelation(dependency string) bool {
+	base, _, _ := strings.Cut(dependency, ":")
+	return base == "nsubj" || base == "csubj"
+}
+
+// trimSentenceField strips the punctuation a whitespace split leaves on a
+// sentence word while keeping an apostrophe inside or at the end.
+func trimSentenceField(field string) string {
+	return strings.TrimFunc(field, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '\''
+	})
+}
+
 // scoredSense pairs an ordered sense with its context score.
 type scoredSense struct {
 	sense LexicalSense

@@ -234,7 +234,11 @@ func (i *Index) Lookup(ctx context.Context, request enrichment.LexicalLookupRequ
 	}
 	orderedExact, orderedWeak := splitSensesByMatchStrength(senses)
 	ordered := combineSenses(enrichment.OrderSenses(request, orderedExact), enrichment.OrderSenses(request, orderedWeak))
-	result := enrichment.LexicalEntry{Senses: ordered, CandidateSenses: append([]enrichment.LexicalSense(nil), senses...), IPA: match.morphology.ipa, PrincipalParts: match.morphology.principalParts, HStatus: match.morphology.hStatus}
+	// The provider reads CandidateSenses in this order. A French reflexive
+	// clitic ranks the dictionary's reflexive-tagged senses first (ADR 0187 §4);
+	// every other request keeps dictionary order.
+	candidates := enrichment.PreferReflexiveSenses(request, senses)
+	result := enrichment.LexicalEntry{Senses: ordered, CandidateSenses: candidates, IPA: match.morphology.ipa, PrincipalParts: match.morphology.principalParts, HStatus: match.morphology.hStatus}
 	if match.isAdjectival {
 		result.AdjectivalNoun = true
 		result.HasFemaleEquivalent = match.adjectival.hasFemaleEquivalent

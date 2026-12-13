@@ -574,6 +574,28 @@ func TestFrenchParticipleCandidates(t *testing.T) {
 	}
 }
 
+func TestIndexLookupPrefersReflexiveSensesForFrenchClitic(t *testing.T) {
+	index := newTestIndex(t, `INSERT INTO entries VALUES ('fr', 'douter', 'VERB', '[{"Gloss":"to doubt"},{"Gloss":"to suspect","Tags":["reflexive"]}]', '', '', '', '', '')`)
+
+	reflexive, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{
+		Language: "fr", CanonicalLemma: "douter", UPOS: "VERB", TargetWord: "doutais",
+		RepresentativeSentence: "Je me doutais bien qu'elle ne viendrait pas.",
+	})
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, reflexive.CandidateSenses, 2)
+	assert.Equal(t, "to suspect", reflexive.CandidateSenses[0].Gloss, "reflexive evidence ranks first for the provider")
+
+	plain, found, err := index.Lookup(t.Context(), enrichment.LexicalLookupRequest{
+		Language: "fr", CanonicalLemma: "douter", UPOS: "VERB", TargetWord: "doute",
+		RepresentativeSentence: "Je doute que tu sois prêt.",
+	})
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, plain.CandidateSenses, 2)
+	assert.Equal(t, "to doubt", plain.CandidateSenses[0].Gloss, "without the clitic the dictionary order is unchanged")
+}
+
 func TestIndexLookupIncludesMissingPOSOnlyAfterExactIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
 	db, err := sql.Open("sqlite", path)
