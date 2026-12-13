@@ -271,7 +271,17 @@ Modern Greek (`el`):
     stays put, and an abbreviation's full stop is untouched. The split's
     precision on a local Modern Greek novel is recorded in the
     [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
-    The producer's Greek normalization version is 8, so existing Greek Books are
+14. a Greek sentence stays one representative sentence across the tokenizer's
+    cuts: an ano-teleia continuation (*Η θάλασσα ήταν άγρια· κανείς δεν
+    κολύμπησε.*), a dialogue question or exclamation followed by a lower-case
+    attribution (*— Θα έρθεις μαζί μας; ρώτησε η Ελένη.*), a quoted sentence
+    introduced by a colon with its orphan closing guillemet (*Μετά μου είπε:
+    «Μην ανησυχείς, θα τα πούμε αύριο.»*), and an abbreviation followed by a
+    lower-case word (*Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…*) each merge
+    at the tokenizer boundary; a question followed by a capital still ends the
+    sentence, and plain prose is unchanged. Only sentence boundaries change, and
+    the French and Italian dialogue and abbreviation repairs are unchanged. The
+    producer's Greek normalization version is 9, so existing Greek Books are
     offered an Analysis update while German, Italian and French Books stay
     current.
 

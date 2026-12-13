@@ -18963,7 +18963,6 @@
     },
     {
      "text": "Η θάλασσα ήταν άγρια· κανείς δεν κολύμπησε.",
-     "parse_ticket": "#3934",
      "tokens": [
       {
        "surface": "Η",
@@ -19050,7 +19049,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 7
       },
       {
        "surface": "κανείς",
@@ -19102,8 +19101,8 @@
         "Tense": "Past",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 7
+       "dependency": "conj",
+       "head": 3
       },
       {
        "surface": ".",
@@ -19116,7 +19115,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 3
       }
      ],
      "multiword_tokens": [],
@@ -19159,7 +19158,6 @@
    "sentences": [
     {
      "text": "— Θα έρθεις μαζί μας; ρώτησε η Ελένη.",
-     "parse_ticket": "#3934",
      "tokens": [
       {
        "surface": "—",
@@ -19250,7 +19248,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 6
       },
       {
        "surface": "ρώτησε",
@@ -19270,8 +19268,8 @@
         "Tense": "Past",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 6
+       "dependency": "parataxis",
+       "head": 2
       },
       {
        "surface": "η",
@@ -19320,7 +19318,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 6
+       "head": 2
       }
      ],
      "multiword_tokens": [],
@@ -19594,7 +19592,6 @@
     },
     {
      "text": "Μετά μου είπε: «Μην ανησυχείς, θα τα πούμε αύριο.»",
-     "parse_ticket": "#3934",
      "tokens": [
       {
        "surface": "Μετά",
@@ -19625,7 +19622,7 @@
         "Number": "Sing",
         "PronType": "Prs"
        },
-       "dependency": "obj",
+       "dependency": "iobj",
        "head": 2
       },
       {
@@ -19706,8 +19703,8 @@
         "Tense": "Pres",
         "Number": "Plur"
        },
-       "dependency": "parataxis",
-       "head": 10
+       "dependency": "ccomp",
+       "head": 2
       },
       {
        "surface": ",",
@@ -19771,8 +19768,8 @@
         "VerbForm": "Fin",
         "Voice": "Act"
        },
-       "dependency": "root",
-       "head": 10
+       "dependency": "ccomp",
+       "head": 2
       },
       {
        "surface": "αύριο",
@@ -19798,7 +19795,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 10
+       "head": 2
       },
       {
        "surface": "»",
@@ -19810,8 +19807,8 @@
         129
        ],
        "morphology": {},
-       "dependency": "root",
-       "head": 13
+       "dependency": "punct",
+       "head": 2
       }
      ],
      "multiword_tokens": [],
@@ -22163,7 +22160,6 @@
    "sentences": [
     {
      "text": "Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…",
-     "parse_ticket": "#3934",
      "tokens": [
       {
        "surface": "Ο",
@@ -22196,8 +22192,8 @@
        "morphology": {
         "Abbr": "Yes"
        },
-       "dependency": "root",
-       "head": 1,
+       "dependency": "nsubj",
+       "head": 7,
        "reviewed": true
       },
       {
@@ -22275,7 +22271,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 1
+       "head": 4
       },
       {
        "surface": "ανακοίνωσαν",
@@ -22308,7 +22304,7 @@
         37
        ],
        "morphology": {
-        "Case": "Nom",
+        "Case": "Acc",
         "Gender": "Neut",
         "Number": "Plur"
        },
@@ -22325,7 +22321,7 @@
         43
        ],
        "morphology": {
-        "Case": "Nom",
+        "Case": "Acc",
         "Gender": "Neut",
         "Number": "Plur"
        },
@@ -36758,14 +36754,6 @@
    "ticket": "#3941"
   },
   {
-   "scope": "boundary",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-split",
-   "ticket": "#3934"
-  },
-  {
    "scope": "target",
    "id": "sb-02",
    "check": "python",
@@ -36776,14 +36764,6 @@
     65
    ],
    "ticket": "#3940"
-  },
-  {
-   "scope": "boundary",
-   "id": "sb-03",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-split",
-   "ticket": "#3934"
   },
   {
    "scope": "target",
@@ -36916,14 +36896,6 @@
     83
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "boundary",
-   "id": "sb-08",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-split",
-   "ticket": "#3934"
   },
   {
    "scope": "target",
