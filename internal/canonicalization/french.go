@@ -17,15 +17,17 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	//
-	// Version 7 retags a written ordinal (*XIXe*, *2e*, *IIIe*) NUM so it is
-	// never vocabulary, while a spelled-out ordinal stays an adjective; version
-	// 5 rejoins a sentence the producer's tokenizer splits after a semicolon
-	// when the next one starts lower-case; version 4 adds Named entities
-	// (ADR 0148); version 2 records the dialogue segmentation that keeps an en
-	// dash or horizontal bar with the line it introduces; version 1 stays
-	// registered for reproducible historical analysis.
+	// Version 9 rejoins a sentence the producer's tokenizer splits after a
+	// semicolon when the next one starts lower-case in the same paragraph;
+	// version 8 gives known analyzer lemma errors their reviewed canonical
+	// lemma; version 7 retags a written ordinal (*XIXe*, *2e*, *IIIe*) NUM so
+	// it is never vocabulary, while a spelled-out ordinal stays an adjective;
+	// version 4 adds Named entities (ADR 0148); version 2 records the dialogue
+	// segmentation that keeps an en dash or horizontal bar with the line it
+	// introduces; version 1 stays registered for reproducible historical
+	// analysis.
 	FrenchProfileName    = "french"
-	FrenchProfileVersion = "7"
+	FrenchProfileVersion = "9"
 
 	// frenchLanguage is the base language tag the profile serves and the
 	// language the registry treats as a dedicated-profile language.
@@ -41,8 +43,10 @@ const (
 )
 
 // frenchHistoricalVersions are the earlier French profile versions that stay
-// registered so an analysis stamped with one can still be reproduced.
-var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6"}
+// registered so an analysis stamped with one can still be reproduced. Versions
+// 5 and 6 were assigned during development but never stamped on a shipped
+// analysis, so they stay unregistered.
+var frenchHistoricalVersions = []string{"1", "2", "3", "4", "7", "8"}
 
 // FrenchProfile derives vocabulary identity keys for French. It applies NFC
 // normalization and full Unicode case folding while keeping accents

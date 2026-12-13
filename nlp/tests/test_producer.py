@@ -2709,12 +2709,13 @@ def test_french_dialogue_tokenizer_merger_keeps_an_empty_sentence() -> None:
 def test_french_dialogue_tokenizer_merger_rejoins_a_sentence_cut_after_a_semicolon() -> None:
     # The tokenizer cuts "Il a dû ... vite ; / je l'ai cru aussi." into two
     # sentences; the lower-case continuation belongs to the same sentence.
+    source_text = "Il a dû croire que les blés avaient crû trop vite ; je l'ai cru aussi."
     sentences = [
         ["Il", "a", "dû", "croire", "que", "les", "blés", "avaient", "crû", "trop", "vite", ";"],
         ["je", "l'ai", "cru", "aussi", "."],
     ]
 
-    assert merge_french_dialogue_sentences(sentences) == [
+    assert merge_french_dialogue_sentences(sentences, source_text=source_text) == [
         [
             "Il",
             "a",
@@ -2747,10 +2748,46 @@ def test_french_dialogue_tokenizer_merger_keeps_a_capitalised_start_after_a_semi
 
 
 def test_french_dialogue_tokenizer_merger_keeps_a_paragraph_final_semicolon() -> None:
-    # No following sentence means the semicolon stays sentence-final.
-    sentences = [["Il", "partit", ";"]]
+    # A blank line after the semicolon ends the paragraph; the lower-case
+    # start of the next paragraph does not rejoin it.
+    source_text = "Il partit ;\n\nsuite du récit."
+    sentences = [["Il", "partit", ";"], ["suite", "du", "récit", "."]]
 
-    assert merge_french_dialogue_sentences(sentences) == sentences
+    assert merge_french_dialogue_sentences(sentences, source_text=source_text) == sentences
+
+
+def test_french_dialogue_tokenizer_merger_rejoins_across_a_line_break() -> None:
+    # A single newline is an authorial line break inside a paragraph, not a
+    # paragraph boundary.
+    source_text = "Il partit ;\nsuite du récit."
+    sentences = [["Il", "partit", ";"], ["suite", "du", "récit", "."]]
+
+    assert merge_french_dialogue_sentences(sentences, source_text=source_text) == [
+        ["Il", "partit", ";", "suite", "du", "récit", "."]
+    ]
+
+
+def test_french_analysis_carries_the_source_text_to_the_tokenizer_post_processor() -> None:
+    """The stubbed pipeline sees the document text through the post-processor.
+
+    Stanza hands its post-processor token texts only; Producer.analyze keeps
+    the source text available so a paragraph break stays a boundary.
+    """
+    merged: list[list[TokenizerToken]] = []
+
+    def pipeline(_value: str):
+        merged.append(
+            merge_french_dialogue_sentences([["Il", "partit", ";"], ["suite", "du", "récit", "."]])
+        )
+        return SimpleNamespace(sentences=[])
+
+    producer = Producer(pipeline_factory=lambda _language: pipeline)
+    producer.analyze("Il partit ;\n\nsuite du récit.", "fr")
+    assert merged == [[["Il", "partit", ";"], ["suite", "du", "récit", "."]]]
+
+    merged.clear()
+    producer.analyze("Il partit ; suite du récit.", "fr")
+    assert merged == [[["Il", "partit", ";", "suite", "du", "récit", "."]]]
 
 
 def test_french_dialogue_tokenizer_merger_preserves_multiword_tokens_across_a_semicolon() -> None:
@@ -4497,7 +4534,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == producer_module.FRENCH_NORMALIZATION_VERSION
 
 
 def _italian_parity_rows() -> list[dict]:
@@ -4702,7 +4739,7 @@ def test_french_written_ordinals_are_emitted_num_and_lookalikes_stay() -> None:
         "me",
         "deuxième",
     ]
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == producer_module.FRENCH_NORMALIZATION_VERSION
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
@@ -4881,7 +4918,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
 
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "7"
+    assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
