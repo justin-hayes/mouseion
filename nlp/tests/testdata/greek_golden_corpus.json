@@ -246,8 +246,7 @@
         4,
         8
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "μου",
@@ -268,8 +267,7 @@
         45
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "αγορά",
@@ -528,8 +526,7 @@
         2,
         8
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "πρωί",
@@ -934,8 +931,7 @@
         57,
         61
        ],
-       "vocabulary": true,
-       "_class": "lemma-elided-form"
+       "vocabulary": true
       },
       {
        "form": "κλειδί",
@@ -1124,8 +1120,7 @@
         0,
         8
        ],
-       "vocabulary": true,
-       "_class": "lemma-enclitic-accent-kept"
+       "vocabulary": true
       },
       {
        "form": "του",
@@ -1165,8 +1160,7 @@
         26,
         32
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "αμέσως",
@@ -1428,8 +1422,7 @@
         3,
         13
        ],
-       "vocabulary": true,
-       "_class": "lemma-enclitic-accent-kept"
+       "vocabulary": true
       },
       {
        "form": "δάσκαλός",
@@ -1439,8 +1432,7 @@
         38,
         46
        ],
-       "vocabulary": true,
-       "_class": "lemma-enclitic-accent-kept"
+       "vocabulary": true
       },
       {
        "form": "μου",
@@ -2138,8 +2130,7 @@
         39,
         48
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "προσεκτικά",
@@ -2426,8 +2417,7 @@
         5,
         11
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "είδα",
@@ -2437,8 +2427,7 @@
         24,
         28
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "είπα",
@@ -2448,8 +2437,7 @@
         47,
         51
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "γράμμα",
@@ -2886,8 +2874,7 @@
         53,
         58
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "θάλασσα",
@@ -3254,8 +3241,7 @@
         33,
         37
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "έφαγε",
@@ -3265,8 +3251,7 @@
         52,
         57
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "καφέ",
@@ -3276,8 +3261,7 @@
         43,
         47
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "γλυκό",
@@ -3658,8 +3642,7 @@
         45,
         50
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "φύγει",
@@ -3669,8 +3652,7 @@
         63,
         68
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "θέλω",
@@ -3991,8 +3973,7 @@
         4,
         10
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "είχα",
@@ -4022,8 +4003,7 @@
         16,
         22
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "ποίηση",
@@ -4294,8 +4274,7 @@
         0,
         3
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "κάτσε",
@@ -4305,8 +4284,7 @@
         9,
         14
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "άκου",
@@ -4316,8 +4294,7 @@
         24,
         28
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "πω",
@@ -4328,8 +4305,7 @@
         45
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "έχω",
@@ -4719,8 +4695,7 @@
         0,
         7
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "μπήκε",
@@ -5016,8 +4991,7 @@
         4,
         12
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "αγαπά",
@@ -5028,8 +5002,7 @@
         56
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "ρώτησε",
@@ -5040,8 +5013,7 @@
         38
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "Τον",
@@ -5362,8 +5334,7 @@
         27,
         34
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "κοιμάται",
@@ -5373,8 +5344,7 @@
         51,
         59
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "καναπέ",
@@ -5663,8 +5633,7 @@
         36
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "σκέφτομαι",
@@ -5923,8 +5892,7 @@
         10,
         18
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "μεταφράστηκε",
@@ -6232,8 +6200,7 @@
         8,
         15
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "ντύθηκα",
@@ -6243,8 +6210,7 @@
         17,
         24
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "χτενίστηκα",
@@ -6254,8 +6220,7 @@
         37,
         47
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "καθρέφτη",
@@ -6265,8 +6230,7 @@
         61,
         69
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "γρήγορα",
@@ -6780,8 +6744,7 @@
         0,
         8
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "έγινε",
@@ -6909,8 +6872,7 @@
         47,
         52
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "που",
@@ -7247,8 +7209,7 @@
         59
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "άργησα",
@@ -7677,8 +7638,7 @@
         49,
         54
        ],
-       "vocabulary": true,
-       "_class": "tokenization-ano-teleia-glued"
+       "vocabulary": true
       },
       {
        "form": "παππού",
@@ -7688,8 +7648,7 @@
         87,
         93
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "τους",
@@ -8336,8 +8295,7 @@
         0,
         5
        ],
-       "vocabulary": false,
-       "_class": "lemma-invented"
+       "vocabulary": false
       },
       {
        "form": "διάβασα",
@@ -8881,8 +8839,7 @@
         11
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "τραγουδώντας",
@@ -8893,8 +8850,7 @@
         63
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "σκεφτόταν",
@@ -9988,8 +9944,7 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "ζωή",
@@ -10276,8 +10231,7 @@
         21,
         27
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "ψάρια",
@@ -10679,8 +10633,7 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       }
      ]
     }
@@ -11343,8 +11296,7 @@
         58,
         65
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       }
      ]
     }
@@ -13123,8 +13075,7 @@
         19,
         26
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "πλατείες",
@@ -13759,8 +13710,7 @@
         34,
         36
        ],
-       "vocabulary": false,
-       "_class": "lemma-elided-form"
+       "vocabulary": false
       },
       {
        "form": "αρέσει",
@@ -13770,8 +13720,7 @@
         3,
         9
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "αρέσουν",
@@ -13781,8 +13730,7 @@
         37,
         44
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "δε",
@@ -13792,8 +13740,7 @@
         31,
         33
        ],
-       "vocabulary": false,
-       "_class": "function-word-eligibility"
+       "vocabulary": false
       },
       {
        "form": "μουσική",
@@ -13803,8 +13750,7 @@
         17,
         24
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "τραγούδια",
@@ -13814,8 +13760,7 @@
         48,
         57
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       }
      ]
     }
@@ -14086,8 +14031,7 @@
         3,
         7
        ],
-       "vocabulary": true,
-       "_class": "lemma-elided-form"
+       "vocabulary": true
       },
       {
        "form": "'θελα",
@@ -14444,8 +14388,7 @@
         29
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "παιδιού",
@@ -14833,8 +14776,7 @@
         9,
         15
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "κόρη",
@@ -15137,8 +15079,7 @@
         3,
         10
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "αργήσουμε",
@@ -15419,8 +15360,7 @@
         49
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "θα",
@@ -15924,8 +15864,7 @@
         78,
         83
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "νομίζω",
@@ -16251,8 +16190,7 @@
         51,
         53
        ],
-       "vocabulary": false,
-       "_class": "function-word-eligibility"
+       "vocabulary": false
       },
       {
        "form": "Ήθελε",
@@ -16469,8 +16407,7 @@
         0,
         3
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "ας",
@@ -16500,8 +16437,7 @@
         7,
         12
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "συζητήσουμε",
@@ -16512,8 +16448,7 @@
         31
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       }
      ]
     },
@@ -16921,8 +16856,7 @@
         14,
         17
        ],
-       "vocabulary": false,
-       "_class": "function-word-eligibility"
+       "vocabulary": false
       },
       {
        "form": "ενώ",
@@ -16953,8 +16887,7 @@
         35
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "περιμέναμε",
@@ -17167,8 +17100,7 @@
         3,
         10
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "αφήσω",
@@ -17188,8 +17120,7 @@
         28,
         32
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "θα",
@@ -17271,8 +17202,7 @@
         4,
         7
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "Πού",
@@ -17748,8 +17678,7 @@
         9,
         15
        ],
-       "vocabulary": true,
-       "_class": "tokenization-ano-teleia-glued"
+       "vocabulary": true
       },
       {
        "form": "αναβάλαμε",
@@ -17960,8 +17889,7 @@
         60,
         65
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "κολύμπησε",
@@ -17972,8 +17900,7 @@
         87
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       }
      ]
     }
@@ -18170,8 +18097,7 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "Ελένη",
@@ -18363,8 +18289,7 @@
         49
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "Όχι",
@@ -18631,8 +18556,7 @@
         92
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "ανησυχείς",
@@ -18653,8 +18577,7 @@
         121
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "τα",
@@ -18858,8 +18781,7 @@
         16,
         20
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "κτλ.",
@@ -18869,8 +18791,7 @@
         47,
         51
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "μήλα",
@@ -18880,8 +18801,7 @@
         21,
         25
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "αχλάδια",
@@ -18911,8 +18831,7 @@
         8,
         14
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       }
      ]
     },
@@ -19174,8 +19093,7 @@
         54,
         56
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "κα",
@@ -19195,8 +19113,7 @@
         101,
         105
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "Παπαδάκης",
@@ -19504,8 +19421,7 @@
         29,
         32
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "π.Χ.",
@@ -19515,8 +19431,7 @@
         33,
         37
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "μ.Χ.",
@@ -19526,8 +19441,7 @@
         68,
         72
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "5ο",
@@ -19537,8 +19451,7 @@
         26,
         28
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "6ο",
@@ -19548,8 +19461,7 @@
         61,
         63
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "Παρθενώνας",
@@ -20109,8 +20021,7 @@
         4,
         6
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "Βʹ",
@@ -20120,8 +20031,7 @@
         31,
         33
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "Γ΄",
@@ -20131,8 +20041,7 @@
         68,
         70
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "20ό",
@@ -20142,8 +20051,7 @@
         81,
         84
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "κεφάλαιο",
@@ -20184,8 +20092,7 @@
         22
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "αφορά",
@@ -20492,8 +20399,7 @@
         2,
         4
        ],
-       "vocabulary": false,
-       "_class": "ordinal-eligibility"
+       "vocabulary": false
       },
       {
        "form": "Σεπτεμβρίου",
@@ -20523,8 +20429,7 @@
         65,
         69
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "7:45",
@@ -21006,8 +20911,7 @@
         2,
         8
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "Ε.Ε.",
@@ -21017,8 +20921,7 @@
         12,
         16
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "κ.ά.",
@@ -21028,8 +20931,7 @@
         17,
         21
        ],
-       "vocabulary": false,
-       "_class": "abbreviation-eligible"
+       "vocabulary": false
       },
       {
        "form": "ανακοίνωσαν",
@@ -21661,8 +21563,7 @@
         44,
         49
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "ρολόγια",
@@ -21672,8 +21573,7 @@
         74,
         81
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "καΐκι",
@@ -22842,8 +22742,7 @@
         8,
         14
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       }
      ]
     },
@@ -23424,8 +23323,7 @@
         48,
         55
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "πολλούς",
@@ -24671,8 +24569,7 @@
         12,
         17
        ],
-       "vocabulary": false,
-       "_class": "latin-script-eligible"
+       "vocabulary": false
       },
       {
        "form": "manager",
@@ -24712,8 +24609,7 @@
         100,
         108
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "φωτογραφίες",
@@ -24733,8 +24629,7 @@
         35,
         42
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "έπεσε",
@@ -24754,8 +24649,7 @@
         0,
         7
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       }
      ]
     }
@@ -25492,8 +25386,7 @@
         37,
         41
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "καρέκλα",
@@ -25503,8 +25396,7 @@
         46,
         53
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       }
      ]
     }
@@ -26616,8 +26508,7 @@
         46
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "ονόμασαν",
@@ -26739,8 +26630,7 @@
         7,
         13
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       }
      ]
     },
@@ -26842,8 +26732,7 @@
         25,
         29
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       }
      ]
     },
@@ -27037,8 +26926,7 @@
         42
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "χιονίσει",
@@ -27419,8 +27307,7 @@
         27
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       }
      ]
     }
@@ -28106,8 +27993,7 @@
         25,
         30
        ],
-       "vocabulary": true,
-       "_class": "tokenization-ano-teleia-glued"
+       "vocabulary": true
       },
       {
        "form": "πλάκα",
@@ -28147,8 +28033,7 @@
         56,
         62
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       }
      ]
     }
@@ -28447,8 +28332,7 @@
         23,
         28
        ],
-       "vocabulary": true,
-       "_class": "tokenization-ano-teleia-glued"
+       "vocabulary": true
       },
       {
        "form": "τη",
@@ -28792,8 +28676,7 @@
         4,
         10
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "Την",
@@ -28823,8 +28706,7 @@
         36,
         43
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "κινητό",
@@ -28989,8 +28871,7 @@
         87,
         92
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "Πρόσεχε",
@@ -29415,8 +29296,7 @@
         52,
         58
        ],
-       "vocabulary": true,
-       "_class": "lemma-doublet-formal-variant"
+       "vocabulary": true
       },
       {
        "form": "κουζίνα",
@@ -29716,8 +29596,7 @@
         39,
         47
        ],
-       "vocabulary": true,
-       "_class": "tokenization-ano-teleia-glued"
+       "vocabulary": true
       },
       {
        "form": "κατάφερε",
@@ -30201,8 +30080,7 @@
         17,
         24
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "ήταν",
@@ -30521,8 +30399,7 @@
         35,
         45
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "τηλεφωνεί",
@@ -30814,8 +30691,7 @@
         22,
         25
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "'ρθει",
@@ -30825,8 +30701,7 @@
         30,
         35
        ],
-       "vocabulary": true,
-       "_class": "lemma-elided-form"
+       "vocabulary": true
       },
       {
        "form": "απόψε",
@@ -30836,8 +30711,7 @@
         36,
         41
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "Τι",
@@ -31029,8 +30903,7 @@
         13,
         17
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "φίλε",
@@ -31040,8 +30913,7 @@
         7,
         11
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "καφέ",
@@ -31051,8 +30923,7 @@
         22,
         26
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       }
      ]
     },
@@ -31210,8 +31081,7 @@
         42,
         46
        ],
-       "vocabulary": false,
-       "_class": "lemma-invented"
+       "vocabulary": false
       },
       {
        "form": "βαριέσαι",
@@ -31648,8 +31518,7 @@
         62,
         68
        ],
-       "vocabulary": true,
-       "_class": "lemma-unlemmatised-inflected"
+       "vocabulary": true
       },
       {
        "form": "ανάλυση",
@@ -31679,8 +31548,7 @@
         85,
         91
        ],
-       "vocabulary": true,
-       "_class": "lemma-invented"
+       "vocabulary": true
       },
       {
        "form": "απλό",
@@ -32012,8 +31880,7 @@
         25
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "δικαστή",
@@ -32402,8 +32269,7 @@
         17,
         22
        ],
-       "vocabulary": true,
-       "_class": "lemma-wrong-real-word"
+       "vocabulary": true
       },
       {
        "form": "καλά",
@@ -32623,8 +32489,7 @@
         12
        ],
        "vocabulary": true,
-       "pending_policy": true,
-       "_class": "lemma-doublet-formal-variant"
+       "pending_policy": true
       },
       {
        "form": "παιδί",
@@ -32794,8 +32659,7 @@
         25,
         27
        ],
-       "vocabulary": false,
-       "_class": "function-word-eligibility"
+       "vocabulary": false
       },
       {
        "form": "δεν",
@@ -33154,8 +33018,7 @@
         28,
         31
        ],
-       "vocabulary": true,
-       "_class": "lemma-elided-form"
+       "vocabulary": true
       },
       {
        "form": "καταφέρνω",
