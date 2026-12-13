@@ -5,7 +5,7 @@ Compares Stanza's French default lemma package (`lemma: combined_nocharlm`, used
 ## Provenance
 
 - Corpus: `nlp/tests/testdata/french_golden_corpus.json` — Pinned-model golden corpus for French. Section one is the 47-string French regression corpus made of the #2152 probe's 17 approved inputs, 5 typographic-apostrophe copies and 25 extended inputs; the last five extended inputs add en-dash, horizontal-bar and lone-opening-guillemet dialogue. Its expected sentences, tokens, lemmas and target anchors are the reviewed observations. Section two is the #3898 probe's 90-string learner-outcome corpus (552 targets): each target records the reviewed canonical lemma, UPOS and vocabulary decision with its corpus fixes applied, and any invariant the pinned model still gets wrong is in the allowlist, owned by the ticket that repairs it or recording an accepted model limit. Sentence boundaries include the ADR 0102 dialogue repairs.
-- Corpus SHA-256: `96d6bbcb9a21e1bf1440c14a3f75caf4a01cb61b1eb68710aad7f9f56527e642`
+- Corpus SHA-256: `366fa809ee98ec21b6c0dece7c6d1c861e14a4b5b1143308d36d7c2f3c5587fe`
 - Stanza version: `1.15.1`
 - Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the variant lemma checkpoint)
 - Regenerate: `STANZA_RESOURCES_DIR=.stanza_resources PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_french_lemma_package.py`
@@ -103,7 +103,7 @@ The pinned French default already provisions the same forward and backward `news
 
 ## Recommendation
 
-Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma score from 650 to 648 (-0.3 percentage points) and the canonical score from 651 to 651, a net regression of 2 raw targets. It changes 8 targets. Of the 8 #3908 lemma-error targets it fixes 2 (`clous`, `paissaient`), leaves 6 wrong (`fiche`, `prud’hommes`, `semblant`, `tue`, `crû`, `fous`), breaks 0 and changes 2 between two wrong lemmas (`prud’hommes`, `crû`). It fixes 2 targets overall and breaks 4 (`tenons`, `Aujourd’hui`, `eussent`, `ETAT`). The lemma checkpoint grows by 6.25 MiB. Every #3908 target needs the reviewed lemma-exception table under either package, so the checkpoint offers no repair the exception table does not supply more cheaply. Switching the French lemma package is a later decision; this measurement does not make it.
+Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma score from 650 to 648 (-0.3 percentage points) and the canonical score from 651 to 651, a net regression of 2 raw targets. It changes 8 targets. Of the 8 #3908 lemma-error targets it fixes 2 (`clous`, `paissaient`), leaves 6 wrong (`fiche`, `prud’hommes`, `semblant`, `tue`, `crû`, `fous`), breaks 0 and changes 2 between two wrong lemmas (`prud’hommes`, `crû`). It fixes 2 targets overall and breaks 4 (`tenons`, `Aujourd’hui`, `eussent`, `ETAT`). The lemma checkpoint grows by 6.25 MiB. Under the variant the 6 remaining #3908 targets still need the reviewed lemma-exception table, so a checkpoint switch does not retire that table. Switching the French lemma package is a later decision; this measurement does not make it.
 
 ## Every corpus target
 
