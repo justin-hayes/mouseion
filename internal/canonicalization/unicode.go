@@ -13,6 +13,10 @@ const (
 	UnicodeCasefoldVersion    = "1.2.0"
 	ModernGreekProfileName    = "modern-greek"
 	ModernGreekProfileVersion = "1"
+
+	// modernGreekLanguage is the base language tag the Modern Greek profile
+	// serves and the language the display helpers treat as Greek.
+	modernGreekLanguage = "el"
 )
 
 var unicodeCasefold = cases.Fold()
@@ -39,7 +43,7 @@ type ModernGreekProfile struct{}
 func ModernGreek() ModernGreekProfile       { return ModernGreekProfile{} }
 func (ModernGreekProfile) Name() string     { return ModernGreekProfileName }
 func (ModernGreekProfile) Version() string  { return ModernGreekProfileVersion }
-func (ModernGreekProfile) Language() string { return "el" }
+func (ModernGreekProfile) Language() string { return modernGreekLanguage }
 func (ModernGreekProfile) Canonical(value string) string {
 	return LanguageNeutralProfile{}.Canonical(value)
 }

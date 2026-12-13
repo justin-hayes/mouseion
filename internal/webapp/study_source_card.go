@@ -148,7 +148,7 @@ func dictionaryEntryViews(policy cardpolicy.Policy, resolution sourceevidence.Re
 				view.Targets = append(view.Targets, targetOutlineView{Reference: target.Reference, Outline: outlineSenseViews(target.Outline)})
 			}
 		} else {
-			view.Source, view.Number, view.Headword = "LSJ", entry.Number, canonicalization.AncientGreekDisplayForm(strings.TrimSpace(entry.LSJ.Headword))
+			view.Source, view.Number, view.Headword = "LSJ", entry.Number, canonicalization.GreekDisplayForm(strings.TrimSpace(entry.LSJ.Headword))
 		}
 		views = append(views, view)
 	}
