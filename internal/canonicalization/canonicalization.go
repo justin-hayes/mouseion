@@ -122,6 +122,17 @@ func (r *Registry) Lookup(language, version string) (Profile, error) {
 	return nil, fmt.Errorf("%w: %s version %s", ErrProfileNotFound, language, version)
 }
 
+// registerModernGreekHistoricalVersions adds every preserved Modern Greek
+// version. The list is fixed, so a rejected or duplicate registration is a
+// programming error rather than a condition callers can handle.
+func registerModernGreekHistoricalVersions(r *Registry) {
+	for _, version := range modernGreekHistoricalVersions {
+		if err := r.Register(ModernGreekProfile{version: version}, false); err != nil {
+			panic(err)
+		}
+	}
+}
+
 var defaultRegistry = func() *Registry {
 	r := NewRegistry()
 	if err := r.Register(GermanPost1996Profile{version: "2"}, false); err != nil {
@@ -136,11 +147,7 @@ var defaultRegistry = func() *Registry {
 	if err := r.Register(GermanPost1996Profile{version: "5"}, false); err != nil {
 		panic(err)
 	}
-	for _, version := range modernGreekHistoricalVersions {
-		if err := r.Register(ModernGreekProfile{version: version}, false); err != nil {
-			panic(err)
-		}
-	}
+	registerModernGreekHistoricalVersions(r)
 	if err := r.Register(ModernGreek(), true); err != nil {
 		panic(err)
 	}

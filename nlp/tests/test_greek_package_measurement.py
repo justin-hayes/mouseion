@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import runpy
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -611,3 +613,27 @@ def test_run_skips_when_a_model_is_unavailable(tmp_path: Path, monkeypatch, caps
     assert status == EXIT_SKIPPED
     assert not output.exists()
     assert "SKIP" in capsys.readouterr().err
+
+
+def test_script_entry_point_parses_paths_and_exits_with_run_status(
+    monkeypatch, tmp_path: Path
+) -> None:
+    script = Path(__file__).resolve().parents[1] / "scripts" / "measure_greek_packages.py"
+    corpus = tmp_path / "corpus.json"
+    output = tmp_path / "report.md"
+    calls: list[tuple[Path, Path]] = []
+
+    def fake_run(corpus_path: Path, output_path: Path) -> int:
+        calls.append((corpus_path, output_path))
+        return EXIT_SKIPPED
+
+    monkeypatch.setattr(measurement, "run", fake_run)
+    monkeypatch.setattr(
+        sys, "argv", [str(script), "--corpus", str(corpus), "--output", str(output)]
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_path(str(script), run_name="__main__")
+
+    assert exit_info.value.code == EXIT_SKIPPED
+    assert calls == [(corpus, output)]

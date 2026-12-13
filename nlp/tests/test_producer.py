@@ -5048,6 +5048,46 @@ def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None
     assert sentence.text == text, "the source text is never rewritten"
 
 
+@pytest.mark.parametrize(
+    "surface",
+    [
+        "5ο",
+        "5ό",
+        "5ος",
+        "5ός",
+        "5ου",
+        "5ού",
+        "5ους",
+        "5ούς",
+        "5ον",
+        "5όν",
+        "5οι",
+        "5οί",
+        "5ων",
+        "5ών",
+        "5η",
+        "5ή",
+        "5ης",
+        "5ής",
+        "5ην",
+        "5ήν",
+        "5ες",
+        "5ές",
+        "5α",
+        "5ά",
+        "5ε",
+        "5έ",
+    ],
+)
+def test_greek_digit_ordinal_surface_matches_every_reviewed_inflection(surface: str) -> None:
+    assert producer_module.GREEK_ORDINAL_DIGIT_SURFACE.match(surface)
+
+
+@pytest.mark.parametrize("surface", ["5", "5ω", "5όυ", "5όυς", "5ηςς", "5αα", "5εσ", "ό5ο"])
+def test_greek_digit_ordinal_surface_rejects_lookalikes(surface: str) -> None:
+    assert producer_module.GREEK_ORDINAL_DIGIT_SURFACE.match(surface) is None
+
+
 def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
     """Only written ordinals are retagged; a spelled-out one or an acute stays."""
     text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9 μία\u0301"

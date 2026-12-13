@@ -192,9 +192,11 @@ ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
 # A Greek ordinal written as digits carries an adjective suffix: *5ος*, *5ου*,
 # *5ο*, *5ον*, *1η*, *1ης*, *20ό* and their other inflections. A spelled-out
 # ordinal (*πρώτος*) carries no digits and stays an adjective. The surface has
-# already lost edge punctuation.
+# already lost edge punctuation. The groups keep the exact suffix set while
+# staying readable to a static analyser: the -ου- and -οι- endings accent only
+# their vowel.
 GREEK_ORDINAL_DIGIT_SURFACE = re.compile(
-    r"^\d+(?:ους|ούς|ος|ός|ου|ού|ον|όν|οι|οί|ων|ών|ο|ό|η|ή|ης|ής|ην|ήν|ες|ές|α|ά|ε|έ)$"
+    r"^\d+(?:[οό][ςν]?|ο[υιύί]|ο[υύ]ς|[ωώ]ν|[ηή][ςν]?|[εέ]ς?|[αά])$"
 )
 # A Greek keraia numeral is one to three letters plus a keraia. U+0374 is the
 # Greek numeral sign (NFC rewrites it to U+02B9), and writers use U+0384 (tonos)
