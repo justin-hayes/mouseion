@@ -23,6 +23,9 @@ from .producer import SourceDocument, canonical_lemma
 EXIT_OK = 0
 EXIT_SKIPPED = 3
 SPOT_CHECK_LIMIT = 80
+# Markdown header separator for a two-column table whose count column is
+# right-aligned.
+RIGHT_ALIGNED_SEPARATOR = "| --- | ---: |"
 
 # A match rule returns the row's rule, placement and signature from the
 # artifact's tokens. ``canonical_lemma`` is the artifact token's canonical
@@ -299,7 +302,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             "## Counts",
             "",
             "| Measure | Count |",
-            "| --- | ---: |",
+            RIGHT_ALIGNED_SEPARATOR,
             f"| Sentences | {measurement.sentence_count} |",
             f"| Tokens | {measurement.token_count} |",
             f"| {spec.recovery_label} | {measurement.recovery_count} |",
@@ -355,7 +358,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             "## Recovered Forms",
             "",
             "| Surface | Recoveries |",
-            "| --- | ---: |",
+            RIGHT_ALIGNED_SEPARATOR,
         ]
     )
     lines.extend(f"| `{surface}` | {count} |" for surface, count in measurement.form_counts)
@@ -365,7 +368,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             f"## {spec.headword_heading}",
             "",
             f"| {spec.headword_column} | Recoveries |",
-            "| --- | ---: |",
+            RIGHT_ALIGNED_SEPARATOR,
         ]
     )
     lines.extend(f"| `{headword}` | {count} |" for headword, count in measurement.headword_counts)
