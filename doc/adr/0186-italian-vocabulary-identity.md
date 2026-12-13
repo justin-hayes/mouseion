@@ -52,12 +52,16 @@ The mechanism follows the headword's shape:
   by a **closed list**, never at run time.
 - A **multiword headword** (French *s'en prendre à*, *s'en sortir*) is reached as
   an **Idiom** under [ADR 0137](0137-idioms-are-study-items.md). The token keeps
-  its base-verb identity, and no Analysis update is needed.
+  its base-verb identity, and no Analysis update is needed. Idioms come from the
+  Dictionary index.
 - A pronominal meaning the dictionary lists **only as a sense under the base
   verb** (French *s'apercevoir* under *apercevoir*) stays on the base verb.
 
 French's base-lemma grouping is this compositional case, so §1 changes nothing
-for French.
+for French. The French probe ([#3898](https://github.com/justin-hayes/mouseion/issues/3898),
+[#3899](https://github.com/justin-hayes/mouseion/issues/3899)) found French
+opaque pronominals are either multiword headwords or senses under the base verb,
+never single-word headwords, so French's grouping is exactly this case.
 
 ### 2. Italian procomplementari
 
@@ -97,12 +101,14 @@ positives:
   keeps *volere*.
 - *ci* + *stare* with a subject, an object, a locative or oblique complement, or
   a clause complement keeps *stare*. The one unambiguous signature is the bare
-  *ci* + *stare*: *ci* is the verb's only complement, with no `nsubj`, `obj`,
-  `iobj`, `obl`, `nmod` or `ccomp` dependent (adverbs, auxiliaries and
-  punctuation aside), as in *Ci sto* "I'm in" or *Sì, ci sta* "yes, that
-  works". This is deliberately narrow: *ci sta tutto*, *questo vestito ci sta*
-  and locative *ci sta* keep *stare*. The corpus's *e lui ci sta* ("he's up for
-  it") has the subject *lui* and *ci* as `iobj`, so it keeps *stare* too.
+  *ci* + *stare*: *ci* is `expl` and the verb's only complement, with no
+  `nsubj`, `obj`, `iobj`, `obl`, `nmod` or `ccomp` dependent (adverbs,
+  auxiliaries and punctuation aside), as in *Ci sto* "I'm in" or *Sì, ci sta*
+  "yes, that works". An `iobj` *ci* with no other dependent is still ambiguous
+  and keeps *stare*. This is deliberately narrow: *ci sta tutto*, *questo
+  vestito ci sta* and locative *ci sta* keep *stare*. The corpus's *e lui ci
+  sta* ("he's up for it") has the subject *lui* and *ci* as `iobj`, so it keeps
+  *stare* too.
 
 ### 3. Inherently pronominal *-si* headwords
 
@@ -158,9 +164,10 @@ a truncation:
 - *Sant' → santo* and *Senz' → senza* — the elisions whose analyzer lemma
   stops at the truncation (*sant'*, *senz*);
 - the imperatives *di'*, *fa'*, *da'*, *sta'* and *va'* already reach
-  *dire*, *fare*, *dare*, *stare* and *andare* through the clitic-host recovery
-  Spec A introduced, so the table does not repeat them, and their identity is
-  still the full form.
+  *dire*, *fare*, *dare*, *stare* and *andare* in the pinned analysis — directly,
+  or through the clitic-host recovery Spec A ([#3872](https://github.com/justin-hayes/mouseion/issues/3872))
+  introduced — so the table does not repeat them, and their identity is still
+  the full form.
 
 A form whose analyzer lemma is already the full word (*d' → di*, *l' → il*,
 *anch' → anche*, *com' → come*) needs no entry. The table is closed; a new
@@ -208,9 +215,9 @@ stays printed while the identity is *farcela*.
 ### 8. Versioning and Analysis update
 
 Each ticket that changes an identity in §2–§6 raises the **Italian
-normalization version** once, in the profile Spec A introduces, identically in
-the producer and the Go canonicalization registry. The parity test pins the two
-sides together.
+normalization version** once, in the profile Spec A ([#3872](https://github.com/justin-hayes/mouseion/issues/3872))
+introduces, identically in the producer and the Go canonicalization registry.
+The parity test pins the two sides together.
 
 Raising the version offers an **Analysis update** to existing Italian Books
 under [ADR 0107](0107-analysis-pipeline-identity-and-analysis-updates.md);
