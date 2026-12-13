@@ -71,8 +71,10 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # Ancient Greek adjective's feminine and neuter forms (issue #3482, ADR 0171);
 # format 14 adds the german_adjectival_nouns table, linking a German
 # Adjectival noun's weak -e lemma to its masculine -er entry (issue #3575,
-# ADR 0172).
-INDEX_FORMAT_VERSION = 14
+# ADR 0172); format 15 adds each French idiom entry's reflexive word-class
+# positions (spec #3899, ticket #3917, ADR 0187 §2). The LSJ format is not
+# bumped: the Go reader probes the column, not the number.
+INDEX_FORMAT_VERSION = 15
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already. French allows a fifth
@@ -98,6 +100,11 @@ DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 GERMAN_IDIOM_PLACEHOLDERS = frozenset(
     {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
 )
+# ADR 0187 §2: in a French idiom headword a standalone se/s' is a required
+# reflexive word class, not an optional German-style placeholder. The analysis
+# spells the clitic by person (me, te, se, nous, vous, m', t', s'), so matching
+# reads the clitic's surface and its head, never its lemma or relation.
+FRENCH_REFLEXIVE_WORDS = frozenset({"se", "s'"})
 # An Italian idiom headword word must expand to the same pair the producer
 # splits, or the ordered matcher never sees the tokens the analyzer produced.
 # The producer and this script share one table (mouseion_nlp.italian_tables).
@@ -370,6 +377,7 @@ CREATE TABLE idiom_entries (
     upos TEXT NOT NULL,
     words_json TEXT NOT NULL,
     placeholder_positions_json TEXT NOT NULL,
+    reflexive_positions_json TEXT NOT NULL,
     senses_json TEXT NOT NULL,
     source TEXT NOT NULL,
     version TEXT NOT NULL,
@@ -418,8 +426,8 @@ INSERT_LS_ENTRIES_SQL = (
     "VALUES (?, ?, ?, ?, ?)"
 )
 INSERT_IDIOM_ENTRIES_SQL = (
-    "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, senses_json, source, version) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, reflexive_positions_json, senses_json, source, version) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 INSERT_IDIOM_WORDS_SQL = (
     "INSERT INTO idiom_words(language, word, headword, upos, source) VALUES (?, ?, ?, ?, ?)"
@@ -1462,6 +1470,11 @@ class IdiomAccumulator:
                     for index, word in enumerate(words)
                     if is_german_placeholder(language, word)
                 ],
+                # ADR 0187 §2: a French se/s' is a required word class, so its
+                # positions are recorded for matching. It is not a placeholder.
+                "reflexives": [
+                    index for index, word in enumerate(words) if is_french_reflexive(language, word)
+                ],
                 "senses": [],
                 "version": version,
             },
@@ -1481,6 +1494,9 @@ class IdiomAccumulator:
             placeholders_json = json.dumps(
                 entry["placeholders"], ensure_ascii=False, separators=(",", ":")
             )
+            reflexives_json = json.dumps(
+                entry["reflexives"], ensure_ascii=False, separators=(",", ":")
+            )
             senses_json = json.dumps(entry["senses"], ensure_ascii=False, separators=(",", ":"))
             entries.append(
                 (
@@ -1489,6 +1505,7 @@ class IdiomAccumulator:
                     upos,
                     words_json,
                     placeholders_json,
+                    reflexives_json,
                     senses_json,
                     source,
                     entry["version"],
@@ -1515,6 +1532,19 @@ def is_german_function_word_entry(
 def is_german_placeholder(language: str, word: str) -> bool:
     """Report whether a headword word is a German Idiom placeholder."""
     return language == GERMAN_LANGUAGE and normalize(language, word) in GERMAN_IDIOM_PLACEHOLDERS
+
+
+def is_french_reflexive(language: str, word: str) -> bool:
+    """Report whether a headword word is the French reflexive word class.
+
+    ADR 0187 §2: a standalone se/s' is required, unlike a German placeholder.
+    """
+    return language == FRENCH_LANGUAGE and normalize(language, word) in FRENCH_REFLEXIVE_WORDS
+
+
+def idiom_reflexive_positions(language: str, words: list[str]) -> list[int]:
+    """Return the positions of a French headword's reflexive word-class words."""
+    return [index for index, word in enumerate(words) if is_french_reflexive(language, word)]
 
 
 def german_matching_words(language: str, words: list[str]) -> list[str]:
@@ -3407,7 +3437,7 @@ class DerivedRows:
     german_adjectival_nouns: list[tuple[str, str, int]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
-    idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
+    idiom_entries: list[tuple[str, str, str, str, str, str, str, str, str]]
     idiom_words: list[tuple[str, str, str, str, str]]
 
 

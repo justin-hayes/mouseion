@@ -99,6 +99,10 @@ type Index struct {
 	// words are Idiom placeholders. An index from before the column treats
 	// every word as a matched word.
 	idiomPlaceholders bool
+	// idiomReflexives is true when the index records which French headword words
+	// are reflexive word-class positions (ADR 0187 §2). An index from before the
+	// column matches only the clitic's own surface.
+	idiomReflexives bool
 	// digestOnce guards the remembered idiom digest.
 	digestOnce sync.Once
 	digest     string

@@ -5755,7 +5755,6 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'en prendre à"
       },
       {
@@ -6203,8 +6202,7 @@
         68,
         73
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "semblait",
@@ -6634,7 +6632,6 @@
         46
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'en sortir"
       },
       {
@@ -6999,8 +6996,7 @@
         43,
         47
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "complètement",
@@ -7307,7 +7303,6 @@
         12
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "en vouloir"
       },
       {
@@ -7957,7 +7952,6 @@
         21
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'y connaître"
       },
       {
@@ -8305,8 +8299,7 @@
         16,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "faits",
