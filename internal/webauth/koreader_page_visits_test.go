@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,12 +17,14 @@ import (
 type fakePageVisits struct {
 	batches []domain.PageVisitBatch
 	owner   string
+	at      time.Time
 	err     error
 }
 
-func (f *fakePageVisits) RecordPageVisits(_ context.Context, owner, _ string, batch domain.PageVisitBatch, _ time.Time) (domain.PageVisitReceipt, error) {
+func (f *fakePageVisits) RecordPageVisits(_ context.Context, owner, _ string, batch domain.PageVisitBatch, at time.Time) (domain.PageVisitReceipt, error) {
 	f.owner = owner
 	f.batches = append(f.batches, batch)
+	f.at = at
 	return domain.PageVisitReceipt{Accepted: len(batch.Visits)}, f.err
 }
 
@@ -39,13 +42,15 @@ const pageVisitBody = `{"documents":[{"digest":"abc123","title":"Faust","authors
 
 func TestKoreaderPageVisitsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakePageVisits{}
+	fixed := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "good", pageVisitBody)
+	w := postPageVisits(NewKoreader(fakeDevices{}, &fakeLookups{}, store, &fakeHighlights{}, &fakeReadSpans{}, &fakeBookStatuses{}, testutil.NewManualClock(fixed).Func()), "good", pageVisitBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"accepted":1,"duplicates":0}`, w.Body.String())
 	require.Len(t, store.batches, 1)
 	assert.Equal(t, "owner", store.owner)
+	assert.Equal(t, fixed, store.at)
 	assert.Equal(t, domain.PageVisit{Digest: "abc123", Page: 3, TotalPages: 300, Start: time.Unix(1790000000, 0).UTC(), Duration: 42}, store.batches[0].Visits[0])
 	assert.Equal(t, domain.PageVisitDocument{Digest: "abc123", Title: "Faust", Authors: "Goethe", Language: "de", Pages: 300}, store.batches[0].Documents[0])
 }
