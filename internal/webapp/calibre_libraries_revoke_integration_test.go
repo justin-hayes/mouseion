@@ -34,7 +34,7 @@ func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store, time.Now)
 	deps.CalibreLibraries = libraries
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
 	h.Handle("/", web)

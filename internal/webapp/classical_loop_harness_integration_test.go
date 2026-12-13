@@ -231,6 +231,7 @@ func newClassicalLoopHarness(t *testing.T) *classicalLoopHarness {
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
+		Clock:                time.Now,
 		Auth:                 authService,
 		WebAuth:              webauth.New(authService, false, time.Hour),
 		Store:                storeDependencies(store),

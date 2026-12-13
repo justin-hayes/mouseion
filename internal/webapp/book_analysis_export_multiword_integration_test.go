@@ -22,7 +22,7 @@ func analysisExportHandler(store *persistence.PostgresStore) http.Handler {
 	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
-	return New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	return New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 }
 
 // downloadExport requests the Book's CoNLL-U export and parses it.

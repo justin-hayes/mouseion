@@ -3,6 +3,7 @@ package webapp
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ func TestNewWithErrorReportsAFailedClassicalCatalogLoad(t *testing.T) {
 	}
 	t.Cleanup(func() { loadClassicalCatalog = original })
 
-	_, err := NewWithError(Services{})
+	_, err := NewWithError(Services{Clock: time.Now})
 	require.ErrorContains(t, err, "load Classical catalog manifest")
 	require.ErrorContains(t, err, "manifest is broken")
 }

@@ -35,6 +35,7 @@ func readingChooserWorkHarness(t *testing.T) (context.Context, *persistence.Post
 	learner := createAccount(t, ctx, store, "reading-chooser-work", "learner-password")
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
+		Clock:            time.Now,
 		Auth:             authService,
 		WebAuth:          webauth.New(authService, false, time.Hour),
 		Store:            storeDependencies(store),

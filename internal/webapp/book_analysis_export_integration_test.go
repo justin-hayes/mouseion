@@ -156,7 +156,8 @@ func (a *analysisExportHarness) handler(export BookAnalysisExportStore) http.Han
 	deps := storeDependencies(a.store)
 	deps.AnalysisExport = export
 	return New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
 		Analysis: a.service, Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 }
