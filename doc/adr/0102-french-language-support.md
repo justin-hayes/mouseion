@@ -1,6 +1,6 @@
 # ADR 0102: French language support
 
-Status: **Accepted; implemented (#2156)** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2157](https://github.com/justin-hayes/mouseion/issues/2157) under
 [#2156](https://github.com/justin-hayes/mouseion/issues/2156). Builds on
@@ -158,6 +158,13 @@ table or migration is needed.
 meaning that exists only under its own pronominal headword, such as `s'en aller`
 "to go away, to leave". The contextual Gloss covers it on the card: `Il s'en
 va…` must get a "go away/leave" Gloss.
+
+**Amendment ([ADR 0186](0186-italian-vocabulary-identity.md) §1).** This
+base-lemma grouping is the **compositional** case of that ADR's opaque-vs-
+compositional rule. French keeps it unchanged: a compositional pronominal verb
+keeps the base verb, and a multiword headword such as *s'en prendre à* is an
+Idiom (ADR 0137). ADR 0186 adds the opaque case for a single-word headword on a
+closed list; it does not change any French identity or behaviour.
 
 ### Eligibility and stopwords
 
