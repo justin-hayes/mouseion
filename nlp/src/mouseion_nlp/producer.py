@@ -2688,25 +2688,35 @@ class Producer:
         lemma and, on a reviewed retag, the UPOS change.
         """
         for ordinal, token in enumerate(tokens):
-            surface = _french_folded_surface(token.surface)
-            morphology = token.morphology
-            for (
-                reviewed_surface,
-                reviewed_upos,
-                features,
-            ), exception in FRENCH_LEMMA_EXCEPTIONS.items():
-                if reviewed_surface != surface or reviewed_upos != token.pos:
-                    continue
-                if not all(morphology.get(name) == value for name, value in features):
-                    continue
-                if exception.head_lemma is not None and not cls._french_head_matches(
-                    tokens, ordinal, exception
-                ):
-                    continue
-                token.canonical_lemma = cls._canonical_lemma("fr", exception.lemma)
-                if exception.target_upos is not None:
-                    token.pos = exception.target_upos
-                break
+            exception = cls._french_lemma_exception(tokens, ordinal, token)
+            if exception is None:
+                continue
+            token.canonical_lemma = cls._canonical_lemma("fr", exception.lemma)
+            if exception.target_upos is not None:
+                token.pos = exception.target_upos
+
+    @classmethod
+    def _french_lemma_exception(
+        cls, tokens: list[Any], ordinal: int, token: Any
+    ) -> FrenchLemmaException | None:
+        """Return the reviewed exception the token matches, if any."""
+        surface = _french_folded_surface(token.surface)
+        morphology = token.morphology
+        for (
+            reviewed_surface,
+            reviewed_upos,
+            features,
+        ), exception in FRENCH_LEMMA_EXCEPTIONS.items():
+            if reviewed_surface != surface or reviewed_upos != token.pos:
+                continue
+            if not all(morphology.get(name) == value for name, value in features):
+                continue
+            if exception.head_lemma is not None and not cls._french_head_matches(
+                tokens, ordinal, exception
+            ):
+                continue
+            return exception
+        return None
 
     @staticmethod
     def _french_head_matches(
