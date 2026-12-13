@@ -87,7 +87,7 @@ func TestItalianGoldenCompanion(t *testing.T) {
 	seenQuality := make(map[string]bool, len(italianGoldenQualityRejections))
 	for _, item := range corpus.Allowlist {
 		if item.Check == "go" {
-			key := goldenTargetKey(item.Scope, item.ID, item.Span[0], item.Invariant)
+			key := goldenTargetKey(item.Scope, item.ID, item.Span, exceptionMember(item), item.Invariant)
 			require.NotContains(t, replay.allowlisted, key, "duplicate allowlist record %s/%s %s", item.ID, item.Invariant, item.Defect)
 			replay.allowlisted[key] = item
 		}
@@ -113,17 +113,18 @@ func TestItalianGoldenCompanion(t *testing.T) {
 					valid = written == multiword.WrittenForm
 					detail = "written form " + written + " is not " + multiword.WrittenForm
 				}
-				replay.check(t, "multiword", entry.ID, multiword.Span[0], "multiword", detail, valid)
+				replay.check(t, "multiword", entry.ID, multiword.Span, 0, "multiword", detail, valid)
 			}
 			for _, entity := range sentence.NamedEntities {
 				valid := slices.Contains([]string{"person", "place", "organisation", "other"}, entity.Type) &&
 					int(entity.FirstWord) <= int(entity.LastWord) &&
 					int(entity.LastWord) < len(sentence.Tokens)
-				spanStart := uint64(0)
-				if int(entity.FirstWord) < len(sentence.Tokens) {
+				spanStart, spanEnd := uint64(0), uint64(0)
+				if int(entity.LastWord) < len(sentence.Tokens) {
 					spanStart = parsed.Tokens[entity.FirstWord].Location.StartOffset
+					spanEnd = parsed.Tokens[entity.LastWord].Location.EndOffset
 				}
-				replay.check(t, "entity", entry.ID, spanStart, "entity", "invalid named-entity span", valid)
+				replay.check(t, "entity", entry.ID, [2]uint64{spanStart, spanEnd}, 0, "entity", "invalid named-entity span", valid)
 			}
 
 			for _, target := range sentence.Targets {
@@ -144,17 +145,17 @@ func TestItalianGoldenCompanion(t *testing.T) {
 				require.NoError(t, err)
 
 				replay.check(
-					t, "target", entry.ID, target.Span[0], "eligibility",
+					t, "target", entry.ID, target.Span, 0, "eligibility",
 					"eligibility "+strconv.FormatBool(eligibility)+" disagrees with vocabulary decision "+strconv.FormatBool(*target.Vocabulary),
 					person || eligibility == *target.Vocabulary,
 				)
 				if person && *target.Vocabulary {
-					replay.check(t, "target", entry.ID, target.Span[0], "entity", "a person entity still counts as vocabulary", false)
+					replay.check(t, "target", entry.ID, target.Span, 0, "entity", "a person entity still counts as vocabulary", false)
 				} else {
-					replay.check(t, "target", entry.ID, target.Span[0], "entity", "person entity decision", true)
+					replay.check(t, "target", entry.ID, target.Span, 0, "entity", "person entity decision", true)
 				}
 				replay.check(
-					t, "target", entry.ID, target.Span[0], "parity",
+					t, "target", entry.ID, target.Span, 0, "parity",
 					"Go lemma "+normalized.CanonicalLemma+" is not "+primary.CanonicalLemma,
 					normalized.CanonicalLemma == primary.CanonicalLemma,
 				)
@@ -182,7 +183,7 @@ func TestItalianGoldenCompanion(t *testing.T) {
 						detail = "anchor lands on " + observed
 					}
 				}
-				replay.check(t, "target", entry.ID, target.Span[0], "anchor", detail, anchored)
+				replay.check(t, "target", entry.ID, target.Span, 0, "anchor", detail, anchored)
 
 				qualityKey := italianQualityKey(entry.ID, target.Span[0])
 				seenQuality[qualityKey] = true
