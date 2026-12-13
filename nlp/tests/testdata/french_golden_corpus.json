@@ -26318,7 +26318,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 15
       },
       {
        "surface": "je",
@@ -26337,7 +26337,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "l'",
@@ -26356,7 +26356,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "ai",
@@ -26375,7 +26375,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "aux:tense",
-       "head": 3
+       "head": 15
       },
       {
        "surface": "cru",
@@ -26392,8 +26392,8 @@
         "Gender": "Masc",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 3
+       "dependency": "conj",
+       "head": 2
       },
       {
        "surface": "aussi",
@@ -26406,7 +26406,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 3
+       "head": 15
       },
       {
        "surface": ".",
@@ -26419,7 +26419,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 2
       }
      ],
      "multiword_tokens": [],
