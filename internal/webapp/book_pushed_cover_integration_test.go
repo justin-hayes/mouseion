@@ -49,7 +49,8 @@ func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")

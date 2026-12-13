@@ -43,7 +43,7 @@ func TestKosyncProgressAgainstPostgres(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
 	h.Handle("/", web)

@@ -28,7 +28,8 @@ func TestBookDetailNamesTheCalibreLibraryThatPushedTheBook(t *testing.T) {
 	deps := storeDependencies(store)
 	deps.PushProvenance = store
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
 		Analysis: &recordingAnalysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	cookies, _ := loginCookies(t, h, owner.Username, "owner-password")

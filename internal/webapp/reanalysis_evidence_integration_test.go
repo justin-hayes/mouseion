@@ -39,7 +39,8 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 		{Language: "de", DisplayName: "German", Ready: true},
 	}}}
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: fixtures.Analysis{}, AnalysisInsights: analysisinsights.NewService(store), Capabilities: capabilities,
 		SessionLifetime: time.Hour,
 	})

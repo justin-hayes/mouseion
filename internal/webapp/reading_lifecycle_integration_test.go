@@ -44,7 +44,8 @@ func newReadingLifecycleHarness(t *testing.T) *readingLifecycleHarness {
 	owner := createAccount(t, ctx, store, "reading-lifecycle", "learner-password")
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
 	cookies, csrf := loginCookies(t, h, owner.Username, "learner-password")

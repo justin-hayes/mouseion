@@ -58,7 +58,7 @@ func newUnlinkedSetup(t *testing.T) *unlinkedSetup {
 	deps := storeDependencies(store)
 	deps.Devices = auth.NewDeviceService(store)
 	deps.CalibreLibraries = auth.NewCalibreService(store)
-	s.h = New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	s.h = New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	s.aliceCookies, s.aliceCSRF = loginCookies(t, s.h, "unlinked-alice", "alice-password")
 	s.bobCookies, s.bobCSRF = loginCookies(t, s.h, "unlinked-bob", "bob-password")
 	return s

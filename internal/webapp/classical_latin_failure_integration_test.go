@@ -91,7 +91,8 @@ func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerB
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
 		SessionLifetime: time.Hour,
 	})

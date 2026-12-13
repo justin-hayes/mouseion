@@ -8,17 +8,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHandlerUsesInjectedClockAndDefaultsToRealClock(t *testing.T) {
+func TestHandlerUsesInjectedClock(t *testing.T) {
 	t.Parallel()
 	current := time.Date(2026, 3, 1, 4, 0, 0, 0, time.UTC)
 	injected := New(Services{Clock: func() time.Time { return current }})
 	assert.Equal(t, current, injected.now())
 	current = current.Add(time.Hour)
 	assert.Equal(t, current, injected.now())
+}
 
-	before := time.Now()
-	defaulted := New(Services{})
-	assert.False(t, defaulted.now().Before(before))
+// NewWithError rejects a web app configured without a clock instead of
+// silently falling back to the wall clock.
+func TestNewWithErrorRequiresAClock(t *testing.T) {
+	t.Parallel()
+
+	_, err := NewWithError(Services{})
+	require.ErrorContains(t, err, "Clock is required")
 }
 
 func TestHandlerActivityClockDefaultsToTheClock(t *testing.T) {

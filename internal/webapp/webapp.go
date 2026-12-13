@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -292,9 +293,9 @@ type Services struct {
 	// defaultInteractiveReadTimeout.
 	InteractiveReadTimeout time.Duration
 	// Clock reports the current time for time-dependent behaviour such as the
-	// Study day. NewWithError uses time.Now when it is nil. It is a plain
-	// function so a test can pass a controllable clock whose state the handler
-	// shares.
+	// Study day. It is required: NewWithError fails when it is nil, so the web
+	// app never silently falls back to the wall clock. It is a plain function
+	// so a test can pass a controllable clock whose state the handler shares.
 	Clock func() time.Time
 	// ActivityClock reports the current time the Activity page words its
 	// moments at. NewWithError uses Clock when it is nil, so the production
@@ -354,7 +355,7 @@ var loadClassicalCatalog = classical.LoadCatalog
 // loaded from the embedded manifest.
 func withDefaults(s Services) (Services, error) {
 	if s.Clock == nil {
-		s.Clock = time.Now
+		return Services{}, errors.New("webapp: Clock is required")
 	}
 	if s.ActivityClock == nil {
 		s.ActivityClock = s.Clock

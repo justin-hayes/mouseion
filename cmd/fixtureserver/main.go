@@ -137,6 +137,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 		Classical:     classicalCatalog,
 		LemmaReview:   lemmaReview,
 		SecureCookies: false, SessionLifetime: auth.DefaultSessionLifetime,
+		Clock:         time.Now,
 		ActivityClock: func() time.Time { return activityNow.Add(time.Since(storeNow)) },
 	})
 	if err != nil {

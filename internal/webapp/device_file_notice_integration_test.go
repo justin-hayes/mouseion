@@ -71,7 +71,8 @@ func TestBookDetailShowsTheDeviceFileReplacementNotice(t *testing.T) {
 
 	authService := auth.New(store, time.Hour)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour),
 		Store: storeDependencies(store), Analysis: &recordingAnalysis{},
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
