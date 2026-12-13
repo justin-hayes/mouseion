@@ -15,6 +15,9 @@ How to build, test, and change Mouseion. For running an installation, see the
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the
   `go.mod` tool directive, with no install step)
+- sqlc `v1.31.1` for `make sqlc` and the generation-freshness check in
+  `make preflight`; install the prebuilt release binary (for example
+  `mise use -g sqlc@1.31.1`), since building it needs cgo
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
