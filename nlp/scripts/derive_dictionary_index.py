@@ -37,6 +37,7 @@ LANGUAGES = {"de", "it", "el", "fr"}
 # grc as unavailable.
 ANCIENT_GREEK_LANGUAGE = "grc"
 FRENCH_LANGUAGE = "fr"
+GREEK_LANGUAGE = "el"
 ITALIAN_LANGUAGE = "it"
 # The LSJ (Perseus) derivation is optional: it is present only when an operator
 # points --lsj-dir at the pinned PerseusDL/lexica tree. Its table and the
@@ -111,6 +112,25 @@ ITALIAN_IDIOM_APOCOPES = {
     "signor": "signore",
     "veder": "vedere",
     "voler": "volere",
+}
+# A Greek idiom headword spells an articulated preposition as one word (*στο*),
+# while the analyzer emits the preposition and the article as two tokens (*σ*
+# *το*). The headword word must expand to the same pair or the ordered matcher
+# never sees the tokens. The article component is the analyzer's written form,
+# not its lemma, because the analyzer lemmatises every article as *ο*. The keys
+# are case-folded because that is the normaliser's lookup form, and a word-final
+# ς folds to σ.
+GREEK_IDIOM_CONTRACTIONS: dict[str, tuple[str, str]] = {
+    form.casefold(): expansion
+    for form, expansion in {
+        "στο": ("σε", "το"),
+        "στη": ("σε", "τη"),
+        "στην": ("σε", "την"),
+        "στον": ("σε", "τον"),
+        "στα": ("σε", "τα"),
+        "στους": ("σε", "τους"),
+        "στις": ("σε", "τις"),
+    }.items()
 }
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
@@ -951,10 +971,28 @@ def idiom_headword_words(value: str) -> list[str]:
     return unicodedata.normalize("NFC", value).split()
 
 
-def _italian_idiom_word_tokens(word: str) -> list[str]:
-    """Return the analyzer's token forms of one Italian headword word."""
+def _idiom_word_tokens(
+    word: str,
+    contractions: dict[str, tuple[str, str]],
+    apocopes: dict[str, str],
+    drop_commas: bool,
+) -> list[str]:
+    """Return the analyzer's token forms of one idiom headword word.
+
+    The analysis separates a fused word the way prose does not: a contraction
+    (*al*, *στο*) becomes its two words, and an elided word (*d'accordo*,
+    *dell'acqua*) splits at its apostrophe. A consonant apocope takes the full
+    form the analysis restores. A comma the headword attaches to a word's edge
+    is punctuation the analysis emits as its own token (*άκουσον,*), so
+    dropping it lets the ordered matcher cross that token; a comma inside a
+    lexicalised word is part of its identity (*ό,τι*) and stays.
+    """
     folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
-    contraction = ITALIAN_IDIOM_CONTRACTIONS.get(folded)
+    if drop_commas:
+        folded = folded.strip(",")
+        if not folded:
+            return []
+    contraction = contractions.get(folded)
     if contraction is not None:
         return list(contraction)
     apostrophe = folded.find("'")
@@ -962,29 +1000,42 @@ def _italian_idiom_word_tokens(word: str) -> list[str]:
         # An elided word splits at its apostrophe. When the elided prefix is a
         # fused preposition and article (*dell'*), expand the prefix first.
         prefix, rest = folded[: apostrophe + 1], folded[apostrophe + 1 :]
-        contraction = ITALIAN_IDIOM_CONTRACTIONS.get(prefix)
+        contraction = contractions.get(prefix)
         if contraction is not None:
             return [*contraction, rest]
         return [prefix, rest]
-    apocope = ITALIAN_IDIOM_APOCOPES.get(folded)
+    apocope = apocopes.get(folded)
     if apocope is not None:
         return [apocope]
     return [folded]
 
 
+# The per-language tables the shared normaliser reads and whether a word's
+# in-word commas are dropped. A language absent from this map keeps its
+# headword words unchanged.
+IDIOM_WORD_RULES: dict[str, tuple[dict[str, tuple[str, str]], dict[str, str], bool]] = {
+    ITALIAN_LANGUAGE: (ITALIAN_IDIOM_CONTRACTIONS, ITALIAN_IDIOM_APOCOPES, False),
+    GREEK_LANGUAGE: (GREEK_IDIOM_CONTRACTIONS, {}, True),
+}
+
+
 def idiom_matching_words(language: str, words: list[str]) -> list[str]:
     """Return an idiom's words in the forms the analysis matches.
 
-    Italian headwords spell words the way prose does, while the analyzer
-    expands contractions, splits elisions and restores consonant apocopes.
+    Italian and Greek headwords spell words the way prose does, while the
+    analyzer expands contractions, splits elisions and (for Italian) restores
+    consonant apocopes; a Greek headword may also carry a comma inside a word.
     Normalising the headword words the same way lets the ordered matcher see
-    them (spec #3872). Every other language keeps its headword words.
+    them (spec #3872, spec #3926). Every other language keeps its headword
+    words.
     """
-    if language != ITALIAN_LANGUAGE:
+    rules = IDIOM_WORD_RULES.get(language)
+    if rules is None:
         return list(words)
+    contractions, apocopes, drop_commas = rules
     matching: list[str] = []
     for word in words:
-        matching.extend(_italian_idiom_word_tokens(word))
+        matching.extend(_idiom_word_tokens(word, contractions, apocopes, drop_commas))
     return matching
 
 

@@ -1156,14 +1156,16 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     result = SimpleNamespace(
         sentences=[
             SimpleNamespace(
-                text="ΟΔΟΣ οδός οδοσ πού που.",
+                text="ΟΔΟΣ οδός οδοσ πού που κ. δίνει·.",
                 tokens=[
                     SimpleNamespace(words=[word("ΟΔΟΣ", "ΟΔΟΣ", "NOUN", None, 0, 4)]),
                     SimpleNamespace(words=[word("οδός", "οδός", "NOUN", None, 5, 9)]),
                     SimpleNamespace(words=[word("οδοσ", "οδοσ", "NOUN", None, 10, 14)]),
                     SimpleNamespace(words=[word("πού", "που\u0301", "ADV", None, 15, 18)]),
                     SimpleNamespace(words=[word("που", "που", "SCONJ", None, 19, 22)]),
-                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 22, 23)]),
+                    SimpleNamespace(words=[word("κ.", "κ.", "NOUN", None, 23, 25)]),
+                    SimpleNamespace(words=[word("δίνει·", "δίνει·", "VERB", None, 26, 32)]),
+                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 32, 33)]),
                 ],
             )
         ]
@@ -1180,18 +1182,48 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         "οδοσ",
         "που\u0301",
         "που",
+        "κ.",
+        "δίνει·",
         ".",
     ]
+    # An abbreviation's trailing full stop and a glued ano teleia are edge
+    # decoration, so the canonical lemma drops them while the raw lemma keeps
+    # them.
     assert [token.canonical_lemma for token in tokens] == [
         "οδοσ",
         "οδόσ",
         "οδοσ",
         "πού",
         "που",
+        "κ",
+        "δίνει",
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
     assert artifact.normalization_profile.version == "3"
+
+
+def _greek_parity_rows() -> list[dict]:
+    """The shared fixture the Go Modern Greek profile reads in greek_parity_test.go."""
+    text = (
+        Path(__file__).parent.parent / "testdata" / "greek_normalization_parity.jsonl"
+    ).read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> None:
+    """Accents and diaeresis stay significant; the canonical lemma cleans edges."""
+    rows = _greek_parity_rows()
+    assert rows, "the parity fixture must not be empty"
+    for row in rows:
+        assert Producer._canonical_lemma("el", row["raw"]) == row["canonical"], row
+    canonical = {row["raw"]: row["canonical"] for row in rows}
+    assert canonical["ΟΔΟΣ"] == canonical["οδοσ"], "final and medial sigma share one identity"
+    assert canonical["πού"] != canonical["που"], "tonos is significant"
+    assert canonical["προϊόν"] != canonical["προιον"], "diaeresis is significant"
+    assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
+    assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
+    assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
