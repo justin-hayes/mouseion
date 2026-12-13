@@ -1,10 +1,11 @@
 """Run the Greek ano-teleia split measurement and write its report.
 
 The measurement replays real Modern Greek prose through the product ``Producer``
-and counts every ano teleia the tokenizer would otherwise leave attached to the
-preceding word, now emitted as its own punctuation token with the word analyzed
-as a word. Real books stay local: the report records the source, its hash and
-aggregate counts, and commits only a reviewed sample of spot-check rows.
+and compares every ano teleia in the source with the final analysis: the fused
+marks the split turned into their own punctuation token with the word analyzed
+as a word, the marks already standalone, and any fused mark the split missed.
+Real books stay local: the report records the source, its hash and aggregate
+counts, and commits only a reviewed sample of spot-check rows.
 """
 
 from __future__ import annotations
@@ -55,7 +56,9 @@ class Measurement:
     token_count: int
     ano_teleia_count: int
     glued_count: int
-    separated_count: int
+    split_count: int
+    standalone_count: int
+    missed_count: int
     analyzed_word_count: int
     form_counts: tuple[tuple[str, int], ...]
     spot_checks: tuple[Split, ...]
@@ -72,7 +75,9 @@ class _Tally:
     token_count: int = 0
     ano_teleia_count: int = 0
     glued_count: int = 0
-    separated_count: int = 0
+    split_count: int = 0
+    standalone_count: int = 0
+    missed_count: int = 0
     analyzed_word_count: int = 0
 
 
@@ -96,11 +101,16 @@ def _is_glued(sentence_text: str, relative: int) -> bool:
     return _is_letter(before) and not _is_letter(after)
 
 
-def measure(corpus: Any) -> Measurement:
-    """Measure the ano-teleia repair in a normalized corpus artifact."""
+def measure(corpus: Any, split_starts: frozenset[int] | None = None) -> Measurement:
+    """Measure the ano-teleia repair in a normalized corpus artifact.
+
+    ``split_starts`` is the source offsets of the marks the producer's split
+    produced. When it is absent (a caller without provenance), a source-fused
+    mark emitted as its own token is counted as the split's output.
+    """
     tally = _Tally()
     for sentence_number, sentence in enumerate(corpus.sentences, start=1):
-        _measure_sentence(tally, sentence_number, sentence)
+        _measure_sentence(tally, sentence_number, sentence, split_starts)
 
     spot_checks = _spot_checks(tally.rows)
     reviewed = sum(
@@ -112,7 +122,9 @@ def measure(corpus: Any) -> Measurement:
         token_count=tally.token_count,
         ano_teleia_count=tally.ano_teleia_count,
         glued_count=tally.glued_count,
-        separated_count=tally.separated_count,
+        split_count=tally.split_count,
+        standalone_count=tally.standalone_count,
+        missed_count=tally.missed_count,
         analyzed_word_count=tally.analyzed_word_count,
         form_counts=tuple(sorted(tally.form_counts.items())),
         spot_checks=spot_checks,
@@ -121,35 +133,76 @@ def measure(corpus: Any) -> Measurement:
     )
 
 
-def _measure_sentence(tally: _Tally, sentence_number: int, sentence: Any) -> None:
-    """Measure every ano teleia token in one sentence."""
+def _measure_sentence(
+    tally: _Tally, sentence_number: int, sentence: Any, split_starts: frozenset[int] | None
+) -> None:
+    """Measure every ano teleia in one sentence's source text.
+
+    The source text is the baseline the split repairs: a fused mark the split
+    missed is still inside a word, so no token carries it and a scan of the
+    token surfaces alone cannot see it.
+    """
     tokens = list(sentence.tokens)
     tally.token_count += len(tokens)
-    if not tokens:
+    sentence_start = tokens[0].location.start_offset if tokens else 0
+    mark_ordinals = {
+        token.location.start_offset: ordinal
+        for ordinal, token in enumerate(tokens)
+        if token.surface in GREEK_ANO_TELEIA
+    }
+    for relative, character in enumerate(sentence.text):
+        if character not in GREEK_ANO_TELEIA or _is_word_internal(sentence.text, relative):
+            continue
+        absolute = sentence_start + relative
+        glued = _is_glued(sentence.text, relative)
+        ordinal = mark_ordinals.get(absolute)
+        split_produced = glued if split_starts is None else absolute in split_starts
+        _measure_occurrence(
+            tally, sentence_number, sentence, tokens, (glued, ordinal, split_produced)
+        )
+
+
+def _is_word_internal(text: str, relative: int) -> bool:
+    """Report a middle dot with a letter on both sides: not a separator."""
+    following = text[relative + 1] if relative + 1 < len(text) else ""
+    return _is_letter(following)
+
+
+def _measure_occurrence(
+    tally: _Tally,
+    sentence_number: int,
+    sentence: Any,
+    tokens: list[Any],
+    occurrence: tuple[bool, int | None, bool],
+) -> None:
+    """Count one separator and measure the word the split repaired, if any."""
+    glued, ordinal, split_produced = occurrence
+    tally.ano_teleia_count += 1
+    if glued:
+        tally.glued_count += 1
+    if ordinal is None:
+        if glued:
+            tally.missed_count += 1
         return
-    for ordinal, token in enumerate(tokens):
-        if token.surface in GREEK_ANO_TELEIA:
-            _measure_ano_teleia(tally, sentence_number, sentence, tokens, ordinal)
+    if split_produced:
+        tally.split_count += 1
+        _measure_split_word(tally, sentence_number, sentence, tokens, ordinal)
+    else:
+        tally.standalone_count += 1
 
 
-def _measure_ano_teleia(
+def _measure_split_word(
     tally: _Tally,
     sentence_number: int,
     sentence: Any,
     tokens: list[Any],
     ordinal: int,
 ) -> None:
-    """Measure one ano teleia: glued to a word, emitted separately, and analyzed."""
+    """Measure one emitted separator's preceding word when the split produced it."""
     token = tokens[ordinal]
-    tally.ano_teleia_count += 1
-    relative = token.location.start_offset - tokens[0].location.start_offset
-    if not _is_glued(sentence.text, relative):
-        return
-    tally.glued_count += 1
     previous = tokens[ordinal - 1] if ordinal else None
     if previous is None or previous.location.end_offset != token.location.start_offset:
         return
-    tally.separated_count += 1
     if previous.pos in {"PUNCT", "SYM"} or not previous.canonical_lemma:
         return
     tally.analyzed_word_count += 1
@@ -215,6 +268,9 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         if measurement.reviewed_rows
         else 0.0
     )
+    split_rate = (
+        100 * measurement.split_count / measurement.glued_count if measurement.glued_count else 0.0
+    )
     lines = [
         "# Greek Ano-Teleia Split Precision Evidence",
         "",
@@ -242,27 +298,32 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "| --- | ---: |",
         f"| Sentences | {measurement.sentence_count} |",
         f"| Tokens | {measurement.token_count} |",
-        f"| Ano-teleia punctuation tokens | {measurement.ano_teleia_count} |",
-        f"| Source-glued ano-teleia occurrences | {measurement.glued_count} |",
-        f"| … emitted as their own punctuation token | {measurement.separated_count} |",
+        f"| Ano-teleia separators in the source | {measurement.ano_teleia_count} |",
+        f"| … written fused to a word | {measurement.glued_count} |",
+        f"| … emitted as their own punctuation token (the split's output) | {measurement.split_count} |",
         f"| … with the preceding word analyzed as a word | {measurement.analyzed_word_count} |",
+        f"| … already standalone in the tokenizer's output | {measurement.standalone_count} |",
+        f"| Fused marks the split missed | {measurement.missed_count} |",
+        f"| Split rate on fused marks | {split_rate:.1f}% |",
         f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
         f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
         f"| Precision on the reviewed rows | {precision:.1f}% |",
         "",
-        "A source-glued occurrence is an ano teleia with a letter immediately before",
-        "it and no letter immediately after it: the Greek convention of attaching it",
-        "to the preceding word, which is the class the splitter repairs. The tokenizer",
-        "already emits some of them separately; the splitter adds the rest, and the",
-        "measurement counts the outcome both produce. `Emitted as their own",
-        "punctuation token` means the punctuation token starts where the preceding",
-        "word ends; `analyzed as a word` means that word token is not PUNCT or SYM",
-        "and carries a canonical lemma. Precision counts a failed split — a",
-        "punctuation token that is not a real ano teleia separator, or a preceding",
-        "token that is not the word it attached to — not an analyzer lemma or UPOS",
-        "error on that word, which the lemma-repair tickets own. The sample is",
-        "deterministic: one occurrence of every word, then rows in document order",
-        "up to the cap. The false-positive and reviewed-row counts are the",
+        "A fused occurrence is an ano teleia with a letter immediately before it",
+        "and no letter immediately after it: the Greek convention of attaching it",
+        "to the preceding word, which is the class the splitter repairs. The counts",
+        "compare the final analysis with that source baseline. The producer records",
+        "which punctuation tokens its split made, so `emitted as their own",
+        "punctuation token (the split's output)` counts exactly those; a source-fused",
+        "mark the tokenizer already emitted separately is counted as already",
+        "standalone. A fused mark still inside a word token is a miss, which the old",
+        "token-surface scan could not see. `analyzed as a word` means the preceding",
+        "token is not PUNCT or SYM and carries a canonical lemma. Precision counts a",
+        "failed split — a punctuation token that is not a real ano teleia separator,",
+        "or a preceding token that is not the word it attached to — not an analyzer",
+        "lemma or UPOS error on that word, which the lemma-repair tickets own. The",
+        "sample is deterministic: one occurrence of every word, then rows in document",
+        "order up to the cap. The false-positive and reviewed-row counts are the",
         "committed reviewer judgement, not a run-time heuristic: a regeneration",
         "reproduces the counts but never re-judges the rows.",
         "",
@@ -314,8 +375,11 @@ def run(input_path: Path, output_path: Path) -> int:
             title=SOURCE_TITLE,
         ),
     )
+    split_starts = (
+        producer.greek_split_starts() if hasattr(producer, "greek_split_starts") else None
+    )
     report = render_report(
-        measure(corpus),
+        measure(corpus, split_starts),
         ReportProvenance(
             source_title=SOURCE_TITLE,
             source_url=SOURCE_URL,

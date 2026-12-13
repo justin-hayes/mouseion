@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestVocabularyPartsOfSpeechIsTheFixedSortedSet(t *testing.T) {
@@ -40,13 +41,24 @@ func TestOccurrenceEligibleRequiresAnAdmissibleLemma(t *testing.T) {
 // script rule (#3943): a Latin-script loanword stays in the text but never
 // becomes vocabulary, while Greek lemmas with a diaeresis or final sigma do.
 func TestOccurrenceEligibleRejectsLatinScriptLemmasInGreek(t *testing.T) {
-	assert.False(t, OccurrenceEligible("el", "email", "NOUN", "obj"))
-	assert.False(t, OccurrenceEligible("el-GR", "email", "NOUN", "obj"))
-	assert.True(t, OccurrenceEligible("el", "προϊόν", "NOUN", "obj"), "a diaeresis is a combining mark, not a foreign letter")
-	assert.True(t, OccurrenceEligible("el", "δάσκαλος", "NOUN", "root"), "a final sigma is a Greek letter")
-	assert.True(t, OccurrenceEligible("el", "ίντερνετ", "NOUN", "nsubj"))
-	assert.True(t, OccurrenceEligible("de", "email", "NOUN", "obj"), "other languages are unaffected")
-	assert.True(t, OccurrenceEligible("it", "email", "NOUN", "obj"), "other languages are unaffected")
+	for _, tc := range []struct {
+		name             string
+		language, lemma  string
+		upos, dependency string
+		want             bool
+	}{
+		{"a Latin-script lemma is inadmissible", "el", "email", "NOUN", "obj", false},
+		{"the locale tag normalizes to Greek", "el-GR", "email", "NOUN", "obj", false},
+		{"a diaeresis is a combining mark, not a foreign letter", "el", "προϊόν", "NOUN", "obj", true},
+		{"a final sigma is a Greek letter", "el", "δάσκαλος", "NOUN", "root", true},
+		{"a Greek-script loanword is admissible", "el", "ίντερνετ", "NOUN", "nsubj", true},
+		{"German is unaffected", "de", "email", "NOUN", "obj", true},
+		{"Italian is unaffected", "it", "email", "NOUN", "obj", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, OccurrenceEligible(tc.language, tc.lemma, UPOS(tc.upos), tc.dependency))
+		})
+	}
 }
 
 func TestOccurrenceEligibleExcludesFrenchNegationAdverbs(t *testing.T) {
@@ -97,24 +109,34 @@ func TestOccurrenceEligibleIgnoresAGDTRelationsForGreek(t *testing.T) {
 // a content-word homograph keeps its other part of speech, and other languages
 // are unchanged.
 func TestOccurrenceEligibleExcludesModernGreekFunctionWords(t *testing.T) {
-	for _, word := range []string{"δε", "μα", "καν"} {
-		assert.False(t, OccurrenceEligible("el", word, "ADV", "advmod"), word)
+	for _, tc := range []struct {
+		name             string
+		language, lemma  string
+		upos, dependency string
+		want             bool
+	}{
+		{"δε as ADV is a function word", "el", "δε", "ADV", "advmod", false},
+		{"μα as ADV is a function word", "el", "μα", "ADV", "advmod", false},
+		{"καν as ADV is a function word", "el", "καν", "ADV", "advmod", false},
+		{"the locale tag normalizes to Greek", "el-GR", "καν", "adv", "advmod", false},
+		{"πού stays an interrogative adverb", "el", "πού", "ADV", "advmod", true},
+		{"πώς stays an interrogative adverb", "el", "πώς", "ADV", "advmod", true},
+		{"πότε stays an interrogative adverb", "el", "πότε", "ADV", "advmod", true},
+		{"πριν stays an adverb", "el", "πριν", "ADV", "advmod", true},
+		{"ως stays an adverb", "el", "ως", "ADV", "advmod", true},
+		{"και is not on the ADV list", "el", "και", "ADV", "advmod", true},
+		{"NOUN δε is a content-word homograph", "el", "δε", "NOUN", "obj", true},
+		{"VERB μα is a content-word homograph", "el", "μα", "VERB", "root", true},
+		{"ADJ καν is a content-word homograph", "el", "καν", "ADJ", "amod", true},
+		{"Ancient Greek καί stays excluded", "grc", "καί", "ADV", "advmod", false},
+		{"Latin non stays excluded", "la", "non", "ADV", "advmod", false},
+		{"German non is unaffected", "de", "non", "ADV", "advmod", true},
+		{"the Greek words are scoped to Greek", "de", "δε", "ADV", "advmod", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, OccurrenceEligible(tc.language, tc.lemma, UPOS(tc.upos), tc.dependency))
+		})
 	}
-	assert.False(t, OccurrenceEligible("el-GR", "καν", "adv", "advmod"), "the locale tag normalizes to el")
-
-	for _, word := range []string{"πού", "πώς", "πότε", "πριν", "ως"} {
-		assert.True(t, OccurrenceEligible("el", word, "ADV", "advmod"), word)
-	}
-	assert.True(t, OccurrenceEligible("el", "και", "ADV", "advmod"), "και is not on the ADV list")
-
-	assert.True(t, OccurrenceEligible("el", "δε", "NOUN", "obj"), "a content-word homograph stays eligible")
-	assert.True(t, OccurrenceEligible("el", "μα", "VERB", "root"))
-	assert.True(t, OccurrenceEligible("el", "καν", "ADJ", "amod"))
-
-	assert.False(t, OccurrenceEligible("grc", "καί", "ADV", "advmod"))
-	assert.False(t, OccurrenceEligible("la", "non", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible("de", "non", "ADV", "advmod"), "other languages are unaffected")
-	assert.True(t, OccurrenceEligible("de", "δε", "ADV", "advmod"), "the Greek words are scoped to Greek")
 }
 
 func TestOccurrenceEligibleExcludesGreekAndLatinFunctionWords(t *testing.T) {

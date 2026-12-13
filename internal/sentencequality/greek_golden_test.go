@@ -262,30 +262,32 @@ func greekTokenOrdinalAt(sentence analyzer.Sentence, start uint64) (int, analyze
 // starts in lowercase must stay incomplete, so the corpus-wide "every reviewed
 // sentence is complete" assertion cannot silently accept either.
 type greekGoldenBoundaryControl struct {
+	Name           string
 	Text           string
 	WantIncomplete bool
 }
 
 var greekGoldenBoundaryControls = []greekGoldenBoundaryControl{
-	{Text: "Η θάλασσα ήταν άγρια\u00b7", WantIncomplete: true},
-	{Text: "Η θάλασσα ήταν άγρια\u0387", WantIncomplete: true},
-	{Text: "η θάλασσα ήταν ήσυχη.", WantIncomplete: true},
-	{Text: "Η θάλασσα ήταν ήσυχη.", WantIncomplete: false},
+	{Name: "an ano-teleia fragment with U+00B7 stays incomplete", Text: "Η θάλασσα ήταν άγρια\u00b7", WantIncomplete: true},
+	{Name: "an ano-teleia fragment with U+0387 stays incomplete", Text: "Η θάλασσα ήταν άγρια\u0387", WantIncomplete: true},
+	{Name: "a lowercase start stays incomplete", Text: "η θάλασσα ήταν ήσυχη.", WantIncomplete: true},
+	{Name: "a complete sentence passes", Text: "Η θάλασσα ήταν ήσυχη.", WantIncomplete: false},
 }
 
 // greekGoldenDisplayControl pins an exact headword display so a folded final
 // sigma cannot pass for any string that merely ends in ς.
 type greekGoldenDisplayControl struct {
+	Name  string
 	Lemma string
 	UPOS  domain.UPOS
 	Want  string
 }
 
 var greekGoldenDisplayControls = []greekGoldenDisplayControl{
-	{Lemma: "δάσκαλοσ", UPOS: domain.UPOSNoun, Want: "δάσκαλος"},
-	{Lemma: "λάθοσ", UPOS: domain.UPOSNoun, Want: "λάθος"},
-	{Lemma: "σύσταση", UPOS: domain.UPOSNoun, Want: "σύσταση"},
-	{Lemma: "συμβουλή", UPOS: domain.UPOSNoun, Want: "συμβουλή"},
+	{Name: "a folded final sigma becomes ς", Lemma: "δάσκαλοσ", UPOS: domain.UPOSNoun, Want: "δάσκαλος"},
+	{Name: "another final sigma becomes ς", Lemma: "λάθοσ", UPOS: domain.UPOSNoun, Want: "λάθος"},
+	{Name: "a word without a final sigma is unchanged", Lemma: "σύσταση", UPOS: domain.UPOSNoun, Want: "σύσταση"},
+	{Name: "a word ending in a vowel is unchanged", Lemma: "συμβουλή", UPOS: domain.UPOSNoun, Want: "συμβουλή"},
 }
 
 // greekGoldenIdiom is one reviewed idiom candidate. Its matching words come
@@ -311,17 +313,17 @@ func expectedGreekDisplay(lemma string) string {
 func checkBoundaryControls(t *testing.T) {
 	t.Helper()
 	for _, control := range greekGoldenBoundaryControls {
-		fields := strings.Fields(control.Text)
-		require.NotEmpty(t, fields, control.Text)
-		sentence := analyzer.Sentence{
-			Text:   control.Text,
-			Tokens: []analyzer.Token{{Surface: fields[0], CanonicalLemma: fields[0]}},
-		}
-		quality := sentencequality.ScoreGenericSentenceQuality("el", fields[0], 0, sentence)
-		incomplete := slices.Contains(quality.Reasons, "incomplete sentence boundaries")
-		if incomplete != control.WantIncomplete {
-			t.Errorf("boundary control %q: incomplete=%v, want %v (%v)", control.Text, incomplete, control.WantIncomplete, quality.Reasons)
-		}
+		t.Run(control.Name, func(t *testing.T) {
+			fields := strings.Fields(control.Text)
+			require.NotEmpty(t, fields, control.Text)
+			sentence := analyzer.Sentence{
+				Text:   control.Text,
+				Tokens: []analyzer.Token{{Surface: fields[0], CanonicalLemma: fields[0]}},
+			}
+			quality := sentencequality.ScoreGenericSentenceQuality("el", fields[0], 0, sentence)
+			incomplete := slices.Contains(quality.Reasons, "incomplete sentence boundaries")
+			require.Equal(t, control.WantIncomplete, incomplete, "reasons: %v", quality.Reasons)
+		})
 	}
 }
 
@@ -330,10 +332,9 @@ func checkBoundaryControls(t *testing.T) {
 func checkDisplayControls(t *testing.T) {
 	t.Helper()
 	for _, control := range greekGoldenDisplayControls {
-		got := lemmadisplay.Format("el", control.Lemma, control.UPOS)
-		if got != control.Want {
-			t.Errorf("display control %q: got %q, want %q", control.Lemma, got, control.Want)
-		}
+		t.Run(control.Name, func(t *testing.T) {
+			require.Equal(t, control.Want, lemmadisplay.Format("el", control.Lemma, control.UPOS))
+		})
 	}
 }
 
@@ -427,18 +428,15 @@ var greekGoldenQualityControls = []greekGoldenQualityControl{
 func checkQualityControls(t *testing.T, corpus greekGoldenCorpus) {
 	t.Helper()
 	for _, control := range greekGoldenQualityControls {
-		entry, sentence, ok := greekGoldenControlSentence(corpus, control)
-		require.True(t, ok, "quality control %s: sentence %q not in the corpus", control.ID, control.Text)
-		start := greekRuneIndex([]rune(entry.Text), sentence.Text, 0)
-		require.NotEqual(t, -1, start, "quality control %s: sentence %q not found", control.ID, control.Text)
-		quality := sentencequality.ScoreSentenceQuality("el", control.Target, 0, greekSentence(t, start, sentence))
-		if quality.Accepted != control.Accepted {
-			t.Errorf("quality control %s: accepted=%v, want %v (%v)", control.ID, quality.Accepted, control.Accepted, quality.Reasons)
-		}
-		deictic := slices.Contains(quality.Reasons, "deictic context")
-		if deictic != control.Deictic {
-			t.Errorf("quality control %s: deictic=%v, want %v (%v)", control.ID, deictic, control.Deictic, quality.Reasons)
-		}
+		t.Run(control.ID, func(t *testing.T) {
+			entry, sentence, ok := greekGoldenControlSentence(corpus, control)
+			require.True(t, ok, "quality control %s: sentence %q not in the corpus", control.ID, control.Text)
+			start := greekRuneIndex([]rune(entry.Text), sentence.Text, 0)
+			require.NotEqual(t, -1, start, "quality control %s: sentence %q not found", control.ID, control.Text)
+			quality := sentencequality.ScoreSentenceQuality("el", control.Target, 0, greekSentence(t, start, sentence))
+			require.Equal(t, control.Accepted, quality.Accepted, "accepted (%v)", quality.Reasons)
+			require.Equal(t, control.Deictic, slices.Contains(quality.Reasons, "deictic context"), "deictic (%v)", quality.Reasons)
+		})
 	}
 }
 

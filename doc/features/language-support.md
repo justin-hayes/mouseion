@@ -247,24 +247,27 @@ Modern Greek (`el`):
    interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ
    stays eligible, and every other language is unchanged.
 10. idioms whose headword spells an articulated preposition (*στο κάτω κάτω*),
-   an elision (*σχωρέσ' την*) or an in-word comma (*άκουσον, άκουσον*) reach
+   an elision (*σχωρέσ' την*) or a comma (*άκουσον, άκουσον*, *ό,τι*) reach
    Study as Idiom candidates: the dictionary derivation normalises each
    headword word the way the analysis tokenises text — *στο* → *σε το*, *στη*
    → *σε τη*, *στην* → *σε την*, *στον* → *σε τον*, *στα* → *σε τα*, *στους* →
    *σε τους* and *στις* → *σε τις*; an elision keeps the one word the analyzer
-   emits; and a comma the headword attaches to a word's edge is dropped while a
-   lexicalised *ό,τι* keeps its comma. The source headword stays the display
+   emits, folding its typographic apostrophe to the ASCII one; and every
+   comma in a headword word is dropped. The source headword stays the display
    form, the ordered matcher stays, every other language's idiom headwords are
    unchanged, and no Analysis update is needed because matching runs over the
    persisted analysis and the counts rebuild on the idiom index version.
 11. the reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*,
-   *μ.Χ.*, *π.μ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the
-   producer retags a listed abbreviation `X` when the analyzer marks it
-   `Abbr=Yes` or writes it with its full stop, whether the stop stays on the
-   token's raw lemma or span or arrives as the next token (as with *κτλ.*). An
-   all-capital word, an ordinary sentence-final word, and *κα* written without
-   the stop keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
-   excluded.
+   *μ.Χ.*, *π.μ.*, *μ.μ.*, *κ.λπ.*, *κ.τ.λ.*, *βλ.*, *σελ.*, *τηλ.*, *οδ.*,
+   *αρ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the producer
+   retags a listed abbreviation `X` when the analyzer marks it `Abbr=Yes` or
+   writes it with its full stop, whether the stop stays on the token's raw
+   lemma or span or arrives as the next token (as with *κτλ.*). The list trades
+   recall for safety: an unlisted abbreviation keeps its analysis, and a listed
+   short stem (*αρ*, *οδ*) that is also an ordinary word is retagged when it
+   carries the abbreviations' full stop. An all-capital word, an ordinary
+   sentence-final word, and *κα* written without the stop keep their analysis.
+   Eligibility sees only lemma and UPOS, so `X` is excluded.
 12. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
     with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
     one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
@@ -274,10 +277,11 @@ Modern Greek (`el`):
     hides the word it follows: the tokenizer post-processor splits the word and
     its attached ano teleia before tagging, so the word is analyzed and
     lemmatized as a word and the punctuation is its own PUNCT token with
-    unchanged offsets and source text. A standalone ano teleia is PUNCT even
-    when the tagger would call it SCONJ or NOUN, a middle dot inside a word
-    stays put, and an abbreviation's full stop is untouched. The split's
-    precision on a local Modern Greek novel is recorded in the
+    unchanged offsets and source text. Only the token the split produced is
+    retagged PUNCT when the tagger would call it SCONJ, ADV or NOUN; one the
+    tokenizer already emitted separately keeps its analysis. A middle dot
+    inside a word stays put, and an abbreviation's full stop is untouched.
+    The split's precision on a local Modern Greek novel is recorded in the
     [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
 14. a Greek sentence stays one representative sentence across the tokenizer's
     cuts: an ano-teleia continuation (*Η θάλασσα ήταν άγρια· κανείς δεν

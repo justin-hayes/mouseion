@@ -118,7 +118,9 @@ def test_measure_counts_a_glued_ano_teleia_split_and_analyzed_word() -> None:
     assert measurement.token_count == 4
     assert measurement.ano_teleia_count == 1
     assert measurement.glued_count == 1
-    assert measurement.separated_count == 1
+    assert measurement.split_count == 1
+    assert measurement.standalone_count == 0
+    assert measurement.missed_count == 0
     assert measurement.analyzed_word_count == 1
     assert measurement.form_counts == (("δίνει", 1),)
     assert measurement.reviewed_rows == 1
@@ -153,7 +155,9 @@ def test_measure_ignores_a_spaced_ano_teleia() -> None:
 
     assert measurement.ano_teleia_count == 1
     assert measurement.glued_count == 0
-    assert measurement.separated_count == 0
+    assert measurement.split_count == 0
+    assert measurement.standalone_count == 1
+    assert measurement.missed_count == 0
 
 
 def test_measure_ignores_a_word_internal_middle_dot() -> None:
@@ -175,6 +179,7 @@ def test_measure_ignores_a_word_internal_middle_dot() -> None:
 
     assert measurement.ano_teleia_count == 0
     assert measurement.glued_count == 0
+    assert measurement.missed_count == 0
 
 
 def test_measure_does_not_count_a_punctuation_only_word() -> None:
@@ -196,6 +201,106 @@ def test_measure_does_not_count_a_punctuation_only_word() -> None:
 
     assert measurement.ano_teleia_count == 1
     assert measurement.glued_count == 0
+    assert measurement.standalone_count == 1
+
+
+def test_measure_separates_the_split_from_a_mark_the_tokenizer_already_emitted() -> None:
+    text = "δίνει· και."
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                text,
+                [
+                    token("δίνει", "δίνω", "δίνω", "VERB", 0, 5),
+                    token("·", "·", "·", "PUNCT", 5, 6),
+                ],
+            )
+        ]
+    )
+
+    split = measure(corpus, frozenset({5}))
+    already_standalone = measure(corpus, frozenset())
+
+    assert (split.split_count, split.standalone_count) == (1, 0)
+    assert (already_standalone.split_count, already_standalone.standalone_count) == (0, 1)
+
+
+def test_measure_counts_a_fused_mark_the_split_missed() -> None:
+    text = "δίνει· και."
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                text,
+                [
+                    # The split did not run: the mark is still inside the word.
+                    token("δίνει·", "δίνω", "δίνω", "VERB", 0, 6),
+                    token("και", "και", "και", "CCONJ", 7, 10),
+                    token(".", ".", ".", "PUNCT", 10, 11),
+                ],
+            )
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.ano_teleia_count == 1
+    assert measurement.glued_count == 1
+    assert measurement.split_count == 0
+    assert measurement.missed_count == 1
+    assert measurement.analyzed_word_count == 0
+
+
+def test_measure_counts_an_empty_sentence() -> None:
+    corpus = SimpleNamespace(sentences=[sentence("και.", [])])
+
+    measurement = measure(corpus)
+
+    assert (measurement.token_count, measurement.ano_teleia_count) == (0, 0)
+    assert (measurement.glued_count, measurement.split_count) == (0, 0)
+    assert (measurement.standalone_count, measurement.missed_count) == (0, 0)
+
+
+def test_measure_skips_a_split_mark_that_does_not_follow_its_word() -> None:
+    text = "δίνει·"
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                text,
+                [
+                    # The word token stops short of the mark, so they are not
+                    # adjacent even though the source glued them.
+                    token("δίνει", "δίνω", "δίνω", "VERB", 0, 4),
+                    token("·", "·", "·", "PUNCT", 5, 6),
+                ],
+            )
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.glued_count == 1
+    assert measurement.split_count == 1
+    assert measurement.analyzed_word_count == 0
+
+
+def test_measure_skips_a_preceding_token_that_is_punctuation() -> None:
+    text = "δίνει·"
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                text,
+                [
+                    token("δίνει", "δίνω", "δίνω", "PUNCT", 0, 5),
+                    token("·", "·", "·", "PUNCT", 5, 6),
+                ],
+            )
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.split_count == 1
+    assert measurement.analyzed_word_count == 0
 
 
 def test_spot_checks_stop_at_the_limit_while_words_are_distinct(monkeypatch) -> None:
@@ -215,6 +320,34 @@ def test_spot_checks_stop_at_the_limit_while_words_are_distinct(monkeypatch) -> 
     measurement = measure(corpus)
 
     assert [row.word for row in measurement.spot_checks] == ["δίνει", "τρέχει"]
+
+
+def test_spot_checks_fill_the_cap_with_repeated_words(monkeypatch) -> None:
+    module = greek_ano_teleia_measurement
+    monkeypatch.setattr(module, "SPOT_CHECK_LIMIT", 4)
+    text = "δίνει· τρέχει· δίνει· τρέχει·"
+    tokens = [
+        token("δίνει", "δίνω", "δίνω", "VERB", 0, 5),
+        token("·", "·", "·", "PUNCT", 5, 6),
+        token("τρέχει", "τρέχω", "τρέχω", "VERB", 7, 13),
+        token("·", "·", "·", "PUNCT", 13, 14),
+        token("δίνει", "δίνω", "δίνω", "VERB", 15, 20),
+        token("·", "·", "·", "PUNCT", 20, 21),
+        token("τρέχει", "τρέχω", "τρέχω", "VERB", 22, 28),
+        token("·", "·", "·", "PUNCT", 28, 29),
+    ]
+    corpus = SimpleNamespace(sentences=[sentence(text, tokens)])
+
+    measurement = measure(corpus)
+
+    # One row per distinct word is short of the cap, so duplicates fill it in
+    # document order.
+    assert [row.word for row in measurement.spot_checks] == [
+        "δίνει",
+        "τρέχει",
+        "δίνει",
+        "τρέχει",
+    ]
 
 
 def test_render_report_escapes_pipes_in_the_spot_check_context() -> None:

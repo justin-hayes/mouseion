@@ -224,10 +224,22 @@ func TestGreekDisplayFormUnfoldsAFinalSigma(t *testing.T) {
 }
 
 func TestIsGreek(t *testing.T) {
-	for language, want := range map[string]bool{"grc": true, "grc-GR": true, "el": true, "el-GR": true, "la": false, "de": false, "": false} {
-		if got := IsGreek(language); got != want {
-			t.Errorf("IsGreek(%q) = %v, want %v", language, got, want)
-		}
+	for _, tc := range []struct {
+		name     string
+		language string
+		want     bool
+	}{
+		{"ancient Greek", "grc", true},
+		{"ancient Greek with a region", "grc-GR", true},
+		{"modern Greek", "el", true},
+		{"modern Greek with a region", "el-GR", true},
+		{"Latin is not Greek", "la", false},
+		{"German is not Greek", "de", false},
+		{"an empty code is not Greek", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, IsGreek(tc.language))
+		})
 	}
 }
 

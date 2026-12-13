@@ -30,7 +30,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from mouseion_nlp.producer import Producer, _clean_surface
+from mouseion_nlp.producer import Producer
 
 LANGUAGE = "el"
 TESTDATA = Path(__file__).parents[1] / "tests" / "testdata"
@@ -59,7 +59,7 @@ def _derivation_module() -> ModuleType:
 
 def producer_canonical_lemma(raw_lemma: str) -> str:
     """Return the canonical lemma the producer stamps for a Greek raw lemma."""
-    return Producer._canonical_lemma(LANGUAGE, _clean_surface(raw_lemma))
+    return Producer.canonical_lemma(LANGUAGE, raw_lemma)
 
 
 def derive(corpus: dict[str, Any]) -> dict[str, Any]:
