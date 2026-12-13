@@ -176,7 +176,7 @@ func TestModernGreekNormalizationPreservesRawLemmaAndProfile(t *testing.T) {
 }
 
 func TestUnknownLanguageUsesUnicodeCasefoldFallback(t *testing.T) {
-	got, err := Normalize("it", "CITTÀ")
+	got, err := Normalize("es", "CITTÀ")
 	require.NoError(t, err)
 	assert.Equal(t, "città", got.CanonicalLemma)
 	assert.Equal(t, UnicodeCasefoldProfile, got.ProfileName)

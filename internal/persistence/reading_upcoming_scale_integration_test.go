@@ -102,7 +102,7 @@ func seedReadingSignalsScale(t *testing.T, ctx context.Context, store *PostgresS
 	for i, book := range books {
 		corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, book)
 		_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version)
-			VALUES($1,$2,'de',$3,$4,5)`, owner, book, run, corpus)
+			VALUES($1,$2,'de',$3,$4,$5)`, owner, book, run, corpus, VocabularyBrowseCountBuilderVersion)
 		require.NoError(t, err)
 		digest := fmt.Sprintf("%032x", i)
 		_, err = store.Pool().Exec(ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1,$2,$3,'confirmed')`, owner, digest, book)

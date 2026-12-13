@@ -2065,6 +2065,123 @@ def derive_idiom_rows(
     ], words
 
 
+def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    cases = {
+        # Already the analysis's words.
+        "a piedi": ["a", "piedi"],
+        "di nuovo": ["di", "nuovo"],
+        "a poco a poco": ["a", "poco", "a", "poco"],
+        # A consonant apocope takes its full form.
+        "voler dire": ["volere", "dire"],
+        "far finta": ["fare", "finta"],
+        "per amor del cielo": ["per", "amore", "di", "il", "cielo"],
+        # An elision splits at the apostrophe, typographic apostrophe included.
+        "essere d'accordo": ["essere", "d'", "accordo"],
+        "essere d\u2019accordo": ["essere", "d'", "accordo"],
+        # An articulated preposition expands into its two words.
+        "in bocca al lupo": ["in", "bocca", "a", "il", "lupo"],
+        "avere a che fare": ["avere", "a", "che", "fare"],
+        "valere la pena": ["valere", "la", "pena"],
+        "tornare a galla": ["tornare", "a", "galla"],
+        "per forza": ["per", "forza"],
+        "di solito": ["di", "solito"],
+        "a bocca aperta": ["a", "bocca", "aperta"],
+        "fare finta": ["fare", "finta"],
+        "dare retta": ["dare", "retta"],
+        "prendere in giro": ["prendere", "in", "giro"],
+        "venire in mente": ["venire", "in", "mente"],
+        "fare a meno": ["fare", "a", "meno"],
+        "fare buio": ["fare", "buio"],
+    }
+    for headword, expected in cases.items():
+        item = {
+            "word": headword,
+            "lang_code": "it",
+            "pos": "phrase",
+            "senses": [{"glosses": ["fixture"]}],
+        }
+        assert module.idiom_entry_candidate(item, function_words, frozenset()) == (
+            "it",
+            headword,
+            expected,
+        )
+
+
+def test_idiom_headword_normalisation_is_italian_only():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    cases = [
+        ("de", "in den Arm nehmen", ["in", "den", "Arm", "nehmen"]),
+        ("fr", "tomber d'accord", ["tomber", "d'accord"]),
+        ("el", "κάνω τα στραβά μάτια", ["κάνω", "τα", "στραβά", "μάτια"]),
+    ]
+    for language, headword, expected in cases:
+        item = {
+            "word": headword,
+            "lang_code": language,
+            "pos": "phrase",
+            "senses": [{"glosses": ["fixture"]}],
+        }
+        assert module.idiom_entry_candidate(item, function_words, frozenset()) == (
+            language,
+            headword,
+            expected,
+        )
+
+
+def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_path: Path):
+    module = load_script()
+    headwords = [
+        "in bocca al lupo",
+        "per amor del cielo",
+        "essere d'accordo",
+        "voler dire",
+    ]
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["fixture"]}],
+            }
+            for headword in headwords
+        ],
+    )
+
+    # The source headword stays the display form.
+    assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
+        headwords
+    )
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "in bocca al lupo": {"in", "bocca", "a", "il", "lupo"},
+        "per amor del cielo": {"per", "amore", "di", "il", "cielo"},
+        "essere d'accordo": {"essere", "d'", "accordo"},
+        "voler dire": {"volere", "dire"},
+    }
+
+
+def test_italian_idiom_contraction_table_is_the_producer_table():
+    from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
+
+    module = load_script()
+
+    assert module.ITALIAN_IDIOM_CONTRACTIONS is ITALIAN_CONTRACTIONS
+
+
+def test_italian_idiom_word_expands_an_elided_contraction_prefix():
+    module = load_script()
+
+    assert module.idiom_matching_words("it", ["dell'acqua"]) == ["di", "l'", "acqua"]
+
+
 def test_idiom_lookup_excludes_proper_names_but_keeps_phrases(tmp_path: Path):
     module = load_script()
 
@@ -2676,6 +2793,41 @@ def test_reviewed_idiom_is_indexed_even_when_wiktionary_lists_it_as_a_name(tmp_p
     assert words == [
         ("far", "Far West", "reviewed-idioms"),
         ("west", "Far West", "reviewed-idioms"),
+    ]
+
+
+def test_reviewed_italian_idiom_survives_the_headword_normalisation(tmp_path: Path):
+    module = load_script()
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "languages": {
+                    "it": [
+                        {
+                            "headword": "in bocca al lupo",
+                            "words": ["in", "bocca", "a", "il", "lupo"],
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    reviewed = module.load_reviewed_idioms(reviewed_path)
+
+    assert reviewed.languages["it"][0].words == ("in", "bocca", "a", "il", "lupo")
+
+    entries, words = derive_idiom_rows(module, tmp_path, [], reviewed_idioms=reviewed)
+
+    assert entries == [("it", "in bocca al lupo", "", [], "reviewed-idioms")]
+    assert words == [
+        ("a", "in bocca al lupo", "reviewed-idioms"),
+        ("bocca", "in bocca al lupo", "reviewed-idioms"),
+        ("il", "in bocca al lupo", "reviewed-idioms"),
+        ("in", "in bocca al lupo", "reviewed-idioms"),
+        ("lupo", "in bocca al lupo", "reviewed-idioms"),
     ]
 
 

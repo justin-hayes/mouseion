@@ -206,7 +206,7 @@ func seedScreeningScaleBook(t *testing.T, ctx context.Context, store *PostgresSt
 		owner, run, corpus, library.sentencesPerUnit, sentences, index)
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version)
-		VALUES($1,$2,'de',$3,$4,5)`, owner, book.ID, run, corpus)
+		VALUES($1,$2,'de',$3,$4,$5)`, owner, book.ID, run, corpus, VocabularyBrowseCountBuilderVersion)
 	require.NoError(t, err)
 
 	digest := fmt.Sprintf("screening%032x", index)

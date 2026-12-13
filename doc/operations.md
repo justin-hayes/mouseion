@@ -325,6 +325,47 @@ the models. `HF_HOME` must be exported before the test process starts. A
 deterministic Go test (`internal/cardexport`) anchors the same committed corpus
 in default CI, so only the pinned-model replay is opt-in.
 
+### Italian release gate
+
+Italian support is guarded by an opt-in pinned-model golden check, outside
+default CI. It replays the committed 90-string review corpus
+(`nlp/tests/testdata/italian_golden_corpus.json`) through the exact pinned
+Stanza 1.15.1 combined package and asserts the reviewed sentence boundaries,
+tokens, canonical lemmas, parts of speech, Multiword-token spans, person
+Named-entity spans and target spans. The corpus fixes the probe's reviewed
+errors (nominalised infinitives and *Fui* take the UD UPOS, *poveri* is ADJ,
+*po'* and *Monte* are eligible under ADR 0148, *usati* maps to *usare*);
+targets that wait on the #3873 identity policy are marked `pending_policy`. It
+also carries the analyzer morphology, dependency and head the Italian GDEX
+overlay (#3887) reads, and the Multiword and person Named-entity spans the
+clitic and entity repairs change.
+
+The check's optional `allowlist` has one record per currently failing
+invariant, naming the corpus object (`scope`, `id`, `span`), the check
+(`python` or `go`) and invariant (`boundaries`, `tokens`, `lemma`, `upos`,
+`multiword`, `entity`, `eligibility`, `parity` or `anchor`), the defect class
+and the ticket that repairs it. A check fails when its allowlisted invariant
+starts passing, so each later ticket deletes only its own records; an
+`accepted-model-limit` record carries a reason instead of a ticket and is the
+only kind #3888 keeps. The whole key may be absent once the list is empty.
+Run it before releasing Italian support and after any Stanza, package,
+processor, or analysis change.
+
+```sh
+export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
+export HF_HOME="$PWD/.huggingface"
+export MOUSEION_NLP_WARM_LANGUAGES=it
+PYTHONPATH=nlp/src:gen/python .venv/bin/python -m mouseion_nlp.provision
+MOUSEION_TEST_STANZA_RESOURCES_DIR="$STANZA_RESOURCES_DIR" make italian-golden
+```
+
+`make italian-golden` fails fast when `MOUSEION_TEST_STANZA_RESOURCES_DIR` is
+unset; `make test` collects the check but skips it, so default CI never needs
+the models. `HF_HOME` must be exported before the test process starts. A
+deterministic Go companion (`internal/sentencequality`) asserts each target's
+vocabulary decision, Go/Python canonical parity and card anchoring over the same
+committed corpus in default CI, so only the pinned-model replay is opt-in.
+
 ## Dictionary index
 
 The optional dictionary index supplies dictionary evidence and morphology (article, gender, plural, IPA,

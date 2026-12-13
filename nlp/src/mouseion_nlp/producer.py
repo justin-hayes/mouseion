@@ -8,7 +8,7 @@ import os
 import re
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -20,6 +20,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .italian_tables import ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
 
@@ -85,10 +86,36 @@ FRENCH_NORMALIZATION_PROFILE = "french"
 FRENCH_NORMALIZATION_VERSION = "4"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
-# Italian keeps the default profile but has its own version so that it can be
-# raised alone: Italian analyses now carry Multiword tokens, Native tags and
-# Named entities.
-ITALIAN_NORMALIZATION_VERSION = "1.5.0"
+ITALIAN_NORMALIZATION_PROFILE = "italian"
+# Version 2 introduced the dedicated Italian profile: NFC plus case folding with
+# accents preserved, the typographic apostrophe folded in the canonical lemma
+# only, and the same lemma-edge cleaning as the Go profile. Version 1 stays
+# addressable in the Go registry for reproducible historical analysis. Version 3
+# keeps dialogue sentences whole: a closing ``”`` stays on the sentence it
+# closes, a dash-led incise stays with the question it follows, and a lone
+# leading dash joins the line it opens. Version 4 retags an adjective ordinal
+# written as digits (optionally with a degree sign) or as a Roman numeral NUM,
+# so it is never vocabulary. Version 5 keeps a title abbreviation inside its
+# sentence, gives it the expanded title as its lemma, and marks the pieces of
+# ``p. es.`` as UPOS X so they are not vocabulary. Version 6 splits an ellipsis
+# fused to a word (*Era…*) into the word and its own punctuation token, so the
+# word is analyzed as a word instead of swallowing the ellipsis and losing its
+# lemma. Version 7 repairs articulated prepositions: a closed table forces the
+# preposition + article split when Stanza leaves the written form whole, and the
+# two spurious splits *bel* and *nulla* collapse back to one word. Version 8
+# recovers a clitic-on-verb host: *dillo*, *Dimmi*, *dandoglielo* and their
+# doubles get their host verb as canonical lemma and UPOS, guarded by the
+# committed Study frequency table; a person Named entity no longer covers a
+# recovered verb. Version 9 overrides a known analyzer lemma error with the
+# reviewed surface+UPOS exception table (*arrossì* -> *arrossire*, *spensero* ->
+# *spegnere*), applied after clitic-host recovery; every override target is in
+# the committed Study frequency table. Version 10 repairs the final-review
+# defects: a forced contraction split never feeds clitic-host recovery, a title
+# abbreviation keeps the analyzer's raw lemma, and *p. es.* is recognised under
+# both of the analyzer's tokenizations. Later Italian producer repairs raise
+# this version, and only this one, so an existing Italian Book is offered an
+# Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "10"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -97,6 +124,256 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# Italian folds the same typographic apostrophe, so po' and po’ are one item.
+ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# An Italian ordinal written as digits or a Roman numeral is an adjective with
+# NumType=Ord whose surface matches this pattern. The producer retags that token
+# NUM so eligibility, which sees only lemma and UPOS, keeps it out of vocabulary
+# while a spelled-out ordinal such as diciassettesimo stays an adjective. The
+# surface has already lost edge punctuation, so 1° arrives as 1.
+ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+
+# ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
+# derivation so an idiom headword expands the same way the analysis tokenizes.
+# A contraction the analyzer leaves whole is split only when it is not a content
+# word: *collo* (neck), *pelle* (skin) and *cogli* (*cogliere*) are nouns and
+# verbs in their own right, and keep their analysis.
+ITALIAN_CONTRACTION_CONTENT_UPOS = frozenset({"NOUN", "VERB"})
+# The article's UD features in a forced split. The elided *l'* leaves the gender
+# unresolved, as the analyzer's own split does. The article's canonical lemma is
+# always *il*.
+ITALIAN_ARTICLE_FEATURES = {
+    "il": "Definite=Def|Gender=Masc|Number=Sing|PronType=Art",
+    "lo": "Definite=Def|Gender=Masc|Number=Sing|PronType=Art",
+    "la": "Definite=Def|Gender=Fem|Number=Sing|PronType=Art",
+    "l'": "Definite=Def|Number=Sing|PronType=Art",
+    "i": "Definite=Def|Gender=Masc|Number=Plur|PronType=Art",
+    "gli": "Definite=Def|Gender=Masc|Number=Plur|PronType=Art",
+    "le": "Definite=Def|Gender=Fem|Number=Plur|PronType=Art",
+}
+# Two splits the analyzer makes are wrong: *bel* is the adjective *bello*, not
+# *ben* (bene) + *il*, and *nulla* is one pronoun, not *nu* + *la*. Their
+# written form stays one word with the reviewed lemma, UPOS and morphology. The
+# dependency is the analyzer's own on the fragment whose UPOS matches the
+# merged word, except where no fragment carries that class (*bel*); then the
+# entry names the relation and the head stays the first fragment's.
+ITALIAN_SPURIOUS_SPLITS: dict[str, tuple[str, str, str, str | None]] = {
+    "bel": ("bello", "ADJ", "Gender=Masc|Number=Sing", "amod"),
+    "nulla": ("nulla", "PRON", "Gender=Masc|Number=Sing|PronType=Ind", None),
+}
+# Every reviewed Italian clitic-on-verb written form (#3882 evidence). A
+# Multiword split the analyzer makes is accepted only for one of these or for a
+# contraction; an unreviewed split is rebuilt as one word, because the analyzer
+# cannot be trusted to have found a real boundary.
+ITALIAN_CLITIC_CLUSTERS = frozenset(
+    {
+        "mangiarlo",
+        "dandoglielo",
+        "dimmi",
+        "fallo",
+        "alzati",
+        "dillo",
+        "fammi",
+        "dirtelo",
+        "fidarti",
+        "prendertela",
+        "prepararti",
+        "lasciarla",
+        "andarsene",
+        "aprirlo",
+        "mettilo",
+        "lasciala",
+        "smettila",
+        "dimostramelo",
+        "lamentarsi",
+        "prendermi",
+        "pensarci",
+        "dirgli",
+        "ferendosi",
+    }
+)
+# The clitic chains that make a written form a clitic host, longest first so a
+# double cluster (*dandoglielo*) is removed before its last pronoun (*lo*).
+ITALIAN_CLITIC_CHAINS = (
+    "glielo",
+    "gliela",
+    "glieli",
+    "gliele",
+    "gliene",
+    "gliel'",
+    "melo",
+    "mela",
+    "meli",
+    "mele",
+    "mene",
+    "telo",
+    "tela",
+    "teli",
+    "tele",
+    "tene",
+    "celo",
+    "cela",
+    "celi",
+    "cele",
+    "cene",
+    "selo",
+    "sela",
+    "seli",
+    "sele",
+    "sene",
+    "gli",
+    "mi",
+    "ti",
+    "si",
+    "ci",
+    "vi",
+    "lo",
+    "la",
+    "li",
+    "le",
+    "ne",
+)
+# The closed imperative table. A truncation keeps its apostrophe (*di'*, *fa'*,
+# *da'*, *sta'*, *va'*) so a bare preposition *di*/*da* is never a verb. The
+# doubled-clitic imperatives (*dimmi*, *fallo*, *fammi*, *dillo*) are reviewed
+# whole forms: the analyzer's lemma for them is a real word (*fallo* NOUN,
+# *alzato* NOUN) or a different POS (*Fammi* AUX), so the clitic suffix alone
+# cannot decide.
+ITALIAN_IMPERATIVE_CLITICS = {
+    "di'": "dire",
+    "fa'": "fare",
+    "da'": "dare",
+    "sta'": "stare",
+    "va'": "andare",
+    "dimmi": "dire",
+    "dillo": "dire",
+    "dille": "dire",
+    "fammi": "fare",
+    "fallo": "fare",
+    "falle": "fare",
+    "dammi": "dare",
+    "dallo": "dare",
+    "dalla": "dare",
+    "dalli": "dare",
+    "dalle": "dare",
+    "alzati": "alzare",
+    "mettilo": "mettere",
+}
+# An imperative ending in -a is the regular 2sg form of an -are verb; one ending
+# in -i is the 2sg imperative of an -ere or -ire verb. A gerund keeps its
+# conjugation (*dando* -> *dare*, *ferendo* -> *ferire*). Each candidate must be
+# in the committed Italian Study frequency table (ADR 0160), so an invented stem
+# never becomes a word.
+ITALIAN_IMPERATIVE_ENDINGS = ("are", "ere", "ire")
+
+
+def _italian_study_frequency_path() -> Path:
+    """Return the committed Italian Study frequency table, repo copy first."""
+    repository = (
+        Path(__file__).resolve().parents[3] / "internal" / "domain" / "studyfrequency" / "it.txt"
+    )
+    container = Path("/src/internal/domain/studyfrequency/it.txt")
+    return repository if repository.is_file() else container
+
+
+@cache
+def italian_study_frequency() -> dict[str, float]:
+    """Load the committed Italian Study frequency table as form to Zipf score.
+
+    The table is the Study gate's source of truth and the only lexicon a
+    clitic-host recovery may consult; an invented lemma absent from it is
+    rejected, so recovery never adds a word the learner could not study.
+    """
+    with _italian_study_frequency_path().open(encoding="utf-8") as source:
+        table = {}
+        for line in source:
+            form, separator, zipf = line.partition("\t")
+            if separator and form:
+                table[form] = float(zipf)
+    if not table:
+        raise ValueError("the Italian Study frequency table is empty")
+    return table
+
+
+def _italian_lemma_exceptions_path() -> Path:
+    """Return the reviewed Italian lemma-exception table beside the package."""
+    return Path(__file__).resolve().parents[2] / "italian_lemma_exceptions.json"
+
+
+# The Universal POS tags an exception key may name. A key outside this closed
+# set is malformed: the producer compares UPOS verbatim, and the corpus records
+# the analyzer's own tag.
+ITALIAN_LEMMA_EXCEPTION_UPOS = frozenset(
+    {
+        "ADJ",
+        "ADP",
+        "ADV",
+        "AUX",
+        "CCONJ",
+        "DET",
+        "INTJ",
+        "NOUN",
+        "NUM",
+        "PART",
+        "PRON",
+        "PROPN",
+        "PUNCT",
+        "SCONJ",
+        "SYM",
+        "VERB",
+        "X",
+    }
+)
+
+
+def load_italian_lemma_exceptions(
+    path: Path | None = None,
+) -> dict[tuple[str, str], str]:
+    """Load and validate the reviewed Italian lemma-exception table.
+
+    The table repairs an analyzer lemma error on a correctly tokenized word,
+    keyed by the cleaned surface and its UPOS. A malformed record or an
+    override target absent from the committed Study frequency table is an
+    error, so an exception can only name a word the learner could study.
+    """
+    with (path or _italian_lemma_exceptions_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    records = document.get("exceptions") if isinstance(document, dict) else None
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Italian lemma-exception table has no exceptions")
+    frequency = italian_study_frequency()
+    exceptions: dict[tuple[str, str], str] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed Italian lemma exception: {record!r}")
+        surface = record.get("surface")
+        upos = record.get("upos")
+        lemma = record.get("lemma")
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or not isinstance(upos, str)
+            or upos not in ITALIAN_LEMMA_EXCEPTION_UPOS
+            or not isinstance(lemma, str)
+            or not lemma
+            or lemma != lemma.strip()
+        ):
+            raise ValueError(f"malformed Italian lemma exception: {record!r}")
+        key = (surface.casefold(), upos)
+        if key in exceptions:
+            raise ValueError(f"duplicate Italian lemma exception {key!r}")
+        if lemma not in frequency:
+            raise ValueError(
+                f"Italian lemma exception {surface!r} -> {lemma!r} "
+                "is not in the Study frequency table"
+            )
+        exceptions[key] = lemma
+    return exceptions
+
+
+ITALIAN_LEMMA_EXCEPTIONS = load_italian_lemma_exceptions()
+
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
 # the sentence it closes, sometimes emits an opening guillemet as its own
@@ -109,8 +386,38 @@ FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 FRENCH_OPENING_GUILLEMET = "«"
 FRENCH_CLOSING_GUILLEMET = "»"
 FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
+FRENCH_CLOSING_GUILLEMETS = frozenset({FRENCH_CLOSING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# Italian reuses the French dialogue merge. It adds the typographic right double
+# quote (U+201D) as a closer, and its tokenizer leaves the attribution dash at
+# the start of the incise (``— Vieni? — chiese lui.``), so a lower-case word
+# after a leading dash continues the sentence whose question it follows.
+ITALIAN_CLOSING_DOUBLE_QUOTE = "\u201d"
+ITALIAN_DIALOGUE_CLOSERS = frozenset({FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE})
+ITALIAN_INCISE_BOUNDARY = frozenset(
+    {"?", "!", "…", FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE}
+)
+
+# Italian dialogue and ellipsis typography. A word can arrive fused to a
+# trailing ellipsis (``Era…``), which hides the word from the analyzer; the
+# post-processor splits the ellipsis off as its own punctuation token.
+ITALIAN_ELLIPSES = ("\u2026", "...")
+# Italian title abbreviations never end a sentence, and their token carries the
+# expanded title as its lemma (``Sig.`` → *signore*) so the identity is a word.
+# The analyzer tags them PROPN, which keeps them out of vocabulary. *ecc.* ends a
+# sentence only when a capital opens the next one. The pieces of *p. es.* are not
+# words: they take UPOS X, which eligibility excludes.
+ITALIAN_TITLE_ABBREVIATIONS = {
+    "sig": "signore",
+    "sigg": "signore",
+    "dott": "dottore",
+    "prof": "professore",
+    "avv": "avvocato",
+    "s": "santo",
+}
+ITALIAN_ECCETERA_ABBREVIATION = "ecc"
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -577,7 +884,8 @@ def _is_lone_dialogue_marker(token: TokenizerToken, markers: frozenset[str]) -> 
 def _is_dialogue_dash(token: TokenizerToken) -> bool:
     """Detect a dialogue dash, alone or with an attached no-break space.
 
-    French marks dialogue with an em dash, an en dash or a horizontal bar.
+    French and Italian mark dialogue with an em dash, an en dash or a horizontal
+    bar.
     """
     return _is_lone_dialogue_marker(token, FRENCH_DIALOGUE_DASHES)
 
@@ -591,12 +899,27 @@ def _is_opening_guillemet(token: TokenizerToken) -> bool:
     return _is_lone_dialogue_marker(token, FRENCH_OPENING_GUILLEMETS)
 
 
-def _continues_french_incise(previous: list[TokenizerToken], current: list[TokenizerToken]) -> bool:
-    """Detect a dialogue incise split from the spoken sentence."""
+def _continues_dialogue_incise(
+    previous: list[TokenizerToken],
+    current: list[TokenizerToken],
+    boundaries: frozenset[str],
+    *,
+    allow_leading_dash: bool,
+) -> bool:
+    """Detect a dialogue incise split from the spoken sentence.
+
+    French leaves the incise dash on the spoken sentence (``demanda-t-il``).
+    Italian's tokenizer instead starts the incise with a dash (``— chiese lui``),
+    so a lower-case word after that dash continues the preceding sentence; a
+    capital after the dash opens a new one.
+    """
     if not previous or not current:
         return False
-    boundary = _dialogue_token_text(previous[-1])
-    return boundary in FRENCH_INCISE_BOUNDARY and _dialogue_begins_lowercase(current[0])
+    if _dialogue_token_text(previous[-1]) not in boundaries:
+        return False
+    if allow_leading_dash and _is_dialogue_dash(current[0]):
+        return len(current) > 1 and _dialogue_begins_lowercase(current[1])
+    return _dialogue_begins_lowercase(current[0])
 
 
 def _rejoin_leading_dialogue_markers(
@@ -624,25 +947,25 @@ def _rejoin_leading_dialogue_markers(
     return rejoined
 
 
-def merge_french_dialogue_sentences(
+def _merge_dialogue_sentences(
     sentences: list[list[TokenizerToken]],
+    *,
+    closing_quotes: frozenset[str],
+    incise_boundaries: frozenset[str],
+    incise_after_leading_dash: bool,
 ) -> list[list[TokenizerToken]]:
-    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+    """Rejoin dialogue sentences that Stanza's tokenizer splits.
 
-    Stanza splits a closing guillemet off the sentence it closes, sometimes
-    emits an opening guillemet as its own sentence, splits a dialogue dash
-    incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
-    emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
-    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
-    each representative sentence whole and leaves the downstream processors to
-    analyze one complete sentence.
+    The machinery is shared by French and Italian; ``closing_quotes`` and
+    ``incise_after_leading_dash`` carry the only differences in their
+    typography.
     """
     merged: list[list[TokenizerToken]] = []
     for tokens in _rejoin_leading_dialogue_markers(sentences):
         leading_closers = 0
         while (
             leading_closers < len(tokens)
-            and _dialogue_token_text(tokens[leading_closers]) == FRENCH_CLOSING_GUILLEMET
+            and _dialogue_token_text(tokens[leading_closers]) in closing_quotes
         ):
             leading_closers += 1
         if not merged:
@@ -659,11 +982,219 @@ def merge_french_dialogue_sentences(
                 merged[-1].extend(tokens[:leading_closers])
                 merged.append(remainder)
             continue
-        if _continues_french_incise(merged[-1], tokens):
+        if _continues_dialogue_incise(
+            merged[-1],
+            tokens,
+            incise_boundaries,
+            allow_leading_dash=incise_after_leading_dash,
+        ):
             merged[-1].extend(tokens)
             continue
         merged.append(tokens)
     return merged
+
+
+def merge_french_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+
+    Stanza splits a closing guillemet off the sentence it closes, sometimes
+    emits an opening guillemet as its own sentence, splits a dialogue dash
+    incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
+    emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
+    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
+    each representative sentence whole and leaves the downstream processors to
+    analyze one complete sentence.
+    """
+    return _merge_dialogue_sentences(
+        sentences,
+        closing_quotes=FRENCH_CLOSING_GUILLEMETS,
+        incise_boundaries=FRENCH_INCISE_BOUNDARY,
+        incise_after_leading_dash=False,
+    )
+
+
+def merge_italian_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Italian dialogue sentences that Stanza's tokenizer splits.
+
+    Italian dialogue is closed by a guillemet or the typographic right double
+    quote, and its tokenizer leaves the attribution dash at the start of the
+    incise (``— Vieni? — chiese lui.``). A lone leading em or en dash joins the
+    line it opens. Rejoining here, at the tokenizer boundary, keeps each
+    representative sentence whole.
+    """
+    return _merge_dialogue_sentences(
+        sentences,
+        closing_quotes=ITALIAN_DIALOGUE_CLOSERS,
+        incise_boundaries=ITALIAN_INCISE_BOUNDARY,
+        incise_after_leading_dash=True,
+    )
+
+
+def split_italian_ellipsis_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Split a trailing ellipsis fused to an Italian word into its own token.
+
+    Stanza's tokenizer sometimes emits a word and its trailing ellipsis as one
+    token (``Era…``), so the downstream processors analyze the combined string
+    and the word loses its lemma. Splitting the token here, at the tokenizer
+    boundary, lets the word be tagged and lemmatized and keeps the ellipsis as
+    punctuation. The source text and offsets are never rewritten: Stanza
+    reassembles the document by searching for each token in the raw text, so
+    both halves keep their true offsets. A standalone ellipsis, a
+    punctuation-only token such as ``....``, and an ellipsis the tokenizer
+    already emits separately mid-sentence, are left alone.
+    """
+    split_sentences: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        split_tokens: list[TokenizerToken] = []
+        for token in tokens:
+            # A Multiword token's written form is unwrapped by the dialogue
+            # helpers; leave it whole so its expansion is not lost.
+            if isinstance(token, tuple):
+                split_tokens.append(token)
+                continue
+            split_tokens.extend(_split_fused_italian_ellipsis(token))
+        split_sentences.append(split_tokens)
+    return split_sentences
+
+
+def _split_fused_italian_ellipsis(token: str) -> tuple[str, ...]:
+    """Split ``token`` into a word and its trailing ellipsis, or keep it whole.
+
+    Only a word fuses with an ellipsis: the part before the ellipsis must hold a
+    letter or digit and must not itself end in a period or an ellipsis, so a
+    punctuation-only token such as ``……`` or ``....`` is never split.
+    """
+    for ellipsis in ITALIAN_ELLIPSES:
+        if not token.endswith(ellipsis):
+            continue
+        stem = token[: -len(ellipsis)]
+        if any(character.isalnum() for character in stem) and stem[-1] not in ".\u2026":
+            return (stem, ellipsis)
+    return (token,)
+
+
+def _italian_abbreviation_stem(token: TokenizerToken) -> str:
+    """Return an abbreviation token's stem without its period, case-folded."""
+    return _dialogue_token_text(token).strip().rstrip(".").casefold()
+
+
+def _italian_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
+    """Return the kind of abbreviation that ends a sentence, if one does.
+
+    The tokenizer emits a title abbreviation's period as a separate token
+    (``Sig`` ``.``), while *ecc.*, *p.* and *es.* may keep it attached.
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    body_index = len(tokens) - 1
+    if last == ".":
+        body_index -= 1
+    if body_index < 0 or (last != "." and not last.endswith(".")):
+        return None
+    stem = _italian_abbreviation_stem(tokens[body_index])
+    if stem in ITALIAN_TITLE_ABBREVIATIONS:
+        return "title"
+    if stem == ITALIAN_ECCETERA_ABBREVIATION:
+        return "eccetera"
+    if stem == "es" and body_index >= 1:
+        previous = body_index - 1
+        if _dialogue_token_text(tokens[previous]).strip() == ".":
+            previous -= 1
+        if previous >= 0 and _italian_abbreviation_stem(tokens[previous]) == "p":
+            return "example"
+    return None
+
+
+def _italian_trailing_period_stem(tokens: list[TokenizerToken]) -> str | None:
+    """Return the stem of a sentence's last token when a period follows it.
+
+    The analyzer either keeps the period on the abbreviation (*p.*, *es.*) or
+    emits it as its own token (*p* ``.``).
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    if last == ".":
+        return _italian_abbreviation_stem(tokens[-2]) if len(tokens) >= 2 else None
+    if last.endswith("."):
+        return _italian_abbreviation_stem(tokens[-1])
+    return None
+
+
+def _italian_leading_period_stem(tokens: list[TokenizerToken]) -> str | None:
+    """Return the stem of a sentence's first token when a period follows it."""
+    if not tokens:
+        return None
+    first = _dialogue_token_text(tokens[0]).strip()
+    if first != "." and first.endswith("."):
+        return _italian_abbreviation_stem(tokens[0])
+    if len(tokens) >= 2 and _dialogue_token_text(tokens[1]).strip() == ".":
+        return _italian_abbreviation_stem(tokens[0])
+    return None
+
+
+def _italian_abbreviation_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after an Italian abbreviation.
+
+    A title abbreviation never ends a sentence. *ecc.* continues only when the
+    next sentence opens with a lower-case word; a sentence-final *ecc.* before a
+    capital stays its own sentence. The two pieces of *p. es.* never end one,
+    including a cut between *p.* and *es.* where the trailing sentence holds only
+    the first piece.
+    """
+    kind = _italian_trailing_abbreviation(previous)
+    if kind is None:
+        return (
+            _italian_trailing_period_stem(previous) == "p"
+            and _italian_leading_period_stem(current) == "es"
+        )
+    if not current:
+        return False
+    if kind == "eccetera":
+        return _dialogue_begins_lowercase(current[0])
+    return True
+
+
+def merge_italian_abbreviation_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Italian sentences that Stanza's tokenizer cuts after an abbreviation.
+
+    ``Il Sig. Ferri e il Dott. Galli arrivarono`` is split after each title
+    because the following name starts with a capital, which looks like a
+    sentence start. A sentence-final *ecc.* still ends a sentence when a capital
+    opens the next one. Only sentence boundaries change; tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _italian_abbreviation_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def merge_italian_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Run every Italian tokenizer post-processor in pipeline order.
+
+    Dialogue repair lands first, then abbreviation sentences are rejoined, and
+    finally a fused ellipsis is split off; later Italian tokenizer repairs
+    extend this function without changing its call site.
+    """
+    return split_italian_ellipsis_sentences(
+        merge_italian_abbreviation_sentences(merge_italian_dialogue_sentences(sentences))
+    )
 
 
 def _german_ordinal_continues(
@@ -736,6 +1267,9 @@ def _stanza_pipeline(language: str) -> Any:
     elif Producer._is_german(config.language):
         # Keep a German ordinal inside its sentence.
         kwargs["tokenize_postprocessor"] = merge_german_ordinal_sentences
+    elif Producer._is_italian(config.language):
+        # Rejoin Italian dialogue before the syntactic processors run.
+        kwargs["tokenize_postprocessor"] = merge_italian_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the
@@ -785,6 +1319,357 @@ def _primary_lemma(lemma: str) -> str:
             extra={"raw_lemma": lemma, "lemma_alternatives": alternatives},
         )
     return alternatives[0] if alternatives else ""
+
+
+def _aligned_word_ordinals(
+    spans: list[tuple[int, int, int]], start: int | None, end: int | None
+) -> list[int] | None:
+    """Return the covered word ordinals if an entity span aligns, else None.
+
+    Every word the span overlaps must lie wholly inside it, and the covered
+    words must be contiguous; otherwise the entity would emit a dangling range.
+    """
+    if start is None or end is None:
+        return None
+    overlapping = [
+        (ordinal, word_start, word_end)
+        for ordinal, word_start, word_end in spans
+        if word_start < end and word_end > start
+    ]
+    covered = [ordinal for ordinal, _word_start, _word_end in overlapping]
+    if (
+        not overlapping
+        or any(word_start < start or word_end > end for _, word_start, word_end in overlapping)
+        or covered != list(range(covered[0], covered[-1] + 1))
+    ):
+        return None
+    return covered
+
+
+@dataclass(frozen=True)
+class _SyntheticWord:
+    """An analyzer word the producer rebuilds for an Italian contraction repair."""
+
+    text: str
+    lemma: str
+    upos: str
+    feats: str | None
+    start_char: int | None
+    end_char: int | None
+    id: int
+    head: int
+    deprel: str
+    xpos: str | None = None
+
+
+@dataclass(frozen=True)
+class _SyntheticToken:
+    """A tokenizer token rebuilt from synthetic words, with the written form kept."""
+
+    text: str
+    start_char: int | None
+    end_char: int | None
+    words: list[Any]
+
+
+def _italian_folded_surface(text: str) -> str:
+    """Return an Italian written form folded for the contraction tables."""
+    return _clean_surface(text).casefold().replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+
+
+def _split_italian_contraction(
+    token: Any, written_form: str, next_id: int
+) -> tuple[_SyntheticToken, int]:
+    """Rebuild a whole token as its preposition and article components.
+
+    The first component keeps the written form as its surface, so a card anchors
+    the target on the whole written span; the article takes its own form. Only
+    the lemma and UPOS describe the split.
+    """
+    preposition, article = ITALIAN_CONTRACTIONS[written_form]
+    written = getattr(token, "text", "")
+    word = token.words[0]
+    start = getattr(token, "start_char", None)
+    end = getattr(token, "end_char", None)
+    head = getattr(word, "head", 0)
+    first_id = getattr(word, "id", None)
+    if first_id is None:
+        first_id = next_id
+        next_id += 1
+    components = [
+        _SyntheticWord(
+            text=written,
+            lemma=preposition,
+            upos="ADP",
+            feats=None,
+            start_char=start,
+            end_char=end,
+            id=first_id,
+            head=head,
+            deprel="case",
+        ),
+        _SyntheticWord(
+            text=article,
+            lemma="il",
+            upos="DET",
+            feats=ITALIAN_ARTICLE_FEATURES[article],
+            start_char=start,
+            end_char=end,
+            id=next_id,
+            head=head,
+            deprel="det",
+        ),
+    ]
+    return (
+        _SyntheticToken(
+            text=getattr(token, "text", ""),
+            start_char=start,
+            end_char=end,
+            words=components,
+        ),
+        next_id + 1,
+    )
+
+
+def _collapse_italian_spurious_split(
+    token: Any, written_form: str
+) -> tuple[_SyntheticToken, dict[int, int]]:
+    """Rebuild a spurious split as the one word its written form is."""
+    lemma, upos, feats, deprel = ITALIAN_SPURIOUS_SPLITS[written_form]
+    word = token.words[0]
+    # Keep the analyzer's own relation from the fragment that carries the merged
+    # word's class (*la* in *nu* + *la*), so *nulla* is a subject or object
+    # where the analyzer read it as one. The first fragment keeps its id so the
+    # other words that head to it still resolve; a head that named a dropped
+    # fragment is remapped to it.
+    source = next((fragment for fragment in token.words if fragment.upos == upos), token.words[-1])
+    if deprel is None:
+        deprel = str(getattr(source, "deprel", ""))
+    start = getattr(token, "start_char", None)
+    end = getattr(token, "end_char", None)
+    kept_id = getattr(word, "id", None) or 0
+    remap = {
+        fragment.id: kept_id
+        for fragment in token.words
+        if getattr(fragment, "id", None) is not None and fragment.id != kept_id
+    }
+    return (
+        _SyntheticToken(
+            text=getattr(token, "text", ""),
+            start_char=start,
+            end_char=end,
+            words=[
+                _SyntheticWord(
+                    text=getattr(token, "text", ""),
+                    lemma=lemma,
+                    upos=upos,
+                    feats=feats,
+                    start_char=start,
+                    end_char=end,
+                    id=kept_id,
+                    head=getattr(source, "head", 0),
+                    deprel=deprel,
+                )
+            ],
+        ),
+        remap,
+    )
+
+
+def _collapse_italian_unaccepted_split(token: Any) -> tuple[_SyntheticToken, dict[int, int]]:
+    """Rebuild an unreviewed multiword split as the one written word.
+
+    Italian multiword tokens are only contractions and clitic clusters. A split
+    outside both closed sets is an analyzer error. The verb fragment's lemma is
+    kept when the split did start with a verb (*vederla* -> *vedere*); otherwise
+    the written form is the safest lemma, never a fragment such as *pa*.
+    """
+    word = token.words[0]
+    written = getattr(token, "text", "")
+    start = getattr(token, "start_char", None)
+    end = getattr(token, "end_char", None)
+    lemma = word.lemma if word.upos in {"VERB", "AUX"} else written
+    kept_id = getattr(word, "id", None) or 0
+    remap = {
+        fragment.id: kept_id
+        for fragment in token.words
+        if getattr(fragment, "id", None) is not None and fragment.id != kept_id
+    }
+    return (
+        _SyntheticToken(
+            text=written,
+            start_char=start,
+            end_char=end,
+            words=[
+                _SyntheticWord(
+                    text=written,
+                    lemma=lemma,
+                    upos=word.upos,
+                    feats=getattr(word, "feats", None),
+                    start_char=start,
+                    end_char=end,
+                    id=kept_id,
+                    head=getattr(word, "head", 0),
+                    deprel=str(getattr(word, "deprel", "")),
+                    xpos=getattr(word, "xpos", None),
+                )
+            ],
+        ),
+        remap,
+    )
+
+
+def _remap_italian_heads(tokens: list[Any], remap: dict[int, int]) -> None:
+    """Point every head that named a dropped split fragment at its merged word."""
+    if not remap:
+        return
+    for token in tokens:
+        words = getattr(token, "words", [])
+        for index, word in enumerate(words):
+            head = getattr(word, "head", 0)
+            if head not in remap:
+                continue
+            if isinstance(word, _SyntheticWord):
+                words[index] = replace(word, head=remap[head])
+            else:
+                word.head = remap[head]
+
+
+def _italian_clitic_host(surface: str) -> str | None:
+    """Return the verb stem before a clitic chain, undoing raddoppiamento.
+
+    A clitic beginning with a consonant doubles the host's final consonant
+    (*fa* + *lo* -> *fallo*, *di* + *mi* -> *dimmi*), so the doubled letter is
+    removed before the host is restored to an infinitive.
+    """
+    folded = _italian_folded_surface(surface)
+    for chain in ITALIAN_CLITIC_CHAINS:
+        if not folded.endswith(chain):
+            continue
+        host = folded[: -len(chain)]
+        if len(host) < 2:
+            continue
+        if host[-1] == chain[0] and host[-1].isalpha():
+            host = host[:-1]
+        if len(host) >= 2:
+            return host
+    return None
+
+
+def _italian_host_lemmas(host: str) -> list[str]:
+    """Restore a clitic host to its infinitive candidates (*dir* -> *dire*)."""
+    if host.endswith("ando") and len(host) > 4:
+        return [host[:-4] + "are"]
+    if host.endswith("endo") and len(host) > 4:
+        return [host[:-4] + "ere", host[:-4] + "ire"]
+    if host.endswith("a") and len(host) > 1:
+        return [host[:-1] + "are"]
+    if host.endswith("i") and len(host) > 1:
+        return [host[:-1] + "ere", host[:-1] + "ire"]
+    if host[-1].isalpha() and host[-1] not in "aeiou":
+        candidate = host + "e"
+        if candidate.endswith(ITALIAN_IMPERATIVE_ENDINGS):
+            return [candidate]
+    return []
+
+
+def italian_clitic_host_lemma(
+    surface: str, raw_lemma: str, upos: str, previous_upos: str | None
+) -> str | None:
+    """Return the host verb lemma a clitic-on-verb written form names.
+
+    The closed imperative table decides the reviewed doubled forms and
+    truncations whose analyzer lemma is a real non-verb word (*fallo* NOUN,
+    *Fammi* AUX, *Di'* ADP). Otherwise the clitic chain and infinitive
+    restoration recover an invented lemma (*dandoglielo* -> *dare*,
+    *dirgli* -> *dire*). A real analyzer lemma means the ending is an
+    inflection, not a pronoun (*stati*, *addormentati*), so the token is left
+    alone. A determiner, preposition or adjective before a noun keeps the noun
+    reading (*il fallo*, *del fallo*). Every candidate must be in the committed
+    Study frequency table.
+    """
+    folded = _italian_folded_surface(surface)
+    table = italian_study_frequency()
+    if upos == "ADP" and folded in ITALIAN_CONTRACTIONS:
+        # A forced contraction split makes its preposition component carry the
+        # whole written form, so *dalla* must not become the verb *dare*.
+        return None
+    if upos == "NOUN" and previous_upos in {"DET", "ADP", "ADJ"}:
+        return None
+    imperative = ITALIAN_IMPERATIVE_CLITICS.get(folded)
+    if imperative is not None:
+        return imperative if imperative in table else None
+    host = _italian_clitic_host(surface)
+    if (
+        upos not in {"VERB", "AUX"}
+        or host is None
+        or len(host) < 3
+        or _italian_folded_surface(raw_lemma) in table
+    ):
+        return None
+    candidates = [lemma for lemma in _italian_host_lemmas(host) if lemma in table]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda lemma: (table[lemma], lemma))
+
+
+def _repair_italian_multiword_token(token: Any, written_form: str, remap: dict[int, int]) -> Any:
+    """Keep a reviewed multiword split, or rebuild it as one word.
+
+    Drops orphaned head ids into ``remap`` so a dependent of a discarded
+    fragment resolves to the word that survived.
+    """
+    if written_form in ITALIAN_CONTRACTIONS or written_form in ITALIAN_CLITIC_CLUSTERS:
+        return token
+    if written_form in ITALIAN_SPURIOUS_SPLITS:
+        collapsed, dropped = _collapse_italian_spurious_split(token, written_form)
+    else:
+        logger.warning(
+            "Italian multiword split is not a reviewed contraction or clitic cluster; "
+            "rejoining it as one word",
+            extra={"written_form": written_form},
+        )
+        collapsed, dropped = _collapse_italian_unaccepted_split(token)
+    remap.update(dropped)
+    return collapsed
+
+
+def repair_italian_multiword_tokens(tokens: list[Any]) -> list[Any]:
+    """Split or rejoin Italian articulated prepositions before mapping tokens.
+
+    Stanza's tokenizer expands most articulated prepositions into a Multiword
+    token, but leaves some whole (*col*, *pel*, *Agli*, *“Alle*) and makes two
+    spurious splits (*bel* → *ben* + *il*, *nulla* → *nu* + *la*). A table
+    contraction forces the missing split; a listed spurious split collapses
+    back to one word. A split is accepted only for a contraction or one of the
+    reviewed clitic clusters; any other split is rejoined as one word.
+    """
+    highest_id = max(
+        (getattr(word, "id", None) or 0 for token in tokens for word in token.words),
+        default=0,
+    )
+    next_id = highest_id + 1
+    repaired: list[Any] = []
+    remap: dict[int, int] = {}
+    for token in tokens:
+        words = getattr(token, "words", [])
+        written_form = _italian_folded_surface(getattr(token, "text", "") or "")
+        if not words or not written_form:
+            repaired.append(token)
+            continue
+        if len(words) > 1:
+            repaired.append(_repair_italian_multiword_token(token, written_form, remap))
+            continue
+        if (
+            written_form in ITALIAN_CONTRACTIONS
+            and words[0].upos not in ITALIAN_CONTRACTION_CONTENT_UPOS
+        ):
+            split_token, next_id = _split_italian_contraction(token, written_form, next_id)
+            repaired.append(split_token)
+            continue
+        repaired.append(token)
+    _remap_italian_heads(repaired, remap)
+    return repaired
 
 
 def is_reattachable_particle(tokens: list[Any], verb_ordinal: int, particle_ordinal: int) -> bool:
@@ -894,16 +1779,25 @@ class Producer:
     def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
-        words = self._sentence_words(sentence)
+        sentence_tokens = sentence.tokens
+        if self._is_italian(language):
+            sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
+        words = self._sentence_words(sentence_tokens)
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
+        recovered: set[int] = set()
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
+        elif self._is_italian(language):
+            self._retag_italian_ordinals(tokens)
+            self._repair_italian_abbreviations(tokens)
+            recovered = self._recover_italian_clitic_hosts(tokens)
+            self._apply_italian_lemma_exceptions(tokens, recovered)
 
-        multiword_tokens = self._multiword_tokens(source, sentence, words)
-        named_entities = self._named_entities(sentence, words)
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
+        named_entities = self._named_entities(sentence, words, recovered)
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
@@ -916,10 +1810,10 @@ class Producer:
         )
 
     @staticmethod
-    def _sentence_words(sentence: Any) -> list[Any]:
+    def _sentence_words(sentence_tokens: list[Any]) -> list[Any]:
         """Flatten each token's words, resolving offsets a word may omit."""
         words = []
-        for token in sentence.tokens:
+        for token in sentence_tokens:
             for word in token.words:
                 start: int | None = getattr(word, "start_char", None)
                 end: int | None = getattr(word, "end_char", None)
@@ -981,7 +1875,9 @@ class Producer:
             )
         return tokens
 
-    def _named_entities(self, sentence: Any, words: list[Any]) -> list[Any]:
+    def _named_entities(
+        self, sentence: Any, words: list[Any], recovered: set[int] | None = None
+    ) -> list[Any]:
         """Map the sentence's Named entities onto the emitted words they cover.
 
         Each entity's character span must lie inside emitted words: every word
@@ -990,7 +1886,10 @@ class Producer:
         missing, partly outside a word, or in no word at all, is dropped and
         logged rather than emitted as a dangling range. An entity over a
         Multiword token covers every word that shares the written token's span.
+        A person entity that covers a clitic-recovered verb is a misread of the
+        verb (*Dimostramelo*), so it is dropped too.
         """
+        recovered = recovered or set()
         spans = [
             (ordinal, start, end)
             for ordinal, (_word, _token, start, end, *_rest) in enumerate(words)
@@ -1007,25 +1906,21 @@ class Producer:
                     extra={"named_entity_label": label, "sentence_text": sentence.text},
                 )
                 entity_type = NAMED_ENTITY_OTHER_TYPE
-            overlapping = (
-                [
-                    (ordinal, word_start, word_end)
-                    for ordinal, word_start, word_end in spans
-                    if word_start < end and word_end > start
-                ]
-                if start is not None and end is not None
-                else []
-            )
-            covered = [ordinal for ordinal, _start, _end in overlapping]
-            if (
-                not overlapping
-                or any(
-                    word_start < start or word_end > end for _, word_start, word_end in overlapping
-                )
-                or covered != list(range(covered[0], covered[-1] + 1))
-            ):
+            covered = _aligned_word_ordinals(spans, start, end)
+            if covered is None:
                 logger.warning(
                     "named-entity span does not align with emitted words; dropping it",
+                    extra={
+                        "named_entity_label": label,
+                        "start_char": start,
+                        "end_char": end,
+                        "sentence_text": sentence.text,
+                    },
+                )
+                continue
+            if entity_type == "person" and recovered.intersection(covered):
+                logger.warning(
+                    "person named-entity covers a recovered clitic verb; dropping it",
                     extra={
                         "named_entity_label": label,
                         "start_char": start,
@@ -1044,7 +1939,7 @@ class Producer:
         return entities
 
     def _multiword_tokens(
-        self, source: SourceDocument, sentence: Any, words: list[Any]
+        self, source: SourceDocument, sentence_tokens: list[Any], words: list[Any]
     ) -> list[Any]:
         """Map the sentence's tokens that expanded to more than one word.
 
@@ -1055,7 +1950,7 @@ class Producer:
             emitted.setdefault(id(token), []).append(ordinal)
         return [
             self._multiword_token(source, token, emitted[id(token)], words)
-            for token in sentence.tokens
+            for token in sentence_tokens
             if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
         ]
 
@@ -1090,8 +1985,8 @@ class Producer:
             return GREEK_NORMALIZATION_PROFILE, GREEK_NORMALIZATION_VERSION
         if self._is_french(language):
             return FRENCH_NORMALIZATION_PROFILE, FRENCH_NORMALIZATION_VERSION
-        if _language_family(language) == "it":
-            return DEFAULT_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
+        if self._is_italian(language):
+            return ITALIAN_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
         return DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION
 
     def native_tag_scheme(self, language: str) -> str:
@@ -1134,6 +2029,128 @@ class Producer:
                 tokens[token_ordinal].canonical_lemma = cls._canonical_lemma("de", recovered)
 
     @staticmethod
+    def _italian_token_carries_period(token: Any) -> bool:
+        """Detect a period attached to a token.
+
+        The emitted surface strips edge punctuation, so an attached period shows
+        up either in the raw lemma or as a span longer than the surface.
+        """
+        if token.raw_lemma.strip().endswith("."):
+            return True
+        return token.location.end_offset - token.location.start_offset > len(token.surface)
+
+    @staticmethod
+    def _italian_period_follows(tokens: list[Any], ordinal: int) -> bool:
+        """Report a period on the token or emitted as the next token."""
+        return Producer._italian_token_carries_period(tokens[ordinal]) or (
+            ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
+        )
+
+    @classmethod
+    def _repair_italian_abbreviations(cls, tokens: list[Any]) -> None:
+        """Give a title abbreviation its expanded lemma and mark *p. es.* pieces.
+
+        A title keeps the analyzer's PROPN, which keeps it out of vocabulary,
+        but its canonical lemma names the expanded title so canonicals stay in
+        parity. The raw lemma stays exactly as the analyzer returned it. The
+        pieces of *p. es.* are not words and take UPOS X; the analyzer may keep
+        each period attached or emit it as its own token.
+        """
+        cls._repair_italian_title_lemmas(tokens)
+        cls._mark_italian_example_pieces(tokens)
+
+    @classmethod
+    def _repair_italian_title_lemmas(cls, tokens: list[Any]) -> None:
+        for ordinal, token in enumerate(tokens):
+            expanded = ITALIAN_TITLE_ABBREVIATIONS.get(token.surface.casefold())
+            if expanded is not None and cls._italian_period_follows(tokens, ordinal):
+                token.canonical_lemma = expanded
+
+    @classmethod
+    def _italian_example_pieces(cls, tokens: list[Any], ordinal: int) -> tuple[Any, Any] | None:
+        """Return the *p* and *es* tokens of *p. es.* starting at ``ordinal``."""
+        if tokens[ordinal].surface.casefold() != "p" or not cls._italian_period_follows(
+            tokens, ordinal
+        ):
+            return None
+        second_ordinal = ordinal + 1
+        if second_ordinal < len(tokens) and tokens[second_ordinal].surface == ".":
+            second_ordinal += 1
+        if second_ordinal >= len(tokens):
+            return None
+        second = tokens[second_ordinal]
+        if second.surface.casefold() != "es" or not cls._italian_period_follows(
+            tokens, second_ordinal
+        ):
+            return None
+        return tokens[ordinal], second
+
+    @classmethod
+    def _mark_italian_example_pieces(cls, tokens: list[Any]) -> None:
+        for ordinal in range(len(tokens)):
+            pieces = cls._italian_example_pieces(tokens, ordinal)
+            if pieces is not None:
+                pieces[0].pos = "X"
+                pieces[1].pos = "X"
+
+    @classmethod
+    def _recover_italian_clitic_hosts(cls, tokens: list[Any]) -> set[int]:
+        """Give a clitic-on-verb token its host verb as canonical lemma and VERB.
+
+        The raw lemma and the source text stay untouched. The returned token
+        ordinals let the Named-entity mapping drop a person entity that had
+        swallowed a recovered verb.
+        """
+        recovered: set[int] = set()
+        for ordinal, token in enumerate(tokens):
+            previous_upos = tokens[ordinal - 1].pos if ordinal else None
+            lemma = italian_clitic_host_lemma(
+                token.surface, token.raw_lemma, token.pos, previous_upos
+            )
+            if lemma is None:
+                continue
+            token.canonical_lemma = cls._canonical_lemma("it", lemma)
+            token.pos = "VERB"
+            recovered.add(ordinal)
+        return recovered
+
+    @classmethod
+    def _apply_italian_lemma_exceptions(cls, tokens: list[Any], recovered: set[int]) -> None:
+        """Give a known analyzer lemma error its reviewed canonical lemma.
+
+        The table is keyed by the cleaned surface and the analyzer's UPOS. It
+        runs after clitic-host recovery, so a recovered token keeps the host
+        verb and is never re-overridden. The raw lemma and the source text stay
+        untouched; only the canonical lemma changes.
+        """
+        for ordinal, token in enumerate(tokens):
+            if ordinal in recovered:
+                continue
+            lemma = ITALIAN_LEMMA_EXCEPTIONS.get(
+                (_italian_folded_surface(token.surface), token.pos)
+            )
+            if lemma is None:
+                continue
+            token.canonical_lemma = cls._canonical_lemma("it", lemma)
+
+    @staticmethod
+    def _retag_italian_ordinals(tokens: list[Any]) -> None:
+        """Emit a written ordinal as NUM so it is never vocabulary.
+
+        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
+        whose lemma is the spelled-out ordinal, and that lemma is above the
+        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
+        the token NUM keeps it out of vocabulary while the raw lemma and the
+        source text stay untouched. The surface is checked too, because a
+        spelled-out ordinal keeps its adjective.
+        """
+        for token in tokens:
+            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
+                continue
+            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
+                token.pos = "NUM"
+
+    @staticmethod
     def _is_german(language: str) -> bool:
         return _language_family(language) == "de"
 
@@ -1146,16 +2163,30 @@ class Producer:
         return _language_family(language) == "fr"
 
     @staticmethod
+    def _is_italian(language: str) -> bool:
+        return _language_family(language) == "it"
+
+    @staticmethod
     def _canonical_lemma(language: str, lemma: str) -> str:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
+        if Producer._is_italian(language):
+            # Clean the edges before normalizing as well as after: the analyst
+            # may leave decoration separated by whitespace (*« S. »*), and the
+            # Go profile applies the same two-step cleaning.
+            lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and
             # sûr≠sur. Only the canonical lemma folds the typographic
             # apostrophe; the raw lemma and source text are untouched.
             value = value.replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        elif Producer._is_italian(language):
+            # The Italian profile applies the same lemma-edge cleaning as Go,
+            # so S. becomes s and 1° becomes 1, and folds the typographic
+            # apostrophe in the canonical lemma only.
+            value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
         return value
 
     @staticmethod

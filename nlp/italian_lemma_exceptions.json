@@ -1,0 +1,11 @@
+{
+  "description": "Reviewed Italian lemma exceptions. Each record repairs one Stanza lemma error on a correctly tokenized word, keyed by the cleaned surface and its Universal POS. The producer applies it after clitic-host recovery and before canonicalization; the raw lemma and the source text stay untouched. Every lemma must be in the committed Italian Study frequency table (internal/domain/studyfrequency/it.txt), so an exception never names an invented word.",
+  "version": 1,
+  "exceptions": [
+    {"surface": "addormentati", "upos": "VERB", "lemma": "addormentare"},
+    {"surface": "accorse", "upos": "VERB", "lemma": "accorgere"},
+    {"surface": "arrossì", "upos": "VERB", "lemma": "arrossire"},
+    {"surface": "pentito", "upos": "VERB", "lemma": "pentire"},
+    {"surface": "spensero", "upos": "VERB", "lemma": "spegnere"}
+  ]
+}
