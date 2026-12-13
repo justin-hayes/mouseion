@@ -39,6 +39,88 @@ func TestScoreSentenceQuality(t *testing.T) {
 	}
 }
 
+// TestScoreSentenceQualityItalianOverlayGatesOnProDrop pins that the Italian
+// overlay accepts a finite verb with Person morphology as having a subject, so
+// an ordinary subjectless Italian sentence survives the knock-out, while a
+// finite verb without Person and no overt subject still fails it.
+func TestScoreSentenceQualityItalianOverlayGatesOnProDrop(t *testing.T) {
+	tokens := []analyzer.Token{
+		{Surface: "Mangiava", UPOS: "VERB", Dependency: "root", Head: 0, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3", "Number": "Sing"}},
+		{Surface: "sempre", UPOS: "ADV", Dependency: "advmod", Head: 0},
+		{Surface: "il", UPOS: "DET", Dependency: "det", Head: 3, Morphology: map[string]string{"Definite": "Def", "PronType": "Art"}},
+		{Surface: "pane", UPOS: "NOUN", Dependency: "obj", Head: 0},
+		{Surface: "con", UPOS: "ADP", Dependency: "case", Head: 7},
+		{Surface: "i", UPOS: "DET", Dependency: "det", Head: 7},
+		{Surface: "suoi", UPOS: "DET", Dependency: "det", Head: 7},
+		{Surface: "amici", UPOS: "NOUN", Dependency: "obl", Head: 0},
+		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0},
+	}
+	sentence := "Mangiava sempre il pane con i suoi amici."
+
+	accepted := ScoreSentenceQuality("it", "pane", 10, analyzer.Sentence{Text: sentence, Tokens: tokens})
+	assert.True(t, accepted.Accepted, "quality=%+v", accepted)
+	assert.NotContains(t, accepted.Reasons, reasonNoFiniteVerbAndSubject)
+	assert.Greater(t, accepted.GDEXScore, 0.0)
+
+	withoutPerson := append([]analyzer.Token(nil), tokens...)
+	withoutPerson[0].Morphology = map[string]string{"VerbForm": "Fin"}
+	rejected := ScoreSentenceQuality("it", "pane", 10, analyzer.Sentence{Text: sentence, Tokens: withoutPerson})
+	assert.False(t, rejected.Accepted, "quality=%+v", rejected)
+	assert.Zero(t, rejected.Score)
+	assert.Contains(t, rejected.Reasons, reasonNoFiniteVerbAndSubject)
+}
+
+// TestScoreSentenceQualityItalianOverlayDeixis pins that the Italian deictic
+// openers count against a candidate exactly as the German list does for German.
+func TestScoreSentenceQualityItalianOverlayDeixis(t *testing.T) {
+	tokens := []analyzer.Token{
+		{Surface: "Allora", UPOS: "ADV", Dependency: "advmod", Head: 1},
+		{Surface: "mangiava", UPOS: "VERB", Dependency: "root", Head: 1, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+		{Surface: "sempre", UPOS: "ADV", Dependency: "advmod", Head: 1},
+		{Surface: "il", UPOS: "DET", Dependency: "det", Head: 4, Morphology: map[string]string{"Definite": "Def", "PronType": "Art"}},
+		{Surface: "pane", UPOS: "NOUN", Dependency: "obj", Head: 1},
+		{Surface: "con", UPOS: "ADP", Dependency: "case", Head: 8},
+		{Surface: "i", UPOS: "DET", Dependency: "det", Head: 8},
+		{Surface: "suoi", UPOS: "DET", Dependency: "det", Head: 8},
+		{Surface: "amici", UPOS: "NOUN", Dependency: "obl", Head: 1},
+		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 1},
+	}
+	deictic := ScoreSentenceQuality("it", "pane", 10, analyzer.Sentence{Text: "Allora mangiava sempre il pane con i suoi amici.", Tokens: tokens})
+	tokens[0] = analyzer.Token{Surface: "Poi", UPOS: "ADV", Dependency: "advmod", Head: 1}
+	neutral := ScoreSentenceQuality("it", "pane", 10, analyzer.Sentence{Text: "Poi mangiava sempre il pane con i suoi amici.", Tokens: tokens})
+	assert.Greater(t, neutral.GDEXScore, deictic.GDEXScore)
+	assert.Contains(t, deictic.Reasons, "deictic context")
+	assert.NotContains(t, neutral.Reasons, "deictic context")
+}
+
+// TestGDEXOverlaysStayLanguageSpecific pins that switching the Italian overlay
+// on changes no other language: only German and Italian hand a parse to GDEX.
+func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
+	tokens := []analyzer.Token{
+		{Surface: "Mangiava", UPOS: "VERB", Dependency: "root", Head: 0, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+		{Surface: "il", UPOS: "DET", Dependency: "det", Head: 2},
+		{Surface: "pane", UPOS: "NOUN", Dependency: "nsubj", Head: 0},
+		{Surface: "con", UPOS: "ADP", Dependency: "case", Head: 6},
+		{Surface: "i", UPOS: "DET", Dependency: "det", Head: 6},
+		{Surface: "suoi", UPOS: "DET", Dependency: "det", Head: 6},
+		{Surface: "amici", UPOS: "NOUN", Dependency: "obl", Head: 0},
+		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0},
+	}
+	text := "Mangiava il pane con i suoi amici."
+	overlaid := map[string]bool{"de": true, "it": true}
+	for _, language := range []string{"de", "it", "fr", "el"} {
+		t.Run(language, func(t *testing.T) {
+			quality := ScoreSentenceQuality(language, "pane", 10, analyzer.Sentence{Text: text, Tokens: tokens})
+			if overlaid[language] {
+				assert.NotZero(t, quality.GDEXScore)
+				return
+			}
+			assert.Zero(t, quality.GDEXScore)
+			assert.NotContains(t, quality.Reasons, "deictic context")
+		})
+	}
+}
+
 // TestScoreSentenceQualityGermanOverlayGatesOnFiniteVerbAndSubject pins that a
 // language with a rubric overlay applies it: a German sentence with a parse
 // whose root has no finite verb and subject is rejected, and a well-formed one
