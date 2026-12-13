@@ -559,7 +559,7 @@ def test_spot_checks_stop_at_the_limit_while_forms_are_distinct(case_factory, mo
 @pytest.mark.parametrize("case_factory", CASES)
 def test_spot_checks_fill_the_sample_with_repeated_forms(case_factory, monkeypatch) -> None:
     case = case_factory()
-    monkeypatch.setattr(case.module, "SPOT_CHECK_LIMIT", 3)
+    monkeypatch.setattr(case.module, "SPOT_CHECK_LIMIT", 2)
     first = case.recovery_surfaces[0]
 
     clitic = "ci" if case.module is italian_procomplementare_measurement else "mi"

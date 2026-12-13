@@ -5450,6 +5450,11 @@ def test_canonical_lemma_helper_selects_the_italian_version_tables() -> None:
     assert producer_module.canonical_lemma("it", "po'", version="custom") == "poco"
 
 
+def test_italian_version_predicate_treats_an_absent_version_as_active() -> None:
+    """A missing version applies the active rules, like an unparseable one."""
+    assert producer_module._italian_version_at_least(None, 11) is True
+
+
 def test_italian_full_lemmas_match_the_shared_fixture() -> None:
     """The Go presentation list and the producer's closed lists share one fixture."""
     path = Path(__file__).parent.parent / "testdata" / "italian_full_lemmas.txt"
