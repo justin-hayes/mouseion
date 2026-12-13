@@ -27,7 +27,7 @@ from xml.etree import ElementTree
 # The script runs directly from the Makefile without PYTHONPATH, so put the
 # package root on the path before importing the shared Italian contraction table.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
+from mouseion_nlp.italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 
 LANGUAGES = {"de", "it", "el", "fr"}
 # Ancient Greek entries come from English Wiktionary too, but they are stored
@@ -832,25 +832,53 @@ def idiom_headword_words(value: str) -> list[str]:
     return unicodedata.normalize("NFC", value).split()
 
 
+def _italian_idiom_full_form(word: str) -> str | None:
+    """Return one Italian headword word's full form, or None when it is whole.
+
+    ADR 0186 §5: identity is always the full form, so a consonant apocope
+    (*far*) and an apostrophe apocope (*mo'*) both stand for the word the
+    analyzer returns. Case is kept from the headword's display.
+    """
+    folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
+    full = ITALIAN_APOSTROPHE_APOCOPES.get(folded) or ITALIAN_IDIOM_APOCOPES.get(folded)
+    if full is None:
+        return None
+    if word[:1].isupper():
+        return full[:1].upper() + full[1:]
+    return full
+
+
+def _italian_idiom_identity(language: str, words: list[str]) -> str:
+    """Join an idiom headword's words in the form its identity stores."""
+    if language != ITALIAN_LANGUAGE:
+        return " ".join(words)
+    return " ".join(_italian_idiom_full_form(word) or word for word in words)
+
+
 def _italian_idiom_word_tokens(word: str) -> list[str]:
     """Return the analyzer's token forms of one Italian headword word."""
     folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
+    apocope = ITALIAN_APOSTROPHE_APOCOPES.get(folded)
+    if apocope is not None:
+        return [apocope]
     contraction = ITALIAN_IDIOM_CONTRACTIONS.get(folded)
     if contraction is not None:
         return list(contraction)
     apostrophe = folded.find("'")
     if 0 < apostrophe < len(folded) - 1:
         # An elided word splits at its apostrophe. When the elided prefix is a
-        # fused preposition and article (*dell'*), expand the prefix first.
+        # fused preposition and article (*dell'*), expand the prefix first; an
+        # apostrophe apocope prefix takes its full form (*sant'antonio*).
         prefix, rest = folded[: apostrophe + 1], folded[apostrophe + 1 :]
         contraction = ITALIAN_IDIOM_CONTRACTIONS.get(prefix)
         if contraction is not None:
             return [*contraction, rest]
+        apocope = ITALIAN_APOSTROPHE_APOCOPES.get(prefix)
+        if apocope is not None:
+            return [apocope, rest]
         return [prefix, rest]
     apocope = ITALIAN_IDIOM_APOCOPES.get(folded)
-    if apocope is not None:
-        return [apocope]
-    return [folded]
+    return [apocope] if apocope is not None else [folded]
 
 
 def idiom_matching_words(language: str, words: list[str]) -> list[str]:
@@ -994,7 +1022,8 @@ def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
     for headword in value:
         if not isinstance(headword, str) or not headword.strip():
             raise ValueError(f"reviewed idiom exclude in {language!r} needs a headword")
-        excluded.add(" ".join(unicodedata.normalize("NFC", headword).split()))
+        words = idiom_headword_words(headword)
+        excluded.add(_italian_idiom_identity(language, words))
     return frozenset(excluded)
 
 
@@ -1276,7 +1305,7 @@ def idiom_entry_candidate(
         return None
     if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
         return None
-    return language, " ".join(words), idiom_matching_words(language, words)
+    return language, _italian_idiom_identity(language, words), idiom_matching_words(language, words)
 
 
 def collect_idiom_entries(

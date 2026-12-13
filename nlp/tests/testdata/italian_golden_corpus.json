@@ -9359,7 +9359,7 @@
       {
        "surface": "Be'",
        "raw_lemma": "Be'",
-       "canonical_lemma": "be'",
+       "canonical_lemma": "beh",
        "pos": "INTJ",
        "span": [
         0,
@@ -9398,7 +9398,7 @@
       {
        "surface": "mo'",
        "raw_lemma": "mo'",
-       "canonical_lemma": "mo'",
+       "canonical_lemma": "modo",
        "pos": "NOUN",
        "span": [
         7,
@@ -9595,25 +9595,23 @@
      "targets": [
       {
        "form": "Be'",
-       "lemma": "be'",
+       "lemma": "beh",
        "pos": "INTJ",
        "span": [
         0,
         3
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "mo'",
-       "lemma": "mo'",
+       "lemma": "modo",
        "pos": "NOUN",
        "span": [
         7,
         10
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "esempio",
@@ -9850,7 +9848,7 @@
       {
        "surface": "Sant'",
        "raw_lemma": "Sant'",
-       "canonical_lemma": "sant'",
+       "canonical_lemma": "santo",
        "pos": "PROPN",
        "span": [
         59,
@@ -9911,14 +9909,13 @@
       },
       {
        "form": "Sant'",
-       "lemma": "sant'",
+       "lemma": "santo",
        "pos": "PROPN",
        "span": [
         59,
         64
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "Antonio",
@@ -10148,7 +10145,7 @@
       {
        "surface": "Senz'",
        "raw_lemma": "senz",
-       "canonical_lemma": "senz",
+       "canonical_lemma": "senza",
        "pos": "ADP",
        "span": [
         0,
@@ -10371,14 +10368,13 @@
      "targets": [
       {
        "form": "Senz'",
-       "lemma": "senz",
+       "lemma": "senza",
        "pos": "ADP",
        "span": [
         0,
         5
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "anch'",

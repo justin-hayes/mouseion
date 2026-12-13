@@ -27,15 +27,21 @@
 {"raw":"e'","canonical":"è","note":"apostrophe form is the verb è"}
 {"raw":"città","canonical":"città","note":"accent is kept"}
 {"raw":"CITTÀ","canonical":"città","note":"full case folding, accents kept"}
-{"raw":"po’","canonical":"po'","note":"U+2019 folds in the canonical lemma"}
-{"raw":"po'","canonical":"po'","note":"the ASCII spelling shares the identity"}
+{"raw":"po’","canonical":"poco","note":"U+2019 folds before the apostrophe-apocope table, which takes the full form"}
+{"raw":"po'","canonical":"poco","note":"the ASCII spelling shares the identity"}
+{"raw":"mo'","canonical":"modo","note":"an apostrophe apocope takes the full form"}
+{"raw":"mo’","canonical":"modo","note":"both apostrophe forms reach the same entry"}
+{"raw":"be'","canonical":"beh","note":"an apostrophe apocope takes the full form"}
+{"raw":"sant'","canonical":"santo","note":"an elided apocope takes the full form"}
+{"raw":"senz","canonical":"senza","note":"the analyzer's truncated lemma takes the full form"}
+{"raw":"senz'","canonical":"senza","note":"the apostrophised spelling reaches the same entry"}
 {"raw":"dell’acqua","canonical":"dell'acqua","note":"internal apostrophe folds"}
 {"raw":"dell'acqua","canonical":"dell'acqua","note":"elided form keeps its apostrophe"}
 {"raw":"d'accordo","canonical":"d'accordo","note":"internal apostrophe is lexical"}
 {"raw":"S.","canonical":"s","note":"trailing period is edge decoration"}
 {"raw":"Dott.","canonical":"dott","note":"abbreviation period is edge decoration"}
 {"raw":"1°","canonical":"1","note":"degree sign is edge decoration"}
-{"raw":"po’.","canonical":"po'","note":"apostrophe survives edge cleaning"}
+{"raw":"po’.","canonical":"poco","note":"the apostrophe survives edge cleaning, then the table takes the full form"}
 {"raw":"«ciao»","canonical":"ciao","note":"leading and trailing guillemets are decoration"}
 {"raw":"…","canonical":"…","note":"a standalone punctuation token keeps its identity"}
 {"raw":"  Città  ","canonical":"città","note":"surrounding whitespace is collapsed"}

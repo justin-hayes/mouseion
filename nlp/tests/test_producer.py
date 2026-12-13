@@ -4839,7 +4839,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "13"
 
 
 def test_italian_accent_misspellings_share_one_canonical_identity() -> None:
@@ -5139,7 +5139,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "12")
+    assert producer.normalization_identity("it") == ("italian", "13")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
