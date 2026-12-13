@@ -117,7 +117,7 @@ Italian is also guarded by the spec #3872 proof tiers:
   never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
   stays eligible. The raw lemma and the source text are never rewritten, and
   lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
-  This raised Italian's Analysis pipeline identity to version 4.
+  This raises Italian's Analysis pipeline identity to version 4.
 - **Abbreviation sentence repairs.** A title abbreviation in the closed list
   (*Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.*, *S.*) never ends a sentence, so
   `Il Sig. Ferri e il Dott. Galli arrivarono` stays one sentence. Mid-sentence

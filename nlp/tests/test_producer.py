@@ -2251,6 +2251,18 @@ def test_italian_abbreviation_merger_keeps_p_es_in_its_sentence() -> None:
     ]
 
 
+def test_italian_abbreviation_merger_leaves_a_lone_p_or_es_alone() -> None:
+    sentences = [["Vedi", "p."], ["Poi", "es."], ["Fine", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
+def test_italian_abbreviation_merger_keeps_s_pietro_whole() -> None:
+    sentences = [["La", "basilica", "di", "S.", "Pietro", "fu", "completata", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
 @pytest.mark.parametrize(
     "sentences",
     [
@@ -2372,6 +2384,91 @@ def test_italian_abbreviation_repair_sets_title_lemmas_and_marks_p_es() -> None:
         ("andare", "andare", "andare", "VERB"),
         (".", ".", ".", "PUNCT"),
     ]
+
+
+def test_italian_s_abbreviation_keeps_pron_and_takes_the_santo_lemma() -> None:
+    text = "La basilica di S. Pietro fu completata."
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(
+                    words=[word("La", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "basilica",
+                            "basilica",
+                            "NOUN",
+                            None,
+                            3,
+                            11,
+                            id=2,
+                            head=7,
+                            deprel="nsubj:pass",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word("di", "di", "ADP", None, 12, 14, id=3, head=2, deprel="case")]
+                ),
+                SimpleNamespace(
+                    words=[word("S", "S.", "PROPN", None, 15, 17, id=4, head=2, deprel="nmod")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "Pietro",
+                            "Pietro",
+                            "PROPN",
+                            None,
+                            18,
+                            24,
+                            id=5,
+                            head=4,
+                            deprel="flat:name",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("fu", "essere", "AUX", None, 25, 27, id=6, head=7, deprel="aux:pass")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "completata",
+                            "completare",
+                            "VERB",
+                            None,
+                            28,
+                            38,
+                            id=7,
+                            head=0,
+                            deprel="root",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 38, 39, id=8, head=7, deprel="punct")]
+                ),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[3]
+    assert (token.surface, token.raw_lemma, token.canonical_lemma, token.pos) == (
+        "S",
+        "santo",
+        "santo",
+        "PROPN",
+    )
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
 def test_french_linguistic_regression_fixture() -> None:

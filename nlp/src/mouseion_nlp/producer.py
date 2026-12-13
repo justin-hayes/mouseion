@@ -149,14 +149,13 @@ ITALIAN_INCISE_BOUNDARY = frozenset(
 # words: they take UPOS X, which eligibility excludes.
 ITALIAN_TITLE_ABBREVIATIONS = {
     "sig": "signore",
-    "sigg": "signori",
+    "sigg": "signore",
     "dott": "dottore",
     "prof": "professore",
     "avv": "avvocato",
     "s": "santo",
 }
 ITALIAN_ECCETERA_ABBREVIATION = "ecc"
-ITALIAN_EXAMPLE_ABBREVIATIONS = frozenset({"p", "es"})
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -787,18 +786,22 @@ def _italian_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
     if not tokens:
         return None
     last = _dialogue_token_text(tokens[-1]).strip()
+    body_index = len(tokens) - 1
     if last == ".":
-        stem = _italian_abbreviation_stem(tokens[-2]) if len(tokens) > 1 else ""
-    elif last.endswith("."):
-        stem = _italian_abbreviation_stem(tokens[-1])
-    else:
+        body_index -= 1
+    if body_index < 0 or (last != "." and not last.endswith(".")):
         return None
+    stem = _italian_abbreviation_stem(tokens[body_index])
     if stem in ITALIAN_TITLE_ABBREVIATIONS:
         return "title"
     if stem == ITALIAN_ECCETERA_ABBREVIATION:
         return "eccetera"
-    if stem in ITALIAN_EXAMPLE_ABBREVIATIONS:
-        return "example"
+    if stem == "es" and body_index >= 1:
+        previous = body_index - 1
+        if _dialogue_token_text(tokens[previous]).strip() == ".":
+            previous -= 1
+        if previous >= 0 and _italian_abbreviation_stem(tokens[previous]) == "p":
+            return "example"
     return None
 
 
