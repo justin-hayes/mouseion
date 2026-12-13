@@ -8697,8 +8697,7 @@
         6,
         13
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "doute",
@@ -9012,8 +9011,7 @@
         11,
         18
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "aperçu",
@@ -23892,8 +23890,7 @@
         104,
         113
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Personne",
