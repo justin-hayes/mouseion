@@ -6270,6 +6270,15 @@ def test_french_canonical_lemma_matches_the_shared_parity_fixture() -> None:
     )
 
 
+def test_french_spelling_variants_apply_from_version_11_only() -> None:
+    """An analysis stamped with version 10 keeps the canonical lemma it recorded."""
+    assert Producer._canonical_lemma("fr", "évènement") == "événement"
+    assert Producer._canonical_lemma("fr", "coeur") == "cœur"
+    assert Producer._canonical_lemma("fr", "évènement", version="10") == "évènement"
+    assert Producer._canonical_lemma("fr", "coeur", version="10") == "coeur"
+    assert producer_module.canonical_lemma("fr", "ognon", version="11") == "oignon"
+
+
 def test_french_canonical_lemma_folds_apostrophe_but_keeps_the_raw_lemma() -> None:
     text = "aujourd\u2019hui"
     sentences = [
@@ -6341,9 +6350,9 @@ def test_canonical_lemma_helper_selects_the_italian_version_tables() -> None:
     assert producer_module.canonical_lemma("it", "po'", version="custom") == "poco"
 
 
-def test_italian_version_predicate_treats_an_absent_version_as_active() -> None:
+def test_version_predicate_treats_an_absent_version_as_active() -> None:
     """A missing version applies the active rules, like an unparseable one."""
-    assert producer_module._italian_version_at_least(None, 11) is True
+    assert producer_module._version_at_least(None, 11) is True
 
 
 def test_italian_full_lemmas_match_the_shared_fixture() -> None:

@@ -137,9 +137,11 @@ preference stays off.
 ### 5. Spelling-variant table
 
 A **closed table** in the French canonicalization profile maps 1990 rectified
-spellings and œ/oe variants to the dictionary's main headword, **in the
-canonical lemma only**. The raw lemma, the source text and card sentences keep
-the original spelling. It is applied identically in Go and the producer.
+spellings and œ/oe variants to the dictionary's main headword — the main
+headword decides the direction, so a pre-1990 spelling folds to its rectified
+form — **in the canonical lemma only**. The raw lemma, the source text and card
+sentences keep the original spelling. It is applied identically in Go and the
+producer.
 
 - *évènement* → *événement*, *ognon* → *oignon*, *coeur* → *cœur*.
 - The dictionary's main headword decides the fold direction: *nénuphar* folds
