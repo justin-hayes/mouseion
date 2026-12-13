@@ -1,8 +1,8 @@
 // Package sentencequality scores candidate sentences as representative
 // vocabulary examples. It owns the accept/reject gate and the ranking the
 // prepared deck and the Reading freeze share (ADR 0106 §2): the generic text
-// criteria, each language's boundary rules and the German, Italian and Modern
-// Greek GDEX overlays (ADR 0062).
+// criteria, each language's boundary rules and the German, Italian, Modern
+// Greek and French GDEX overlays (ADR 0062).
 package sentencequality
 
 import (
@@ -41,7 +41,9 @@ import (
 // Version 6 adds the Modern Greek GDEX overlay, whose pro-drop knock-out and
 // clitic-aware deictic penalties can reject or rank out a sentence the generic
 // rubric accepted.
-const GateVersion = 6
+// Version 7 adds the French GDEX overlay, whose wider subject relations and
+// deictic penalties can reject a sentence the generic rubric accepted.
+const GateVersion = 7
 
 const (
 	minimumSentenceWords         = 6
@@ -64,10 +66,10 @@ type SentenceQuality struct {
 
 // ScoreSentenceQuality applies a deliberately small, explainable gate using only
 // the sentence's text, tokens, source location and Multiword tokens, the
-// selected target form and, for German, Italian and Modern Greek, the persisted
-// dependency parse. A target that is a word inside a Multiword token anchors to its written
-// form. The sentence's Named entities make German and Italian GDEX count spans
-// beside PROPN words (ADR 0148).
+// selected target form and, for German, Italian, Modern Greek and French, the
+// persisted dependency parse. A target that is a word inside a Multiword token
+// anchors to its written form. The sentence's Named entities make those GDEX
+// overlays count spans beside PROPN words (ADR 0148).
 func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
 	quality := ScoreGenericSentenceQuality(language, target, firstEncounter, sentence)
 	scoreGDEXQuality(language, &quality, strings.TrimSpace(sentence.Text), target, sentence.Tokens, sentence.Entities)
@@ -178,6 +180,8 @@ func scoreGDEXQuality(language string, quality *SentenceQuality, text, target st
 		gdexQuality = gdex.ScoreItalianSentenceQuality(parsed, targetIndices)
 	case isModernGreek(language):
 		gdexQuality = gdex.ScoreGreekSentenceQuality(parsed, targetIndices)
+	case isFrench(language):
+		gdexQuality = gdex.ScoreFrenchSentenceQuality(parsed, targetIndices)
 	default:
 		return
 	}
@@ -218,6 +222,10 @@ func isItalian(language string) bool {
 
 func isModernGreek(language string) bool {
 	return canonicalization.NormalizeLanguage(language) == "el"
+}
+
+func isFrench(language string) bool {
+	return canonicalization.NormalizeLanguage(language) == "fr"
 }
 
 func sentenceTooLong(text string) bool {

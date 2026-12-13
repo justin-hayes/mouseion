@@ -61,12 +61,18 @@ func TestOccurrenceEligibleRejectsLatinScriptLemmasInGreek(t *testing.T) {
 	}
 }
 
-func TestOccurrenceEligibleExcludesFrenchNegationAdverbs(t *testing.T) {
+func TestOccurrenceEligibleExcludesFrenchFunctionWords(t *testing.T) {
 	assert.False(t, OccurrenceEligible("fr", "ne", "ADV", "advmod"))
 	assert.False(t, OccurrenceEligible("fr-FR", "pas", "ADV", "advmod"))
+	assert.False(t, OccurrenceEligible("fr", "non", "ADV", "advmod"), "the answer non is a function word")
+	assert.False(t, OccurrenceEligible("fr", "point", "ADV", "neg"), "literary point is a negation particle")
+	assert.False(t, OccurrenceEligible("fr", "que", "ADV", "advmod"), "restrictive que is a function word")
 	assert.True(t, OccurrenceEligible("fr", "pas", "NOUN", "obj"), "NOUN pas stays eligible")
+	assert.True(t, OccurrenceEligible("fr", "point", "NOUN", "obj"), "NOUN point stays eligible")
 	assert.True(t, OccurrenceEligible("fr", "près", "ADV", "advmod"))
 	assert.True(t, OccurrenceEligible("fr", "où", "ADV", "advmod"))
+	assert.True(t, OccurrenceEligible("fr", "guère", "ADV", "advmod"), "guère is not listed")
+	assert.True(t, OccurrenceEligible("fr", "jamais", "ADV", "advmod"), "jamais is not listed")
 	assert.True(t, OccurrenceEligible("de", "pas", "ADV", "advmod"), "other languages are unaffected")
 }
 

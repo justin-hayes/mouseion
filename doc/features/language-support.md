@@ -167,7 +167,7 @@ word onto another: *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*,
 | Canonical identity | Italian analyses carry the `italian` profile, registered under the same name and version in the Go canonicalization registry and the producer, so a `Lookup` by the stamped version always resolves. It applies NFC and full case folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*, *è*/*e* and *tè*/*te* stay distinct. In the canonical lemma only, U+2019 folds to the ASCII apostrophe, the same Unicode punctuation and symbol edge cleaning runs in both implementations, and a closed table corrects the grave-for-acute accent misspellings *perchè* → *perché*, *poichè* → *poiché*, *finchè* → *finché*, *caffé* → *caffè* and *E'* → *è* without touching the raw lemma or the source text. Version 2 introduced the profile; the dialogue, ordinal, abbreviation, ellipsis, contraction, clitic and lemma repairs each raised it once, the final analysis repairs raised it to version 10, the accent-misspelling table raised it to version 11, the inherently pronominal *-si* headword recovery raised it to version 12, the closed apostrophe-apocope table raised it to version 13, and the opaque procomplementare recovery raised it to version 14. That table maps *mo'* and *mo’* to *modo*, *be'* to *beh*, *po'* to *poco*, *Sant'* to *santo* and *Senz'* to *senza*, applied to the canonical lemma only, identically in Go and the producer (ADR 0186 §5). |
 | Analysis updates | Raising the Italian identity raises Italian's Analysis pipeline identity only. An existing Italian Book analysed under an earlier identity is offered an Analysis update that carries the learner's Lemma corrections and Occurrence exclusions onto unchanged words (ADR 0107, ADR 0126); German, French and Greek Books are offered nothing. |
 | Target anchoring | Every target in the committed corpus anchors on its written span through a persisted token or Multiword offset, including the ASCII and typographic apostrophe forms, the contraction splits and the elided articles. |
-| Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` is 4 because acceptance changed, and German and French scoring is unchanged. |
+| Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` rose to 4 for that change and is 7 since the Modern Greek and French overlays; German scoring is unchanged. |
 | Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation stores each headword word in its full form, so *far finta* and *fare finta* are one Idiom and an elision or contraction keeps its written form, while the matching words normalise the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*. The ordered matcher stays, German and French headwords are unchanged, and Greek headwords take the Greek normalisation described under Greek vertical. |
 | Provisioning and provenance | `it` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the pinned Stanza 1.15.1 artifacts (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) at the pinned manifest and Hugging Face revision and verifies their sha256, failing fatally on a mismatch. Serving is offline, and the marker records the Italian package selection and checksums. |
 | Failure isolation | A failed Italian warmup leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
@@ -311,8 +311,8 @@ Modern Greek (`el`):
    against the generic rubric on the corpus and on real Greek books before
    switching on; the reviewed result and its limits are in the
    [evidence report](../evidence/greek-sentence-quality-overlay.md).
-   `GateVersion` is 6 because acceptance and ranking changed, and German,
-   Italian and French scoring is unchanged;
+   `GateVersion` rose to 6 because acceptance and ranking changed, and is 7
+   since the French overlay; German and Italian scoring is unchanged;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
@@ -444,39 +444,54 @@ contract.
       `lang::fr` tag, and stays separate from Known vocabulary.
 2. **Pinned-model golden check, opt-in.** This is the recorded French release
    gate, run outside default CI. The committed corpus is
-   `nlp/tests/testdata/french_golden_corpus.json`: the 47-string French
-   regression corpus, made of the #2152 probe's 17 approved inputs, 5
-   typographic-apostrophe copies and 25 extended inputs, with their reviewed
-   sentence boundaries, tokens, lemmas and target anchors. The last five
-   extended inputs cover the ADR 0102 dialogue repairs. The check replays
-   them through the exact pinned Stanza 1.15.0 combined package and passes only
-   when every eligible target anchors with byte-identical persisted sentences:
-   116/116 targets, 19 of which only the persisted-token anchor reaches. The 116
-   are the probe's eligibility set, which predates the product's French negation
-   exclusion. Run it with
+   `nlp/tests/testdata/french_golden_corpus.json`, in two sections: the
+   47-string anchoring corpus (the #2152 probe's 17 approved inputs, 5
+   typographic-apostrophe copies and 25 extended inputs, the last five covering
+   the ADR 0102 dialogue repairs) and the #3898 learner-outcome corpus (90
+   strings, 552 targets). The check replays both through the exact pinned
+   Stanza 1.15.1 runtime and `stanza-1.15.0-fr-combined` package and compares
+   the reviewed sentence boundaries, tokens, canonical lemmas, parts of speech,
+   dependency relations and heads, Multiword tokens, Named entities, target
+   lemmas and UPOS, and the production Idiom headword normalisation. Every
+   anchoring-section target keeps its reviewed span and anchor (116/116, 19 of
+   which only the persisted-token anchor reaches). An allowlist carries only
+   accepted model limits, each with a reason; a record whose invariant starts
+   passing fails the check, and the 15 targets pending #3899 stay marked
+   `pending_policy` rather than waived. Run it with
    `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make
    french-golden`; the [operations guide](../operations.md) has the provisioning
-   steps. `make test` skips it, so default CI never needs the models. A
-   deterministic companion test in `internal/cardexport` anchors the same
-   committed corpus in default CI, so the Go anchor implementation and the
-   corpus cannot drift; together, the deterministic anchor test and the opt-in
-   model replay cover the product path end to end.
+   steps. `make test` skips it, so default CI never needs the models. The
+   deterministic companion in `internal/sentencequality` checks eligibility,
+   canonical parity, anchoring and the pinned Sentence-quality outcome over the
+   same file in default CI, so the Go implementation and the corpus cannot
+   drift.
 
 ### Acceptance checks
 
 | Area | Check |
 |---|---|
 | Target anchoring | 116/116 eligible corpus targets are anchored, in both ASCII and curly apostrophe forms and before inversion hyphens, with byte-identical persisted sentences. Targets the existing word-bounded matcher misses are anchored on persisted token offsets, for every language. An Italian `L'uomo` elision regression is added, and German and Greek match results are unchanged. |
-| Sentence boundaries | Each of these persists as one complete sentence: a sentence closed by `»` followed by an ordinary space, U+202F, a paragraph break or more text in the same paragraph; `« Tu viens ? » demanda-t-il.`; dialogue led by an em dash `—`, an en dash `–` or a horizontal bar `―` (including `– Tu viens ? demanda-t-il.` and a dash followed by a no-break space); a lone opening `«` followed by an ordinary space, U+00A0 or U+202F joins the sentence it opens, and a quotation spanning several sentences keeps `«` on its first sentence while later sentences are unchanged. Plain-prose counts are unchanged on the corpus. German `„…“` and Italian segmentation do not regress. |
-| Representative sentences | Dialogue sentences are eligible representative sentences: a dialogue dash followed by an ordinary space, U+00A0 or U+202F and a capitalised, numeric or quoted start passes the sentence-quality boundary rule. A card shows such a sentence verbatim, including its leading dash, with the target anchored. Sentences ending in `…`, or in terminal punctuation followed by `»`, `”`, `"` or `’`, are also eligible. |
-| Eligibility | ADV `ne`/`n'` (lemma *ne*) and ADV `pas` are excluded from French vocabulary and coverage and added to the French context stopwords. NOUN *pas*, `près`, `là` and `où` stay eligible. |
+| Sentence boundaries | Each of these persists as one complete sentence: a sentence closed by `»` followed by an ordinary space, U+202F, a paragraph break or more text in the same paragraph; `« Tu viens ? » demanda-t-il.`; dialogue led by an em dash `—`, an en dash `–` or a horizontal bar `―` (including `– Tu viens ? demanda-t-il.` and a dash followed by a no-break space); a lone opening `«` followed by an ordinary space, U+00A0 or U+202F joins the sentence it opens, and a quotation spanning several sentences keeps `«` on its first sentence while later sentences are unchanged. A sentence the tokenizer cuts after a semicolon rejoins its lower-case continuation (`… trop vite ; je l'ai cru aussi.`); a semicolon followed by a capitalised start, or a paragraph-final semicolon, stays split. Plain-prose counts are unchanged on the corpus otherwise. German `„…“` and Italian segmentation do not regress. |
+| Representative sentences | Dialogue sentences are eligible representative sentences: a dialogue dash followed by an ordinary space, U+00A0 or U+202F and a capitalised, numeric or quoted start passes the sentence-quality boundary rule. A card shows such a sentence verbatim, including its leading dash, with the target anchored. Sentences ending in `…`, or in terminal punctuation followed by `»`, `”`, `"` or `’`, are also eligible. A French GDEX overlay applies the German finite-verb-and-subject knock-out with the subject relations French emits — `nsubj` and its subtypes, `csubj` and its subtypes, and the impersonal `expl:subj` (*il y a*, *il faut*) — and penalises the deictic openers *ceci*, *cela*, *ça*, *ici*, *là* and *alors* at a sentence's start. No pro-drop rule is needed, because French writes its subjects. The [overlay measurement](../evidence/french-sentence-quality-overlay.md) records the acceptance and ranking decision. |
+| Eligibility | ADV `ne`/`n'` (lemma *ne*), ADV `pas`, the answer *non*, literary *point* (*je n'en veux point*) and restrictive *que* (*ne… que*) are excluded from French vocabulary and coverage and added to the French context stopwords. A negative *plus* (*ne…plus*, *plus jamais*, *non plus*) that Stanza marks `Polarity=Neg` is retagged PART and excluded; comparative and quantitative *plus* (*plus étroit*, *plus d'un million*), which carry no polarity, and *guère* and *jamais*, which do, stay eligible. NOUN *pas*, NOUN *point*, `près`, `là` and `où` stay eligible. A written ordinal — digits or a Roman numeral with an ordinal suffix, as in *XIXe* and *2e* — is tagged NUM and never counts as vocabulary, while a spelled-out ordinal such as *deuxième* stays an adjective. |
+| Study frequency | The domain, not the table generator, scores a hyphenated word the table does not hold from its parts' combined wordfreq frequency (`1/f = Σ 1/fᵢ`), so *grand-mère*, *après-midi*, *arc-en-ciel* and *peut-être* clear the Study frequency floor and can be offered (ADR 0160). A part the table does not hold contributes nothing, and a form the table does hold is used unchanged; unhyphenated words are unaffected. The rule is generic, so German *U-Bahn* and every other language get it too. |
 | Canonical identity | A dedicated French profile: NFC + casefold, accents preserved (`où`≠`ou`, `sûr`≠`sur`), U+2019 → U+0027 in the canonical lemma only, so `aujourd'hui` and `aujourd’hui` are one identity. It is applied identically in the producer, the dictionary derivation, Go lookup and the canonicalization registry. Source text is never rewritten. |
+| Compound identity | When the analyzer splits a French compound at a hyphen or an internal apostrophe with no space, the two pieces are rejoined if the joined written form is a committed French Dictionary headword: *rendez-vous* and *presqu'île* become one NOUN, and the canonical lemma is the dictionary's current headword (*entr'ouvrit* → *entrouvrir*). Elided function words (*l'*, *d'*, *qu'*, *jusqu'*) never merge, and a joined form the dictionary does not hold stays split. The headword guard is shared with the hyphenated-imperative split. |
+| Hyphenated imperatives | A hyphenated imperative cluster the analyzer leaves as one token is split into its verb and clitic words when a closed clitic-suffix chain (*-moi*, *-toi*, *-le*, *-la*, *-les*, *-lui*, *-leur*, *-nous*, *-vous*, *-y*, *-en*, *-t'en*, *-m'en*, chained) ends it: *Donne-le-moi* → *donner* VERB + *le* / *moi* PRON, *Attends-moi* → *attendre*, *Vas-y* → *aller* + *y*, *Prends-en* → *prendre* + *en*. The verb is accepted only when its infinitive is in the French Study frequency table, and a noun-class dictionary headword (*rendez-vous*, *chez-soi*) is never split; a headword the dictionary lists as a verb plus clitic (*excusez-moi*) is a verb phrase, not a compound, and is split. The verb keeps the analyzer's morphology, and *nous*/*vous* take `nsubj` in a finite inversion (*êtes-vous*) but `obj` in an imperative (*tenez-vous*). Forms the analyzer already splits (*Va-t'en*, *allez-y*, *A-t-elle*) are unchanged, and the [precision report](../evidence/french-imperative-split-precision.md) records the reviewed rows. |
+| Lemma identity | A reviewed, committed exception table (`nlp/french_lemma_exceptions.json`), keyed by surface, UPOS and morphology, overrides known analyzer lemma errors on correctly tokenized words: participle *tue* → *taire*, *crû* → *croître*, *fous* → *foutre*, *fiche* → *ficher*, *paissaient* → *paître*, *prud'hommes* → *prud'homme*, *clous* → *clou*, and *faire semblant* → NOUN *semblant*. The *semblant* record carries a head guard: it applies only when the token's head is *faire* with an *obj* or *xcomp* relation, so a participle or gerund of *sembler* outside that construction keeps its analysis. The table applies after the other French repairs and before canonicalization; every target is in the French Study frequency table, and *tué* (from *tuer*) and *cru* (from *croire*) keep their analyzer lemmas. |
 | Pronominal identity | Pronominal and plain uses share the base verb: `je me lave` counts as *laver*, and a word in study as *aller* covers `s'en aller`. Contraction components never become content-word identities. |
+| Idioms | The dictionary derivation normalises each French idiom headword word the way the analysis tokenises text, so *coup d'œil*, *s'il te plaît*, *pour l'instant*, *au fur et à mesure*, *d'accord*, *s'en prendre à*, *s'en sortir*, *s'y connaître* and *s'en aller* match as Idiom candidates and the 14 idioms the probe already matched still match. Elisions split (*s'en* → *s'* *en*, *d'œil* → *d'* *œil*) and contractions expand (*au* → *à le*, *du* → *de le*, *des* → *de les*, *aux* → *à les*) through one function shared with the Italian normalisation. The source headword stays the display form, the ordered matcher stays, and German, Italian and Greek headwords are unchanged. |
 | Articles and gender | Conflicting or missing gender always gives a bare headword with no gender; the rules below need one supported gender. Consonant-initial nouns get `le`/`la`. Vowel-initial nouns get `l'` plus a gender label. An h-initial noun gets `le`/`la` only with the aspirated-h category; otherwise it shows the bare headword with gender, so *héros* is shown bare. Gender appears only on NOUN rows. |
 | IPA and plurals | `(ə)` is preserved verbatim. Untagged transcriptions and those tagged France, Europe or Paris are accepted; IPA is omitted when only other regional transcriptions exist. "invariable" is shown when the head says so. A missing plural, conjugation summary or IPA is omitted, never invented. |
+| Verb forms | A verb card shows the past participle and, in parentheses, the auxiliary its conjugation table names: *venir* → *venu (être)*, *prendre* → *pris (avoir)*. A table that names both auxiliaries shows both in its order (*passer* → *passé (avoir/être)*). Kaikki tags the participle but names the auxiliary only in the compound-tense head (`avoir + past participle`, `être + past participle`); both are read from those tagged forms, so a verb missing either part shows no line and nothing is invented. On the pinned 2026-09-02 dump, the regenerated index carries the line on 7,265 French verb rows, 33 of them naming both auxiliaries; 3,343 entries tagged for a conjugation template carry no forms, and 31 carry only one part. Noun forms and the German and Italian lines are unchanged. |
 | Contextual Gloss and translation | Requests are labelled "French". A card succeeds only with a defensible contextual Gloss and sentence translation; otherwise the [ADR 0100](../adr/0100-retryable-provider-omissions-preparation.md) retryable omission applies. `Il s'en va…` gets a "go away/leave" contextual Gloss. |
 | Provisioning and provenance | `fr` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the eight pinned artifacts (manifest `569db9d`, Hugging Face `caeb7742`) and verifies their sha256, failing fatally on a mismatch. The mechanism is generic, but only French uses it at launch. The marker records the French package selection and checksums, and serving is offline. The dictionary index records the Kaikki dump date (2026-09-02), extraction date (2026-10-03) and source hash. |
 | Failure isolation | A failed French warmup leaves `de`, `it` and `el` ready, and stored French labels stay legible. |
+
+French emits no Native tag. The pinned `fr/pos/combined_charlm.pt` XPOS
+vocabulary is empty (`<PAD>`, `<UNK>`, `<EMPTY>`, `<ROOT>`, with `_` ignored), so
+a French analysis records no raw tag or tagset name, and there is nothing to add
+until the pinned part-of-speech model changes.
 
 ### Proposed validations
 
@@ -498,9 +513,12 @@ accuracy figure on real books.
 
 ### Accepted limitations
 
-- **Spaced compounds and fixed expressions are split.** `petit déjeuner` yields
-  *déjeuner*, and `d'accord` yields *accord*. The golden corpus records the split
-  as the expected output. Multiword-expression detection is a later refinement.
+- **Spaced compounds that are not Dictionary Idioms are split.** *chemin de
+  fer*, *pomme de terre* and *petit déjeuner* are Dictionary Idiom entries and
+  match, as do the fused and contracted *d'accord*, *coup d'œil*, *au fur et à
+  mesure* and *s'il te plaît*; a compound the Dictionary does not hold as an
+  Idiom is still reached through its content word. Multiword-expression
+  detection beyond the Dictionary is a later refinement.
 - **Pronominal-only meanings are unreachable by dictionary lookup.** Base-lemma
   lookup on *aller* cannot reach `s'en aller` "go away". The contextual Gloss
   covers the meaning on the card.
@@ -511,8 +529,7 @@ accuracy figure on real books.
   are not.
 
 The French contract adds no language enum, persistence table, migration or
-French-specific workflow state. Verb principal parts, a French sentence-quality
-rubric, a subject gate and cover-title article styling are deferred.
+French-specific workflow state. Cover-title article styling is deferred.
 
 ### Licence and provenance
 

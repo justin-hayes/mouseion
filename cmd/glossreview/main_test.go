@@ -28,7 +28,7 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("version is pinned", func(t *testing.T) {
-		require.Equal(t, "gloss-review-v2", cases.Version)
+		require.Equal(t, "gloss-review-v3", cases.Version)
 	})
 	t.Run("every supported language is present", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -79,6 +79,26 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 			require.Equal(t, "to watch television", byID["de-fernsehen"].ExpectedGloss)
 		})
 	})
+	t.Run("the French cases cover pronominal senses and gender doublets", func(t *testing.T) {
+		byID := casesByID(cases)
+		for id, gloss := range map[string]string{
+			"fr-se-douter":       "to suspect",
+			"fr-s-apercevoir":    "to realize",
+			"fr-s-attendre":      "to expect",
+			"fr-livre-feminine":  "pound",
+			"fr-tour-feminine":   "tower",
+			"fr-mode-feminine":   "fashion",
+			"fr-livre-masculine": "book",
+			"fr-tour-masculine":  "trick",
+			"fr-mode-masculine":  "method",
+		} {
+			t.Run(id, func(t *testing.T) {
+				require.Equal(t, "fr", byID[id].Language)
+				require.Equal(t, verdictProtectedWin, byID[id].ExpectedVerdictClass)
+				require.Equal(t, gloss, byID[id].ExpectedGloss)
+			})
+		}
+	})
 	t.Run("cases carry evidence and an expected Gloss", func(t *testing.T) {
 		for _, reviewCase := range cases.Cases {
 			t.Run(reviewCase.ID, func(t *testing.T) {
@@ -91,22 +111,36 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 	})
 }
 
-func TestCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
-	v1Bytes, err := os.ReadFile(filepath.Join("testdata", "gloss_review_cases_v1.json"))
+// assertFrozenGlossCasesUnchanged checks that every case in a frozen snapshot
+// still appears unchanged in the embedded set. The snapshots are decoded
+// without the current coverage validation because an earlier set predates the
+// languages and verdict classes a later set must cover.
+func assertFrozenGlossCasesUnchanged(t *testing.T, version, file string, count int) {
+	t.Helper()
+	snapshotBytes, err := os.ReadFile(filepath.Join("testdata", file)) //nolint:gosec // the caller names one committed snapshot.
 	require.NoError(t, err)
-	v1, err := loadCaseSet(bytes.NewReader(v1Bytes))
+	var frozen reviewCaseSet
+	require.NoError(t, json.Unmarshal(snapshotBytes, &frozen))
+	require.Equal(t, version, frozen.Version)
+	require.Len(t, frozen.Cases, count)
+	current, err := loadCaseSet(bytes.NewReader(glossReviewCases))
 	require.NoError(t, err)
-	v2, err := loadCaseSet(bytes.NewReader(glossReviewCases))
-	require.NoError(t, err)
-
-	byID := casesByID(v2)
-	for _, v1Case := range v1.Cases {
-		t.Run(v1Case.ID, func(t *testing.T) {
-			v2Case, ok := byID[v1Case.ID]
-			require.True(t, ok, "v2 dropped the v1 case")
-			require.Equal(t, v1Case, v2Case)
+	byID := casesByID(current)
+	for _, frozenCase := range frozen.Cases {
+		t.Run(frozenCase.ID, func(t *testing.T) {
+			currentCase, ok := byID[frozenCase.ID]
+			require.True(t, ok, "the current set dropped the %s case", version)
+			require.Equal(t, frozenCase, currentCase)
 		})
 	}
+}
+
+func TestCaseSetKeepsEveryV1CaseUnchanged(t *testing.T) {
+	assertFrozenGlossCasesUnchanged(t, "gloss-review-v1", "gloss_review_cases_v1.json", 20)
+}
+
+func TestCaseSetKeepsEveryV2CaseUnchanged(t *testing.T) {
+	assertFrozenGlossCasesUnchanged(t, "gloss-review-v2", "gloss_review_cases_v2.json", 25)
 }
 
 func TestReviewScoresFlaggedControlsAndMissedParticleCases(t *testing.T) {
@@ -295,15 +329,15 @@ func TestRunWithEnvironmentWritesTheDatedReportAndSummary(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Contextual Gloss review — `translation-v16-citation-form-gloss`",
 		"report date":   "- Date: 2026-10-29",
-		"full case set": "- Case set: `gloss-review-v2` (25 cases)",
-		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 25/25 (100.0%)",
+		"full case set": "- Case set: `gloss-review-v3` (34 cases)",
+		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 34/34 (100.0%)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Contains(t, string(rendered), fragment)
 		})
 	}
 	t.Run("stdout", func(t *testing.T) {
-		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=25")
+		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=34")
 	})
 }
 
@@ -365,7 +399,7 @@ func TestCaseValidationRejectsIncompleteCases(t *testing.T) {
 	}
 	for name, mutate := range map[string]func(*reviewCase){
 		"empty id":               func(c *reviewCase) { c.ID = "" },
-		"unsupported language":   func(c *reviewCase) { c.Language = "fr" },
+		"unsupported language":   func(c *reviewCase) { c.Language = "es" },
 		"empty lemma":            func(c *reviewCase) { c.Lemma = "" },
 		"empty upos":             func(c *reviewCase) { c.UPOS = "" },
 		"empty target form":      func(c *reviewCase) { c.TargetForm = "" },

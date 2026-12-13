@@ -10,6 +10,7 @@ package gdex_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	mouseionv1 "github.com/justin-hayes/mouseion/gen/go/mouseion/v1"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -188,6 +190,179 @@ func allLemmas(result analyzer.Result) []string {
 func containsLetter(value string) bool {
 	for _, r := range value {
 		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// overlayCandidate is one vocabulary-eligible occurrence scored under both
+// rubrics by the language-overlay measurement harnesses: the generic text rubric
+// and the production gate with the language's GDEX overlay.
+type overlayCandidate struct {
+	lemma          string
+	target         string
+	sentence       analyzer.Sentence
+	genericQuality sentencequality.SentenceQuality
+	overlayQuality sentencequality.SentenceQuality
+}
+
+// overlayCandidates scores every eligible occurrence against the generic rubric
+// and the production overlay. It mirrors selection: an occurrence counts only
+// when its lemma is eligible and no person entity holds the target.
+func overlayCandidates(result analyzer.Result) (candidates []overlayCandidate, sentences, tokens, lemmas int) {
+	knownLemmas := make(map[string]bool)
+	for _, sentence := range result.Sentences {
+		sentences++
+		tokens += len(sentence.Tokens)
+		seen := make(map[string]bool)
+		for ordinal, token := range sentence.Tokens {
+			lemma := strings.TrimSpace(token.CanonicalLemma)
+			if lemma == "" || !containsLetter(lemma) || !domain.OccurrenceEligible(result.Language, lemma, token.UPOS, token.Dependency) {
+				continue
+			}
+			if inPersonEntity(sentence, ordinal) {
+				continue
+			}
+			key := fmt.Sprintf("%d/%s", sentence.Location.StartOffset, token.Surface)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			knownLemmas[lemma] = true
+			candidates = append(candidates, overlayCandidate{
+				lemma:          lemma,
+				target:         token.Surface,
+				sentence:       sentence,
+				genericQuality: sentencequality.ScoreGenericSentenceQuality(result.Language, token.Surface, 0, sentence),
+				overlayQuality: sentencequality.ScoreSentenceQuality(result.Language, token.Surface, 0, sentence),
+			})
+		}
+	}
+	return candidates, sentences, tokens, len(knownLemmas)
+}
+
+// overlayChoice is one lemma's Representative under each rubric.
+type overlayChoice struct {
+	lemma     string
+	generic   overlayCandidate
+	overlay   overlayCandidate
+	genericOK bool
+	overlayOK bool
+}
+
+// overlayChoices returns each lemma's Representative under both rubrics: the
+// generic score then source order, and the production overlay's GDEX score,
+// gate score then source order.
+func overlayChoices(candidates []overlayCandidate) []overlayChoice {
+	byLemma := make(map[string][]overlayCandidate)
+	for _, candidate := range candidates {
+		byLemma[candidate.lemma] = append(byLemma[candidate.lemma], candidate)
+	}
+	lemmas := make([]string, 0, len(byLemma))
+	for lemma := range byLemma {
+		lemmas = append(lemmas, lemma)
+	}
+	sort.Strings(lemmas)
+
+	choices := make([]overlayChoice, 0, len(lemmas))
+	for _, lemma := range lemmas {
+		generic, genericOK := bestOverlay(byLemma[lemma], false)
+		overlay, overlayOK := bestOverlay(byLemma[lemma], true)
+		choices = append(choices, overlayChoice{
+			lemma: lemma, generic: generic, overlay: overlay,
+			genericOK: genericOK, overlayOK: overlayOK,
+		})
+	}
+	return choices
+}
+
+func bestOverlay(candidates []overlayCandidate, overlay bool) (overlayCandidate, bool) {
+	return bestAccepted(candidates,
+		func(candidate overlayCandidate) sentencequality.SentenceQuality {
+			return overlayQualityOf(candidate, overlay)
+		},
+		func(candidate overlayCandidate) uint64 { return candidate.sentence.Location.StartOffset },
+		func(candidate overlayCandidate) string { return candidate.sentence.Text },
+	)
+}
+
+func overlayQualityOf(candidate overlayCandidate, overlay bool) sentencequality.SentenceQuality {
+	if overlay {
+		return candidate.overlayQuality
+	}
+	return candidate.genericQuality
+}
+
+// overlayTally aggregates one measurement sample: candidate acceptance, the
+// deictic count and each lemma's Representative under both rubrics, with the
+// changed and dropped rows rendered as they appear in the report.
+type overlayTally struct {
+	genericAccepted   int
+	overlayAccepted   int
+	deicticCandidates int
+	acceptedBoth      int
+	changed           int
+	dropped           int
+	deicticDriven     int
+	changedRows       strings.Builder
+	droppedRows       strings.Builder
+}
+
+// hasDeicticReason reports whether a rubric marked the sentence deictic.
+func hasDeicticReason(quality sentencequality.SentenceQuality) bool {
+	return slices.Contains(quality.Reasons, "deictic context")
+}
+
+// tallyOverlay counts the two rubrics over one sample and renders the changed
+// and dropped rows. A lemma that gains an accepted sentence under the overlay
+// is an error: the overlay can only narrow acceptance.
+func tallyOverlay(candidates []overlayCandidate) (overlayTally, error) {
+	tally := overlayTally{}
+	for _, candidate := range candidates {
+		if candidate.genericQuality.Accepted {
+			tally.genericAccepted++
+		}
+		if candidate.overlayQuality.Accepted {
+			tally.overlayAccepted++
+		}
+		if hasDeicticReason(candidate.overlayQuality) {
+			tally.deicticCandidates++
+		}
+	}
+
+	for _, choice := range overlayChoices(candidates) {
+		switch {
+		case choice.genericOK == choice.overlayOK:
+			if choice.genericOK {
+				tally.acceptedBoth++
+			}
+			if choice.genericOK && choice.generic.sentence.Location.StartOffset != choice.overlay.sentence.Location.StartOffset {
+				tally.changed++
+				if hasDeicticReason(choice.generic.overlayQuality) && !hasDeicticReason(choice.overlay.overlayQuality) {
+					tally.deicticDriven++
+				}
+				fmt.Fprintf(&tally.changedRows, "| %s | %d / %s | %.3f / %s |\n",
+					choice.lemma,
+					choice.generic.genericQuality.Score, quote(choice.generic.sentence.Text),
+					choice.overlay.overlayQuality.GDEXScore, quote(choice.overlay.sentence.Text))
+			}
+		case choice.genericOK && !choice.overlayOK:
+			tally.dropped++
+			fmt.Fprintf(&tally.droppedRows, "| %s | %d / %s | %s |\n",
+				choice.lemma, choice.generic.genericQuality.Score, quote(choice.generic.sentence.Text),
+				strings.Join(choice.generic.overlayQuality.Reasons, ", "))
+		default:
+			return overlayTally{}, fmt.Errorf("lemma %q gained an accepted sentence under the overlay", choice.lemma)
+		}
+	}
+	return tally, nil
+}
+
+// inPersonEntity reports whether an ordinal is inside a person Named entity.
+func inPersonEntity(sentence analyzer.Sentence, ordinal int) bool {
+	for _, entity := range sentence.Entities {
+		if entity.Type == analyzer.NamedEntityPerson && ordinal >= int(entity.FirstWord) && ordinal <= int(entity.LastWord) {
 			return true
 		}
 	}
