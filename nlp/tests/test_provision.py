@@ -1,6 +1,8 @@
 import dataclasses
 import hashlib
 import json
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -353,6 +355,35 @@ def test_greek_provisions_stanza_package_and_greekbert(tmp_path) -> None:
     ]
     assert (tmp_path / "el" / "pretrain" / "conll17.pt").is_file()
     assert read_marker(tmp_path).model_configs == (model_config_for_language("el"),)
+
+
+def test_provisioning_import_keeps_network_access() -> None:
+    """The provisioner must not inherit the serving process's offline mode.
+
+    It reads the configured language set without importing the serving entry
+    point, whose import switches Hugging Face offline mode on so it loads only
+    provisioned models. Provisioning still downloads and repairs those models.
+    """
+    script = "\n".join(
+        [
+            "import os",
+            "import sys",
+            "os.environ.pop('HF_HUB_OFFLINE', None)",
+            "os.environ.pop('TRANSFORMERS_OFFLINE', None)",
+            "import mouseion_nlp.provision",
+            "import huggingface_hub.constants",
+            "assert 'mouseion_nlp.server' not in sys.modules",
+            "assert 'HF_HUB_OFFLINE' not in os.environ",
+            "assert 'TRANSFORMERS_OFFLINE' not in os.environ",
+            "assert huggingface_hub.constants.HF_HUB_OFFLINE is False",
+        ]
+    )
+
+    result = subprocess.run(  # noqa: S603 -- fixed argv, literal script
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_modern_greek_marker_has_no_named_entity_recognition(tmp_path) -> None:

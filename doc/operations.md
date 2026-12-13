@@ -284,6 +284,13 @@ processor at the provisioned copy so Greek loads offline. The Hugging Face cache
 is checked on each run and repaired if a model is missing. Serving loads only
 local artifacts and never downloads models.
 
+The serving entry point (`python -m mouseion_nlp.server`) turns Hugging Face
+offline mode on (`HF_HUB_OFFLINE=1`, with `TRANSFORMERS_OFFLINE=1` as the
+fallback name) before Stanza imports `transformers`, so a Greek warm-up reads
+GreekBERT only from the provisioned cache and makes no Hub request. The
+`nlp-init` provisioner reads the configured language set without importing the
+serving entry point, so it keeps network access to download and repair models.
+
 The provisioned models carry their own third-party terms, and the default warm
 set includes non-commercial ones. The
 [third-party data register](third-party-data.md) lists each model, treebank,
