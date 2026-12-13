@@ -160,7 +160,14 @@ to five words, counting analyzed words for the minimum and written words for the
 maximum, so it is wider than the default, and a reflexive headword word matches
 any person's reflexive clitic attached to the entry's verb (ADR 0187 §2). The
 v5 French baseline (`idiom-review-v5-fr-2026-12-13.md`) predates both changes
-and records `idiom-matcher/2`.
+and records `idiom-matcher/2`. The reflexive-class measurement
+(`idiom-review-v5-fr-reflexive-2026-12-13.md`) runs the same case set under
+`idiom-matcher/5` against a rebuilt index and records the French precision (3/3
+on the case set). The case set does not exercise §2's accepted surface-matching
+cost — a non-reflexive recipient clitic such as *te* in *je te rends compte*
+can fill the required reflexive position — so the report records the precision
+and leaves that cost to the rule, while the *en fait* controls exercise a
+different, adjacent surface pairing.
 
 ### Usage
 

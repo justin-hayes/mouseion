@@ -41,6 +41,11 @@ Token surfaces and document-absolute spans were identical in both runs: **yes**.
 - Broken by the variant: 4 (`tenons`, `Aujourd’hui`, `eussent`, `ETAT`)
 - Targets pending the #3899 spelling and referent policy: 15
 
+Historical note (2026-12-13): #3899 has since resolved those 15 targets, and the
+French golden corpus now records each one as its reviewed expectation rather
+than a pending-policy target. The counts above are the measurement as run and
+are not rewritten.
+
 ## Lemma-error targets (#3908)
 
 The eight reviewed lemma-error targets from #3908: correctly tokenized words whose pinned-package lemma the corpus records wrong.

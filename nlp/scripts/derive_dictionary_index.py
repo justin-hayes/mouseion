@@ -19,7 +19,6 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
-from functools import cache
 from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
@@ -31,6 +30,7 @@ from xml.etree import ElementTree
 # modules, so gen/python goes on the path too.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "gen" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from mouseion_nlp.french_spelling_variants import load_french_spelling_variants
 from mouseion_nlp.italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 
 LANGUAGES = {"de", "it", "el", "fr"}
@@ -447,24 +447,6 @@ def load_german_normalization_policy() -> dict:
     )
     with path.open(encoding="utf-8") as source:
         return json.load(source)
-
-
-@cache
-def load_french_spelling_variants() -> dict[str, str]:
-    path = (
-        Path(__file__).resolve().parents[2]
-        / "internal"
-        / "canonicalization"
-        / "french_spelling_variants.json"
-    )
-    with path.open(encoding="utf-8") as source:
-        document = json.load(source)
-    if not isinstance(document, dict) or document.get("version") != ("french-spelling-variants/1"):
-        raise ValueError("the French spelling-variant artifact has an unknown version")
-    records = document.get("equivalences")
-    if not isinstance(records, dict) or not records:
-        raise ValueError("the French spelling-variant artifact has no equivalences")
-    return records
 
 
 GERMAN_NORMALIZATION_POLICY = load_german_normalization_policy()
