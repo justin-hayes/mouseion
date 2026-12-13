@@ -1,5 +1,5 @@
 {
- "description": "Pinned-model golden corpus for Greek: the #3926 probe's 90 reviewed sentences in 12 categories (weak-pronoun, verb-identity, mediopassive, participle, noun-adjective, contraction, function-word, sentence-boundary, orthography, proper-name, multiword-expression, register), with the probe's corpus fixes applied. Expected sentence boundaries and tokens are the reviewed observations; each target records its surface, reviewed canonical lemma, UPOS, vocabulary decision and document-absolute Unicode code-point span. Targets that depend on the #3927 identity policy are recorded at today's output and marked pending_policy; the marker is metadata, never a waiver. The allowlist has one record per currently failing invariant, owned by the ticket that repairs it, and fails when the invariant starts passing.",
+ "description": "Pinned-model golden corpus for Greek: the #3926 probe's 90 reviewed sentences in 12 categories (weak-pronoun, verb-identity, mediopassive, participle, noun-adjective, contraction, function-word, sentence-boundary, orthography, proper-name, multiword-expression, register), with the probe's corpus fixes applied. Expected sentence boundaries and tokens record the reviewed analysis: where a ticket owns a token-level defect (the glued ano teleia, abbreviations, written ordinals) the fixture holds that ticket's repaired outcome and the current pinned-model failure is allowlisted. Each target records its surface, reviewed canonical lemma and UPOS, vocabulary decision and document-absolute Unicode code-point span; an ineligible written ordinal records the reviewed lemma as a measurement label without asserting it. Targets that depend on the #3927 identity policy are recorded at today's output and marked pending_policy; the marker is metadata, never a waiver. The allowlist has one record per currently failing invariant, owned by the ticket that repairs it, and fails when the invariant starts passing.",
  "model": {
   "model_version": "stanza-1.15.0-gdt-accurate",
   "stanza_version": "1.15.1",
@@ -6368,12 +6368,12 @@
       },
       {
        "surface": "λιμάνι",
-       "raw_lemma": "λιμάνι·",
+       "raw_lemma": "λιμάνι",
        "canonical_lemma": "λιμάνι",
        "pos": "NOUN",
        "span": [
         34,
-        41
+        40
        ],
        "morphology": {
         "Case": "Acc",
@@ -6382,6 +6382,19 @@
        },
        "dependency": "obl",
        "head": 3
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        40,
+        41
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
       },
       {
        "surface": "εκεί",
@@ -6394,7 +6407,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 8
+       "head": 9
       },
       {
        "surface": "βρήκα",
@@ -6428,7 +6441,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "το",
@@ -6447,7 +6460,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "χαμένο",
@@ -6467,7 +6480,7 @@
         "Voice": "Pass"
        },
        "dependency": "amod",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "μου",
@@ -6487,7 +6500,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "διαβατήριο",
@@ -6504,7 +6517,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 8
+       "head": 9
       },
       {
        "surface": ".",
@@ -7416,16 +7429,29 @@
       },
       {
        "surface": "πέρσι",
-       "raw_lemma": "πέρσι·",
+       "raw_lemma": "πέρσι",
        "canonical_lemma": "πέρσι",
-       "pos": "ADP",
+       "pos": "ADV",
        "span": [
         49,
-        55
+        54
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 12
+       "head": 13
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        54,
+        55
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
       },
       {
        "surface": "το",
@@ -7444,7 +7470,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "σπίτι",
@@ -7461,7 +7487,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj:pass",
-       "head": 12
+       "head": 13
       },
       {
        "surface": "τους",
@@ -7481,7 +7507,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "χτίστηκε",
@@ -7515,7 +7541,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 15
+       "head": 16
       },
       {
        "surface": "τον",
@@ -7534,7 +7560,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 15
+       "head": 16
       },
       {
        "surface": "παππού",
@@ -7551,7 +7577,7 @@
         "Number": "Sing"
        },
        "dependency": "obl:agent",
-       "head": 12
+       "head": 13
       },
       {
        "surface": "της",
@@ -7571,7 +7597,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 15
+       "head": 16
       },
       {
        "surface": ".",
@@ -16067,7 +16093,7 @@
        "pos": "VERB",
        "span": [
         42,
-        50
+        49
        ],
        "morphology": {
         "Aspect": "Perf",
@@ -16079,6 +16105,19 @@
         "Number": "Sing"
        },
        "dependency": "conj",
+       "head": 0
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        49,
+        50
+       ],
+       "morphology": {},
+       "dependency": "punct",
        "head": 0
       },
       {
@@ -16111,7 +16150,7 @@
         "PronType": "Int"
        },
        "dependency": "nsubj",
-       "head": 14
+       "head": 15
       },
       {
        "surface": "να",
@@ -16124,7 +16163,7 @@
        ],
        "morphology": {},
        "dependency": "aux",
-       "head": 14
+       "head": 15
       },
       {
        "surface": "κάνουμε",
@@ -17565,12 +17604,12 @@
       },
       {
        "surface": "χάλασε",
-       "raw_lemma": "χάλω",
-       "canonical_lemma": "χάλω",
+       "raw_lemma": "χαλάω",
+       "canonical_lemma": "χαλάω",
        "pos": "VERB",
        "span": [
         9,
-        16
+        15
        ],
        "morphology": {
         "Aspect": "Perf",
@@ -17585,6 +17624,19 @@
        "head": 2
       },
       {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        15,
+        16
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
+      },
+      {
        "surface": "έτσι",
        "raw_lemma": "έτσι",
        "canonical_lemma": "έτσι",
@@ -17595,7 +17647,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 4
+       "head": 5
       },
       {
        "surface": "αναβάλαμε",
@@ -17635,7 +17687,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 6
+       "head": 7
       },
       {
        "surface": "εκδρομή",
@@ -17652,7 +17704,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 4
+       "head": 5
       },
       {
        "surface": ".",
@@ -17810,7 +17862,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 7
       },
       {
        "surface": "κανείς",
@@ -17862,8 +17914,8 @@
         "Tense": "Past",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 7
+       "dependency": "conj",
+       "head": 3
       },
       {
        "surface": ".",
@@ -17876,7 +17928,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 3
       }
      ],
      "multiword_tokens": [],
@@ -18656,7 +18708,7 @@
        "surface": "π.χ",
        "raw_lemma": "π.χ.",
        "canonical_lemma": "π.χ",
-       "pos": "ADV",
+       "pos": "X",
        "span": [
         16,
         20
@@ -18748,7 +18800,7 @@
        "surface": "κτλ",
        "raw_lemma": "κτλ",
        "canonical_lemma": "κτλ",
-       "pos": "ADV",
+       "pos": "X",
        "span": [
         47,
         50
@@ -18861,7 +18913,7 @@
        "surface": "κ",
        "raw_lemma": "κ.",
        "canonical_lemma": "κ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         54,
         56
@@ -19008,7 +19060,7 @@
        "surface": "δηλ",
        "raw_lemma": "δηλ.",
        "canonical_lemma": "δηλ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         101,
         105
@@ -19247,7 +19299,7 @@
        "surface": "5ο",
        "raw_lemma": "5ος",
        "canonical_lemma": "5οσ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         26,
         28
@@ -19265,7 +19317,7 @@
        "surface": "αι",
        "raw_lemma": "αι.",
        "canonical_lemma": "αι",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         29,
         32
@@ -19278,7 +19330,7 @@
        "surface": "π.Χ",
        "raw_lemma": "π.Χ.",
        "canonical_lemma": "π.χ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         33,
         37
@@ -19363,7 +19415,7 @@
        "surface": "6ο",
        "raw_lemma": "6ος",
        "canonical_lemma": "6οσ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         61,
         63
@@ -19381,7 +19433,7 @@
        "surface": "αι",
        "raw_lemma": "αιος",
        "canonical_lemma": "αιοσ",
-       "pos": "ADJ",
+       "pos": "X",
        "span": [
         64,
         67
@@ -19399,7 +19451,7 @@
        "surface": "μ.Χ",
        "raw_lemma": "μ.Χ.",
        "canonical_lemma": "μ.χ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         68,
         72
@@ -19699,7 +19751,7 @@
        "surface": "Αʹ",
        "raw_lemma": "Αʹ",
        "canonical_lemma": "αʹ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         4,
         6
@@ -19786,7 +19838,7 @@
        "surface": "Βʹ",
        "raw_lemma": "Βʹ",
        "canonical_lemma": "βʹ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         31,
         33
@@ -19899,7 +19951,7 @@
        "surface": "Γ",
        "raw_lemma": "Γ΄",
        "canonical_lemma": "γ",
-       "pos": "NOUN",
+       "pos": "NUM",
        "span": [
         68,
         70
@@ -19956,7 +20008,7 @@
        "surface": "20ό",
        "raw_lemma": "20ος",
        "canonical_lemma": "20οσ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         81,
         84
@@ -20149,7 +20201,7 @@
        "surface": "1η",
        "raw_lemma": "1ος",
        "canonical_lemma": "1οσ",
-       "pos": "ADJ",
+       "pos": "NUM",
        "span": [
         2,
         4
@@ -20367,7 +20419,7 @@
        "surface": "π.μ",
        "raw_lemma": "π.μ.",
        "canonical_lemma": "π.μ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         65,
         69
@@ -20746,7 +20798,7 @@
        "surface": "Ο.Η.Ε",
        "raw_lemma": "Ο.Η.Ε.",
        "canonical_lemma": "ο.η.ε",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         2,
         8
@@ -20793,7 +20845,7 @@
        "surface": "Ε.Ε",
        "raw_lemma": "Ε.Ε.",
        "canonical_lemma": "ε.ε",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         12,
         16
@@ -20808,7 +20860,7 @@
        "surface": "κ.ά",
        "raw_lemma": "κ.άς",
        "canonical_lemma": "κ.άσ",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         17,
         20
@@ -22839,7 +22891,7 @@
        "pos": "VERB",
        "span": [
         37,
-        46
+        45
        ],
        "morphology": {
         "Aspect": "Imp",
@@ -22854,6 +22906,19 @@
        "head": 2
       },
       {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        45,
+        46
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
+      },
+      {
        "surface": "ή",
        "raw_lemma": "ή",
        "canonical_lemma": "ή",
@@ -22864,7 +22929,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 8
+       "head": 9
       },
       {
        "surface": "θα",
@@ -22877,7 +22942,7 @@
        ],
        "morphology": {},
        "dependency": "aux",
-       "head": 8
+       "head": 9
       },
       {
        "surface": "αργήσω",
@@ -22910,7 +22975,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "η",
@@ -22929,7 +22994,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 11
+       "head": 12
       },
       {
        "surface": "δουλειά",
@@ -22946,7 +23011,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "θα",
@@ -22959,7 +23024,7 @@
        ],
        "morphology": {},
        "dependency": "aux",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "τελειώσει",
@@ -22992,7 +23057,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 13
+       "head": 14
       },
       {
        "surface": ".",
@@ -25184,7 +25249,7 @@
       {
        "form": "Παπαδόπουλε",
        "lemma": "παπαδόπουλοσ",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         16,
         27
@@ -25741,7 +25806,7 @@
       {
        "form": "Σύνταγμα",
        "lemma": "σύνταγμα",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         91,
         99
@@ -26143,7 +26208,7 @@
       {
        "form": "Ελπίδα",
        "lemma": "ελπίδα",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         2,
         8
@@ -26153,7 +26218,7 @@
       {
        "form": "Νίκη",
        "lemma": "νίκη",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         15,
         19
@@ -26482,7 +26547,7 @@
       {
        "form": "Άνοιξη",
        "lemma": "άνοιξη",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         0,
         6
@@ -27842,16 +27907,29 @@
       },
       {
        "surface": "πλάκα",
-       "raw_lemma": "πλάκα·",
+       "raw_lemma": "πλάκα",
        "canonical_lemma": "πλάκα",
-       "pos": "ADV",
+       "pos": "NOUN",
        "span": [
         25,
-        31
+        30
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 10
+       "head": 11
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        30,
+        31
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
       },
       {
        "surface": "η",
@@ -27870,7 +27948,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "πλάκα",
@@ -27887,7 +27965,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "του",
@@ -27906,7 +27984,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 9
+       "head": 10
       },
       {
        "surface": "πεζοδρομίου",
@@ -27923,7 +28001,7 @@
         "Number": "Sing"
        },
        "dependency": "nmod",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "έσπασε",
@@ -27957,7 +28035,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 10
+       "head": 11
       },
       {
        "surface": ".",
@@ -28100,7 +28178,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 11
+       "head": 12
       },
       {
        "surface": "μου",
@@ -28143,12 +28221,12 @@
       },
       {
        "surface": "δίνει",
-       "raw_lemma": "δίνει·",
-       "canonical_lemma": "δίνει",
-       "pos": "NOUN",
+       "raw_lemma": "δίνω",
+       "canonical_lemma": "δίνω",
+       "pos": "VERB",
        "span": [
         23,
-        29
+        28
        ],
        "morphology": {
         "Case": "Acc",
@@ -28156,7 +28234,20 @@
         "Number": "Sing"
        },
        "dependency": "obl",
-       "head": 11
+       "head": 12
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        28,
+        29
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
       },
       {
        "surface": "αντίθετα",
@@ -28169,7 +28260,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 11
+       "head": 12
       },
       {
        "surface": ",",
@@ -28182,7 +28273,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 6
+       "head": 7
       },
       {
        "surface": "η",
@@ -28201,7 +28292,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 9
+       "head": 10
       },
       {
        "surface": "Άννα",
@@ -28218,7 +28309,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 11
+       "head": 12
       },
       {
        "surface": "μου",
@@ -28238,7 +28329,7 @@
         "PronType": "Prs"
        },
        "dependency": "nmod",
-       "head": 9
+       "head": 10
       },
       {
        "surface": "δίνει",
@@ -28259,7 +28350,7 @@
         "Number": "Sing"
        },
        "dependency": "root",
-       "head": 11
+       "head": 12
       },
       {
        "surface": "πάντα",
@@ -28272,7 +28363,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 11
+       "head": 12
       },
       {
        "surface": "καλές",
@@ -28289,7 +28380,7 @@
         "Number": "Plur"
        },
        "dependency": "amod",
-       "head": 14
+       "head": 15
       },
       {
        "surface": "συμβουλές",
@@ -28306,7 +28397,7 @@
         "Number": "Plur"
        },
        "dependency": "obj",
-       "head": 11
+       "head": 12
       },
       {
        "surface": ".",
@@ -28319,7 +28410,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 11
+       "head": 12
       }
      ],
      "multiword_tokens": [],
@@ -29271,7 +29362,7 @@
       {
        "form": "Ζωή",
        "lemma": "ζωή",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         15,
         18
@@ -29401,7 +29492,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "αλλά",
@@ -29414,7 +29505,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "τελικά",
@@ -29427,7 +29518,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "τα",
@@ -29450,12 +29541,12 @@
       },
       {
        "surface": "κατάφερε",
-       "raw_lemma": "κατάφερο",
-       "canonical_lemma": "κατάφερο",
-       "pos": "NOUN",
+       "raw_lemma": "καταφέρνω",
+       "canonical_lemma": "καταφέρνω",
+       "pos": "VERB",
        "span": [
         39,
-        48
+        47
        ],
        "morphology": {
         "Case": "Nom",
@@ -29463,7 +29554,20 @@
         "Number": "Plur"
        },
        "dependency": "obl",
-       "head": 10
+       "head": 11
+      },
+      {
+       "surface": "·",
+       "raw_lemma": "·",
+       "canonical_lemma": "·",
+       "pos": "PUNCT",
+       "span": [
+        47,
+        48
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 0
       },
       {
        "surface": "δεν",
@@ -29476,7 +29580,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "κατάφερε",
@@ -29510,7 +29614,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "να",
@@ -29523,7 +29627,7 @@
        ],
        "morphology": {},
        "dependency": "aux",
-       "head": 13
+       "head": 14
       },
       {
        "surface": "βρει",
@@ -29543,7 +29647,7 @@
         "Voice": "Act"
        },
        "dependency": "xcomp",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "δουλειά",
@@ -29560,7 +29664,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 13
+       "head": 14
       },
       {
        "surface": ".",
@@ -33642,18 +33746,6 @@
   },
   {
    "scope": "target",
-   "id": "mp-05",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    34,
-    40
-   ],
-   "ticket": "#3930"
-  },
-  {
-   "scope": "target",
    "id": "mp-06",
    "check": "python",
    "invariant": "lemma",
@@ -33711,30 +33803,6 @@
     54
    ],
    "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mp-08",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    54
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mp-08",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    49,
-    54
-   ],
-   "ticket": "#3930"
   },
   {
    "scope": "target",
@@ -33849,12 +33917,12 @@
    "id": "ct-04",
    "check": "go",
    "invariant": "eligibility",
-   "defect": "lemma-elided-form",
+   "defect": "function-word-eligibility",
    "span": [
     34,
     36
    ],
-   "ticket": "#3941"
+   "ticket": "#3936"
   },
   {
    "scope": "target",
@@ -34124,18 +34192,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    16,
-    20
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34149,18 +34205,6 @@
    "id": "sb-04",
    "check": "python",
    "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    47,
-    51
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "abbreviation-eligible",
    "span": [
     47,
@@ -34208,18 +34252,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    54,
-    56
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34244,18 +34276,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    101,
-    105
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34280,18 +34300,6 @@
    "scope": "target",
    "id": "sb-05",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    29,
-    32
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34316,18 +34324,6 @@
    "scope": "target",
    "id": "sb-05",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    33,
-    37
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34341,18 +34337,6 @@
    "id": "sb-05",
    "check": "python",
    "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    68,
-    72
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "abbreviation-eligible",
    "span": [
     68,
@@ -34387,32 +34371,8 @@
   {
    "scope": "target",
    "id": "sb-05",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "span": [
-    26,
-    28
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
    "check": "python",
    "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    61,
-    63
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "ordinal-eligibility",
    "span": [
     61,
@@ -34435,18 +34395,6 @@
   {
    "scope": "target",
    "id": "sb-06",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "span": [
-    4,
-    6
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
    "check": "python",
    "invariant": "upos",
    "defect": "ordinal-eligibility",
@@ -34459,44 +34407,8 @@
   {
    "scope": "target",
    "id": "sb-06",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "ordinal-eligibility",
-   "span": [
-    31,
-    33
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "ordinal-eligibility",
-   "span": [
-    68,
-    70
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
    "check": "python",
    "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    68,
-    70
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "ordinal-eligibility",
    "span": [
     68,
@@ -34520,31 +34432,7 @@
    "scope": "target",
    "id": "sb-06",
    "check": "python",
-   "invariant": "lemma",
-   "defect": "ordinal-eligibility",
-   "span": [
-    81,
-    84
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
    "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    81,
-    84
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "ordinal-eligibility",
    "span": [
     81,
@@ -34557,18 +34445,6 @@
    "id": "sb-07",
    "check": "python",
    "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    2,
-    4
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-07",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "ordinal-eligibility",
    "span": [
     2,
@@ -34592,18 +34468,6 @@
    "scope": "target",
    "id": "sb-07",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    65,
-    69
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-07",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34628,18 +34492,6 @@
    "scope": "target",
    "id": "sb-08",
    "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    2,
-    8
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-08",
-   "check": "go",
    "invariant": "parity",
    "defect": "canonical-parity",
    "span": [
@@ -34653,18 +34505,6 @@
    "id": "sb-08",
    "check": "python",
    "invariant": "upos",
-   "defect": "abbreviation-eligible",
-   "span": [
-    12,
-    16
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
-   "id": "sb-08",
-   "check": "go",
-   "invariant": "eligibility",
    "defect": "abbreviation-eligible",
    "span": [
     12,
@@ -34698,51 +34538,39 @@
   },
   {
    "scope": "target",
-   "id": "sb-08",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "abbreviation-eligible",
-   "span": [
-    17,
-    21
-   ],
-   "ticket": "#3938"
-  },
-  {
-   "scope": "target",
    "id": "or-01",
    "check": "python",
    "invariant": "lemma",
-   "defect": "proper-name",
+   "defect": "accepted-model-limit",
    "span": [
     29,
     34
    ],
-   "ticket": "#3927"
+   "reason": "no Greek NER package is pinned, so the month name Μαΐου is tagged a common noun and keeps its diaeresis; the reviewed label is PROPN and not vocabulary"
   },
   {
    "scope": "target",
    "id": "or-01",
    "check": "python",
    "invariant": "upos",
-   "defect": "proper-name",
+   "defect": "accepted-model-limit",
    "span": [
     29,
     34
    ],
-   "ticket": "#3927"
+   "reason": "no Greek NER package is pinned, so the month name Μαΐου is tagged a common noun and keeps its diaeresis; the reviewed label is PROPN and not vocabulary"
   },
   {
    "scope": "target",
    "id": "or-01",
    "check": "go",
    "invariant": "eligibility",
-   "defect": "proper-name",
+   "defect": "accepted-model-limit",
    "span": [
     29,
     34
    ],
-   "ticket": "#3927"
+   "reason": "no Greek NER package is pinned, so the month name Μαΐου is tagged a common noun and keeps its diaeresis; the reviewed label is PROPN and not vocabulary"
   },
   {
    "scope": "target",
@@ -34975,18 +34803,6 @@
   {
    "scope": "target",
    "id": "mw-02",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    25,
-    30
-   ],
-   "ticket": "#3930"
-  },
-  {
-   "scope": "target",
-   "id": "mw-02",
    "check": "python",
    "invariant": "lemma",
    "defect": "lemma-invented",
@@ -35019,18 +34835,6 @@
     28
    ],
    "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-03",
-   "check": "go",
-   "invariant": "parity",
-   "defect": "canonical-parity",
-   "span": [
-    23,
-    28
-   ],
-   "ticket": "#3930"
   },
   {
    "scope": "target",
@@ -35331,6 +35135,594 @@
     31
    ],
    "ticket": "#3941"
+  },
+  {
+   "scope": "token",
+   "id": "mp-05",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    34,
+    40
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mp-05",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    40,
+    41
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mp-08",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    49,
+    54
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mp-08",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    54,
+    55
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mp-08",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    49,
+    54
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "fw-04",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    42,
+    49
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "fw-04",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    49,
+    50
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "sb-02",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    9,
+    15
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "sb-02",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    15,
+    16
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "sb-02",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    9,
+    15
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "or-05",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    37,
+    45
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "or-05",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    45,
+    46
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-02",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    25,
+    30
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-02",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    30,
+    31
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    25,
+    30
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    23,
+    28
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    28,
+    29
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    23,
+    28
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    23,
+    28
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    39,
+    47
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "tokens",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    47,
+    48
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    39,
+    47
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "tokenization-ano-teleia-glued",
+   "span": [
+    39,
+    47
+   ],
+   "ticket": "#3933"
+  },
+  {
+   "scope": "token",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    16,
+    20
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    47,
+    50
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    54,
+    56
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    101,
+    105
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    29,
+    32
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    33,
+    37
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    64,
+    67
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    68,
+    72
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    65,
+    69
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-08",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    2,
+    8
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-08",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    12,
+    16
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-08",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "abbreviation-eligible",
+   "span": [
+    17,
+    20
+   ],
+   "ticket": "#3938"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    26,
+    28
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    61,
+    63
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    4,
+    6
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    31,
+    33
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    68,
+    70
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    81,
+    84
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "token",
+   "id": "sb-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "ordinal-eligibility",
+   "span": [
+    2,
+    4
+   ],
+   "ticket": "#3937"
+  },
+  {
+   "scope": "target",
+   "id": "pn-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    16,
+    27
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "target",
+   "id": "pn-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    91,
+    99
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "target",
+   "id": "pn-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    2,
+    8
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "target",
+   "id": "pn-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    15,
+    19
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "target",
+   "id": "pn-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    6
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "target",
+   "id": "mw-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    15,
+    18
+   ],
+   "reason": "no Greek NER package is pinned, so a capitalised name tagged NOUN merges into its common homograph"
+  },
+  {
+   "scope": "idiom",
+   "id": "mw-07",
+   "check": "go",
+   "invariant": "match",
+   "defect": "idiom-contraction",
+   "span": [
+    36,
+    49
+   ],
+   "ticket": "#3944"
   }
  ]
 }

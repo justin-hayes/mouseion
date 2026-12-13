@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
 )
@@ -188,6 +190,136 @@ func greekTokenOrdinalAt(sentence analyzer.Sentence, start uint64) (int, analyze
 	return 0, analyzer.Token{}, false
 }
 
+// greekGoldenBoundaryControl is one negative or positive control for the Greek
+// boundary rule. A fragment that ends in an ano teleia and a sentence that
+// starts in lowercase must stay incomplete, so the corpus-wide "every reviewed
+// sentence is complete" assertion cannot silently accept either.
+type greekGoldenBoundaryControl struct {
+	Text           string
+	WantIncomplete bool
+}
+
+var greekGoldenBoundaryControls = []greekGoldenBoundaryControl{
+	{Text: "Η θάλασσα ήταν άγρια\u00b7", WantIncomplete: true},
+	{Text: "Η θάλασσα ήταν άγρια\u0387", WantIncomplete: true},
+	{Text: "η θάλασσα ήταν ήσυχη.", WantIncomplete: true},
+	{Text: "Η θάλασσα ήταν ήσυχη.", WantIncomplete: false},
+}
+
+// greekGoldenDisplayControl pins an exact headword display so a folded final
+// sigma cannot pass for any string that merely ends in ς.
+type greekGoldenDisplayControl struct {
+	Lemma string
+	UPOS  domain.UPOS
+	Want  string
+}
+
+var greekGoldenDisplayControls = []greekGoldenDisplayControl{
+	{Lemma: "δάσκαλοσ", UPOS: domain.UPOSNoun, Want: "δάσκαλος"},
+	{Lemma: "λάθοσ", UPOS: domain.UPOSNoun, Want: "λάθος"},
+	{Lemma: "σύσταση", UPOS: domain.UPOSNoun, Want: "σύσταση"},
+	{Lemma: "συμβουλή", UPOS: domain.UPOSNoun, Want: "συμβουλή"},
+}
+
+// greekGoldenIdiom is one idiom candidate the companion asserts. Words are the
+// forms the dictionary derivation puts in the index today; #3944 will normalise
+// a Greek contraction to its analyzed tokens, so this fixture changes with it.
+type greekGoldenIdiom struct {
+	ID       string
+	Span     [2]uint64
+	Headword string
+	Words    []string
+}
+
+var greekGoldenIdioms = []greekGoldenIdiom{
+	{
+		ID:       "mw-07",
+		Span:     [2]uint64{36, 49},
+		Headword: "στο κάτω κάτω",
+		Words:    []string{"στο", "κάτω", "κάτω"},
+	},
+}
+
+// expectedGreekDisplay is the exact learner display of a canonical lemma: NFC
+// first, then a word-final folded sigma becomes ς and nothing else changes.
+func expectedGreekDisplay(lemma string) string {
+	lemma = norm.NFC.String(lemma)
+	if base, ok := strings.CutSuffix(lemma, "σ"); ok {
+		return base + "ς"
+	}
+	return lemma
+}
+
+// checkBoundaryControls asserts the Greek boundary rule rejects an ano-teleia
+// fragment and a lowercase start, and still accepts a complete sentence.
+func checkBoundaryControls(t *testing.T) {
+	t.Helper()
+	for _, control := range greekGoldenBoundaryControls {
+		fields := strings.Fields(control.Text)
+		require.NotEmpty(t, fields, control.Text)
+		sentence := analyzer.Sentence{
+			Text:   control.Text,
+			Tokens: []analyzer.Token{{Surface: fields[0], CanonicalLemma: fields[0]}},
+		}
+		quality := sentencequality.ScoreGenericSentenceQuality("el", fields[0], 0, sentence)
+		incomplete := slices.Contains(quality.Reasons, "incomplete sentence boundaries")
+		if incomplete != control.WantIncomplete {
+			t.Errorf("boundary control %q: incomplete=%v, want %v (%v)", control.Text, incomplete, control.WantIncomplete, quality.Reasons)
+		}
+	}
+}
+
+// checkDisplayControls asserts exact display strings, including a lemma with an
+// internal sigma that must not be unfolded.
+func checkDisplayControls(t *testing.T) {
+	t.Helper()
+	for _, control := range greekGoldenDisplayControls {
+		got := lemmadisplay.Format("el", control.Lemma, control.UPOS)
+		if got != control.Want {
+			t.Errorf("display control %q: got %q, want %q", control.Lemma, got, control.Want)
+		}
+	}
+}
+
+// checkIdioms asserts the reviewed idiom candidates match. A candidate the
+// current derivation cannot match is allowlisted by its own repair ticket.
+func checkIdioms(t *testing.T, replay *greekGoldenReplay, entry greekGoldenEntry, parsed analyzer.Sentence) {
+	t.Helper()
+	for _, candidate := range greekGoldenIdioms {
+		if candidate.ID != entry.ID {
+			continue
+		}
+		tokens := make([]idiom.Token, len(parsed.Tokens))
+		for ordinal, token := range parsed.Tokens {
+			tokens[ordinal] = idiom.Token{
+				Ordinal:        ordinal,
+				Surface:        token.Surface,
+				CanonicalLemma: token.CanonicalLemma,
+				UPOS:           token.UPOS,
+				Dependency:     token.Dependency,
+				Head:           token.Head,
+			}
+		}
+		entries := []idiom.Entry{{
+			Language: "el",
+			Headword: candidate.Headword,
+			Words:    candidate.Words,
+			Source:   "reviewed-idioms",
+		}}
+		matched := false
+		for _, match := range idiom.MatchUnanchored(idiom.ParametersForLanguage("el"), tokens, entries) {
+			if match.Entry.Headword == candidate.Headword {
+				matched = true
+			}
+		}
+		replay.check(
+			t, "idiom", entry.ID, candidate.Span[0], "match",
+			"idiom "+strconv.Quote(candidate.Headword)+" does not match",
+			matched,
+		)
+	}
+}
+
 // TestGreekGoldenCompanion pins the deterministic Go decisions over the
 // committed corpus: every target's eligibility, Go/Python canonical parity and
 // learner-visible headword display, plus every sentence's boundary outcome. It
@@ -196,6 +328,8 @@ func greekTokenOrdinalAt(sentence analyzer.Sentence, start uint64) (int, analyze
 // still allowlisted fails the test, so each repair must delete its own record.
 func TestGreekGoldenCompanion(t *testing.T) {
 	corpus := loadGreekGolden(t)
+	checkBoundaryControls(t)
+	checkDisplayControls(t)
 
 	replay := &greekGoldenReplay{
 		allowlisted: map[string]greekGoldenException{},
@@ -219,6 +353,8 @@ func TestGreekGoldenCompanion(t *testing.T) {
 			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
 			cursor = start + len([]rune(sentence.Text))
 			parsed := greekSentence(t, start, sentence)
+
+			checkIdioms(t, replay, entry, parsed)
 
 			// The boundary rule: every reviewed sentence is complete.
 			require.NotEmpty(t, sentence.Tokens, "%s: sentence %q has no tokens", entry.ID, sentence.Text)
@@ -251,11 +387,11 @@ func TestGreekGoldenCompanion(t *testing.T) {
 
 				if target.Vocabulary {
 					display := lemmadisplay.Format("el", primary.CanonicalLemma, primary.UPOS)
-					valid := !strings.HasSuffix(primary.CanonicalLemma, "σ") || strings.HasSuffix(display, "ς")
+					want := expectedGreekDisplay(primary.CanonicalLemma)
 					replay.check(
 						t, "target", entry.ID, target.Span[0], "display",
-						"headword display "+strconv.Quote(display)+" keeps a medial sigma",
-						valid,
+						"headword display "+strconv.Quote(display)+" is not "+strconv.Quote(want),
+						display == want,
 					)
 				}
 			}
