@@ -89,6 +89,19 @@ Italian is also guarded by the spec #3872 proof tiers:
   limit names its reason instead of a ticket. A check fails when an allowlisted
   invariant starts passing, so every repair ticket deletes only its own records
   and the allowlist can only shrink; the list may be absent once empty.
+- **Articulated prepositions (producer).** A closed contraction table forces
+  the preposition + article split when the analyzer leaves the written form
+  whole: *col* → *con il*, *coi* → *con i*, *pel* → *per il*, *pei* → *per i*,
+  including sentence-initial *Agli* and a quote-adjacent *“Alle*. The
+  analyzer's spurious *bel* → *ben* + *il* and *nulla* → *nu* + *la* splits
+  collapse back to one word, so *bel* is *bello* ADJ and *nulla* is one PRON.
+  Contraction components are ADP + DET, never content-word identities
+  ([ADR 0102](../adr/0102-french-language-support.md)), and a content word
+  that shares a written form (*collo*, *pelle*) keeps its analysis. Every other
+  analyzer split, including a clitic cluster, passes through unchanged until
+  #3883 adds the closed clitic-cluster set. This raised Italian's Analysis
+  pipeline identity to version 7, so existing Italian Books are offered an
+  Analysis update.
 - **Dedicated normalization profile.** Italian analyses carry the `italian`
   profile, registered under the same name in the Go canonicalization registry
   and the producer (the canonicalization profile is version 2). It applies NFC

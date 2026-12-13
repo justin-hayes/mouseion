@@ -151,8 +151,10 @@ var defaultRegistry = func() *Registry {
 	if err := r.Register(French(), true); err != nil {
 		panic(err)
 	}
-	if err := r.Register(ItalianProfile{version: "1"}, false); err != nil {
-		panic(err)
+	for _, version := range italianHistoricalVersions {
+		if err := r.Register(ItalianProfile{version: version}, false); err != nil {
+			panic(err)
+		}
 	}
 	if err := r.Register(Italian(), true); err != nil {
 		panic(err)
