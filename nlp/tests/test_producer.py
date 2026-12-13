@@ -4810,7 +4810,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "8"
 
 
 def _italian_parity_rows() -> list[dict]:
@@ -5015,7 +5015,7 @@ def test_french_written_ordinals_are_emitted_num_and_lookalikes_stay() -> None:
         "me",
         "deuxième",
     ]
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "8"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
@@ -5194,7 +5194,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
 
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "9"
+    assert producer.normalization_identity("fr")[1] == "8"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
