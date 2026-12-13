@@ -274,9 +274,6 @@ func TestScoreItalianSentenceQualityDeixis(t *testing.T) {
 	})
 }
 
-// TestScoreSentenceQualityAcceptsFiniteVerbBelowTheRoot pins #2219: UD German
-// roots a compound tense at its participle or infinitive and a copula sentence
-// at its predicate, so the finite verb is a direct dependent of the root.
 // greekFixture is a subjectless Modern Greek clause, the shape the shared
 // pro-drop rule exists for: the finite root agrees in Person but no subject is
 // written.
@@ -406,6 +403,13 @@ func TestScoreGreekSentenceQualityDeixis(t *testing.T) {
 		assert.Contains(t, quality.Reasons, reasonDeicticContext)
 	})
 
+	t.Run("a non-initial strong pronoun still counts", func(t *testing.T) {
+		sentence := greekFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "αυτόν", UPOS: "PRON", Dependency: "obj", Head: 2, Morphology: map[string]string{"PronType": "Prs", "Person": "3", "Case": "Acc"}}
+		quality := ScoreGreekSentenceQuality(sentence, []int{2})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
 	t.Run("German and Italian deixis do not apply to Greek", func(t *testing.T) {
 		for _, surface := range []string{"heute", "questo"} {
 			sentence := greekFixture()
@@ -416,6 +420,9 @@ func TestScoreGreekSentenceQualityDeixis(t *testing.T) {
 	})
 }
 
+// TestScoreSentenceQualityAcceptsFiniteVerbBelowTheRoot pins #2219: UD German
+// roots a compound tense at its participle or infinitive and a copula sentence
+// at its predicate, so the finite verb is a direct dependent of the root.
 func TestScoreSentenceQualityAcceptsFiniteVerbBelowTheRoot(t *testing.T) {
 	finite := map[string]string{"VerbForm": "Fin"}
 	tests := []struct {

@@ -49,6 +49,7 @@ companion pins their outcomes and `GateVersion` is 6.
   STANZA_RESOURCES_DIR=<provisioned-model-dir> HF_HOME=<hf-cache> \
     HF_HUB_OFFLINE=1 PYTHONPATH=nlp/src:gen/python .venv/bin/python - <<'PY'
   import json
+  import re
   from pathlib import Path
   from google.protobuf import json_format
   from mouseion_nlp import Producer
@@ -57,9 +58,9 @@ companion pins their outcomes and `GateVersion` is 6.
   samples = {"el-golden": "\n\n".join(entry["text"] for entry in corpus["strings"])}
   for name, offset in (("kalamies", 60_000), ("malvina", 120_000)):
       text = Path(f"~/.cache/<local>/pg-{name}.txt").expanduser().read_text(encoding="utf-8")
-      start = text.index("*** START OF THE PROJECT GUTENBERG EBOOK")
-      end = text.index("*** END OF THE PROJECT GUTENBERG EBOOK")
-      body = text[text.index("\n", start) + 1 : end]
+      start = re.search(r"\*\*\* START OF THE PROJECT GUTENBERG EBOOK.*?\*\*\*", text)
+      end = re.search(r"\*\*\* END OF THE PROJECT GUTENBERG EBOOK.*?\*\*\*", text)
+      body = text[start.end() : end.start()]
       begin = body.index("\n\n", offset) + 2
       stop = body.rindex("\n\n", begin + 38_000, begin + 42_000)
       samples[f"el-{name}"] = body[begin:stop]
@@ -153,7 +154,13 @@ The clitic list is why the Greek deixis marks 20/59/75 sentences where the
 German list marks 31/175/220. Most of that difference is the personal-pronoun
 control above: the German list counts every weak object clitic as pointing at
 the text, and the Greek list does not. The overlay's deictic penalty therefore
-no longer pushes down almost every dialogue sentence.
+no longer pushes down almost every dialogue sentence. The #3926 probe's
+119-sentence sample showed the same split: the German knock-out rejected 62, the
+pro-drop rule rescued 55, and 30 of the 57 accepted sentences carried the
+clitic penalty. These samples reproduce both corrections.
+
+The deixis counts cover sentences the Greek knock-out accepts, so the German and
+Greek lists are compared over the same sentences.
 
 The overlay changes acceptance for 11 corpus candidates (2.1%), 102 Kalamies
 candidates (3.5%) and 48 Malvina candidates (1.7%). It changes the
