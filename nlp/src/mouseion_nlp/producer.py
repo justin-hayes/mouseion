@@ -192,11 +192,39 @@ ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
 # A Greek ordinal written as digits carries an adjective suffix: *5ος*, *5ου*,
 # *5ο*, *5ον*, *1η*, *1ης*, *20ό* and their other inflections. A spelled-out
 # ordinal (*πρώτος*) carries no digits and stays an adjective. The surface has
-# already lost edge punctuation. The groups keep the exact suffix set while
-# staying readable to a static analyser: the -ου- and -οι- endings accent only
+# already lost edge punctuation. The suffix set is listed in full because every
+# form is reviewed, and a regex encoding the same set in nested groups rates as
+# needlessly complex to a static analyser: the -ου- and -οι- endings accent only
 # their vowel.
-GREEK_ORDINAL_DIGIT_SURFACE = re.compile(
-    r"^\d+(?:[οό][ςν]?|ο[υιύί]|ο[υύ]ς|[ωώ]ν|[ηή][ςν]?|[εέ]ς?|[αά])$"
+GREEK_ORDINAL_DIGIT_SUFFIXES = frozenset(
+    {
+        "ο",
+        "ό",
+        "ος",
+        "ός",
+        "ον",
+        "όν",
+        "ου",
+        "ού",
+        "ους",
+        "ούς",
+        "οι",
+        "οί",
+        "ων",
+        "ών",
+        "η",
+        "ή",
+        "ης",
+        "ής",
+        "ην",
+        "ήν",
+        "ε",
+        "έ",
+        "ες",
+        "ές",
+        "α",
+        "ά",
+    }
 )
 # A Greek keraia numeral is one to three letters plus a keraia. U+0374 is the
 # Greek numeral sign (NFC rewrites it to U+02B9), and writers use U+0384 (tonos)
@@ -207,6 +235,14 @@ GREEK_ORDINAL_LETTERS = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγ�
 GREEK_ORDINAL_KERAIA_SURFACE = re.compile(
     rf"^[{GREEK_ORDINAL_LETTERS}]{{1,3}}[{GREEK_ORDINAL_KERAIA}]$"
 )
+
+
+def _is_greek_digit_ordinal_surface(surface: str) -> bool:
+    """Whether a surface is a decimal digit run followed by an ordinal suffix."""
+    digits_end = 0
+    while digits_end < len(surface) and surface[digits_end].isdecimal():
+        digits_end += 1
+    return digits_end > 0 and surface[digits_end:] in GREEK_ORDINAL_DIGIT_SUFFIXES
 
 
 def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
@@ -236,7 +272,7 @@ def _is_greek_written_ordinal(token: Any) -> bool:
     if token.pos not in {"ADJ", "NOUN"}:
         return False
     return (
-        GREEK_ORDINAL_DIGIT_SURFACE.match(token.surface) is not None
+        _is_greek_digit_ordinal_surface(token.surface)
         or GREEK_ORDINAL_KERAIA_SURFACE.match(token.surface) is not None
         or GREEK_ORDINAL_KERAIA_SURFACE.match(token.raw_lemma) is not None
     )

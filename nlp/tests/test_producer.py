@@ -5080,12 +5080,12 @@ def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None
     ],
 )
 def test_greek_digit_ordinal_surface_matches_every_reviewed_inflection(surface: str) -> None:
-    assert producer_module.GREEK_ORDINAL_DIGIT_SURFACE.match(surface)
+    assert producer_module._is_greek_digit_ordinal_surface(surface)
 
 
 @pytest.mark.parametrize("surface", ["5", "5ω", "5όυ", "5όυς", "5ηςς", "5αα", "5εσ", "ό5ο"])
 def test_greek_digit_ordinal_surface_rejects_lookalikes(surface: str) -> None:
-    assert producer_module.GREEK_ORDINAL_DIGIT_SURFACE.match(surface) is None
+    assert not producer_module._is_greek_digit_ordinal_surface(surface)
 
 
 def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
