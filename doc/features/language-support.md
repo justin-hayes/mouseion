@@ -118,6 +118,15 @@ Italian is also guarded by the spec #3872 proof tiers:
   stays eligible. The raw lemma and the source text are never rewritten, and
   lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
   This raises Italian's Analysis pipeline identity to version 4.
+- **Abbreviation sentence repairs.** A title abbreviation in the closed list
+  (*Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.*, *S.*) never ends a sentence, so
+  `Il Sig. Ferri e il Dott. Galli arrivarono` stays one sentence. Mid-sentence
+  *p. es.* joins too, while *ecc.* opens a new sentence only before a capital.
+  A title token carries the expanded title as its raw and canonical lemma
+  (*Sig.* → *signore*), so its identity is a word, while the analyzer's PROPN
+  keeps it out of vocabulary. The two pieces of *p. es.* are not words and take
+  UPOS `X`, outside the vocabulary set, so *p* is never eligible. This raised
+  Italian's Analysis pipeline identity to version 5.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;
