@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +28,8 @@ EXIT_OK = 0
 EXIT_SKIPPED = 3
 SPOT_CHECK_LIMIT = 80
 # Rows a reviewer judged false positives, keyed by (sentence number, surface,
-# analyzer canonical lemma). Empty means the reviewed sample contained none;
-# the count is part of the committed evidence, never recomputed at run time.
+# analyzer canonical lemma). The verdicts are part of the committed evidence,
+# bound to the reviewed sample's hash; a regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset(
     {
         (47, "Αγαπητέ", "αγαπητώ"),  # the vocative adjective; the base is αγαπητός
@@ -56,6 +56,7 @@ class Repair:
     canonical_lemma: str
     upos: str
     rule: str
+    false_positive: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,10 +131,12 @@ def measure(  # noqa: PLR0913 - the corpus, repair rows and review inputs are on
             tally.headword_counts[canonical] += 1
             if canonical != analyzer_lemma:
                 tally.lemma_pairs[(analyzer_lemma, canonical)] += 1
+    reviewed = bool(source_sha256) and source_sha256 == reviewed_corpus_sha256
+    verdicts = reviewed_occurrences or frozenset()
+    tally.rows = [
+        replace(row, false_positive=_false_positive(row, reviewed, verdicts)) for row in tally.rows
+    ]
     spot_checks = _spot_checks(tally.rows, spot_check_limit)
-    reviewed_rows, false_positives = _review(
-        spot_checks, source_sha256, reviewed_corpus_sha256, reviewed_occurrences or frozenset()
-    )
     return Measurement(
         sentence_count=len(corpus.sentences),
         token_count=tally.token_count,
@@ -149,30 +152,15 @@ def measure(  # noqa: PLR0913 - the corpus, repair rows and review inputs are on
             for (analyzer, canonical), count in sorted(tally.lemma_pairs.items())
         ),
         spot_checks=spot_checks,
-        reviewed_corpus=source_sha256 != "" and source_sha256 == reviewed_corpus_sha256,
-        reviewed_rows=reviewed_rows,
-        reviewed_false_positives=false_positives,
+        reviewed_corpus=reviewed,
+        reviewed_rows=len(spot_checks) if reviewed else 0,
+        reviewed_false_positives=sum(row.false_positive for row in spot_checks),
     )
 
 
-def _review(
-    spot_checks: tuple[Repair, ...],
-    source_sha256: str,
-    reviewed_corpus_sha256: str,
-    reviewed_occurrences: frozenset[tuple[int, str, str]],
-) -> tuple[int, int]:
-    """Count the reviewed rows and the committed false positives.
-
-    The verdicts bind to the reviewed corpus's hash: another input has no
-    reviewed rows, so the report makes no precision claim for it.
-    """
-    if not source_sha256 or source_sha256 != reviewed_corpus_sha256:
-        return 0, 0
-    false_positives = sum(
-        (row.sentence_number, row.surface, row.analyzer_lemma) in reviewed_occurrences
-        for row in spot_checks
-    )
-    return len(spot_checks), false_positives
+def _false_positive(row: Repair, reviewed: bool, verdicts: frozenset[tuple[int, str, str]]) -> bool:
+    """Report whether the reviewer judged one sampled row wrong."""
+    return reviewed and (row.sentence_number, row.surface, row.analyzer_lemma) in verdicts
 
 
 def _spot_checks(rows: list[Repair], limit: int) -> tuple[Repair, ...]:
@@ -270,6 +258,21 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
     lines.extend(
         [
             "",
+            "| Rule | Reviewed | False positives | Precision |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+    )
+    for rule in ("form-table", "surface-headword"):
+        rows = [row for row in measurement.spot_checks if row.rule == rule]
+        if measurement.reviewed_corpus and rows:
+            false_positives = sum(row.false_positive for row in rows)
+            rule_precision = 100 * (len(rows) - false_positives) / len(rows)
+            lines.append(f"| {rule} | {len(rows)} | {false_positives} | {rule_precision:.1f}% |")
+        else:
+            lines.append(f"| {rule} | 0 | 0 | not claimed |")
+    lines.extend(
+        [
+            "",
             "A repaired token is one the table mapped to a dictionary headword. A",
             "form-table rewrite maps a form-of/alt-of form to its unique same-POS",
             'headword (following a "passive of X" headword one more hop); a',
@@ -278,9 +281,11 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "UPOS are recorded before the repair, so a false positive is a wrong",
             "headword identity, not a morphological misfire. The sample is",
             "deterministic: one occurrence of every repaired surface, then rows in",
-            "document order up to the cap. The false-positive count is the committed",
-            "reviewer judgement, bound to the sample SHA-256; a regeneration",
-            "reproduces the counts but never re-judges the rows.",
+            "document order up to the cap; it is not a token-weighted estimate.",
+            "The measured book is a 1922 katharevousa translation, not a modern prose",
+            "sample, so the figures describe this text and not a population. The",
+            "verdicts are the committed reviewer judgement, bound to the sample",
+            "SHA-256; a regeneration reproduces the counts but never re-judges them.",
             "",
             "## Repaired Forms",
             "",
@@ -323,16 +328,20 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "headword in this sentence; the false-positive count above is their",
             "aggregate.",
             "",
-            "| Sentence | Surface | Analyzer | Repaired | Rule | Full sentence context |",
-            "| ---: | --- | --- | --- | --- | --- |",
+            "| Sentence | Surface | Analyzer | Repaired | Rule | Verdict | Full sentence context |",
+            "| ---: | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for row in measurement.spot_checks:
         context = row.sentence.replace("|", "\\|")
+        if not measurement.reviewed_corpus:
+            verdict = "not reviewed"
+        else:
+            verdict = "false positive" if row.false_positive else "ok"
         lines.append(
             f"| {row.sentence_number} | `{row.surface}` | "
             f"{row.analyzer_upos} `{row.analyzer_lemma}` | "
-            f"{row.upos} `{row.canonical_lemma}` | {row.rule} | {context} |"
+            f"{row.upos} `{row.canonical_lemma}` | {row.rule} | {verdict} | {context} |"
         )
     lines.append("")
     return "\n".join(lines)

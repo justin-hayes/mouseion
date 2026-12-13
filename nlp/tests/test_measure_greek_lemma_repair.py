@@ -202,8 +202,37 @@ def test_render_reports_precision_and_every_spot_check() -> None:
 
     assert "| Repaired tokens | 1 |" in report
     assert "| Spot-check rows reviewed | 0 |" in report
-    assert "| 1 | `είδα` | VERB `έδω` | VERB `βλέπω` | form-table | είδα |" in report
+    assert "| 1 | `είδα` | VERB `έδω` | VERB `βλέπω` | form-table | not reviewed | είδα |" in report
+    assert "| form-table | 0 | 0 | not claimed |" in report
     assert "a" * 64 in report
+
+
+def test_render_reports_precision_by_rule_and_a_per_row_verdict() -> None:
+    corpus = SimpleNamespace(
+        sentences=[sentence("είδα", [token("είδα", "έδω", "βλέπω", "VERB", 0, 4)])]
+    )
+    repairs = {0: ("είδα", "έδω", "έδω", "VERB", "βλέπω", "VERB")}
+    measurement = measure(
+        corpus,
+        repairs,
+        source_sha256="abc",
+        reviewed_corpus_sha256="abc",
+        reviewed_occurrences=frozenset({(1, "είδα", "έδω")}),
+    )
+    provenance = ReportProvenance(
+        source_title="Book",
+        source_url="https://example.test/book",
+        source_sha256="abc",
+        stanza_version="stanza-test",
+        generator_command="generate",
+    )
+
+    report = render_report(measurement, provenance)
+
+    assert "| form-table | 1 | 1 | 0.0% |" in report
+    assert (
+        "| 1 | `είδα` | VERB `έδω` | VERB `βλέπω` | form-table | false positive | είδα |" in report
+    )
 
 
 def test_committed_report_measures_the_real_book(tmp_path: Path) -> None:

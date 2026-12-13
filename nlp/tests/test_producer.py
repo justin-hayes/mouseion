@@ -3640,6 +3640,16 @@ def test_greek_lemma_repair_keeps_an_accent_distinct_word() -> None:
     assert sentence.tokens[0].canonical_lemma == "πού"
 
 
+def test_greek_lemma_repair_never_rewrites_a_proper_name() -> None:
+    """There is no Greek NER, so an invented name lemma keeps its identity."""
+    sentence = _greek_stub_sentence(
+        "Νίκη", [token("Νίκη", word("Νίκη", "νίκησ", "PROPN", None, 0, 4))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "νίκησ"
+    assert sentence.tokens[0].pos == "PROPN"
+
+
 def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
     """*Dimostramelo* is a verb, so the model's person tag on it is dropped."""
     text = "Dimostramelo."

@@ -3370,7 +3370,9 @@ class Producer:
         analyzer's canonical lemma and the UPOS its tag; the surface supplies
         the dictionary form.
         """
-        if upos in {"PUNCT", "SYM", "X"}:
+        # Greek has no Named-entity recogniser, so a proper name must never be
+        # repaired to a common-word homograph (ADR 0188 §7).
+        if upos in {"PUNCT", "SYM", "X", "PROPN"}:
             return None
         table = GREEK_LEMMA_REPAIR
         if (lemma, upos) in table.headwords:
