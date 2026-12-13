@@ -469,13 +469,18 @@ linters:
           - maintidx
           - containedctx
       # The concrete-store ban covers non-test code under internal/ outside
-      # persistence; cmd/ and test files stay allowed.
+      # persistence; cmd/ and test files stay allowed. Each forbidigo exclusion
+      # names the rules it relaxes by their messages, so a rule added later is
+      # not silenced by an old exclusion; tools/forbidigo-exclusions-check.sh
+      # fails on one without text:.
       - path-except: ^internal/
         linters:
           - forbidigo
+        text: 'because "(services declare the narrow store interface|transactions go through store methods|read time through the owning service)'
       - path: _test\.go$
         linters:
           - forbidigo
+        text: 'because "(services declare the narrow store interface|transactions go through store methods|read time through the owning service)'
       # Inside persistence the concrete store and its pool are the package's
       # own implementation, so the two store-shape rules stay off there. The
       # time.Now rule must still fire there (#3723), so this excludes the

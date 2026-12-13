@@ -198,6 +198,12 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make check-dockerfile-go
 
+      # .golangci.yml changes mark the go class. An exclusion without text:
+      # would silence every forbidigo rule, including ones added later.
+      - name: Check forbidigo exclusions name their rule
+        if: needs.changes.outputs.go == 'true'
+        run: make check-forbidigo-exclusions
+
       - name: Test coverage filter behavior
         if: needs.changes.outputs.go == 'true'
         run: tools/coverage-filter_test.sh
