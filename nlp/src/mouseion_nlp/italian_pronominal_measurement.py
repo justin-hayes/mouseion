@@ -21,6 +21,7 @@ from .producer import (
     ITALIAN_REFLEXIVE_CLITICS,
     Producer,
     SourceDocument,
+    italian_verb_clitics,
 )
 
 SOURCE_TITLE = "Le avventure di Pinocchio: Storia di un burattino"
@@ -36,8 +37,10 @@ SPOT_CHECK_LIMIT = 80
 # raw lemma). Empty means the reviewed sample contained none; the count is part
 # of the committed evidence, never recomputed at run time.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset()
-# The *-si* headwords the rule writes, the closed list's values.
+# The *-si* headwords the rule writes, the closed list's values, and each
+# headword's analyzer base for re-reading an already-rewritten token.
 HEADWORDS = frozenset(ITALIAN_PRONOMINAL_HEADWORDS.values())
+HEADWORD_BASES = {headword: base for base, headword in ITALIAN_PRONOMINAL_HEADWORDS.items()}
 
 
 @dataclass(frozen=True)
@@ -82,18 +85,18 @@ class _Tally:
     token_count: int = 0
 
 
-def _fold(text: str) -> str:
-    return text.strip().casefold().replace("\u2019", "'")
+def _rule(tokens: list[Any], verb_ordinal: int) -> str:
+    """Label a recovery from the shared clitic reading (ADR 0186 section 3).
 
-
-def _has_reflexive_dependent(tokens: list[Any], verb_ordinal: int) -> bool:
-    """Report a reflexive clitic token that depends on the verb."""
-    return any(
-        token.head == verb_ordinal
-        and _fold(token.surface) in ITALIAN_REFLEXIVE_CLITICS
-        and token.dependency in {"expl", "iobj"}
-        for token in tokens
-    )
+    The artifact's canonical lemma is already the headword, so the analyzer's
+    base is recovered from the closed list before the reader runs.
+    """
+    headword = tokens[verb_ordinal].canonical_lemma
+    base = HEADWORD_BASES.get(headword, headword)
+    for clitic in italian_verb_clitics(tokens, verb_ordinal, base_lemma=base):
+        if clitic.surface in ITALIAN_REFLEXIVE_CLITICS and clitic.relation in {"expl", "iobj"}:
+            return "reflexive-dependent"
+    return "enclitic"
 
 
 def measure(corpus: Any) -> Measurement:
@@ -105,9 +108,7 @@ def measure(corpus: Any) -> Measurement:
         for ordinal, token in enumerate(tokens):
             if token.pos != "VERB" or token.canonical_lemma not in HEADWORDS:
                 continue
-            rule = (
-                "reflexive-dependent" if _has_reflexive_dependent(tokens, ordinal) else "enclitic"
-            )
+            rule = _rule(tokens, ordinal)
             raw_canonical = Producer._canonical_lemma("it", token.raw_lemma)
             row = Recovery(
                 sentence_number=sentence_number,

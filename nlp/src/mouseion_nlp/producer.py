@@ -1709,7 +1709,9 @@ def _italian_enclitic(
     return None
 
 
-def italian_verb_clitics(tokens: list[Any], verb_ordinal: int) -> tuple[ItalianClitic, ...]:
+def italian_verb_clitics(
+    tokens: list[Any], verb_ordinal: int, *, base_lemma: str | None = None
+) -> tuple[ItalianClitic, ...]:
     """Read an Italian verb's clitics by surface and relation, never by lemma.
 
     A proclitic is a dependent token, so it carries the analyzer's dependency
@@ -1721,12 +1723,13 @@ def italian_verb_clitics(tokens: list[Any], verb_ordinal: int) -> tuple[ItalianC
     while its surface does not.
 
     The verb's canonical lemma is the base the enclitic is checked against, so
-    the reader must run on the base lemma, before a caller rewrites it.
+    the reader must run on the base lemma, before a caller rewrites it, or take
+    the analyzer's base through ``base_lemma``.
     """
     clitics = _italian_dependent_clitics(tokens, verb_ordinal)
     if clitics:
         return tuple(clitics)
-    lemma = _italian_folded_surface(tokens[verb_ordinal].canonical_lemma)
+    lemma = _italian_folded_surface(base_lemma or tokens[verb_ordinal].canonical_lemma)
     stem = lemma[:-1] if lemma.endswith("e") else lemma
     enclitic = _italian_enclitic(
         tokens, verb_ordinal, stem, _italian_folded_surface(tokens[verb_ordinal].surface)

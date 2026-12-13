@@ -1959,9 +1959,10 @@ def _italian_sequence(text: str, specs: list[tuple[str, str, str, str, int]]) ->
     return tokens
 
 
-def test_italian_inherently_pronominal_verbs_take_their_si_headword() -> None:
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+def test_italian_inherently_pronominal_verbs_take_their_si_headword(apostrophe: str) -> None:
     """A reflexive clitic on a closed-list verb rewrites only the canonical lemma."""
-    text = "Mi pento, si accorse, s’arrabbia, ci vergogniamo, ti lamenti, vi fidate."
+    text = f"Mi pento, si accorse, s{apostrophe}arrabbia, ci vergogniamo, ti lamenti, vi fidate."
     specs = [
         ("Mi", "mi", "PRON", "iobj", 2),
         ("pento", "pentire", "VERB", "root", 2),
@@ -1969,7 +1970,7 @@ def test_italian_inherently_pronominal_verbs_take_their_si_headword() -> None:
         ("si", "si", "PRON", "expl", 5),
         ("accorse", "accorgere", "VERB", "conj", 2),
         (",", ",", "PUNCT", "punct", 2),
-        ("s’", "si", "PRON", "expl", 8),
+        (f"s{apostrophe}", "si", "PRON", "expl", 8),
         ("arrabbia", "arrabbiare", "VERB", "conj", 2),
         (",", ",", "PUNCT", "punct", 2),
         ("ci", "ci", "PRON", "expl", 11),
