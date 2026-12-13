@@ -223,6 +223,15 @@ verb, so a headword made only of placeholders, function words and a verb is not
 an Idiom.
 _Avoid_: slot, wildcard, variable.
 
+**Weak-pronoun word class**:
+A word in a Greek Idiom's dictionary headword that stands for any weak
+indirect-object pronoun, so a person-fixed clitic matches every person: *μου*
+in *μου τη δίνει* ("it gets on my nerves") also matches *σου*, *του*, *της*,
+*μας*, *σας* and *τους*. Unlike an Idiom placeholder it is matched, but as a
+class rather than a literal word; object clitics (*τη*, *τα*) stay literal. It
+shares its mechanism with the French reflexive word class (ADR 0188 §5).
+_Avoid_: clitic placeholder, person wildcard.
+
 **Idiom card** (retired):
 Retired by ADR 0136 with the Prepared deck. An Idiom is a Study item
 (ADR 0137), taught from its own Study material.
@@ -1621,7 +1630,10 @@ meaning cannot be composed from the base verb and its clitics or voice, is
 reached through its own headword; a compositional one keeps the base verb; one
 whose meaning the dictionary lists only as a sense under the base verb stays
 there. A multiword headword is reached as an Idiom, not a Full lemma (ADR 0186
-§1).
+§1). A Greek opaque mediopassive verb is a Full lemma from a closed, reviewed
+list: *χάνομαι* ("get lost") rather than *χάνω* ("lose"), *βρίσκομαι* ("be
+located") rather than *βρίσκω* ("find"). A compositional passive (*γράφτηκε*)
+keeps the active verb (ADR 0188 §1).
 _Avoid_: compound lemma (ambiguous with lexical compounding), prefixed lemma.
 
 **Adjectival noun**:
