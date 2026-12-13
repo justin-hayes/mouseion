@@ -444,3 +444,64 @@ func TestItalianProcomplementareCliticsAreNotEligible(t *testing.T) {
 	}
 	assert.Positive(t, clitics, "the corpus holds no recovered procomplementare clitic")
 }
+
+// TestItalianFullLemmaComponentsAnchor pins ADR 0186 §7's component marking on
+// the corpus's recovered Full lemmas. Each clitic dependent of the verb is a
+// component the card marks: one written apart from the verb anchors to its own
+// token (*ce l'ho fatta*, *c'entra*), and one written on the verb anchors to
+// the Multiword token's written form (*prendertela*). Every recovered target
+// must expose at least one component, and the corpus must exercise both
+// spellings.
+func TestItalianFullLemmaComponentsAnchor(t *testing.T) {
+	corpus := loadItalianGolden(t)
+	separate, written := 0, 0
+	for _, entry := range corpus.Strings {
+		entryText := []rune(entry.Text)
+		cursor := 0
+		for _, sentence := range entry.Sentences {
+			start := runeIndex(entryText, sentence.Text, cursor)
+			require.NotEqual(t, -1, start, "%s: sentence %q not found", entry.ID, sentence.Text)
+			cursor = start + len([]rune(sentence.Text))
+			parsed := italianSentence(t, start, sentence)
+			for _, target := range sentence.Targets {
+				if !domain.IsItalianFullLemma("it", target.Lemma) {
+					continue
+				}
+				ordinal, _, found := tokenOrdinalAt(parsed, target.Span[0])
+				require.True(t, found, "%s/%s: no token at %v", entry.ID, target.Form, target.Span)
+				for index, component := range parsed.Tokens {
+					if index == ordinal || int(component.Head) != ordinal || component.UPOS != domain.UPOSPronoun {
+						continue
+					}
+					switch component.Dependency {
+					case "expl", "obj", "iobj":
+					default:
+						continue
+					}
+					componentStart, componentEnd, anchored := sentencequality.AnchorSpan(parsed, component.Surface)
+					detail := "anchor missing"
+					if anchored {
+						if multiword, inside := multiwordOf(parsed, index); inside {
+							// The written form is the card's whole mark for a clitic
+							// written on the verb.
+							anchored = (componentStart == multiword.Location.StartOffset &&
+								componentEnd == multiword.Location.EndOffset) ||
+								!uniqueSurface(parsed, textmatch.CleanLexicalSurface(component.Surface))
+							detail = "anchor is not the written span of " + multiword.WrittenForm
+							written++
+						} else {
+							anchored = (componentStart == component.Location.StartOffset &&
+								componentEnd == component.Location.EndOffset) ||
+								!uniqueSurface(parsed, textmatch.CleanLexicalSurface(component.Surface))
+							detail = "anchor does not land on " + component.Surface
+							separate++
+						}
+					}
+					assert.True(t, anchored, "%s/%s: clitic %q: %s", entry.ID, target.Form, component.Surface, detail)
+				}
+			}
+		}
+	}
+	assert.Positive(t, separate, "the corpus holds no clitic written apart from its verb")
+	assert.Positive(t, written, "the corpus holds no clitic written on its verb")
+}
