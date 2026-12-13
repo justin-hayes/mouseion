@@ -1834,9 +1834,10 @@ def test_italian_imperative_truncations_count_as_their_verbs() -> None:
         token("Da'", word("Da'", "da", "ADP", None, 8, 11, id=3, head=4, deprel="case")),
         token("Sta'", word("Sta'", "stare", "VERB", None, 12, 16, id=4)),
         token("Va'", word("Va'", "andare", "VERB", None, 17, 20, id=5)),
+        token("Dallo", word("Dallo", "dallo", "VERB", None, 21, 26, id=6)),
     ]
 
-    sentence = _italian_stub_sentence("Di' Fa' Da' Sta' Va'", tokens)
+    sentence = _italian_stub_sentence("Di' Fa' Da' Sta' Va' Dallo", tokens)
 
     assert [(token.surface, token.canonical_lemma, token.pos) for token in sentence.tokens] == [
         ("Di'", "dire", "VERB"),
@@ -1844,6 +1845,7 @@ def test_italian_imperative_truncations_count_as_their_verbs() -> None:
         ("Da'", "dare", "VERB"),
         ("Sta'", "stare", "VERB"),
         ("Va'", "andare", "VERB"),
+        ("Dallo", "dare", "VERB"),
     ]
 
 
@@ -1856,10 +1858,14 @@ def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> No
         token("collo", word("collo", "collo", "NOUN", None, 15, 20, id=4)),
         token("stati", word("stati", "essere", "AUX", None, 21, 26, id=5)),
         token("addormentati", word("addormentati", "addormentato", "VERB", None, 27, 39, id=6)),
-        token("qwxzalo", word("qwxzalo", "qwxzare", "VERB", None, 40, 47, id=7)),
+        token("senza", word("senza", "senza", "ADP", None, 40, 45, id=7)),
+        token("falle", word("falle", "falla", "NOUN", None, 46, 51, id=8)),
+        token("qwxzalo", word("qwxzalo", "qwxzare", "VERB", None, 52, 59, id=9)),
     ]
 
-    sentence = _italian_stub_sentence("Il fallo bello collo stati addormentati qwxzalo", tokens)
+    sentence = _italian_stub_sentence(
+        "Il fallo bello collo stati addormentati senza falle qwxzalo", tokens
+    )
 
     assert [(token.canonical_lemma, token.pos) for token in sentence.tokens] == [
         ("il", "DET"),
@@ -1868,6 +1874,8 @@ def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> No
         ("collo", "NOUN"),
         ("essere", "AUX"),
         ("addormentato", "VERB"),
+        ("senza", "ADP"),
+        ("falla", "NOUN"),
         ("qwxzare", "VERB"),
     ]
 

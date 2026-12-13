@@ -695,7 +695,8 @@
         43,
         54
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "mani",
@@ -875,7 +876,8 @@
         0,
         5
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "verità",
@@ -1140,7 +1142,8 @@
         25,
         30
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "chiedere",
@@ -1364,7 +1367,8 @@
         0,
         6
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "aspetta",
@@ -1610,7 +1614,8 @@
         0,
         5
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "dillo",
@@ -1620,7 +1625,8 @@
         39,
         44
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "arrivi",
@@ -1831,7 +1837,8 @@
         10,
         17
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "fidarti",
@@ -9301,7 +9308,8 @@
         0,
         3
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "va’",
@@ -13737,7 +13745,8 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "pending_policy": true,
+       "repaired": true
       },
       {
        "form": "gridare",
@@ -17291,7 +17300,8 @@
         32,
         44
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       }
      ],
      "named_entities": []
@@ -25010,7 +25020,8 @@
         9,
         15
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       }
      ],
      "named_entities": []
