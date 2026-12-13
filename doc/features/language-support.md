@@ -109,7 +109,15 @@ Italian is also guarded by the spec #3872 proof tiers:
   `— Vieni? — chiese lui.` stays with the question it follows, and a lone
   leading em or en dash joins the line it opens. Plain prose and the French and
   German behaviours are unchanged, and tokens and source text are never
-  rewritten. This raises Italian's Analysis pipeline identity to version 3.
+  rewritten. This raised Italian's Analysis pipeline identity to version 3.
+- **Ordinal retagging.** An Italian ordinal written as digits (with an optional
+  `°`) or as a Roman numeral is an adjective with `NumType=Ord` whose lemma is
+  the spelled-out ordinal, and that lemma clears the Study frequency floor. The
+  producer emits such a token with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
+  never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
+  stays eligible. The raw lemma and the source text are never rewritten, and
+  lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
+  This raised Italian's Analysis pipeline identity to version 4.
 - **Abbreviation sentence repairs.** A title abbreviation in the closed list
   (*Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.*, *S.*) never ends a sentence, so
   `Il Sig. Ferri e il Dott. Galli arrivarono` stays one sentence. Mid-sentence
@@ -117,8 +125,8 @@ Italian is also guarded by the spec #3872 proof tiers:
   A title token carries the expanded title as its raw and canonical lemma
   (*Sig.* → *signore*), so its identity is a word, while the analyzer's PROPN
   keeps it out of vocabulary. The two pieces of *p. es.* are not words and take
-  UPOS `X`, outside the vocabulary set, so *p* is never eligible. This raises
-  Italian's Analysis pipeline identity to version 4.
+  UPOS `X`, outside the vocabulary set, so *p* is never eligible. This raised
+  Italian's Analysis pipeline identity to version 5.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;

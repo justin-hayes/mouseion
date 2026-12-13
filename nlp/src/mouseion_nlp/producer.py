@@ -92,12 +92,14 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # addressable in the Go registry for reproducible historical analysis. Version 3
 # keeps dialogue sentences whole: a closing ``”`` stays on the sentence it
 # closes, a dash-led incise stays with the question it follows, and a lone
-# leading dash joins the line it opens. Version 4 keeps a title abbreviation
-# inside its sentence, gives it the expanded title as its lemma, and marks the
-# pieces of ``p. es.`` as UPOS X so they are not vocabulary. Later Italian
-# producer repairs raise this version, and only this one, so an existing Italian
-# Book is offered an Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "4"
+# leading dash joins the line it opens. Version 4 retags an adjective ordinal
+# written as digits (optionally with a degree sign) or as a Roman numeral NUM,
+# so it is never vocabulary. Version 5 keeps a title abbreviation inside its
+# sentence, gives it the expanded title as its lemma, and marks the pieces of
+# ``p. es.`` as UPOS X so they are not vocabulary. Later Italian producer
+# repairs raise this version, and only this one, so an existing Italian Book is
+# offered an Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "5"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -108,6 +110,12 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# An Italian ordinal written as digits or a Roman numeral is an adjective with
+# NumType=Ord whose surface matches this pattern. The producer retags that token
+# NUM so eligibility, which sees only lemma and UPOS, keeps it out of vocabulary
+# while a spelled-out ordinal such as diciassettesimo stays an adjective. The
+# surface has already lost edge punctuation, so 1° arrives as 1.
+ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
 # the sentence it closes, sometimes emits an opening guillemet as its own
@@ -1079,7 +1087,8 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
-        if self._is_italian(language):
+        elif self._is_italian(language):
+            self._retag_italian_ordinals(tokens)
             self._repair_italian_abbreviations(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence, words)
@@ -1352,6 +1361,23 @@ class Producer:
             ):
                 first.pos = "X"
                 second.pos = "X"
+
+    @staticmethod
+    def _retag_italian_ordinals(tokens: list[Any]) -> None:
+        """Emit a written ordinal as NUM so it is never vocabulary.
+
+        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
+        whose lemma is the spelled-out ordinal, and that lemma is above the
+        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
+        the token NUM keeps it out of vocabulary while the raw lemma and the
+        source text stay untouched. The surface is checked too, because a
+        spelled-out ordinal keeps its adjective.
+        """
+        for token in tokens:
+            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
+                continue
+            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
+                token.pos = "NUM"
 
     @staticmethod
     def _is_german(language: str) -> bool:
