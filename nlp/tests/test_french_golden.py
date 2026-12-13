@@ -23,9 +23,9 @@ canonical parity and anchoring over the same file.
 
 The optional allowlist has one record per currently failing invariant:
 
-    {"scope": "target", "id": "ng-01", "span": [33, 37], "member": 0,
+    {"scope": "target", "id": "el-01", "span": [0, 7], "member": 0,
      "check": "go", "invariant": "eligibility",
-     "defect": "negative-plus-retag", "ticket": "#3904"}
+     "defect": "tokenization-hyphenated-imperative", "ticket": "#3907"}
 
 ``scope`` is one of boundary, token, target, multiword or entity; ``check`` is
 python or go; ``invariant`` names the exact assertion (boundaries, tokens,
@@ -105,7 +105,7 @@ EXPECTED_OFFSET_ANCHORED = 19
 EXPECTED_LEARNER_STRINGS = 90
 EXPECTED_LEARNER_CATEGORIES = 12
 EXPECTED_LEARNER_SENTENCES = 105
-EXPECTED_LEARNER_TOKENS = 1520
+EXPECTED_LEARNER_TOKENS = 1517
 EXPECTED_LEARNER_TARGETS = 552
 
 # Every allowlist record must name one of these check/invariant pairs, so an

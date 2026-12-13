@@ -20,7 +20,7 @@ the French corpus companion pins every target's outcome.
 ## Provenance
 
 - Corpus sample: `nlp/tests/testdata/french_golden_corpus.json` (SHA-256
-  `b4ff2616579d850053eb97a19f1a1665e4481e5ce3986b01d5864e3648061d5f`), all 137
+  `1edf8f6a1c0d29f6aff95fe590673236ab336d378a2ae304418896a8217769e2`), all 137
   strings through the production producer, which emits the reviewed tokens,
   morphology, dependency and head the overlay reads. The deterministic Go
   companion pins Sentence quality only for the #3898 learner-outcome section,
@@ -35,7 +35,7 @@ the French corpus companion pins every target's outcome.
     `bd89ef4c406ae063a1eeba2ec0689532e8c83ecfb1fce742cdd22bc47cb888da`).
 - Stanza 1.15.1, French combined package
   `tokenize,mwt,pos,lemma,depparse,ner` with NER package `wikinergold_charlm`.
-  French normalization profile `french`/`7`.
+  French normalization profile `french`/`9`.
 - Measured: 2026-12-13.
 - Regenerate: dump each sample through the production producer, then run the
   measurement test. `internal/gdex/measurement_french_test.go` converts the
@@ -104,17 +104,17 @@ the French corpus companion pins every target's outcome.
 | Measure | Golden corpus | Candide | Le tour du monde |
 | --- | ---: | ---: | ---: |
 | Sentences | 152 | 312 | 479 |
-| Tokens | 1,865 | 8,222 | 8,318 |
+| Tokens | 1,862 | 8,221 | 8,317 |
 | Sentences rejected by the German knock-out | 13 (8.6%) | 24 (7.7%) | 85 (18%) |
 | Sentences rejected by the French knock-out | 8 (5.3%) | 19 (6.1%) | 72 (15%) |
-| Eligible target lemmas | 406 | 1,165 | 1,213 |
-| Candidate occurrences | 637 | 2,888 | 2,855 |
-| Candidates accepted by the generic rubric | 575 | 2,316 | 2,250 |
-| Candidates accepted by the overlay | 552 | 2,290 | 2,170 |
-| Candidate sentences the overlay marks deictic | 0 | 18 | 60 |
-| Lemmas with an accepted Representative under both rubrics | 380 | 994 | 1,063 |
+| Eligible target lemmas | 407 | 1,166 | 1,213 |
+| Candidate occurrences | 632 | 2,881 | 2,841 |
+| Candidates accepted by the generic rubric | 570 | 2,309 | 2,239 |
+| Candidates accepted by the overlay | 548 | 2,283 | 2,160 |
+| Candidate sentences the overlay marks deictic | 0 | 17 | 60 |
+| Lemmas with an accepted Representative under both rubrics | 381 | 995 | 1,063 |
 | Lemmas whose Representative was dropped by the overlay | 11 | 2 | 31 |
-| Lemmas whose Representative sentence changed | 31 | 163 | 230 |
+| Lemmas whose Representative sentence changed | 29 | 162 | 230 |
 | Changed choices that drop a deictic generic sentence | 0 | 0 | 7 |
 
 The French knock-out rejects only a subset of the German one: it rescues five
@@ -129,12 +129,12 @@ their siblings:
 | „Donne-le-moi avant ce soir, s'il te plaît.“ | `expl:subj` in *s'il te plaît* |
 | „Il faut partir.“ (two variants) | impersonal `expl:subj` *il* |
 
-The overlay's own acceptance change against the generic rubric is small: 23 of
-637 corpus candidates (3.6%), 26 of 2,316 Candide candidates (1.1%) and 80 of
-2,250 Verne candidates (3.6%), all of them verbless fragments, headings or
+The overlay's own acceptance change against the generic rubric is small: 22 of
+570 corpus candidates (3.9%), 26 of 2,309 Candide candidates (1.1%) and 79 of
+2,239 Verne candidates (3.5%), all of them verbless fragments, headings or
 imperatives the German knock-out also rejects. The ranking change is larger
-because the generic score is constant: 31 of 380 accepted corpus lemmas, 163 of
-994 Candide lemmas and 230 of 1,063 Verne lemmas change Representative.
+because the generic score is constant: 29 of 381 accepted corpus lemmas, 162 of
+995 Candide lemmas and 230 of 1,063 Verne lemmas change Representative.
 
 ## Reviewed spot checks
 
@@ -160,10 +160,9 @@ the wider subject rule.
 ### Seeded audit
 
 To avoid reading only convenient examples, the changed lemmas were sorted and
-every tenth one was reviewed: four corpus rows, seventeen Candide rows and
-twenty-three Verne rows, forty-four in total. Of those, twenty improve,
-twenty-two are neutral and two are worse (*venir* in the corpus, *frais* in
-Verne). The sampled rows are the ordinary case: the overlay usually replaces a
+every tenth one was reviewed: three corpus rows, seventeen Candide rows and
+twenty-three Verne rows, forty-three in total. Of those, twenty-one improve,
+twenty-one are neutral and one is worse (*frais* in Verne). The sampled rows are the ordinary case: the overlay usually replaces a
 first-occurrence sentence with a shorter complete clause, or leaves a choice
 equally good.
 
@@ -198,9 +197,9 @@ equally good.
   French, and the overlay accepts them. No other acceptance is gained against
   German.
 - The generic rubric cannot rank: every accepted candidate scores 110, so its
-  Representative is the first occurrence. That is why 31/163/230 choices change
+  Representative is the first occurrence. That is why 29/162/230 choices change
   even though the overlay only removes 23/26/80 candidates.
-- The deictic list is a small re-ranking factor: it marks 0/18/60 candidate
+- The deictic list is a small re-ranking factor: it marks 0/17/60 candidate
   sentences and alone changes seven Verne choices, all of them improvements that
   drop one deictic-opener sentence. Its 1/32-per-opener penalty moves near-ties.
 - Most reviewed changes are improvements or neutral. The worse rows are a

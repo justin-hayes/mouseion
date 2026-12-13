@@ -10217,13 +10217,13 @@
        "head": 5
       },
       {
-       "surface": "rendez",
-       "raw_lemma": "rendre",
-       "canonical_lemma": "rendre",
+       "surface": "rendez-vous",
+       "raw_lemma": "rendez-vous",
+       "canonical_lemma": "rendez-vous",
        "pos": "NOUN",
        "span": [
         31,
-        37
+        42
        ],
        "morphology": {
         "Gender": "Masc",
@@ -10231,25 +10231,6 @@
        },
        "dependency": "obj",
        "head": 3
-      },
-      {
-       "surface": "vous",
-       "raw_lemma": "vous",
-       "canonical_lemma": "vous",
-       "pos": "PRON",
-       "span": [
-        37,
-        42
-       ],
-       "morphology": {
-        "Case": "Nom",
-        "Person": "2",
-        "Number": "Plur",
-        "Emph": "No",
-        "PronType": "Prs"
-       },
-       "dependency": "appos",
-       "head": 5
       },
       {
        "surface": "?",
@@ -10432,7 +10413,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         23,
         27
@@ -12385,31 +12366,15 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 2
+       "head": 1
       },
       {
-       "surface": "presqu'",
-       "raw_lemma": "presque",
-       "canonical_lemma": "presque",
-       "pos": "ADJ",
-       "span": [
-        3,
-        10
-       ],
-       "morphology": {
-        "Gender": "Fem",
-        "Number": "Sing"
-       },
-       "dependency": "amod",
-       "head": 2
-      },
-      {
-       "surface": "île",
-       "raw_lemma": "île",
-       "canonical_lemma": "île",
+       "surface": "presqu'île",
+       "raw_lemma": "presqu'île",
+       "canonical_lemma": "presqu'île",
        "pos": "NOUN",
        "span": [
-        10,
+        3,
         13
        ],
        "morphology": {
@@ -12417,7 +12382,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 5
+       "head": 4
       },
       {
        "surface": "n'",
@@ -12432,7 +12397,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 5
+       "head": 4
       },
       {
        "surface": "est",
@@ -12451,7 +12416,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "cop",
-       "head": 5
+       "head": 4
       },
       {
        "surface": "accessible",
@@ -12467,7 +12432,7 @@
         "Number": "Sing"
        },
        "dependency": "root",
-       "head": 5
+       "head": 4
       },
       {
        "surface": "qu'",
@@ -12482,7 +12447,7 @@
         "Polarity": "Neg"
        },
        "dependency": "advmod",
-       "head": 8
+       "head": 7
       },
       {
        "surface": "à",
@@ -12495,7 +12460,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 8
+       "head": 7
       },
       {
        "surface": "marée",
@@ -12511,7 +12476,7 @@
         "Number": "Sing"
        },
        "dependency": "obl:mod",
-       "head": 5
+       "head": 4
       },
       {
        "surface": "basse",
@@ -12527,7 +12492,7 @@
         "Number": "Sing"
        },
        "dependency": "amod",
-       "head": 8
+       "head": 7
       },
       {
        "surface": ".",
@@ -12540,7 +12505,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 5
+       "head": 4
       }
      ],
      "multiword_tokens": [],
@@ -12873,31 +12838,12 @@
        "head": 1
       },
       {
-       "surface": "entr'",
-       "raw_lemma": "entrer",
-       "canonical_lemma": "entrer",
+       "surface": "entr'ouvrit",
+       "raw_lemma": "entrouvrir",
+       "canonical_lemma": "entrouvrir",
        "pos": "VERB",
        "span": [
         5,
-        10
-       ],
-       "morphology": {
-        "Tense": "Pres",
-        "Mood": "Ind",
-        "Person": "3",
-        "Number": "Sing",
-        "VerbForm": "Fin"
-       },
-       "dependency": "root",
-       "head": 1
-      },
-      {
-       "surface": "ouvrit",
-       "raw_lemma": "ouvrir",
-       "canonical_lemma": "ouvrir",
-       "pos": "VERB",
-       "span": [
-        10,
         16
        ],
        "morphology": {
@@ -12907,7 +12853,7 @@
         "Number": "Sing",
         "VerbForm": "Fin"
        },
-       "dependency": "xcomp",
+       "dependency": "root",
        "head": 1
       },
       {
@@ -12926,7 +12872,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 4
+       "head": 3
       },
       {
        "surface": "porte",
@@ -12942,7 +12888,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 2
+       "head": 1
       },
       {
        "surface": "et",
@@ -12955,7 +12901,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 6
+       "head": 5
       },
       {
        "surface": "jeta",
@@ -12992,7 +12938,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 8
+       "head": 7
       },
       {
        "surface": "coup",
@@ -13008,7 +12954,7 @@
         "Number": "Sing"
        },
        "dependency": "obj",
-       "head": 6
+       "head": 5
       },
       {
        "surface": "d'",
@@ -13021,7 +12967,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 10
+       "head": 9
       },
       {
        "surface": "œil",
@@ -13037,7 +12983,7 @@
         "Number": "Sing"
        },
        "dependency": "nmod",
-       "head": 8
+       "head": 7
       },
       {
        "surface": "dans",
@@ -13050,7 +12996,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 13
+       "head": 12
       },
       {
        "surface": "le",
@@ -13068,7 +13014,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 13
+       "head": 12
       },
       {
        "surface": "couloir",
@@ -13084,7 +13030,7 @@
         "Number": "Sing"
        },
        "dependency": "obl:arg",
-       "head": 6
+       "head": 5
       },
       {
        "surface": ".",
@@ -15674,7 +15620,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         33,
         37
@@ -32457,7 +32403,7 @@
        "surface": "plus",
        "raw_lemma": "plus",
        "canonical_lemma": "plus",
-       "pos": "ADV",
+       "pos": "PART",
        "span": [
         63,
         67
@@ -37317,78 +37263,6 @@
   },
   {
    "scope": "target",
-   "id": "el-04",
-   "span": [
-    3,
-    13
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-compound-split",
-   "ticket": "#3906"
-  },
-  {
-   "scope": "target",
-   "id": "el-04",
-   "span": [
-    3,
-    13
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-compound-split",
-   "ticket": "#3906"
-  },
-  {
-   "scope": "target",
-   "id": "el-06",
-   "span": [
-    5,
-    16
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-compound-split",
-   "ticket": "#3906"
-  },
-  {
-   "scope": "target",
-   "id": "inv-02",
-   "span": [
-    31,
-    42
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-compound-split",
-   "ticket": "#3906"
-  },
-  {
-   "scope": "target",
-   "id": "inv-03",
-   "span": [
-    23,
-    27
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "inv-03",
-   "span": [
-    23,
-    27
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
    "id": "inv-04",
    "span": [
     0,
@@ -37485,30 +37359,6 @@
   },
   {
    "scope": "target",
-   "id": "ng-01",
-   "span": [
-    33,
-    37
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "ng-01",
-   "span": [
-    33,
-    37
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
    "id": "op-06",
    "span": [
     25,
@@ -37542,30 +37392,6 @@
    "invariant": "upos",
    "defect": "tokenization-hyphenated-imperative",
    "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "or-06",
-   "span": [
-    63,
-    67
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "or-06",
-   "span": [
-    63,
-    67
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "negative-plus-retag",
-   "ticket": "#3904"
   },
   {
    "scope": "target",
