@@ -285,6 +285,7 @@ contract.
 | Pronominal identity | Pronominal and plain uses share the base verb: `je me lave` counts as *laver*, and a word in study as *aller* covers `s'en aller`. Contraction components never become content-word identities. |
 | Articles and gender | Conflicting or missing gender always gives a bare headword with no gender; the rules below need one supported gender. Consonant-initial nouns get `le`/`la`. Vowel-initial nouns get `l'` plus a gender label. An h-initial noun gets `le`/`la` only with the aspirated-h category; otherwise it shows the bare headword with gender, so *héros* is shown bare. Gender appears only on NOUN rows. |
 | IPA and plurals | `(ə)` is preserved verbatim. Untagged transcriptions and those tagged France, Europe or Paris are accepted; IPA is omitted when only other regional transcriptions exist. "invariable" is shown when the head says so. A missing plural, conjugation summary or IPA is omitted, never invented. |
+| Verb forms | A verb card shows the past participle and, in parentheses, the auxiliary its conjugation table names: *venir* → *venu (être)*, *prendre* → *pris (avoir)*. A table that names both auxiliaries shows both in its order (*passer* → *passé (avoir/être)*). Kaikki tags the participle but names the auxiliary only in the compound-tense head (`avoir + past participle`, `être + past participle`); both are read from those tagged forms, so a verb missing either part shows no line and nothing is invented. On the pinned 2026-09-02 dump, the regenerated index carries the line on 7,265 French verb rows, 33 of them naming both auxiliaries; 3,343 entries tagged for a conjugation template carry no forms, and 31 carry only one part. Noun forms and the German and Italian lines are unchanged. |
 | Contextual Gloss and translation | Requests are labelled "French". A card succeeds only with a defensible contextual Gloss and sentence translation; otherwise the [ADR 0100](../adr/0100-retryable-provider-omissions-preparation.md) retryable omission applies. `Il s'en va…` gets a "go away/leave" contextual Gloss. |
 | Provisioning and provenance | `fr` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the eight pinned artifacts (manifest `569db9d`, Hugging Face `caeb7742`) and verifies their sha256, failing fatally on a mismatch. The mechanism is generic, but only French uses it at launch. The marker records the French package selection and checksums, and serving is offline. The dictionary index records the Kaikki dump date (2026-09-02), extraction date (2026-10-03) and source hash. |
 | Failure isolation | A failed French warmup leaves `de`, `it` and `el` ready, and stored French labels stay legible. |
@@ -322,8 +323,8 @@ accuracy figure on real books.
   are not.
 
 The French contract adds no language enum, persistence table, migration or
-French-specific workflow state. Verb principal parts, a French sentence-quality
-rubric, a subject gate and cover-title article styling are deferred.
+French-specific workflow state. A French sentence-quality rubric, a subject gate
+and cover-title article styling are deferred.
 
 ### Licence and provenance
 

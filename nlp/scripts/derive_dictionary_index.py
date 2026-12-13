@@ -204,7 +204,7 @@ ITALIAN_OTHER_FORM_TAGS = frozenset(
     }
 )
 # A form carrying one of these tags is a variant, not the learner's first choice.
-ITALIAN_VARIANT_TAGS = frozenset(
+VARIANT_FORM_TAGS = frozenset(
     {
         "uncommon",
         "archaic",
@@ -217,6 +217,14 @@ ITALIAN_VARIANT_TAGS = frozenset(
         "regional",
     }
 )
+# French verb forms read the conjugation table's tagged forms too: the past
+# participle, and the auxiliary a compound-tense head names ("avoir + past
+# participle"). Agreement forms are not the learner's citation form.
+FRENCH_PAST_PARTICIPLE_SLOT = frozenset({"participle", "past"})
+FRENCH_OTHER_FORM_TAGS = frozenset({"plural", "masculine", "feminine"})
+FRENCH_AUXILIARY_HEAD_TAGS = frozenset({"infinitive", "multiword-construction"})
+FRENCH_AUXILIARIES = frozenset({"avoir", "être"})
+FRENCH_PAST_PARTICIPLE_SUFFIX = " + past participle"
 # Wiktionary accents these one-syllable forms, but ordinary spelling does not.
 ITALIAN_UNACCENTED_FORMS = {"hò": "ho", "dò": "do"}
 ITALIAN_ACCENTED_VOWELS = str.maketrans("àèéìíòóùú", "aeeiioouu")
@@ -590,7 +598,7 @@ def italian_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
 def italian_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
     """The first non-variant form carrying every required tag, or ""."""
     for text, tags in tagged:
-        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | ITALIAN_VARIANT_TAGS):
+        if required <= tags and not tags & (ITALIAN_OTHER_FORM_TAGS | VARIANT_FORM_TAGS):
             return text
     return ""
 
@@ -620,13 +628,62 @@ def italian_principal_parts(forms: object) -> str:
     return " · ".join([*parts, auxiliary] if auxiliary else parts)
 
 
-def principal_parts_for(language: str, upos: str, item: dict) -> str:
-    # French verbs have no principal parts or conjugation summary in the
-    # index: the German extractor is not reused, and nothing is invented.
-    if language in {"el", FRENCH_LANGUAGE} or upos != "VERB":
+def french_tagged_forms(forms: object) -> list[tuple[str, set[str]]]:
+    """The entry's usable forms, each with its lowercased tags."""
+    tagged = []
+    for form in forms if isinstance(forms, list) else []:
+        if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+            continue
+        text = " ".join(form["form"].strip().split())
+        if text and text != "-":
+            tagged.append((text, {tag.casefold() for tag in values(form.get("tags"))}))
+    return tagged
+
+
+def french_slot_form(tagged: list[tuple[str, set[str]]], required: frozenset[str]) -> str:
+    """The first non-variant form carrying every required tag, or ""."""
+    for text, tags in tagged:
+        if required <= tags and not tags & (FRENCH_OTHER_FORM_TAGS | VARIANT_FORM_TAGS):
+            return text
+    return ""
+
+
+def french_auxiliaries(tagged: list[tuple[str, set[str]]]) -> str:
+    """Every auxiliary a compound-tense head names, joined by "/" in its order."""
+    found: list[str] = []
+    for text, tags in tagged:
+        if not tags >= FRENCH_AUXILIARY_HEAD_TAGS:
+            continue
+        auxiliary = text.removesuffix(FRENCH_PAST_PARTICIPLE_SUFFIX).strip()
+        if auxiliary in FRENCH_AUXILIARIES and auxiliary not in found:
+            found.append(auxiliary)
+    return "/".join(found)
+
+
+def french_verb_forms(forms: object) -> str:
+    """The past participle, then the auxiliary or auxiliaries it takes.
+
+    Both parts are required, and only the entry's tagged forms are read, so
+    nothing is invented. A verb taking both auxiliaries keeps the table's
+    order ("passé · avoir/être").
+    """
+    tagged = french_tagged_forms(forms)
+    participle = french_slot_form(tagged, FRENCH_PAST_PARTICIPLE_SLOT)
+    auxiliary = french_auxiliaries(tagged)
+    if not participle or not auxiliary:
         return ""
-    if language == "it":
+    return " · ".join([participle, auxiliary])
+
+
+def principal_parts_for(language: str, upos: str, item: dict) -> str:
+    # Modern Greek verbs have no principal parts in the index: nothing is
+    # invented for them.
+    if language == "el" or upos != "VERB":
+        return ""
+    if language == ITALIAN_LANGUAGE:
         return italian_principal_parts(item.get("forms"))
+    if language == FRENCH_LANGUAGE:
+        return french_verb_forms(item.get("forms"))
     for template in item.get("head_templates", []):
         if not isinstance(template, dict):
             continue

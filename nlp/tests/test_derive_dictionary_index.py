@@ -293,6 +293,31 @@ def test_derivation_extracts_italian_principal_parts_from_tagged_forms(tmp_path:
     }
 
 
+def test_derivation_extracts_french_verb_forms_from_tagged_forms(tmp_path: Path):
+    module = load_script()
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(
+        Path(__file__).parents[1] / "testdata" / "dictionary_french_verb_forms.jsonl",
+        output,
+        "fixture-v1",
+    )
+
+    connection = sqlite3.connect(output)
+    rows = dict(connection.execute("SELECT lemma, principal_parts FROM entries"))
+    connection.close()
+    assert rows == {
+        "venir": "venu · être",
+        "prendre": "pris · avoir",
+        "passer": "passé · avoir/être",
+        "vêtir": "vêtu · avoir",
+        "bénir": "bénit · avoir",
+        "falloir": "fallu · avoir",
+        "férir": "",
+        "gésir": "",
+        "haïr": "",
+    }
+
+
 def test_italian_spelling_keeps_only_the_final_accent():
     module = load_script()
 
