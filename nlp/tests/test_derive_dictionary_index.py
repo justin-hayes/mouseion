@@ -597,6 +597,59 @@ def test_modern_greek_fixture_preserves_dictionary_morphology(tmp_path: Path):
     assert rows["είμαι"][-1] == ""
 
 
+def test_modern_greek_verbs_record_their_aorist_from_tagged_forms(tmp_path: Path):
+    module = load_script()
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(
+        Path(__file__).parents[1] / "testdata" / "dictionary_greek_fixture.jsonl",
+        output,
+        "fixture-v1",
+    )
+
+    connection = sqlite3.connect(output)
+    principal_parts = dict(
+        connection.execute("SELECT lemma, principal_parts FROM entries WHERE upos = 'VERB'")
+    )
+    connection.close()
+
+    # A regular verb: its active aorist and then its passive aorist.
+    assert principal_parts["γράφω"] == "έγραψα · γράφτηκα"
+    # A suppletive verb: the aorist is unrelated to the present.
+    assert principal_parts["βλέπω"] == "είδα · ειδώθηκα"
+    # A deponent: its passive-tagged past is its own aorist, so it stands alone.
+    assert principal_parts["έρχομαι"] == "ήρθα"
+    # A verb the dictionary records no aorist for has no line.
+    assert principal_parts["τρέμω"] == ""
+    # Without a conjugation table, the head template's simple past is the aorist.
+    assert principal_parts["λύω"] == "έλυσα"
+    # A defective verb's only past is its imperfect, not an aorist.
+    assert principal_parts["έχω"] == ""
+    # The verb with no tagged forms at all is unchanged.
+    assert principal_parts["είμαι"] == ""
+
+
+def test_modern_greek_aorist_skips_variants_and_footnotes():
+    module = load_script()
+    tags = ["active", "first-person", "indicative", "past", "perfective", "singular"]
+
+    forms = [
+        {"form": "υπερέβηκα¹", "tags": tags},
+        {"form": "υπερέβηκα", "tags": [*tags, "rare"]},
+        {"form": "υπερέβηκα", "tags": tags},
+    ]
+
+    assert module.modern_greek_aorist(forms) == ("υπερέβηκα", "")
+
+    summary = [{"form": "έλυσα", "tags": ["past"]}]
+    assert module.modern_greek_aorist(summary) == ("έλυσα", "")
+
+    defective = [
+        {"form": "είχα", "tags": ["past"]},
+        {"form": "είχα", "tags": ["active", "first-person", "imperfect", "indicative", "singular"]},
+    ]
+    assert module.modern_greek_aorist(defective) == ("", "")
+
+
 def test_remaining_analyzer_upos_tags_are_retained(tmp_path: Path):
     module = load_script()
     source = tmp_path / "pos.jsonl"
