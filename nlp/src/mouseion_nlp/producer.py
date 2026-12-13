@@ -412,8 +412,24 @@ def _french_lemma_exceptions_path() -> Path:
 
 
 # A French exception keyed by folded surface, analyzer UPOS and reviewed
-# morphology; its value is the reviewed lemma and an optional reviewed UPOS.
+# morphology; its value is the reviewed repair.
 FrenchLemmaExceptionKey = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+@dataclass(frozen=True)
+class FrenchLemmaException:
+    """One reviewed French lemma repair and its optional head guard.
+
+    A guard restricts the repair to a reviewed construction: the token's head
+    must carry the named lemma (``faire``) through one of the reviewed
+    dependencies (``obj`` or ``xcomp``). *Semblant* under *faire* is a noun; a
+    participle or gerund of *sembler* is not.
+    """
+
+    lemma: str
+    target_upos: str | None = None
+    head_lemma: str | None = None
+    head_dependencies: frozenset[str] = frozenset()
 
 
 def _valid_french_lemma_exception_morphology(morphology: object) -> bool:
@@ -431,17 +447,48 @@ def _valid_french_lemma_exception_target_upos(target_upos: object) -> bool:
     )
 
 
+def _french_lemma_exception_head(
+    record: object,
+) -> tuple[str | None, frozenset[str]]:
+    """Read a record's optional head guard: a lemma and its dependencies.
+
+    An absent guard is valid and matches any head. A guard must name a non-empty
+    lemma and at least one dependency, so a review can never half-restrict a
+    repair and quietly widen it back to every token.
+    """
+    head = record.get("head") if isinstance(record, dict) else None
+    if head is None:
+        return None, frozenset()
+    if not isinstance(head, dict):
+        raise ValueError(f"malformed French lemma exception: {record!r}")
+    lemma = head.get("lemma")
+    dependencies = head.get("dependencies")
+    well_formed_dependencies = isinstance(dependencies, list) and all(
+        isinstance(dependency, str) and dependency and dependency.strip() == dependency
+        for dependency in dependencies
+    )
+    if (
+        not isinstance(lemma, str)
+        or not lemma
+        or lemma != lemma.strip()
+        or not well_formed_dependencies
+        or not dependencies
+    ):
+        raise ValueError(f"malformed French lemma exception: {record!r}")
+    return lemma, frozenset(dependencies)
+
+
 def load_french_lemma_exceptions(
     path: Path | None = None,
-) -> dict[FrenchLemmaExceptionKey, tuple[str, str | None]]:
+) -> dict[FrenchLemmaExceptionKey, FrenchLemmaException]:
     """Load and validate the reviewed French lemma-exception table.
 
     The table repairs an analyzer lemma error on a correctly tokenized word,
     keyed by the cleaned surface, its UPOS and a reviewed morphology subset
-    (``VerbForm=Part``). A record may also set the reviewed UPOS. A malformed
-    record or an override target absent from the committed Study frequency
-    table is an error, so an exception can only name a word the learner could
-    study.
+    (``VerbForm=Part``). A record may also set the reviewed UPOS and an optional
+    head guard. A malformed record or an override target absent from the
+    committed Study frequency table is an error, so an exception can only name a
+    word the learner could study.
     """
     with (path or _french_lemma_exceptions_path()).open(encoding="utf-8") as source:
         document = json.load(source)
@@ -449,7 +496,7 @@ def load_french_lemma_exceptions(
     if not isinstance(records, list) or not records:
         raise ValueError("the French lemma-exception table has no exceptions")
     frequency = french_study_frequency()
-    exceptions: dict[FrenchLemmaExceptionKey, tuple[str, str | None]] = {}
+    exceptions: dict[FrenchLemmaExceptionKey, FrenchLemmaException] = {}
     for record in records:
         if not isinstance(record, dict):
             raise ValueError(f"malformed French lemma exception: {record!r}")
@@ -471,6 +518,7 @@ def load_french_lemma_exceptions(
             or not _valid_french_lemma_exception_target_upos(target_upos)
         ):
             raise ValueError(f"malformed French lemma exception: {record!r}")
+        head_lemma, head_dependencies = _french_lemma_exception_head(record)
         key = (surface.casefold(), upos, tuple(sorted(morphology.items())))
         if key in exceptions:
             raise ValueError(f"duplicate French lemma exception {key!r}")
@@ -479,7 +527,12 @@ def load_french_lemma_exceptions(
                 f"French lemma exception {surface!r} -> {lemma!r} "
                 "is not in the Study frequency table"
             )
-        exceptions[key] = (lemma, target_upos)
+        exceptions[key] = FrenchLemmaException(
+            lemma=lemma,
+            target_upos=target_upos,
+            head_lemma=head_lemma,
+            head_dependencies=head_dependencies,
+        )
     return exceptions
 
 
@@ -2261,24 +2314,46 @@ class Producer:
         reviewed morphology subset, so a homograph with a different tag keeps
         the analyzer's lemma. It runs after the other French repairs and before
         canonicalization. A record may also set the reviewed UPOS (*faire
-        semblant* is a noun). The raw lemma and the source text stay untouched;
-        only the canonical lemma and, on a reviewed retag, the UPOS change.
+        semblant* is a noun) and guard the repair on the token's head, so a
+        participle or gerund of *sembler* outside *faire* keeps its analysis.
+        The raw lemma and the source text stay untouched; only the canonical
+        lemma and, on a reviewed retag, the UPOS change.
         """
-        for token in tokens:
+        for ordinal, token in enumerate(tokens):
             surface = _french_folded_surface(token.surface)
             morphology = token.morphology
-            for (reviewed_surface, reviewed_upos, features), (
-                lemma,
-                target_upos,
-            ) in FRENCH_LEMMA_EXCEPTIONS.items():
+            for (
+                reviewed_surface,
+                reviewed_upos,
+                features,
+            ), exception in FRENCH_LEMMA_EXCEPTIONS.items():
                 if reviewed_surface != surface or reviewed_upos != token.pos:
                     continue
                 if not all(morphology.get(name) == value for name, value in features):
                     continue
-                token.canonical_lemma = cls._canonical_lemma("fr", lemma)
-                if target_upos is not None:
-                    token.pos = target_upos
+                if exception.head_lemma is not None and not cls._french_head_matches(
+                    tokens, ordinal, exception
+                ):
+                    continue
+                token.canonical_lemma = cls._canonical_lemma("fr", exception.lemma)
+                if exception.target_upos is not None:
+                    token.pos = exception.target_upos
                 break
+
+    @staticmethod
+    def _french_head_matches(
+        tokens: list[Any], ordinal: int, exception: FrenchLemmaException
+    ) -> bool:
+        """Whether a token's head carries the exception's reviewed lemma and relation."""
+        if exception.head_lemma is None:
+            return True
+        head = tokens[ordinal].head
+        if not isinstance(head, int) or not 0 <= head < len(tokens) or head == ordinal:
+            return False
+        if tokens[ordinal].dependency not in exception.head_dependencies:
+            return False
+        head_lemma = _french_folded_surface(tokens[head].canonical_lemma)
+        return head_lemma == exception.head_lemma.casefold()
 
     @staticmethod
     def _retag_italian_ordinals(tokens: list[Any]) -> None:

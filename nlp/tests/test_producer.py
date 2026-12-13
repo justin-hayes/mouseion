@@ -16,6 +16,7 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    FrenchLemmaException,
     TokenizerToken,
     load_french_lemma_exceptions,
     load_italian_lemma_exceptions,
@@ -2116,7 +2117,6 @@ def test_italian_lemma_exception_loader_rejects_a_target_outside_the_frequency_t
         ("paissaient", "paisser", "VERB", "Mood=Ind|VerbForm=Fin", "paître", "VERB"),
         ("prud'hommes", "prud'home", "NOUN", "Number=Plur", "prud'homme", "NOUN"),
         ("clous", "clous", "NOUN", "Number=Plur", "clou", "NOUN"),
-        ("semblant", "sembler", "VERB", "VerbForm=Inf", "semblant", "NOUN"),
     ],
 )
 def test_french_lemma_exceptions_repair_the_reviewed_analyzer_errors(  # noqa: PLR0913
@@ -2129,6 +2129,91 @@ def test_french_lemma_exceptions_repair_the_reviewed_analyzer_errors(  # noqa: P
 
     observed = sentence.tokens[0]
     assert (observed.raw_lemma, observed.canonical_lemma, observed.pos) == (raw_lemma, lemma, pos)
+
+
+def test_french_semblant_under_faire_is_the_reviewed_noun() -> None:
+    """*faire semblant* retags the noun when its head is the reviewed *faire*."""
+    text = "fait semblant"
+    tokens = [
+        token("fait", word("fait", "faire", "VERB", "VerbForm=Part", 0, 4, id=1)),
+        token(
+            "semblant",
+            word(
+                "semblant",
+                "sembler",
+                "VERB",
+                "VerbForm=Inf",
+                5,
+                13,
+                id=2,
+                head=1,
+                deprel="obj",
+            ),
+        ),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    observed = sentence.tokens[1]
+    assert (observed.raw_lemma, observed.canonical_lemma, observed.pos) == (
+        "sembler",
+        "semblant",
+        "NOUN",
+    )
+
+
+def test_french_semblant_outside_faire_keeps_its_analysis() -> None:
+    """A participle of *sembler* not headed by *faire* keeps the analyzer's lemma and UPOS."""
+    text = "semblant dire"
+    tokens = [
+        token(
+            "semblant",
+            word(
+                "semblant",
+                "sembler",
+                "VERB",
+                "VerbForm=Inf",
+                0,
+                8,
+                id=1,
+                head=2,
+                deprel="advcl",
+            ),
+        ),
+        token("dire", word("dire", "dire", "VERB", "VerbForm=Inf", 9, 13, id=2)),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    observed = sentence.tokens[0]
+    assert (observed.canonical_lemma, observed.pos) == ("sembler", "VERB")
+
+
+def test_french_semblant_under_faire_needs_the_reviewed_relation() -> None:
+    """A *faire* head through another relation keeps the participle's analysis."""
+    text = "fait semblant"
+    tokens = [
+        token("fait", word("fait", "faire", "VERB", "VerbForm=Part", 0, 4, id=1)),
+        token(
+            "semblant",
+            word(
+                "semblant",
+                "sembler",
+                "VERB",
+                "VerbForm=Inf",
+                5,
+                13,
+                id=2,
+                head=1,
+                deprel="advcl",
+            ),
+        ),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    observed = sentence.tokens[1]
+    assert (observed.canonical_lemma, observed.pos) == ("sembler", "VERB")
 
 
 @pytest.mark.parametrize(
@@ -2196,7 +2281,7 @@ def test_french_lemma_exceptions_apply_before_canonicalization(monkeypatch) -> N
     monkeypatch.setitem(
         producer_module.FRENCH_LEMMA_EXCEPTIONS,
         ("fiche", "ADJ", ()),
-        ("Ficher", None),
+        FrenchLemmaException("Ficher"),
     )
     tokens = [token("fiche", word("fiche", "fiche", "ADJ", None, 0, 5, id=1))]
 
@@ -2314,7 +2399,9 @@ def test_french_lemma_exception_loader_rejects_a_target_outside_the_frequency_ta
         load_french_lemma_exceptions(path)
 
 
-def test_french_lemma_exception_loader_reads_morphology_and_target_upos(tmp_path: Path) -> None:
+def test_french_lemma_exception_loader_reads_morphology_target_upos_and_head(
+    tmp_path: Path,
+) -> None:
     path = tmp_path / "french_lemma_exceptions.json"
     path.write_text(
         json.dumps(
@@ -2326,6 +2413,7 @@ def test_french_lemma_exception_loader_reads_morphology_and_target_upos(tmp_path
                         "morphology": {"VerbForm": "Inf"},
                         "lemma": "semblant",
                         "pos": "NOUN",
+                        "head": {"lemma": "faire", "dependencies": ["obj", "xcomp"]},
                     }
                 ]
             }
@@ -2334,8 +2422,50 @@ def test_french_lemma_exception_loader_reads_morphology_and_target_upos(tmp_path
     )
 
     assert load_french_lemma_exceptions(path) == {
-        ("semblant", "VERB", (("VerbForm", "Inf"),)): ("semblant", "NOUN")
+        ("semblant", "VERB", (("VerbForm", "Inf"),)): FrenchLemmaException(
+            lemma="semblant",
+            target_upos="NOUN",
+            head_lemma="faire",
+            head_dependencies=frozenset({"obj", "xcomp"}),
+        )
     }
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        "faire",
+        {"lemma": "faire"},
+        {"lemma": "faire", "dependencies": []},
+        {"lemma": "", "dependencies": ["obj"]},
+        {"dependencies": ["obj"]},
+        {"lemma": "faire", "dependencies": ["obj", ""]},
+    ],
+)
+def test_french_lemma_exception_loader_rejects_a_malformed_head(
+    tmp_path: Path, head: object
+) -> None:
+    path = tmp_path / "french_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {
+                        "surface": "semblant",
+                        "upos": "VERB",
+                        "morphology": {"VerbForm": "Inf"},
+                        "lemma": "semblant",
+                        "pos": "NOUN",
+                        "head": head,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed French lemma exception"):
+        load_french_lemma_exceptions(path)
 
 
 def test_italian_person_entity_does_not_cover_a_recovered_verb() -> None:
