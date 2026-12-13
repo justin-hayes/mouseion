@@ -41,9 +41,14 @@ contract where a live model or database is unavailable:
 4. selection aggregates canonical content-word lemmas while filtering
    punctuation, determiners, adpositions, pronouns, conjunctions, and proper
    names under the same rules used for German;
-5. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
+5. the closed-list function words *non*, *mica* and *eccetera* (as ADV) and
+   *né* (as CCONJ or ADV) never become vocabulary in Italian, and they are
+   context stopwords for lexical sense ordering, under the same mechanism as
+   French negation (ADR 0102) and the Ancient Greek and Latin function words
+   (ADR 0140), under the domain eligibility rule (ADR 0180; #3876);
+6. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
    the learner's owner-scoped known and reserved vocabulary;
-6. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
+7. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
    the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
     Goal's prepared artifact and historical provenance.
 

@@ -49,6 +49,26 @@ func TestOccurrenceEligibleExcludesFrenchNegationAdverbs(t *testing.T) {
 // Dependency. None of them is compound:prt, so none excludes an occurrence.
 var agdtRelations = []string{"ATR", "ADV", "OBJ", "AuxY", "SBJ", "PRED", "AuxK", "AuxX", "AuxP", "COORD", "AuxC", "AuxZ", "PNOM", "ExD", "OCOMP", "ATV", "AtvV", "AuxG", "APOS"}
 
+// TestOccurrenceEligibleExcludesItalianFunctionWords covers the closed-list
+// words that would otherwise pass the part-of-speech filter: non, mica and
+// eccetera as ADV, and né as CCONJ (#3876). Content words and the homograph
+// pure stay eligible.
+func TestOccurrenceEligibleExcludesItalianFunctionWords(t *testing.T) {
+	for _, word := range []string{"non", "mica", "eccetera", "né"} {
+		assert.False(t, OccurrenceEligible("it", word, "ADV", "advmod"), word)
+	}
+	assert.False(t, OccurrenceEligible("it-IT", "né", "CCONJ", "cc"), "the reviewed corpus reads né as a conjunction")
+	assert.False(t, OccurrenceEligible("it", "né", "ADV", "advmod"), "the pinned treebank tags né a negation adverb")
+	assert.False(t, OccurrenceEligible("it", "non", "ADV", "neg"), "negation is a function word too")
+
+	assert.True(t, OccurrenceEligible("it", "casa", "NOUN", "obj"), "a content noun stays eligible")
+	assert.True(t, OccurrenceEligible("it", "caffè", "NOUN", "obj"))
+	assert.True(t, OccurrenceEligible("it", "puro", "ADJ", "amod"), "the content adjective stays eligible")
+	assert.True(t, OccurrenceEligible("it", "pure", "ADV", "advmod"), "the adverbial particle is not a listed word")
+	assert.True(t, OccurrenceEligible("de", "non", "ADV", "advmod"), "other languages are unaffected")
+	assert.True(t, OccurrenceEligible("it", "ne", "ADV", "advmod"), "French ne is scoped to French")
+}
+
 func TestOccurrenceEligibleIgnoresAGDTRelationsForGreek(t *testing.T) {
 	for _, relation := range agdtRelations {
 		t.Run(relation, func(t *testing.T) {
