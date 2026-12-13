@@ -5,7 +5,7 @@ Compares Stanza's Italian default lemma package (`lemma: combined_nocharlm`, use
 ## Provenance
 
 - Corpus: `nlp/tests/testdata/italian_golden_corpus.json` — Pinned-model golden corpus for Italian: the #3872 probe's 90 reviewed sentences in 13 categories (enclitic, procomplementare, pronominal, articulated-preposition, elision, accent, apocope, function-word, sentence-boundary, nominalisation, multiword-expression, proper-name, irregular-morphology). Expected sentence boundaries and tokens are the reviewed observations; each target records its surface, expected canonical lemma, UPOS, vocabulary decision and document-absolute Unicode code-point span. Sentences also record the reviewed Multiword-token and person Named-entity spans, and tokens carry the analyzer morphology, dependency and head the #3887 GDEX overlay reads. The optional allowlist holds one record per today's failing invariant: scope (boundary, token, target, multiword, entity), the corpus object's id and span, the check (python or go) and invariant that fails, its defect class and the ticket that owns the repair. A check fails when its allowlisted invariant starts passing, so each ticket deletes exactly its own records; accepted-model-limit records carry a reason instead of an owner.
-- Corpus SHA-256: `70e9ec3d16f98f9ceaa428409d3bd484742102aa33557e9a77d03b82a39e0f04`
+- Corpus SHA-256: `0e70d0a7abc169ef144e02c13562da87d0e5fb567435a3c36731384720ec5260`
 - Stanza version: `1.15.1`
 - Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the variant lemma checkpoint)
 - Regenerate: `STANZA_RESOURCES_DIR=.stanza_resources PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_italian_lemma_package.py`
@@ -31,8 +31,8 @@ Both runs use the real `Producer` over the whole corpus. The product pipeline su
 
 | Measure | `combined_nocharlm` (current) | `combined_charlm` (variant) | Delta |
 | --- | ---: | ---: | ---: |
-| Raw lemma matches | 360 (93.3%) | 361 (93.5%) | +1 |
-| Canonical lemma matches | 359 (93.0%) | 360 (93.3%) | +1 |
+| Raw lemma matches | 359 (93.0%) | 360 (93.3%) | +1 |
+| Canonical lemma matches | 360 (93.3%) | 361 (93.5%) | +1 |
 
 - Targets whose raw or canonical lemma changed: 8
 - Fixed by the variant: 2 (`arrossì`, `dirgli`)
@@ -76,7 +76,7 @@ The five targets the #3872 probe recorded as Stanza lemma errors on correctly to
 | accent | 36 | 36 | 36 | +0 | 0 |
 | apocope | 29 | 27 | 27 | +0 | 0 |
 | function-word | 28 | 27 | 27 | +0 | 0 |
-| sentence-boundary | 41 | 36 | 36 | +0 | 1 |
+| sentence-boundary | 41 | 35 | 35 | +0 | 1 |
 | nominalisation | 20 | 20 | 20 | +0 | 0 |
 | multiword-expression | 27 | 27 | 27 | +0 | 0 |
 | proper-name | 26 | 26 | 26 | +0 | 0 |
@@ -97,21 +97,7 @@ The variant declares the same `conll17` forward and backward character models th
 
 ## Recommendation
 
-Keep `lemma: combined_nocharlm`. The variant gains one target on the corpus
-raw-lemma score (360 -> 361, +0.3 percentage points) and one on the canonical
-score. It fixes the `arrossì` hallucination and the invented `dirglire` clitic
-lemma, but it changes eight targets and introduces its own bad lemmas on words
-the target score never reaches: the preposition `col` becomes the noun `mosto`
-and `coi` becomes `co`. Four of the five D5 targets stay wrong (`spensero` only
-moves from `spendere` to the non-word `spengere`; `accorse`, `pentito` and
-`addormentati` are unchanged). The one corpus-listed regression, `Senz'` ->
-`senza`, is pending the #3873 canonical profile, whose apostrophe-apocope table
-wants exactly `senza`, so it is not by itself a reason to reject the
-checkpoint. A one-target gain does not justify a 6.25 MiB checkpoint, a fresh
-Book-evidence change and the Italian identity bump that follows. The reviewed
-lemma-exception table and invented-lemma fallback remain necessary under either
-package.
-
+Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma score from 359 to 360 (+0.3 percentage points) and the canonical score from 360 to 361. It fixes the `arrossì` hallucination and the invented `dirglire` clitic lemma, but it changes 8 targets and introduces its own bad lemmas on words the target score never reaches: the preposition `col` becomes the noun `mosto` and `coi` becomes `co`. Four of the five D5 targets stay wrong: `spensero` changes to a different wrong lemma, and `accorse`, `pentito` and `addormentati` are unchanged. The one corpus-listed regression, `Senz'` -> `senza`, is a pending-policy target: the corpus records today's UD base form `senz`, and the #3873 identity spec's apocope table may adopt the full `senza`, so it is not by itself a reason to reject the checkpoint. A marginal score change does not justify a 6.25 MiB checkpoint, a fresh Book-evidence change and the Italian identity bump that follows. The reviewed lemma-exception table and invented-lemma fallback remain necessary under either package.
 
 ## Every corpus target
 
@@ -386,7 +372,7 @@ package.
 | sent-08 | `XVII` | `XVII` | `diciassettesimo` | `diciassettesimo` | same (miss) |  |
 | sent-08 | `secolo` | `secolo` | `secolo` | `secolo` | same (match) |  |
 | sent-08 | `completata` | `completare` | `completare` | `completare` | same (match) |  |
-| sent-08 | `1°` | `1°` | `1°` | `1°` | same (match) |  |
+| sent-08 | `1°` | `1` | `1°` | `1°` | same (miss) |  |
 | sent-08 | `maggio` | `maggio` | `maggio` | `maggio` | same (match) |  |
 | sent-08 | `festa` | `festa` | `festa` | `festa` | same (match) |  |
 | sent-09 | `XIV` | `xiv` | `XIV` | `XIV` | same (match) |  |

@@ -55,22 +55,38 @@ MODEL_FILES = {
 EXIT_OK = 0
 EXIT_SKIPPED = 3
 
-RECOMMENDATION = """\
-Keep `lemma: combined_nocharlm`. The variant gains one target on the corpus
-raw-lemma score (360 -> 361, +0.3 percentage points) and one on the canonical
-score. It fixes the `arrossì` hallucination and the invented `dirglire` clitic
-lemma, but it changes eight targets and introduces its own bad lemmas on words
-the target score never reaches: the preposition `col` becomes the noun `mosto`
-and `coi` becomes `co`. Four of the five D5 targets stay wrong (`spensero` only
-moves from `spendere` to the non-word `spengere`; `accorse`, `pentito` and
-`addormentati` are unchanged). The one corpus-listed regression, `Senz'` ->
-`senza`, is pending the #3873 canonical profile, whose apostrophe-apocope table
-wants exactly `senza`, so it is not by itself a reason to reject the
-checkpoint. A one-target gain does not justify a 6.25 MiB checkpoint, a fresh
-Book-evidence change and the Italian identity bump that follows. The reviewed
-lemma-exception table and invented-lemma fallback remain necessary under either
-package.
-"""
+
+def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning) -> str:
+    total = len(results)
+    raw_current = sum(result.current_match for result in results)
+    raw_variant = sum(result.variant_match for result in results)
+    canonical_current = sum(result.current_canonical_match for result in results)
+    canonical_variant = sum(result.variant_canonical_match for result in results)
+    changed = sum(result.changed for result in results)
+    points = 100 * (raw_variant - raw_current) / total if total else 0.0
+    current_size = provisioning.sizes.get("lemma combined_nocharlm") or 0
+    variant_size = provisioning.sizes.get("lemma combined_charlm") or 0
+    growth = f"{(variant_size - current_size) / 2**20:.2f} MiB"
+    return (
+        "Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma "
+        f"score from {raw_current} to {raw_variant} ({points:+.1f} percentage "
+        f"points) and the canonical score from {canonical_current} to "
+        f"{canonical_variant}. It fixes the `arrossì` hallucination and the "
+        "invented `dirglire` clitic lemma, but it changes "
+        f"{changed} targets and introduces its own bad lemmas on words the target "
+        "score never reaches: the preposition `col` becomes the noun `mosto` and "
+        "`coi` becomes `co`. Four of the five D5 targets stay wrong: `spensero` "
+        "changes to a different wrong lemma, and `accorse`, `pentito` and "
+        "`addormentati` are unchanged. The one corpus-listed regression, `Senz'` "
+        "-> `senza`, is a pending-policy target: the corpus records today's UD "
+        "base form `senz`, and the #3873 identity spec's apocope table may adopt "
+        "the full `senza`, so it is not by itself a reason to reject the "
+        "checkpoint. "
+        f"A marginal score change does not justify a {growth} checkpoint, a fresh "
+        "Book-evidence change and the Italian identity bump that follows. The "
+        "reviewed lemma-exception table and invented-lemma fallback remain "
+        "necessary under either package."
+    )
 
 
 @dataclass(frozen=True)
@@ -464,7 +480,7 @@ def render_report(
             "",
             "## Recommendation",
             "",
-            RECOMMENDATION,
+            _recommendation(results, provisioning),
             "",
             "## Every corpus target",
             "",
