@@ -712,7 +712,7 @@ func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t
 
 	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, greek.ID, greekSource.ID, offer.PublishedRunID, offer.Target.Key())
 	require.NoError(t, err)
-	completed, err := h.service.Wait(t, h.owner, update.ID)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
 	require.NoError(t, err)
 	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
 	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, greek.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
