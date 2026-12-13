@@ -6757,7 +6757,7 @@
       {
        "surface": "fiche",
        "raw_lemma": "fiche",
-       "canonical_lemma": "fiche",
+       "canonical_lemma": "ficher",
        "pos": "VERB",
        "span": [
         8,
@@ -6988,7 +6988,8 @@
         8,
         13
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "fait",
@@ -12649,7 +12650,7 @@
       {
        "surface": "prud’hommes",
        "raw_lemma": "prud'home",
-       "canonical_lemma": "prud'home",
+       "canonical_lemma": "prud'homme",
        "pos": "NOUN",
        "span": [
         27,
@@ -12770,7 +12771,8 @@
         27,
         38
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "conseil",
@@ -19079,8 +19081,8 @@
       {
        "surface": "semblant",
        "raw_lemma": "sembler",
-       "canonical_lemma": "sembler",
-       "pos": "VERB",
+       "canonical_lemma": "semblant",
+       "pos": "NOUN",
        "span": [
         33,
         41
@@ -19176,7 +19178,8 @@
         33,
         41
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "fait",
@@ -21293,7 +21296,7 @@
       {
        "surface": "clous",
        "raw_lemma": "clous",
-       "canonical_lemma": "clous",
+       "canonical_lemma": "clou",
        "pos": "NOUN",
        "span": [
         27,
@@ -21690,7 +21693,8 @@
         27,
         32
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "remise",
@@ -24206,7 +24210,7 @@
       {
        "surface": "tue",
        "raw_lemma": "tuer",
-       "canonical_lemma": "tuer",
+       "canonical_lemma": "taire",
        "pos": "VERB",
        "span": [
         94,
@@ -24244,7 +24248,8 @@
         94,
         97
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       }
      ]
     },
@@ -26207,7 +26212,7 @@
       {
        "surface": "crû",
        "raw_lemma": "croire",
-       "canonical_lemma": "croire",
+       "canonical_lemma": "croître",
        "pos": "VERB",
        "span": [
         36,
@@ -26394,7 +26399,8 @@
         36,
         39
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "cru",
@@ -27910,7 +27916,7 @@
       {
        "surface": "paissaient",
        "raw_lemma": "paisser",
-       "canonical_lemma": "paisser",
+       "canonical_lemma": "paître",
        "pos": "VERB",
        "span": [
         12,
@@ -28171,7 +28177,8 @@
         12,
         22
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "reprenaient",
@@ -37041,7 +37048,7 @@
       {
        "surface": "fous",
        "raw_lemma": "fou",
-       "canonical_lemma": "fou",
+       "canonical_lemma": "foutre",
        "pos": "VERB",
        "span": [
         23,
@@ -37133,7 +37140,8 @@
         23,
         27
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "Ouais",
@@ -37255,18 +37263,6 @@
   },
   {
    "scope": "target",
-   "id": "el-05",
-   "span": [
-    27,
-    38
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
-  },
-  {
-   "scope": "target",
    "id": "inv-03",
    "span": [
     23,
@@ -37372,30 +37368,6 @@
    "invariant": "upos",
    "defect": "tokenization-hyphenated-imperative",
    "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "mw-04",
-   "span": [
-    33,
-    41
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "mw-04",
-   "span": [
-    33,
-    41
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-error",
-   "ticket": "#3908"
   },
   {
    "scope": "target",
@@ -37408,18 +37380,6 @@
    "invariant": "upos",
    "defect": "upos-error",
    "ticket": "#3915"
-  },
-  {
-   "scope": "target",
-   "id": "na-01",
-   "span": [
-    12,
-    22
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
   },
   {
    "scope": "boundary",
@@ -37468,18 +37428,6 @@
    "invariant": "boundaries",
    "defect": "sentence-boundary",
    "ticket": "#3902"
-  },
-  {
-   "scope": "target",
-   "id": "op-04",
-   "span": [
-    8,
-    13
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
   },
   {
    "scope": "target",
@@ -37607,42 +37555,6 @@
   },
   {
    "scope": "target",
-   "id": "rg-07",
-   "span": [
-    23,
-    27
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "sb-02",
-   "span": [
-    27,
-    32
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
-  },
-  {
-   "scope": "target",
-   "id": "sb-07",
-   "span": [
-    94,
-    97
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
-  },
-  {
-   "scope": "target",
    "id": "sb-08",
    "span": [
     0,
@@ -37680,18 +37592,6 @@
    "invariant": "boundaries",
    "defect": "sentence-boundary",
    "ticket": "#3902"
-  },
-  {
-   "scope": "target",
-   "id": "vm-04",
-   "span": [
-    36,
-    39
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "ticket": "#3908"
   },
   {
    "scope": "boundary",

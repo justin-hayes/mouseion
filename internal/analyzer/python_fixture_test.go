@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	mouseionv1 "github.com/justin-hayes/mouseion/gen/go/mouseion/v1"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -77,7 +78,7 @@ func TestGoConsumesFrenchStanzaRegressionFixture(t *testing.T) {
 	require.NoError(t, protojson.Unmarshal(payload, corpus), "unmarshal French Python fixture")
 	require.Equal(t, "fr", corpus.GetLanguage())
 	require.Equal(t, "french", corpus.GetNormalizationProfile().GetName(), "the producer records the French profile")
-	require.Equal(t, "4", corpus.GetNormalizationProfile().GetVersion())
+	require.Equal(t, canonicalization.FrenchProfileVersion, corpus.GetNormalizationProfile().GetVersion())
 	require.Len(t, corpus.GetSentences(), 15)
 	sentences := corpus.GetSentences()
 
