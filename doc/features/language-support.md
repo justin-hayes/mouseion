@@ -88,9 +88,11 @@ never allowlisted, because a policy decision and a model limit are different
 categories with different exits. The limits are the pinned model tagging the
 common noun *monti* a person and PROPN, the main verb *volere* AUX, the
 quantifier *poca* and the adjective *pure* ADV, and the boat name *Speranza*
-NOUN, where the corpus reviews the content-word reading, plus *né* ADV where the
-corpus reviews CCONJ, a tag disagreement that leaves eligibility unchanged
-because both tags are function words.
+NOUN, where the corpus reviews the content-word reading; the focus particle
+*pure*, which the corpus reviews as ineligible but which shares the ADV tag
+with a real adverb; and *né* ADV where the corpus reviews CCONJ, a tag
+disagreement that leaves eligibility unchanged because both tags are function
+words.
 
 ### Acceptance checks
 
@@ -138,7 +140,9 @@ learner's own books.
   quantifier *poca* and the adjective *pure* ADV, and the boat name *Speranza*
   NOUN, and it reads the conjunction *né* as ADV. The five content-word limits
   keep the reviewed reading in the corpus, so the identity is wrong even though
-  the word is real; *né* is a function word under either tag, so its vocabulary
+  the word is real. The focus particle *pure* is tagged ADV, the same tag a real
+  adverb carries, so eligibility keeps it although the corpus reviews it as
+  ineligible. *né* is a function word under either tag, so its vocabulary
   decision is unchanged. Each is an accepted-model-limit record with its reason
   in the corpus, not a regression.
 - **The contraction table is closed.** A contraction outside it keeps the
