@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -220,6 +221,50 @@ func uniqueSurface(sentence analyzer.Sentence, target string) bool {
 	return count == 1
 }
 
+// italianGoldenQualityRejections pins every corpus target the Sentence quality
+// gate rejects after the Italian GDEX overlay is on. Every other target is
+// accepted. The keys are the entry id and the target's document-absolute start
+// offset. The outcome is the whole gate, generic checks and overlay together, so
+// the test does not tell their reasons apart; the two mwe-01 entries are the
+// overlay's own rejections (a verbless idiom), and the rest fail the generic
+// checks.
+var italianGoldenQualityRejections = map[string]struct{}{
+	"proc-04\x004":  {},
+	"proc-04\x0017": {},
+	"proc-04\x0027": {},
+	"proc-07\x0010": {},
+	"proc-07\x0018": {},
+	"acc-06\x000":   {},
+	"acc-07\x0010":  {},
+	"acc-07\x0021":  {},
+	"acc-07\x0027":  {},
+	"acc-07\x0037":  {},
+	"acc-07\x0042":  {},
+	"acc-07\x0050":  {},
+	"apoc-03\x005":  {},
+	"apoc-03\x0010": {},
+	"sent-01\x0018": {},
+	"sent-01\x0037": {},
+	"sent-01\x0048": {},
+	"sent-02\x0054": {},
+	"sent-02\x0058": {},
+	"sent-02\x0064": {},
+	"sent-03\x0011": {},
+	"sent-04\x0032": {},
+	"sent-07\x007":  {},
+	"sent-07\x0015": {},
+	"sent-07\x0029": {},
+	"sent-07\x0038": {},
+	"mwe-01\x003":   {},
+	"mwe-01\x0012":  {},
+	"mwe-07\x0057":  {},
+}
+
+// italianQualityKey identifies one target's pinned Sentence quality outcome.
+func italianQualityKey(id string, start uint64) string {
+	return id + "\x00" + strconv.FormatUint(start, 10)
+}
+
 // TestItalianGoldenCompanion pins the deterministic Go decisions over the
 // committed corpus: every target's eligibility, Go/Python canonical parity and
 // card anchoring, plus the recorded Multiword-token and person Named-entity
@@ -235,6 +280,7 @@ func TestItalianGoldenCompanion(t *testing.T) {
 		evaluated:   map[string]bool{},
 		failed:      map[string]bool{},
 	}
+	seenQuality := make(map[string]bool, len(italianGoldenQualityRejections))
 	for _, item := range corpus.Allowlist {
 		if item.Check == "go" {
 			key := italianTargetKey(item.Scope, item.ID, item.Span[0], item.Invariant)
@@ -332,8 +378,17 @@ func TestItalianGoldenCompanion(t *testing.T) {
 					}
 				}
 				replay.check(t, "target", entry.ID, target.Span[0], "anchor", detail, anchored)
+
+				qualityKey := italianQualityKey(entry.ID, target.Span[0])
+				seenQuality[qualityKey] = true
+				quality := sentencequality.ScoreSentenceQuality("it", primary.Surface, 0, parsed)
+				_, rejected := italianGoldenQualityRejections[qualityKey]
+				assert.Equal(t, !rejected, quality.Accepted, "%s/%s at %d: quality=%+v", entry.ID, target.Form, target.Span[0], quality.Reasons)
 			}
 		}
 	}
 	replay.finish(t)
+	for key := range italianGoldenQualityRejections {
+		require.True(t, seenQuality[key], "pinned quality outcome %q is not in the corpus", key)
+	}
 }

@@ -261,6 +261,10 @@ func TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm(t *testing.
 		word("dire"), word("gli"), word("lo"),
 		tokenAt("domani", 26, 32), tokenAt("mattina", 33, 40), tokenAt("presto", 41, 47), tokenAt(".", 47, 48),
 	}
+	tokens[2].UPOS = "VERB"
+	tokens[2].Dependency = "root"
+	tokens[2].Head = 2
+	tokens[2].Morphology = map[string]string{"VerbForm": "Fin", "Person": "3"}
 	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: whole}}
 
 	for _, target := range []string{"dire", "gli", "lo"} {

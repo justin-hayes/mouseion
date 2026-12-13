@@ -181,6 +181,99 @@ func fixtureSentence(length int) analyzer.Sentence {
 	return analyzer.Sentence{Text: "Eine beispielhafte Satzstruktur.", Tokens: tokens}
 }
 
+// italianFixture is a subjectless Italian clause, the shape the pro-drop rule
+// exists for: the finite root verb agrees in Person but no subject is written.
+func italianFixture() analyzer.Sentence {
+	tokens := make([]analyzer.Token, 10)
+	for index := range tokens {
+		tokens[index] = analyzer.Token{Surface: "parola", UPOS: "NOUN", Dependency: "obl", Head: 2}
+	}
+	tokens[0] = analyzer.Token{Surface: "Il", UPOS: "DET", Dependency: "det", Head: 3}
+	tokens[1] = analyzer.Token{Surface: "pane", UPOS: "NOUN", Dependency: "obj", Head: 3}
+	tokens[2] = analyzer.Token{Surface: "mangiava", UPOS: "VERB", Dependency: "root", Head: 2, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3", "Number": "Sing"}}
+	tokens[3] = analyzer.Token{Surface: "sempre", UPOS: "ADV", Dependency: "advmod", Head: 2}
+	return analyzer.Sentence{Text: "Mangiava sempre il pane con gli amici.", Tokens: tokens}
+}
+
+func TestScoreItalianSentenceQualityProDrop(t *testing.T) {
+	t.Run("finite verb with Person counts as having a subject", func(t *testing.T) {
+		quality := ScoreItalianSentenceQuality(italianFixture(), []int{2})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("finite verb without Person and no subject is rejected", func(t *testing.T) {
+		sentence := italianFixture()
+		sentence.Tokens[2].Morphology = map[string]string{"VerbForm": "Fin"}
+		quality := ScoreItalianSentenceQuality(sentence, []int{1})
+		assert.False(t, quality.Accepted)
+		assert.Zero(t, quality.Score)
+		assert.Contains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("finite dependent carrying Person counts as having a subject", func(t *testing.T) {
+		// Era bella. The root is the predicate; the copula agrees with the
+		// dropped subject.
+		sentence := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "Era", UPOS: "AUX", Dependency: "cop", Head: 1, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+			{Surface: "bella", UPOS: "ADJ", Dependency: "root", Head: 1},
+		}}
+		quality := ScoreItalianSentenceQuality(sentence, []int{1})
+		assert.True(t, quality.Accepted)
+		assert.NotContains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+
+	t.Run("verbless fragment is rejected", func(t *testing.T) {
+		sentence := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "Una", UPOS: "DET", Dependency: "det", Head: 2},
+			{Surface: "bella", UPOS: "ADJ", Dependency: "amod", Head: 2},
+			{Surface: "giornata", UPOS: "NOUN", Dependency: "root", Head: 3},
+		}}
+		quality := ScoreItalianSentenceQuality(sentence, []int{2})
+		assert.False(t, quality.Accepted)
+		assert.Contains(t, quality.Reasons, reasonNoFiniteVerbAndSubject)
+	})
+}
+
+func TestScoreItalianSentenceQualityDeixis(t *testing.T) {
+	for _, opener := range []string{"Questo", "Quello", "Lì", "Allora"} {
+		t.Run(opener, func(t *testing.T) {
+			deictic := italianFixture()
+			deictic.Tokens[0] = analyzer.Token{Surface: opener, UPOS: "ADV", Dependency: "advmod", Head: 2}
+			neutral := italianFixture()
+			gotDeictic := ScoreItalianSentenceQuality(deictic, []int{2})
+			gotNeutral := ScoreItalianSentenceQuality(neutral, []int{2})
+			assert.Greater(t, gotNeutral.Score, gotDeictic.Score)
+			assert.Contains(t, gotDeictic.Reasons, reasonDeicticContext)
+			assert.NotContains(t, gotNeutral.Reasons, reasonDeicticContext)
+		})
+	}
+
+	t.Run("a non-initial occurrence is not a deictic opener", func(t *testing.T) {
+		sentence := italianFixture()
+		sentence.Tokens[3] = analyzer.Token{Surface: "allora", UPOS: "ADV", Dependency: "advmod", Head: 2}
+		quality := ScoreItalianSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("a dialogue dash does not hide the opener", func(t *testing.T) {
+		dashed := analyzer.Sentence{Tokens: []analyzer.Token{
+			{Surface: "—", UPOS: "PUNCT", Dependency: "punct", Head: 2},
+			{Surface: "Allora", UPOS: "ADV", Dependency: "advmod", Head: 2},
+			{Surface: "mangiava", UPOS: "VERB", Dependency: "root", Head: 2, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
+		}}
+		quality := ScoreItalianSentenceQuality(dashed, []int{2})
+		assert.Contains(t, quality.Reasons, reasonDeicticContext)
+	})
+
+	t.Run("German deixis does not apply to Italian", func(t *testing.T) {
+		sentence := italianFixture()
+		sentence.Tokens[0] = analyzer.Token{Surface: "heute", UPOS: "ADV", Dependency: "advmod", Head: 2}
+		quality := ScoreItalianSentenceQuality(sentence, []int{2})
+		assert.NotContains(t, quality.Reasons, reasonDeicticContext)
+	})
+}
+
 // TestScoreSentenceQualityAcceptsFiniteVerbBelowTheRoot pins #2219: UD German
 // roots a compound tense at its participle or infinitive and a copula sentence
 // at its predicate, so the finite verb is a direct dependent of the root.
