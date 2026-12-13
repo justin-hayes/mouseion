@@ -18,6 +18,11 @@ const (
 	// GermanMatcherVersion identifies the German rules: a verb entry's verb
 	// matches in any position and the entry's other words match its dependents.
 	GermanMatcherVersion = "idiom-matcher/3"
+	// FrenchMatcherVersion identifies the French rules: a headword needs two to
+	// five words, counting analyzed words for the minimum (an elision splits one
+	// written word in two) and written words for the maximum (a contraction
+	// expands without lengthening the headword).
+	FrenchMatcherVersion = "idiom-matcher/4"
 	// DefaultGapBound is the initial bounded number of other tokens allowed
 	// between consecutive words of a headword.
 	DefaultGapBound = 2
@@ -50,12 +55,16 @@ func DefaultParameters() Parameters {
 	return Parameters{Version: MatcherVersion, GapBound: DefaultGapBound}
 }
 
-// ParametersForLanguage returns the matching rules for language. Italian,
-// Greek and French share the reviewed defaults; German anchors verb entries on
-// the verb under its own matcher version.
+// ParametersForLanguage returns the matching rules for language. Italian and
+// Greek share the reviewed defaults; French matches under a version for its
+// two-to-five-word headword bound, and German anchors verb entries on the verb
+// under its own matcher version.
 func ParametersForLanguage(language string) Parameters {
-	if language == "de" {
+	switch language {
+	case "de":
 		return Parameters{Version: GermanMatcherVersion, GapBound: DefaultGapBound, VerbAnchored: true}
+	case "fr":
+		return Parameters{Version: FrenchMatcherVersion, GapBound: DefaultGapBound}
 	}
 	return DefaultParameters()
 }

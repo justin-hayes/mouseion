@@ -437,7 +437,7 @@ func TestFrenchGoldenIdiomExpectationsMatchTheProductionMatcher(t *testing.T) {
 					Source:   "wiktionary",
 					Version:  "golden",
 				}
-				candidates := idiom.MatchUnanchored(idiom.DefaultParameters(), tokens, []idiom.Entry{reviewed})
+				candidates := idiom.MatchUnanchored(idiom.ParametersForLanguage("fr"), tokens, []idiom.Entry{reviewed})
 				require.Len(t, candidates, 1, "%s/%s: %q does not match through the production matcher",
 					entry.ID, target.Form, target.Idiom)
 			}
