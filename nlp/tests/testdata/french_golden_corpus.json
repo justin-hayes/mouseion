@@ -7556,20 +7556,33 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 5
+       "head": 6
       },
       {
-       "surface": "Vas-y",
-       "raw_lemma": "vas-y",
-       "canonical_lemma": "vas-y",
-       "pos": "INTJ",
+       "surface": "Vas",
+       "raw_lemma": "aller",
+       "canonical_lemma": "aller",
+       "pos": "VERB",
        "span": [
         25,
-        30
+        28
        ],
        "morphology": {},
        "dependency": "discourse",
-       "head": 5
+       "head": 6
+      },
+      {
+       "surface": "y",
+       "raw_lemma": "y",
+       "canonical_lemma": "y",
+       "pos": "PRON",
+       "span": [
+        29,
+        30
+       ],
+       "morphology": {},
+       "dependency": "obj",
+       "head": 1
       },
       {
        "surface": ",",
@@ -7601,7 +7614,7 @@
         "PronType": "Prs"
        },
        "dependency": "nsubj",
-       "head": 5
+       "head": 6
       },
       {
        "surface": "te",
@@ -7620,7 +7633,7 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 5
+       "head": 6
       },
       {
        "surface": "rejoins",
@@ -7639,7 +7652,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "root",
-       "head": 5
+       "head": 6
       },
       {
        "surface": ".",
@@ -7652,15 +7665,25 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 5
+       "head": 6
       }
      ],
-     "multiword_tokens": [],
+     "multiword_tokens": [
+      {
+       "written_form": "Vas-y",
+       "first_word_ordinal": 1,
+       "last_word_ordinal": 2,
+       "span": [
+        25,
+        30
+       ]
+      }
+     ],
      "named_entities": [
       {
        "type": "other",
        "first_word_ordinal": 1,
-       "last_word_ordinal": 5
+       "last_word_ordinal": 6
       }
      ],
      "targets": [
@@ -8051,22 +8074,29 @@
        "head": 2
       },
       {
-       "surface": "tenons-nous",
+       "surface": "tenons",
        "raw_lemma": "tenir",
        "canonical_lemma": "tenir",
        "pos": "VERB",
        "span": [
         16,
+        22
+       ],
+       "morphology": {},
+       "dependency": "root",
+       "head": 4
+      },
+      {
+       "surface": "nous",
+       "raw_lemma": "nous",
+       "canonical_lemma": "nous",
+       "pos": "PRON",
+       "span": [
+        23,
         27
        ],
-       "morphology": {
-        "Tense": "Pres",
-        "Mood": "Imp",
-        "Person": "2",
-        "Number": "Plur",
-        "VerbForm": "Fin"
-       },
-       "dependency": "root",
+       "morphology": {},
+       "dependency": "obj",
        "head": 4
       },
       {
@@ -8096,7 +8126,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 8
+       "head": 9
       },
       {
        "surface": "les",
@@ -8113,7 +8143,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 8
+       "head": 9
       },
       {
        "surface": "faits",
@@ -8142,7 +8172,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "laissons",
@@ -8178,7 +8208,7 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 12
+       "head": 13
       },
       {
        "surface": "rumeurs",
@@ -8194,7 +8224,7 @@
         "Number": "Plur"
        },
        "dependency": "obj",
-       "head": 10
+       "head": 11
       },
       {
        "surface": "de",
@@ -8207,7 +8237,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 14
+       "head": 15
       },
       {
        "surface": "côté",
@@ -8223,7 +8253,7 @@
         "Number": "Sing"
        },
        "dependency": "nmod",
-       "head": 12
+       "head": 13
       },
       {
        "surface": ".",
@@ -8241,9 +8271,18 @@
      ],
      "multiword_tokens": [
       {
+       "written_form": "tenons-nous",
+       "first_word_ordinal": 4,
+       "last_word_ordinal": 5,
+       "span": [
+        16,
+        27
+       ]
+      },
+      {
        "written_form": "aux",
-       "first_word_ordinal": 6,
-       "last_word_ordinal": 7,
+       "first_word_ordinal": 7,
+       "last_word_ordinal": 8,
        "span": [
         31,
         34
@@ -10531,16 +10570,42 @@
      "text": "Donne-le-moi avant ce soir, s'il te plaît.",
      "tokens": [
       {
-       "surface": "Donne-le-moi",
-       "raw_lemma": "donne-le-moi",
-       "canonical_lemma": "donne-le-moi",
-       "pos": "INTJ",
+       "surface": "Donne",
+       "raw_lemma": "donner",
+       "canonical_lemma": "donner",
+       "pos": "VERB",
        "span": [
         0,
-        12
+        5
        ],
        "morphology": {},
        "dependency": "root",
+       "head": 0
+      },
+      {
+       "surface": "le",
+       "raw_lemma": "le",
+       "canonical_lemma": "le",
+       "pos": "PRON",
+       "span": [
+        6,
+        8
+       ],
+       "morphology": {},
+       "dependency": "obj",
+       "head": 0
+      },
+      {
+       "surface": "moi",
+       "raw_lemma": "moi",
+       "canonical_lemma": "moi",
+       "pos": "PRON",
+       "span": [
+        9,
+        12
+       ],
+       "morphology": {},
+       "dependency": "obj",
        "head": 0
       },
       {
@@ -10554,7 +10619,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 3
+       "head": 5
       },
       {
        "surface": "ce",
@@ -10571,7 +10636,7 @@
         "PronType": "Dem"
        },
        "dependency": "det",
-       "head": 3
+       "head": 5
       },
       {
        "surface": "soir",
@@ -10600,7 +10665,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 8
+       "head": 10
       },
       {
        "surface": "s'",
@@ -10613,7 +10678,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 8
+       "head": 10
       },
       {
        "surface": "il",
@@ -10633,7 +10698,7 @@
         "PronType": "Prs"
        },
        "dependency": "expl:subj",
-       "head": 8
+       "head": 10
       },
       {
        "surface": "te",
@@ -10652,7 +10717,7 @@
         "PronType": "Prs"
        },
        "dependency": "iobj",
-       "head": 8
+       "head": 10
       },
       {
        "surface": "plaît",
@@ -10687,7 +10752,17 @@
        "head": 0
       }
      ],
-     "multiword_tokens": [],
+     "multiword_tokens": [
+      {
+       "written_form": "Donne-le-moi",
+       "first_word_ordinal": 0,
+       "last_word_ordinal": 2,
+       "span": [
+        0,
+        12
+       ]
+      }
+     ],
      "named_entities": [],
      "targets": [
       {
@@ -11591,16 +11666,29 @@
      "text": "Attends-moi jusqu'à midi, puisqu'on doit partir ensemble.",
      "tokens": [
       {
-       "surface": "Attends-moi",
-       "raw_lemma": "attends-moi",
-       "canonical_lemma": "attends-moi",
-       "pos": "INTJ",
+       "surface": "Attends",
+       "raw_lemma": "attendre",
+       "canonical_lemma": "attendre",
+       "pos": "VERB",
        "span": [
         0,
-        11
+        7
        ],
        "morphology": {},
        "dependency": "root",
+       "head": 0
+      },
+      {
+       "surface": "moi",
+       "raw_lemma": "moi",
+       "canonical_lemma": "moi",
+       "pos": "PRON",
+       "span": [
+        8,
+        11
+       ],
+       "morphology": {},
+       "dependency": "obj",
        "head": 0
       },
       {
@@ -11614,7 +11702,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 3
+       "head": 4
       },
       {
        "surface": "à",
@@ -11627,7 +11715,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 3
+       "head": 4
       },
       {
        "surface": "midi",
@@ -11656,7 +11744,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "puisqu'",
@@ -11669,7 +11757,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "on",
@@ -11689,7 +11777,7 @@
         "PronType": "Ind"
        },
        "dependency": "nsubj",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "doit",
@@ -11708,7 +11796,7 @@
         "VerbForm": "Fin"
        },
        "dependency": "acl",
-       "head": 3
+       "head": 4
       },
       {
        "surface": "partir",
@@ -11723,7 +11811,7 @@
         "VerbForm": "Inf"
        },
        "dependency": "xcomp",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "ensemble",
@@ -11736,7 +11824,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 8
+       "head": 9
       },
       {
        "surface": ".",
@@ -11752,7 +11840,17 @@
        "head": 0
       }
      ],
-     "multiword_tokens": [],
+     "multiword_tokens": [
+      {
+       "written_form": "Attends-moi",
+       "first_word_ordinal": 0,
+       "last_word_ordinal": 1,
+       "span": [
+        0,
+        11
+       ]
+      }
+     ],
      "named_entities": [],
      "targets": [
       {
@@ -11839,16 +11937,29 @@
      "text": "Attends-moi jusqu’à midi, puisqu’on doit partir ensemble.",
      "tokens": [
       {
-       "surface": "Attends-moi",
-       "raw_lemma": "attends-moi",
-       "canonical_lemma": "attends-moi",
-       "pos": "INTJ",
+       "surface": "Attends",
+       "raw_lemma": "attendre",
+       "canonical_lemma": "attendre",
+       "pos": "VERB",
        "span": [
         0,
-        11
+        7
        ],
        "morphology": {},
        "dependency": "root",
+       "head": 0
+      },
+      {
+       "surface": "moi",
+       "raw_lemma": "moi",
+       "canonical_lemma": "moi",
+       "pos": "PRON",
+       "span": [
+        8,
+        11
+       ],
+       "morphology": {},
+       "dependency": "obj",
        "head": 0
       },
       {
@@ -11862,7 +11973,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 3
+       "head": 4
       },
       {
        "surface": "à",
@@ -11875,7 +11986,7 @@
        ],
        "morphology": {},
        "dependency": "case",
-       "head": 3
+       "head": 4
       },
       {
        "surface": "midi",
@@ -11904,7 +12015,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "puisqu’",
@@ -11917,7 +12028,7 @@
        ],
        "morphology": {},
        "dependency": "mark",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "on",
@@ -11937,7 +12048,7 @@
         "PronType": "Ind"
        },
        "dependency": "nsubj",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "doit",
@@ -11971,7 +12082,7 @@
         "VerbForm": "Inf"
        },
        "dependency": "xcomp",
-       "head": 7
+       "head": 8
       },
       {
        "surface": "ensemble",
@@ -11984,7 +12095,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 8
+       "head": 9
       },
       {
        "surface": ".",
@@ -12000,7 +12111,17 @@
        "head": 0
       }
      ],
-     "multiword_tokens": [],
+     "multiword_tokens": [
+      {
+       "written_form": "Attends-moi",
+       "first_word_ordinal": 0,
+       "last_word_ordinal": 1,
+       "span": [
+        0,
+        11
+       ]
+      }
+     ],
      "named_entities": [],
      "targets": [
       {
@@ -37191,162 +37312,6 @@
  "allowlist": [
   {
    "scope": "target",
-   "id": "el-01",
-   "span": [
-    0,
-    7
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "el-01",
-   "span": [
-    0,
-    7
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "el-01",
-   "span": [
-    0,
-    7
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "el-02",
-   "span": [
-    0,
-    7
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "el-02",
-   "span": [
-    0,
-    7
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "el-02",
-   "span": [
-    0,
-    7
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    0,
-    5
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    0,
-    5
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    0,
-    5
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    6,
-    8
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    6,
-    8
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    9,
-    12
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "inv-04",
-   "span": [
-    9,
-    12
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
    "id": "mw-07",
    "span": [
     3,
@@ -37356,42 +37321,6 @@
    "invariant": "upos",
    "defect": "upos-error",
    "ticket": "#3915"
-  },
-  {
-   "scope": "target",
-   "id": "op-06",
-   "span": [
-    25,
-    28
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "op-06",
-   "span": [
-    25,
-    28
-   ],
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
-  },
-  {
-   "scope": "target",
-   "id": "op-06",
-   "span": [
-    25,
-    28
-   ],
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-hyphenated-imperative",
-   "ticket": "#3907"
   },
   {
    "scope": "target",
