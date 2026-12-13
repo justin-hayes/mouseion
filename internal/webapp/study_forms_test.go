@@ -74,7 +74,13 @@ func TestStudyFormsLine(t *testing.T) {
 		{name: "French noun with neither gender nor plural", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{}, want: ""},
 		{name: "French noun with a conflicting gender is bare", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "livres"}, want: "livre, les livres"},
 		{name: "French acute-i vowel noun elides", language: "fr", upos: "NOUN", headword: "île", entry: enrichment.LexicalEntry{Gender: "Fem", Plural: "îles"}, want: "l'île (f.), les îles"},
-		{name: "French verb", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{Gender: "Masc", Plural: "x", PrincipalParts: "a · b"}, want: ""},
+		{name: "French verb taking être", language: "fr", upos: "VERB", headword: "venir", entry: enrichment.LexicalEntry{PrincipalParts: "venu · être"}, want: "venu (être)"},
+		{name: "French verb taking avoir", language: "fr", upos: "VERB", headword: "prendre", entry: enrichment.LexicalEntry{PrincipalParts: "pris · avoir"}, want: "pris (avoir)"},
+		{name: "French verb taking both auxiliaries", language: "fr", upos: "VERB", headword: "passer", entry: enrichment.LexicalEntry{PrincipalParts: "passé · avoir/être"}, want: "passé (avoir/être)"},
+		{name: "French verb without forms", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{}, want: ""},
+		{name: "French verb with only a participle", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{PrincipalParts: "allé"}, want: ""},
+		{name: "French verb with an empty auxiliary", language: "fr", upos: "VERB", headword: "aller", entry: enrichment.LexicalEntry{PrincipalParts: "allé ·  "}, want: ""},
+		{name: "French verb ignores a noun's forms", language: "fr", upos: "VERB", headword: "venir", entry: enrichment.LexicalEntry{Gender: "Masc", Plural: "venus"}, want: ""},
 		{name: "Ancient Greek noun", language: "grc", upos: "NOUN", headword: "λόγος", entry: enrichment.LexicalEntry{Gender: "Masc", Article: "ὁ", Plural: "λόγοι"}, want: ""},
 		{name: "Ancient Greek noun with genitive and gender", language: "grc", upos: "NOUN", headword: "λόγος", entry: enrichment.LexicalEntry{Genitives: []string{"λόγου"}, Genders: []string{"Masc"}}, want: "λόγος, λόγου, ὁ"},
 		{name: "Ancient Greek feminine noun", language: "grc", upos: "NOUN", headword: "χώρα", entry: enrichment.LexicalEntry{Genitives: []string{"χώρας"}, Genders: []string{"Fem"}}, want: "χώρα, χώρας, ἡ"},
@@ -184,6 +190,23 @@ func TestLoadCardFormsReadsTheDictionaryIndex(t *testing.T) {
 		require.Empty(t, load(formsLexicon{entry: entry, found: true, request: &request}, adjective).Forms)
 		require.Empty(t, request.CanonicalLemma)
 	})
+}
+
+// TestLoadCardFormsShowsAFrenchVerbsForms holds the French verb rule end to
+// end: the card is looked up and shows the past participle and auxiliary.
+func TestLoadCardFormsShowsAFrenchVerbsForms(t *testing.T) {
+	t.Parallel()
+	progress := domain.StudyProgress{StudyItem: domain.WordItem("fr", "venir", "VERB", "")}
+	var request enrichment.LexicalLookupRequest
+	lexicon := formsLexicon{
+		entry:   enrichment.LexicalEntry{PrincipalParts: "venu · être"},
+		found:   true,
+		request: &request,
+	}
+	face := newCardFace("fr", progress, "Il est venu hier.", "venu", "", nil, true)
+	(&Handler{services: Services{Dictionary: lexicon}}).loadCardForms(t.Context(), "fr", progress, &face)
+	require.Equal(t, "venu (être)", face.Forms)
+	require.Equal(t, enrichment.LexicalLookupRequest{Language: "fr", CanonicalLemma: "venir", UPOS: "VERB", TargetWord: "venu", RepresentativeSentence: "Il est venu hier."}, request)
 }
 
 func TestStudyCardShowsTheFormsLineOnTheAnswerSide(t *testing.T) {

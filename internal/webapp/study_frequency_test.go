@@ -259,3 +259,26 @@ func TestNextStudyBatchNeverOffersAWordBelowTheFloor(t *testing.T) {
 	require.Len(t, batch, 1, "the below-floor word takes no place in the batch")
 	assert.Equal(t, above, batch[0].StudyItem, "the above-floor word is offered")
 }
+
+// A hyphenated word wordfreq tokenizes on the hyphen still clears the floor: the
+// absent form combines its parts' frequencies, so a batch can offer it
+// (ADR 0160). The committed table holds grand and mère but never grand-mère.
+func TestNextStudyBatchOffersAHyphenatedWordAboveTheFloor(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "fr" {
+			return domain.StudyFrequencyTable{"grand": 5.79, "mère": 5.45}
+		}
+		return nil
+	})
+	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	grandMère := domain.WordItem("fr", "grand-mère", "NOUN", "")
+	readyFixtureWord(t, store, grandMère)
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: grandMère})
+
+	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/fr/study", nil), store, fixtures.OwnerID, "fr", nil, time.Now())
+
+	require.NoError(t, err)
+	require.Len(t, batch, 1, "the hyphenated word clears the floor")
+	assert.Equal(t, grandMère, batch[0].StudyItem, "the batch offers it")
+}

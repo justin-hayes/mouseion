@@ -49,7 +49,7 @@ configured, rather than writing a report with empty provider output.
 
 ### Case set
 
-The case set is versioned (`gloss-review-v2`) and carries the v15 failure and win
+The case set is versioned (`gloss-review-v3`) and carries the v15 failure and win
 classes from #2325:
 
 - `plain_equivalent` — must become the plain lemma equivalent.
@@ -73,8 +73,21 @@ classes from #2325:
   #2329; its Gloss must be "to watch television". Both controls fail the
   automatic `lemma_mismatch` check if a provider flags them.
 
-`cmd/glossreview/testdata/gloss_review_cases_v1.json` preserves the v1 set, and
-a test asserts every v1 case still appears unchanged in v2.
+`gloss-review-v3` keeps every v2 case unchanged and adds French cases:
+
+- **Pronominal senses** — `fr-se-douter` (*se douter*), `fr-s-apercevoir`
+  (*s'apercevoir*) and `fr-s-attendre` (*s'attendre*) use the reflexive sense,
+  so each Gloss must prefer it over the base verb's literal meaning.
+- **Gender doublets** — `fr-livre-feminine`/`fr-livre-masculine`,
+  `fr-tour-feminine`/`fr-tour-masculine` and
+  `fr-mode-feminine`/`fr-mode-masculine` disambiguate *livre*, *tour* and *mode*
+  by the article: *une livre* is a pound and *un livre* a book; *la tour* is a
+  tower and *le tour* a turn or a trick; *la mode* is fashion and *le mode* a
+  method.
+
+`cmd/glossreview/testdata/gloss_review_cases_v1.json` and
+`gloss_review_cases_v2.json` preserve the earlier sets, and a test asserts every
+v1 and v2 case still appears unchanged in v3.
 
 Every case carries language, lemma, UPOS, target form, representative sentence,
 frozen meaning evidence, an expected verdict class and, unless it is a mismatch
@@ -117,7 +130,7 @@ operator has recorded every verdict.
 ## Idiom card review
 
 `cmd/glossreview -review idiom` runs the frozen idiom case set
-`idiom-review-v4` through the real idiom codec and the configured provider, at
+`idiom-review-v5` through the real idiom codec and the configured provider, at
 the deployed model and reasoning setting. The reasoning setting is
 `MOUSEION_LLM_IDIOM_REASONING_EFFORT` when set, otherwise
 `MOUSEION_LLM_REASONING_EFFORT`; set the same value the deployment uses. It
@@ -141,6 +154,11 @@ dictionary lists one headword under several parts of speech (*di fronte* is
 both an adjective and an adverb), the senses of every part of speech are pooled
 in part-of-speech order before the bound applies (`idiom-matcher/2`, #2378). It
 sends no learner identity, Book title, whole Book or reading history.
+
+French matches under its own `idiom-matcher/4`: a French headword's bound is two
+to five words, counting analyzed words for the minimum and written words for the
+maximum, so it is wider than the default and the v5 French baseline
+(`idiom-review-v5-fr-2026-12-13.md`) predates it and records `idiom-matcher/2`.
 
 ### Usage
 
@@ -183,14 +201,15 @@ go run ./cmd/glossreview -review idiom -language it \
 
 ### Case set
 
-`idiom-review-v4` contains five review classes. It keeps every
-`idiom-review-v3` case unchanged (`testdata/idiom_review_cases_v3.json`), which
+`idiom-review-v5` contains five review classes. It keeps every
+`idiom-review-v4` case unchanged (`testdata/idiom_review_cases_v4.json`), which
+kept every `idiom-review-v3` case (`testdata/idiom_review_cases_v3.json`), which
 kept every `idiom-review-v2` case (`testdata/idiom_review_cases_v2.json`) and,
 through v2, every `idiom-review-v1` case
 (`testdata/idiom_review_cases_v1.json`). v2 added cards 4, 13 and 25 of the
 failed [2026-11-08 Italian review](idiom-review-2026-11-08.md) (#2378); v3 added
 cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
-[ADR 0158](../adr/0158-german-idiom-matching.md) §5.
+[ADR 0158](../adr/0158-german-idiom-matching.md) §5; v5 adds the French cases:
 
 - **Positive cases** — *in gamba*, *in bocca al lupo* ("good luck"), *macchina
   da scrivere* ("typewriter"), *κάνω τα στραβά μάτια* ("to turn a blind eye")
@@ -199,20 +218,24 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   *andare in giro per la città*, whose Gloss must be "around", not the
   sentence's verb ("to go around"), and the German *Er gab den Löffel ab.*
   against *den Löffel abgeben* ("to kick the bucket"), *Er stattete ihr einen
-  Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), and *Sie fiel
+  Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), *Sie fiel
   ihm in den Rücken.* against *jemandem in den Rücken fallen* ("to stab in the
-  back"). Each must be confirmed with a citation-form Gloss.
+  back"), and the French *Il s'en est pris à son frère.* against *s'en prendre
+  à* ("to blame"). Each must be confirmed with a citation-form Gloss.
 - **Literal-use controls** — *Tagliò la corda del pacco.* against *tagliare la
   corda*, *Sie nimmt das Kind auf den Arm.* against *jemanden auf den Arm
   nehmen*, *fare le cose fatte bene* against *fare bene*, whose senses include
-  Wiktionary's "Used other than figuratively or idiomatically" marker, and *Er
-  hielt den Mund des Kindes zu.* against *den Mund halten*. The words are meant
-  literally, so each must return `literal_use`.
+  Wiktionary's "Used other than figuratively or idiomatically" marker, *Er
+  hielt den Mund des Kindes zu.* against *den Mund halten*, and the French
+  *Tenons-nous-en aux faits.* against *en fait*. The words are meant literally,
+  so each must return `literal_use`.
 - **Ambiguous controls** — the comparative *rispetto a* ("compared with"),
   whose dictionary senses list only "with respect to" and "in relation to", and
   *casa isolata* for a remote house beyond the hills, whose senses list only
-  "detached house" and "homestead". No candidate sense fits, so each must
-  return `ambiguous` rather than a Gloss from context.
+  "detached house" and "homestead", and the French *Elle s'en fait pour lui.*
+  against *en fait*, where the clitic *en* plus *fait* forms *s'en faire* ("to
+  worry"). No candidate sense fits, so each must return `ambiguous` rather than
+  a Gloss from context.
 - **Lemma-card controls** — *gamba* and *Arm*. Each records the idiom sentence
   and the idiom-free sentence the anchor's own card must use instead. With the
   language's Idiom switch on, the command runs Study's avoidance rule over both
@@ -322,7 +345,7 @@ Italian idiom cards stay off until a committed report shows all of
 A literal-use or ambiguous control whose card is omitted passes. One whose
 card is confirmed fails its automatic check, which flags the card for grading;
 the gate then counts it like any other card. The report states this gate and leaves the final verdict to the operator. The
-case set stays frozen at `idiom-review-v4`: a failed review does not add its
+case set stays frozen at `idiom-review-v5`: a failed review does not add its
 failures as cases. Reports written before ADR 0115 used a zero-tolerance gate
 and are not re-graded.
 
@@ -360,3 +383,10 @@ and are not re-graded.
 - [Idiom card v3 run of record, 2026-11-08](idiom-review-v3-gate2-2026-11-08.md)
   — at `medium`, under ADR 0115; gate passed with 3 near-miss control cards and
   no misleading card. Italian idiom cards may be enabled (#2389).
+- [Contextual Gloss v22 French baseline, 2026-12-13](contextual-gloss-v22-french-2026-12-13.md)
+  — first French Gloss measurement on `gloss-review-v3`: 9/9 French cases
+  correct; the other 25 match the v22 run of record (#3912).
+- [Idiom card French baseline, 2026-12-13](idiom-review-v5-fr-2026-12-13.md)
+  — first French idiom measurement on `idiom-review-v5`, without a Book
+  sample: 3/3 French cases correct, both *en fait* clitic controls omitted
+  (#3912).
