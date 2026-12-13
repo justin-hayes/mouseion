@@ -223,7 +223,7 @@ verb, so a headword made only of placeholders, function words and a verb is not
 an Idiom. A French reflexive (`se`/`s'`) in a headword is not a placeholder
 but a required word class (ADR 0187): the match fails without a reflexive clitic
 attached to the verb, and any person's clitic surface (*me*, *te*, *se*,
-*nous*, *vous*) satisfies it.
+*nous*, *vous*, *m'*, *t'*, *s'*) satisfies it.
 _Avoid_: slot, wildcard, variable.
 
 **Idiom card** (retired):
