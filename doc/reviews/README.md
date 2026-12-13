@@ -378,3 +378,10 @@ and are not re-graded.
 - [Idiom card v3 run of record, 2026-11-08](idiom-review-v3-gate2-2026-11-08.md)
   — at `medium`, under ADR 0115; gate passed with 3 near-miss control cards and
   no misleading card. Italian idiom cards may be enabled (#2389).
+- [Contextual Gloss v22 French baseline, 2026-12-13](contextual-gloss-v22-french-2026-12-13.md)
+  — first French Gloss measurement on `gloss-review-v3`: 9/9 French cases
+  correct; the other 25 match the v22 run of record (#3912).
+- [Idiom card French baseline, 2026-12-13](idiom-review-v5-fr-2026-12-13.md)
+  — first French idiom measurement on `idiom-review-v5`, without a Book
+  sample: 3/3 French cases correct, both *en fait* clitic controls omitted
+  (#3912).
