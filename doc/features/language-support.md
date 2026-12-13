@@ -261,10 +261,19 @@ Modern Greek (`el`):
     with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
     one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
     counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
-    and a word ending in an acute accent or apostrophe are unchanged. The
-    producer and the Go registry share normalization version 7 for Greek, so
-    existing Greek Books are offered an Analysis update; German, Italian and
-    French versions do not move.
+    and a word ending in an acute accent or apostrophe are unchanged.
+13. a trailing ano teleia (U+0387, or its canonical U+00B7 twin) no longer
+    hides the word it follows: the tokenizer post-processor splits the word and
+    its attached ano teleia before tagging, so the word is analyzed and
+    lemmatized as a word and the punctuation is its own PUNCT token with
+    unchanged offsets and source text. A standalone ano teleia is PUNCT even
+    when the tagger would call it SCONJ or NOUN, a middle dot inside a word
+    stays put, and an abbreviation's full stop is untouched. The split's
+    precision on a local Modern Greek novel is recorded in the
+    [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
+    The producer's Greek normalization version is 8, so existing Greek Books are
+    offered an Analysis update while German, Italian and French Books stay
+    current.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

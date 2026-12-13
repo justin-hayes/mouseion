@@ -6701,7 +6701,6 @@
    "sentences": [
     {
      "text": "Το ξενοδοχείο βρίσκεται κοντά στο λιμάνι· εκεί βρήκα και το χαμένο μου διαβατήριο.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Το",
@@ -6834,7 +6833,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 0,
+       "head": 9,
        "reviewed": true
       },
       {
@@ -6868,7 +6867,7 @@
         "Tense": "Pres",
         "Number": "Sing"
        },
-       "dependency": "conj",
+       "dependency": "parataxis",
        "head": 2
       },
       {
@@ -7149,7 +7148,7 @@
        "surface": "·",
        "raw_lemma": "·",
        "canonical_lemma": "·",
-       "pos": "SCONJ",
+       "pos": "PUNCT",
        "span": [
         20,
         21
@@ -7796,7 +7795,6 @@
    "sentences": [
     {
      "text": "Η Μαρία εργάζεται σε μια τράπεζα και παντρεύτηκε πέρσι· το σπίτι τους χτίστηκε από τον παππού της.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Η",
@@ -7948,8 +7946,8 @@
         54
        ],
        "morphology": {},
-       "dependency": "mark",
-       "head": 13,
+       "dependency": "advmod",
+       "head": 7,
        "reviewed": true
       },
       {
@@ -7963,7 +7961,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 0,
+       "head": 13,
        "reviewed": true
       },
       {
@@ -8192,8 +8190,7 @@
         49,
         54
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "παππού",
@@ -15939,7 +15936,7 @@
        "surface": "·",
        "raw_lemma": "·",
        "canonical_lemma": "·",
-       "pos": "SCONJ",
+       "pos": "PUNCT",
        "span": [
         33,
         34
@@ -16986,7 +16983,6 @@
    "sentences": [
     {
      "text": "Ήθελε να έρθει και η αδελφή του, όμως δεν μπόρεσε· μα τι να κάνουμε;",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Ήθελε",
@@ -17182,8 +17178,8 @@
         50
        ],
        "morphology": {},
-       "dependency": "punct",
-       "head": 0,
+       "dependency": "advmod",
+       "head": 10,
        "reviewed": true
       },
       {
@@ -17197,7 +17193,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 10
+       "head": 15
       },
       {
        "surface": "τι",
@@ -17209,7 +17205,7 @@
         56
        ],
        "morphology": {
-        "Case": "Nom",
+        "Case": "Acc",
         "Person": "3",
         "Gender": "Neut",
         "Number": "Sing",
@@ -17248,7 +17244,7 @@
         "VerbForm": "Fin",
         "Voice": "Act"
        },
-       "dependency": "xcomp",
+       "dependency": "advcl",
        "head": 10
       },
       {
@@ -18739,7 +18735,6 @@
    "sentences": [
     {
      "text": "Ο καιρός χάλασε· έτσι αναβάλαμε την εκδρομή.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Ο",
@@ -18809,8 +18804,8 @@
         16
        ],
        "morphology": {},
-       "dependency": "punct",
-       "head": 0,
+       "dependency": "mark",
+       "head": 5,
        "reviewed": true
       },
       {
@@ -18844,7 +18839,7 @@
         "Tense": "Past",
         "Number": "Plur"
        },
-       "dependency": "xcomp",
+       "dependency": "advcl",
        "head": 2
       },
       {
@@ -18910,8 +18905,7 @@
         9,
         15
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "αναβάλαμε",
@@ -24340,7 +24334,6 @@
     },
     {
      "text": "Ποτέ δεν ξέρω τι ώρα τελειώνω· ή θα αργήσω ή η δουλειά θα τελειώσει νωρίς.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Ποτέ",
@@ -24457,8 +24450,8 @@
         46
        ],
        "morphology": {},
-       "dependency": "punct",
-       "head": 0,
+       "dependency": "advmod",
+       "head": 5,
        "reviewed": true
       },
       {
@@ -29666,7 +29659,6 @@
    "sentences": [
     {
      "text": "Μην τον πιστεύεις, κάνει πλάκα· η πλάκα του πεζοδρομίου έσπασε χθες.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Μην",
@@ -29718,7 +29710,7 @@
         "Tense": "Pres",
         "Number": "Sing"
        },
-       "dependency": "ccomp",
+       "dependency": "advcl",
        "head": 4
       },
       {
@@ -29764,9 +29756,13 @@
         25,
         30
        ],
-       "morphology": {},
-       "dependency": "advmod",
-       "head": 11,
+       "morphology": {
+        "Case": "Acc",
+        "Gender": "Fem",
+        "Number": "Sing"
+       },
+       "dependency": "obj",
+       "head": 4,
        "reviewed": true
       },
       {
@@ -29780,7 +29776,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 0,
+       "head": 11,
        "reviewed": true
       },
       {
@@ -29873,7 +29869,7 @@
         "Tense": "Past",
         "Number": "Sing"
        },
-       "dependency": "ccomp",
+       "dependency": "parataxis",
        "head": 4
       },
       {
@@ -29994,7 +29990,6 @@
    "sentences": [
     {
      "text": "Αυτός ο θόρυβος μου τη δίνει· αντίθετα, η Άννα μου δίνει πάντα καλές συμβουλές.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Αυτός",
@@ -30049,7 +30044,7 @@
         "Number": "Sing"
        },
        "dependency": "nsubj",
-       "head": 12
+       "head": 5
       },
       {
        "surface": "μου",
@@ -30082,12 +30077,12 @@
        ],
        "morphology": {
         "Case": "Acc",
-        "Definite": "Def",
+        "Person": "3",
         "Gender": "Fem",
         "Number": "Sing",
-        "PronType": "Art"
+        "PronType": "Prs"
        },
-       "dependency": "det",
+       "dependency": "expl",
        "head": 5
       },
       {
@@ -30100,12 +30095,16 @@
         28
        ],
        "morphology": {
-        "Case": "Acc",
-        "Gender": "Fem",
+        "Aspect": "Imp",
+        "Mood": "Ind",
+        "Person": "3",
+        "VerbForm": "Fin",
+        "Voice": "Act",
+        "Tense": "Pres",
         "Number": "Sing"
        },
-       "dependency": "obl",
-       "head": 12,
+       "dependency": "root",
+       "head": 5,
        "reviewed": true
       },
       {
@@ -30119,7 +30118,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 0,
+       "head": 7,
        "reviewed": true
       },
       {
@@ -30222,8 +30221,8 @@
         "Tense": "Pres",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 12
+       "dependency": "conj",
+       "head": 5
       },
       {
        "surface": "πάντα",
@@ -30283,7 +30282,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 12
+       "head": 5
       }
      ],
      "multiword_tokens": [],
@@ -31352,7 +31351,6 @@
    "sentences": [
     {
      "text": "Στην αρχή δυσκολεύτηκε, αλλά τελικά τα κατάφερε· δεν κατάφερε όμως να βρει δουλειά.",
-     "parse_ticket": "#3933",
      "tokens": [
       {
        "surface": "Σ",
@@ -31435,7 +31433,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 11
+       "head": 8
       },
       {
        "surface": "αλλά",
@@ -31448,7 +31446,7 @@
        ],
        "morphology": {},
        "dependency": "cc",
-       "head": 11
+       "head": 8
       },
       {
        "surface": "τελικά",
@@ -31461,7 +31459,7 @@
        ],
        "morphology": {},
        "dependency": "advmod",
-       "head": 11
+       "head": 8
       },
       {
        "surface": "τα",
@@ -31473,13 +31471,13 @@
         38
        ],
        "morphology": {
-        "Case": "Nom",
-        "Definite": "Def",
+        "Case": "Acc",
+        "Person": "3",
         "Gender": "Neut",
         "Number": "Plur",
-        "PronType": "Art"
+        "PronType": "Prs"
        },
-       "dependency": "det",
+       "dependency": "obj",
        "head": 8
       },
       {
@@ -31492,12 +31490,16 @@
         47
        ],
        "morphology": {
-        "Case": "Nom",
-        "Gender": "Neut",
-        "Number": "Plur"
+        "Aspect": "Perf",
+        "Mood": "Ind",
+        "Person": "3",
+        "VerbForm": "Fin",
+        "Voice": "Act",
+        "Tense": "Past",
+        "Number": "Sing"
        },
-       "dependency": "obl",
-       "head": 11,
+       "dependency": "conj",
+       "head": 3,
        "reviewed": true
       },
       {
@@ -31511,7 +31513,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 0,
+       "head": 11,
        "reviewed": true
       },
       {
@@ -31883,7 +31885,7 @@
        "surface": "·",
        "raw_lemma": "·",
        "canonical_lemma": "·",
-       "pos": "NOUN",
+       "pos": "PUNCT",
        "span": [
         34,
         35
@@ -35071,7 +35073,7 @@
        "surface": "·",
        "raw_lemma": "·",
        "canonical_lemma": "·",
-       "pos": "NOUN",
+       "pos": "PUNCT",
        "span": [
         20,
         21
@@ -36096,54 +36098,6 @@
    "ticket": "#3940"
   },
   {
-   "scope": "token",
-   "id": "mp-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    34,
-    40
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    40,
-    41
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    40,
-    41
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    40,
-    41
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "mp-06",
    "check": "python",
@@ -36180,54 +36134,6 @@
    "ticket": "#3941"
   },
   {
-   "scope": "token",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    54
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    54,
-    55
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    54,
-    55
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    54,
-    55
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "mp-08",
    "check": "python",
@@ -36238,30 +36144,6 @@
     48
    ],
    "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
-  },
-  {
-   "scope": "target",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    54
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    54
-   ],
-   "ticket": "#3933"
   },
   {
    "scope": "target",
@@ -36696,54 +36578,6 @@
    "ticket": "#3940"
   },
   {
-   "scope": "token",
-   "id": "fw-04",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    42,
-    49
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "fw-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    50
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "fw-04",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    50
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "fw-04",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    49,
-    50
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "fw-04",
    "check": "python",
@@ -36930,66 +36764,6 @@
    "invariant": "boundaries",
    "defect": "sentence-split",
    "ticket": "#3934"
-  },
-  {
-   "scope": "token",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    9,
-    15
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    15,
-    16
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    15,
-    16
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    15,
-    16
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    9,
-    15
-   ],
-   "ticket": "#3933"
   },
   {
    "scope": "target",
@@ -37428,54 +37202,6 @@
    "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
-   "scope": "token",
-   "id": "or-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    37,
-    45
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "or-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    45,
-    46
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "or-05",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    45,
-    46
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "or-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    45,
-    46
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "or-05",
    "check": "python",
@@ -37860,66 +37586,6 @@
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
   },
   {
-   "scope": "token",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    25,
-    30
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    30,
-    31
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    30,
-    31
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    30,
-    31
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    25,
-    30
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "mw-02",
    "check": "python",
@@ -37932,54 +37598,6 @@
    "ticket": "#3940"
   },
   {
-   "scope": "token",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    23,
-    28
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    28,
-    29
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    28,
-    29
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    28,
-    29
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "mw-03",
    "check": "python",
@@ -37990,42 +37608,6 @@
     22
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    20,
-    22
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    23,
-    28
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    23,
-    28
-   ],
-   "ticket": "#3933"
   },
   {
    "scope": "target",
@@ -38100,54 +37682,6 @@
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
   },
   {
-   "scope": "token",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    39,
-    47
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    47,
-    48
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "tokens",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    47,
-    48
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "token",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    47,
-    48
-   ],
-   "ticket": "#3933"
-  },
-  {
    "scope": "target",
    "id": "mw-06",
    "check": "python",
@@ -38158,42 +37692,6 @@
     38
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    36,
-    38
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    39,
-    47
-   ],
-   "ticket": "#3933"
-  },
-  {
-   "scope": "target",
-   "id": "mw-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "tokenization-ano-teleia-glued",
-   "span": [
-    39,
-    47
-   ],
-   "ticket": "#3933"
   },
   {
    "scope": "target",

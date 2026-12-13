@@ -23,6 +23,7 @@ from mouseion_nlp.producer import (
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
+    split_greek_ano_teleia_sentences,
     split_italian_ellipsis_sentences,
 )
 
@@ -1200,7 +1201,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "7"
+    assert artifact.normalization_profile.version == "8"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -1353,6 +1354,75 @@ def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
     assert [token.head for token in tokens] == [2, 2, 2, 2]
 
 
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_splitter_splits_a_trailing_ano_teleia(ano_teleia: str) -> None:
+    sentences = [["Η", "Μαρία", "δίνει" + ano_teleia], ["Το", "σπίτι", "."]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "Μαρία", "δίνει", ano_teleia],
+        ["Το", "σπίτι", "."],
+    ]
+
+
+def test_greek_ano_teleia_splitter_leaves_a_word_internal_middle_dot_alone() -> None:
+    sentences = [["α·β", "και", "γ"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_a_separate_ano_teleia_alone() -> None:
+    sentences = [["κουρασμένος", "\u0387", "έγινε"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_abbreviations_alone() -> None:
+    # #3938 owns π.χ., κ. and their like: a full stop is not an ano teleia.
+    sentences = [["π.χ.", "κ.", "λόγος"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_preserves_multiword_tokens() -> None:
+    sentences = [[("στο", True), "σπίτι·"]]
+
+    split = split_greek_ano_teleia_sentences(sentences)
+
+    assert split == [[("στο", True), "σπίτι", "·"]]
+    assert split[0][0] == ("στο", True)
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_retags_a_standalone_ano_teleia_as_punctuation(
+    ano_teleia: str,
+) -> None:
+    text = f"δίνει{ano_teleia}."
+    result = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text=text,
+                tokens=[
+                    SimpleNamespace(words=[word("δίνει", "δίνω", "VERB", None, 0, 5, id=1)]),
+                    SimpleNamespace(
+                        words=[
+                            word(ano_teleia, ano_teleia, "SCONJ", None, 5, 6, id=2, deprel="mark")
+                        ]
+                    ),
+                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 6, 7, id=3)]),
+                ],
+            )
+        ]
+    )
+
+    artifact = Producer(pipeline_factory=lambda _language: lambda _text: result).analyze(text, "el")
+
+    tokens = artifact.sentences[0].tokens
+    assert [token.surface for token in tokens] == ["δίνει", ano_teleia, "."]
+    assert tokens[1].pos == "PUNCT"
+    assert tokens[1].raw_lemma == ano_teleia
+    assert tokens[1].canonical_lemma == "·"
+
+
 def test_normalized_corpus_round_trip() -> None:
     artifact = normalized_corpus_pb2.NormalizedCorpus(
         schema_version="1.1.0",
@@ -1457,6 +1527,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
         model_dir=stanza.resources.common.DEFAULT_MODEL_DIR,
         processors=config.processors,
         package=config.package,
+        tokenize_postprocessor=split_greek_ano_teleia_sentences,
         lemma_pretrain_path=str(
             Path(stanza.resources.common.DEFAULT_MODEL_DIR) / "el" / "pretrain" / "conll17.pt"
         ),
@@ -4945,7 +5016,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "7"
+    assert producer.normalization_identity("el")[1] == "8"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

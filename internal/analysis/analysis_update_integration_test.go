@@ -586,7 +586,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"fr": {Name: "french", Version: "4"},
-		"el": {Name: "modern-greek", Version: canonicalization.ModernGreekProfileVersion},
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion},
 	}
 	h.pipeline.mu.Unlock()
 
