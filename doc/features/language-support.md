@@ -215,8 +215,12 @@ Modern Greek (`el`):
 5. selection and coverage aggregate the shared Greek canonical lemma identity
    while keeping Known, Generated, and Reserved vocabulary owner- and
    language-scoped;
-6. representative sentences use the generic quality rubric. German GDEX
-   resources are intentionally not applied to Greek;
+6. representative sentences use the generic quality rubric. A Greek question
+   that otherwise passes the rubric is complete when it ends in `;` (U+003B) or
+   the Greek question mark (U+037E), as Ancient Greek already accepts; the ano
+   teleia stays non-terminal and the capitalised-start rule is unchanged.
+   `GateVersion` is 5 because acceptance changed. German GDEX resources are
+   intentionally not applied to Greek;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
@@ -226,7 +230,14 @@ Modern Greek (`el`):
    vocabulary key, so Study, the primer, discards, reports, the forms line,
    sentence study, and concordance show *δάσκαλος* and *πώς*, never
    *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity
-   keeps the folded σ, so there is no normalization version change.
+   keeps the folded σ, so there is no normalization version change;
+9. the closed-list function words *δε*, *μα* and *καν* as ADV never become
+   vocabulary: they are excluded from Study new words and coverage and added to
+   the Greek context stopwords through the same domain list as French negation
+   (ADR 0102), the Ancient Greek and Latin words (ADR 0140) and the eligibility
+   rule (ADR 0180). *πού*, *πώς*, *πότε*, *πριν* and *ως* stay eligible as
+   interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ
+   stays eligible, and every other language is unchanged.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

@@ -92,11 +92,29 @@ func TestOccurrenceEligibleIgnoresAGDTRelationsForGreek(t *testing.T) {
 	}
 }
 
-func TestOccurrenceEligibleKeepsModernGreekFunctionWords(t *testing.T) {
-	assert.True(t, OccurrenceEligible("el", "και", "ADV", "advmod"))
+// TestOccurrenceEligibleExcludesModernGreekFunctionWords covers the closed-list
+// particles δε, μα and καν (#3936). The interrogative adverbs stay eligible,
+// a content-word homograph keeps its other part of speech, and other languages
+// are unchanged.
+func TestOccurrenceEligibleExcludesModernGreekFunctionWords(t *testing.T) {
+	for _, word := range []string{"δε", "μα", "καν"} {
+		assert.False(t, OccurrenceEligible("el", word, "ADV", "advmod"), word)
+	}
+	assert.False(t, OccurrenceEligible("el-GR", "καν", "adv", "advmod"), "the locale tag normalizes to el")
+
+	for _, word := range []string{"πού", "πώς", "πότε", "πριν", "ως"} {
+		assert.True(t, OccurrenceEligible("el", word, "ADV", "advmod"), word)
+	}
+	assert.True(t, OccurrenceEligible("el", "και", "ADV", "advmod"), "και is not on the ADV list")
+
+	assert.True(t, OccurrenceEligible("el", "δε", "NOUN", "obj"), "a content-word homograph stays eligible")
+	assert.True(t, OccurrenceEligible("el", "μα", "VERB", "root"))
+	assert.True(t, OccurrenceEligible("el", "καν", "ADJ", "amod"))
+
 	assert.False(t, OccurrenceEligible("grc", "καί", "ADV", "advmod"))
 	assert.False(t, OccurrenceEligible("la", "non", "ADV", "advmod"))
-	assert.True(t, OccurrenceEligible("de", "non", "ADV", "advmod"))
+	assert.True(t, OccurrenceEligible("de", "non", "ADV", "advmod"), "other languages are unaffected")
+	assert.True(t, OccurrenceEligible("de", "δε", "ADV", "advmod"), "the Greek words are scoped to Greek")
 }
 
 func TestOccurrenceEligibleExcludesGreekAndLatinFunctionWords(t *testing.T) {
