@@ -373,6 +373,50 @@ deterministic Go companion (`internal/sentencequality`) asserts each target's
 vocabulary decision, Go/Python canonical parity and card anchoring over the same
 committed corpus in default CI, so only the pinned-model replay is opt-in.
 
+### Greek release gate
+
+Modern Greek support is guarded by an opt-in pinned-model golden check, outside
+default CI. It replays the committed 90-string review corpus
+(`nlp/tests/testdata/greek_golden_corpus.json`) through the exact pinned
+Stanza 1.15.1 Greek package and the Greek-BERT dependency parser and asserts the
+reviewed sentence boundaries, tokens, canonical lemmas, parts of speech and
+target spans. The corpus applies the #3926 probe's corpus fixes (*πού*, *πώς*,
+*πότε*, *πριν* and *ως* are vocabulary; *γονείς* is *γονέας*, *αργότερα* is
+*αργά*, *μορφωμένο* stays with *μορφώνω* and *νέα* is ADJ *νέος*; months and
+feasts are PROPN). Modern Greek has no pinned Named-entity recogniser, so the
+corpus carries no entities. Targets that depend on the #3927 vocabulary-identity
+policy are recorded at today's output and marked `pending_policy`; the marker is
+metadata, never a waiver, and the ticket that decides each target moves it to its
+new expectation.
+
+The check's optional `allowlist` has one record per currently failing
+invariant, naming the corpus object (`scope`, `id`, `span`), the check
+(`python` or `go`) and invariant (`boundaries`, `tokens`, `lemma`, `upos`,
+`multiword`, `boundary`, `eligibility`, `parity` or `display`), the defect class
+and the ticket that repairs it. A check fails when its allowlisted invariant
+starts passing, so each later ticket deletes only its own records; an
+`accepted-model-limit` record carries a reason instead of a ticket and is the
+only kind #3948 keeps. The whole `allowlist` key may be absent once the list is
+empty. Run it before releasing Greek support and after any Stanza, package,
+processor, or analysis change.
+
+```sh
+export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
+export HF_HOME="$PWD/.huggingface"
+export MOUSEION_NLP_WARM_LANGUAGES=el
+PYTHONPATH=nlp/src:gen/python .venv/bin/python -m mouseion_nlp.provision
+MOUSEION_TEST_STANZA_RESOURCES_DIR="$STANZA_RESOURCES_DIR" make greek-golden
+```
+
+`make greek-golden` fails fast when `MOUSEION_TEST_STANZA_RESOURCES_DIR` is
+unset; `make test` collects the check but skips it, so default CI never needs
+the models. `HF_HOME` must be exported before the test process starts, because
+the Hugging Face cache holding Greek-BERT is resolved at import time. A
+deterministic Go companion (`internal/sentencequality`) asserts each target's
+vocabulary decision, Go/Python canonical parity, the Sentence quality boundary
+rule and learner-visible headword display over the same committed corpus in
+default CI, so only the pinned-model replay is opt-in.
+
 ## Dictionary index
 
 The optional dictionary index supplies dictionary evidence and morphology (article, gender, plural, IPA,
