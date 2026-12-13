@@ -73,13 +73,21 @@ def test_skip_status_is_distinct_from_success_and_usage_error() -> None:
     assert EXIT_SKIPPED not in (EXIT_OK, 1, 2)
 
 
-def word(surface: str, lemma: str, pos: str) -> SimpleNamespace:
-    return SimpleNamespace(surface=surface, canonical_lemma=lemma, pos=pos)
-
-
-def multiword(written_form: str, first: int, last: int) -> SimpleNamespace:
+def word(surface: str, lemma: str, pos: str, start: int = 0, end: int = 0) -> SimpleNamespace:
     return SimpleNamespace(
-        written_form=written_form, first_word_ordinal=first, last_word_ordinal=last
+        surface=surface,
+        canonical_lemma=lemma,
+        pos=pos,
+        location=SimpleNamespace(start_offset=start, end_offset=end),
+    )
+
+
+def multiword(written_form: str, first: int, last: int, start: int, end: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        written_form=written_form,
+        first_word_ordinal=first,
+        last_word_ordinal=last,
+        location=SimpleNamespace(start_offset=start, end_offset=end),
     )
 
 
@@ -89,28 +97,28 @@ def corpus() -> SimpleNamespace:
             SimpleNamespace(
                 text="Donne-le-moi du pain.",
                 tokens=[
-                    word("Donne", "donner", "VERB"),
-                    word("le", "le", "PRON"),
-                    word("moi", "moi", "PRON"),
-                    word("de", "de", "ADP"),
-                    word("le", "le", "DET"),
-                    word("pain", "pain", "NOUN"),
-                    word(".", ".", "PUNCT"),
+                    word("Donne", "donner", "VERB", 0, 5),
+                    word("le", "le", "PRON", 6, 8),
+                    word("moi", "moi", "PRON", 9, 12),
+                    word("de", "de", "ADP", 13, 15),
+                    word("le", "le", "DET", 13, 15),
+                    word("pain", "pain", "NOUN", 16, 20),
+                    word(".", ".", "PUNCT", 20, 21),
                 ],
                 multiword_tokens=[
-                    multiword("Donne-le-moi", 0, 2),
+                    multiword("Donne-le-moi", 0, 2, 0, 12),
                     # An analyzer contraction is not this rule's split.
-                    multiword("du", 3, 4),
+                    multiword("du", 3, 4, 13, 15),
                 ],
             ),
             SimpleNamespace(
                 text="Vas-y.",
                 tokens=[
-                    word("Vas", "aller", "VERB"),
-                    word("y", "y", "PRON"),
-                    word(".", ".", "PUNCT"),
+                    word("Vas", "aller", "VERB", 0, 3),
+                    word("y", "y", "PRON", 4, 5),
+                    word(".", ".", "PUNCT", 5, 6),
                 ],
-                multiword_tokens=[multiword("Vas-y", 0, 1)],
+                multiword_tokens=[multiword("Vas-y", 0, 1, 0, 5)],
             ),
         ]
     )
@@ -141,11 +149,32 @@ def test_measure_ignores_a_hyphenated_multiword_that_is_not_a_verb_cluster() -> 
             SimpleNamespace(
                 text="a-t-il.",
                 tokens=[
-                    word("a", "avoir", "AUX"),
-                    word("-t-il", "lui", "PRON"),
-                    word(".", ".", "PUNCT"),
+                    word("a", "avoir", "AUX", 0, 1),
+                    word("-t-il", "lui", "PRON", 1, 6),
+                    word(".", ".", "PUNCT", 6, 7),
                 ],
-                multiword_tokens=[multiword("a-t-il", 0, 1)],
+                multiword_tokens=[multiword("a-t-il", 0, 1, 0, 6)],
+            )
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.split_count == 0
+
+
+def test_measure_ignores_a_shared_span_analyzer_multiword() -> None:
+    """A Stanza expansion gives every word the written span; only the rule's
+    per-word spans count as a split."""
+    corpus = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(
+                text="Mario vuole mangiarlo.",
+                tokens=[
+                    word("mangiar", "mangiare", "VERB", 12, 21),
+                    word("lo", "lo", "PRON", 12, 21),
+                ],
+                multiword_tokens=[multiword("mangiarlo", 0, 1, 12, 21)],
             )
         ]
     )
@@ -156,19 +185,28 @@ def test_measure_ignores_a_hyphenated_multiword_that_is_not_a_verb_cluster() -> 
 
 
 def split_corpus(surfaces: list[str]) -> SimpleNamespace:
+    tokens: list[SimpleNamespace] = []
+    multiwords: list[SimpleNamespace] = []
+    offset = 0
+    for surface in surfaces:
+        host_start = offset
+        host_end = offset + len(surface)
+        clitic_start = host_end + 1
+        clitic_end = clitic_start + len("moi")
+        tokens += [
+            word(surface, "donner", "VERB", host_start, host_end),
+            word("moi", "moi", "PRON", clitic_start, clitic_end),
+        ]
+        multiwords.append(
+            multiword(f"{surface}-moi", len(tokens) - 2, len(tokens) - 1, host_start, clitic_end)
+        )
+        offset = clitic_end + 1
     return SimpleNamespace(
         sentences=[
             SimpleNamespace(
-                text=" ".join(surfaces),
-                tokens=[
-                    token
-                    for surface in surfaces
-                    for token in (word(surface, "donner", "VERB"), word("moi", "moi", "PRON"))
-                ],
-                multiword_tokens=[
-                    multiword(f"{surface}-moi", ordinal * 2, ordinal * 2 + 1)
-                    for ordinal, surface in enumerate(surfaces)
-                ],
+                text=" ".join(f"{surface}-moi" for surface in surfaces),
+                tokens=tokens,
+                multiword_tokens=multiwords,
             )
         ]
     )
@@ -196,11 +234,11 @@ def test_render_report_escapes_pipes_in_the_spot_check_context() -> None:
             SimpleNamespace(
                 text="Donne-le-moi | vite.",
                 tokens=[
-                    word("Donne", "donner", "VERB"),
-                    word("le", "le", "PRON"),
-                    word("moi", "moi", "PRON"),
+                    word("Donne", "donner", "VERB", 0, 5),
+                    word("le", "le", "PRON", 6, 8),
+                    word("moi", "moi", "PRON", 9, 12),
                 ],
-                multiword_tokens=[multiword("Donne-le-moi", 0, 2)],
+                multiword_tokens=[multiword("Donne-le-moi", 0, 2, 0, 12)],
             )
         ]
     )

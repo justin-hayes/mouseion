@@ -614,9 +614,11 @@ def french_is_elided_function_word(surface: str) -> bool:
 # The closed clitic suffixes a hyphenated imperative cluster may carry (#3907).
 # Longest first, so a chained cluster is stripped one pronoun at a time
 # (*donne-le-moi* loses *-moi*, then *-le*). The headword guard's
-# FRENCH_CLITIC_SUFFIXES is a superset that also names the inversion subject
-# pronouns the analyzer already splits (*a-t-il*, *va-t-il*); those are
-# deliberately absent here, so this rule only expands an imperative cluster.
+# FRENCH_CLITIC_SUFFIXES also names the inversion subject pronouns *-je*, *-tu*,
+# *-il*, *-elle*, *-on*, *-ils*, *-elles* and the euphonic *-t-* forms the
+# analyzer already splits; those are absent here. *-nous* and *-vous* stay
+# because they also form object imperatives (*donne-nous*, *dites-vous*) and the
+# analyzer sometimes leaves an inversion whole (*êtes-vous*).
 FRENCH_IMPERATIVE_CLITIC_SUFFIXES = (
     "-t'en",
     "-m'en",
@@ -711,6 +713,29 @@ FRENCH_IMPERATIVE_HOST_LEMMAS = {
     "mettrons": "mettre",
     "mettrez": "mettre",
 }
+# Closed-list hosts that are not verbs: a preposition or conjunction before a
+# clitic-looking word is never an imperative (*chez-nous*, *sans-gêne*). The
+# ending rule could otherwise invent a verb from the host (*chez* -> *cher*).
+FRENCH_CLITIC_NONVERB_HOSTS = frozenset(
+    {
+        "après",
+        "chez",
+        "contre",
+        "depuis",
+        "dès",
+        "durant",
+        "entre",
+        "malgré",
+        "parmi",
+        "pendant",
+        "selon",
+        "sans",
+        "sous",
+        "vers",
+        "voici",
+        "voilà",
+    }
+)
 # The canonical lemma of each clitic word the split emits. An elided clitic is
 # two words (*t'en*, *m'en*), each with the full pronoun as its lemma.
 FRENCH_CLITIC_LEMMAS = {
@@ -735,6 +760,8 @@ def _french_host_lemmas(host: str) -> list[str]:
     reviewed = FRENCH_IMPERATIVE_HOST_LEMMAS.get(host)
     if reviewed is not None:
         return [reviewed]
+    if host in FRENCH_CLITIC_NONVERB_HOSTS:
+        return []
     if host.endswith(("rons", "rez", "ront", "rai", "ras", "ra")):
         # A future or conditional form whose infinitive the ending rule cannot
         # recover. An unreviewed one is left whole rather than guessed.
@@ -2570,6 +2597,8 @@ def _split_french_clitic_token(
     a dangling span.
     """
     host_length, segments, lemma = split
+    feats = getattr(word, "feats", None)
+    morphology = _morphology(feats)
     base = getattr(word, "start_char", None)
     start = getattr(token, "start_char", None) or base
     end = getattr(token, "end_char", None) or getattr(word, "end_char", None)
@@ -2586,7 +2615,7 @@ def _split_french_clitic_token(
             text=host_surface,
             lemma=lemma,
             upos="VERB",
-            feats=None,
+            feats=feats,
             start_char=base + host_start,
             end_char=base + host_end,
             id=kept_id,
@@ -2595,8 +2624,17 @@ def _split_french_clitic_token(
             xpos=getattr(word, "xpos", None),
         )
     ]
+    # *nous* and *vous* are subjects in an interrogative inversion
+    # (*êtes-vous*) and objects in an imperative (*tenez-vous*). The analyzer's
+    # finite non-imperative morphology is the only evidence the cluster gives.
+    inversion_subject = morphology.get("VerbForm") == "Fin" and morphology.get("Mood") in {
+        "Ind",
+        "Sub",
+        "Cnd",
+    }
     for surface, word_start, word_end in spans[1:]:
         folded = surface.casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        deprel = "nsubj" if inversion_subject and folded in {"nous", "vous"} else "obj"
         synthetic_words.append(
             _SyntheticWord(
                 text=surface,
@@ -2607,7 +2645,7 @@ def _split_french_clitic_token(
                 end_char=base + word_end,
                 id=next_id,
                 head=kept_id,
-                deprel="obj",
+                deprel=deprel,
                 xpos=None,
             )
         )

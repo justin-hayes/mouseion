@@ -8082,7 +8082,13 @@
         16,
         22
        ],
-       "morphology": {},
+       "morphology": {
+        "Tense": "Pres",
+        "Mood": "Imp",
+        "Person": "2",
+        "Number": "Plur",
+        "VerbForm": "Fin"
+       },
        "dependency": "root",
        "head": 4
       },

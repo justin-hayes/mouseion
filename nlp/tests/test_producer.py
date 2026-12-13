@@ -5438,6 +5438,51 @@ def test_french_imperative_host_lemmas_are_in_the_study_frequency_table() -> Non
         assert lemma in table, (host, lemma)
 
 
+def test_french_clitic_split_treats_a_verb_phrase_headword_as_a_split() -> None:
+    """A dictionary entry that is a verb plus clitic is a phrase, not a compound."""
+    assert french_compound_headword("excusez-moi") is None
+    assert french_compound_headword("casse-toi") is None
+    assert french_clitic_split("excusez-moi", "INTJ") == (7, ("moi",), "excuser")
+    assert french_clitic_split("casse-toi", "VERB") == (5, ("toi",), "casser")
+
+
+def test_french_clitic_split_rejects_a_non_verb_host() -> None:
+    """*chez*- plus a clitic is not an imperative, whatever the ending rule says."""
+    assert french_clitic_split("chez-nous", "INTJ") is None
+    assert french_clitic_split("chez-moi", "INTJ") is None
+
+
+def test_french_clitic_split_keeps_the_host_morphology_and_marks_an_inversion() -> None:
+    """A finite inversion's *vous* is a subject; an imperative's is an object."""
+    inversion = _analyze_french_sentence(
+        _french_producer_sentence(
+            ("Êtes-vous", "être", "VERB", "Mood=Ind|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin")
+        )
+    ).sentences[0]
+    assert [(token.surface, token.pos, token.dependency) for token in inversion.tokens] == [
+        ("Êtes", "VERB", "root"),
+        ("vous", "PRON", "nsubj"),
+    ]
+    assert inversion.tokens[0].morphology == {
+        "Mood": "Ind",
+        "Number": "Plur",
+        "Person": "2",
+        "Tense": "Pres",
+        "VerbForm": "Fin",
+    }
+
+    imperative = _analyze_french_sentence(
+        _french_producer_sentence(
+            ("tenez-vous", "tenir", "VERB", "Mood=Imp|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin")
+        )
+    ).sentences[0]
+    assert [(token.surface, token.pos, token.dependency) for token in imperative.tokens] == [
+        ("tenez", "VERB", "root"),
+        ("vous", "PRON", "obj"),
+    ]
+    assert imperative.tokens[0].morphology["Mood"] == "Imp"
+
+
 def test_french_splits_a_hyphenated_clitic_cluster_and_keeps_the_parse() -> None:
     """*Donne-le-moi* becomes donner VERB plus le/moi PRON on their own spans."""
     text = "Donne-le-moi avant ce soir."
