@@ -34623,18 +34623,6 @@
   {
    "scope": "target",
    "id": "or-09",
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "latin-script-eligible",
-   "span": [
-    12,
-    17
-   ],
-   "ticket": "#3943"
-  },
-  {
-   "scope": "target",
-   "id": "or-09",
    "check": "python",
    "invariant": "lemma",
    "defect": "lemma-invented",

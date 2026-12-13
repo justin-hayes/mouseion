@@ -36,6 +36,19 @@ func TestOccurrenceEligibleRequiresAnAdmissibleLemma(t *testing.T) {
 	assert.True(t, OccurrenceEligible("la", "rex", "NOUN", "root"))
 }
 
+// TestOccurrenceEligibleRejectsLatinScriptLemmasInGreek covers the modern-Greek
+// script rule (#3943): a Latin-script loanword stays in the text but never
+// becomes vocabulary, while Greek lemmas with a diaeresis or final sigma do.
+func TestOccurrenceEligibleRejectsLatinScriptLemmasInGreek(t *testing.T) {
+	assert.False(t, OccurrenceEligible("el", "email", "NOUN", "obj"))
+	assert.False(t, OccurrenceEligible("el-GR", "email", "NOUN", "obj"))
+	assert.True(t, OccurrenceEligible("el", "προϊόν", "NOUN", "obj"), "a diaeresis is a combining mark, not a foreign letter")
+	assert.True(t, OccurrenceEligible("el", "δάσκαλος", "NOUN", "root"), "a final sigma is a Greek letter")
+	assert.True(t, OccurrenceEligible("el", "ίντερνετ", "NOUN", "nsubj"))
+	assert.True(t, OccurrenceEligible("de", "email", "NOUN", "obj"), "other languages are unaffected")
+	assert.True(t, OccurrenceEligible("it", "email", "NOUN", "obj"), "other languages are unaffected")
+}
+
 func TestOccurrenceEligibleExcludesFrenchNegationAdverbs(t *testing.T) {
 	assert.False(t, OccurrenceEligible("fr", "ne", "ADV", "advmod"))
 	assert.False(t, OccurrenceEligible("fr-FR", "pas", "ADV", "advmod"))
