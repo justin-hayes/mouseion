@@ -10,6 +10,7 @@ package gdex_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -49,6 +50,10 @@ func TestMeasureItalianOverlay(t *testing.T) {
 	t.Log("\n" + report)
 }
 
+func hasReason(quality sentencequality.SentenceQuality, reason string) bool {
+	return slices.Contains(quality.Reasons, reason)
+}
+
 func measureItalianOverlay(result analyzer.Result) (string, error) {
 	candidates, sentences, tokens, lemmas := italianCandidates(result)
 
@@ -62,7 +67,7 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 		}
 	}
 
-	genericAccepted, overlayAccepted := 0, 0
+	genericAccepted, overlayAccepted, deicticCandidates := 0, 0, 0
 	for _, candidate := range candidates {
 		if candidate.genericQuality.Accepted {
 			genericAccepted++
@@ -70,10 +75,13 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 		if candidate.overlayQuality.Accepted {
 			overlayAccepted++
 		}
+		if hasReason(candidate.overlayQuality, "deictic context") {
+			deicticCandidates++
+		}
 	}
 
 	choices := italianChoices(candidates)
-	var acceptedBoth, changed, dropped int
+	var acceptedBoth, changed, dropped, deicticDriven int
 	var changedRows, droppedRows strings.Builder
 	for _, choice := range choices {
 		switch {
@@ -83,6 +91,9 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 			}
 			if choice.genericOK && choice.generic.sentence.Location.StartOffset != choice.overlay.sentence.Location.StartOffset {
 				changed++
+				if hasReason(choice.generic.overlayQuality, "deictic context") && !hasReason(choice.overlay.overlayQuality, "deictic context") {
+					deicticDriven++
+				}
 				fmt.Fprintf(&changedRows, "| %s | %d / %s | %.3f / %s |\n",
 					choice.lemma,
 					choice.generic.genericQuality.Score, quote(choice.generic.sentence.Text),
@@ -107,9 +118,11 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 	fmt.Fprintf(&b, "| Candidate occurrences | %d |\n", len(candidates))
 	fmt.Fprintf(&b, "| Candidates accepted by the generic rubric | %d |\n", genericAccepted)
 	fmt.Fprintf(&b, "| Candidates accepted by the overlay | %d |\n", overlayAccepted)
+	fmt.Fprintf(&b, "| Candidate sentences the overlay marks deictic | %d |\n", deicticCandidates)
 	fmt.Fprintf(&b, "| Lemmas with an accepted Representative under both rubrics | %d |\n", acceptedBoth)
 	fmt.Fprintf(&b, "| Lemmas whose Representative was dropped by the overlay | %d |\n", dropped)
 	fmt.Fprintf(&b, "| Lemmas whose Representative sentence changed | %d |\n", changed)
+	fmt.Fprintf(&b, "| Changed choices that drop a deictic generic sentence | %d |\n", deicticDriven)
 
 	b.WriteString("\n## Lemmas whose Representative sentence changed\n\n")
 	if changed == 0 {

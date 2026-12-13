@@ -224,8 +224,10 @@ func uniqueSurface(sentence analyzer.Sentence, target string) bool {
 // italianGoldenQualityRejections pins every corpus target the Sentence quality
 // gate rejects after the Italian GDEX overlay is on. Every other target is
 // accepted. The keys are the entry id and the target's document-absolute start
-// offset. Most entries are the generic length and target checks; the verbless
-// exclamation and idiom entries are the overlay's own rejections.
+// offset. The outcome is the whole gate, generic checks and overlay together, so
+// the test does not tell their reasons apart; the two mwe-01 entries are the
+// overlay's own rejections (a verbless idiom), and the rest fail the generic
+// checks.
 var italianGoldenQualityRejections = map[string]struct{}{
 	"proc-04\x004":  {},
 	"proc-04\x0017": {},

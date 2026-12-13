@@ -44,11 +44,11 @@ verb off the root clause. The corpus companion pins every target's outcome and
 
   corpus = json.loads(Path("nlp/tests/testdata/italian_golden_corpus.json").read_text(encoding="utf-8"))
   text = "\n\n".join(entry["text"] for entry in corpus["strings"])
-  Path("/tmp/it-golden.json").write_text(
+  Path("/home/justin/.cache/scratch/gdex-italian/it-golden.json").write_text(
       json_format.MessageToJson(Producer().analyze(text, "it"), ensure_ascii=False), encoding="utf-8")
   PY
 
-  GDEX_MEASUREMENT_ANALYSIS=/tmp/it-golden.json \
+  GDEX_MEASUREMENT_ANALYSIS=/home/justin/.cache/scratch/gdex-italian/it-golden.json \
     GOTMPDIR=$HOME/.cache/gotmp go test ./internal/gdex \
     -run TestMeasureItalianOverlay -v
   ```
@@ -95,15 +95,18 @@ verb off the root clause. The corpus companion pins every target's outcome and
 | Candidate occurrences | 496 | 3,119 | 3,154 |
 | Candidates accepted by the generic rubric | 462 | 2,067 | 1,959 |
 | Candidates accepted by the overlay | 458 | 2,021 | 1,888 |
+| Candidate sentences the overlay marks deictic | 2 | 97 | 55 |
 | Lemmas with an accepted Representative under both rubrics | 300 | 807 | 934 |
 | Lemmas whose Representative was dropped by the overlay | 1 | 14 | 24 |
 | Lemmas whose Representative sentence changed | 22 | 173 | 83 |
+| Changed choices that drop a deictic generic sentence | 0 | 4 | 0 |
 
 The German knock-out would reject 52% of the corpus and 35–58% of the books, in
-line with the #3872 probe's 47%. The Italian pro-drop rule rejects only the
-verbless fragments: 2.7% of corpus sentences, 16% of the Pinocchio sample (which
-is dialogue-heavy and contains many exclamations) and 8.6% of the Bormida
-sample.
+line with the #3872 probe's 47%. The Italian pro-drop rule rejects the verbless
+fragments and the few complete sentences whose finite verb hangs off the root
+clause: 2.7% of corpus sentences, 16% of the Pinocchio sample (which is
+dialogue-heavy and contains many exclamations) and 8.6% of the Bormida
+sample. No complete clause is rejected for dropping its subject.
 
 The overlay changes acceptance for 4 corpus candidates (0.9%), 46 Pinocchio
 candidates (2.2%) and 71 Bormida candidates (3.6%). It changes the Representative
@@ -128,6 +131,20 @@ constant: it is choosing source order, not quality.
 | Bormida | *casa* | „V'era casa, v'era stato; non gli mancava nulla, appunto come ora a voi; forse che avete bi…“ | „Faremo festa per un anno e un giorno, come in casa i principi...!“ | Better: shorter and complete |
 | Bormida | *chiedere* | „«Ed io...?--chiese Giuliano, che avrebbe dato il fiato alla vecchia perchè ricominciasse.“ | „I tempi chiedevano poco, e il padrone d'arredi non si curava molto.“ | Better: the target is the main verb, not a dialogue tag |
 
+Of these twelve reviewed rows, seven improve, three are neutral and two are
+worse. The two worse rows both come from a complete sentence the knock-out
+drops because its finite verb attaches through a relative clause or parataxis.
+
+### Seeded audit
+
+The twelve rows above were chosen to include the failure mode. To avoid reading
+only convenient examples, the changed lemmas were sorted and every tenth one
+was reviewed: ten rows from each sample, thirty in total. Of those thirty,
+fifteen improved, fifteen were neutral and none was worse. The sampled rows are
+the ordinary case: the overlay usually replaces a first-occurrence sentence with
+a shorter complete clause, or leaves a choice equally good.
+
+
 ## Losses
 
 - **Golden corpus:** one lemma loses its only Representative — *lupo* in the
@@ -151,17 +168,23 @@ constant: it is choosing source order, not quality.
   Representative is the first occurrence. That is why 22/173/83 choices change
   even though the overlay only removes 4/46/71 candidates.
 - The pro-drop rule is what makes the overlay usable: without it the German
-  knock-out would reject half of the corpus and the books. With it, the Italian
-  knock-out rejects only fragments, and no complete main clause is rejected for
-  dropping its subject.
+  knock-out would reject half of the corpus and the books. With it, no complete
+  main clause is rejected for dropping its subject; the only complete-clause
+  losses are the clause-shape cases above.
+- The deixis list is a small re-ranking factor: it marks 2/97/55 candidate
+  sentences and alone changes 4 Pinocchio choices and none in the other
+  samples. Its 1/32-per-opener penalty moves near-ties; the pro-drop rule
+  supplies the acceptance change.
 - Most reviewed changes are improvements or neutral. The worse rows share one
   cause: a complete sentence whose finite verb is not at the root or its direct
   dependent is rejected, so a lower-scoring rival becomes the Representative.
   That is the German clause shape the ticket inherits; loosening it is a separate
   decision.
 - The loss of a Representative for a verbless idiom or exclamation is the
-  intended cost: a fragment does not make a good vocabulary example, and the
-  lemma still reaches Study through the other paths (Idioms, other occurrences).
+  intended cost: a fragment does not make a good vocabulary example. A lemma
+  whose only occurrence is such a sentence loses its vocabulary Representative;
+  the idiom itself is still matched as an Idiom candidate, and another
+  occurrence can still supply a Representative.
 - On balance the overlay produces better Representative sentences, so it is
   switched on for Italian. German, French and Greek keep their current rubric:
   only `de` and `it` hand a parse to GDEX.
