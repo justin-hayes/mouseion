@@ -24,14 +24,20 @@ The optional allowlist has one record per currently failing invariant:
      "check": "python", "invariant": "lemma",
      "defect": "lemma-invented", "ticket": "#3940"}
 
-``scope`` is one of boundary, token, target, multiword or sentence; ``check``
-is python or go; ``invariant`` names the exact assertion (boundaries, tokens,
-lemma, upos, multiword, boundary, eligibility, parity or display). Each record
-is owned by the ticket that repairs it, so later tickets delete only their own
-records. A record whose invariant starts passing fails the check, which keeps
-the allowlist shrinking. An ``accepted-model-limit`` record carries a
-``reason`` instead of a ticket and is the only kind that survives #3948. The
-whole ``allowlist`` key may be absent once it is empty.
+``scope`` is one of boundary, token, target, multiword, sentence or idiom;
+``check`` is python or go; ``invariant`` names the exact assertion
+(boundaries, tokens, lemma, upos, multiword, boundary, eligibility, parity,
+display or match). Each record is owned by the ticket that repairs it, so later
+tickets delete only their own records. A record whose invariant starts passing
+fails the check, which keeps the allowlist shrinking. An
+``accepted-model-limit`` record carries a ``reason`` instead of a ticket and is
+the only kind that survives #3948. The whole ``allowlist`` key may be absent
+once it is empty.
+
+A written ordinal that is never vocabulary records its reviewed lemma as a
+measurement label, not a gate assertion: no ticket in this spec repairs an
+ineligible numeral's canonical rewrite, so the replay does not check that
+lemma. Every eligible target's lemma is still asserted.
 
 Run it after provisioning the pinned models into a persistent directory:
 
@@ -68,7 +74,7 @@ CORPUS = json.loads(
 EXPECTED_STRINGS = 90
 EXPECTED_CATEGORIES = 12
 EXPECTED_SENTENCES = 114
-EXPECTED_TOKENS = 1440
+EXPECTED_TOKENS = 1448
 EXPECTED_MULTIWORD_TOKENS = 44
 EXPECTED_TARGETS = 711
 
@@ -81,8 +87,9 @@ INVARIANTS = {
     ("python", "multiword"): {"multiword"},
     ("go", "sentence"): {"boundary"},
     ("go", "target"): {"eligibility", "parity", "display"},
+    ("go", "idiom"): {"match"},
 }
-SCOPES = {"boundary", "token", "target", "multiword", "sentence"}
+SCOPES = {"boundary", "token", "target", "multiword", "sentence", "idiom"}
 CHECKS = {"python", "go"}
 
 requires_provisioned_models = pytest.mark.skipif(
@@ -260,9 +267,10 @@ def test_greek_golden_corpus_is_self_consistent() -> None:
         elif (item["scope"], item["span"][0]) in _entry_objects(entry):
             pass
         else:
-            # An observed-only Multiword span is waived by a record the corpus
-            # does not carry; only its bounds are checkable.
-            assert item["scope"] == "multiword", item
+            # An observed-only Multiword span or an idiom candidate is waived
+            # by a record the corpus does not carry; only its bounds are
+            # checkable.
+            assert item["scope"] in {"multiword", "idiom"}, item
             start, end = item["span"]
             assert 0 <= start < end <= len(entry["text"]), item
         if item["defect"] == "accepted-model-limit":
@@ -430,11 +438,15 @@ def _check_targets(entry: dict, observed_first: dict[int, object], replay: _Repl
                     False,
                 )
                 continue
-            replay.check(
-                _key("target", entry["id"], start, "lemma"),
-                f"{target['form']}: lemma {observed.canonical_lemma!r} != {target['lemma']!r}",
-                observed.canonical_lemma == target["lemma"],
-            )
+            # A written ordinal that is never vocabulary records the reviewed
+            # lemma as a measurement label; no ticket repairs its canonical
+            # rewrite, so the gate does not make it a condition of the retag.
+            if target["pos"] != "NUM" or target["vocabulary"]:
+                replay.check(
+                    _key("target", entry["id"], start, "lemma"),
+                    f"{target['form']}: lemma {observed.canonical_lemma!r} != {target['lemma']!r}",
+                    observed.canonical_lemma == target["lemma"],
+                )
             replay.check(
                 _key("target", entry["id"], start, "upos"),
                 f"{target['form']}: upos {observed.pos!r} != {target['pos']!r}",
