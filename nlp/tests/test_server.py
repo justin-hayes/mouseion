@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from unittest.mock import patch
 
 import grpc
@@ -45,6 +47,35 @@ class StubProducer:
                 normalized_corpus_pb2.SourceDocument(id=document.id, title=document.title)
             ],
         )
+
+
+def test_serving_import_turns_on_hugging_face_offline_mode_before_transformers_loads() -> None:
+    """Importing the serving module must switch offline mode on before Stanza.
+
+    ``huggingface_hub`` resolves its offline flag once, when it is imported, so
+    setting the environment in ``serve()`` would be too late. A fresh process
+    imports the serving module and then checks the flag huggingface_hub
+    captured, which is True only if the environment was set first.
+    """
+    script = "\n".join(
+        [
+            "import os",
+            "os.environ.pop('HF_HUB_OFFLINE', None)",
+            "os.environ.pop('TRANSFORMERS_OFFLINE', None)",
+            "import mouseion_nlp.server",
+            "import huggingface_hub.constants",
+            "assert os.environ['HF_HUB_OFFLINE'] == '1'",
+            "assert os.environ['TRANSFORMERS_OFFLINE'] == '1'",
+            "assert huggingface_hub.constants.HF_HUB_OFFLINE is True",
+            "assert huggingface_hub.constants.is_offline_mode() is True",
+        ]
+    )
+
+    result = subprocess.run(  # noqa: S603 -- fixed argv, literal script
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_grpc_server_serves_a_normalized_corpus() -> None:

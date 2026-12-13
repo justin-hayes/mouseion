@@ -35,6 +35,7 @@ from huggingface_hub import snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .languages import configured_languages
 from .model_config import (
     STANZA_RESOURCES_COMMIT,
     STANZA_RESOURCES_URL,
@@ -43,7 +44,6 @@ from .model_config import (
     stanza_model_url,
     stanza_pretrain_path,
 )
-from .server import configured_languages
 
 MARKER_FILENAME = ".mouseion-stanza-provision.json"
 DEFAULT_HF_HOME = Path("/opt/huggingface")
