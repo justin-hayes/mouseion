@@ -4504,35 +4504,50 @@ class Producer:
             lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
-            # NFC plus case folding keeps accents significant, so où≠ou and
-            # sûr≠sur. Only the canonical lemma folds the typographic
-            # apostrophe and strips edge decoration; the raw lemma and source
-            # text are untouched. The closed spelling-variant table applies
-            # from its introducing version, so a historical analysis reproduces
-            # the canonical lemma it recorded (ADR 0187 §5, ADR 0186 §8).
-            value = _clean_surface(value).replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
-            french_version = version if version is not None else FRENCH_NORMALIZATION_VERSION
-            if _version_at_least(french_version, FRENCH_SPELLING_VARIANTS_VERSION):
-                value = french_spelling_variants().get(value, value)
-        elif Producer._is_italian(language):
-            # The Italian profile applies the same lemma-edge cleaning as Go,
-            # so S. becomes s and 1° becomes 1, and folds the typographic
-            # apostrophe in the canonical lemma only. Each closed table applies
-            # from the version that introduced it, so an analysis stamped with
-            # an earlier version reproduces its recorded canonical lemma.
-            value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
-            italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
-            if _version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
-                value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
-            if _version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
-                # ADR 0186 §5: identity is always the full form. The closed
-                # table runs after the apostrophe fold, so both spellings reach
-                # one entry.
-                value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
-        elif Producer._is_greek(language):
+            return Producer._canonical_french_lemma(value, version)
+        if Producer._is_italian(language):
+            return Producer._canonical_italian_lemma(value, version)
+        if Producer._is_greek(language):
             # The second clean removes what the first exposed after NFC and
             # case folding, mirroring the Go profile.
             value = _clean_surface(value)
+        return value
+
+    @staticmethod
+    def _canonical_french_lemma(value: str, version: str | None) -> str:
+        """Apply the French rules to an NFC-composed, case-folded value.
+
+        NFC plus case folding keeps accents significant, so où≠ou and sûr≠sur.
+        Only the canonical lemma folds the typographic apostrophe and strips
+        edge decoration; the raw lemma and source text are untouched. The
+        closed spelling-variant table applies from its introducing version, so
+        a historical analysis reproduces the canonical lemma it recorded
+        (ADR 0187 §5, ADR 0186 §8).
+        """
+        value = _clean_surface(value).replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        french_version = version if version is not None else FRENCH_NORMALIZATION_VERSION
+        if _version_at_least(french_version, FRENCH_SPELLING_VARIANTS_VERSION):
+            value = french_spelling_variants().get(value, value)
+        return value
+
+    @staticmethod
+    def _canonical_italian_lemma(value: str, version: str | None) -> str:
+        """Apply the Italian rules to an NFC-composed, case-folded value.
+
+        The profile applies the same lemma-edge cleaning as Go, so S. becomes s
+        and 1° becomes 1, and folds the typographic apostrophe in the canonical
+        lemma only. Each closed table applies from the version that introduced
+        it, so an analysis stamped with an earlier version reproduces its
+        recorded canonical lemma.
+        """
+        value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+        italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
+        if _version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
+            value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
+        if _version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
+            # ADR 0186 §5: identity is always the full form. The closed table
+            # runs after the apostrophe fold, so both spellings reach one entry.
+            value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod
