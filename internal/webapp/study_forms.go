@@ -42,14 +42,16 @@ func (h *Handler) loadCardForms(ctx context.Context, language string, progress d
 
 // studyFormsApply reports whether a word of the language and part of speech can
 // have a forms line: nouns in German, Italian, Modern Greek, French and
-// Ancient Greek, German and Italian verbs, Ancient Greek verbs and adjectives.
-// Every other language and part of speech has none.
+// Ancient Greek, German, Italian and Modern Greek verbs, Ancient Greek verbs
+// and adjectives. Every other language and part of speech has none.
 func studyFormsApply(language string, upos domain.UPOS) bool {
 	upos = domain.UPOS(strings.ToUpper(strings.TrimSpace(string(upos))))
 	switch canonicalization.NormalizeLanguage(language) {
 	case "de", "it":
 		return upos == "NOUN" || upos == "VERB"
-	case "el", "fr":
+	case "el":
+		return upos == "NOUN" || upos == "VERB"
+	case "fr":
 		return upos == "NOUN"
 	case "grc":
 		return upos == "NOUN" || upos == "ADJ" || upos == "VERB"
@@ -60,8 +62,8 @@ func studyFormsApply(language string, upos domain.UPOS) bool {
 
 // studyFormsLine is the key forms a Study card shows after its part of speech,
 // from the word's dictionary entry: a noun's article and plural ("der Krieg,
-// die Kriege"), or a German verb's principal parts in the dictionary's order.
-// A missing field is left out, and it is empty when nothing is left.
+// die Kriege"), or a verb's principal parts in the dictionary's order. A
+// missing field is left out, and it is empty when nothing is left.
 func studyFormsLine(language string, upos domain.UPOS, headword string, entry enrichment.LexicalEntry) string {
 	if !studyFormsApply(language, upos) {
 		return ""
@@ -71,6 +73,8 @@ func studyFormsLine(language string, upos domain.UPOS, headword string, entry en
 		switch language {
 		case "grc":
 			return ancientGreekVerbForms(strings.TrimSpace(headword), entry)
+		case "el":
+			return modernGreekVerbForms(entry.PrincipalParts)
 		case "it":
 			return italianPrincipalParts(entry.PrincipalParts)
 		}
@@ -265,6 +269,23 @@ func germanPrincipalParts(stored string) string {
 			return ""
 		}
 		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// modernGreekVerbForms lists a Modern Greek verb's stored aorist, and its
+// passive aorist when the dictionary records one: "έγραψα, γράφτηκα". A
+// deponent's single stored part is its own aorist. It is empty unless the value
+// holds one or two non-empty parts.
+func modernGreekVerbForms(stored string) string {
+	parts := strings.Split(stored, principalPartsSeparator)
+	if len(parts) > 2 {
+		return ""
+	}
+	for i, part := range parts {
+		if parts[i] = strings.TrimSpace(part); parts[i] == "" {
+			return ""
+		}
 	}
 	return strings.Join(parts, ", ")
 }

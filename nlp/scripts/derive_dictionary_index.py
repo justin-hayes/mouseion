@@ -217,6 +217,42 @@ ITALIAN_VARIANT_TAGS = frozenset(
         "regional",
     }
 )
+# Modern Greek aorist reads the entry's tagged forms. Verified against Kaikki's
+# el-verb entries: the conjugation tables tag the first-person singular aorist
+# with first-person, singular, indicative, past, perfective plus active or
+# passive. The active form is the verb's aorist and the passive form its passive
+# aorist; a deponent's only past is tagged passive and is that verb's own aorist
+# (ticket #3947). When the entry has no conjugation table, the head template's
+# single plain "past" form is the verb's simple past; it counts unless it is
+# also the recorded first-person singular imperfect, which is what a defective
+# verb such as έχω has instead of an aorist.
+GREEK_AORIST_TAGS = frozenset({"first-person", "singular", "indicative", "past", "perfective"})
+GREEK_SUMMARY_PAST_TAGS = frozenset({"past"})
+GREEK_IMPERFECT_TAGS = frozenset({"first-person", "singular", "imperfect", "indicative"})
+# A form carrying one of these tags is a variant, not the learner's first choice.
+GREEK_VARIANT_TAGS = frozenset(
+    {
+        "archaic",
+        "rare",
+        "informal",
+        "dated",
+        "colloquial",
+        "katharevousa",
+        "formal",
+        "dialectal",
+        "vernacular",
+        "uncommon",
+        "literary",
+        "nonstandard",
+        "regional",
+        "polytonic",
+    }
+)
+# Wiktionary marks a form's status with a superscript footnote in some entries
+# ("υπερέβηκα¹") and wraps a learned alternative in brackets ("[{ελέχθην}]");
+# some forms are a bound stem ("-έστειλα") or list alternatives with a dash
+# ("καταφρόνησα - καταφρόνεσα"). None of these is a word the card should show.
+GREEK_FORM_MARKERS = "[]{}()¹²³⁴⁵⁶⁷⁸⁹⁰-‑’'→"
 # Wiktionary accents these one-syllable forms, but ordinary spelling does not.
 ITALIAN_UNACCENTED_FORMS = {"hò": "ho", "dò": "do"}
 ITALIAN_ACCENTED_VOWELS = str.maketrans("àèéìíòóùú", "aeeiioouu")
@@ -620,11 +656,93 @@ def italian_principal_parts(forms: object) -> str:
     return " · ".join([*parts, auxiliary] if auxiliary else parts)
 
 
+def greek_tagged_form(form: object) -> tuple[str, set[str]] | None:
+    """A usable form's text and lowercased tags, or None for a rejected one.
+
+    A variant (rare, archaic, Katharevousa, ...) is not the learner's first
+    choice, and a footnote-marked, bracketed, bound or multi-variant form is not
+    a word the card should show.
+    """
+    if not isinstance(form, dict) or not isinstance(form.get("form"), str):
+        return None
+    text = form["form"].strip()
+    if not text or not text[0].isalpha() or any(marker in text for marker in GREEK_FORM_MARKERS):
+        return None
+    tags = {tag.casefold() for tag in values(form.get("tags"))}
+    if tags & GREEK_VARIANT_TAGS:
+        return None
+    return text, tags
+
+
+def greek_aorist_forms(forms: object) -> tuple[str, str]:
+    """The first active aorist and first passive aorist among the tagged forms."""
+    active = passive = ""
+    for form in forms if isinstance(forms, list) else []:
+        reading = greek_tagged_form(form)
+        if reading is None:
+            continue
+        text, tags = reading
+        if not tags.issuperset(GREEK_AORIST_TAGS):
+            continue
+        if "active" in tags:
+            active = active or text
+        elif "passive" in tags:
+            passive = passive or text
+    return active, passive
+
+
+def greek_summary_past(forms: object) -> tuple[str, set[str]]:
+    """The head template's plain "past" form and the recorded imperfects."""
+    summary = ""
+    imperfects: set[str] = set()
+    for form in forms if isinstance(forms, list) else []:
+        reading = greek_tagged_form(form)
+        if reading is None:
+            continue
+        text, tags = reading
+        if tags == GREEK_SUMMARY_PAST_TAGS:
+            summary = summary or text
+        elif tags >= GREEK_IMPERFECT_TAGS:
+            imperfects.add(text)
+    return summary, imperfects
+
+
+def modern_greek_aorist(forms: object) -> tuple[str, str]:
+    """The entry's first-person singular aorist and passive aorist, or "".
+
+    Only tagged forms are read. The head template's plain "past" form is a
+    fallback for a verb whose conjugation table is absent, unless it is the
+    recorded imperfect.
+    """
+    active, passive = greek_aorist_forms(forms)
+    if active or passive:
+        return active, passive
+    summary, imperfects = greek_summary_past(forms)
+    if summary and summary not in imperfects:
+        return summary, ""
+    return "", ""
+
+
+def modern_greek_principal_parts(forms: object) -> str:
+    """A Modern Greek verb's aorist, then its passive aorist when both exist.
+
+    A deponent verb has no active aorist; its passive-tagged past is its own
+    aorist, so it fills the first slot alone. A verb the dictionary gives no
+    past perfective form has "" and the card omits the line.
+    """
+    active, passive = modern_greek_aorist(forms)
+    if active:
+        return " · ".join([active, passive] if passive else [active])
+    return passive
+
+
 def principal_parts_for(language: str, upos: str, item: dict) -> str:
     # French verbs have no principal parts or conjugation summary in the
     # index: the German extractor is not reused, and nothing is invented.
-    if language in {"el", FRENCH_LANGUAGE} or upos != "VERB":
+    if language == FRENCH_LANGUAGE or upos != "VERB":
         return ""
+    if language == "el":
+        return modern_greek_principal_parts(item.get("forms"))
     if language == "it":
         return italian_principal_parts(item.get("forms"))
     for template in item.get("head_templates", []):

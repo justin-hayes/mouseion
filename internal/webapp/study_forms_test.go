@@ -53,7 +53,12 @@ func TestStudyFormsLine(t *testing.T) {
 		{name: "Greek neuter noun", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Gender: "Neut", Article: "το", Plural: "βιβλία"}, want: "το βιβλίο, τα βιβλία"},
 		{name: "Greek noun of unknown gender", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Article: "το", Plural: "βιβλία"}, want: "το βιβλίο, βιβλία"},
 		{name: "Greek noun with plural only", language: "el", upos: "NOUN", headword: "βιβλίο", entry: enrichment.LexicalEntry{Gender: "Neut", Plural: "βιβλία"}, want: "βιβλίο, τα βιβλία"},
-		{name: "Greek verb", language: "el", upos: "VERB", headword: "γράφω", entry: enrichment.LexicalEntry{PrincipalParts: "a · b · c"}, want: ""},
+		{name: "Greek verb with aorist and passive aorist", language: "el", upos: "VERB", headword: "γράφω", entry: enrichment.LexicalEntry{PrincipalParts: "έγραψα · γράφτηκα"}, want: "έγραψα, γράφτηκα"},
+		{name: "Greek suppletive verb shows its aorist", language: "el", upos: "VERB", headword: "βλέπω", entry: enrichment.LexicalEntry{PrincipalParts: "είδα · ειδώθηκα"}, want: "είδα, ειδώθηκα"},
+		{name: "Greek deponent verb shows its own aorist", language: "el", upos: "VERB", headword: "έρχομαι", entry: enrichment.LexicalEntry{PrincipalParts: "ήρθα"}, want: "ήρθα"},
+		{name: "Greek verb without an aorist", language: "el", upos: "VERB", headword: "τρέμω", entry: enrichment.LexicalEntry{}, want: ""},
+		{name: "Greek verb with too many parts", language: "el", upos: "VERB", headword: "γράφω", entry: enrichment.LexicalEntry{PrincipalParts: "a · b · c"}, want: ""},
+		{name: "Greek verb with an empty part", language: "el", upos: "VERB", headword: "γράφω", entry: enrichment.LexicalEntry{PrincipalParts: "έγραψα ·  "}, want: ""},
 		{name: "French feminine consonant noun", language: "fr", upos: "NOUN", headword: "guerre", entry: enrichment.LexicalEntry{Gender: "Fem", Plural: "guerres"}, want: "la guerre, les guerres"},
 		{name: "French masculine consonant noun", language: "fr", upos: "NOUN", headword: "livre", entry: enrichment.LexicalEntry{Gender: "Masc", Plural: "livres"}, want: "le livre, les livres"},
 		{name: "French vowel noun elides and labels", language: "fr", upos: "NOUN", headword: "eau", entry: enrichment.LexicalEntry{Gender: "Fem", Plural: "eaux"}, want: "l'eau (f.), les eaux"},
@@ -143,6 +148,14 @@ func TestLoadCardFormsReadsTheDictionaryIndex(t *testing.T) {
 		face := load(formsLexicon{entry: entry, found: true, request: &request}, krieg)
 		require.Equal(t, "der Krieg, die Kriege", face.Forms)
 		require.Equal(t, enrichment.LexicalLookupRequest{Language: "de", CanonicalLemma: "krieg", UPOS: "NOUN", TargetWord: "Krieg", RepresentativeSentence: "Die Männer fielen im Krieg."}, request)
+	})
+	t.Run("a Modern Greek verb shows its aorist", func(t *testing.T) {
+		t.Parallel()
+		progress := domain.StudyProgress{StudyItem: domain.WordItem("el", "γράφω", "VERB", "")}
+		face := newCardFace("el", progress, "Γράφω ένα γράμμα.", "Γράφω", "", nil, true)
+		lexical := formsLexicon{entry: enrichment.LexicalEntry{PrincipalParts: "έγραψα · γράφτηκα"}, found: true}
+		(&Handler{services: Services{Dictionary: lexical}}).loadCardForms(t.Context(), "el", progress, &face)
+		require.Equal(t, "έγραψα, γράφτηκα", face.Forms)
 	})
 	t.Run("no dictionary index leaves the line off", func(t *testing.T) {
 		t.Parallel()

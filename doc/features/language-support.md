@@ -219,14 +219,17 @@ Modern Greek (`el`):
    resources are intentionally not applied to Greek;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
-   articles, glosses, plurals, and IPA are rendered through the frozen card
+   articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
+   when the dictionary records one) are rendered through the frozen card
    contract.
 
 The Greek contract deliberately does not add a language enum, persistence table,
-or Greek-specific workflow state. Principal-part extraction remains Germanic,
-and Greek sentence quality remains on the generic path until language-specific
-resources are justified. If Greek warmup fails, cached/stored labels remain
-legible and ready German and Italian capabilities remain available.
+or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
+forms in the shared index and never invented, so a verb the dictionary records
+no aorist for keeps a card without one. Greek sentence quality remains on the
+generic path until language-specific resources are justified. If Greek warmup
+fails, cached/stored labels remain legible and ready German and Italian
+capabilities remain available.
 
 ## French vertical
 
