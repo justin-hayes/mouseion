@@ -48,6 +48,13 @@ def test_spelling_target_takes_the_first_written_headword() -> None:
     assert script.spelling_target("fresh spelling of everywhere") is None
 
 
+def test_spelling_variant_records_the_rule_it_names() -> None:
+    script = load_script()
+    variant = script.spelling_variant("Post-1990 spelling of événement")
+    assert variant == script.SpellingVariant("événement", "post-1990")
+    assert script.spelling_variant("fresh spelling of everywhere") is None
+
+
 def test_folded_form_composes_and_casefolds() -> None:
     script = load_script()
     assert script.folded_form(" E\u0301ve\u0300nement ") == "évènement"
@@ -122,6 +129,36 @@ def test_evidence_skips_a_word_whose_variant_senses_disagree() -> None:
 
     assert "mure" not in table
     assert skipped == 1
+
+
+def test_evidence_keeps_adr_0187_scope_and_rejects_ae_and_contractions() -> None:
+    script = load_script()
+    evidence = script.SpellingEvidence()
+    # An æ ligature is a different spelling tradition, not a §5 œ/oe variant.
+    evidence.add(item("cæcum", "noun", [{"glosses": ["cecum"]}]))
+    evidence.add(item("cécum", "noun", [variant("post-1990 spelling of cæcum")]))
+    # A spoken contraction is not a 1990 rectification or an œ/oe variant.
+    evidence.add(item("voilà", "adv", [{"glosses": ["there"]}]))
+    evidence.add(item("v'la", "adv", [variant("nonstandard spelling of voilà")]))
+    # An œ/oe variant is in scope even when glossed nonstandard.
+    evidence.add(item("cœur", "noun", [{"glosses": ["heart"]}]))
+    evidence.add(item("coeur", "noun", [variant("nonstandard spelling of cœur")]))
+
+    table, skipped = evidence.closed_table()
+
+    assert table == {"coeur": "cœur"}
+    assert skipped == 2
+    assert script.is_ligature_variant("trompe l'oeil", "trompe-l'œil"), (
+        "an œ variant may also change a compound separator"
+    )
+
+
+def test_output_path_is_confined_to_the_repository(tmp_path: Path) -> None:
+    script = load_script()
+
+    assert script.confined_output_path(script.DEFAULT_OUTPUT) == script.DEFAULT_OUTPUT.resolve()
+    with pytest.raises(ValueError, match="outside the repository"):
+        script.confined_output_path(tmp_path / "french_spelling_variants.json")
 
 
 def test_derive_writes_the_closed_artifact_from_a_dump(tmp_path: Path) -> None:
