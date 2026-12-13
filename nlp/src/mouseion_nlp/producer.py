@@ -80,13 +80,15 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # predicative adjective to the verb (ADR 0183).
 GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-# Version 6 splits a trailing ano teleia fused to a word (*δίνει·*) into the
+# Version 5 retags a reviewed Modern Greek abbreviation as X when the analyzer
+# marks it Abbr=Yes or writes it with its full stop, so it is never vocabulary.
+# Version 8 splits a trailing ano teleia fused to a word (*δίνει·*) into the
 # word and its own punctuation token before tagging, so the word is analyzed as
 # a word instead of swallowing the punctuation and losing its lemma; the
 # split-off ano teleia is PUNCT. Later Greek producer repairs raise this
 # version and only this one, so an existing Greek Book is offered an Analysis
 # update without touching another language.
-GREEK_NORMALIZATION_VERSION = "6"
+GREEK_NORMALIZATION_VERSION = "8"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"
@@ -130,6 +132,15 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 # The Greek ano teleia is punctuation in every use. U+0387 is the Greek
 # keyboard's character and U+00B7 is its canonical twin, which NFC folds it to.
 GREEK_ANO_TELEIA = frozenset({"\u00b7", "\u0387"})
+# The reviewed Modern Greek abbreviations, written without their trailing full
+# stop (the emitted surface strips it). The pinned model marks most of them
+# Abbr=Yes, but not *κτλ.*, whose full stop it emits as a separate token, and it
+# marks every all-capital word Abbr=Yes too. The list is the authority: only a
+# listed token is retagged, so an all-capital word or an ordinary sentence-final
+# word keeps its analysis.
+GREEK_ABBREVIATIONS = frozenset(
+    {"π.χ", "κτλ", "κ", "δηλ", "αι", "μ.χ", "π.μ", "ο.η.ε", "ε.ε", "κ.ά"}
+)
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
@@ -1854,6 +1865,7 @@ class Producer:
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
         elif self._is_greek(language):
+            self._retag_greek_abbreviations(tokens)
             self._retag_greek_ano_teleia(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
@@ -2209,6 +2221,33 @@ class Producer:
                 continue
             if ITALIAN_ORDINAL_SURFACE.match(token.surface):
                 token.pos = "NUM"
+
+    @classmethod
+    def _retag_greek_abbreviations(cls, tokens: list[Any]) -> None:
+        """Emit a reviewed Modern Greek abbreviation as X so it is never vocabulary.
+
+        Only a listed abbreviation is considered, so an all-capital word (which
+        the pinned model also marks Abbr=Yes) or an ordinary sentence-final word
+        keeps its analysis. A listed token is an abbreviation when the analyzer
+        marks it Abbr=Yes or writes it with its full stop: the raw lemma keeps
+        the stop, the span may absorb it, or the stop is the next token
+        (*κτλ.*). The raw lemma and the source text stay untouched; only UPOS
+        changes.
+        """
+        for ordinal, token in enumerate(tokens):
+            if token.surface.casefold() not in GREEK_ABBREVIATIONS:
+                continue
+            if token.morphology.get("Abbr") == "Yes" or cls._greek_written_with_period(
+                tokens, ordinal
+            ):
+                token.pos = "X"
+
+    @classmethod
+    def _greek_written_with_period(cls, tokens: list[Any], ordinal: int) -> bool:
+        """Report a listed abbreviation's full stop, attached or the next token."""
+        return cls._italian_token_carries_period(tokens[ordinal]) or (
+            ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
+        )
 
     @staticmethod
     def _retag_greek_ano_teleia(tokens: list[Any]) -> None:
