@@ -21,8 +21,12 @@ code changes with this report; #3883 decides what to implement.
   post-processors).
 - Measured: 2026-12-13, on the #3882 worktree.
 - Harness: a scratch script. Like the Livy scale check, it was not
-  committed; the method below is complete enough to rebuild it. It has no
-  SKIP path: without the provisioned pinned Italian models at
+  committed; Method below is complete enough to rebuild it. Rebuild and
+  run it with
+  `STANZA_RESOURCES_DIR=<provisioned> HF_HOME=<provisioned> PYTHONPATH=nlp/src:gen/python .venv/bin/python <harness>.py`;
+  it replays the corpus and probes through the real producer under the
+  post-processor in Method. It has no SKIP path: without the provisioned
+  pinned Italian models at
   `~/.cache/scratch/italian-probe/stanza_resources` it cannot run, and
   the committed report is left unchanged.
 - Models were loaded once per variant, not per document.
@@ -64,7 +68,7 @@ surface is an ordinary word (`Il fallo dell'arbitro …`, `Il pane …`,
 | Targeted-forced targets whose host word has the target lemma | 20 / 22 |
 | Targeted-forced targets whose host word has the target UPOS | 21 / 22 |
 | Homograph probes | 11 |
-| Broad-rule new non-host splits on the corpus | 68 spans, 36 surfaces |
+| Broad-rule new non-host splits on the corpus | 70 spans, 37 surfaces |
 | Broad-flagged non-host candidates the model left single | 27 |
 
 The pinned MWT expander splits every marked host. Forcing alone does not
@@ -129,14 +133,14 @@ deterministic recovery guarded by the frequency table would have to
 reject it. *lasciala*'s clitic tag above is the same class of problem.
 
 **A POS-free suffix rule is far too broad.** Over the 54 corpus strings
-that contain a suffix candidate, broad forcing introduced 68 new
-non-host MWT spans across 36 surfaces: `pane`, `sorella`, `stati`,
-`avessi`, `quello`, `quella`, `quelli`/`quello`, `cielo`, `venne`,
-`volle`, `settimane`, `nazione`, `nazionale`, `secolo`, `lenzuola`,
-`galla`, `Galli`, `Rossi`, `fratello`, `coltello`, `chiavi`,
-`occhiali`, `scaffali`, `amici`, `minuti`, `tentativi`, `falliti`,
-`pensi`, `arrivi`, `luci`, `usati`, `addormentati`, `devi`, `nulla`,
-and the contraction `Alle`. The expanded words are frequently nonsense:
+that contain a suffix candidate, broad forcing introduced 70 new
+non-host MWT spans across 37 surfaces: `addormentati`, `Alle`,
+`amici`, `arrivi`, `averti`, `avessi`, `chiavi`, `cielo`,
+`coltello`, `devi`, `falliti`, `figli`, `fratello`, `galla`,
+`Galli`, `lenzuola`, `luci`, `minuti`, `nazionale`, `nazione`,
+`nulla`, `occhiali`, `pane`, `pensi`, `quella`, `quelle`, `quello`,
+`Rossi`, `scaffali`, `secolo`, `settimane`, `sorella`, `stati`,
+`tentativi`, `usati`, `venne`, `volle`. The expanded words are frequently nonsense:
 `pane` → `pa + ne`, `sorella` → `sor + la`, `stati` → `sta + ti`,
 `cielo` → `cie + lo`, `settimane` → `settima + ne`, `Galli` →
 `Ga + li`. The probes reproduce it: `pane` → `pa + ne`,
@@ -167,7 +171,7 @@ UPOS, which is the #3883 contract.
   deterministic recovery the ticket already requires is what makes the
   identity correct, so forcing does not replace it.
 - Its selector is the hard part. The closed list false-splits the noun
-  *fallo*, and a POS-free suffix rule false-splits 68 corpus spans; a
+  *fallo*, and a POS-free suffix rule false-splits 70 corpus spans; a
   tokenizer post-processor has no POS to do better.
 - It buys segmentation the ticket does not ask for, at the cost of
   rewriting reviewed tokens and Multiword expectations, and of feeding
