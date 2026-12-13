@@ -89,10 +89,15 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # splits a trailing ano teleia fused to a word (*δίνει·*) into the word and its
 # own punctuation token before tagging, so the word is analyzed as a word
 # instead of swallowing the punctuation and losing its lemma; the split-off ano
-# teleia is PUNCT. Later Greek producer repairs raise this version, and only
-# this one, so an existing Greek Book is offered an Analysis update without
-# touching another language.
-GREEK_NORMALIZATION_VERSION = "8"
+# teleia is PUNCT. Version 9 keeps a Greek sentence whole across an ano-teleia
+# continuation (*άγρια· κανείς*), a dialogue question or exclamation followed by
+# a lower-case attribution (*μας; ρώτησε*), a quoted sentence introduced by a
+# colon with an orphan closing guillemet (*είπε: «…αύριο.»*), and an abbreviation
+# followed by a lower-case word (*κ.ά. ανακοίνωσαν*); a question followed by a
+# capital still ends the sentence. Later Greek producer repairs raise this
+# version, and only this one, so an existing Greek Book is offered an Analysis
+# update without touching another language.
+GREEK_NORMALIZATION_VERSION = "9"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"
@@ -513,6 +518,17 @@ ITALIAN_TITLE_ABBREVIATIONS = {
     "s": "santo",
 }
 ITALIAN_ECCETERA_ABBREVIATION = "ecc"
+
+# Greek reuses the French dialogue merge. Greek dialogue is closed by a
+# guillemet, and a spoken question or exclamation is followed by a lower-case
+# attribution without a dash (``— Θα έρθεις μαζί μας; ρώτησε η Ελένη.``), so the
+# Greek question mark (U+003B or U+037E), ``!``, ``?`` and a closing guillemet
+# end the spoken sentence but a lower-case attribution continues it. A quoted
+# sentence introduced by a colon belongs to its introduction, and a lone closing
+# guillemet closes the sentence before it.
+GREEK_INCISE_BOUNDARY = frozenset({";", "\u037e", "!", "?", FRENCH_CLOSING_GUILLEMET})
+GREEK_DIALOGUE_CLOSERS = frozenset({FRENCH_CLOSING_GUILLEMET})
+GREEK_QUOTE_INTRODUCTION = ":"
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -1051,8 +1067,8 @@ def _merge_dialogue_sentences(
 ) -> list[list[TokenizerToken]]:
     """Rejoin dialogue sentences that Stanza's tokenizer splits.
 
-    The machinery is shared by French and Italian; ``closing_quotes`` and
-    ``incise_after_leading_dash`` carry the only differences in their
+    The machinery is shared by French, Italian and Greek; ``closing_quotes``
+    and ``incise_after_leading_dash`` carry the differences in their
     typography.
     """
     merged: list[list[TokenizerToken]] = []
@@ -1187,8 +1203,8 @@ def split_greek_ano_teleia_sentences(
     offsets are never rewritten: Stanza reassembles the document by searching
     for each token in the raw text, so both halves keep their true offsets. A
     standalone ano teleia, a word-internal middle dot, and an ano teleia the
-    tokenizer already emits separately are left alone. ``#3934`` composes its
-    sentence merges into this Greek post-processor.
+    tokenizer already emits separately are left alone. ``merge_greek_sentences``
+    runs this split before the sentence merges.
     """
     split_sentences: list[list[TokenizerToken]] = []
     for tokens in sentences:
@@ -1338,6 +1354,157 @@ def merge_italian_sentences(
     )
 
 
+def _greek_quoted_speech_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect quoted speech split from the clause that introduces it.
+
+    Greek introduces a quotation with a colon (``Μετά μου είπε: «…»``). When the
+    tokenizer cuts after the colon, the opening guillemet still belongs to that
+    sentence, whatever case the quotation opens with.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]).strip() != GREEK_QUOTE_INTRODUCTION:
+        return False
+    return _dialogue_token_text(current[0]).lstrip().startswith(FRENCH_OPENING_GUILLEMET)
+
+
+def merge_greek_quoted_speech_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek quoted speech that Stanza's tokenizer cuts after a colon."""
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_quoted_speech_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def merge_greek_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek dialogue sentences that Stanza's tokenizer splits.
+
+    A question or exclamation plus a lower-case attribution stays one sentence,
+    and a lone closing guillemet closes the sentence before it. Rejoining here,
+    at the tokenizer boundary, keeps each representative sentence whole.
+    """
+    return _merge_dialogue_sentences(
+        merge_greek_quoted_speech_sentences(sentences),
+        closing_quotes=GREEK_DIALOGUE_CLOSERS,
+        incise_boundaries=GREEK_INCISE_BOUNDARY,
+        incise_after_leading_dash=False,
+    )
+
+
+def _greek_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
+    """Return a Greek abbreviation that ends a sentence, without its full stop.
+
+    The tokenizer emits the full stop of an abbreviation as a separate token
+    (``κ.ά`` ``.``) or keeps it attached. Only a listed abbreviation counts.
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    if last == ".":
+        if len(tokens) < 2:
+            return None
+        body = _dialogue_token_text(tokens[-2]).strip()
+    elif last.endswith("."):
+        body = last
+    else:
+        return None
+    stem = body.rstrip(".").casefold()
+    if stem not in GREEK_ABBREVIATIONS:
+        return None
+    return stem
+
+
+def _greek_abbreviation_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after a Greek abbreviation.
+
+    A listed abbreviation continues only when the next sentence opens with a
+    lower-case word; before a capital it stays sentence-final.
+    """
+    if _greek_trailing_abbreviation(previous) is None or not current:
+        return False
+    return _dialogue_begins_lowercase(current[0])
+
+
+def merge_greek_abbreviation_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek sentences that Stanza's tokenizer cuts after an abbreviation.
+
+    ``Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν`` is split after *κ.ά.* because the
+    following word looks like a sentence start. Only sentence boundaries change;
+    tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_abbreviation_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def _greek_ano_teleia_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after an ano teleia that continues lower-case.
+
+    An ano teleia marks a pause inside a sentence, so a lower-case continuation
+    after it belongs to the sentence it follows. A capital after it is left as
+    the tokenizer cut it.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]).strip() not in GREEK_ANO_TELEIA:
+        return False
+    return _dialogue_begins_lowercase(current[0])
+
+
+def merge_greek_ano_teleia_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek sentences that Stanza's tokenizer cuts after an ano teleia.
+
+    ``Η θάλασσα ήταν άγρια· κανείς δεν κολύμπησε.`` is split after the ano teleia
+    because the next word's lower case is not enough for the tokenizer. Only
+    sentence boundaries change; tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_ano_teleia_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def merge_greek_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Run every Greek tokenizer post-processor in pipeline order.
+
+    The fused ano teleia is split off first so the ano-teleia merge can see it
+    as a boundary token, then dialogue is rejoined, then abbreviation sentences,
+    and finally an ano-teleia continuation; later Greek tokenizer repairs extend
+    this function without changing its call site.
+    """
+    return merge_greek_ano_teleia_sentences(
+        merge_greek_abbreviation_sentences(
+            merge_greek_dialogue_sentences(split_greek_ano_teleia_sentences(sentences))
+        )
+    )
+
+
 def _german_ordinal_continues(
     previous: list[TokenizerToken], current: list[TokenizerToken]
 ) -> bool:
@@ -1412,8 +1579,9 @@ def _stanza_pipeline(language: str) -> Any:
         # Rejoin Italian dialogue before the syntactic processors run.
         kwargs["tokenize_postprocessor"] = merge_italian_sentences
     elif Producer._is_greek(config.language):
-        # Keep a trailing ano teleia out of the word it would otherwise hide.
-        kwargs["tokenize_postprocessor"] = split_greek_ano_teleia_sentences
+        # Split a fused ano teleia, then rejoin the sentence repairs it and the
+        # analyzer split apart, before the syntactic processors run.
+        kwargs["tokenize_postprocessor"] = merge_greek_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the

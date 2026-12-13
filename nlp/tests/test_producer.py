@@ -20,6 +20,11 @@ from mouseion_nlp.producer import (
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
+    merge_greek_abbreviation_sentences,
+    merge_greek_ano_teleia_sentences,
+    merge_greek_dialogue_sentences,
+    merge_greek_quoted_speech_sentences,
+    merge_greek_sentences,
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
@@ -1201,7 +1206,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "8"
+    assert artifact.normalization_profile.version == "9"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -1393,6 +1398,184 @@ def test_greek_ano_teleia_splitter_preserves_multiword_tokens() -> None:
 
 
 @pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_merge_joins_a_lowercase_continuation(ano_teleia: str) -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+    ]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia, "κανείς", "δεν", "κολύμπησε", "."]
+    ]
+
+
+def test_greek_ano_teleia_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Η", "θάλασσα", "ήταν", "άγρια", "·"], ["Κανείς", "δεν", "κολύμπησε", "."]]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == sentences
+
+
+@pytest.mark.parametrize("mark", [";", "\u037e", "!", "?"])
+def test_greek_dialogue_merge_joins_a_lowercase_attribution(mark: str) -> None:
+    sentences = [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark],
+        ["ρώτησε", "η", "Ελένη", "."],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark, "ρώτησε", "η", "Ελένη", "."]
+    ]
+
+
+def test_greek_dialogue_merge_leaves_a_capital_after_a_question() -> None:
+    sentences = [["—", "Θα", "έρθεις", "μαζί", "μας", ";"], ["Ναι", ",", "είπε", "."]]
+
+    assert merge_greek_dialogue_sentences(sentences) == sentences
+
+
+def test_greek_dialogue_merge_attaches_an_orphan_closing_guillemet() -> None:
+    sentences = [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+def test_greek_quoted_speech_merge_joins_a_colon_introduction() -> None:
+    sentences = [
+        ["Μετά", "μου", "είπε", ":"],
+        ["«", "Μην", "ανησυχείς", ",", "θα", "τα", "πούμε", "αύριο", ".", "»"],
+    ]
+
+    assert merge_greek_quoted_speech_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+@pytest.mark.parametrize("abbreviation", ["κ.ά.", ("κ.ά", ".")])
+def test_greek_abbreviation_merge_joins_a_lowercase_continuation(
+    abbreviation: str | tuple[str, ...],
+) -> None:
+    trailing = list(abbreviation) if isinstance(abbreviation, tuple) else [abbreviation]
+    sentences = [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_abbreviation_sentences(sentences) == [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing, "ανακοίνωσαν", "νέα", "μέτρα", "…"]
+    ]
+
+
+def test_greek_abbreviation_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."], ["Κανείς", "δεν", "ξέρει", "."]]
+
+    assert merge_greek_abbreviation_sentences(sentences) == sentences
+
+
+def test_greek_sentence_merge_leaves_plain_prose_alone() -> None:
+    sentences = [["Το", "βιβλίο", "είναι", "εδώ", "."], ["Το", "διαβάζω", "."]]
+
+    assert merge_greek_sentences(sentences) == sentences
+
+
+def test_greek_postprocessor_runs_every_sentence_repair() -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·"],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";"],
+        ["ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·", "κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";", "ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", ".", "ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
 def test_modern_greek_retags_a_standalone_ano_teleia_as_punctuation(
     ano_teleia: str,
 ) -> None:
@@ -1527,7 +1710,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
         model_dir=stanza.resources.common.DEFAULT_MODEL_DIR,
         processors=config.processors,
         package=config.package,
-        tokenize_postprocessor=split_greek_ano_teleia_sentences,
+        tokenize_postprocessor=merge_greek_sentences,
         lemma_pretrain_path=str(
             Path(stanza.resources.common.DEFAULT_MODEL_DIR) / "el" / "pretrain" / "conll17.pt"
         ),
@@ -5016,7 +5199,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "8"
+    assert producer.normalization_identity("el")[1] == "9"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
