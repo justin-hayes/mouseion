@@ -88,6 +88,10 @@ FRENCH_IDIOM_MAX_WORDS = 5
 WIKTIONARY_IDIOM_SOURCE = "wiktionary"
 REVIEWED_IDIOM_SOURCE = "reviewed-idioms"
 DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
+# ADR 0187 §3: a reviewed Idiom carries its own reviewed senses, so the index
+# records where the evidence came from rather than borrowing the dictionary's
+# origin.
+REVIEWED_IDIOM_ORIGIN = "Mouseion reviewed idiom list"
 # ADR 0158 §4: a German entry whose every word is a function word is not an
 # Idiom. The list is reviewed data, versioned with the derivation and recorded
 # in the index metadata; only German is filtered.
@@ -1251,9 +1255,18 @@ def idiom_senses_for_item(item: dict) -> Iterator[tuple[str, dict]]:
 
 
 @dataclass(frozen=True)
+class ReviewedSense:
+    """One reviewed sense of a reviewed Idiom, with its stable evidence ID."""
+
+    gloss: str
+    evidence_id: str
+
+
+@dataclass(frozen=True)
 class ReviewedIdiom:
     headword: str
     words: tuple[str, ...]
+    senses: tuple[ReviewedSense, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1268,13 +1281,41 @@ def default_reviewed_idioms_path() -> Path:
     return Path(__file__).resolve().parents[1] / "reviewed_idioms.json"
 
 
-def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, ...]:
+def _reviewed_idiom_rows(language: str, value: object, version: str) -> tuple[ReviewedIdiom, ...]:
     if not isinstance(value, list):
         raise ValueError(f"reviewed idioms for {language!r} must be a list")
-    return tuple(_reviewed_idiom_row(language, row) for row in value)
+    return tuple(_reviewed_idiom_row(language, row, version) for row in value)
 
 
-def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
+def _reviewed_idiom_senses(headword: str, version: str, value: object) -> tuple[ReviewedSense, ...]:
+    """Read a reviewed Idiom's reviewed senses and give each its stable ID.
+
+    ADR 0187 §3: a reviewed Idiom is confirmed by citing its own reviewed
+    sense, so its row may carry a gloss the index turns into a citable sense.
+    The ID is derived from the reviewed list's version and the sense's
+    position, never authored in the reviewed data.
+    """
+    if not isinstance(value, list):
+        raise ValueError(f"reviewed idiom {headword!r} senses must be a list")
+    senses = []
+    for ordinal, raw_sense in enumerate(value, start=1):
+        if not isinstance(raw_sense, dict) or set(raw_sense) != {"gloss"}:
+            raise ValueError(
+                f"reviewed idiom {headword!r} sense {ordinal} must be an object with only a gloss"
+            )
+        gloss = raw_sense["gloss"]
+        if not isinstance(gloss, str) or not gloss.strip():
+            raise ValueError(f"reviewed idiom {headword!r} sense {ordinal} needs a non-empty gloss")
+        senses.append(
+            ReviewedSense(
+                gloss=gloss.strip(),
+                evidence_id=f"{version}:{headword}:{ordinal}",
+            )
+        )
+    return tuple(senses)
+
+
+def _reviewed_idiom_row(language: str, row: object, version: str) -> ReviewedIdiom:
     if not isinstance(row, dict):
         raise ValueError(f"reviewed idiom in {language!r} must be an object")
     headword = row.get("headword")
@@ -1306,7 +1347,11 @@ def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
         raise ValueError(
             f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
         )
-    return ReviewedIdiom(headword=normalized_headword, words=normalized_words)
+    return ReviewedIdiom(
+        headword=normalized_headword,
+        words=normalized_words,
+        senses=_reviewed_idiom_senses(normalized_headword, version, row.get("senses", [])),
+    )
 
 
 def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
@@ -1335,6 +1380,7 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
     version = data.get("version")
     if not isinstance(version, str) or not version.strip():
         version = DEFAULT_REVIEWED_IDIOM_VERSION
+    version = version.strip()
     languages = data.get("languages", {})
     if not isinstance(languages, dict):
         raise ValueError("reviewed idioms languages must be an object")
@@ -1343,7 +1389,7 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
         language = str(raw_language).strip().lower()
         if language not in LANGUAGES:
             raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
-        reviewed[language] = _reviewed_idiom_rows(language, rows)
+        reviewed[language] = _reviewed_idiom_rows(language, rows, version)
     raw_excludes = data.get("exclude", {})
     if not isinstance(raw_excludes, dict):
         raise ValueError("reviewed idiom exclude must be an object")
@@ -1704,7 +1750,8 @@ def add_reviewed_idioms(
 
     A reviewed German row obeys the same content-word rule as dictionary input;
     a frame the rule rejects fails the derivation rather than becoming an
-    entry silently.
+    entry silently. A row's reviewed senses become the entry's citable senses
+    (ADR 0187 §3).
     """
     if german_function_words is None:
         german_function_words = GermanFunctionWords()
@@ -1720,7 +1767,16 @@ def add_reviewed_idioms(
                 row.headword,
                 "",
                 words,
-                [],
+                [
+                    {
+                        "Gloss": sense.gloss,
+                        "evidence_id": sense.evidence_id,
+                        "Source": REVIEWED_IDIOM_SOURCE,
+                        "Origin": REVIEWED_IDIOM_ORIGIN,
+                        "Version": reviewed.version,
+                    }
+                    for sense in row.senses
+                ],
                 REVIEWED_IDIOM_SOURCE,
                 reviewed.version,
             )

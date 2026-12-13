@@ -2083,7 +2083,13 @@ def test_idiom_lookup_indexes_only_two_to_four_ordinary_word_entries(tmp_path: P
     )
     output = tmp_path / "dictionary.sqlite"
 
-    module.derive(source, output, "fixture-v1")
+    module.derive(
+        source,
+        output,
+        "fixture-v1",
+        reviewed_idioms=module.ReviewedIdioms(),
+        german_function_words=module.GermanFunctionWords(),
+    )
 
     connection = sqlite3.connect(output)
     entries = connection.execute(
@@ -3385,14 +3391,99 @@ def test_reviewed_idioms_use_their_own_source_and_version(tmp_path: Path):
     ]
 
 
+def test_reviewed_french_idiom_keeps_its_reflexive_class_and_reviewed_senses(tmp_path: Path):
+    module = load_script()
+    source = tmp_path / "kaikki.jsonl"
+    source.write_text("", encoding="utf-8")
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "version": "reviewed-test/2",
+                "languages": {
+                    "fr": [
+                        {
+                            "headword": "se rendre compte",
+                            "words": ["se", "rendre", "compte"],
+                            "senses": [{"gloss": "to realise; to become aware"}],
+                        }
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "dictionary.sqlite"
+
+    module.derive(
+        source,
+        output,
+        "fixture-v1",
+        reviewed_idioms=module.load_reviewed_idioms(reviewed_path),
+    )
+
+    connection = sqlite3.connect(output)
+    entry = connection.execute(
+        "SELECT language, headword, upos, words_json, placeholder_positions_json, "
+        "reflexive_positions_json, senses_json, source, version FROM idiom_entries"
+    ).fetchall()
+    words = connection.execute(
+        "SELECT language, word, headword, upos, source FROM idiom_words ORDER BY word"
+    ).fetchall()
+    connection.close()
+
+    assert len(entry) == 1
+    (
+        language,
+        headword,
+        upos,
+        words_json,
+        placeholders,
+        reflexives,
+        senses_json,
+        source_name,
+        version,
+    ) = entry[0]
+    assert (language, headword, upos) == ("fr", "se rendre compte", "")
+    assert json.loads(words_json) == ["se", "rendre", "compte"]
+    assert json.loads(placeholders) == []
+    # ADR 0187 §2: the clitic is required, so the derivation records its
+    # position as a reflexive word class rather than a German-style placeholder.
+    assert json.loads(reflexives) == [0]
+    assert (source_name, version) == ("reviewed-idioms", "reviewed-test/2")
+    # ADR 0187 §3: the row carries its reviewed sense, and the derivation gives
+    # it a stable evidence ID from the reviewed source and version, so a
+    # provider Gloss can cite it.
+    assert json.loads(senses_json) == [
+        {
+            "Gloss": "to realise; to become aware",
+            "evidence_id": "reviewed-test/2:se rendre compte:1",
+            "Source": "reviewed-idioms",
+            "Origin": "Mouseion reviewed idiom list",
+            "Version": "reviewed-test/2",
+        }
+    ]
+    assert words == [
+        ("fr", "compte", "se rendre compte", "", "reviewed-idioms"),
+        ("fr", "rendre", "se rendre compte", "", "reviewed-idioms"),
+        ("fr", "se", "se rendre compte", "", "reviewed-idioms"),
+    ]
+
+
 def test_committed_reviewed_idiom_list_loads_every_launch_language():
     module = load_script()
 
     reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
 
+    assert reviewed.version == "reviewed-idioms/3"
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages
+    assert "fr" in reviewed.languages
+    french = reviewed.languages["fr"]
+    assert [row.headword for row in french] == ["se rendre compte"]
+    assert french[0].words == ("se", "rendre", "compte")
+    assert [sense.gloss for sense in french[0].senses] == ["to realise; to become aware"]
     assert {"ich bin Jude", "just for fun"} <= reviewed.exclude["de"]
     # German demonyms are dropped by Wiktionary's tag or category, not listed here.
     assert "Bad Kissingerin" not in reviewed.exclude["de"]
@@ -3453,6 +3544,61 @@ def test_reviewed_exclude_drops_a_wiktionary_entry_only_for_its_language(tmp_pat
         {"languages": {"it": [{"headword": "in gamba", "words": ["in", "gambe"]}]}},
         {"languages": {"it": [{"headword": "x", "words": ["a"]}]}},
         {"languages": {"it": [{"headword": "x", "words": ["a", "b", "c", "d", "e"]}]}},
+        {
+            "languages": {
+                "fr": [
+                    {
+                        "headword": "se rendre compte",
+                        "words": ["se", "rendre", "compte"],
+                        "senses": {},
+                    }
+                ]
+            }
+        },
+        {
+            "languages": {
+                "fr": [
+                    {
+                        "headword": "se rendre compte",
+                        "words": ["se", "rendre", "compte"],
+                        "senses": ["to realise"],
+                    }
+                ]
+            }
+        },
+        {
+            "languages": {
+                "fr": [
+                    {
+                        "headword": "se rendre compte",
+                        "words": ["se", "rendre", "compte"],
+                        "senses": [{}],
+                    }
+                ]
+            }
+        },
+        {
+            "languages": {
+                "fr": [
+                    {
+                        "headword": "se rendre compte",
+                        "words": ["se", "rendre", "compte"],
+                        "senses": [{"gloss": "  "}],
+                    }
+                ]
+            }
+        },
+        {
+            "languages": {
+                "fr": [
+                    {
+                        "headword": "se rendre compte",
+                        "words": ["se", "rendre", "compte"],
+                        "senses": [{"gloss": "to realise", "evidence_id": "authored"}],
+                    }
+                ]
+            }
+        },
         {"languages": {"xx": []}},
         {"exclude": []},
         {"exclude": {"it": "just for fun"}},

@@ -1050,6 +1050,56 @@ func TestMatchUnanchoredKeepsEntriesFromDifferentSourcesApart(t *testing.T) {
 	assert.Equal(t, "on the ball", got[0].Entry.Senses[0].Gloss)
 }
 
+func TestMatchUnanchoredPrefersTheLongerFrenchReflexiveIdiom(t *testing.T) {
+	// ADR 0187 §3: *se rendre compte* ("to realise") is a reviewed Idiom while
+	// *rendre compte* ("to report") stays a plain dictionary Idiom. The
+	// reflexive sentence matches both spans, so the longer one must win.
+	reflexive := []Token{
+		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 2}),
+		frenchClitic(1, "se", 2, "expl:pv"),
+		testToken(2, "rend", "rendre", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
+		testToken(3, "compte", "compte", tokenSyntax{upos: "NOUN", dependency: "obj", head: 2}),
+	}
+	nonReflexive := []Token{
+		testToken(0, "il", "lui", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 1}),
+		testToken(1, "rend", "rendre", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+		testToken(2, "compte", "compte", tokenSyntax{upos: "NOUN", dependency: "obj", head: 1}),
+	}
+	reviewed := frenchReflexiveEntry("se rendre compte", []int{0}, "se", "rendre", "compte")
+	reviewed.Source = "reviewed-idioms"
+	reviewed.Version = "reviewed-idioms/3"
+	reviewed.Senses = []enrichment.LexicalSense{{
+		Gloss:      "to realise; to become aware",
+		EvidenceID: "reviewed-idioms/3:se rendre compte:1",
+	}}
+	dictionary := frenchReflexiveEntry("rendre compte", nil, "rendre", "compte")
+
+	for name, entries := range map[string][]Entry{
+		"dictionary entry first": {dictionary, reviewed},
+		"reviewed entry first":   {reviewed, dictionary},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := MatchUnanchored(ParametersForLanguage("fr"), reflexive, entries)
+
+			require.Len(t, got, 1, "the reflexive sentence yields only one candidate")
+			assert.Equal(t, "se rendre compte", got[0].Entry.Headword)
+			assert.Equal(t, []int{1, 2, 3}, got[0].MatchedTokenOrdinals)
+			assert.Equal(t, "reviewed-idioms", got[0].Entry.Source)
+			require.Len(t, got[0].Entry.Senses, 1)
+			assert.Equal(t, "reviewed-idioms/3:se rendre compte:1", got[0].Entry.Senses[0].EvidenceID)
+		})
+	}
+
+	t.Run("the non-reflexive sentence yields only rendre compte", func(t *testing.T) {
+		got := MatchUnanchored(ParametersForLanguage("fr"), nonReflexive, []Entry{reviewed, dictionary})
+
+		require.Len(t, got, 1)
+		assert.Equal(t, "rendre compte", got[0].Entry.Headword)
+		assert.Equal(t, []int{1, 2}, got[0].MatchedTokenOrdinals)
+		assert.Equal(t, "wiktionary", got[0].Entry.Source)
+	})
+}
+
 func TestMatchUnanchoredFindsEveryNonOverlappingCandidate(t *testing.T) {
 	inGamba := testEntry("in gamba", "in", "gamba")
 	ragazzoInGamba := testEntry("ragazzo in gamba", "ragazzo", "in", "gamba")
