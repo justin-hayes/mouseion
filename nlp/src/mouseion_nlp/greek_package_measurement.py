@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
@@ -68,6 +69,12 @@ MODEL_FILES = {
 
 EXIT_OK = 0
 EXIT_SKIPPED = 3
+
+# A package switch must earn its place: at least one percentage point on the
+# axis it changes, with no regression on the other. This is the "a marginal
+# score change does not justify a checkpoint, a fresh Book-evidence run and an
+# identity bump" standard the Italian lemma-package report applied to +1.
+SWITCH_THRESHOLD_PERCENT = 1.0
 
 
 @dataclass(frozen=True)
@@ -153,12 +160,19 @@ class TargetResult:
             _fold(variant_observation.canonical_lemma),
         )
 
+    def canonical_changed(self, base: Combination, variant: Combination) -> bool:
+        """Return whether the canonical lemma, the reviewed identity, differs."""
+        return _fold(self.observations[base].canonical_lemma) != _fold(
+            self.observations[variant].canonical_lemma
+        )
+
 
 @dataclass(frozen=True)
 class Provisioning:
     """Stable inputs to the provisioning-cost section."""
 
     sizes: dict[str, int | None]
+    checksums: tuple[tuple[str, str], ...] = ()
     pos_dependencies: tuple[str, ...] = ()
     lemma_dependencies: tuple[str, ...] = ()
 
@@ -328,6 +342,17 @@ def model_sizes(model_dir: Path) -> dict[str, int | None]:
     return sizes
 
 
+def model_checksums(model_dir: Path) -> tuple[tuple[str, str], ...]:
+    """Return the sha256 of every model file the report names, where present."""
+    checksums = []
+    for label, parts in MODEL_FILES.items():
+        path = model_dir.joinpath(*parts)
+        if path.is_file():
+            with path.open("rb") as handle:
+                checksums.append((label, hashlib.file_digest(handle, "sha256").hexdigest()))
+    return tuple(checksums)
+
+
 def declared_dependencies(model_dir: Path, processor: str, package: str) -> tuple[str, ...]:
     """Read one package's declared dependencies from the Stanza manifest."""
     manifest = model_dir / "resources.json"
@@ -360,9 +385,11 @@ def _outcome(current: bool, variant: bool) -> str:
 
 
 def _label_outcome(current: bool, variant: bool) -> str:
-    if variant and not current:
+    if current and variant:
+        return "same (match)"
+    if variant:
         return "**fixed**"
-    if current and not variant:
+    if current:
         return "**broken**"
     return "changed (both miss)"
 
@@ -406,11 +433,17 @@ def _upos_changes(results: Sequence[TargetResult], base: Combination, variant: C
     return "\n".join(lines)
 
 
-def _lemma_changes(results: Sequence[TargetResult], base: Combination, variant: Combination) -> str:
-    changed = [result for result in results if result.changed(base, variant)]
+def _lemma_changes(
+    results: Sequence[TargetResult],
+    base: Combination,
+    variant: Combination,
+    base_label: str,
+    variant_label: str,
+) -> str:
+    changed = [result for result in results if result.canonical_changed(base, variant)]
     lines = [
         "| Target id | Form | Reviewed lemma | "
-        f"`{base.lemma_package}` lemma | `{variant.lemma_package}` lemma | Outcome |",
+        f"`{base_label}` lemma | `{variant_label}` lemma | Outcome |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     if not changed:
@@ -463,13 +496,15 @@ def _all_targets_table(results: Sequence[TargetResult]) -> str:
 
 
 def _provisioning_section(provisioning: Provisioning) -> str:
+    checksums = dict(provisioning.checksums)
     lines = [
-        "| Model file | Bytes |",
-        "| --- | ---: |",
+        "| Model file | Bytes | SHA-256 |",
+        "| --- | ---: | --- |",
     ]
     for label, size in provisioning.sizes.items():
         rendered = f"{size:,}" if size is not None else "absent"
-        lines.append(f"| {label} | {rendered} |")
+        checksum = checksums.get(label, "—")
+        lines.append(f"| {label} | {rendered} | `{checksum}` |")
     pos_current = provisioning.sizes.get("pos gdt_nocharlm")
     pos_variant = provisioning.sizes.get("pos gdt_greek-bert")
     lemma_current = provisioning.sizes.get("lemma gdt_nocharlm")
@@ -498,8 +533,36 @@ def _provisioning_section(provisioning: Provisioning) -> str:
         f"(`{GREEK_BERT_MODEL}`) is already required by `depparse: gdt_greek-bert`, "
         "so neither switch adds a Hugging Face download."
     )
+    dependencies.append(
+        "`gdt_greek-bert` also replaces the small `gdt_nocharlm` POS model with a "
+        "Greek-BERT forward pass, so a POS switch adds per-token inference time; this "
+        "report measures accuracy, not runtime."
+    )
     lines.append("\n" + " ".join(dependencies))
     return "\n".join(lines)
+
+
+def _gain_percent(variant_count: int, current_count: int, total: int) -> float:
+    return 100 * (variant_count - current_count) / total if total else 0.0
+
+
+def _most_common_reference(targets: Sequence[TargetResult]) -> str:
+    """Name the form that dominates a fixed or broken list, when one does."""
+    counts = Counter(result.form for result in targets)
+    if not counts:
+        return ""
+    form, count = counts.most_common(1)[0]
+    return f" ({count} of the {len(targets)} are `{form}`)" if count > 1 else ""
+
+
+def _categories_losing_upos(results: Sequence[TargetResult]) -> tuple[str, ...]:
+    categories = list(dict.fromkeys(result.category for result in results))
+    losing = []
+    for category in categories:
+        rows = [result for result in results if result.category == category]
+        if _upos_matches(rows, POS_VARIANT) < _upos_matches(rows, CURRENT):
+            losing.append(category)
+    return tuple(losing)
 
 
 def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning) -> str:
@@ -508,64 +571,86 @@ def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning)
     variant_upos = _upos_matches(results, POS_VARIANT)
     current_lemma = _lemma_matches(results, CURRENT)
     variant_lemma = _lemma_matches(results, POS_VARIANT)
-    pos_fixed = sum(
-        result.upos_match(POS_VARIANT) and not result.upos_match(CURRENT) for result in results
-    )
-    pos_broken = sum(
-        result.upos_match(CURRENT) and not result.upos_match(POS_VARIANT) for result in results
-    )
-    pos_switch = variant_upos > current_upos and variant_lemma >= current_lemma
+    upos_gain = _gain_percent(variant_upos, current_upos, total)
+    lemma_gain = _gain_percent(variant_lemma, current_lemma, total)
+    pos_fixed = [
+        result
+        for result in results
+        if result.upos_match(POS_VARIANT) and not result.upos_match(CURRENT)
+    ]
+    pos_broken = [
+        result
+        for result in results
+        if result.upos_match(CURRENT) and not result.upos_match(POS_VARIANT)
+    ]
+    pos_switch = upos_gain >= SWITCH_THRESHOLD_PERCENT and lemma_gain >= 0.0
     pos_package = VARIANT_POS_PACKAGE if pos_switch else CURRENT_POS_PACKAGE
+
     chosen = Combination(pos_package, CURRENT_LEMMA_PACKAGE)
     lemma_chosen = Combination(pos_package, VARIANT_LEMMA_PACKAGE)
     chosen_lemma = _lemma_matches(results, chosen)
     variant_chosen_lemma = _lemma_matches(results, lemma_chosen)
-    lemma_fixed = sum(
-        result.lemma_match(lemma_chosen) and not result.lemma_match(chosen) for result in results
-    )
-    lemma_broken = sum(
-        result.lemma_match(chosen) and not result.lemma_match(lemma_chosen) for result in results
-    )
-    lemma_switch = variant_chosen_lemma > chosen_lemma
+    chosen_lemma_gain = _gain_percent(variant_chosen_lemma, chosen_lemma, total)
+    lemma_fixed = [
+        result
+        for result in results
+        if result.lemma_match(lemma_chosen) and not result.lemma_match(chosen)
+    ]
+    lemma_broken = [
+        result
+        for result in results
+        if result.lemma_match(chosen) and not result.lemma_match(lemma_chosen)
+    ]
+    lemma_switch = chosen_lemma_gain >= SWITCH_THRESHOLD_PERCENT
     lemma_package = VARIANT_LEMMA_PACKAGE if lemma_switch else CURRENT_LEMMA_PACKAGE
 
     pos_current_size = provisioning.sizes.get("pos gdt_nocharlm")
     pos_variant_size = provisioning.sizes.get("pos gdt_greek-bert")
     if pos_current_size is not None and pos_variant_size is not None:
-        growth = (
-            f" The checkpoint grows by {pos_variant_size - pos_current_size:+,} bytes, but "
-            "the `conll17` pretrain and the Greek-BERT foundation model are already "
-            "provisioned for `depparse: gdt_greek-bert`."
+        size_cost = (
+            f" It would also add {pos_variant_size - pos_current_size:+,} bytes and a "
+            "Greek-BERT POS forward pass."
         )
     else:
-        growth = ""
+        size_cost = ""
+    losing = _categories_losing_upos(results)
+    category_cost = f" It loses UPOS in {', '.join(losing)}." if losing else ""
     if pos_switch:
         pos_text = (
             f"Switch `pos` to `{VARIANT_POS_PACKAGE}`. With `lemma: {CURRENT_LEMMA_PACKAGE}` "
-            f"fixed it fixes {pos_fixed} targets' UPOS and breaks {pos_broken}, moving UPOS "
-            f"matches from {current_upos} to {variant_upos} of {total}; lemma matches move "
-            f"from {current_lemma} to {variant_lemma}, so the switch does not lower the "
-            f"downstream score.{growth}"
+            f"fixed it fixes {len(pos_fixed)} targets' UPOS and breaks {len(pos_broken)}, "
+            f"moving UPOS matches from {current_upos} to {variant_upos} of {total} "
+            f"({upos_gain:+.1f} pp); lemma matches move from {current_lemma} to "
+            f"{variant_lemma} ({lemma_gain:+.1f} pp). The gain clears the "
+            f"{SWITCH_THRESHOLD_PERCENT:.0f}-percentage-point bar this report requires "
+            f"before a larger checkpoint, a fresh Book-evidence run and an identity bump "
+            f"are justified.{size_cost}"
         )
     else:
         pos_text = (
-            f"Keep `pos: {CURRENT_POS_PACKAGE}`. `{VARIANT_POS_PACKAGE}` fixes {pos_fixed} "
-            f"targets' UPOS and breaks {pos_broken}, moving UPOS matches from {current_upos} "
-            f"to {variant_upos} of {total} with `lemma: {CURRENT_LEMMA_PACKAGE}` fixed; it "
-            "does not improve both reviewed axes enough to justify the larger checkpoint."
+            f"Keep `pos: {CURRENT_POS_PACKAGE}`. `{VARIANT_POS_PACKAGE}` fixes "
+            f"{len(pos_fixed)} targets' UPOS and breaks {len(pos_broken)}"
+            f"{_most_common_reference(pos_broken)}, moving UPOS matches from "
+            f"{current_upos} to {variant_upos} of {total} ({upos_gain:+.1f} pp) and lemma "
+            f"matches from {current_lemma} to {variant_lemma} ({lemma_gain:+.1f} pp). That "
+            f"is below the {SWITCH_THRESHOLD_PERCENT:.0f}-percentage-point improvement this "
+            "report requires before a switch, and the corpus is a hand-selected probe set "
+            f"of defect classes, not a general accuracy sample.{category_cost}{size_cost}"
         )
     if lemma_switch:
         lemma_text = (
             f"Switch `lemma` to `{VARIANT_LEMMA_PACKAGE}`. With `pos: {pos_package}` it "
-            f"fixes {lemma_fixed} targets' lemmas and breaks {lemma_broken}, moving lemma "
-            f"matches from {chosen_lemma} to {variant_chosen_lemma} of {total}."
+            f"fixes {len(lemma_fixed)} targets' lemmas and breaks {len(lemma_broken)}, "
+            f"moving lemma matches from {chosen_lemma} to {variant_chosen_lemma} of {total} "
+            f"({chosen_lemma_gain:+.1f} pp), clearing the bar."
         )
     else:
         lemma_text = (
             f"Keep `lemma: {CURRENT_LEMMA_PACKAGE}`. With `pos: {pos_package}`, "
-            f"`{VARIANT_LEMMA_PACKAGE}` fixes {lemma_fixed} targets' lemmas and breaks "
-            f"{lemma_broken}, moving lemma matches from {chosen_lemma} to "
-            f"{variant_chosen_lemma} of {total}."
+            f"`{VARIANT_LEMMA_PACKAGE}` fixes {len(lemma_fixed)} targets' lemmas and breaks "
+            f"{len(lemma_broken)}{_most_common_reference(lemma_broken)}, moving lemma matches "
+            f"from {chosen_lemma} to {variant_chosen_lemma} of {total} "
+            f"({chosen_lemma_gain:+.1f} pp), below the bar."
         )
     return (
         f"{pos_text} {lemma_text} The recommended configuration is "
@@ -600,7 +685,28 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
         for result in results
         if result.observations[CURRENT].pos != result.observations[POS_VARIANT].pos
     ]
-    lemma_changed = [result for result in results if result.changed(CURRENT, LEMMA_VARIANT)]
+    lemma_changed = [
+        result for result in results if result.canonical_changed(CURRENT, LEMMA_VARIANT)
+    ]
+    raw_only_changed = [
+        result
+        for result in results
+        if result.changed(CURRENT, LEMMA_VARIANT)
+        and not result.canonical_changed(CURRENT, LEMMA_VARIANT)
+    ]
+    pos_lemma_fixed = [
+        result
+        for result in results
+        if result.lemma_match(POS_VARIANT) and not result.lemma_match(CURRENT)
+    ]
+    pos_lemma_broken = [
+        result
+        for result in results
+        if result.lemma_match(CURRENT) and not result.lemma_match(POS_VARIANT)
+    ]
+    pos_lemma_changed = [
+        result for result in results if result.canonical_changed(CURRENT, POS_VARIANT)
+    ]
     pending = [result for result in results if result.pending_policy]
     return "\n".join(
         [
@@ -657,7 +763,9 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             "matches when its canonical lemma equals the reviewed `lemma`. "
             "`pending_policy` targets are measured too: the marker is metadata, not a "
             "waiver. A written ordinal's reviewed lemma is a measurement label, not a "
-            "gate condition, and is measured like every other target's.",
+            "gate condition, and is measured like every other target's. The corpus is a "
+            "hand-selected probe set of defect classes, so a percentage is a measure of "
+            "these reviewed labels, not a general accuracy estimate.",
             "",
             "Token surfaces and document-absolute spans were identical in all four "
             f"runs: **{'yes' if provenance.boundaries_identical else 'no'}**. "
@@ -692,6 +800,26 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             "",
             _upos_changes(results, CURRENT, POS_VARIANT),
             "",
+            f"- Targets whose lemma changes with the POS package: {len(pos_lemma_changed)}",
+            f"- Fixed by the variant: {len(pos_lemma_fixed)} ("
+            + (", ".join(f"`{result.form}`" for result in pos_lemma_fixed) or "none")
+            + ")",
+            f"- Broken by the variant: {len(pos_lemma_broken)} ("
+            + (", ".join(f"`{result.form}`" for result in pos_lemma_broken) or "none")
+            + ")",
+            "",
+            "### Targets whose lemma changes with the POS package",
+            "",
+            "The lemmatiser conditions on UPOS, so a POS switch also moves lemmas.",
+            "",
+            _lemma_changes(
+                results,
+                CURRENT,
+                POS_VARIANT,
+                f"{CURRENT_POS_PACKAGE} POS",
+                f"{VARIANT_POS_PACKAGE} POS",
+            ),
+            "",
             "## Lemma package",
             "",
             "Switching `lemma` from "
@@ -701,6 +829,7 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             "The lemma package does not change UPOS, so only lemmas are compared.",
             "",
             f"- Targets whose lemma changes: {len(lemma_changed)}",
+            f"- Targets whose raw lemma changes but canonical lemma does not: {len(raw_only_changed)}",
             f"- Fixed by the variant: {len(lemma_fixed)} ("
             + (", ".join(f"`{result.form}`" for result in lemma_fixed) or "none")
             + ")",
@@ -711,7 +840,9 @@ def render_report(results: Sequence[TargetResult], provenance: ReportProvenance)
             "",
             "### Targets whose lemma changes",
             "",
-            _lemma_changes(results, CURRENT, LEMMA_VARIANT),
+            _lemma_changes(
+                results, CURRENT, LEMMA_VARIANT, CURRENT_LEMMA_PACKAGE, VARIANT_LEMMA_PACKAGE
+            ),
             "",
             "## Per category",
             "",
@@ -758,6 +889,7 @@ def run(corpus_path: Path, output_path: Path) -> int:
             stanza_version=stanza.__version__,
             provisioning=Provisioning(
                 sizes=model_sizes(model_dir),
+                checksums=model_checksums(model_dir),
                 pos_dependencies=declared_dependencies(model_dir, "pos", VARIANT_POS_PACKAGE),
                 lemma_dependencies=declared_dependencies(model_dir, "lemma", VARIANT_LEMMA_PACKAGE),
             ),

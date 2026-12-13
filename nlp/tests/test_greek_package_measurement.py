@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,7 @@ from mouseion_nlp.greek_package_measurement import (
     _category_table,
     _first_word_at,
     _format,
+    _label_outcome,
     _lemma_changes,
     _outcome,
     _percent,
@@ -32,6 +34,7 @@ from mouseion_nlp.greek_package_measurement import (
     analyze,
     declared_dependencies,
     measure,
+    model_checksums,
     model_sizes,
     render_report,
     run,
@@ -134,6 +137,10 @@ def test_percent_format_and_outcome_render_every_branch() -> None:
     assert _outcome(True, False) == "**broken**"
     assert _outcome(True, True) == "same (match)"
     assert _outcome(False, False) == "same (miss)"
+    assert _label_outcome(True, True) == "same (match)"
+    assert _label_outcome(False, True) == "**fixed**"
+    assert _label_outcome(True, False) == "**broken**"
+    assert _label_outcome(False, False) == "changed (both miss)"
 
 
 def test_measure_compares_every_combination_label() -> None:
@@ -188,7 +195,9 @@ def test_changed_detects_a_raw_or_canonical_lemma_difference() -> None:
     )
 
     assert changed_raw.changed(CURRENT, LEMMA_VARIANT)
+    assert not changed_raw.canonical_changed(CURRENT, LEMMA_VARIANT)
     assert changed_canonical.changed(CURRENT, LEMMA_VARIANT)
+    assert changed_canonical.canonical_changed(CURRENT, LEMMA_VARIANT)
 
 
 def test_analyze_flattens_producer_tokens() -> None:
@@ -255,7 +264,7 @@ def test_lemma_changes_lists_changed_and_empty_outcomes() -> None:
         target("b", {CURRENT: (False, True), LEMMA_VARIANT: (False, True)}),
     ]
 
-    table = _lemma_changes(results, CURRENT, LEMMA_VARIANT)
+    table = _lemma_changes(results, CURRENT, LEMMA_VARIANT, "gdt_nocharlm", "gud_nocharlm")
 
     assert "| a | `a` | `good` | `bad` | `good` | **fixed** |" in table
     assert "| b |" not in table
@@ -263,6 +272,8 @@ def test_lemma_changes_lists_changed_and_empty_outcomes() -> None:
         [target("b", {CURRENT: (False, True), LEMMA_VARIANT: (False, True)})],
         CURRENT,
         LEMMA_VARIANT,
+        "gdt_nocharlm",
+        "gud_nocharlm",
     )
 
 
@@ -292,7 +303,7 @@ def test_provisioning_section_reports_sizes_dependencies_and_deltas() -> None:
 
     section = _provisioning_section(provisioning)
 
-    assert "| pos gdt_greek-bert | 300 |" in section
+    assert "| pos gdt_greek-bert | 300 | `—` |" in section
     assert "| pretrain conll17 | absent |" in section
     assert "The `gdt_greek-bert` POS checkpoint is +200 bytes (+0.00 MiB)" in section
     assert "The `gud_nocharlm` lemma checkpoint is -150 bytes (-0.00 MiB)" in section
@@ -328,7 +339,7 @@ def test_recommendation_switches_both_packages_when_both_axes_improve() -> None:
 
     assert "Switch `pos` to `gdt_greek-bert`" in recommendation
     assert "Switch `lemma` to `gud_nocharlm`" in recommendation
-    assert "checkpoint grows by +200 bytes" in recommendation
+    assert "It would also add +200 bytes and a Greek-BERT POS forward pass." in recommendation
     assert "`pos: gdt_greek-bert`, `lemma: gud_nocharlm`" in recommendation
 
 
@@ -484,6 +495,9 @@ def test_model_sizes_and_declared_dependencies_read_the_resource_directory(
 
     assert sizes["pos gdt_nocharlm"] == 4
     assert sizes["pos gdt_greek-bert"] is None
+    checksums = dict(model_checksums(tmp_path))
+    assert checksums["pos gdt_nocharlm"] == hashlib.sha256(b"1234").hexdigest()
+    assert "pos gdt_greek-bert" not in checksums
     assert declared_dependencies(tmp_path, "pos", "gdt_greek-bert") == ("pretrain/conll17",)
     assert declared_dependencies(tmp_path, "lemma", "gud_nocharlm") == ()
     assert declared_dependencies(tmp_path / "missing", "pos", "gdt_greek-bert") == ()

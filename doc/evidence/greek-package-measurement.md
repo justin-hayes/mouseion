@@ -31,7 +31,7 @@ Compares the Stanza packages Mouseion runs for Modern Greek (`pos: gdt_nocharlm`
 
 ## Method
 
-All four runs use the real `Producer` over the whole corpus. The product pipeline supplies every processor, package and pretrain path exactly as the server does; each variant changes only `package["pos"]`, `package["lemma"]`, or both. A target is measured on the emitted token whose span starts where the target starts — the token the golden gate asserts. Its UPOS matches when it equals the target's reviewed `pos`, and its lemma matches when its canonical lemma equals the reviewed `lemma`. `pending_policy` targets are measured too: the marker is metadata, not a waiver. A written ordinal's reviewed lemma is a measurement label, not a gate condition, and is measured like every other target's.
+All four runs use the real `Producer` over the whole corpus. The product pipeline supplies every processor, package and pretrain path exactly as the server does; each variant changes only `package["pos"]`, `package["lemma"]`, or both. A target is measured on the emitted token whose span starts where the target starts — the token the golden gate asserts. Its UPOS matches when it equals the target's reviewed `pos`, and its lemma matches when its canonical lemma equals the reviewed `lemma`. `pending_policy` targets are measured too: the marker is metadata, not a waiver. A written ordinal's reviewed lemma is a measurement label, not a gate condition, and is measured like every other target's. The corpus is a hand-selected probe set of defect classes, so a percentage is a measure of these reviewed labels, not a general accuracy estimate.
 
 Token surfaces and document-absolute spans were identical in all four runs: **yes**. The package choice is therefore the only difference.
 
@@ -107,11 +107,42 @@ Switching `pos` from `gdt_nocharlm` to `gdt_greek-bert` with `lemma: gdt_nocharl
 | rg-05 | `Θεώ` | `PROPN` | `PRON` | `NOUN` | changed (both miss) |
 | rg-07 | `'πα` | `VERB` | `NOUN` | `VERB` | **fixed** |
 
+- Targets whose lemma changes with the POS package: 19
+- Fixed by the variant: 10 (`αγαπημένη`, `ενδιαφερόμενοι`, `μουσική`, `ήσυχο`, `Ἡ`, `τῆς`, `ίντερνετ`, `κατάφερε`, `απόψε`, `μωρέ`)
+- Broken by the variant: 5 (`κουρασμένος`, `κουρασμένος`, `πλούσιοι`, `Τ'`, `κουρασμένος`)
+
+### Targets whose lemma changes with the POS package
+
+The lemmatiser conditions on UPOS, so a POS switch also moves lemmas.
+
+| Target id | Form | Reviewed lemma | `gdt_nocharlm POS` lemma | `gdt_greek-bert POS` lemma | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| mp-06 | `κουρασμένος` | `κουράζω` | `κουράζω` | `κουράσμενοσ` | **broken** |
+| pt-02 | `κουρασμένος` | `κουράζω` | `κουράζω` | `κουράσμενοσ` | **broken** |
+| pt-03 | `αγαπημένη` | `αγαπημένοσ` | `αγαπημένομαι` | `αγαπημένοσ` | **fixed** |
+| pt-05 | `ενδιαφερόμενοι` | `ενδιαφερόμενοσ` | `ενδιαφέρομενοσ` | `ενδιαφερόμενοσ` | **fixed** |
+| na-06 | `πλούσιοι` | `πλούσιοσ` | `πλούσιοσ` | `πλούσιο` | **broken** |
+| ct-04 | `μουσική` | `μουσική` | `μουσικόσ` | `μουσική` | **fixed** |
+| ct-06 | `Τ'` | `ο` | `ο` | `τ'` | **broken** |
+| fw-05 | `ήσυχο` | `ήσυχοσ` | `ήσυχο` | `ήσυχοσ` | **fixed** |
+| sb-03 | `κουρασμένος` | `κουράζω` | `κουράζω` | `κουράσμενοσ` | **broken** |
+| or-07 | `Ἡ` | `ο` | `ἡ` | `ο` | **fixed** |
+| or-07 | `τῆς` | `ο` | `εγώ` | `ο` | **fixed** |
+| or-09 | `ίντερνετ` | `ίντερνετ` | `ίντερνοσ` | `ίντερνετ` | **fixed** |
+| mw-03 | `τη` | `αυτόσ` | `ο` | `εγώ` | changed (both miss) |
+| mw-06 | `κατάφερε` | `καταφέρνω` | `κατάφερο` | `καταφέρνω` | **fixed** |
+| mw-06 | `τα` | `αυτόσ` | `ο` | `εγώ` | changed (both miss) |
+| rg-01 | `απόψε` | `απόψε` | `άποψη` | `απόψε` | **fixed** |
+| rg-02 | `Έλα` | `έρχομαι` | `έλοσ` | `έλμομαι` | changed (both miss) |
+| rg-02 | `φίλε` | `φίλοσ` | `φίνω` | `φίλε` | changed (both miss) |
+| rg-02 | `μωρέ` | `μωρέ` | `μέρω` | `μωρέ` | **fixed** |
+
 ## Lemma package
 
 Switching `lemma` from `gdt_nocharlm` to `gud_nocharlm` with `pos: gdt_nocharlm` fixed moves lemma matches from 549 to 494. The lemma package does not change UPOS, so only lemmas are compared.
 
-- Targets whose lemma changes: 217
+- Targets whose lemma changes: 216
+- Targets whose raw lemma changes but canonical lemma does not: 1
 - Fixed by the variant: 54 (`είδα`, `μου`, `μού`, `γιαγιά`, `μου`, `μου`, `αυτοκίνητό`, `μου`, `σκέφτεσαι`, `είδα`, `είπα`, `βγήκα`, `καφέ`, `μάθει`, `φύγει`, `γράψει`, `κάθεται`, `κοιμάται`, `ήρθες`, `αγαπημένη`, `παντρεμένη`, `μου`, `ενδιαφερόμενοι`, `Πατησίων`, `Μ'`, `αρέσει`, `αρέσουν`, `δε`, `τραγούδια`, `'ρθω`, `φύγουμε`, `άφησα`, `ήσυχο`, `άγρια`, `Παπαδάκης`, `κ.ά.`, `Μαΐου`, `έρθεις`, `ανέβασα`, `Έστειλα`, `φέρε`, `καρέκλα`, `ήλιο`, `έσπασε`, `έφτιαξα`, `Κώστας`, `λες`, `'ρθει`, `απόψε`, `πάμε`, `καφέ`, `καθαρό`, `Δε`, `'χω`)
 - Broken by the variant: 109 (`Δώσε`, `παλιό`, `κάλεσε`, `Διάβασέ`, `γράψε`, `πήγα`, `έφυγε`, `γράψω`, `πω`, `βουνό`, `καναπέ`, `χωριό`, `γλώσσες`, `κουρασμένος`, `Χάθηκα`, `έχασα`, `λυπάμαι`, `Πλάκας`, `εργάζεται`, `χτίστηκε`, `κουρασμένος`, `διάβασα`, `ποιητή`, `μορφωμένο`, `Περπατώντας`, `τραγουδώντας`, `τρέχοντος`, `ισχύοντες`, `υποβάλουν`, `μήνα`, `υπάρχουσα`, `πόλης`, `χωριά`, `πόλεως`, `δικαιώματα`, `γυναικών`, `παλιό`, `νέο`, `σπιτάκι`, `πλούσιοι`, `φτωχούς`, `προβλήματα`, `λόγια`, `κινηματογράφο`, `Σ'`, `πονούσαν`, `γιατρό`, `αργήσουμε`, `έχασα`, `χαιρετήσει`, `γυρίσεις`, `αναβάλαμε`, `κολύμπησε`, `είπε`, `κουρασμένος`, `είπε`, `πούμε`, `πορτοκάλια`, `5ο`, `6ο`, `χτίστηκε`, `επισκέπτονται`, `εκατομμύρια`, `Αʹ`, `Βʹ`, `Γ΄`, `Πόλεμο`, `αιώνα`, `1η`, `Σεπτεμβρίου`, `έφυγε`, `ωρών`, `ανακοίνωσαν`, `εφαρμοστούν`, `προϊόν`, `άργησαν`, `ΜΙΚΡΗ`, `ΜΟΥΣΕΙΟ`, `πολλούς`, `πήγαμε`, `μοίρασε`, `γειτονιᾶς`, `τω`, `εξ`, `Πανεπιστημίου`, `φοιτητές`, `διαμαρτυρήθηκαν`, `λένε`, `κυρία`, `γιατρό`, `βουνά`, `βουνά`, `Ηπείρου`, `έχασε`, `πεζοδρομίου`, `πίστεψα`, `Πρόσεχε`, `βράχο`, `γονείς`, `δυσκολεύτηκε`, `πάση`, `τηλεφωνεί`, `Χριστούγεννα`, `ρε`, `βαριέσαι`, `νερό`, `δικαστή`, `τω`, `πω`)
 - Targets pending the identity policy: 72
@@ -273,7 +304,6 @@ Switching `lemma` from `gdt_nocharlm` to `gud_nocharlm` with `pos: gdt_nocharlm`
 | or-03 | `ΜΟΥΣΕΙΟ` | `μουσειο` | `μουσειο` | `μουσειοσ` | **broken** |
 | or-03 | `ΞΕΡΕΙ` | `ξέρω` | `ξερει` | `ξείω` | changed (both miss) |
 | or-05 | `έρθεις` | `έρχομαι` | `έρχοσ` | `έρχομαι` | **fixed** |
-| or-05 | `τελειώνω` | `τελειώνω` | `τελειώνω` | `τελειώνω` | changed (both miss) |
 | or-06 | `ψαράδες` | `ψαράσ` | `ψαράδη` | `ψαράδα` | changed (both miss) |
 | or-06 | `πολλούς` | `πολύσ` | `πολύσ` | `πολλόσ` | **broken** |
 | or-06 | `πήγαμε` | `πηγαίνω` | `πηγαίνω` | `παίγαμαι` | **broken** |
@@ -357,24 +387,24 @@ Switching `lemma` from `gdt_nocharlm` to `gud_nocharlm` with `pos: gdt_nocharlm`
 
 ## Provisioning cost
 
-| Model file | Bytes |
-| --- | ---: |
-| pos gdt_nocharlm | 18,818,644 |
-| pos gdt_greek-bert | 26,209,684 |
-| lemma gdt_nocharlm | 4,936,867 |
-| lemma gud_nocharlm | 2,018,761 |
-| pretrain conll17 | 108,206,888 |
-| depparse gdt_greek-bert | 110,618,392 |
+| Model file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| pos gdt_nocharlm | 18,818,644 | `8fe91472db07f0256c15c7f6c85de245fca3754f819b1fc451bbded0d1a8a9ce` |
+| pos gdt_greek-bert | 26,209,684 | `962b7ca05234c4aaac207f7d86214621786ce7c856ac128febfe9503e2e93524` |
+| lemma gdt_nocharlm | 4,936,867 | `b8a7b1cbfa2ad7084845028e24388f69e243befb22fa07444e69a93223fb03d4` |
+| lemma gud_nocharlm | 2,018,761 | `dfcd87fa7ddda148a19a73f324183fb31344ab4b9eb51b694b62fe4995194d93` |
+| pretrain conll17 | 108,206,888 | `5e75683f123652b583db5269e72aae798afe442e426d075f709f5f9635005fc2` |
+| depparse gdt_greek-bert | 110,618,392 | `f1fc2363ce4e39dd78831878b3c7f113686f949b9e5f1d195765e7acd4897654` |
 
 The `gdt_greek-bert` POS checkpoint is +7,391,040 bytes (+7.05 MiB) against `gdt_nocharlm`.
 
 The `gud_nocharlm` lemma checkpoint is -2,918,106 bytes (-2.78 MiB) against `gdt_nocharlm`.
 
-The variant POS package declares these dependencies: `pretrain/conll17`. The Greek-BERT foundation model (`nlpaueb/bert-base-greek-uncased-v1`) is already required by `depparse: gdt_greek-bert`, so neither switch adds a Hugging Face download.
+The variant POS package declares these dependencies: `pretrain/conll17`. The Greek-BERT foundation model (`nlpaueb/bert-base-greek-uncased-v1`) is already required by `depparse: gdt_greek-bert`, so neither switch adds a Hugging Face download. `gdt_greek-bert` also replaces the small `gdt_nocharlm` POS model with a Greek-BERT forward pass, so a POS switch adds per-token inference time; this report measures accuracy, not runtime.
 
 ## Recommendation
 
-Switch `pos` to `gdt_greek-bert`. With `lemma: gdt_nocharlm` fixed it fixes 23 targets' UPOS and breaks 17, moving UPOS matches from 620 to 626 of 711; lemma matches move from 549 to 554, so the switch does not lower the downstream score. The checkpoint grows by +7,391,040 bytes, but the `conll17` pretrain and the Greek-BERT foundation model are already provisioned for `depparse: gdt_greek-bert`. Keep `lemma: gdt_nocharlm`. With `pos: gdt_greek-bert`, `gud_nocharlm` fixes 50 targets' lemmas and breaks 106, moving lemma matches from 554 to 498 of 711. The recommended configuration is `pos: gdt_greek-bert`, `lemma: gdt_nocharlm`.
+Keep `pos: gdt_nocharlm`. `gdt_greek-bert` fixes 23 targets' UPOS and breaks 17 (3 of the 17 are `κουρασμένος`), moving UPOS matches from 620 to 626 of 711 (+0.8 pp) and lemma matches from 549 to 554 (+0.7 pp). That is below the 1-percentage-point improvement this report requires before a switch, and the corpus is a hand-selected probe set of defect classes, not a general accuracy sample. It loses UPOS in mediopassive, noun-adjective, contraction, sentence-boundary. It would also add +7,391,040 bytes and a Greek-BERT POS forward pass. Keep `lemma: gdt_nocharlm`. With `pos: gdt_nocharlm`, `gud_nocharlm` fixes 54 targets' lemmas and breaks 109 (3 of the 109 are `κουρασμένος`), moving lemma matches from 549 to 494 of 711 (-7.7 pp), below the bar. The recommended configuration is `pos: gdt_nocharlm`, `lemma: gdt_nocharlm`.
 
 ## Every corpus target
 
