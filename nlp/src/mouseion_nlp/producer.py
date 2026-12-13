@@ -143,7 +143,9 @@ FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$"
 # *IIIe*. *Le*, *Ce*, *De* and *Me* are a single Roman letter plus *e*, so a
 # one-letter numeral is only an ordinal when the analyzer tags it NumType=Ord or
 # it has at least two Roman letters; the surface has already lost edge
-# punctuation.
+# punctuation. The suffix set is narrower than the digit one because *ère*,
+# *nd* and *nde* are not written on Roman numerals, and a plural *XIXes* is not
+# an ordinal.
 FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
 
 
@@ -154,7 +156,8 @@ def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any
     keeps it out of vocabulary while the raw lemma and source text stay
     untouched. A spelled-out ordinal carries no written form and stays an
     adjective. Italian and French share this rule and differ only in which
-    surfaces and tags mark the ordinal.
+    surfaces and tags mark the ordinal. Both retag only an ADJ token: a written
+    form the analyzer tagged another part of speech is left alone.
     """
     for token in tokens:
         if token.pos == "ADJ" and is_written_ordinal(token):
