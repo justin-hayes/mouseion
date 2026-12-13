@@ -2706,6 +2706,65 @@ def test_french_dialogue_tokenizer_merger_keeps_an_empty_sentence() -> None:
     assert merge_french_dialogue_sentences(sentences) == [["Il", "partit", "."], []]
 
 
+def test_french_dialogue_tokenizer_merger_rejoins_a_sentence_cut_after_a_semicolon() -> None:
+    # The tokenizer cuts "Il a dû ... vite ; / je l'ai cru aussi." into two
+    # sentences; the lower-case continuation belongs to the same sentence.
+    sentences = [
+        ["Il", "a", "dû", "croire", "que", "les", "blés", "avaient", "crû", "trop", "vite", ";"],
+        ["je", "l'ai", "cru", "aussi", "."],
+    ]
+
+    assert merge_french_dialogue_sentences(sentences) == [
+        [
+            "Il",
+            "a",
+            "dû",
+            "croire",
+            "que",
+            "les",
+            "blés",
+            "avaient",
+            "crû",
+            "trop",
+            "vite",
+            ";",
+            "je",
+            "l'ai",
+            "cru",
+            "aussi",
+            ".",
+        ]
+    ]
+
+
+def test_french_dialogue_tokenizer_merger_keeps_a_capitalised_start_after_a_semicolon() -> None:
+    sentences = [
+        ["Il", "partit", ";"],
+        ["Le", "capitaine", "resta", "."],
+    ]
+
+    assert merge_french_dialogue_sentences(sentences) == sentences
+
+
+def test_french_dialogue_tokenizer_merger_keeps_a_paragraph_final_semicolon() -> None:
+    # No following sentence means the semicolon stays sentence-final.
+    sentences = [["Il", "partit", ";"]]
+
+    assert merge_french_dialogue_sentences(sentences) == sentences
+
+
+def test_french_dialogue_tokenizer_merger_preserves_multiword_tokens_across_a_semicolon() -> None:
+    sentences = [
+        ["Il", "partit", ";"],
+        [("du", True), "pain", "resta", "."],
+    ]
+
+    merged = merge_french_dialogue_sentences(sentences)
+
+    assert merged == [["Il", "partit", ";", ("du", True), "pain", "resta", "."]]
+    assert merged[0][3] == ("du", True)
+
+
 def test_italian_dialogue_tokenizer_merger_rejoins_a_standalone_closing_double_quote() -> None:
     # sent-02: the tokenizer emits the closing ``”`` as its own sentence.
     sentences = [
@@ -4438,7 +4497,7 @@ def test_french_normalization_profile_is_recorded() -> None:
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     ).analyze("où", "fr")
     assert artifact.normalization_profile.name == "french"
-    assert artifact.normalization_profile.version == "4"
+    assert artifact.normalization_profile.version == "5"
 
 
 def _italian_parity_rows() -> list[dict]:
@@ -4741,7 +4800,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
 
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
-    assert producer.normalization_identity("fr")[1] == "4"
+    assert producer.normalization_identity("fr")[1] == "5"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 

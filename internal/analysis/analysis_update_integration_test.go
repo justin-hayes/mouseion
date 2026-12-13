@@ -585,7 +585,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
-		"fr": {Name: "french", Version: "4"},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
 		"el": {Name: "modern-greek", Version: "3"},
 	}
 	h.pipeline.mu.Unlock()
@@ -660,6 +660,64 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []carried{{0, "etichetta", false}, {10, "", true}}, got, "the correction and the exclusion carry over")
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "every Book is current again")
+}
+
+// TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
+// holds that a French Book analysed under the previous French normalization
+// version (4) is offered an Analysis update when the shipped French profile
+// becomes current (5, the semicolon sentence merge), while German, Italian and
+// Greek Books stay current (ADR 0107).
+func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-french")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"fr", "de", "it", "el"}
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"fr": {Name: canonicalization.FrenchProfileName, Version: "4"},
+		"de": {Name: "german-standard-post-1996", Version: "16"},
+		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
+		"el": {Name: "modern-greek", Version: "3"},
+	}
+	h.pipeline.mu.Unlock()
+
+	french, frenchSource, original := h.analyzedToReadBookIn(t, ctx, "french", "fr")
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian", "it")
+	_, greekSource, _ := h.analyzedToReadBookIn(t, ctx, "greek", "el")
+	sources := []string{frenchSource.ID, germanSource.ID, italianSource.ID, greekSource.ID}
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the advertised identity is not offered an update")
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["fr"] = analyzer.NormalizationProfile{
+		Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion,
+	}
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the French Book is offered an update")
+	offer, offered := offers[frenchSource.ID]
+	require.True(t, offered)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.FrenchProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.FrenchProfileVersion, offer.Target.NormalizationVersion)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, french.ID, frenchSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, french.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, frenchSource.ID))
 
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
