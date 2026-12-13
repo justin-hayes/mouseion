@@ -49,35 +49,35 @@ Each row is one retagged token with its complete sentence context. The
 verdict is the reviewer's judgement; the false-positive count above is
 their aggregate.
 
-| Sentence | Surface | Raw -> canonical lemma | Polarity | Verdict | Full sentence context |
-| ---: | --- | --- | --- | --- | --- |
-| 231 | `plus` | `plus` -> `plus` | Neg | negative particle | Comme on allait procéder à la troisième course, Candide, n’en pouvant plus, demanda en grâce qu’on voulût bien avoir la bonté de lui casser la tête; |
-| 284 | `plus` | `plus` -> `plus` | Neg | negative particle | dit le misérable à l’autre misérable, ne reconnaissez-vous plus votre cher Pangloss? |
-| 285 | `plus` | `plus` -> `plus` | Neg | negative particle | Qu’entends-je? vous, mon cher maître! vous, dans cet état horrible! quel malheur vous est-il donc arrivé? pourquoi n’êtes-vous plus dans le plus beau des châteaux? qu’est devenue mademoiselle Cunégonde, la perle des filles, le chef-d’oeuvre de la nature? |
-| 286 | `plus` | `plus` -> `plus` | Neg | negative particle | Je n’en peux plus, dit Pangloss. |
-| 569 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’y a plus de rémission; |
-| 572 | `plus` | `plus` -> `plus` | Neg | negative particle | Ma belle demoiselle, répondit Candide, quand on est amoureux, jaloux, et fouetté par l’inquisition, on ne se connaît plus. |
-| 810 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’osait pas dire que c’était sa soeur, parcequ’elle ne l’était pas non plus; |
-| 1081 | `plus` | `plus` -> `plus` | Neg | negative particle | Nous n’en pouvons plus, nous avons assez marché; |
-| 1153 | `plus` | `plus` -> `plus` | Neg | negative particle | Candide ne jouait plus que le second personnage, et accompagnait son valet. |
-| 1195 | `plus` | `plus` -> `plus` | Neg | negative particle | Ceci est bien différent de la Vestphalie et du château de monsieur le baron: si notre ami Pangloss avait vu Eldorado, il n’aurait plus dit que le château de Thunder-ten-tronckh était ce qu’il y avait de mieux sur la terre; |
-| 1227 | `plus` | `plus` -> `plus` | Neg | negative particle | au lieu que si nous retournons dans notre monde, seulement avec douze moutons chargés de cailloux d’Eldorado, nous serons plus riches que tous les rois ensemble, nous n’aurons plus d’inquisiteurs à craindre, et nous pourrons aisément reprendre mademoiselle Cunégonde. |
-| 1229 | `plus` | `plus` -> `plus` | Neg | negative particle | on aime tant à courir, à se faire valoir chez les siens, à faire parade de ce qu’on a vu dans ses voyages, que les deux heureux résolurent de ne plus l’être, et de demander leur congé à sa majesté. |
-| 1254 | `plus` | `plus` -> `plus` | Neg | negative particle | Les physiciens prirent congé d’eux après les avoir mis en sûreté, et Candide n’eut plus d’autre désir et d’autre objet que d’aller présenter ses moutons à mademoiselle Cunégonde. |
-| 1274 | `plus` | `plus` -> `plus` | Neg | negative particle | En approchant de la ville, ils rencontrèrent un nègre étendu par terre, n’ayant plus que la moitié de son habit, c’est-à-dire d’un caleçon de toile bleue; |
-| 1350 | `plus` | `plus` -> `plus` | Neg | negative particle | Enfin un vaisseau français étant sur le point de partir pour Bordeaux, comme il n’avait plus de moutons chargés de diamants à embarquer, il loua une chambre du vaisseau à juste prix, et fit signifier dans la ville qu’il paierait le passage, la nourriture, et donnerait deux mille piastres à un honnête homme qui voudrait faire le voyage avec lui, à condition que cet homme serait le plus dégoûté de son état, et le plus malheureux de la province. |
-| 1382 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’y a plus de manichéens dans le monde. |
-| 1449 | `plus` | `plus` -> `plus` | Neg | negative particle | vous devinez aisément que quand on a passé un mois dans Eldorado, on ne se soucie plus de rien voir sur la terre que mademoiselle Cunégonde: je vais l’attendre à Venise; |
-| 1461 | `plus` | `plus` -> `plus` | Neg | negative particle | j’ai tant vu de choses extraordinaires, qu’il n’y a plus rien d’extraordinaire pour moi. |
-| 1483 | `plus` | `plus` -> `plus` | Neg | negative particle | car il ne pouvait plus se passer de son philosophe Martin; |
-| 1621 | `plus` | `plus` -> `plus` | Neg | negative particle | Ah! dit madame de Parolignac, l’ennuyeux mortel! comme il vous dit curieusement ce que tout le monde sait! comme il discute pesamment ce qui ne vaut pas la peine d’être remarqué légèrement! comme il s’approprie, sans esprit, l’esprit des autres! comme il gâte ce qu’il pille! comme il me dégoûte! mais il ne me dégoûtera plus; |
-| 1668 | `plus` | `plus` -> `plus` | Neg | negative particle | mais en vous voyant, madame, je crains de ne la plus aimer. |
-| 1816 | `plus` | `plus` -> `plus` | Neg | negative particle | je n’ai plus qu’à mourir. |
-| 1842 | `plus` | `plus` -> `plus` | Neg | negative particle | Eh quoi! monsieur Candide ne reconnaît plus Paquette! |
-| 1932 | `plus` | `plus` -> `plus` | Neg | negative particle | J’ai beaucoup de tableaux, mais je ne les regarde plus. |
-| 1937 | `plus` | `plus` -> `plus` | Neg | negative particle | La musique aujourd’hui n’est plus que l’art d’exécuter des choses difficiles, et ce qui n’est que difficile ne plaît point à la longue. |
-| 2054 | `plus` | `plus` -> `plus` | Neg | negative particle | il lui dit: Ma foi, sire, on ne veut plus faire crédit à votre majesté ni à moi non plus, et nous pourrions bien être coffrés cette nuit vous et moi; |
-| 2054 | `plus` | `plus` -> `plus` | Neg | negative particle | il lui dit: Ma foi, sire, on ne veut plus faire crédit à votre majesté ni à moi non plus, et nous pourrions bien être coffrés cette nuit vous et moi; |
-| 2220 | `plus` | `plus` -> `plus` | Neg | negative particle | N’en parlons plus, dit le baron; |
-| 2302 | `plus` | `plus` -> `plus` | Neg | negative particle | mais il fut tant friponné par les Juifs, qu’il ne lui resta plus rien que sa petite métairie; |
-| 2322 | `plus` | `plus` -> `plus` | Neg | negative particle | Paquette continuait son métier partout, et n’y gagnait plus rien. |
+| Sentence | Ordinal | Surface | Raw -> canonical lemma | Polarity | Verdict | Full sentence context |
+| ---: | ---: | --- | --- | --- | --- | --- |
+| 231 | 14 | `plus` | `plus` -> `plus` | Neg | negative particle | Comme on allait procéder à la troisième course, Candide, n’en pouvant plus, demanda en grâce qu’on voulût bien avoir la bonté de lui casser la tête; |
+| 284 | 11 | `plus` | `plus` -> `plus` | Neg | negative particle | dit le misérable à l’autre misérable, ne reconnaissez-vous plus votre cher Pangloss? |
+| 285 | 29 | `plus` | `plus` -> `plus` | Neg | negative particle | Qu’entends-je? vous, mon cher maître! vous, dans cet état horrible! quel malheur vous est-il donc arrivé? pourquoi n’êtes-vous plus dans le plus beau des châteaux? qu’est devenue mademoiselle Cunégonde, la perle des filles, le chef-d’oeuvre de la nature? |
+| 286 | 4 | `plus` | `plus` -> `plus` | Neg | negative particle | Je n’en peux plus, dit Pangloss. |
+| 569 | 4 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’y a plus de rémission; |
+| 572 | 24 | `plus` | `plus` -> `plus` | Neg | negative particle | Ma belle demoiselle, répondit Candide, quand on est amoureux, jaloux, et fouetté par l’inquisition, on ne se connaît plus. |
+| 810 | 18 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’osait pas dire que c’était sa soeur, parcequ’elle ne l’était pas non plus; |
+| 1081 | 4 | `plus` | `plus` -> `plus` | Neg | negative particle | Nous n’en pouvons plus, nous avons assez marché; |
+| 1153 | 3 | `plus` | `plus` -> `plus` | Neg | negative particle | Candide ne jouait plus que le second personnage, et accompagnait son valet. |
+| 1195 | 27 | `plus` | `plus` -> `plus` | Neg | negative particle | Ceci est bien différent de la Vestphalie et du château de monsieur le baron: si notre ami Pangloss avait vu Eldorado, il n’aurait plus dit que le château de Thunder-ten-tronckh était ce qu’il y avait de mieux sur la terre; |
+| 1227 | 34 | `plus` | `plus` -> `plus` | Neg | negative particle | au lieu que si nous retournons dans notre monde, seulement avec douze moutons chargés de cailloux d’Eldorado, nous serons plus riches que tous les rois ensemble, nous n’aurons plus d’inquisiteurs à craindre, et nous pourrons aisément reprendre mademoiselle Cunégonde. |
+| 1229 | 34 | `plus` | `plus` -> `plus` | Neg | negative particle | on aime tant à courir, à se faire valoir chez les siens, à faire parade de ce qu’on a vu dans ses voyages, que les deux heureux résolurent de ne plus l’être, et de demander leur congé à sa majesté. |
+| 1254 | 17 | `plus` | `plus` -> `plus` | Neg | negative particle | Les physiciens prirent congé d’eux après les avoir mis en sûreté, et Candide n’eut plus d’autre désir et d’autre objet que d’aller présenter ses moutons à mademoiselle Cunégonde. |
+| 1274 | 16 | `plus` | `plus` -> `plus` | Neg | negative particle | En approchant de la ville, ils rencontrèrent un nègre étendu par terre, n’ayant plus que la moitié de son habit, c’est-à-dire d’un caleçon de toile bleue; |
+| 1350 | 17 | `plus` | `plus` -> `plus` | Neg | negative particle | Enfin un vaisseau français étant sur le point de partir pour Bordeaux, comme il n’avait plus de moutons chargés de diamants à embarquer, il loua une chambre du vaisseau à juste prix, et fit signifier dans la ville qu’il paierait le passage, la nourriture, et donnerait deux mille piastres à un honnête homme qui voudrait faire le voyage avec lui, à condition que cet homme serait le plus dégoûté de son état, et le plus malheureux de la province. |
+| 1382 | 4 | `plus` | `plus` -> `plus` | Neg | negative particle | il n’y a plus de manichéens dans le monde. |
+| 1449 | 17 | `plus` | `plus` -> `plus` | Neg | negative particle | vous devinez aisément que quand on a passé un mois dans Eldorado, on ne se soucie plus de rien voir sur la terre que mademoiselle Cunégonde: je vais l’attendre à Venise; |
+| 1461 | 13 | `plus` | `plus` -> `plus` | Neg | negative particle | j’ai tant vu de choses extraordinaires, qu’il n’y a plus rien d’extraordinaire pour moi. |
+| 1483 | 4 | `plus` | `plus` -> `plus` | Neg | negative particle | car il ne pouvait plus se passer de son philosophe Martin; |
+| 1621 | 70 | `plus` | `plus` -> `plus` | Neg | negative particle | Ah! dit madame de Parolignac, l’ennuyeux mortel! comme il vous dit curieusement ce que tout le monde sait! comme il discute pesamment ce qui ne vaut pas la peine d’être remarqué légèrement! comme il s’approprie, sans esprit, l’esprit des autres! comme il gâte ce qu’il pille! comme il me dégoûte! mais il ne me dégoûtera plus; |
+| 1668 | 12 | `plus` | `plus` -> `plus` | Neg | negative particle | mais en vous voyant, madame, je crains de ne la plus aimer. |
+| 1816 | 3 | `plus` | `plus` -> `plus` | Neg | negative particle | je n’ai plus qu’à mourir. |
+| 1842 | 7 | `plus` | `plus` -> `plus` | Neg | negative particle | Eh quoi! monsieur Candide ne reconnaît plus Paquette! |
+| 1932 | 11 | `plus` | `plus` -> `plus` | Neg | negative particle | J’ai beaucoup de tableaux, mais je ne les regarde plus. |
+| 1937 | 5 | `plus` | `plus` -> `plus` | Neg | negative particle | La musique aujourd’hui n’est plus que l’art d’exécuter des choses difficiles, et ce qui n’est que difficile ne plaît point à la longue. |
+| 2054 | 12 | `plus` | `plus` -> `plus` | Neg | negative particle | il lui dit: Ma foi, sire, on ne veut plus faire crédit à votre majesté ni à moi non plus, et nous pourrions bien être coffrés cette nuit vous et moi; |
+| 2054 | 22 | `plus` | `plus` -> `plus` | Neg | negative particle | il lui dit: Ma foi, sire, on ne veut plus faire crédit à votre majesté ni à moi non plus, et nous pourrions bien être coffrés cette nuit vous et moi; |
+| 2220 | 3 | `plus` | `plus` -> `plus` | Neg | negative particle | N’en parlons plus, dit le baron; |
+| 2302 | 14 | `plus` | `plus` -> `plus` | Neg | negative particle | mais il fut tant friponné par les Juifs, qu’il ne lui resta plus rien que sa petite métairie; |
+| 2322 | 10 | `plus` | `plus` -> `plus` | Neg | negative particle | Paquette continuait son métier partout, et n’y gagnait plus rien. |
