@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from mouseion_nlp.producer import load_french_compound_headwords
 
 
@@ -154,3 +156,19 @@ def test_committed_artifact_is_closed_and_has_the_reviewed_compounds() -> None:
     assert headwords["prud'hommes"] == ("prud'homme", "NOUN")
     assert "vas-y" not in headwords
     assert "a-t-elle" not in headwords
+
+
+def test_loader_rejects_an_unfolded_surface(tmp_path: Path) -> None:
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text(
+        json.dumps(
+            {
+                "version": "french-compound-headwords/1",
+                "headwords": {"Rendez-vous": ["rendez-vous", "NOUN"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="malformed French compound headword"):
+        load_french_compound_headwords(artifact)

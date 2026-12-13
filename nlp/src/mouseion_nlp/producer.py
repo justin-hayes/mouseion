@@ -539,6 +539,8 @@ def load_french_compound_headwords(
             not isinstance(surface, str)
             or not surface
             or surface != surface.strip()
+            or surface != surface.casefold()
+            or "\u2019" in surface
             or any(character.isspace() for character in surface)
             or not any(separator in surface[1:-1] for separator in FRENCH_COMPOUND_SEPARATORS)
             or not isinstance(record, list)
@@ -547,7 +549,11 @@ def load_french_compound_headwords(
         ):
             raise ValueError(f"malformed French compound headword: {surface!r} -> {record!r}")
         lemma, upos = record
-        if lemma != lemma.strip() or any(character.isspace() for character in lemma):
+        if (
+            lemma != lemma.strip()
+            or lemma != lemma.casefold()
+            or any(character.isspace() for character in lemma)
+        ):
             raise ValueError(f"malformed French compound lemma: {surface!r} -> {lemma!r}")
         if upos not in FRENCH_COMPOUND_UPOS:
             raise ValueError(f"unknown French compound UPOS: {surface!r} -> {upos!r}")
