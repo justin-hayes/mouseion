@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from mouseion_nlp import lemma_measurement
+from mouseion_nlp.lemma_measurement import (
+    AnalyzedEntry,
+    Provisioning,
+    Word,
+    _matches,
+    _overlapping_words,
+    analyze,
+    measure,
+    render_report,
+    run,
+)
+
+EXIT_OK = 0
+EXIT_SKIPPED = 3
+
+
+def word(surface: str, raw: str, canonical: str, start: int, end: int) -> Word:
+    return Word(
+        surface=surface,
+        raw_lemma=raw,
+        canonical_lemma=canonical,
+        pos="VERB",
+        start=start,
+        end=end,
+    )
+
+
+def sample_corpus() -> list[dict]:
+    return [
+        {
+            "id": "a",
+            "category": "category",
+            "text": "x y z",
+            "sentences": [
+                {
+                    "targets": [
+                        {"form": "x", "lemma": "good", "pos": "VERB", "span": [0, 1]},
+                        {"form": "y", "lemma": "want", "pos": "NOUN", "span": [2, 3]},
+                        {"form": "z", "lemma": "same", "pos": "ADV", "span": [4, 5]},
+                    ]
+                }
+            ],
+        }
+    ]
+
+
+def sample_results():
+    current = [
+        AnalyzedEntry(
+            id="a",
+            category="category",
+            words=(
+                word("x", "bad", "bad", 0, 1),
+                word("y", "want", "want", 2, 3),
+                word("z", "same", "same", 4, 5),
+            ),
+        )
+    ]
+    variant = [
+        AnalyzedEntry(
+            id="a",
+            category="category",
+            words=(
+                word("x", "good", "good", 0, 1),
+                word("y", "other", "other", 2, 3),
+                word("z", "same", "same", 4, 5),
+            ),
+        )
+    ]
+    return measure(sample_corpus(), current, variant)
+
+
+def test_overlapping_words_uses_half_open_spans() -> None:
+    words = (word("a", "a", "a", 0, 3), word("b", "b", "b", 3, 6))
+
+    assert _overlapping_words(words, [2, 4]) == words
+    assert _overlapping_words(words, [6, 8]) == ()
+
+
+def test_matches_is_case_insensitive() -> None:
+    assert _matches(("Arrossire",), "arrossire")
+    assert not _matches((), "arrossire")
+
+
+def test_measure_classifies_fixed_broken_and_unchanged() -> None:
+    results = sample_results()
+
+    assert [result.current_match for result in results] == [False, True, True]
+    assert [result.variant_match for result in results] == [True, False, True]
+    assert [result.changed for result in results] == [True, True, False]
+
+
+def test_render_report_includes_counts_tables_and_recommendation(tmp_path: Path) -> None:
+    corpus_path = tmp_path / "corpus.json"
+    corpus_path.write_text(json.dumps({"description": "synthetic"}), encoding="utf-8")
+
+    report = render_report(
+        sample_results(),
+        corpus_path=corpus_path,
+        corpus_description="synthetic",
+        stanza_version="test",
+        provisioning=Provisioning(
+            sizes={
+                "lemma combined_nocharlm": 100,
+                "lemma combined_charlm": 300,
+                "forward charlm conll17": None,
+                "backward charlm conll17": None,
+            },
+        ),
+    )
+
+    assert "2 (66.7%)" in report
+    assert "**fixed**" in report
+    assert "**broken**" in report
+    assert "The lemma checkpoint grows by 200 bytes" in report
+    assert "## Recommendation" in report
+    assert "| a | `x` |" in report
+
+
+class FakeProducer:
+    def __init__(self, *, pipeline_factory=None) -> None:
+        self.pipeline_factory = pipeline_factory
+
+    def warmup(self, language: str) -> None:
+        return None
+
+    def analyze(self, text: str, language: str) -> SimpleNamespace:
+        token = SimpleNamespace(
+            surface="x",
+            raw_lemma="ok",
+            canonical_lemma="ok",
+            pos="VERB",
+            location=SimpleNamespace(start_offset=0, end_offset=1),
+        )
+        return SimpleNamespace(sentences=[SimpleNamespace(tokens=[token])])
+
+
+class UnavailableProducer(FakeProducer):
+    def warmup(self, language: str) -> None:
+        raise RuntimeError("model not downloaded")
+
+
+def write_corpus(path: Path) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "description": "synthetic",
+                "strings": [
+                    {
+                        "id": "a",
+                        "category": "category",
+                        "text": "x",
+                        "sentences": [
+                            {
+                                "targets": [
+                                    {"form": "x", "lemma": "ok", "pos": "VERB", "span": [0, 1]}
+                                ]
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_analyze_flattens_producer_tokens() -> None:
+    entries = [{"id": "a", "category": "category", "text": "x"}]
+
+    analyzed = analyze(FakeProducer(), entries)
+
+    assert analyzed == [
+        AnalyzedEntry(id="a", category="category", words=(word("x", "ok", "ok", 0, 1),))
+    ]
+
+
+def test_run_writes_report(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(lemma_measurement, "Producer", FakeProducer)
+    monkeypatch.setenv("STANZA_RESOURCES_DIR", str(tmp_path / "models"))
+    corpus = tmp_path / "corpus.json"
+    write_corpus(corpus)
+    output = tmp_path / "report.md"
+
+    status = run(corpus, output)
+
+    assert status == EXIT_OK
+    assert "1 (100.0%)" in output.read_text(encoding="utf-8")
+
+
+def test_run_skips_when_a_model_is_unavailable(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(lemma_measurement, "Producer", UnavailableProducer)
+    corpus = tmp_path / "corpus.json"
+    write_corpus(corpus)
+    output = tmp_path / "report.md"
+
+    status = run(corpus, output)
+
+    assert status == EXIT_SKIPPED
+    assert not output.exists()
+    assert "SKIP" in capsys.readouterr().err
