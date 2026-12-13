@@ -220,7 +220,10 @@ place in a sentence, such as German *jemanden* in *jemanden auf den Arm nehmen*
 or *etwas*, *sich*. It is never matched as a word: the sentence may fill it with
 any word or leave it out. An Idiom needs at least one content word besides its
 verb, so a headword made only of placeholders, function words and a verb is not
-an Idiom.
+an Idiom. A French reflexive (`se`/`s'`) in a headword is not a placeholder
+but a required word class (ADR 0187): the match fails without a reflexive clitic
+attached to the verb, and any person's clitic surface (*me*, *te*, *se*,
+*nous*, *vous*) satisfies it.
 _Avoid_: slot, wildcard, variable.
 
 **Idiom card** (retired):
