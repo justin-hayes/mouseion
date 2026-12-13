@@ -42,13 +42,14 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
   quarrel; the expected Gloss was "to blame" (e1), and the outcome check passes
   either way. Both *en fait* controls are omitted as `literal_use`, with reasons
   that name the clitic *en*.
-- The accepted cost of ADR 0187 §2's surface rule is visible in those controls:
-  a non-reflexive clitic attached to the verb can fill the required reflexive
-  position (*te* in *je te rends compte*, *en* in *s'en fait*), so the matcher
-  can form a candidate the card step must then reject on meaning. The two
-  controls reject both, so the cost did not reach a learner as a misleading card
-  in this run; it still costs an Idiom request and counts as a candidate before
-  confirmation.
+- The case set does not exercise ADR 0187 §2's accepted surface-matching cost:
+  a non-reflexive recipient clitic attached to the verb (*te* in *je te rends
+  compte*) can fill the required reflexive position, so the matcher can form a
+  candidate the card step must then reject on meaning. The two *en fait*
+  controls exercise a different, adjacent surface pairing (the clitic *en* with
+  *fait*); both are rejected as `literal_use`, so no false match reached a
+  learner as a misleading card here. The surface-rule cost remains a property of
+  the rule, not a measured case in this set.
 - The one failed automatic check is outside French (`it-fare-bene-literal`,
   a known Italian control that is confirmed again), and the inconclusive one is
   the German lemma-card control. The gate is not evaluable without a Book sample.
