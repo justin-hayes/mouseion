@@ -118,13 +118,22 @@ Italian is also guarded by the spec #3872 proof tiers:
   stays eligible. The raw lemma and the source text are never rewritten, and
   lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
   This raised Italian's Analysis pipeline identity to version 4.
+- **Abbreviation sentence repairs.** A title abbreviation in the closed list
+  (*Sig.*, *Sigg.*, *Dott.*, *Prof.*, *Avv.*, *S.*) never ends a sentence, so
+  `Il Sig. Ferri e il Dott. Galli arrivarono` stays one sentence. Mid-sentence
+  *p. es.* joins too, while *ecc.* opens a new sentence only before a capital.
+  A title token carries the expanded title as its raw and canonical lemma
+  (*Sig.* → *signore*), so its identity is a word, while the analyzer's PROPN
+  keeps it out of vocabulary. The two pieces of *p. es.* are not words and take
+  UPOS `X`, outside the vocabulary set, so *p* is never eligible. This raised
+  Italian's Analysis pipeline identity to version 5.
 - **Ellipsis token split.** Stanza's tokenizer fuses a trailing ellipsis to a
   word (as in `Era…`), so the word is lost as a lemma. The tokenizer
   post-processor now splits `…` and ASCII `...` off the word as their own
   punctuation token, backing the word's lemma and part of speech. A
   mid-sentence ellipsis followed by a lower-case word still continues the
   sentence, and source text and offsets are unchanged. This raises Italian's
-  Analysis pipeline identity to version 5, so existing Italian Books are
+  Analysis pipeline identity to version 6, so existing Italian Books are
   offered an Analysis update.
 
 German remains covered by its existing analysis, selection, coverage, display,

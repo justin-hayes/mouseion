@@ -17567,8 +17567,8 @@
       },
       {
        "surface": "Sig",
-       "raw_lemma": "Sig",
-       "canonical_lemma": "sig",
+       "raw_lemma": "signore",
+       "canonical_lemma": "signore",
        "pos": "PROPN",
        "span": [
         3,
@@ -17637,8 +17637,8 @@
       },
       {
        "surface": "Dott",
-       "raw_lemma": "Dott",
-       "canonical_lemma": "dott",
+       "raw_lemma": "dottore",
+       "canonical_lemma": "dottore",
        "pos": "PROPN",
        "span": [
         19,
@@ -17784,7 +17784,7 @@
       {
        "form": "Sig.",
        "lemma": "signore",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         3,
         7
@@ -17794,7 +17794,7 @@
       {
        "form": "Dott.",
        "lemma": "dottore",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         19,
         24
@@ -17888,7 +17888,7 @@
        "surface": "p",
        "raw_lemma": "p.",
        "canonical_lemma": "p",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         79,
         81
@@ -17901,7 +17901,7 @@
        "surface": "es",
        "raw_lemma": "esempio",
        "canonical_lemma": "esempio",
-       "pos": "NOUN",
+       "pos": "X",
        "span": [
         82,
         85
@@ -18369,8 +18369,8 @@
       },
       {
        "surface": "S",
-       "raw_lemma": "S.",
-       "canonical_lemma": "s",
+       "raw_lemma": "santo",
+       "canonical_lemma": "santo",
        "pos": "PROPN",
        "span": [
         15,
@@ -27107,66 +27107,6 @@
   },
   {
    "scope": "target",
-   "id": "sent-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "abbreviation",
-   "span": [
-    3,
-    7
-   ],
-   "ticket": "#3879"
-  },
-  {
-   "scope": "target",
-   "id": "sent-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation",
-   "span": [
-    3,
-    7
-   ],
-   "ticket": "#3879"
-  },
-  {
-   "scope": "target",
-   "id": "sent-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "abbreviation",
-   "span": [
-    19,
-    24
-   ],
-   "ticket": "#3879"
-  },
-  {
-   "scope": "target",
-   "id": "sent-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "abbreviation",
-   "span": [
-    19,
-    24
-   ],
-   "ticket": "#3879"
-  },
-  {
-   "scope": "target",
-   "id": "sent-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "abbreviation",
-   "span": [
-    15,
-    17
-   ],
-   "ticket": "#3879"
-  },
-  {
-   "scope": "target",
    "id": "elis-04",
    "check": "python",
    "invariant": "upos",
@@ -27188,14 +27128,6 @@
     51
    ],
    "ticket": "#3876"
-  },
-  {
-   "scope": "boundary",
-   "id": "sent-06",
-   "check": "python",
-   "invariant": "boundaries",
-   "defect": "sentence-boundary",
-   "ticket": "#3879"
   },
   {
    "scope": "entity",
