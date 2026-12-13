@@ -92,10 +92,12 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # addressable in the Go registry for reproducible historical analysis. Version 3
 # keeps dialogue sentences whole: a closing ``”`` stays on the sentence it
 # closes, a dash-led incise stays with the question it follows, and a lone
-# leading dash joins the line it opens. Later Italian producer repairs raise this
-# version, and only this one, so an existing Italian Book is offered an Analysis
-# update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "3"
+# leading dash joins the line it opens. Version 4 keeps a title abbreviation
+# inside its sentence, gives it the expanded title as its lemma, and marks the
+# pieces of ``p. es.`` as UPOS X so they are not vocabulary. Later Italian
+# producer repairs raise this version, and only this one, so an existing Italian
+# Book is offered an Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "4"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -131,6 +133,22 @@ ITALIAN_DIALOGUE_CLOSERS = frozenset({FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_
 ITALIAN_INCISE_BOUNDARY = frozenset(
     {"?", "!", "…", FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE}
 )
+
+# Italian title abbreviations never end a sentence, and their token carries the
+# expanded title as its lemma (``Sig.`` → *signore*) so the identity is a word.
+# The analyzer tags them PROPN, which keeps them out of vocabulary. *ecc.* ends a
+# sentence only when a capital opens the next one. The pieces of *p. es.* are not
+# words: they take UPOS X, which eligibility excludes.
+ITALIAN_TITLE_ABBREVIATIONS = {
+    "sig": "signore",
+    "sigg": "signori",
+    "dott": "dottore",
+    "prof": "professore",
+    "avv": "avvocato",
+    "s": "santo",
+}
+ITALIAN_ECCETERA_ABBREVIATION = "ecc"
+ITALIAN_EXAMPLE_ABBREVIATIONS = frozenset({"p", "es"})
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -747,6 +765,71 @@ def merge_italian_dialogue_sentences(
     )
 
 
+def _italian_abbreviation_stem(token: TokenizerToken) -> str:
+    """Return an abbreviation token's stem without its period, case-folded."""
+    return _dialogue_token_text(token).strip().rstrip(".").casefold()
+
+
+def _italian_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
+    """Return the kind of abbreviation that ends a sentence, if one does.
+
+    The tokenizer emits a title abbreviation's period as a separate token
+    (``Sig`` ``.``), while *ecc.*, *p.* and *es.* may keep it attached.
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    if last == ".":
+        stem = _italian_abbreviation_stem(tokens[-2]) if len(tokens) > 1 else ""
+    elif last.endswith("."):
+        stem = _italian_abbreviation_stem(tokens[-1])
+    else:
+        return None
+    if stem in ITALIAN_TITLE_ABBREVIATIONS:
+        return "title"
+    if stem == ITALIAN_ECCETERA_ABBREVIATION:
+        return "eccetera"
+    if stem in ITALIAN_EXAMPLE_ABBREVIATIONS:
+        return "example"
+    return None
+
+
+def _italian_abbreviation_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after an Italian abbreviation.
+
+    A title abbreviation never ends a sentence. *ecc.* continues only when the
+    next sentence opens with a lower-case word; a sentence-final *ecc.* before a
+    capital stays its own sentence. The two pieces of *p. es.* never end one.
+    """
+    kind = _italian_trailing_abbreviation(previous)
+    if kind is None or not current:
+        return False
+    if kind == "eccetera":
+        return _dialogue_begins_lowercase(current[0])
+    return True
+
+
+def merge_italian_abbreviation_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Italian sentences that Stanza's tokenizer cuts after an abbreviation.
+
+    ``Il Sig. Ferri e il Dott. Galli arrivarono`` is split after each title
+    because the following name starts with a capital, which looks like a
+    sentence start. A sentence-final *ecc.* still ends a sentence when a capital
+    opens the next one. Only sentence boundaries change; tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _italian_abbreviation_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
 def merge_italian_sentences(
     sentences: list[list[TokenizerToken]],
 ) -> list[list[TokenizerToken]]:
@@ -755,7 +838,7 @@ def merge_italian_sentences(
     Dialogue repair lands first; the abbreviation (#3879) and ellipsis (#3880)
     repairs extend this function without changing its call site.
     """
-    return merge_italian_dialogue_sentences(sentences)
+    return merge_italian_abbreviation_sentences(merge_italian_dialogue_sentences(sentences))
 
 
 def _german_ordinal_continues(
@@ -996,6 +1079,8 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
+        if self._is_italian(language):
+            self._repair_italian_abbreviations(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence, words)
         named_entities = self._named_entities(sentence, words)
@@ -1227,6 +1312,46 @@ class Producer:
             recovered = recovered_adjectival_noun_lemma(tokens, token_ordinal)
             if recovered is not None:
                 tokens[token_ordinal].canonical_lemma = cls._canonical_lemma("de", recovered)
+
+    @staticmethod
+    def _italian_token_carries_period(token: Any) -> bool:
+        """Detect a period attached to a token.
+
+        The emitted surface strips edge punctuation, so an attached period shows
+        up either in the raw lemma or as a span longer than the surface.
+        """
+        if token.raw_lemma.strip().endswith("."):
+            return True
+        return token.location.end_offset - token.location.start_offset > len(token.surface)
+
+    @classmethod
+    def _repair_italian_abbreviations(cls, tokens: list[Any]) -> None:
+        """Give a title abbreviation its expanded lemma and mark *p. es.* pieces.
+
+        A title keeps the analyzer's PROPN, which keeps it out of vocabulary,
+        but its raw and canonical lemma name the expanded title so canonicals
+        stay in parity. The pieces of *p. es.* are not words and take UPOS X.
+        """
+        for ordinal, token in enumerate(tokens):
+            expanded = ITALIAN_TITLE_ABBREVIATIONS.get(token.surface.casefold())
+            if expanded is None:
+                continue
+            has_period = cls._italian_token_carries_period(token) or (
+                ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
+            )
+            if has_period:
+                token.raw_lemma = expanded
+                token.canonical_lemma = expanded
+        for ordinal in range(len(tokens) - 1):
+            first, second = tokens[ordinal], tokens[ordinal + 1]
+            if (
+                first.surface.casefold() == "p"
+                and second.surface.casefold() == "es"
+                and cls._italian_token_carries_period(first)
+                and cls._italian_token_carries_period(second)
+            ):
+                first.pos = "X"
+                second.pos = "X"
 
     @staticmethod
     def _is_german(language: str) -> bool:
