@@ -395,12 +395,6 @@ def _check_allowlist_address(entry: dict, item: dict) -> None:
     assert 0 <= start < end <= len(entry["text"]), item
 
 
-def _idiom_matching_words(headword: str) -> list[str]:
-    """Return the dictionary's matching words for one reviewed headword."""
-    module = _derivation_module()
-    return module.idiom_matching_words("fr", module.idiom_headword_words(headword))
-
-
 def _derivation_module():
     """Load the dictionary derivation without importing its package."""
     import importlib.util
@@ -446,7 +440,12 @@ def _idiom_ordered_match(
 
 
 def _idiom_matches(headword: str, tokens: list[dict]) -> bool:
-    return _idiom_ordered_match(_idiom_matching_words(headword), tokens)
+    """Run the production headword gate and ordered match over the tokens."""
+    module = _derivation_module()
+    words = module.idiom_headword_words(headword)
+    if not module.idiom_within_word_bound("fr", words):
+        return False
+    return _idiom_ordered_match(module.idiom_matching_words("fr", words), tokens)
 
 
 def _check_corpus_idioms(entries: dict[str, dict]) -> None:

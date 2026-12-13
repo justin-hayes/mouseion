@@ -205,6 +205,99 @@ func TestMatchUnanchoredKeepsTheReviewedRulesForItalianGreekAndFrench(t *testing
 	}
 }
 
+func TestMatchUnanchoredCountsAFrenchHeadwordByItsAnalyzedWords(t *testing.T) {
+	// The derivation normalises a French headword to the analysis's words, so
+	// the bound counts those: *d'accord* is two analyzed words, and *au fur et
+	// à mesure* is five written words but six analyzed ones because *au*
+	// expands to *à* *le*.
+	daccordTokens := []Token{
+		testToken(0, "d'", "d'", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),
+		testToken(1, "accord", "accord", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+	}
+	daccord := Entry{
+		Language: "fr",
+		Headword: "d'accord",
+		UPOS:     "ADV",
+		Words:    []string{"d'", "accord"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	got := MatchUnanchored(DefaultParameters(), daccordTokens, []Entry{daccord})
+	require.Len(t, got, 1, "a one-written-word French headword with two analyzed words matches")
+
+	furTokens := []Token{
+		testToken(0, "à", "à", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(1, "le", "le", tokenSyntax{upos: "DET", dependency: "det", head: 2}),
+		testToken(2, "fur", "fur", tokenSyntax{upos: "ADJ", dependency: "amod", head: 4}),
+		testToken(3, "et", "et", tokenSyntax{upos: "CCONJ", dependency: "cc", head: 4}),
+		testToken(4, "à", "à", tokenSyntax{upos: "ADP", dependency: "case", head: 5}),
+		testToken(5, "mesure", "mesure", tokenSyntax{upos: "NOUN", dependency: "obl", head: 5}),
+	}
+	fur := Entry{
+		Language: "fr",
+		Headword: "au fur et à mesure",
+		UPOS:     "ADV",
+		Words:    []string{"à", "le", "fur", "et", "à", "mesure"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	got = MatchUnanchored(DefaultParameters(), furTokens, []Entry{fur})
+	require.Len(t, got, 1, "a five-written-word French headword with six analyzed words matches")
+
+	// The maximum counts written words, so a heavily elided four-word headword
+	// keeps matching even though it expands to seven analyzed ones.
+	lArgent := Entry{
+		Language: "fr",
+		Headword: "l'argent n'a pas d'odeur",
+		UPOS:     "ADV",
+		Words:    []string{"l'", "argent", "n'", "a", "pas", "d'", "odeur"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	lArgentTokens := []Token{
+		testToken(0, "l'", "l'", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "argent", "argent", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+		testToken(2, "n'", "n'", tokenSyntax{upos: "ADV", dependency: "advmod", head: 3}),
+		testToken(3, "a", "avoir", tokenSyntax{upos: "VERB", dependency: "dep", head: 1}),
+		testToken(4, "pas", "pas", tokenSyntax{upos: "ADV", dependency: "advmod", head: 3}),
+		testToken(5, "d'", "d'", tokenSyntax{upos: "ADP", dependency: "case", head: 6}),
+		testToken(6, "odeur", "odeur", tokenSyntax{upos: "NOUN", dependency: "dep", head: 1}),
+	}
+	got = MatchUnanchored(DefaultParameters(), lArgentTokens, []Entry{lArgent})
+	require.Len(t, got, 1, "a four-written-word French headword keeps matching")
+
+	// A six-written-word French headword stays out: the maximum is five.
+	sixWritten := Entry{
+		Language: "fr",
+		Headword: "a b c d e f",
+		UPOS:     "ADV",
+		Words:    []string{"a", "b", "c", "d", "e", "f"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	assert.Empty(t, MatchUnanchored(DefaultParameters(), letterTokens(6), []Entry{sixWritten}))
+
+	// The German bound is unchanged: five written headword words stay out.
+	german := Entry{
+		Language: "de",
+		Headword: "a b c d e",
+		UPOS:     "ADV",
+		Words:    []string{"a", "b", "c", "d", "e"},
+		Source:   "wiktionary",
+		Version:  "fixture-v1",
+	}
+	assert.Empty(t, MatchUnanchored(DefaultParameters(), letterTokens(5), []Entry{german}))
+}
+
+func letterTokens(count int) []Token {
+	tokens := make([]Token, count)
+	for index := range tokens {
+		surface := string(rune('a' + index))
+		tokens[index] = testToken(index, surface, surface, tokenSyntax{upos: "X", dependency: "dep", head: 0})
+	}
+	return tokens
+}
+
 func TestMatchUnanchoredUsesTheGermanRulesForGerman(t *testing.T) {
 	tokens := []Token{
 		testToken(0, "vor", "vor", tokenSyntax{upos: "ADP", dependency: "case", head: 1}),

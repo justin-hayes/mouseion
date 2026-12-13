@@ -69,9 +69,8 @@ UPOS_PRIORITY = (
 
 
 def french_items(input_path: Path) -> Iterator[dict]:
-    """Yield each French Kaikki item, skipping other languages cheaply."""
-    open_input = gzip.open if input_path.suffix == ".gz" else Path.open
-    with open_input(input_path, mode="rt", encoding="utf-8") as source:
+    """Yield each French Kaikki item from the gzipped dump."""
+    with gzip.open(input_path, mode="rt", encoding="utf-8") as source:
         for line in source:
             if not line.strip() or '"lang_code": "fr"' not in line:
                 continue
@@ -247,7 +246,7 @@ def file_sha256(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, help="raw Kaikki/Wiktextract JSONL(.gz)")
+    parser.add_argument("--input", type=Path, help="raw Kaikki/Wiktextract JSONL.gz")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--source-sha256", help="skip hashing with this known source hash")
     parser.add_argument("--dump-date", default="2026-10-03")

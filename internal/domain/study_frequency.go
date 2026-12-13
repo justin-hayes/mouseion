@@ -125,7 +125,8 @@ func StudyFrequencyBelowFloor(item StudyItem, forms []string, table StudyFrequen
 // A hyphenated form the table does not hold is scored from its parts, because
 // wordfreq tokenizes on the hyphen and so never holds grand-mère or U-Bahn.
 // Without this, every hyphenated word would score zero and fall below the
-// floor. The rule applies to every language.
+// floor. Only a form whose every part the table holds gets the combined score;
+// one unknown part makes it unknown. The rule applies to every language.
 func StudyFrequencyTotal(item StudyItem, forms []string, table StudyFrequencyTable) float64 {
 	if item.IsIdiom() || len(table) == 0 {
 		return 0
@@ -151,28 +152,27 @@ func StudyFrequencyTotal(item StudyItem, forms []string, table StudyFrequencyTab
 // folded form. A form the table holds uses its Zipf score. A hyphenated form it
 // does not hold gets wordfreq's multi-token combination of its parts
 // (1/f = Σ 1/fᵢ): wordfreq tokenizes on the hyphen, so the table holds grand and
-// mère but never grand-mère. A part the table does not hold contributes
-// nothing, so a hyphenated form none of whose parts is known still contributes
-// nothing; the floor's errors admit words rather than cut them (ADR 0160
-// decision 4).
+// mère but never grand-mère. wordfreq's rule makes an unknown part's term
+// infinite, so a hyphenated form any of whose parts the table does not hold
+// contributes nothing, just as an absent form does (ADR 0160 decision 4).
 func studyFrequencyProbability(table StudyFrequencyTable, form string) float64 {
 	if zipf, ok := table[form]; ok {
 		return math.Pow(10, zipf)
 	}
 	reciprocal := 0.0
-	known := 0
 	parts := 0
 	for part := range strings.SplitSeq(form, "-") {
 		if part == "" {
 			continue
 		}
 		parts++
-		if zipf, ok := table[part]; ok {
-			known++
-			reciprocal += math.Pow(10, -zipf)
+		zipf, ok := table[part]
+		if !ok {
+			return 0
 		}
+		reciprocal += math.Pow(10, -zipf)
 	}
-	if parts < 2 || known == 0 {
+	if parts < 2 {
 		return 0
 	}
 	return 1 / reciprocal

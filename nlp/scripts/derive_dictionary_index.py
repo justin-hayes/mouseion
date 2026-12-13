@@ -70,9 +70,12 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 INDEX_FORMAT_VERSION = 14
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
-# the matcher; shorter ones are a single lemma already.
+# the matcher; shorter ones are a single lemma already. French allows a fifth
+# written word, because *au fur et à mesure* is five written words whose
+# contraction expands to six analysed ones (ADR 0114).
 IDIOM_MIN_WORDS = 2
 IDIOM_MAX_WORDS = 4
+FRENCH_IDIOM_MAX_WORDS = 5
 # The derived index records which evidence source supplied an idiom entry.
 # Wiktionary entries keep the index's provider version; Mouseion's reviewed list
 # carries its own version so a refresh can be told apart from dictionary data.
@@ -1064,14 +1067,14 @@ def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
     normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
     normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
     headword_words = normalized_headword.split()
-    # The bound is on the headword's own words, as in the dictionary path:
-    # an Italian contraction expands to two analyzed tokens without
-    # lengthening the headword, just as a German placeholder does not count.
-    matching_headword_words = german_matching_words(language, headword_words)
-    if not IDIOM_MIN_WORDS <= len(matching_headword_words) <= IDIOM_MAX_WORDS:
-        raise ValueError(
-            f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
-        )
+    # The bound is counted the same way as in the dictionary path: an Italian
+    # contraction expands to two analyzed tokens without lengthening the
+    # headword, a German placeholder does not count, and French counts the
+    # analysis's words for its minimum and the written headword's words for its
+    # maximum.
+    if not idiom_within_word_bound(language, headword_words):
+        minimum, maximum = idiom_word_bounds(language)
+        raise ValueError(f"reviewed idiom {headword!r} must have {minimum}-{maximum} words")
     # A row spells its headword either exactly as it reads or with the
     # analysis's words, so an Italian contraction row writes *a il* where
     # the headword writes *al* and still matches.
@@ -1284,6 +1287,31 @@ def german_matching_words(language: str, words: list[str]) -> list[str]:
     return [word for word in words if not is_german_placeholder(language, word)]
 
 
+def idiom_word_bounds(language: str) -> tuple[int, int]:
+    """Return the minimum and maximum words an idiom headword may have."""
+    if language == FRENCH_LANGUAGE:
+        return IDIOM_MIN_WORDS, FRENCH_IDIOM_MAX_WORDS
+    return IDIOM_MIN_WORDS, IDIOM_MAX_WORDS
+
+
+def idiom_within_word_bound(language: str, words: list[str]) -> bool:
+    """Report whether an idiom headword has the words its language allows.
+
+    An elision splits one written French word into two analysed ones
+    (*d'accord* is *d'* *accord*), so the French minimum counts the analysis's
+    words. A contraction expands without lengthening the written headword
+    (*au* is *à* *le*), so the maximum counts the written words and allows the
+    five of *au fur et à mesure*. Every other language counts the headword's
+    own words and leaves out a German placeholder.
+    """
+    if language == FRENCH_LANGUAGE:
+        return (
+            len(idiom_matching_words(language, words)) >= IDIOM_MIN_WORDS
+            and len(words) <= FRENCH_IDIOM_MAX_WORDS
+        )
+    return IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS
+
+
 def collect_german_verb_lemmas(input_path: Path) -> frozenset[str]:
     """Collect the German verb lemmas the dump lists.
 
@@ -1368,10 +1396,12 @@ def idiom_entry_candidate(
     if not isinstance(word, str) or not word.strip():
         return None
     words = idiom_headword_words(word)
-    # The 2-4 word bound is on the headword's own words (ADR 0114); an Italian
+    # The word bound is counted the way matching reads the entry: an Italian
     # contraction expands to two analyzed tokens without lengthening the
-    # headword, just as a German placeholder does not count (ADR 0158 §3).
-    if not IDIOM_MIN_WORDS <= len(german_matching_words(language, words)) <= IDIOM_MAX_WORDS:
+    # headword, a German placeholder does not count (ADR 0158 §3), and French
+    # counts the analysis's words for its minimum and the written headword's
+    # words for its maximum.
+    if not idiom_within_word_bound(language, words):
         return None
     if german_idiom_filters_drop(language, words, german_function_words, german_verb_lemmas):
         return None

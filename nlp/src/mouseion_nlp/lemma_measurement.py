@@ -176,6 +176,7 @@ class LemmaPackageProfile:
     report_title: str
     lemma_error_forms: tuple[str, ...]
     lemma_error_section_title: str
+    lemma_error_intro: str
     model_files: Mapping[str, tuple[str, ...]]
     tokenize_postprocessor: Callable[[Any], Any] | None
     pending_policy: str
@@ -295,6 +296,10 @@ ITALIAN_PROFILE = LemmaPackageProfile(
     report_title="# Italian lemma package: character-model measurement",
     lemma_error_forms=STANZA_LEMMA_ERROR_FORMS,
     lemma_error_section_title="## Stanza lemma-error targets (D5)",
+    lemma_error_intro=(
+        "The five targets the #3872 probe recorded as Stanza lemma errors on "
+        "correctly tokenized words:"
+    ),
     model_files=MODEL_FILES,
     tokenize_postprocessor=merge_italian_sentences,
     pending_policy="#3873 identity policy",
@@ -316,6 +321,10 @@ FRENCH_PROFILE = LemmaPackageProfile(
     report_title="# French lemma package: character-model measurement",
     lemma_error_forms=FRENCH_LEMMA_ERROR_FORMS,
     lemma_error_section_title="## Lemma-error targets (#3908)",
+    lemma_error_intro=(
+        "The eight reviewed lemma-error targets from #3908: correctly "
+        "tokenized words whose pinned-package lemma the corpus records wrong."
+    ),
     model_files=FRENCH_MODEL_FILES,
     tokenize_postprocessor=merge_french_dialogue_sentences,
     pending_policy="#3899 spelling and referent policy",
@@ -707,7 +716,7 @@ def render_report(
             "",
             profile.lemma_error_section_title,
             "",
-            _lemma_error_intro(profile),
+            profile.lemma_error_intro,
             "",
             _stanza_lemma_error_table(results, profile.lemma_error_forms),
             "",
@@ -732,18 +741,6 @@ def render_report(
             _all_targets_table(results),
             "",
         ]
-    )
-
-
-def _lemma_error_intro(profile: LemmaPackageProfile) -> str:
-    if profile.language == "fr":
-        return (
-            "The eight reviewed lemma-error targets from #3908: correctly "
-            "tokenized words whose pinned-package lemma the corpus records wrong."
-        )
-    return (
-        "The five targets the #3872 probe recorded as Stanza lemma errors on "
-        "correctly tokenized words:"
     )
 
 

@@ -2163,6 +2163,53 @@ def test_french_single_word_idiom_splits_into_matchable_words():
     assert module.idiom_matching_words("fr", ["d'accord"]) == ["d'", "accord"]
 
 
+def test_french_idiom_word_bound_counts_written_and_analysed_words():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    # The minimum counts the analysis's words: an elision splits one written
+    # word into two (*d'accord* is *d'* *accord*). The maximum counts written
+    # words: *au fur et à mesure* is five written words, six analyzed ones, and
+    # a heavily elided four-word headword keeps matching.
+    for headword in ("d'accord", "au fur et à mesure", "l'argent n'a pas d'odeur"):
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_within_word_bound("fr", words), headword
+        item = {
+            "word": headword,
+            "lang_code": "fr",
+            "pos": "phrase",
+            "senses": [{"glosses": ["fixture"]}],
+        }
+        candidate = module.idiom_entry_candidate(item, function_words, frozenset())
+        assert candidate is not None
+        assert candidate[1] == headword
+
+    # A sixth written word is out, and German and Italian keep their own bound.
+    assert not module.idiom_within_word_bound("fr", module.idiom_headword_words("a b c d e f"))
+    assert module.idiom_word_bounds("fr") == (2, 5)
+    assert module.idiom_word_bounds("de") == (2, 4)
+    for language in ("de", "it", "el"):
+        words = module.idiom_headword_words("a b c d e")
+        assert not module.idiom_within_word_bound(language, words), language
+
+    # German still counts its headword words without the placeholders.
+    assert module.idiom_within_word_bound("de", ["etwas", "a", "b", "c"])
+    assert not module.idiom_within_word_bound("de", ["etwas", "a", "b", "c", "d", "e"])
+
+
+def test_french_tagged_forms_skips_malformed_entries():
+    module = load_script()
+    assert module.french_tagged_forms(None) == []
+    assert module.french_tagged_forms(
+        [
+            "not-a-dict",
+            {"form": 3},
+            {"form": "   "},
+            {"form": "-"},
+            {"form": " Rendez-vous ", "tags": ["Masculine"]},
+        ]
+    ) == [("Rendez-vous", {"masculine"})]
+
+
 def test_french_idioms_already_matched_keep_their_headword_words():
     module = load_script()
     # The probe's 14 matches carry no fused word, so normalisation leaves them

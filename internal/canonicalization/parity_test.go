@@ -59,7 +59,14 @@ func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, v
 	require.NoError(t, err)
 	assert.Equal(t, name, active.Name())
 	assert.Equal(t, version, active.Version())
+	assertRegisteredVersionsContiguous(t, language, name, version)
+}
 
+// assertRegisteredVersionsContiguous holds that the registry resolves every
+// integer version from 1 through the active profile, so a later bump cannot
+// leave a gap an older stamped analysis would fall into.
+func assertRegisteredVersionsContiguous(t *testing.T, language, name, version string) {
+	t.Helper()
 	latest, err := strconv.Atoi(version)
 	require.NoError(t, err)
 	for v := 1; v <= latest; v++ {

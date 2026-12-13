@@ -434,6 +434,17 @@ def test_french_report_renders_french_framing_and_the_3908_verdict(tmp_path: Pat
     assert "Switch `lemma: combined_charlm`" in report
 
 
+def test_french_verdict_keeps_the_package_on_an_equal_or_lower_score() -> None:
+    assert lemma_measurement._french_verdict(5, 5) == (
+        "Keep `lemma: combined_nocharlm`",
+        "no net raw change",
+    )
+    assert lemma_measurement._french_verdict(5, 4) == (
+        "Keep `lemma: combined_nocharlm`",
+        "a net regression of 1 raw targets",
+    )
+
+
 def test_french_recommendation_keeps_the_package_when_the_variant_does_not_improve(
     tmp_path: Path,
 ) -> None:

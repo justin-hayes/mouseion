@@ -363,6 +363,89 @@ func TestFrenchGoldenIdiomGapBoundMatchesTheMatcher(t *testing.T) {
 	require.Equal(t, 2, idiom.DefaultGapBound, "update IDIOM_GAP_BOUND in test_french_golden.py")
 }
 
+// frenchIdiomMatchingWords mirrors the derivation's French headword
+// normalisation (a documented Go/Python golden mirror): a contraction expands
+// and an elision splits at its apostrophe, as the analysis tokenizes them.
+func frenchIdiomMatchingWords(headword string) []string {
+	contractions := map[string][]string{
+		"au":  {"à", "le"},
+		"aux": {"à", "les"},
+		"du":  {"de", "le"},
+		"des": {"de", "les"},
+	}
+	words := make([]string, 0, len(strings.Fields(headword)))
+	for word := range strings.FieldsSeq(headword) {
+		folded := strings.ToLower(strings.ReplaceAll(word, "’", "'"))
+		if expansion, ok := contractions[folded]; ok {
+			words = append(words, expansion...)
+			continue
+		}
+		apostrophe := strings.Index(folded, "'")
+		if apostrophe <= 0 || apostrophe >= len(folded)-1 {
+			words = append(words, folded)
+			continue
+		}
+		prefix, rest := folded[:apostrophe+1], folded[apostrophe+1:]
+		if expansion, ok := contractions[prefix]; ok {
+			words = append(words, expansion...)
+			words = append(words, rest)
+			continue
+		}
+		if expansion, ok := contractions[rest]; ok {
+			words = append(words, prefix)
+			words = append(words, expansion...)
+			continue
+		}
+		words = append(words, prefix, rest)
+	}
+	return words
+}
+
+// TestFrenchGoldenIdiomExpectationsMatchTheProductionMatcher runs every
+// reviewed corpus Idiom through the production matcher, so the derivation's
+// word-count gate and the matcher's bounds cannot hide behind Python's ordered
+// check. It covers the shapes the corpus pins: a one-written-word *d'accord*
+// (two analyzed words) and the five-written-word *au fur et à mesure* (six).
+func TestFrenchGoldenIdiomExpectationsMatchTheProductionMatcher(t *testing.T) {
+	corpus := loadFrenchGolden(t)
+	checked := 0
+	for _, entry := range corpus.Strings {
+		for _, sentence := range entry.Sentences {
+			parsed := buildGoldenSentence(t, 0, sentence)
+			tokens := make([]idiom.Token, 0, len(parsed.Tokens))
+			for ordinal, token := range parsed.Tokens {
+				tokens = append(tokens, idiom.Token{
+					Ordinal:        ordinal,
+					Surface:        token.Surface,
+					CanonicalLemma: token.CanonicalLemma,
+					UPOS:           token.UPOS,
+					Dependency:     token.Dependency,
+					Head:           token.Head,
+				})
+			}
+			for _, target := range sentence.Targets {
+				if target.Idiom == "" {
+					continue
+				}
+				checked++
+				words := frenchIdiomMatchingWords(target.Idiom)
+				reviewed := idiom.Entry{
+					Language: "fr",
+					Headword: target.Idiom,
+					UPOS:     "ADV",
+					Words:    words,
+					Source:   "wiktionary",
+					Version:  "golden",
+				}
+				candidates := idiom.MatchUnanchored(idiom.DefaultParameters(), tokens, []idiom.Entry{reviewed})
+				require.Len(t, candidates, 1, "%s/%s: %q does not match through the production matcher",
+					entry.ID, target.Form, target.Idiom)
+			}
+		}
+	}
+	require.NotZero(t, checked, "the corpus records reviewed Idiom expectations")
+}
+
 // TestFrenchGoldenContractionMemberIsSelectedByAddress pins finding 2's
 // selection rule: the reviewed auquel target must resolve to lequel, the second
 // word at [16, 22], without consulting the expected lemma.
