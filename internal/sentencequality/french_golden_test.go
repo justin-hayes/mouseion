@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -125,6 +126,79 @@ func reviewedAnchor(sentence analyzer.Sentence, target goldenTarget) (string, [2
 	return target.Form, target.Span
 }
 
+// hasDependencyParse reports whether a corpus sentence records the dependency
+// parse the GDEX overlays read. Section one of the corpus predates the parse and
+// records only surfaces, lemmas, UPOS and spans, so its targets have no pinned
+// Sentence quality outcome: production French analyses always carry a parse.
+func hasDependencyParse(sentence goldenSentence) bool {
+	for _, token := range sentence.Tokens {
+		if strings.TrimSpace(token.Dependency) == "" {
+			return false
+		}
+	}
+	return len(sentence.Tokens) > 0
+}
+
+// frenchGoldenQualityRejections pins every corpus target the Sentence quality
+// gate rejects after the French GDEX overlay is on. Only section two of the
+// corpus (the #3898 learner-outcome entries) records the dependency parse the
+// overlay reads; section one still records none, so its 116 targets have no
+// pinned outcome. Every target not listed here is accepted. The keys are the
+// entry id and the target's document-absolute start offset. The outcome is the
+// whole gate, generic checks and overlay together, so the test does not tell
+// their reasons apart: op-06, ng-02, ng-05, ng-07, sb-06, sb-07, sb-08 and or-05
+// fail the generic length or boundary checks, and the imperative clauses in
+// el-01, inv-03, mw-05 and op-08 are the overlay's own rejections, which the
+// German knock-out makes too.
+var frenchGoldenQualityRejections = map[string]struct{}{
+	"el-01\x000":   {},
+	"el-01\x0012":  {},
+	"el-01\x0020":  {},
+	"el-01\x0026":  {},
+	"el-01\x0033":  {},
+	"el-01\x0036":  {},
+	"el-01\x0048":  {},
+	"inv-03\x000":  {},
+	"inv-03\x0015": {},
+	"inv-03\x0023": {},
+	"inv-03\x0028": {},
+	"inv-03\x0035": {},
+	"mw-05\x0017":  {},
+	"mw-05\x0029":  {},
+	"mw-05\x003":   {},
+	"mw-05\x0032":  {},
+	"mw-05\x0041":  {},
+	"mw-05\x0060":  {},
+	"mw-05\x0070":  {},
+	"mw-05\x0081":  {},
+	"ng-02\x0081":  {},
+	"ng-05\x0012":  {},
+	"ng-07\x0058":  {},
+	"ng-07\x0074":  {},
+	"op-06\x0025":  {},
+	"op-06\x0038":  {},
+	"op-08\x0016":  {},
+	"op-08\x0035":  {},
+	"op-08\x0044":  {},
+	"op-08\x0057":  {},
+	"op-08\x007":   {},
+	"or-05\x0012":  {},
+	"or-05\x002":   {},
+	"or-05\x007":   {},
+	"sb-06\x00104": {},
+	"sb-06\x0088":  {},
+	"sb-07\x0094":  {},
+	"sb-08\x000":   {},
+	"sb-08\x0021":  {},
+	"sb-08\x0031":  {},
+	"sb-08\x009":   {},
+}
+
+// frenchQualityKey identifies one target's pinned Sentence quality outcome.
+func frenchQualityKey(id string, start uint64) string {
+	return id + "\x00" + strconv.FormatUint(start, 10)
+}
+
 // TestFrenchGoldenCompanion pins the deterministic Go decisions over the
 // committed corpus: every target's eligibility, Go/Python canonical parity and
 // card anchoring, plus the recorded Multiword-token and Named-entity spans the
@@ -140,6 +214,7 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 		evaluated:   map[string]bool{},
 		failed:      map[string]bool{},
 	}
+	seenQuality := make(map[string]bool, len(frenchGoldenQualityRejections))
 	for _, item := range corpus.Allowlist {
 		if item.Check == "go" {
 			key := goldenTargetKey(item.Scope, item.ID, item.Span, exceptionMember(item), item.Invariant)
@@ -189,6 +264,7 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 			}
 
 			targetMembers := map[[2]uint64]int{}
+			parseRecorded := hasDependencyParse(sentence)
 			for _, target := range sentence.Targets {
 				member := targetMembers[target.Span]
 				targetMembers[target.Span] = member + 1
@@ -252,10 +328,22 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 					}
 				}
 				replay.check(t, "target", entry.ID, target.Span, member, "anchor", detail, anchored)
+
+				qualityKey := frenchQualityKey(entry.ID, target.Span[0])
+				if !parseRecorded {
+					continue
+				}
+				seenQuality[qualityKey] = true
+				quality := sentencequality.ScoreSentenceQuality("fr", primary.Surface, 0, parsed)
+				_, rejected := frenchGoldenQualityRejections[qualityKey]
+				assert.Equal(t, !rejected, quality.Accepted, "%s/%s at %d: quality=%+v", entry.ID, target.Form, target.Span[0], quality.Reasons)
 			}
 		}
 	}
 	replay.finish(t)
+	for key := range frenchGoldenQualityRejections {
+		require.True(t, seenQuality[key], "pinned quality outcome %q is not in the corpus", key)
+	}
 }
 
 // TestFrenchGoldenIdiomGapBoundMatchesTheMatcher keeps Python's ordered Idiom
