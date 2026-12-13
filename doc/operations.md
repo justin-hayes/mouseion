@@ -378,27 +378,34 @@ committed corpus in default CI, so only the pinned-model replay is opt-in.
 Modern Greek support is guarded by an opt-in pinned-model golden check, outside
 default CI. It replays the committed 90-string review corpus
 (`nlp/tests/testdata/greek_golden_corpus.json`) through the exact pinned
-Stanza 1.15.1 Greek package and the Greek-BERT dependency parser and asserts the
-reviewed sentence boundaries, tokens, canonical lemmas, parts of speech and
-target spans. The corpus applies the #3926 probe's corpus fixes (*πού*, *πώς*,
-*πότε*, *πριν* and *ως* are vocabulary; *γονείς* is *γονέας*, *αργότερα* is
-*αργά*, *μορφωμένο* stays with *μορφώνω* and *νέα* is ADJ *νέος*; months and
-feasts are PROPN). Modern Greek has no pinned Named-entity recogniser, so the
-corpus carries no entities. Targets that depend on the #3927 vocabulary-identity
-policy are recorded at today's output and marked `pending_policy`; the marker is
-metadata, never a waiver, and the ticket that decides each target moves it to its
-new expectation.
+Stanza 1.15.1 Greek package and the Greek-BERT dependency parser and compares
+the live output with the reviewed expectation only: sentence boundaries, token
+segmentation, Multiword tokens, each target's canonical lemma and part of
+speech, and the lemma and part of speech of tokens marked `reviewed`. The corpus
+applies the #3926 probe's corpus fixes (*πού*, *πώς*, *πότε*, *πριν* and *ως*
+are vocabulary; *γονείς* is *γονέας*, *αργότερα* is *αργά*, *μορφωμένο* stays
+with *μορφώνω* and *νέα* is ADJ *νέος*; months and feasts are PROPN). Modern
+Greek has no pinned Named-entity recogniser, so the corpus carries no entities.
+Fields named `baseline_*` record the pinned output when the corpus was made and
+are never compared with live output. The dependency, head and morphology GDEX
+reads are compared only for sentences whose pinned parse no repair changes; a
+sentence that a repair re-tokenises or merges names that ticket in
+`parse_ticket`, and the ticket records the new pinned parse when it lands.
+Targets that depend on the #3927 vocabulary-identity policy are marked
+`pending_policy`: they record today's output where the policy can still choose
+it and the reviewed label where the model is wrong under every policy. The
+marker is metadata, never a waiver.
 
 The check's optional `allowlist` has one record per currently failing
 invariant, naming the corpus object (`scope`, `id`, `span`), the check
 (`python` or `go`) and invariant (`boundaries`, `tokens`, `lemma`, `upos`,
-`multiword`, `boundary`, `eligibility`, `parity` or `display`), the defect class
-and the ticket that repairs it. A check fails when its allowlisted invariant
-starts passing, so each later ticket deletes only its own records; an
-`accepted-model-limit` record carries a reason instead of a ticket and is the
-only kind #3948 keeps. The whole `allowlist` key may be absent once the list is
-empty. Run it before releasing Greek support and after any Stanza, package,
-processor, or analysis change.
+`multiword`, `parse`, `boundary`, `eligibility`, `parity`, `display` or
+`match`), the defect class and the ticket that repairs it. A check fails when
+its allowlisted invariant starts passing, so each later ticket deletes only its
+own records; an `accepted-model-limit` record carries a reason instead of a
+ticket and is the only kind #3948 keeps. The whole `allowlist` key may be absent
+once the list is empty. Run it before releasing Greek support and after any
+Stanza, package, processor, or analysis change.
 
 ```sh
 export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
@@ -412,10 +419,14 @@ MOUSEION_TEST_STANZA_RESOURCES_DIR="$STANZA_RESOURCES_DIR" make greek-golden
 unset; `make test` collects the check but skips it, so default CI never needs
 the models. `HF_HOME` must be exported before the test process starts, because
 the Hugging Face cache holding Greek-BERT is resolved at import time. A
-deterministic Go companion (`internal/sentencequality`) asserts each target's
-vocabulary decision, Go/Python canonical parity, the Sentence quality boundary
-rule and learner-visible headword display over the same committed corpus in
-default CI, so only the pinned-model replay is opt-in.
+deterministic Go companion (`internal/sentencequality`) asserts, in default CI,
+each target's vocabulary decision and learner-visible headword display over its
+reviewed lemma and part of speech, the Sentence quality boundary rule over the
+reviewed sentences, and Go/Python canonical parity and the reviewed idiom
+candidates over `nlp/tests/testdata/greek_golden_go_inputs.json`. That file is
+generated from the producer's canonicalization and the dictionary derivation by
+`nlp/scripts/derive_greek_golden_go_inputs.py`, and a default-CI test fails when
+it is stale, so only the pinned-model replay is opt-in.
 
 ## Dictionary index
 
