@@ -80,8 +80,11 @@ evidence.
   auxiliary is optional: every auxiliary not tagged `also` is kept, joined
   with `/` (`passo · passai · passato · essere/avere`). Wiktionary's stress and vowel-quality accents are removed
   (`vàdo` → `vado`), keeping an accent on the final vowel (`andò`); a
-  placeholder form (`-`) counts as missing. Greek and
-  French verbs have none, and no conjugation summary is invented. Form
+  placeholder form (`-`) counts as missing. A French verb's past participle and
+  the auxiliary its conjugation table names (`venu · être`, `pris · avoir`;
+  both when the table names both) come from the entry's tagged `forms` and its
+  compound-tense head (`avoir + past participle`); both parts are required.
+  Greek verbs have none, and no conjugation summary is invented. Form
   coverage is partial, so the field may be absent. See
   [ADR 0068](../adr/0068-recognition-card-meaning-and-form-presentation.md).
 
@@ -113,8 +116,9 @@ evidence.
   normalized lemma (Unicode lowercase + German post-1996 canonicalization and
   the per-language canonical profiles, matching the vocabulary identity).
 - French (`fr`) entries follow ADR 0102: English glosses, gender on NOUN rows,
-  plural or `invariable`, aspirated-h evidence, and region-filtered IPA, with no
-  verb principal parts or conjugation summary.
+  plural or `invariable`, aspirated-h evidence, region-filtered IPA, and a
+  verb's past participle and auxiliary from its tagged forms, with no
+  conjugation summary.
 - Ancient Greek (`grc`) entries are stored one row per source entry, never
   merged by key, with the NFC source headword, mapped UPOS, etymology number,
   senses, and no normalization key. A separate `greek_noun_forms` table holds
