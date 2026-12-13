@@ -38,6 +38,6 @@
   ],
   "source_documents":[{"id":"italian-book","source_identifier":"fixture:italian","title":"Italian fixture"}],
   "analysis":{"run_id":"italian-regression","analyzed_at":"2026-08-25T00:00:00Z","analyzer_name":"stanza"},
-  "normalization_profile":{"name":"italian","version":"13"},
+  "normalization_profile":{"name":"italian","version":"12"},
   "native_tag_scheme":"isdt"
 }

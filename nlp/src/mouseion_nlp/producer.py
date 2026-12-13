@@ -112,14 +112,17 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # the committed Study frequency table. Version 10 repairs the final-review
 # defects: a forced contraction split never feeds clitic-host recovery, a title
 # abbreviation keeps the analyzer's raw lemma, and *p. es.* is recognised under
-# both of the analyzer's tokenizations. Version 13 gives an inherently
-# pronominal verb its *-si* headword when it carries a reflexive clitic, finite,
+# both of the analyzer's tokenizations. Version 11 adds the closed
+# grave-for-acute accent-misspelling table to the canonical lemma (*perchè* ->
+# *perché*, *caffé* -> *caffè*, *E'* -> *è*), so a book's spelling cannot split
+# one Italian word (ADR 0186 §4). Version 12 gives an inherently pronominal
+# verb its *-si* headword when it carries a reflexive clitic, finite,
 # participle-shaped or enclitic (*mi pento* -> *pentirsi*, *fidarti* ->
 # *fidarsi*), while alternating reflexives and impersonal or passive *si* keep
 # the base verb (ADR 0186 sections 3 and 6). Later Italian producer repairs raise
 # this version, and only this one, so an existing Italian Book is offered an
 # Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "13"
+ITALIAN_NORMALIZATION_VERSION = "12"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -130,6 +133,26 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# A closed table of grave-for-acute accent misspellings (ADR 0186 §4), applied
+# to the canonical lemma only: a book that prints *perchè* and one that prints
+# *perché* study one word, while the card keeps the printed spelling. It never
+# folds one real word onto another, so the accent-distinct pairs (là/la,
+# tè/te) stay distinct. New entries need reviewed evidence and a new
+# normalization version.
+ITALIAN_ACCENT_CORRECTIONS = {
+    "perchè": "perché",
+    "poichè": "poiché",
+    "finchè": "finché",
+    "affinchè": "affinché",
+    "benchè": "benché",
+    "giacchè": "giacché",
+    "dacchè": "dacché",
+    "nonchè": "nonché",
+    "allorchè": "allorché",
+    "sicchè": "sicché",
+    "caffé": "caffè",
+    "e'": "è",
+}
 # An Italian ordinal written as digits or a Roman numeral is an adjective with
 # NumType=Ord whose surface matches this pattern. The producer retags that token
 # NUM so eligibility, which sees only lemma and UPOS, keeps it out of vocabulary
@@ -2355,8 +2378,11 @@ class Producer:
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
-            # apostrophe in the canonical lemma only.
+            # apostrophe in the canonical lemma only. The closed accent table
+            # then corrects a grave-for-acute misspelling so both spellings
+            # share one identity.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+            value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
         return value
 
     @staticmethod

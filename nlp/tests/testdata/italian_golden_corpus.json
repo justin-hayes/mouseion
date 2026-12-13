@@ -12020,8 +12020,7 @@
         0,
         6
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       }
      ],
      "named_entities": []
