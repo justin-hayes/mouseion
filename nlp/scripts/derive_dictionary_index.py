@@ -26,6 +26,9 @@ from xml.etree import ElementTree
 
 # The script runs directly from the Makefile without PYTHONPATH, so put the
 # package root on the path before importing the shared Italian contraction table.
+# Importing mouseion_nlp loads its producer, which needs the generated protobuf
+# modules, so gen/python goes on the path too.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "gen" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mouseion_nlp.italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 
