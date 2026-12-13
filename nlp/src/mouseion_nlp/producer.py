@@ -80,13 +80,13 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # predicative adjective to the verb (ADR 0183).
 GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-# Version 4 retags a written ordinal NUM so eligibility keeps it out of
+# Version 7 retags a written ordinal NUM so eligibility keeps it out of
 # vocabulary: a digit with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a
 # keraia numeral of one to three letters (*Αʹ*, *Γ΄*). The raw lemma stays
 # untouched and a spelled-out ordinal (*πρώτος*) stays an adjective. Later
 # Greek producer repairs raise this version, and only this one, so an existing
 # Greek Book is offered an Analysis update without touching another language.
-GREEK_NORMALIZATION_VERSION = "4"
+GREEK_NORMALIZATION_VERSION = "7"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"

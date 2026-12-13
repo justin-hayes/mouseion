@@ -254,7 +254,7 @@ Modern Greek (`el`):
     one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
     counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
     and a word ending in an acute accent or apostrophe are unchanged. The
-    producer and the Go registry share normalization version 4 for Greek, so
+    producer and the Go registry share normalization version 7 for Greek, so
     existing Greek Books are offered an Analysis update; German, Italian and
     French versions do not move.
 

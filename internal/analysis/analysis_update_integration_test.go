@@ -586,7 +586,7 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 		"it": {Name: "unicode-casefold", Version: "1.5.0"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"fr": {Name: "french", Version: "4"},
-		"el": {Name: "modern-greek", Version: "3"},
+		"el": {Name: "modern-greek", Version: canonicalization.ModernGreekProfileVersion},
 	}
 	h.pipeline.mu.Unlock()
 
@@ -678,7 +678,7 @@ func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t
 	h.pipeline.mu.Lock()
 	h.pipeline.languages = []string{"el", "de", "fr", "it"}
 	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
-		"el": {Name: "modern-greek", Version: "3"},
+		"el": {Name: "modern-greek", Version: "6"},
 		"de": {Name: "german-standard-post-1996", Version: "16"},
 		"fr": {Name: "french", Version: "4"},
 		"it": {Name: "italian", Version: "10"},

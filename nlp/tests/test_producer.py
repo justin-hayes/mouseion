@@ -1200,7 +1200,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "4"
+    assert artifact.normalization_profile.version == "7"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -4665,18 +4665,21 @@ def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None
 
 def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
     """Only written ordinals are retagged; a spelled-out one or an acute stays."""
-    text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9"
+    text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9 μία\u0301"
     tokens = [
         token("πρώτος", word("πρώτος", "πρώτος", "ADJ", "Case=Nom|Gender=Masc|NumType=Ord", 0, 6)),
         token("γιατί", word("γιατί", "γιατί", "ADV", None, 7, 12)),
-        token("στου'", word("στου'", "στου'", "ADP", None, 13, 18)),
+        # A noun ending in an apostrophe is not a keraia numeral.
+        token("στου'", word("στου'", "στου'", "NOUN", None, 13, 18)),
         # Four letters plus a keraia is not a numeral.
         token("ΑΒΓΔ\u02b9", word("ΑΒΓΔ\u02b9", "ΑΒΓΔ\u02b9", "ADJ", None, 19, 24)),
+        # A short adjective ending in a combining acute is a word, not a numeral.
+        token("μία\u0301", word("μία\u0301", "μία\u0301", "ADJ", None, 25, 29)),
     ]
 
     sentence = _greek_stub_sentence(text, tokens)
 
-    assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "ADP", "ADJ"]
+    assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "NOUN", "ADJ", "ADJ"]
 
 
 def test_shared_ordinal_rule_covers_french_surfaces() -> None:
@@ -4862,7 +4865,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "4"
+    assert producer.normalization_identity("el")[1] == "7"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
