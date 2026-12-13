@@ -687,6 +687,7 @@ class GreekLemmaRepair:
     headwords: frozenset[tuple[str, str]]
     headword_lemmas: frozenset[str]
     surface_headwords: dict[str, str]
+    unique_forms: dict[str, tuple[str, str] | None]
 
 
 def _greek_repair_key(record: dict, *, upos_closed: frozenset[str]) -> tuple[str, str]:
@@ -764,11 +765,13 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
     )
     surface_headwords = {lemma: upos for upos, lemmas in surface_groups.items() for lemma in lemmas}
     forms: dict[tuple[str, str], tuple[str, str]] = {}
+    by_form: dict[str, set[tuple[str, str]]] = {}
     for record in records:
         key, target = _greek_form_record(record, headwords)
         if key in forms:
             raise ValueError(f"duplicate Greek lemma-repair form {key!r}")
         forms[key] = target
+        by_form.setdefault(key[0], set()).add(target)
     for lemma, upos in surface_headwords.items():
         if (lemma, upos) not in headwords:
             raise ValueError(f"Greek surface headword {lemma!r} is not a headword row")
@@ -777,6 +780,10 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
         headwords=headwords,
         headword_lemmas=frozenset(lemma for lemma, _upos in headwords),
         surface_headwords=surface_headwords,
+        unique_forms={
+            form: (next(iter(targets)) if len(targets) == 1 else None)
+            for form, targets in by_form.items()
+        },
     )
 
 
@@ -3379,11 +3386,19 @@ class Producer:
             return None
         folded_surface = cls._canonical_lemma("el", surface)
         target = table.forms.get((folded_surface, upos))
-        if target is None and lemma not in table.headword_lemmas:
-            surface_upos = table.surface_headwords.get(folded_surface)
-            if surface_upos is not None:
-                target = (folded_surface, surface_upos)
-        return target
+        if target is not None or lemma in table.headword_lemmas:
+            return target
+        surface_upos = table.surface_headwords.get(folded_surface)
+        if surface_upos is not None:
+            return folded_surface, surface_upos
+        unique = table.unique_forms.get(folded_surface)
+        # A lexicalised -μένος participle is a Full lemma only from the closed
+        # list of ADR 0188 §4 (#3952), never from the form table's adjective
+        # forms. The analyzer's VERB reading of *γραμμένο* stays, while the
+        # adjective *ήσυχο* and the verb *φαίνεται* still recover their UPOS.
+        if unique is not None and not (unique[1] == "ADJ" and unique[0].endswith("μένοσ")):
+            return unique
+        return None
 
     @classmethod
     def _rewrite_italian_pronominal_headwords(

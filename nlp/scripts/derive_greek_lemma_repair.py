@@ -87,6 +87,11 @@ UNIVERSAL_UPOS = frozenset(
 # analyzer's target is followed by its Latin transliteration in parentheses and
 # sometimes a second, unrelated gloss.
 HEADWORD = re.compile(r"\b(?:of|for)\s+([^\s(),:;]+)")
+# Some index senses describe the relation in the gloss without the form-of tag
+# (*active nonfinite form of μαθαίνω*). The derivation reads the same relation.
+FORM_GLOSS = re.compile(
+    r"\b(?:nonfinite\s+form|participle|infinitive|gerund)\s+of\b", re.IGNORECASE
+)
 DIMINUTIVE_TAGS = frozenset({"diminutive", "augmentative"})
 # ADR 0188 §1 names these as compositional even though the index gives them
 # their own senses. Following them to the active headword keeps *ντύθηκα* as
@@ -109,13 +114,12 @@ def tags_of(sense: dict) -> set[str]:
 
 def is_form_of(sense: dict) -> bool:
     """Report whether a sense only points at an inflected form."""
-    return "form-of" in tags_of(sense)
+    return "form-of" in tags_of(sense) or bool(FORM_GLOSS.search(str(sense.get("Gloss", ""))))
 
 
 def is_form_or_alt_of(sense: dict) -> bool:
     """Report whether a sense only points at an inflected or alternative form."""
-    tags = tags_of(sense)
-    return "form-of" in tags or "alt-of" in tags
+    return is_form_of(sense) or "alt-of" in tags_of(sense)
 
 
 def is_participle(sense: dict) -> bool:

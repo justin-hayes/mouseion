@@ -35575,7 +35575,7 @@
     26,
     32
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35726,12 +35726,12 @@
    "id": "vi-03",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     43,
     47
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; καφέ is also a noun (brown, café, coffee) with its own headword in the same POS, so folding it into καφές would rewrite the ordinary noun. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -35759,18 +35759,6 @@
   },
   {
    "scope": "target",
-   "id": "vi-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    45,
-    50
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "vi-05",
    "check": "python",
    "invariant": "lemma",
@@ -35779,7 +35767,7 @@
     4,
     10
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35803,7 +35791,7 @@
     24,
     28
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35851,7 +35839,7 @@
     4,
     12
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35887,7 +35875,7 @@
     51,
     59
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35899,7 +35887,7 @@
     10,
     18
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35912,30 +35900,6 @@
     26
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "mp-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -35966,12 +35930,12 @@
    "id": "pt-02",
    "check": "python",
    "invariant": "upos",
-   "defect": "lemma-invented",
+   "defect": "accepted-model-limit",
    "span": [
     0,
     5
    ],
-   "ticket": "#3940"
+   "reason": "the dictionary lists είμαι as VERB; the reviewed AUX is the corpus's copula label, which no form-table repair or reviewed lemma exception can derive from the Dictionary. The lemma repair already moved the token to είμαι, and the reviewed label is the probe's."
   },
   {
    "scope": "target",
@@ -36091,7 +36055,7 @@
     19,
     26
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36199,7 +36163,7 @@
     37,
     44
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36313,30 +36277,6 @@
    "scope": "target",
    "id": "fw-05",
    "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    7,
-    12
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "fw-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    7,
-    12
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "fw-05",
-   "check": "python",
    "invariant": "upos",
    "defect": "accepted-model-limit",
    "span": [
@@ -36398,24 +36338,24 @@
    "id": "fw-07",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     28,
     32
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μόνο is a common adverb (only) and conjunction, and the adjective form of μόνος has no unique same-POS headword. The reviewed adjective label is the probe's contextual reading."
   },
   {
    "scope": "target",
    "id": "fw-07",
    "check": "python",
    "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     28,
     32
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μόνο is a common adverb (only) and conjunction, and the adjective form of μόνος has no unique same-POS headword. The reviewed adjective label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -36446,12 +36386,12 @@
    "id": "sb-04",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     21,
     25
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μήλα also has its own noun sense (dodgeball) in the same POS, so the table leaves the analyzer's noun lemma. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -36979,7 +36919,7 @@
     37,
     41
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37058,12 +36998,12 @@
    "id": "pn-06",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     25,
     29
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; ήλιο is also the noun helium in the same POS, so the table leaves the analyzer's noun lemma. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -37147,7 +37087,7 @@
     87,
     92
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37219,7 +37159,7 @@
     35,
     45
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37327,7 +37267,7 @@
     7,
     11
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37339,31 +37279,31 @@
     7,
     11
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
    "id": "rg-02",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-invented",
+   "defect": "accepted-model-limit",
    "span": [
     13,
     17
    ],
-   "ticket": "#3940"
+   "reason": "the form table maps πάμε to the dictionary's alt-of headword πάω; the #3927 doublet table (#3951) maps πάω to its main headword πηγαίνω. This identity is pending that policy, not the form table's."
   },
   {
    "scope": "target",
    "id": "rg-02",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     22,
     26
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; καφέ is also a noun (brown, café, coffee) with its own headword in the same POS, so folding it into καφές would rewrite the ordinary noun. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -37375,7 +37315,7 @@
     62,
     68
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",

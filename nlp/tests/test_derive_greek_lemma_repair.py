@@ -30,6 +30,8 @@ def build_index(path: Path) -> None:
     rows = [
         ("βλέπω", "VERB", [sense("to see")]),
         ("είδα", "VERB", [sense("first-person singular simple past of βλέπω (vlépo)", "form-of")]),
+        ("μαθαίνω", "VERB", [sense("to learn")]),
+        ("μάθει", "VERB", [sense("active nonfinite form of μαθαίνω (mathaíno)")]),
         ("βιβλίο", "NOUN", [sense("book")]),
         ("βιβλία", "NOUN", [sense("nominative plural of βιβλίο (vivlío)", "form-of")]),
         ("σπίτι", "NOUN", [sense("house")]),
@@ -70,6 +72,8 @@ def build_frequency(path: Path) -> None:
     forms = [
         "βλέπω",
         "είδα",
+        "μαθαίνω",
+        "μάθει",
         "βιβλίο",
         "βιβλία",
         "σπίτι",
@@ -110,6 +114,8 @@ def test_form_of_rows_map_to_the_unique_headword(monkeypatch, tmp_path: Path) ->
     table = {(row["form"], row["upos"]): row["lemma"] for row in forms}
 
     assert table[("είδα", "VERB")] == "βλέπω"
+    # The index describes this relation in the gloss without the form-of tag.
+    assert table[("μάθει", "VERB")] == "μαθαίνω"
     assert table[("βιβλία", "NOUN")] == "βιβλίο"
     assert table[("φοβάσαι", "VERB")] == "φοβάμαι"
     assert table[("χτεσ", "ADV")] == "χθεσ"

@@ -3640,6 +3640,36 @@ def test_greek_lemma_repair_keeps_an_accent_distinct_word() -> None:
     assert sentence.tokens[0].canonical_lemma == "πού"
 
 
+def test_greek_lemma_repair_recovers_the_significant_upos_from_a_form() -> None:
+    """*ήσυχο* is tagged NOUN but the dictionary knows only the adjective form."""
+    sentence = _greek_stub_sentence(
+        "ήσυχο", [token("ήσυχο", word("ήσυχο", "ήσυχο", "NOUN", None, 0, 5))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "ήσυχοσ"
+    assert sentence.tokens[0].pos == "ADJ"
+
+
+def test_greek_lemma_repair_recovers_a_form_tagged_with_another_upos() -> None:
+    """*φαίνεσαι* is tagged AUX but the dictionary knows the verb φαίνομαι."""
+    sentence = _greek_stub_sentence(
+        "φαίνεσαι", [token("φαίνεσαι", word("φαίνεσαι", "φαίνεσαι", "AUX", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "φαίνομαι"
+    assert sentence.tokens[0].pos == "VERB"
+
+
+def test_greek_lemma_repair_keeps_a_participle_with_its_verb() -> None:
+    """*γραμμένο* is a lexicalised participle (#3952), not the form table's ADJ."""
+    sentence = _greek_stub_sentence(
+        "γραμμένο", [token("γραμμένο", word("γραμμένο", "γραμμένω", "VERB", None, 0, 8))]
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "γραμμένω"
+    assert sentence.tokens[0].pos == "VERB"
+
+
 def test_greek_lemma_repair_never_rewrites_a_proper_name() -> None:
     """There is no Greek NER, so an invented name lemma keeps its identity."""
     sentence = _greek_stub_sentence(

@@ -32,11 +32,12 @@ SPOT_CHECK_LIMIT = 80
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset(
     {
+        (45, "όσον", "όσο"),  # the adverb "as much as", not the pronoun όσος
         (47, "Αγαπητέ", "αγαπητώ"),  # the vocative adjective; the base is αγαπητός
         (49, "χάριν", "χάρι"),  # the noun "favour", not the preposition χάριν
+        (67, "απείρου", "απείρω"),  # the adjective "infinite", not the noun άπειρο
         (90, "δυνάμεθα", "δυναμέθω"),  # the verb form; the base is δύναμαι
         (211, "Έπρεπε", "γρέπω"),  # the impersonal verb; the base is πρέπει
-        (228, "μάθει", "μαθβαίνω"),  # the verb form; the base is μαθαίνω
         (242, "τριανταφυλλί", "τριανταφυλλόσ"),  # attributive adjective, not the noun
         (248, "πλάγια", "πλάγι"),  # "from the sides": the noun, not the adverb
     }
