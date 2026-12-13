@@ -116,6 +116,8 @@ func runeIndex(text []rune, want string, from int) int {
 // italianSentence rebuilds the analyzer sentence the corpus records, with
 // document-absolute code-point offsets, so the product's anchor and
 // eligibility functions can judge it.
+//
+//nolint:dupl // the Italian and Greek corpora are separate types with the same analyzer-sentence shape.
 func italianSentence(t *testing.T, start int, sentence italianGoldenSentence) analyzer.Sentence {
 	t.Helper()
 	startOffset, err := checked.Uint64FromInt(start)

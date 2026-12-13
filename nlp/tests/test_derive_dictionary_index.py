@@ -597,6 +597,59 @@ def test_modern_greek_fixture_preserves_dictionary_morphology(tmp_path: Path):
     assert rows["είμαι"][-1] == ""
 
 
+def test_modern_greek_verbs_record_their_aorist_from_tagged_forms(tmp_path: Path):
+    module = load_script()
+    output = tmp_path / "dictionary.sqlite"
+    module.derive(
+        Path(__file__).parents[1] / "testdata" / "dictionary_greek_fixture.jsonl",
+        output,
+        "fixture-v1",
+    )
+
+    connection = sqlite3.connect(output)
+    principal_parts = dict(
+        connection.execute("SELECT lemma, principal_parts FROM entries WHERE upos = 'VERB'")
+    )
+    connection.close()
+
+    # A regular verb: its active aorist and then its passive aorist.
+    assert principal_parts["γράφω"] == "έγραψα · γράφτηκα"
+    # A suppletive verb: the aorist is unrelated to the present.
+    assert principal_parts["βλέπω"] == "είδα · ειδώθηκα"
+    # A deponent: its passive-tagged past is its own aorist, so it stands alone.
+    assert principal_parts["έρχομαι"] == "ήρθα"
+    # A verb the dictionary records no aorist for has no line.
+    assert principal_parts["τρέμω"] == ""
+    # Without a conjugation table, the head template's simple past is the aorist.
+    assert principal_parts["λύω"] == "έλυσα"
+    # A defective verb's only past is its imperfect, not an aorist.
+    assert principal_parts["έχω"] == ""
+    # The verb with no tagged forms at all is unchanged.
+    assert principal_parts["είμαι"] == ""
+
+
+def test_modern_greek_aorist_skips_variants_and_footnotes():
+    module = load_script()
+    tags = ["active", "first-person", "indicative", "past", "perfective", "singular"]
+
+    forms = [
+        {"form": "υπερέβηκα¹", "tags": tags},
+        {"form": "υπερέβηκα", "tags": [*tags, "rare"]},
+        {"form": "υπερέβηκα", "tags": tags},
+    ]
+
+    assert module.modern_greek_aorist(forms) == ("υπερέβηκα", "")
+
+    summary = [{"form": "έλυσα", "tags": ["past"]}]
+    assert module.modern_greek_aorist(summary) == ("έλυσα", "")
+
+    defective = [
+        {"form": "είχα", "tags": ["past"]},
+        {"form": "είχα", "tags": ["active", "first-person", "imperfect", "indicative", "singular"]},
+    ]
+    assert module.modern_greek_aorist(defective) == ("", "")
+
+
 def test_remaining_analyzer_upos_tags_are_retained(tmp_path: Path):
     module = load_script()
     source = tmp_path / "pos.jsonl"
@@ -2118,6 +2171,100 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         )
 
 
+def test_greek_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
+    module = load_script()
+    cases = {
+        # Already the analysis's words.
+        "κάτω κάτω": ["κάτω", "κάτω"],
+        "εν πάση περιπτώσει": ["εν", "πάση", "περιπτώσει"],
+        # An articulated preposition expands into the preposition and the
+        # article the analyzer writes as its second token.
+        "στο κάτω κάτω": ["σε", "το", "κάτω", "κάτω"],
+        "στη μπάντα": ["σε", "τη", "μπάντα"],
+        "στην άκρη της γλώσσας": ["σε", "την", "άκρη", "τησ", "γλώσσασ"],
+        "στον ενικό": ["σε", "τον", "ενικό"],
+        "στα χέρια": ["σε", "τα", "χέρια"],
+        "στους δρόμους": ["σε", "τους", "δρόμουσ"],
+        "στις πλατείες": ["σε", "τις", "πλατείεσ"],
+        # An elision keeps its apostrophe in the one token the analyzer emits;
+        # a typographic apostrophe folds to the ASCII form.
+        "σχωρέσ' την": ["σχωρέσ'", "την"],
+        "σχωρέσ\u2019 την": ["σχωρέσ'", "την"],
+        # Every comma in a Greek headword word is dropped; most are edge
+        # punctuation the analysis emits separately, and the written form keeps
+        # the comma.
+        "άκουσον, άκουσον": ["άκουσον", "άκουσον"],
+        "σπίτι μου, σπιτάκι μου": ["σπίτι", "μου", "σπιτάκι", "μου"],
+        "ό,τι και να": ["ότι", "και", "να"],
+    }
+    for headword, expected in cases.items():
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("el", words) == expected
+
+
+def test_greek_tagged_form_rejects_a_malformed_or_variant_form():
+    module = load_script()
+
+    assert module.greek_tagged_form("not a form") is None
+    assert module.greek_tagged_form({"form": ""}) is None
+    assert module.greek_tagged_form({"form": "λέξη", "tags": ["archaic"]}) is None
+    assert module.greek_tagged_form({"form": "λέξη", "tags": []}) == ("λέξη", set())
+
+
+def test_greek_summary_past_skips_a_form_it_cannot_read():
+    module = load_script()
+
+    summary, imperfects = module.greek_summary_past(
+        ["not a form", {"form": "", "tags": ["past"]}, {"form": "έλυσα", "tags": ["past"]}]
+    )
+
+    assert summary == "έλυσα"
+    assert imperfects == set()
+
+
+def test_greek_headword_word_that_is_only_commas_adds_nothing():
+    module = load_script()
+
+    assert module.idiom_matching_words("el", [","]) == []
+
+
+def test_greek_idiom_headword_expansion_keeps_the_two_to_four_word_bound():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    # Four written words whose contraction adds a fifth matching word: the
+    # bound counts the headword's own words, as an Italian contraction does.
+    headword = "στην άκρη της γλώσσας"
+    item = {
+        "word": headword,
+        "lang_code": "el",
+        "pos": "phrase",
+        "senses": [{"glosses": ["fixture"]}],
+    }
+    assert module.idiom_entry_candidate(item, function_words, frozenset()) == (
+        "el",
+        headword,
+        ["σε", "την", "άκρη", "τησ", "γλώσσασ"],
+    )
+
+
+def test_greek_idioms_with_no_fused_word_keep_their_headword_words():
+    module = load_script()
+    # The probe's Greek matches carry no contraction, elision or in-word comma,
+    # so normalisation leaves them unchanged.
+    matched = [
+        "πού και πού",
+        "εν πάση περιπτώσει",
+        "δόξα τω Θεώ",
+        "με τη μία",
+        "κάθε άλλο παρά",
+    ]
+    for headword in matched:
+        words = module.idiom_headword_words(headword)
+        # Normalisation still folds case, as the index's identity does, but it
+        # adds no word.
+        assert module.idiom_matching_words("el", words) == [word.casefold() for word in words]
+
+
 def test_italian_idiom_apocope_and_full_form_headwords_are_one_idiom(tmp_path: Path):
     module = load_script()
     glosses = {
@@ -2163,13 +2310,14 @@ def test_italian_idiom_apostrophe_table_is_the_producer_table():
     assert module.ITALIAN_APOSTROPHE_APOCOPES is ITALIAN_APOSTROPHE_APOCOPES
 
 
-def test_idiom_headword_normalisation_is_italian_only():
+def test_idiom_headword_normalisation_is_italian_and_greek_only():
     module = load_script()
     function_words = module.GermanFunctionWords()
     cases = [
         ("de", "in den Arm nehmen", ["in", "den", "Arm", "nehmen"]),
         ("fr", "tomber d'accord", ["tomber", "d'accord"]),
-        ("el", "κάνω τα στραβά μάτια", ["κάνω", "τα", "στραβά", "μάτια"]),
+        # The Italian control has no fused word, so its words are unchanged.
+        ("it", "in gamba", ["in", "gamba"]),
     ]
     for language, headword, expected in cases:
         item = {
@@ -2219,6 +2367,38 @@ def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_
         "per amore del cielo": {"per", "amore", "di", "il", "cielo"},
         "essere d'accordo": {"essere", "d'", "accordo"},
         "volere dire": {"volere", "dire"},
+    }
+
+
+def test_idiom_lookup_indexes_greek_contraction_and_comma_words(tmp_path: Path):
+    module = load_script()
+    headwords = ["στο κάτω κάτω", "στα χέρια", "άκουσον, άκουσον", "σχωρέσ' την"]
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "el",
+                "pos": "phrase",
+                "senses": [{"glosses": ["fixture"]}],
+            }
+            for headword in headwords
+        ],
+    )
+
+    # The source headword stays the display form.
+    assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
+        headwords
+    )
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "στο κάτω κάτω": {"σε", "το", "κάτω"},
+        "στα χέρια": {"σε", "τα", "χέρια"},
+        "άκουσον, άκουσον": {"άκουσον"},
+        "σχωρέσ' την": {"σχωρέσ'", "την"},
     }
 
 

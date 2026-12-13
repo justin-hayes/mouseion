@@ -21,14 +21,20 @@ func IsLemma(value string) bool {
 // functionWords are the closed per-language lists of function words that never
 // become vocabulary, grouped by the part of speech that would otherwise admit
 // them: French negation (ADR 0102), the Ancient Greek and Latin conjunctions,
-// particles and negations (ADR 0140), and the Italian negations, conjunctions
-// and generalisers (#3876). French and the classical languages list only ADV
-// words; Italian lists né as both ADV and CCONJ, because the reviewed corpus
-// reads it as a conjunction while the pinned treebank tags it a negation
-// adverb. Lemmas are canonical (Latin folds v to u). A word matches by
-// canonical lemma plus part of speech, so a content-word homograph tagged NOUN,
-// VERB or ADJ stays eligible, and real adverbs are not listed.
+// particles and negations (ADR 0140), the Italian negations, conjunctions and
+// generalisers (#3876), and the Modern Greek function words δε, μα and καν
+// (#3936).
+// French, the classical languages and Modern Greek list only ADV words; Italian
+// lists né as both ADV and CCONJ, because the reviewed corpus reads it as a
+// conjunction while the pinned treebank tags it a negation adverb. Lemmas are
+// canonical (Latin folds v to u; Greek is NFC plus casefold), so the Modern
+// Greek words are lowercase and unaccented. The dictionary has none of them as
+// an ADV headword: δε is a particle variant of δεν, μα a conjunction or
+// particle, and καν a conjunction. A word matches by canonical lemma plus part
+// of speech, so a content-word homograph tagged NOUN, VERB or ADJ stays
+// eligible, and real adverbs are not listed.
 var functionWords = map[string]map[string][]string{
+	"el": {"ADV": {"δε", "μα", "καν"}},
 	"fr": {"ADV": {"ne", "pas"}},
 	"grc": {
 		"ADV": {
@@ -90,10 +96,10 @@ func FunctionWordLemmas(language string) []string {
 // IsVocabularyStopword reports whether a canonical lemma with the given part of
 // speech is a function word that never becomes vocabulary in its language, even
 // though its part of speech is otherwise eligible: French ADV ne/n' (lemma ne)
-// and ADV pas, the Ancient Greek and Latin ADV function words, and the Italian
-// ADV words non, mica, eccetera and né plus the CCONJ né. Every other language
-// is unaffected, and so is a homograph with another part of speech, such as
-// French NOUN pas.
+// and ADV pas, the Ancient Greek and Latin ADV function words, the Italian ADV
+// words non, mica, eccetera and né plus the CCONJ né, and the Modern Greek ADV
+// words δε, μα and καν. Every other language is unaffected, and so is a
+// homograph with another part of speech, such as French NOUN pas.
 func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
 	set := functionWordSets[canonicalization.NormalizeLanguage(language)][strings.ToUpper(strings.TrimSpace(string(upos)))]
 	_, stop := set[strings.TrimSpace(lemma)]
@@ -104,22 +110,31 @@ func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
 // identity in its language. Every language needs a lemma with a letter
 // (IsLemma). Latin (ADR 0132) additionally rejects a lemma that contains a
 // full stop (the praenomen abbreviations M. and C.), a digit, or a letter
-// outside the Latin script (Greek-script lemmas): such a token stays in the text
-// but never becomes an identity, a card or Recurring vocabulary.
+// outside the Latin script (Greek-script lemmas). Modern Greek (#3943) rejects
+// a letter outside the Greek script, so a Latin-script loanword such as email
+// is inadmissible while a diaeresis (a combining mark) and final sigma (a Greek
+// letter) pass. Such a token stays in the text but never becomes an identity, a
+// card or Recurring vocabulary.
 func IsAdmissibleLemma(language, lemma string) bool {
 	lemma = strings.TrimSpace(lemma)
 	if !IsLemma(lemma) {
 		return false
 	}
-	if canonicalization.NormalizeLanguage(language) != "la" {
-		return true
-	}
-	for _, r := range lemma {
-		switch {
-		case r == '.', unicode.IsDigit(r):
-			return false
-		case unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r):
-			return false
+	switch canonicalization.NormalizeLanguage(language) {
+	case "la":
+		for _, r := range lemma {
+			switch {
+			case r == '.', unicode.IsDigit(r):
+				return false
+			case unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r):
+				return false
+			}
+		}
+	case "el":
+		for _, r := range lemma {
+			if unicode.IsLetter(r) && !unicode.Is(unicode.Greek, r) {
+				return false
+			}
 		}
 	}
 	return true

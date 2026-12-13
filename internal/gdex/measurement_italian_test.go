@@ -50,8 +50,8 @@ func TestMeasureItalianOverlay(t *testing.T) {
 	t.Log("\n" + report)
 }
 
-func hasReason(quality sentencequality.SentenceQuality, reason string) bool {
-	return slices.Contains(quality.Reasons, reason)
+func hasDeicticReason(quality sentencequality.SentenceQuality) bool {
+	return slices.Contains(quality.Reasons, "deictic context")
 }
 
 func measureItalianOverlay(result analyzer.Result) (string, error) {
@@ -75,7 +75,7 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 		if candidate.overlayQuality.Accepted {
 			overlayAccepted++
 		}
-		if hasReason(candidate.overlayQuality, "deictic context") {
+		if hasDeicticReason(candidate.overlayQuality) {
 			deicticCandidates++
 		}
 	}
@@ -91,7 +91,7 @@ func measureItalianOverlay(result analyzer.Result) (string, error) {
 			}
 			if choice.genericOK && choice.generic.sentence.Location.StartOffset != choice.overlay.sentence.Location.StartOffset {
 				changed++
-				if hasReason(choice.generic.overlayQuality, "deictic context") && !hasReason(choice.overlay.overlayQuality, "deictic context") {
+				if hasDeicticReason(choice.generic.overlayQuality) && !hasDeicticReason(choice.overlay.overlayQuality) {
 					deicticDriven++
 				}
 				fmt.Fprintf(&changedRows, "| %s | %d / %s | %.3f / %s |\n",

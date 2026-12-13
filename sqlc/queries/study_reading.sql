@@ -17,7 +17,7 @@ WITH eligible AS MATERIALIZED (
      AND b.language_tag = sqlc.arg('language')::text
     JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
      AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-     AND r.language = sqlc.arg('language')::text AND r.builder_version = 6
+     AND r.language = sqlc.arg('language')::text AND r.builder_version = 7
    WHERE cai.owner_id = sqlc.arg('owner')::uuid
      AND cai.book_id = ANY(sqlc.arg('books')::uuid[])
 ),
@@ -79,7 +79,7 @@ SELECT cai.book_id::text AS book_id,
    AND b.language_tag = sqlc.arg('language')::text
   JOIN vocabulary_browse_count_readiness r ON r.owner_id = cai.owner_id AND r.book_id = cai.book_id
    AND r.analysis_run_id = cai.analysis_run_id AND r.corpus_id = cai.corpus_id
-   AND r.language = sqlc.arg('language')::text AND r.builder_version = 6
+   AND r.language = sqlc.arg('language')::text AND r.builder_version = 7
  WHERE cai.owner_id = sqlc.arg('owner')::uuid
  ORDER BY cai.book_id;
 

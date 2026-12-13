@@ -86,6 +86,15 @@ func TestRegistryActiveAndVersionedLookup(t *testing.T) {
 	assert.Equal(t, got, versioned)
 }
 
+func TestRegisterModernGreekHistoricalVersionsPanicsOnDuplicate(t *testing.T) {
+	t.Parallel()
+
+	registry := NewRegistry()
+	registerModernGreekHistoricalVersions(registry)
+
+	assert.Panics(t, func() { registerModernGreekHistoricalVersions(registry) })
+}
+
 func TestNormalizePreservesRawLemmaAndRecordsProfile(t *testing.T) {
 	got, err := Normalize("de", "  Daß  ")
 	require.NoError(t, err)

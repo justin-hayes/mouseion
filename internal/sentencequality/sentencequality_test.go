@@ -93,8 +93,9 @@ func TestScoreSentenceQualityItalianOverlayDeixis(t *testing.T) {
 	assert.NotContains(t, neutral.Reasons, "deictic context")
 }
 
-// TestGDEXOverlaysStayLanguageSpecific pins that switching the Italian overlay
-// on changes no other language: only German and Italian hand a parse to GDEX.
+// TestGDEXOverlaysStayLanguageSpecific pins that each production overlay is
+// switched on for its own language only: German, Italian and Modern Greek hand
+// a parse to GDEX, and French does not.
 func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 	tokens := []analyzer.Token{
 		{Surface: "Mangiava", UPOS: "VERB", Dependency: "root", Head: 0, Morphology: map[string]string{"VerbForm": "Fin", "Person": "3"}},
@@ -107,7 +108,7 @@ func TestGDEXOverlaysStayLanguageSpecific(t *testing.T) {
 		{Surface: ".", UPOS: "PUNCT", Dependency: "punct", Head: 0},
 	}
 	text := "Mangiava il pane con i suoi amici."
-	overlaid := map[string]bool{"de": true, "it": true}
+	overlaid := map[string]bool{"de": true, "it": true, "el": true}
 	for _, language := range []string{"de", "it", "fr", "el"} {
 		t.Run(language, func(t *testing.T) {
 			quality := ScoreSentenceQuality(language, "pane", 10, analyzer.Sentence{Text: text, Tokens: tokens})
@@ -199,6 +200,52 @@ func TestAncientGreekSentenceBoundariesAcceptSourceTerminators(t *testing.T) {
 			if tc.accepted {
 				assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
 			}
+		})
+	}
+}
+
+// Modern Greek questions end in the ASCII semicolon (U+003B) or the Greek
+// question mark (U+037E), which are terminal for Greek. The ano teleia is not,
+// and the capitalised-start rule is unchanged.
+func TestModernGreekSentenceBoundariesAcceptQuestionMarks(t *testing.T) {
+	const body = "Η γάτα πηδάει πάνω στο θήραμα"
+	tests := []struct {
+		name     string
+		sentence string
+		accepted bool
+	}{
+		{name: "full stop", sentence: body + ".", accepted: true},
+		{name: "ascii question mark", sentence: body + ";", accepted: true},
+		{name: "greek question mark", sentence: body + "\u037e", accepted: true},
+		{name: "raised dot stays out of the modern rule", sentence: body + "·", accepted: false},
+		{name: "ano teleia stays out of the modern rule", sentence: body + "\u0387", accepted: false},
+		{name: "no terminator", sentence: body, accepted: false},
+		{name: "lowercase start stays rejected", sentence: "η γάτα πηδάει πάνω στο θήραμα;", accepted: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			quality := ScoreSentenceQuality("el", "θήραμα", 10, analyzer.Sentence{Text: tc.sentence})
+			assert.Equal(t, tc.accepted, quality.Accepted, "quality=%+v", quality)
+			if tc.accepted {
+				assert.NotContains(t, quality.Reasons, "incomplete sentence boundaries")
+			}
+		})
+	}
+}
+
+// The Greek question mark is terminal only for Modern Greek: every other
+// language keeps its own terminal set.
+func TestQuestionMarkStaysNonTerminalOutsideModernGreek(t *testing.T) {
+	tests := []struct{ name, language, sentence, target string }{
+		{"German", "de", "Das Haus steht an der Straße;", "Haus"},
+		{"French", "fr", "Le tigre bondit sur sa proie;", "tigre"},
+		{"Italian", "it", "Il gatto salta sopra la preda;", "gatto"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			quality := ScoreSentenceQuality(tc.language, tc.target, 10, analyzer.Sentence{Text: tc.sentence})
+			assert.False(t, quality.Accepted, "quality=%+v", quality)
+			assert.Contains(t, quality.Reasons, "incomplete sentence boundaries")
 		})
 	}
 }

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import threading
 import unicodedata
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
@@ -94,7 +95,24 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # predicative adjective to the verb (ADR 0183).
 GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
-GREEK_NORMALIZATION_VERSION = "3"
+# Version 5 retags a reviewed Modern Greek abbreviation as X when the analyzer
+# marks it Abbr=Yes or writes it with its full stop, so it is never vocabulary.
+# Version 7 retags a written ordinal NUM so eligibility keeps it out of
+# vocabulary: a digit with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a
+# keraia numeral of one to three letters (*Αʹ*, *Γ΄*). The raw lemma stays
+# untouched and a spelled-out ordinal (*πρώτος*) stays an adjective. Version 8
+# splits a trailing ano teleia fused to a word (*δίνει·*) into the word and its
+# own punctuation token before tagging, so the word is analyzed as a word
+# instead of swallowing the punctuation and losing its lemma; the split-off ano
+# teleia is PUNCT. Version 9 keeps a Greek sentence whole across an ano-teleia
+# continuation (*άγρια· κανείς*), a dialogue question or exclamation followed by
+# a lower-case attribution (*μας; ρώτησε*), a quoted sentence introduced by a
+# colon with an orphan closing guillemet (*είπε: «…αύριο.»*), and an abbreviation
+# followed by a lower-case word (*κ.ά. ανακοίνωσαν*); a question followed by a
+# capital still ends the sentence. Later Greek producer repairs raise this
+# version, and only this one, so an existing Greek Book is offered an Analysis
+# update without touching another language.
+GREEK_NORMALIZATION_VERSION = "9"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
 FRENCH_NORMALIZATION_VERSION = "4"
@@ -150,6 +168,45 @@ ITALIAN_NORMALIZATION_VERSION = "14"
 GERMAN_NATIVE_TAG_SCHEME = "stts"
 ITALIAN_NATIVE_TAG_SCHEME = "isdt"
 GREEK_NATIVE_TAG_SCHEME = "gdt"
+# The Greek ano teleia is punctuation in every use. U+0387 is the Greek
+# keyboard's character and U+00B7 is its canonical twin, which NFC folds it to.
+GREEK_ANO_TELEIA = frozenset({"\u00b7", "\u0387"})
+# Which tokenizer token the Greek ano-teleia split produced, per final sentence.
+# Stanza rebuilds its tokens from the split strings, so the origin cannot ride on
+# the token itself; the post-processor and the same analyze() call's mapping run
+# on one thread, so this holds the provenance for that thread only.
+_GREEK_SPLIT_MARKS = threading.local()
+# The reviewed Modern Greek abbreviations, written without their trailing full
+# stop (the emitted surface strips it). The pinned model marks most of them
+# Abbr=Yes, but not *κτλ.*, whose full stop it emits as a separate token, and it
+# marks every all-capital word Abbr=Yes too. The list is the authority: only a
+# listed token is retagged, so an all-capital word or an ordinary sentence-final
+# word keeps its analysis. The list trades recall for safety: it names the
+# reviewed common abbreviations rather than every Wiktionary abbreviation, so an
+# unlisted one keeps its analysis and a listed short stem (*αρ*, *οδ*) that is
+# also an ordinary word is retagged when it carries the abbreviations' full stop.
+GREEK_ABBREVIATIONS = frozenset(
+    {
+        "π.χ",
+        "κτλ",
+        "κ",
+        "δηλ",
+        "αι",
+        "μ.χ",
+        "π.μ",
+        "ο.η.ε",
+        "ε.ε",
+        "κ.ά",
+        "κ.λπ",
+        "κ.τ.λ",
+        "βλ",
+        "σελ",
+        "μ.μ",
+        "τηλ",
+        "οδ",
+        "αρ",
+    }
+)
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
@@ -186,6 +243,94 @@ ITALIAN_ACCENT_CORRECTIONS = {
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+# A Greek ordinal written as digits carries an adjective suffix: *5ος*, *5ου*,
+# *5ο*, *5ον*, *1η*, *1ης*, *20ό* and their other inflections. A spelled-out
+# ordinal (*πρώτος*) carries no digits and stays an adjective. The surface has
+# already lost edge punctuation. The suffix set is listed in full because every
+# form is reviewed, and a regex encoding the same set in nested groups rates as
+# needlessly complex to a static analyser: the -ου- and -οι- endings accent only
+# their vowel.
+GREEK_ORDINAL_DIGIT_SUFFIXES = frozenset(
+    {
+        "ο",
+        "ό",
+        "ος",
+        "ός",
+        "ον",
+        "όν",
+        "ου",
+        "ού",
+        "ους",
+        "ούς",
+        "οι",
+        "οί",
+        "ων",
+        "ών",
+        "η",
+        "ή",
+        "ης",
+        "ής",
+        "ην",
+        "ήν",
+        "ε",
+        "έ",
+        "ες",
+        "ές",
+        "α",
+        "ά",
+    }
+)
+# A Greek keraia numeral is one to three letters plus a keraia. U+0374 is the
+# Greek numeral sign (NFC rewrites it to U+02B9), and writers use U+0384 (tonos)
+# or U+00B4 (acute) in its place. The analyzer may keep the keraia on the raw
+# lemma only (*Γ* with lemma *Γ΄*), so both written fields are checked.
+GREEK_ORDINAL_KERAIA = "\u0374\u02b9\u0384\u00b4"
+GREEK_ORDINAL_LETTERS = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω"
+GREEK_ORDINAL_KERAIA_SURFACE = re.compile(
+    rf"^[{GREEK_ORDINAL_LETTERS}]{{1,3}}[{GREEK_ORDINAL_KERAIA}]$"
+)
+
+
+def _is_greek_digit_ordinal_surface(surface: str) -> bool:
+    """Whether a surface is a decimal digit run followed by an ordinal suffix."""
+    digits_end = 0
+    while digits_end < len(surface) and surface[digits_end].isdecimal():
+        digits_end += 1
+    return digits_end > 0 and surface[digits_end:] in GREEK_ORDINAL_DIGIT_SUFFIXES
+
+
+def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
+    """Emit a written ordinal as NUM so it is never vocabulary.
+
+    Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
+    keeps it out of vocabulary while the raw lemma and source text stay
+    untouched. A spelled-out ordinal carries no written form and stays an
+    adjective. Italian and Greek share this rule and differ only in which
+    surfaces and tags mark the ordinal; the predicate owns the UPOS guard
+    because a Greek keraia numeral can arrive as a noun.
+    """
+    for token in tokens:
+        if is_written_ordinal(token):
+            token.pos = "NUM"
+
+
+def _is_italian_written_ordinal(token: Any) -> bool:
+    return (
+        token.pos == "ADJ"
+        and token.morphology.get("NumType") == "Ord"
+        and ITALIAN_ORDINAL_SURFACE.match(token.surface) is not None
+    )
+
+
+def _is_greek_written_ordinal(token: Any) -> bool:
+    if token.pos not in {"ADJ", "NOUN"}:
+        return False
+    return (
+        _is_greek_digit_ordinal_surface(token.surface)
+        or GREEK_ORDINAL_KERAIA_SURFACE.match(token.surface) is not None
+        or GREEK_ORDINAL_KERAIA_SURFACE.match(token.raw_lemma) is not None
+    )
+
 
 # ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
 # derivation so an idiom headword expands the same way the analysis tokenizes.
@@ -536,6 +681,17 @@ ITALIAN_TITLE_ABBREVIATIONS = {
     "s": "santo",
 }
 ITALIAN_ECCETERA_ABBREVIATION = "ecc"
+
+# Greek reuses the French dialogue merge. Greek dialogue is closed by a
+# guillemet, and a spoken question or exclamation is followed by a lower-case
+# attribution without a dash (``— Θα έρθεις μαζί μας; ρώτησε η Ελένη.``), so the
+# Greek question mark (U+003B or U+037E), ``!``, ``?`` and a closing guillemet
+# end the spoken sentence but a lower-case attribution continues it. A quoted
+# sentence introduced by a colon belongs to its introduction, and a lone closing
+# guillemet closes the sentence before it.
+GREEK_INCISE_BOUNDARY = frozenset({";", "\u037e", "!", "?", FRENCH_CLOSING_GUILLEMET})
+GREEK_DIALOGUE_CLOSERS = frozenset({FRENCH_CLOSING_GUILLEMET})
+GREEK_QUOTE_INTRODUCTION = ":"
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -1074,8 +1230,8 @@ def _merge_dialogue_sentences(
 ) -> list[list[TokenizerToken]]:
     """Rejoin dialogue sentences that Stanza's tokenizer splits.
 
-    The machinery is shared by French and Italian; ``closing_quotes`` and
-    ``incise_after_leading_dash`` carry the only differences in their
+    The machinery is shared by French, Italian and Greek; ``closing_quotes``
+    and ``incise_after_leading_dash`` carry the differences in their
     typography.
     """
     merged: list[list[TokenizerToken]] = []
@@ -1197,6 +1353,68 @@ def _split_fused_italian_ellipsis(token: str) -> tuple[str, ...]:
     return (token,)
 
 
+def split_greek_ano_teleia_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Split a trailing ano teleia fused to a Greek word into its own token.
+
+    Stanza's tokenizer sometimes emits a word and its trailing ano teleia
+    (U+0387 or U+00B7) as one token (``δίνει·``), so the downstream processors
+    analyze the combined string and the word loses its lemma. Splitting the
+    token here, at the tokenizer boundary, lets the word be tagged and
+    lemmatized and keeps the ano teleia as punctuation. The source text and
+    offsets are never rewritten: Stanza reassembles the document by searching
+    for each token in the raw text, so both halves keep their true offsets. A
+    standalone ano teleia, a word-internal middle dot, and an ano teleia the
+    tokenizer already emits separately are left alone. ``merge_greek_sentences``
+    runs this split before the sentence merges.
+    """
+    return _split_greek_ano_teleia_sentences_with_marks(sentences)[0]
+
+
+def _split_greek_ano_teleia_sentences_with_marks(
+    sentences: list[list[TokenizerToken]],
+) -> tuple[list[list[TokenizerToken]], list[bool]]:
+    """Split the fused marks and report, per flattened token, which are new.
+
+    The flags follow the flattened post-split token order; ``merge_greek_sentences``
+    turns them into per-sentence indices after the sentence merges, which only
+    concatenate token lists.
+    """
+    split_sentences: list[list[TokenizerToken]] = []
+    split_flags: list[bool] = []
+    for tokens in sentences:
+        split_tokens: list[TokenizerToken] = []
+        for token in tokens:
+            # A Multiword token's written form is unwrapped by the dialogue
+            # helpers; leave it whole so its expansion is not lost.
+            if isinstance(token, tuple):
+                split_tokens.append(token)
+                split_flags.append(False)
+                continue
+            parts = _split_fused_greek_ano_teleia(token)
+            split_tokens.extend(parts)
+            split_flags.extend([False, True] if len(parts) == 2 else [False])
+        split_sentences.append(split_tokens)
+    return split_sentences, split_flags
+
+
+def _split_fused_greek_ano_teleia(token: str) -> tuple[str, ...]:
+    """Split ``token`` into a word and its trailing ano teleia, or keep it whole.
+
+    Only a word fuses with an ano teleia: the part before it must hold a letter,
+    so a punctuation-only token is never split, and a middle dot inside a word
+    is not trailing and stays whole.
+    """
+    for ano_teleia in GREEK_ANO_TELEIA:
+        if not token.endswith(ano_teleia):
+            continue
+        stem = token[: -len(ano_teleia)]
+        if any(character.isalpha() for character in stem):
+            return (stem, ano_teleia)
+    return (token,)
+
+
 def _italian_abbreviation_stem(token: TokenizerToken) -> str:
     """Return an abbreviation token's stem without its period, case-folded."""
     return _dialogue_token_text(token).strip().rstrip(".").casefold()
@@ -1315,6 +1533,188 @@ def merge_italian_sentences(
     )
 
 
+def _greek_quoted_speech_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect quoted speech split from the clause that introduces it.
+
+    Greek introduces a quotation with a colon (``Μετά μου είπε: «…»``). When the
+    tokenizer cuts after the colon, the opening guillemet still belongs to that
+    sentence, whatever case the quotation opens with.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]).strip() != GREEK_QUOTE_INTRODUCTION:
+        return False
+    return _dialogue_token_text(current[0]).lstrip().startswith(FRENCH_OPENING_GUILLEMET)
+
+
+def merge_greek_quoted_speech_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek quoted speech that Stanza's tokenizer cuts after a colon."""
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_quoted_speech_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def merge_greek_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek dialogue sentences that Stanza's tokenizer splits.
+
+    A question or exclamation plus a lower-case attribution stays one sentence,
+    and a lone closing guillemet closes the sentence before it. Rejoining here,
+    at the tokenizer boundary, keeps each representative sentence whole.
+    """
+    return _merge_dialogue_sentences(
+        merge_greek_quoted_speech_sentences(sentences),
+        closing_quotes=GREEK_DIALOGUE_CLOSERS,
+        incise_boundaries=GREEK_INCISE_BOUNDARY,
+        incise_after_leading_dash=False,
+    )
+
+
+def _greek_trailing_abbreviation(tokens: list[TokenizerToken]) -> str | None:
+    """Return a Greek abbreviation that ends a sentence, without its full stop.
+
+    The tokenizer emits the full stop of an abbreviation as a separate token
+    (``κ.ά`` ``.``) or keeps it attached. Only a listed abbreviation counts.
+    """
+    if not tokens:
+        return None
+    last = _dialogue_token_text(tokens[-1]).strip()
+    if last == ".":
+        if len(tokens) < 2:
+            return None
+        body = _dialogue_token_text(tokens[-2]).strip()
+    elif last.endswith("."):
+        body = last
+    else:
+        return None
+    stem = body.rstrip(".").casefold()
+    if stem not in GREEK_ABBREVIATIONS:
+        return None
+    return stem
+
+
+def _greek_abbreviation_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after a Greek abbreviation.
+
+    A listed abbreviation continues only when the next sentence opens with a
+    lower-case word; before a capital it stays sentence-final.
+    """
+    if _greek_trailing_abbreviation(previous) is None or not current:
+        return False
+    return _dialogue_begins_lowercase(current[0])
+
+
+def merge_greek_abbreviation_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek sentences that Stanza's tokenizer cuts after an abbreviation.
+
+    ``Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν`` is split after *κ.ά.* because the
+    following word looks like a sentence start. Only sentence boundaries change;
+    tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_abbreviation_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def _greek_ano_teleia_continues(
+    previous: list[TokenizerToken], current: list[TokenizerToken]
+) -> bool:
+    """Detect a sentence cut after an ano teleia that continues lower-case.
+
+    An ano teleia marks a pause inside a sentence, so a lower-case continuation
+    after it belongs to the sentence it follows. A capital after it is left as
+    the tokenizer cut it.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]).strip() not in GREEK_ANO_TELEIA:
+        return False
+    return _dialogue_begins_lowercase(current[0])
+
+
+def merge_greek_ano_teleia_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Greek sentences that Stanza's tokenizer cuts after an ano teleia.
+
+    ``Η θάλασσα ήταν άγρια· κανείς δεν κολύμπησε.`` is split after the ano teleia
+    because the next word's lower case is not enough for the tokenizer. Only
+    sentence boundaries change; tokens are never fused.
+    """
+    merged: list[list[TokenizerToken]] = []
+    for tokens in sentences:
+        if merged and _greek_ano_teleia_continues(merged[-1], tokens):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+    return merged
+
+
+def merge_greek_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Run every Greek tokenizer post-processor in pipeline order.
+
+    The fused ano teleia is split off first so the ano-teleia merge can see it
+    as a boundary token, then dialogue is rejoined, then abbreviation sentences,
+    and finally an ano-teleia continuation; later Greek tokenizer repairs extend
+    this function without changing its call site. The split it made is recorded
+    for the same-thread mapping pass, which retags only that punctuation.
+    """
+    split_sentences, split_flags = _split_greek_ano_teleia_sentences_with_marks(sentences)
+    merged = merge_greek_ano_teleia_sentences(
+        merge_greek_abbreviation_sentences(merge_greek_dialogue_sentences(split_sentences))
+    )
+    _record_greek_split_marks(_split_marks_by_sentence(merged, split_flags))
+    return merged
+
+
+def _split_marks_by_sentence(
+    sentences: list[list[TokenizerToken]], split_flags: list[bool]
+) -> list[frozenset[int]]:
+    """Return each merged sentence's indices of the tokens the split produced.
+
+    The dialogue and abbreviation merges only concatenate token lists, so the
+    flattened token order is unchanged; walking it in the merged sentences'
+    lengths recovers each sentence's positions.
+    """
+    marks: list[frozenset[int]] = []
+    cursor = 0
+    for tokens in sentences:
+        end = cursor + len(tokens)
+        sentence_marks = [index - cursor for index in range(cursor, end) if split_flags[index]]
+        marks.append(frozenset(sentence_marks))
+        cursor = end
+    return marks
+
+
+def _record_greek_split_marks(marks: list[frozenset[int]]) -> None:
+    _GREEK_SPLIT_MARKS.sentences = marks
+
+
+def _take_greek_split_marks() -> list[frozenset[int]]:
+    marks = getattr(_GREEK_SPLIT_MARKS, "sentences", None)
+    _GREEK_SPLIT_MARKS.sentences = None
+    return list(marks) if marks else []
+
+
 def _german_ordinal_continues(
     previous: list[TokenizerToken], current: list[TokenizerToken]
 ) -> bool:
@@ -1388,6 +1788,10 @@ def _stanza_pipeline(language: str) -> Any:
     elif Producer._is_italian(config.language):
         # Rejoin Italian dialogue before the syntactic processors run.
         kwargs["tokenize_postprocessor"] = merge_italian_sentences
+    elif Producer._is_greek(config.language):
+        # Split a fused ano teleia, then rejoin the sentence repairs it and the
+        # analyzer split apart, before the syntactic processors run.
+        kwargs["tokenize_postprocessor"] = merge_greek_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the
@@ -2292,6 +2696,7 @@ class Producer:
         self.normalization_profile = normalization_profile
         self.normalization_version = normalization_version
         self._pipeline_factory = pipeline_factory
+        self._last_greek_split_starts: frozenset[int] = frozenset()
 
     def warmup(self, language: str) -> None:
         """Load (and, on first run, download) the Stanza pipeline for a language.
@@ -2322,10 +2727,20 @@ class Producer:
         source = document or SourceDocument()
         analyzed = analyzed_at or datetime.now(UTC)
         pipeline = self._pipeline_factory(language)
+        if self._is_greek(language):
+            # A failed run must not leak its split provenance into the next one.
+            _GREEK_SPLIT_MARKS.sentences = None
         stanza_document = pipeline(text)
+        split_marks = _take_greek_split_marks() if self._is_greek(language) else []
+        self._record_split_starts(stanza_document.sentences, split_marks)
         sentences = [
-            self._map_sentence(stanza_sentence, source, language)
-            for stanza_sentence in stanza_document.sentences
+            self._map_sentence(
+                stanza_sentence,
+                source,
+                language,
+                split_marks[ordinal] if ordinal < len(split_marks) else frozenset(),
+            )
+            for ordinal, stanza_sentence in enumerate(stanza_document.sentences)
         ]
         profile_name, profile_version = self.normalization_identity(language)
 
@@ -2351,6 +2766,27 @@ class Producer:
             native_tag_scheme=self.native_tag_scheme(language),
         )
 
+    def greek_split_starts(self) -> frozenset[int]:
+        """Return the source offsets of the marks the last Greek analyze split.
+
+        Measurement tooling reads it to separate the split's output from marks
+        the tokenizer already emitted. Serving never reads it, and it describes
+        only the most recent call on this instance.
+        """
+        return self._last_greek_split_starts
+
+    def _record_split_starts(
+        self, stanza_sentences: list[Any], split_marks: list[frozenset[int]]
+    ) -> None:
+        starts = set()
+        for stanza_sentence, marks in zip(stanza_sentences, split_marks, strict=False):
+            for index in marks:
+                if index < len(stanza_sentence.tokens):
+                    start = stanza_sentence.tokens[index].start_char
+                    if start is not None:
+                        starts.add(start)
+        self._last_greek_split_starts = frozenset(starts)
+
     @staticmethod
     def _model_named_entity_labels(pipeline: Any) -> list[str]:
         """Return the loaded NER model's whole label set, sorted and verbatim.
@@ -2364,7 +2800,13 @@ class Producer:
             return []
         return sorted(set(ner.get_known_tags()))
 
-    def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
+    def _map_sentence(
+        self,
+        sentence: Any,
+        source: SourceDocument,
+        language: str,
+        split_marks: frozenset[int] = frozenset(),
+    ) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
         sentence_tokens = sentence.tokens
@@ -2380,12 +2822,21 @@ class Producer:
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
         elif self._is_italian(language):
-            self._retag_italian_ordinals(tokens)
+            _retag_written_ordinals(tokens, _is_italian_written_ordinal)
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
             self._rewrite_italian_pronominal_headwords(tokens, multiword_tokens)
             self._rewrite_italian_procomplementari(tokens, multiword_tokens)
+        elif self._is_greek(language):
+            self._retag_greek_abbreviations(tokens)
+            _retag_written_ordinals(tokens, _is_greek_written_ordinal)
+            split_starts = {
+                sentence.tokens[index].start_char
+                for index in split_marks
+                if index < len(sentence.tokens) and sentence.tokens[index].start_char is not None
+            }
+            self._retag_greek_ano_teleia(tokens, split_starts)
 
         named_entities = self._named_entities(sentence, words, recovered)
 
@@ -2780,22 +3231,45 @@ class Producer:
             for token in tokens
         )
 
-    @staticmethod
-    def _retag_italian_ordinals(tokens: list[Any]) -> None:
-        """Emit a written ordinal as NUM so it is never vocabulary.
+    @classmethod
+    def _retag_greek_abbreviations(cls, tokens: list[Any]) -> None:
+        """Emit a reviewed Modern Greek abbreviation as X so it is never vocabulary.
 
-        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
-        whose lemma is the spelled-out ordinal, and that lemma is above the
-        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
-        the token NUM keeps it out of vocabulary while the raw lemma and the
-        source text stay untouched. The surface is checked too, because a
-        spelled-out ordinal keeps its adjective.
+        Only a listed abbreviation is considered, so an all-capital word (which
+        the pinned model also marks Abbr=Yes) or an ordinary sentence-final word
+        keeps its analysis. A listed token is an abbreviation when the analyzer
+        marks it Abbr=Yes or writes it with its full stop: the raw lemma keeps
+        the stop, the span may absorb it, or the stop is the next token
+        (*κτλ.*). The raw lemma and the source text stay untouched; only UPOS
+        changes.
+        """
+        for ordinal, token in enumerate(tokens):
+            if token.surface.casefold() not in GREEK_ABBREVIATIONS:
+                continue
+            if token.morphology.get("Abbr") == "Yes" or cls._greek_written_with_period(
+                tokens, ordinal
+            ):
+                token.pos = "X"
+
+    @classmethod
+    def _greek_written_with_period(cls, tokens: list[Any], ordinal: int) -> bool:
+        """Report a listed abbreviation's full stop, attached or the next token."""
+        return cls._italian_token_carries_period(tokens[ordinal]) or (
+            ordinal + 1 < len(tokens) and tokens[ordinal + 1].surface == "."
+        )
+
+    @staticmethod
+    def _retag_greek_ano_teleia(tokens: list[Any], split_starts: set[int]) -> None:
+        """Emit the ano teleia the splitter produced as punctuation.
+
+        The tagger labels the split-off ano teleia SCONJ, ADV or NOUN in some
+        contexts. Only a mark the split produced is retagged; one the tokenizer
+        already emitted separately keeps its analysis (ticket #3933). The
+        surface, raw lemma and source span stay untouched.
         """
         for token in tokens:
-            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
-                continue
-            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
-                token.pos = "NUM"
+            if token.surface in GREEK_ANO_TELEIA and token.location.start_offset in split_starts:
+                token.pos = "PUNCT"
 
     @staticmethod
     def _is_german(language: str) -> bool:
@@ -2823,6 +3297,11 @@ class Producer:
             # may leave decoration separated by whitespace (*« S. »*), and the
             # Go profile applies the same two-step cleaning.
             lemma = _clean_surface(lemma)
+        if Producer._is_greek(language):
+            # The Greek profile applies the same lemma-edge cleaning as Go, so
+            # an abbreviation's trailing full stop (κ.) and a glued ano teleia
+            # (δίνει·) stay out of the canonical lemma.
+            lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and
@@ -2844,6 +3323,10 @@ class Producer:
                 # table runs after the apostrophe fold, so both spellings reach
                 # one entry.
                 value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
+        elif Producer._is_greek(language):
+            # The second clean removes what the first exposed after NFC and
+            # case folding, mirroring the Go profile.
+            value = _clean_surface(value)
         return value
 
     @staticmethod

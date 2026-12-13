@@ -16,6 +16,7 @@ from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
+    GREEK_ANO_TELEIA,
     ItalianClitic,
     TokenizerToken,
     italian_reflexive_clitic,
@@ -23,9 +24,15 @@ from mouseion_nlp.producer import (
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
+    merge_greek_abbreviation_sentences,
+    merge_greek_ano_teleia_sentences,
+    merge_greek_dialogue_sentences,
+    merge_greek_quoted_speech_sentences,
+    merge_greek_sentences,
     merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
+    split_greek_ano_teleia_sentences,
     split_italian_ellipsis_sentences,
 )
 
@@ -1159,14 +1166,16 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
     result = SimpleNamespace(
         sentences=[
             SimpleNamespace(
-                text="ΟΔΟΣ οδός οδοσ πού που.",
+                text="ΟΔΟΣ οδός οδοσ πού που κ. δίνει·.",
                 tokens=[
                     SimpleNamespace(words=[word("ΟΔΟΣ", "ΟΔΟΣ", "NOUN", None, 0, 4)]),
                     SimpleNamespace(words=[word("οδός", "οδός", "NOUN", None, 5, 9)]),
                     SimpleNamespace(words=[word("οδοσ", "οδοσ", "NOUN", None, 10, 14)]),
                     SimpleNamespace(words=[word("πού", "που\u0301", "ADV", None, 15, 18)]),
                     SimpleNamespace(words=[word("που", "που", "SCONJ", None, 19, 22)]),
-                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 22, 23)]),
+                    SimpleNamespace(words=[word("κ.", "κ.", "NOUN", None, 23, 25)]),
+                    SimpleNamespace(words=[word("δίνει·", "δίνει·", "VERB", None, 26, 32)]),
+                    SimpleNamespace(words=[word(".", ".", "PUNCT", None, 32, 33)]),
                 ],
             )
         ]
@@ -1183,18 +1192,119 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         "οδοσ",
         "που\u0301",
         "που",
+        "κ.",
+        "δίνει·",
         ".",
     ]
+    # An abbreviation's trailing full stop and a glued ano teleia are edge
+    # decoration, so the canonical lemma drops them while the raw lemma keeps
+    # them.
     assert [token.canonical_lemma for token in tokens] == [
         "οδοσ",
         "οδόσ",
         "οδοσ",
         "πού",
         "που",
+        "κ",
+        "δίνει",
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "3"
+    assert artifact.normalization_profile.version == "9"
+
+
+def _greek_parity_rows() -> list[dict]:
+    """The shared fixture the Go Modern Greek profile reads in greek_parity_test.go."""
+    text = (
+        Path(__file__).parent.parent / "testdata" / "greek_normalization_parity.jsonl"
+    ).read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> None:
+    """Accents and diaeresis stay significant; the canonical lemma cleans edges."""
+    rows = _greek_parity_rows()
+    assert rows, "the parity fixture must not be empty"
+    for row in rows:
+        assert Producer._canonical_lemma("el", row["raw"]) == row["canonical"], row
+    canonical = {row["raw"]: row["canonical"] for row in rows}
+    assert canonical["ΟΔΟΣ"] == canonical["οδοσ"], "final and medial sigma share one identity"
+    assert canonical["πού"] != canonical["που"], "tonos is significant"
+    assert canonical["προϊόν"] != canonical["προιον"], "diaeresis is significant"
+    assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
+    assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
+    assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
+
+
+def test_greek_retags_analyzer_marked_abbreviations_as_x() -> None:
+    """*Abbr=Yes* markers make a listed abbreviation X, whatever its case."""
+    text = "π.χ. Ο.Η.Ε. κ.ά. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ.", "ADV", "Abbr=Yes", 0, 4, id=1)),
+        token("Ο.Η.Ε", word("Ο.Η.Ε", "Ο.Η.Ε.", "PROPN", "Abbr=Yes", 5, 11, id=2)),
+        token("κ.ά", word("κ.ά", "κ.άς", "NOUN", "Abbr=Yes", 12, 16, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 17, 20, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "X", "ADJ"]
+    assert [token.raw_lemma for token in sentence.tokens] == [
+        "π.χ.",
+        "Ο.Η.Ε.",
+        "κ.άς",
+        "νέος",
+    ], "the raw lemma and the source text stay untouched"
+
+
+def test_greek_retags_an_abbreviation_whose_span_absorbs_its_full_stop() -> None:
+    """The GDT tokenizer leaves the stop on the span or the raw lemma, not Abbr."""
+    text = "π.χ. αι. νέα"
+    tokens = [
+        token("π.χ", word("π.χ", "π.χ", "ADV", None, 0, 4, id=1)),
+        token("αι", word("αι", "αι.", "NOUN", None, 5, 8, id=2)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 9, 12, id=3)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["X", "X", "ADJ"]
+    assert sentence.tokens[1].raw_lemma == "αι."
+
+
+def test_greek_retags_a_listed_abbreviation_with_a_separate_full_stop() -> None:
+    """*κτλ.* arrives with neither Abbr=Yes nor the stop on its span."""
+    text = "φρούτα κτλ. νέα"
+    tokens = [
+        token("φρούτα", word("φρούτα", "φρούτο", "NOUN", None, 0, 6, id=1)),
+        token("κτλ", word("κτλ", "κτλ", "ADV", None, 7, 10, id=2)),
+        token(".", word(".", ".", "PUNCT", None, 10, 11, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 12, 15, id=4)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["NOUN", "X", "PUNCT", "ADJ"]
+
+
+def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
+    """A sentence-final word, an all-capital word and a stopless entry stay as-is."""
+    text = "θα πω. δηλ νέα ΕΛΛΑΔΑ"
+    tokens = [
+        token("θα", word("θα", "θα", "AUX", None, 0, 2, id=1)),
+        token("πω", word("πω", "λέγω", "VERB", None, 3, 6, id=2)),
+        token("δηλ", word("δηλ", "δηλ", "NOUN", None, 7, 10, id=3)),
+        token("νέα", word("νέα", "νέος", "ADJ", None, 11, 14, id=4)),
+        token("ΕΛΛΑΔΑ", word("ΕΛΛΑΔΑ", "ΕΛΛΑΔΑ", "NOUN", "Abbr=Yes", 15, 21, id=5)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ", "NOUN"]
+    assert sentence.tokens[1].canonical_lemma == "λέγω"
+    assert sentence.tokens[4].pos == "NOUN", (
+        "the all-capital Abbr=Yes marker is not an abbreviation"
+    )
 
 
 def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
@@ -1251,6 +1361,303 @@ def test_modern_greek_maps_mwt_words_and_dependency_data() -> None:
     assert tokens[1].morphology == {"Case": "Acc", "Gender": "Neut", "Number": "Sing"}
     assert [token.dependency for token in tokens] == ["case", "det", "root", "punct"]
     assert [token.head for token in tokens] == [2, 2, 2, 2]
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_splitter_splits_a_trailing_ano_teleia(ano_teleia: str) -> None:
+    sentences = [["Η", "Μαρία", "δίνει" + ano_teleia], ["Το", "σπίτι", "."]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "Μαρία", "δίνει", ano_teleia],
+        ["Το", "σπίτι", "."],
+    ]
+
+
+def test_greek_ano_teleia_splitter_leaves_a_word_internal_middle_dot_alone() -> None:
+    sentences = [["α·β", "και", "γ"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_a_separate_ano_teleia_alone() -> None:
+    sentences = [["κουρασμένος", "\u0387", "έγινε"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_leaves_abbreviations_alone() -> None:
+    # #3938 owns π.χ., κ. and their like: a full stop is not an ano teleia.
+    sentences = [["π.χ.", "κ.", "λόγος"]]
+
+    assert split_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_ano_teleia_splitter_preserves_multiword_tokens() -> None:
+    sentences = [[("στο", True), "σπίτι·"]]
+
+    split = split_greek_ano_teleia_sentences(sentences)
+
+    assert split == [[("στο", True), "σπίτι", "·"]]
+    assert split[0][0] == ("στο", True)
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_greek_ano_teleia_merge_joins_a_lowercase_continuation(ano_teleia: str) -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+    ]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", ano_teleia, "κανείς", "δεν", "κολύμπησε", "."]
+    ]
+
+
+def test_greek_ano_teleia_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Η", "θάλασσα", "ήταν", "άγρια", "·"], ["Κανείς", "δεν", "κολύμπησε", "."]]
+
+    assert merge_greek_ano_teleia_sentences(sentences) == sentences
+
+
+def test_greek_merge_guards_an_empty_sentence() -> None:
+    # Every merge predicate refuses a missing sentence before reading its token.
+    assert not producer_module._greek_quoted_speech_continues([], [])
+    assert not producer_module._greek_ano_teleia_continues([], [])
+
+
+def test_greek_trailing_abbreviation_needs_a_token_and_a_period_with_a_body() -> None:
+    assert producer_module._greek_trailing_abbreviation([]) is None
+    assert producer_module._greek_trailing_abbreviation(["."]) is None
+    assert producer_module._greek_trailing_abbreviation(["κ.ά", "."]) == "κ.ά", (
+        "a listed abbreviation's full stop may arrive as the next token"
+    )
+
+
+@pytest.mark.parametrize("mark", [";", "\u037e", "!", "?"])
+def test_greek_dialogue_merge_joins_a_lowercase_attribution(mark: str) -> None:
+    sentences = [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark],
+        ["ρώτησε", "η", "Ελένη", "."],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        ["—", "Θα", "έρθεις", "μαζί", "μας", mark, "ρώτησε", "η", "Ελένη", "."]
+    ]
+
+
+def test_greek_dialogue_merge_leaves_a_capital_after_a_question() -> None:
+    sentences = [["—", "Θα", "έρθεις", "μαζί", "μας", ";"], ["Ναι", ",", "είπε", "."]]
+
+    assert merge_greek_dialogue_sentences(sentences) == sentences
+
+
+def test_greek_dialogue_merge_attaches_an_orphan_closing_guillemet() -> None:
+    sentences = [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+    ]
+
+    assert merge_greek_dialogue_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+def test_greek_quoted_speech_merge_joins_a_colon_introduction() -> None:
+    sentences = [
+        ["Μετά", "μου", "είπε", ":"],
+        ["«", "Μην", "ανησυχείς", ",", "θα", "τα", "πούμε", "αύριο", ".", "»"],
+    ]
+
+    assert merge_greek_quoted_speech_sentences(sentences) == [
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ]
+    ]
+
+
+@pytest.mark.parametrize("abbreviation", ["κ.ά.", ("κ.ά", ".")])
+def test_greek_abbreviation_merge_joins_a_lowercase_continuation(
+    abbreviation: str | tuple[str, ...],
+) -> None:
+    trailing = list(abbreviation) if isinstance(abbreviation, tuple) else [abbreviation]
+    sentences = [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_abbreviation_sentences(sentences) == [
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", *trailing, "ανακοίνωσαν", "νέα", "μέτρα", "…"]
+    ]
+
+
+def test_greek_abbreviation_merge_leaves_a_capital_after_it() -> None:
+    sentences = [["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."], ["Κανείς", "δεν", "ξέρει", "."]]
+
+    assert merge_greek_abbreviation_sentences(sentences) == sentences
+
+
+def test_greek_sentence_merge_leaves_plain_prose_alone() -> None:
+    sentences = [["Το", "βιβλίο", "είναι", "εδώ", "."], ["Το", "διαβάζω", "."]]
+
+    assert merge_greek_sentences(sentences) == sentences
+
+
+def test_greek_postprocessor_runs_every_sentence_repair() -> None:
+    sentences = [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·"],
+        ["κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";"],
+        ["ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+        ],
+        ["»"],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", "."],
+        ["ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+    assert merge_greek_sentences(sentences) == [
+        ["Η", "θάλασσα", "ήταν", "άγρια", "·", "κανείς", "δεν", "κολύμπησε", "."],
+        ["—", "Θα", "έρθεις", "μαζί", "μας", ";", "ρώτησε", "η", "Ελένη", "."],
+        [
+            "Μετά",
+            "μου",
+            "είπε",
+            ":",
+            "«",
+            "Μην",
+            "ανησυχείς",
+            ",",
+            "θα",
+            "τα",
+            "πούμε",
+            "αύριο",
+            ".",
+            "»",
+        ],
+        ["Ο", "Ο.Η.Ε", ",", "η", "Ε.Ε", "κ.ά", ".", "ανακοίνωσαν", "νέα", "μέτρα", "…"],
+    ]
+
+
+def _greek_postprocessed_result(text: str, tokenizer_sentences: list[list[str]]):
+    """Build a tagged Stanza result from the Greek post-processor's output."""
+    processed = merge_greek_sentences([list(tokens) for tokens in tokenizer_sentences])
+    search = 0
+    sentences = []
+    for sentence_tokens in processed:
+        tokens = []
+        for ordinal, surface in enumerate(sentence_tokens, start=1):
+            start = text.index(surface, search)
+            end = start + len(surface)
+            search = end
+            if surface in GREEK_ANO_TELEIA:
+                upos, dependency = "SCONJ", "mark"
+            elif surface.isalpha():
+                upos, dependency = "VERB", "root"
+            else:
+                upos, dependency = "PUNCT", "punct"
+            tokens.append(
+                token(
+                    surface,
+                    word(surface, surface, upos, None, start, end, id=ordinal, deprel=dependency),
+                )
+            )
+        sentences.append(SimpleNamespace(text=text, tokens=tokens, ents=[]))
+    return SimpleNamespace(sentences=sentences)
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_retags_the_ano_teleia_the_split_produced(ano_teleia: str) -> None:
+    text = f"Η Μαρία δίνει{ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", f"δίνει{ano_teleia}", "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
+    )
+    artifact = producer.analyze(text, "el")
+
+    assert producer.greek_split_starts() == frozenset({text.index(ano_teleia)})
+    tokens = artifact.sentences[0].tokens
+    assert [token.surface for token in tokens] == ["Η", "Μαρία", "δίνει", ano_teleia, "."]
+    assert tokens[3].pos == "PUNCT"
+    assert tokens[3].raw_lemma == ano_teleia
+    assert tokens[3].canonical_lemma == "·"
+
+
+@pytest.mark.parametrize("ano_teleia", ["\u0387", "\u00b7"])
+def test_modern_greek_leaves_a_separately_tokenised_ano_teleia_alone(
+    ano_teleia: str,
+) -> None:
+    text = f"Η Μαρία δίνει {ano_teleia}."
+    tokenizer_sentences = [["Η", "Μαρία", "δίνει", ano_teleia, "."]]
+
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _text: _greek_postprocessed_result(text, tokenizer_sentences)
+        )
+    )
+    artifact = producer.analyze(text, "el")
+
+    assert producer.greek_split_starts() == frozenset(), "the tokenizer already emitted it"
+    tokens = artifact.sentences[0].tokens
+    assert tokens[3].surface == ano_teleia
+    assert tokens[3].pos == "SCONJ", "the tagger's analysis of an already-separate mark stays"
 
 
 def test_normalized_corpus_round_trip() -> None:
@@ -1357,6 +1764,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
         model_dir=stanza.resources.common.DEFAULT_MODEL_DIR,
         processors=config.processors,
         package=config.package,
+        tokenize_postprocessor=merge_greek_sentences,
         lemma_pretrain_path=str(
             Path(stanza.resources.common.DEFAULT_MODEL_DIR) / "el" / "pretrain" / "conll17.pt"
         ),
@@ -1822,6 +2230,15 @@ def _italian_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | No
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
     )
     return producer.analyze(text, "it").sentences[0]
+
+
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    sentence.ents = []
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
 
 
 def test_italian_recovers_the_host_verb_from_a_clitic_cluster() -> None:
@@ -5629,6 +6046,111 @@ def test_italian_ordinal_retagging_ignores_lookalikes() -> None:
     assert [token.pos for token in artifact.sentences[0].tokens] == ["ADJ", "ADP", "NUM", "NOUN"]
 
 
+def _greek_stub_sentence(text: str, tokens: list[Any]):
+    sentence = SimpleNamespace(text=text, tokens=tokens)
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    return producer.analyze(text, "el").sentences[0]
+
+
+def test_greek_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
+    """Digit and keraia ordinals are NUM, so eligibility never counts them.
+
+    *5ο*, *1η* and *20ό* are digit ordinals; *Αʹ* (U+0374), *Βʹ* (the NFC U+02B9
+    form) and *Γ΄* (U+0384, with the keraia only on the raw lemma) are keraia
+    numerals. *Δ´* uses U+00B4 as its keraia.
+    """
+    text = "5ο 1η 20ό Α\u0374 Β\u02b9 Γ\u0384 Δ\u00b4"
+    tokens = [
+        token("5ο", word("5ο", "5ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 0, 2)),
+        token("1η", word("1η", "1ος", "ADJ", "Case=Nom|Gender=Fem|Number=Sing|NumType=Ord", 3, 5)),
+        token(
+            "20ό",
+            word("20ό", "20ος", "ADJ", "Case=Acc|Gender=Masc|Number=Sing|NumType=Ord", 6, 9),
+        ),
+        token("Α\u0374", word("Α\u0374", "Α\u0374", "ADJ", "Case=Acc|Gender=Neut", 10, 12)),
+        token("Β\u02b9", word("Β\u02b9", "Β\u02b9", "ADJ", "Case=Acc|Gender=Masc", 13, 15)),
+        # The analyzer drops the keraia from this token's surface but keeps it
+        # on the raw lemma.
+        token("Γ", word("Γ", "Γ\u0384", "NOUN", "Case=Nom|Gender=Neut", 16, 18)),
+        token("Δ\u00b4", word("Δ\u00b4", "Δ\u00b4", "NOUN", "Case=Nom|Gender=Neut", 19, 21)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["NUM"] * 7
+    assert [candidate.raw_lemma for candidate in sentence.tokens] == [
+        "5ος",
+        "1ος",
+        "20ος",
+        "Α\u0374",
+        "Β\u02b9",
+        "Γ\u0384",
+        "Δ\u00b4",
+    ]
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    [
+        "5ο",
+        "5ό",
+        "5ος",
+        "5ός",
+        "5ου",
+        "5ού",
+        "5ους",
+        "5ούς",
+        "5ον",
+        "5όν",
+        "5οι",
+        "5οί",
+        "5ων",
+        "5ών",
+        "5η",
+        "5ή",
+        "5ης",
+        "5ής",
+        "5ην",
+        "5ήν",
+        "5ες",
+        "5ές",
+        "5α",
+        "5ά",
+        "5ε",
+        "5έ",
+    ],
+)
+def test_greek_digit_ordinal_surface_matches_every_reviewed_inflection(surface: str) -> None:
+    assert producer_module._is_greek_digit_ordinal_surface(surface)
+
+
+@pytest.mark.parametrize("surface", ["5", "5ω", "5όυ", "5όυς", "5ηςς", "5αα", "5εσ", "ό5ο"])
+def test_greek_digit_ordinal_surface_rejects_lookalikes(surface: str) -> None:
+    assert not producer_module._is_greek_digit_ordinal_surface(surface)
+
+
+def test_greek_spelled_out_ordinals_and_accented_words_stay_adjectives() -> None:
+    """Only written ordinals are retagged; a spelled-out one or an acute stays."""
+    text = "πρώτος γιατί στου' ΑΒΓΔ\u02b9 μία\u0301"
+    tokens = [
+        token("πρώτος", word("πρώτος", "πρώτος", "ADJ", "Case=Nom|Gender=Masc|NumType=Ord", 0, 6)),
+        token("γιατί", word("γιατί", "γιατί", "ADV", None, 7, 12)),
+        # A noun ending in an apostrophe is not a keraia numeral.
+        token("στου'", word("στου'", "στου'", "NOUN", None, 13, 18)),
+        # Four letters plus a keraia is not a numeral.
+        token("ΑΒΓΔ\u02b9", word("ΑΒΓΔ\u02b9", "ΑΒΓΔ\u02b9", "ADJ", None, 19, 24)),
+        # A short adjective ending in a combining acute is a word, not a numeral.
+        token("μία\u0301", word("μία\u0301", "μία\u0301", "ADJ", None, 25, 29)),
+    ]
+
+    sentence = _greek_stub_sentence(text, tokens)
+
+    assert [candidate.pos for candidate in sentence.tokens] == ["ADJ", "ADV", "NOUN", "ADJ", "ADJ"]
+
+
 def test_normalization_identity_matches_the_recorded_profile() -> None:
     """Capabilities report the same identity the artifact records (ADR 0107)."""
     producer = Producer(
@@ -5784,7 +6306,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "3"
+    assert producer.normalization_identity("el")[1] == "9"
     assert producer.normalization_identity("fr")[1] == "4"
     assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

@@ -167,8 +167,8 @@ word onto another: *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*,
 | Canonical identity | Italian analyses carry the `italian` profile, registered under the same name and version in the Go canonicalization registry and the producer, so a `Lookup` by the stamped version always resolves. It applies NFC and full case folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*, *è*/*e* and *tè*/*te* stay distinct. In the canonical lemma only, U+2019 folds to the ASCII apostrophe, the same Unicode punctuation and symbol edge cleaning runs in both implementations, and a closed table corrects the grave-for-acute accent misspellings *perchè* → *perché*, *poichè* → *poiché*, *finchè* → *finché*, *caffé* → *caffè* and *E'* → *è* without touching the raw lemma or the source text. Version 2 introduced the profile; the dialogue, ordinal, abbreviation, ellipsis, contraction, clitic and lemma repairs each raised it once, the final analysis repairs raised it to version 10, the accent-misspelling table raised it to version 11, the inherently pronominal *-si* headword recovery raised it to version 12, the closed apostrophe-apocope table raised it to version 13, and the opaque procomplementare recovery raised it to version 14. That table maps *mo'* and *mo’* to *modo*, *be'* to *beh*, *po'* to *poco*, *Sant'* to *santo* and *Senz'* to *senza*, applied to the canonical lemma only, identically in Go and the producer (ADR 0186 §5). |
 | Analysis updates | Raising the Italian identity raises Italian's Analysis pipeline identity only. An existing Italian Book analysed under an earlier identity is offered an Analysis update that carries the learner's Lemma corrections and Occurrence exclusions onto unchanged words (ADR 0107, ADR 0126); German, French and Greek Books are offered nothing. |
 | Target anchoring | Every target in the committed corpus anchors on its written span through a persisted token or Multiword offset, including the ASCII and typographic apostrophe forms, the contraction splits and the elided articles. |
-| Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` is 4 because acceptance changed, and German, French and Greek scoring is unchanged. |
-| Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation stores each headword word in its full form, so *far finta* and *fare finta* are one Idiom and an elision or contraction keeps its written form, while the matching words normalise the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*. The ordered matcher stays, and German, French and Greek headwords are unchanged. |
+| Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` is 4 because acceptance changed, and German and French scoring is unchanged. |
+| Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation stores each headword word in its full form, so *far finta* and *fare finta* are one Idiom and an elision or contraction keeps its written form, while the matching words normalise the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*. The ordered matcher stays, German and French headwords are unchanged, and Greek headwords take the Greek normalisation described under Greek vertical. |
 | Provisioning and provenance | `it` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the pinned Stanza 1.15.1 artifacts (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) at the pinned manifest and Hugging Face revision and verifies their sha256, failing fatally on a mismatch. Serving is offline, and the marker records the Italian package selection and checksums. |
 | Failure isolation | A failed Italian warmup leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
 
@@ -299,18 +299,94 @@ Modern Greek (`el`):
 5. selection and coverage aggregate the shared Greek canonical lemma identity
    while keeping Known, Generated, and Reserved vocabulary owner- and
    language-scoped;
-6. representative sentences use the generic quality rubric. German GDEX
-   resources are intentionally not applied to Greek;
+6. representative sentences are ranked by the Greek GDEX overlay: a finite verb
+   carrying `Person` morphology counts as having a subject, because Greek drops
+   its subject pronouns and voice is never read; the weak object clitics never
+   count as deixis, while a strong personal pronoun, the space and time adverbs
+   *εδώ*, *εκεί*, *τότε*, *σήμερα*, *χθες* and *αύριο*, and the sentence-initial
+   demonstratives *αυτός*, *αυτή* and *αυτό* do. A Greek question that otherwise
+   passes the rubric is complete when it ends in `;` (U+003B) or the Greek
+   question mark (U+037E), as Ancient Greek already accepts; the ano teleia stays
+   non-terminal and the capitalised-start rule is unchanged. It was measured
+   against the generic rubric on the corpus and on real Greek books before
+   switching on; the reviewed result and its limits are in the
+   [evidence report](../evidence/greek-sentence-quality-overlay.md).
+   `GateVersion` is 6 because acceptance and ranking changed, and German,
+   Italian and French scoring is unchanged;
 7. prepared decks remain separate from Known vocabulary and use
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
-   articles, glosses, plurals, and IPA are rendered through the frozen card
-   contract.
+   articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
+   when the dictionary records one) are rendered through the frozen card
+   contract;
+8. every learner-facing headword restores a word-final ς from the folded
+   vocabulary key, so Study, the primer, discards, reports, the forms line,
+   sentence study, and concordance show *δάσκαλος* and *πώς*, never
+   *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity
+   keeps the folded σ, so there is no normalization version change;
+9. the closed-list function words *δε*, *μα* and *καν* as ADV never become
+   vocabulary: they are excluded from Study new words and coverage and added to
+   the Greek context stopwords through the same domain list as French negation
+   (ADR 0102), the Ancient Greek and Latin words (ADR 0140) and the eligibility
+   rule (ADR 0180). *πού*, *πώς*, *πότε*, *πριν* and *ως* stay eligible as
+   interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ
+   stays eligible, and every other language is unchanged.
+10. idioms whose headword spells an articulated preposition (*στο κάτω κάτω*),
+   an elision (*σχωρέσ' την*) or a comma (*άκουσον, άκουσον*, *ό,τι*) reach
+   Study as Idiom candidates: the dictionary derivation normalises each
+   headword word the way the analysis tokenises text — *στο* → *σε το*, *στη*
+   → *σε τη*, *στην* → *σε την*, *στον* → *σε τον*, *στα* → *σε τα*, *στους* →
+   *σε τους* and *στις* → *σε τις*; an elision keeps the one word the analyzer
+   emits, folding its typographic apostrophe to the ASCII one; and every
+   comma in a headword word is dropped. The source headword stays the display
+   form, the ordered matcher stays, every other language's idiom headwords are
+   unchanged, and no Analysis update is needed because matching runs over the
+   persisted analysis and the counts rebuild on the idiom index version.
+11. the reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*,
+   *μ.Χ.*, *π.μ.*, *μ.μ.*, *κ.λπ.*, *κ.τ.λ.*, *βλ.*, *σελ.*, *τηλ.*, *οδ.*,
+   *αρ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the producer
+   retags a listed abbreviation `X` when the analyzer marks it `Abbr=Yes` or
+   writes it with its full stop, whether the stop stays on the token's raw
+   lemma or span or arrives as the next token (as with *κτλ.*). The list trades
+   recall for safety: an unlisted abbreviation keeps its analysis, and a listed
+   short stem (*αρ*, *οδ*) that is also an ordinary word is retagged when it
+   carries the abbreviations' full stop. An all-capital word, an ordinary
+   sentence-final word, and *κα* written without the stop keep their analysis.
+   Eligibility sees only lemma and UPOS, so `X` is excluded.
+12. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
+    with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
+    one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
+    counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
+    and a word ending in an acute accent or apostrophe are unchanged.
+13. a trailing ano teleia (U+0387, or its canonical U+00B7 twin) no longer
+    hides the word it follows: the tokenizer post-processor splits the word and
+    its attached ano teleia before tagging, so the word is analyzed and
+    lemmatized as a word and the punctuation is its own PUNCT token with
+    unchanged offsets and source text. Only the token the split produced is
+    retagged PUNCT when the tagger would call it SCONJ, ADV or NOUN; one the
+    tokenizer already emitted separately keeps its analysis. A middle dot
+    inside a word stays put, and an abbreviation's full stop is untouched.
+    The split's precision on a local Modern Greek novel is recorded in the
+    [Greek ano-teleia split evidence](../evidence/greek-ano-teleia-split.md).
+14. a Greek sentence stays one representative sentence across the tokenizer's
+    cuts: an ano-teleia continuation (*Η θάλασσα ήταν άγρια· κανείς δεν
+    κολύμπησε.*), a dialogue question or exclamation followed by a lower-case
+    attribution (*— Θα έρθεις μαζί μας; ρώτησε η Ελένη.*), a quoted sentence
+    introduced by a colon with its orphan closing guillemet (*Μετά μου είπε:
+    «Μην ανησυχείς, θα τα πούμε αύριο.»*), and an abbreviation followed by a
+    lower-case word (*Ο Ο.Η.Ε., η Ε.Ε. κ.ά. ανακοίνωσαν νέα μέτρα…*) each merge
+    at the tokenizer boundary; a question followed by a capital still ends the
+    sentence, and plain prose is unchanged. Only sentence boundaries change, and
+    the French and Italian dialogue and abbreviation repairs are unchanged. The
+    producer's Greek normalization version is 9, so existing Greek Books are
+    offered an Analysis update while German, Italian and French Books stay
+    current.
 
 The Greek contract deliberately does not add a language enum, persistence table,
-or Greek-specific workflow state. Principal-part extraction remains Germanic,
-and Greek sentence quality remains on the generic path until language-specific
-resources are justified. If Greek warmup fails, cached/stored labels remain
-legible and ready German and Italian capabilities remain available.
+or Greek-specific workflow state. A verb's aorist is read from tagged dictionary
+forms in the shared index and never invented, so a verb the dictionary records
+no aorist for keeps a card without one. If Greek warmup fails, cached/stored
+labels remain legible and ready German and Italian capabilities remain
+available.
 
 ## French vertical
 

@@ -54,7 +54,20 @@ func TestIsVocabularyStopword(t *testing.T) {
 		{"Greek content homograph of a listed lemma stays eligible", "grc", "γε", "NOUN", false},
 		{"Greek ADV ἤδη stays eligible", "grc", "ἤδη", "ADV", false},
 		{"Modern Greek και is unaffected", "el", "και", "ADV", false},
+		{"Modern Greek ADV δε", "el", "δε", "ADV", true},
+		{"Modern Greek ADV μα", "el", "μα", "ADV", true},
+		{"Modern Greek ADV καν", "el", "καν", "ADV", true},
+		{"Modern Greek locale ADV καν lower-case upos", "el-GR", "καν", "adv", true},
 		{"Modern Greek ADV δέ is unaffected", "el", "δέ", "ADV", false},
+		{"Modern Greek NOUN δε stays eligible", "el", "δε", "NOUN", false},
+		{"Modern Greek VERB μα stays eligible", "el", "μα", "VERB", false},
+		{"Modern Greek ADJ καν stays eligible", "el", "καν", "ADJ", false},
+		{"Modern Greek ADV πού stays eligible", "el", "πού", "ADV", false},
+		{"Modern Greek ADV πώς stays eligible", "el", "πώς", "ADV", false},
+		{"Modern Greek ADV πότε stays eligible", "el", "πότε", "ADV", false},
+		{"Modern Greek ADV πριν stays eligible", "el", "πριν", "ADV", false},
+		{"Modern Greek ADV ως stays eligible", "el", "ως", "ADV", false},
+		{"German ADV δε is unaffected", "de", "δε", "ADV", false},
 		{"Latin ADV non", "la", "non", "ADV", true},
 		{"Latin ADV ne", "la", "ne", "ADV", true},
 		{"Latin ADV et", "la", "et", "ADV", true},
@@ -83,11 +96,17 @@ func TestFunctionWordLemmas(t *testing.T) {
 	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it"))
 	assert.ElementsMatch(t, []string{"non", "mica", "eccetera", "né"}, FunctionWordLemmas("it-IT"))
 	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"))
+	assert.ElementsMatch(t, []string{"δε", "μα", "καν"}, FunctionWordLemmas("el"))
+	assert.ElementsMatch(t, []string{"δε", "μα", "καν"}, FunctionWordLemmas("el-GR"))
 	assert.Nil(t, FunctionWordLemmas("de"), "a language without a list has none")
 
 	got := FunctionWordLemmas("fr")
 	got[0] = "casa"
 	assert.ElementsMatch(t, []string{"ne", "pas"}, FunctionWordLemmas("fr"), "the accessor returns a copy")
+
+	gotGreek := FunctionWordLemmas("el")
+	gotGreek[0] = "casa"
+	assert.ElementsMatch(t, []string{"δε", "μα", "καν"}, FunctionWordLemmas("el"), "the Greek accessor returns a copy")
 }
 
 func TestIsAdmissibleLemma(t *testing.T) {
@@ -102,6 +121,10 @@ func TestIsAdmissibleLemma(t *testing.T) {
 		{"greek script lemma", "la", "λόγος", false},
 		{"mixed script lemma", "la", "aλ", false},
 		{"punctuation only", "la", "-", false},
+		{"latin-script lemma in greek", "el", "email", false},
+		{"greek lemma with diaeresis", "el", "προϊόν", true},
+		{"greek lemma with final sigma", "el", "δάσκαλος", true},
+		{"mixed script lemma in greek", "el", "eλ", false},
 		{"greek keeps its rule", "grc", "λόγος", true},
 		{"dot is fine outside latin", "de", "z.b.", true},
 		{"digit is fine outside latin", "de", "3d", true},

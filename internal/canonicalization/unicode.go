@@ -9,11 +9,30 @@ import (
 )
 
 const (
-	UnicodeCasefoldProfile    = "unicode-casefold"
-	UnicodeCasefoldVersion    = "1.2.0"
+	UnicodeCasefoldProfile = "unicode-casefold"
+	UnicodeCasefoldVersion = "1.2.0"
+	// ModernGreekProfileName and ModernGreekProfileVersion identify the
+	// normalization profile registered for the el language.
+	// ModernGreekProfileVersion equals the producer's
+	// GREEK_NORMALIZATION_VERSION, the version stamped on every Modern Greek
+	// analysis, so Lookup by a stamped version always resolves. Every change
+	// that raises the producer's Greek version raises this constant to match
+	// and keeps the previous version registered in the default registry
+	// (modernGreekHistoricalVersions); TestGreekProfileVersionMatchesProducer
+	// fails otherwise. The canonical-lemma normalization is the same in every
+	// version; the versions differ in the producer's analysis only.
 	ModernGreekProfileName    = "modern-greek"
-	ModernGreekProfileVersion = "1"
+	ModernGreekProfileVersion = "9"
+
+	// modernGreekLanguage is the base language tag the Modern Greek profile
+	// serves and the language the display helpers treat as Greek.
+	modernGreekLanguage = "el"
 )
+
+// modernGreekHistoricalVersions are the earlier Modern Greek profile versions
+// that stay registered so an analysis stamped with one can still be
+// reproduced.
+var modernGreekHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
 
 var unicodeCasefold = cases.Fold()
 
@@ -33,15 +52,34 @@ func (LanguageNeutralProfile) Canonical(value string) string {
 }
 
 // ModernGreekProfile defines the vocabulary identity contract for Modern
-// Greek. Its normalization is deliberately accent-sensitive.
-type ModernGreekProfile struct{}
+// Greek. Its normalization is deliberately accent-sensitive: it applies NFC
+// normalization and full Unicode case folding while keeping accents and
+// diaeresis significant, and it strips Unicode punctuation and symbol
+// decoration from the lemma's edges, the same cleaning the producer applies,
+// so an abbreviation's trailing full stop and a glued ano teleia do not become
+// part of the identity. Raw lemmas and source text are never rewritten.
+type ModernGreekProfile struct{ version string }
 
-func ModernGreek() ModernGreekProfile       { return ModernGreekProfile{} }
-func (ModernGreekProfile) Name() string     { return ModernGreekProfileName }
-func (ModernGreekProfile) Version() string  { return ModernGreekProfileVersion }
-func (ModernGreekProfile) Language() string { return "el" }
+func ModernGreek() ModernGreekProfile { return ModernGreekProfile{} }
+func (ModernGreekProfile) Name() string {
+	return ModernGreekProfileName
+}
+
+func (p ModernGreekProfile) Version() string {
+	if p.version == "" {
+		return ModernGreekProfileVersion
+	}
+	return p.version
+}
+func (ModernGreekProfile) Language() string { return modernGreekLanguage }
 func (ModernGreekProfile) Canonical(value string) string {
-	return LanguageNeutralProfile{}.Canonical(value)
+	// Clean the edges before and after normalizing, exactly as the producer
+	// does: the analyzer may leave decoration separated by whitespace
+	// (*« S. »*), and the second clean removes what the first exposed.
+	value = cleanLemmaEdges(value)
+	value = unicodeCasefold.String(norm.NFC.String(value))
+	value = strings.Join(strings.Fields(value), " ")
+	return cleanLemmaEdges(value)
 }
 
 // SearchKey normalizes display text for learner-facing search. It applies the

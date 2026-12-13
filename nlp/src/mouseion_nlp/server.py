@@ -5,59 +5,17 @@ from __future__ import annotations
 import os
 import sys
 from concurrent import futures
-from dataclasses import dataclass
 from typing import NoReturn
 
+# Offline mode must be on before Stanza imports transformers and huggingface_hub,
+# which read it once at import time. Keep this import above them.
+from . import offline  # isort: skip  # noqa: F401
 import grpc
 import stanza
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
-from stanza.models.common.constant import lcode2lang
 
-from .model_config import model_config_for_language
+from .languages import LanguageDescriptor, configured_languages
 from .producer import Producer, SourceDocument
-
-SUPPORTED_FEATURES = ("tokenize", "pos", "lemma", "depparse")
-NER_FEATURE = "ner"
-
-
-@dataclass
-class LanguageDescriptor:
-    """Configured language metadata and its independently tracked runtime state."""
-
-    language: str
-    display_name: str
-    supported_features: tuple[str, ...]
-    model_version: str = ""
-    normalization_profile: str = ""
-    normalization_version: str = ""
-    native_tag_scheme: str = ""
-    ready: bool = False
-
-
-def supported_features(language: str) -> tuple[str, ...]:
-    """Return the public features the language's configured pipeline provides."""
-    processors = model_config_for_language(language).processors.split(",")
-    if NER_FEATURE in processors:
-        return (*SUPPORTED_FEATURES, NER_FEATURE)
-    return SUPPORTED_FEATURES
-
-
-def configured_languages() -> list[LanguageDescriptor]:
-    """Return configured languages in stable code order, honoring the legacy setting."""
-    configured = os.getenv("MOUSEION_NLP_WARM_LANGUAGES")
-    if configured is None:
-        configured = os.getenv("MOUSEION_NLP_WARM_LANGUAGE", "de")
-    codes = sorted({code.strip().lower() for code in configured.split(",") if code.strip()})
-    if not codes:
-        codes = ["de"]
-    return [
-        LanguageDescriptor(
-            language=code,
-            display_name=lcode2lang.get(code, code),
-            supported_features=supported_features(code),
-        )
-        for code in codes
-    ]
 
 
 class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):

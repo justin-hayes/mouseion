@@ -352,10 +352,11 @@ var frenchContextStopWords = map[string]struct{}{
 }
 
 // functionContextStopWords are the function words that leave vocabulary
-// eligibility in their language (ADR 0140, #3876); they are no Lesk signal
-// either. They derive from domain.FunctionWordLemmas, so they cannot drift from
-// the eligibility list.
+// eligibility in their language (ADR 0140, #3876, #3936); they are no Lesk
+// signal either. They derive from domain.FunctionWordLemmas, so they cannot
+// drift from the eligibility list.
 var functionContextStopWords = map[string]map[string]struct{}{
+	"el":  lexicalFunctionWordSet("el"),
 	"grc": lexicalFunctionWordSet("grc"),
 	"la":  lexicalFunctionWordSet("la"),
 	"it":  lexicalFunctionWordSet("it"),
@@ -387,7 +388,10 @@ func isContextWord(language, word string) bool {
 	}
 	switch canonicalization.NormalizeLanguage(language) {
 	case "el":
-		_, stop := greekContextStopWords[word]
+		if _, stop := greekContextStopWords[word]; stop {
+			return false
+		}
+		_, stop := functionContextStopWords["el"][word]
 		return !stop
 	case "fr":
 		_, stop := frenchContextStopWords[word]
