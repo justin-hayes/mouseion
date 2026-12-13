@@ -5,7 +5,7 @@ Compares Stanza's French default lemma package (`lemma: combined_nocharlm`, used
 ## Provenance
 
 - Corpus: `nlp/tests/testdata/french_golden_corpus.json` — Pinned-model golden corpus for French. Section one is the 47-string French regression corpus made of the #2152 probe's 17 approved inputs, 5 typographic-apostrophe copies and 25 extended inputs; the last five extended inputs add en-dash, horizontal-bar and lone-opening-guillemet dialogue. Its expected sentences, tokens, lemmas and target anchors are the reviewed observations. Section two is the #3898 probe's 90-string learner-outcome corpus (552 targets): each target records the reviewed canonical lemma, UPOS and vocabulary decision with its corpus fixes applied, and any invariant the pinned model still gets wrong is in the allowlist, owned by the ticket that repairs it or recording an accepted model limit. Sentence boundaries include the ADR 0102 dialogue repairs.
-- Corpus SHA-256: `b5c48c25689570e3ada32430bc4f427e582a239002a036698aaa4c132e1134b3`
+- Corpus SHA-256: `96d6bbcb9a21e1bf1440c14a3f75caf4a01cb61b1eb68710aad7f9f56527e642`
 - Stanza version: `1.15.1`
 - Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the variant lemma checkpoint)
 - Regenerate: `STANZA_RESOURCES_DIR=.stanza_resources PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_french_lemma_package.py`
