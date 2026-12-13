@@ -78,10 +78,12 @@ classes from #2325:
 - **Pronominal senses** — `fr-se-douter` (*se douter*), `fr-s-apercevoir`
   (*s'apercevoir*) and `fr-s-attendre` (*s'attendre*) use the reflexive sense,
   so each Gloss must prefer it over the base verb's literal meaning.
-- **Gender doublets** — `fr-livre-feminine`, `fr-tour-feminine` and
-  `fr-mode-feminine` disambiguate *livre*, *tour* and *mode* by the sentence's
-  article: *une livre* is a pound, *la tour* is a tower and *la mode* is fashion,
-  while the masculine forms mean a book, a turn and a method.
+- **Gender doublets** — `fr-livre-feminine`/`fr-livre-masculine`,
+  `fr-tour-feminine`/`fr-tour-masculine` and
+  `fr-mode-feminine`/`fr-mode-masculine` disambiguate *livre*, *tour* and *mode*
+  by the article: *une livre* is a pound and *un livre* a book; *la tour* is a
+  tower and *le tour* a turn or a trick; *la mode* is fashion and *le mode* a
+  method.
 
 `cmd/glossreview/testdata/gloss_review_cases_v1.json` and
 `gloss_review_cases_v2.json` preserve the earlier sets, and a test asserts every
@@ -211,7 +213,7 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   *andare in giro per la città*, whose Gloss must be "around", not the
   sentence's verb ("to go around"), and the German *Er gab den Löffel ab.*
   against *den Löffel abgeben* ("to kick the bucket"), *Er stattete ihr einen
-  Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), and *Sie fiel
+  Besuch ab.* against *einen Besuch abstatten* ("to pay a visit"), *Sie fiel
   ihm in den Rücken.* against *jemandem in den Rücken fallen* ("to stab in the
   back"), and the French *Il s'en est pris à son frère.* against *s'en prendre
   à* ("to blame"). Each must be confirmed with a citation-form Gloss.
@@ -226,7 +228,7 @@ cards 8 and 18 of the failed v2 re-run (#2389); v4 adds the German cases from
   whose dictionary senses list only "with respect to" and "in relation to", and
   *casa isolata* for a remote house beyond the hills, whose senses list only
   "detached house" and "homestead", and the French *Elle s'en fait pour lui.*
-  against *en fait*, where the clitic *en* plus *fait* form *s'en faire* ("to
+  against *en fait*, where the clitic *en* plus *fait* forms *s'en faire* ("to
   worry"). No candidate sense fits, so each must return `ambiguous` rather than
   a Gloss from context.
 - **Lemma-card controls** — *gamba* and *Arm*. Each records the idiom sentence

@@ -82,12 +82,15 @@ func TestEmbeddedCaseSetCoversEveryReviewClassAndLanguage(t *testing.T) {
 	t.Run("the French cases cover pronominal senses and gender doublets", func(t *testing.T) {
 		byID := casesByID(cases)
 		for id, gloss := range map[string]string{
-			"fr-se-douter":      "to suspect",
-			"fr-s-apercevoir":   "to realize",
-			"fr-s-attendre":     "to expect",
-			"fr-livre-feminine": "pound",
-			"fr-tour-feminine":  "tower",
-			"fr-mode-feminine":  "fashion",
+			"fr-se-douter":       "to suspect",
+			"fr-s-apercevoir":    "to realize",
+			"fr-s-attendre":      "to expect",
+			"fr-livre-feminine":  "pound",
+			"fr-tour-feminine":   "tower",
+			"fr-mode-feminine":   "fashion",
+			"fr-livre-masculine": "book",
+			"fr-tour-masculine":  "trick",
+			"fr-mode-masculine":  "method",
 		} {
 			t.Run(id, func(t *testing.T) {
 				require.Equal(t, "fr", byID[id].Language)
@@ -326,15 +329,15 @@ func TestRunWithEnvironmentWritesTheDatedReportAndSummary(t *testing.T) {
 	for name, fragment := range map[string]string{
 		"report title":  "# Contextual Gloss review — `translation-v16-citation-form-gloss`",
 		"report date":   "- Date: 2026-10-29",
-		"full case set": "- Case set: `gloss-review-v3` (31 cases)",
-		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 31/31 (100.0%)",
+		"full case set": "- Case set: `gloss-review-v3` (34 cases)",
+		"contains rate": "Full review-corpus \"Gloss contains translation\" rate: 34/34 (100.0%)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Contains(t, string(rendered), fragment)
 		})
 	}
 	t.Run("stdout", func(t *testing.T) {
-		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=31")
+		require.Contains(t, output.String(), "gloss review report written: path="+path+" cases=34")
 	})
 }
 

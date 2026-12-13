@@ -457,8 +457,9 @@
       "kind": "positive",
       "headword": "s'en prendre à",
       "matched_forms": [
-        "s'en",
-        "prendre",
+        "s'",
+        "en",
+        "pris",
         "à"
       ],
       "sentence": "Il s'en est pris à son frère après la dispute.",
@@ -491,7 +492,7 @@
           "gloss": "actually; in fact (really)"
         }
       ],
-      "notes": "Findings D11: the matcher can pair the clitic en with fait, but the sentence uses s'en faire (to worry) and no en fait sense fits, so the card must be omitted."
+      "notes": "The matcher can pair the clitic en with fait, but the sentence uses s'en faire (to worry) and no en fait sense fits, so the card must be omitted."
     },
     {
       "id": "fr-en-fait-en-tenir",
@@ -509,7 +510,7 @@
           "gloss": "actually; in fact (really)"
         }
       ],
-      "notes": "Findings D11: here en is a pronoun and faits is the literal noun 'facts', not the adverbial en fait, so the card must be omitted."
+      "notes": "Here en is a pronoun and faits is the literal noun 'facts', not the adverbial en fait, so the card must be omitted."
     }
   ]
 }

@@ -615,7 +615,10 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "to suspect, to have an inkling (reflexive)"
+          "gloss": "to suspect, to have an inkling",
+          "tags": [
+            "reflexive"
+          ]
         }
       ],
       "expected_verdict_class": "protected_win",
@@ -642,7 +645,10 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "to realize, to become aware (of), to notice (reflexive)"
+          "gloss": "to realize, to become aware (of), to notice",
+          "tags": [
+            "reflexive"
+          ]
         }
       ],
       "expected_verdict_class": "protected_win",
@@ -669,7 +675,10 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "to expect (reflexive)"
+          "gloss": "to expect",
+          "tags": [
+            "reflexive"
+          ]
         }
       ],
       "expected_verdict_class": "protected_win",
@@ -689,14 +698,16 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "book (masculine)"
+          "gloss": "book",
+          "gender": "Masc"
         },
         {
           "evidence_id": "wikt:fr:livre:2",
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "pound (unit of weight, feminine)"
+          "gloss": "pound (unit of weight)",
+          "gender": "Fem"
         }
       ],
       "expected_verdict_class": "protected_win",
@@ -716,14 +727,16 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "tower (feminine)"
+          "gloss": "tower",
+          "gender": "Fem"
         },
         {
           "evidence_id": "wikt:fr:tour:2",
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "turn, circumference (masculine)"
+          "gloss": "turn, circumference",
+          "gender": "Masc"
         }
       ],
       "expected_verdict_class": "protected_win",
@@ -743,19 +756,116 @@
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "fashion, trend (feminine)"
+          "gloss": "fashion, trend",
+          "gender": "Fem"
         },
         {
           "evidence_id": "wikt:fr:mode:2",
           "source": "wiktionary",
           "origin": "Kaikki.org Wiktextract enwiktionary",
           "version": "review-v15",
-          "gloss": "method, means, way, mode (masculine)"
+          "gloss": "method, means, way, mode",
+          "gender": "Masc"
         }
       ],
       "expected_verdict_class": "protected_win",
       "expected_gloss": "fashion",
       "notes": "Gender doublet: la mode is fashion; le mode is a method. The article decides."
+    },
+    {
+      "id": "fr-livre-masculine",
+      "language": "fr",
+      "lemma": "livre",
+      "upos": "NOUN",
+      "target_form": "livre",
+      "sentence": "Il lit un livre passionnant.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:livre:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "book",
+          "gender": "Masc"
+        },
+        {
+          "evidence_id": "wikt:fr:livre:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "pound (unit of weight)",
+          "gender": "Fem"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "book",
+      "notes": "Gender doublet: le livre is a book; une livre is a pound of weight. The article decides."
+    },
+    {
+      "id": "fr-tour-masculine",
+      "language": "fr",
+      "lemma": "tour",
+      "upos": "NOUN",
+      "target_form": "tour",
+      "sentence": "Le tour de magie a étonné les enfants.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:tour:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "tower",
+          "gender": "Fem"
+        },
+        {
+          "evidence_id": "wikt:fr:tour:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "turn, circumference",
+          "gender": "Masc"
+        },
+        {
+          "evidence_id": "wikt:fr:tour:3",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "trick (e.g. magic trick, card trick)",
+          "gender": "Masc"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "trick",
+      "notes": "Gender doublet: le tour can be a turn or a trick; la tour is a tower. The article and the sentence decide."
+    },
+    {
+      "id": "fr-mode-masculine",
+      "language": "fr",
+      "lemma": "mode",
+      "upos": "NOUN",
+      "target_form": "mode",
+      "sentence": "Choisis le mode de paiement qui te convient.",
+      "evidence": [
+        {
+          "evidence_id": "wikt:fr:mode:1",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "fashion, trend",
+          "gender": "Fem"
+        },
+        {
+          "evidence_id": "wikt:fr:mode:2",
+          "source": "wiktionary",
+          "origin": "Kaikki.org Wiktextract enwiktionary",
+          "version": "review-v15",
+          "gloss": "method, means, way, mode",
+          "gender": "Masc"
+        }
+      ],
+      "expected_verdict_class": "protected_win",
+      "expected_gloss": "method",
+      "notes": "Gender doublet: le mode is a method or way; la mode is fashion. The article decides."
     }
   ]
 }
