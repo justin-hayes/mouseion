@@ -645,7 +645,7 @@
       {
        "surface": "arrossì",
        "raw_lemma": "arrossiressiessiassiassiare",
-       "canonical_lemma": "arrossiressiessiassiassiare",
+       "canonical_lemma": "arrossire",
        "pos": "VERB",
        "span": [
         77,
@@ -716,7 +716,8 @@
         77,
         84
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "tornò",
@@ -5034,7 +5035,7 @@
       {
        "surface": "pentito",
        "raw_lemma": "pentito",
-       "canonical_lemma": "pentito",
+       "canonical_lemma": "pentire",
        "pos": "VERB",
        "span": [
         5,
@@ -5189,7 +5190,8 @@
         12
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "pending_policy": true,
+       "repaired": true
       },
       {
        "form": "pronunciate",
@@ -5261,7 +5263,7 @@
       {
        "surface": "accorse",
        "raw_lemma": "accorrere",
-       "canonical_lemma": "accorrere",
+       "canonical_lemma": "accorgere",
        "pos": "VERB",
        "span": [
         11,
@@ -5402,7 +5404,8 @@
         18
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "pending_policy": true,
+       "repaired": true
       },
       {
        "form": "rimasta",
@@ -5688,7 +5691,7 @@
       {
        "surface": "addormentati",
        "raw_lemma": "addormentato",
-       "canonical_lemma": "addormentato",
+       "canonical_lemma": "addormentare",
        "pos": "VERB",
        "span": [
         9,
@@ -5946,7 +5949,8 @@
         9,
         21
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "arrabbiati",
@@ -10006,7 +10010,7 @@
       {
        "surface": "spensero",
        "raw_lemma": "spendere",
-       "canonical_lemma": "spendere",
+       "canonical_lemma": "spegnere",
        "pos": "VERB",
        "span": [
         91,
@@ -10117,7 +10121,8 @@
         91,
         99
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "luci",
@@ -26925,66 +26930,6 @@
   }
  ],
  "allowlist": [
-  {
-   "scope": "target",
-   "id": "encl-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "span": [
-    77,
-    84
-   ],
-   "ticket": "#3884"
-  },
-  {
-   "scope": "target",
-   "id": "refl-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "span": [
-    5,
-    12
-   ],
-   "ticket": "#3884"
-  },
-  {
-   "scope": "target",
-   "id": "refl-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "span": [
-    11,
-    18
-   ],
-   "ticket": "#3884"
-  },
-  {
-   "scope": "target",
-   "id": "refl-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "span": [
-    9,
-    21
-   ],
-   "ticket": "#3884"
-  },
-  {
-   "scope": "target",
-   "id": "elis-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-error",
-   "span": [
-    91,
-    99
-   ],
-   "ticket": "#3884"
-  },
   {
    "scope": "target",
    "id": "acc-05",
