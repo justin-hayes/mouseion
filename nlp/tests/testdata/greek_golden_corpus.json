@@ -35399,30 +35399,6 @@
   },
   {
    "scope": "target",
-   "id": "wp-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    4,
-    8
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "wp-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    2,
-    8
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "wp-02",
    "check": "python",
    "invariant": "lemma",
@@ -35599,7 +35575,7 @@
     26,
     32
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35723,42 +35699,6 @@
   },
   {
    "scope": "target",
-   "id": "wp-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    39,
-    48
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    5,
-    11
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    24,
-    28
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "vi-01",
    "check": "python",
    "invariant": "lemma",
@@ -35768,30 +35708,6 @@
     46
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "vi-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    47,
-    51
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    53,
-    58
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -35810,24 +35726,12 @@
    "id": "vi-03",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     43,
     47
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    52,
-    57
-   ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; καφέ is also a noun (brown, café, coffee) with its own headword in the same POS, so folding it into καφές would rewrite the ordinary noun. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -35855,30 +35759,6 @@
   },
   {
    "scope": "target",
-   "id": "vi-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    45,
-    50
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    63,
-    68
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "vi-05",
    "check": "python",
    "invariant": "lemma",
@@ -35887,31 +35767,7 @@
     4,
     10
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    16,
-    22
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "vi-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    0,
-    3
-   ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35935,7 +35791,7 @@
     24,
     28
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -35983,7 +35839,7 @@
     4,
     12
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36019,7 +35875,7 @@
     51,
     59
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36031,7 +35887,7 @@
     10,
     18
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36044,78 +35900,6 @@
     26
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "mp-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    8,
-    15
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    17,
-    24
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    37,
-    47
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    61,
-    69
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mp-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    0,
-    8
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -36136,18 +35920,6 @@
    "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
-    37,
-    48
-   ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
-  },
-  {
-   "scope": "target",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
     65,
     69
    ],
@@ -36155,39 +35927,15 @@
   },
   {
    "scope": "target",
-   "id": "mp-08",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    87,
-    93
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "pt-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    0,
-    5
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "pt-02",
    "check": "python",
    "invariant": "upos",
-   "defect": "lemma-invented",
+   "defect": "accepted-model-limit",
    "span": [
     0,
     5
    ],
-   "ticket": "#3940"
+   "reason": "the dictionary lists είμαι as VERB; the reviewed AUX is the corpus's copula label, which no form-table repair or reviewed lemma exception can derive from the Dictionary. The lemma repair already moved the token to είμαι, and the reviewed label is the probe's."
   },
   {
    "scope": "target",
@@ -36275,30 +36023,6 @@
   },
   {
    "scope": "target",
-   "id": "na-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    21,
-    27
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "na-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    58,
-    65
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "na-07",
    "check": "python",
    "invariant": "lemma",
@@ -36331,7 +36055,7 @@
     19,
     26
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36356,18 +36080,6 @@
     2
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "ct-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    3,
-    9
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -36451,19 +36163,7 @@
     37,
     44
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "ct-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    48,
-    57
-   ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -36494,18 +36194,6 @@
    "id": "ct-07",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    9,
-    15
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "ct-07",
-   "check": "python",
-   "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
     40,
@@ -36524,18 +36212,6 @@
     2
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "fw-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    3,
-    10
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -36563,18 +36239,6 @@
   },
   {
    "scope": "target",
-   "id": "fw-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    78,
-    83
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "fw-04",
    "check": "python",
    "invariant": "upos",
@@ -36590,18 +36254,6 @@
    "id": "fw-05",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-wrong-real-word",
-   "span": [
-    0,
-    3
-   ],
-   "ticket": "#3941"
-  },
-  {
-   "scope": "target",
-   "id": "fw-05",
-   "check": "python",
-   "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
     4,
@@ -36620,30 +36272,6 @@
     6
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "fw-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    7,
-    12
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "fw-05",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    7,
-    12
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -36685,18 +36313,6 @@
    "scope": "target",
    "id": "fw-07",
    "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    3,
-    10
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "fw-07",
-   "check": "python",
    "invariant": "upos",
    "defect": "accepted-model-limit",
    "span": [
@@ -36722,24 +36338,24 @@
    "id": "fw-07",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     28,
     32
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μόνο is a common adverb (only) and conjunction, and the adjective form of μόνος has no unique same-POS headword. The reviewed adjective label is the probe's contextual reading."
   },
   {
    "scope": "target",
    "id": "fw-07",
    "check": "python",
    "invariant": "upos",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     28,
     32
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μόνο is a common adverb (only) and conjunction, and the adjective form of μόνος has no unique same-POS headword. The reviewed adjective label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -36752,18 +36368,6 @@
     7
    ],
    "ticket": "#3941"
-  },
-  {
-   "scope": "target",
-   "id": "sb-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    60,
-    65
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -36782,24 +36386,12 @@
    "id": "sb-04",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
-   "span": [
-    8,
-    14
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     21,
     25
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; μήλα also has its own noun sense (dodgeball) in the same POS, so the table leaves the analyzer's noun lemma. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -36944,30 +36536,6 @@
     34
    ],
    "reason": "no Greek NER package is pinned, so the month name Μαΐου is tagged a common noun and keeps its diaeresis; the reviewed label is PROPN and not vocabulary"
-  },
-  {
-   "scope": "target",
-   "id": "or-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    44,
-    49
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "or-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    74,
-    81
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -37175,30 +36743,6 @@
   },
   {
    "scope": "target",
-   "id": "or-05",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    8,
-    14
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "or-06",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    48,
-    55
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "or-07",
    "check": "python",
    "invariant": "lemma",
@@ -37333,18 +36877,6 @@
    "scope": "target",
    "id": "or-09",
    "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    35,
-    42
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "or-09",
-   "check": "python",
    "invariant": "upos",
    "defect": "accepted-model-limit",
    "span": [
@@ -37352,30 +36884,6 @@
     72
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "or-09",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    100,
-    108
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "or-09",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-invented",
-   "span": [
-    100,
-    108
-   ],
-   "ticket": "#3940"
   },
   {
    "scope": "target",
@@ -37411,19 +36919,7 @@
     37,
     41
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "pn-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    46,
-    53
-   ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37502,12 +36998,12 @@
    "id": "pn-06",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     25,
     29
    ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; ήλιο is also the noun helium in the same POS, so the table leaves the analyzer's noun lemma. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -37559,18 +37055,6 @@
   },
   {
    "scope": "target",
-   "id": "mw-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    56,
-    62
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
    "id": "mw-03",
    "check": "python",
    "invariant": "lemma",
@@ -37600,34 +37084,10 @@
    "invariant": "lemma",
    "defect": "lemma-invented",
    "span": [
-    4,
-    10
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mw-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    36,
-    43
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "mw-04",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
     87,
     92
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37699,7 +37159,7 @@
     35,
     45
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37724,18 +37184,6 @@
     17
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "rg-01",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-wrong-real-word",
-   "span": [
-    22,
-    25
-   ],
-   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37819,7 +37267,7 @@
     7,
     11
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -37831,55 +37279,31 @@
     7,
     11
    ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
    "id": "rg-02",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-invented",
+   "defect": "accepted-model-limit",
    "span": [
     13,
     17
    ],
-   "ticket": "#3940"
+   "reason": "the form table maps πάμε to the dictionary's alt-of headword πάω; the #3927 doublet table (#3951) maps πάω to its main headword πηγαίνω. This identity is pending that policy, not the form table's."
   },
   {
    "scope": "target",
    "id": "rg-02",
    "check": "python",
    "invariant": "lemma",
-   "defect": "lemma-unlemmatised-inflected",
+   "defect": "accepted-model-limit",
    "span": [
     22,
     26
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "rg-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    42,
-    46
-   ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "rg-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "lemma-invented",
-   "span": [
-    42,
-    46
-   ],
-   "ticket": "#3940"
+   "reason": "the table repairs only a form whose index row has no ordinary sense; καφέ is also a noun (brown, café, coffee) with its own headword in the same POS, so folding it into καφές would rewrite the ordinary noun. The reviewed label is the probe's contextual reading."
   },
   {
    "scope": "target",
@@ -37891,19 +37315,7 @@
     62,
     68
    ],
-   "ticket": "#3940"
-  },
-  {
-   "scope": "target",
-   "id": "rg-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "lemma-invented",
-   "span": [
-    85,
-    91
-   ],
-   "ticket": "#3940"
+   "ticket": "#3941"
   },
   {
    "scope": "target",
@@ -38060,6 +37472,18 @@
     31
    ],
    "ticket": "#3941"
+  },
+  {
+   "scope": "target",
+   "id": "na-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    41,
+    48
+   ],
+   "reason": "the dictionary lists φτωχούς as a noun form of φτωχοί (\"the poor\"), while the reviewed label is the adjective φτωχός; the same-POS form table cannot tell the two readings apart. This is the probe's one non-diminutive false positive."
   }
  ]
 }

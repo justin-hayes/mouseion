@@ -36,6 +36,8 @@ type pipelineFixture struct {
 	entities   bool // Tag is inside a person entity
 	italian    bool // an Italian request gets ce l'ho fatta a superare l'esame
 	rewritten  bool // the Italian analysis gives fatta its farcela Full lemma
+	greek      bool // a Greek request gets είδα τον πατέρα
+	greekFixed bool // the later Greek analysis gives είδα its βλέπω headword
 	gate       chan error
 	// languages overrides the advertised languages; nil advertises German only.
 	languages []string
@@ -94,6 +96,7 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 	produced, profile := identity.Version, identity.Name
 	multiword, entities := p.multiword, p.entities
 	italian, rewritten := p.italian, p.rewritten
+	greek, greekFixed := p.greek, p.greekFixed
 	p.mu.Unlock()
 	if gate != nil {
 		if err := <-gate; err != nil {
@@ -101,6 +104,33 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 		}
 	}
 	length := uint64(len([]rune(req.Document.Text)))
+	if req.Language == "el" && greek {
+		eida := "έδω"
+		if greekFixed {
+			eida = "βλέπω"
+		}
+		patéra := "πατέρα"
+		token := func(surface, rawLemma, canonical, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
+			return analyzer.Token{
+				Surface: surface, RawLemma: rawLemma, CanonicalLemma: canonical, UPOS: domain.UPOS(upos),
+				Dependency: dependency, Head: head, Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
+			}
+		}
+		return analyzer.Result{
+			SchemaVersion: "1.0.0", Language: req.Language,
+			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
+			NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
+			Sentences: []analyzer.Sentence{{
+				Text: req.Document.Text,
+				Tokens: []analyzer.Token{
+					token("είδα", "έδω", eida, "VERB", "root", 0, 4, 0),
+					token("τον", "ο", "ο", "DET", "det", 5, 8, 2),
+					token("πατέρα", "πατέρα", patéra, "NOUN", "obj", 9, 15, 0),
+				},
+				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
+			}},
+		}, nil
+	}
 	if req.Language == "it" && italian {
 		fatta := "fare"
 		if rewritten {
@@ -793,6 +823,95 @@ func TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly(t
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)
 	assert.Empty(t, offers, "every Book is current again")
+}
+
+// TestRaisedGreekNormalizationVersionMovesEidaToVlepo holds ADR 0188 §2 and
+// §8 end to end for the dictionary-backed lemma repair. A Greek Book analysed
+// under version 9 is offered an update against version 10. The update moves
+// είδα from the invented έδω to βλέπω, keeps the raw lemma, carries a Lemma
+// correction on another word, and leaves German, Italian and French Books
+// untouched.
+func TestRaisedGreekNormalizationVersionMovesEidaToVlepo(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-greek-lemma")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"el", "de", "it", "fr"}
+	h.pipeline.greek = true
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: "9"},
+		"de": {Name: canonicalization.GermanPost1996().Name(), Version: canonicalization.GermanPost1996().Version()},
+		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
+	}
+	h.pipeline.mu.Unlock()
+
+	const greekText = "είδα τον πατέρα"
+	greek, greekSource, original := h.analyzedToReadBookTextIn(t, ctx, "greek-eida", "el", greekText)
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-eida", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian-eida", "it")
+	_, frenchSource, _ := h.analyzedToReadBookIn(t, ctx, "french-eida", "fr")
+	sources := []string{greekSource.ID, germanSource.ID, italianSource.ID, frenchSource.ID}
+
+	var oldCanonical string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "έδω", oldCanonical, "the pre-version-10 analysis keeps the invented lemma")
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err := h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,9,15,'πατέρασ','modern-greek','9',false)`, h.owner, greek.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["el"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion,
+	}
+	h.pipeline.greekFixed = true
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Greek Book is offered an update")
+	offer, offered := offers[greekSource.ID]
+	require.True(t, offered)
+	assert.NotContains(t, offers, germanSource.ID)
+	assert.NotContains(t, offers, italianSource.ID)
+	assert.NotContains(t, offers, frenchSource.ID)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.ModernGreekProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ModernGreekProfileVersion, offer.Target.NormalizationVersion)
+	assert.Equal(t, 1, offer.LemmaCorrections)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, greek.ID, greekSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, greek.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, greekSource.ID))
+
+	var canonical, raw string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma, raw_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, update.RunID).Scan(&canonical, &raw))
+	assert.Equal(t, "βλέπω", canonical, "the update moves είδα to its dictionary headword")
+	assert.Equal(t, "έδω", raw, "the raw lemma is preserved")
+
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "έδω", oldCanonical, "the earlier analysis is not rewritten")
+
+	var carried string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND start_offset=9`, h.owner, greek.ID, update.RunID).Scan(&carried))
+	assert.Equal(t, "πατέρασ", carried, "the Lemma correction on another word carries over")
 }
 
 // TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela holds ADR 0186
