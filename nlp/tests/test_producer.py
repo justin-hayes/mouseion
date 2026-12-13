@@ -5121,6 +5121,39 @@ def test_french_written_ordinals_are_emitted_num_and_lookalikes_stay() -> None:
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
 
 
+def test_french_written_ordinal_retags_without_an_adjective_reading() -> None:
+    """A French written ordinal is NUM whatever the analyzer's UPOS."""
+    sentence = _french_producer_sentence(
+        ("2e", "2e", "NOUN", "Number=Sing"),
+        ("XIXe", "xixe", "ADV", "NumType=Ord"),
+        ("Le", "le", "ADJ", None),
+        ("Ce", "ce", "ADJ", None),
+    )
+
+    artifact = _analyze_french_sentence(sentence)
+
+    assert [token.pos for token in artifact.sentences[0].tokens] == ["NUM", "NUM", "ADJ", "ADJ"]
+    assert [token.raw_lemma for token in artifact.sentences[0].tokens][:2] == ["2e", "xixe"]
+
+
+def test_italian_ordinal_retag_still_requires_an_adjective() -> None:
+    """Italian keeps its rule: only an ADJ with NumType=Ord becomes NUM."""
+    sentence = SimpleNamespace(
+        text="Il XIX secolo",
+        tokens=[
+            SimpleNamespace(words=[word("Il", "il", "DET", None, 0, 2)]),
+            SimpleNamespace(words=[word("XIX", "XIX", "NOUN", "NumType=Ord", 3, 6)]),
+            SimpleNamespace(words=[word("secolo", "secolo", "NOUN", None, 7, 13)]),
+        ],
+    )
+
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    ).analyze(sentence.text, "it")
+
+    assert [token.pos for token in artifact.sentences[0].tokens] == ["DET", "NOUN", "NOUN"]
+
+
 def test_ordinal_rule_ignores_a_lone_roman_letter_tagged_as_an_adjective() -> None:
     """A single Roman letter plus *e* is a word, not an ordinal, without NumType."""
     text = "Le"
@@ -5261,6 +5294,67 @@ def test_french_rejoins_a_split_compound_as_the_dictionary_headword() -> None:
     assert (merged.location.start_offset, merged.location.end_offset) == (6, 17)
     assert merged.morphology == {"Gender": "Masc", "Number": "Sing"}
     assert sentence.tokens[3].head == 1, "the dropped half's dependents follow the merged word"
+
+
+def test_french_imperative_clitic_split_is_not_remerged_into_the_noun() -> None:
+    """*Rendez-vous à la gare* keeps its imperative reading, not the noun."""
+    text = "Rendez-vous à la gare ."
+    tokens = [
+        token(
+            "Rendez",
+            word(
+                "Rendez",
+                "rendre",
+                "VERB",
+                "Mood=Imp|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin",
+                0,
+                6,
+                id=1,
+                head=0,
+            ),
+        ),
+        token("-vous", word("vous", "vous", "PRON", None, 6, 11, id=2, head=1, deprel="obj")),
+        token("à", word("à", "à", "ADP", None, 12, 13, id=3, head=6, deprel="case")),
+        token("la", word("la", "le", "DET", None, 14, 16, id=4, head=6, deprel="det")),
+        token("gare", word("gare", "gare", "NOUN", None, 17, 21, id=5, head=1, deprel="obl")),
+        token(".", word(".", ".", "PUNCT", None, 22, 23, id=6, head=1, deprel="punct")),
+    ]
+
+    sentence = _french_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Rendez",
+        "vous",
+        "à",
+        "la",
+        "gare",
+        ".",
+    ]
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == ("rendre", "VERB")
+
+
+def test_french_inversion_keeps_an_auxiliary_host_as_aux() -> None:
+    """*Qui êtes-vous ?* splits *être* as AUX, so it stays vocabulary-ineligible."""
+    sentence = _french_producer_sentence(
+        ("Qui", "qui", "PRON", None),
+        (
+            "êtes-vous",
+            "être",
+            "AUX",
+            "Mood=Ind|Number=Plur|Person=2|Tense=Pres|VerbForm=Fin",
+        ),
+    )
+    sentence.text = "Qui êtes-vous ?"
+
+    artifact = _analyze_french_sentence(sentence)
+
+    assert [
+        (token.surface, token.canonical_lemma, token.pos) for token in artifact.sentences[0].tokens
+    ] == [
+        ("Qui", "qui", "PRON"),
+        ("êtes", "être", "AUX"),
+        ("vous", "vous", "PRON"),
+    ]
 
 
 def test_french_rejoins_presqu_ile_as_one_noun() -> None:
@@ -5563,6 +5657,83 @@ def test_french_clitic_repair_leaves_an_already_split_cluster_alone() -> None:
     repaired = repair_french_clitic_tokens(tokens)
 
     assert repaired == tokens
+
+
+def test_french_clitic_repair_leaves_a_cluster_without_offsets_alone() -> None:
+    """A word without analyzer offsets keeps its cluster rather than dangle."""
+    broken = SimpleNamespace(
+        text="Donne-moi",
+        start_char=0,
+        end_char=9,
+        words=[
+            SimpleNamespace(
+                text="Donne-moi",
+                lemma="donner",
+                upos="VERB",
+                feats=None,
+                start_char=None,
+                end_char=9,
+                id=1,
+                head=0,
+                deprel="root",
+                xpos=None,
+            )
+        ],
+    )
+
+    assert repair_french_clitic_tokens([broken]) == [broken]
+
+
+def test_french_clitic_host_rejects_decoration_and_too_short_a_host() -> None:
+    """Edge punctuation and a one-letter host keep the written form whole."""
+    assert french_clitic_split("Donne-moi!", "VERB") is None
+    assert french_clitic_split("a-y", "VERB") is None
+
+
+def test_french_host_lemma_candidates_follow_the_ending_rule() -> None:
+    """Unreviewed endings generate candidates before the frequency table rejects them."""
+    for cluster in ("zzzons-nous", "zzzes-moi", "zzzis-moi", "zzzit-moi"):
+        assert french_clitic_split(cluster, "VERB") is None, cluster
+
+
+def test_french_compound_run_skips_a_multiword_token_and_a_space() -> None:
+    """A run that meets a Multiword token or an internal space stops merging."""
+    multiword = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 0, 6, id=1)),
+        token(
+            "vous",
+            word("vous", "vous", "PRON", None, 6, 10, id=2),
+            word("vous", "vous", "PRON", None, 10, 14, id=3),
+        ),
+    ]
+    assert producer_module._french_compound_run(multiword, 0) is None
+
+    spaced = [
+        token("rendez", word("rendez", "rendre", "NOUN", None, 0, 6, id=1)),
+        token("vous x", word("vous", "vous", "PRON", None, 6, 12, id=2)),
+    ]
+    assert producer_module._french_compound_run(spaced, 0) is None
+
+
+def test_french_joined_surface_rejects_whitespace() -> None:
+    assert producer_module._french_joined_surface([token("a b")], 0, 0) is None
+
+
+def test_dialogue_offsets_return_none_when_a_token_is_missing() -> None:
+    assert producer_module._source_token_spans([["absent"]], "") is None
+
+
+def test_french_head_guard_rejects_a_self_or_out_of_range_head() -> None:
+    exception = FrenchLemmaException(
+        lemma="semblant",
+        head_lemma="faire",
+        head_dependencies=frozenset({"obj"}),
+    )
+    self_head = [SimpleNamespace(head=0, dependency="obj", canonical_lemma="faire")]
+    assert producer_module.Producer._french_head_matches(self_head, 0, exception) is False
+
+    out_of_range = [SimpleNamespace(head=5, dependency="obj", canonical_lemma="faire")]
+    assert producer_module.Producer._french_head_matches(out_of_range, 0, exception) is False
 
 
 def _french_producer_sentence(*parts: tuple[str, str, str, str | None]) -> SimpleNamespace:

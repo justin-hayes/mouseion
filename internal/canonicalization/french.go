@@ -17,24 +17,25 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	//
-	// Version 8 retags a negative *plus* as PART; version 7 rejoins a sentence
-	// the producer's tokenizer splits after a semicolon when the next one
-	// starts lower-case in the same paragraph; version 6 gives a known analyzer
-	// lemma error its reviewed canonical lemma from the
+	// Version 1 stays registered for reproducible historical analysis. Version
+	// 2 records the dialogue segmentation that keeps an en dash or horizontal
+	// bar with the line it introduces. Version 3 keeps Multiword tokens in the
+	// analysis (ADR 0150). Version 4 adds Named entities (ADR 0148). Version 5
+	// retags a written ordinal (*XIXe*, *2e*, *IIIe*) NUM so it is never
+	// vocabulary, while a spelled-out ordinal stays an adjective. Version 6
+	// gives a known analyzer lemma error its reviewed canonical lemma from the
 	// surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* ->
-	// *croître*, *faire semblant* -> NOUN *semblant*); version 5 retags a
-	// written ordinal (*XIXe*, *2e*, *IIIe*) NUM so it is never vocabulary,
-	// while a spelled-out ordinal stays an adjective; version 4 adds Named
-	// entities (ADR 0148); version 9 rejoins a French compound the analyzer
-	// split at a hyphen or apostrophe when the joined written form is a
-	// committed dictionary headword (*rendez-vous*, *presqu'île*,
-	// *entr'ouvrit*), using the dictionary's current headword as the canonical
-	// lemma; version 10 splits a hyphenated imperative cluster the analyzer
-	// left whole into its verb and clitic words (*Donne-le-moi*, *Attends-moi*,
-	// *Vas-y*, *Prends-en*), guarded by the same dictionary headword and by the
-	// French Study frequency table; version 2 records the dialogue segmentation
-	// that keeps an en dash or horizontal bar with the line it introduces;
-	// version 1 stays registered for reproducible historical analysis.
+	// *croître*, *faire semblant* -> NOUN *semblant*). Version 7 rejoins a
+	// sentence the producer's tokenizer splits after a semicolon when the next
+	// one starts lower-case in the same paragraph. Version 8 retags a negative
+	// *plus* as PART. Version 9 rejoins a French compound the analyzer split at
+	// a hyphen or apostrophe when the joined written form is a committed
+	// dictionary headword (*rendez-vous*, *presqu'île*, *entr'ouvrit*), using
+	// the dictionary's current headword as the canonical lemma. Version 10
+	// splits a hyphenated imperative cluster the analyzer left whole into its
+	// verb and clitic words (*Donne-le-moi*, *Attends-moi*, *Vas-y*,
+	// *Prends-en*), guarded by the same dictionary headword and by the French
+	// Study frequency table.
 	FrenchProfileName    = "french"
 	FrenchProfileVersion = "10"
 

@@ -83,23 +83,7 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148). Version 5 retags a written ordinal
-# (*XIXe*, *2e*, *IIIe*) NUM so eligibility keeps it out of vocabulary, while a
-# spelled-out ordinal (*deuxième*) stays an adjective. Version 6 gives a known
-# analyzer lemma error its reviewed canonical lemma from the
-# surface+UPOS+morphology exception table (*tue* -> *taire*, *crû* -> *croître*,
-# *faire semblant* -> NOUN *semblant*). Version 7 rejoins a sentence the
-# tokenizer splits after a semicolon when the next one starts lower-case and
-# stays in the same paragraph, and version 8 retags a negative *plus* as PART so
-# it is never vocabulary. Version 9 rejoins an analyzer split French compound
-# when the joined written form is a committed dictionary headword
-# (*rendez-vous*, *presqu'île*, *entr'ouvrit*). Version 10 splits a hyphenated
-# imperative cluster the analyzer left whole into its verb and clitic words
-# (*Donne-le-moi*, *Attends-moi*, *Vas-y*, *Prends-en*), using a closed
-# clitic-suffix chain guarded by the same dictionary headword and by the French
-# Study frequency table. Later French producer repairs raise this version, and
-# only this one, so an existing French Book is offered an Analysis update
-# without touching another language.
+# Per-version French history: internal/canonicalization/french.go.
 FRENCH_NORMALIZATION_VERSION = "10"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
@@ -162,18 +146,21 @@ FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$"
 FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
 
 
-def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
+def _retag_written_ordinals(
+    tokens: list[Any], is_written_ordinal: Callable[[Any], bool], *, require_adjective: bool = True
+) -> None:
     """Emit a written ordinal as NUM so it is never vocabulary.
 
     Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
     keeps it out of vocabulary while the raw lemma and source text stay
     untouched. A spelled-out ordinal carries no written form and stays an
     adjective. Italian and French share this rule and differ only in which
-    surfaces and tags mark the ordinal. Both retag only an ADJ token: a written
-    form the analyzer tagged another part of speech is left alone.
+    surfaces and tags mark the ordinal. Italian retags only an ADJ token;
+    French applies its surface rule whatever the analyzer's UPOS, because a
+    *2e* tagged NOUN or an *XIXe* tagged ADV is still a written ordinal.
     """
     for token in tokens:
-        if token.pos == "ADJ" and is_written_ordinal(token):
+        if (token.pos == "ADJ" or not require_adjective) and is_written_ordinal(token):
             token.pos = "NUM"
 
 
@@ -574,14 +561,22 @@ def french_compound_headwords() -> dict[str, tuple[str, str]]:
     return load_french_compound_headwords()
 
 
-def _french_folded_compound(surface: str) -> str:
-    """Return a French written form folded for the compound-headword lookup."""
-    return _clean_surface(unicodedata.normalize("NFC", surface)).casefold().replace("\u2019", "'")
+def _french_nfc_folded_surface(text: str) -> str:
+    """Return a French written form NFC-composed and folded for table lookups.
+
+    NFC composition comes first so a decomposed surface matches the composed
+    keys of the compound and lemma-exception tables.
+    """
+    return (
+        _clean_surface(unicodedata.normalize("NFC", text))
+        .casefold()
+        .replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+    )
 
 
 def french_hyphenates_a_clitic(surface: str) -> bool:
     """Say whether a French written form ends in a pronoun clitic chain."""
-    folded = _french_folded_compound(surface)
+    folded = _french_nfc_folded_surface(surface)
     return any(folded.endswith(suffix) for suffix in FRENCH_CLITIC_SUFFIXES)
 
 
@@ -596,7 +591,7 @@ def french_compound_headword(surface: str) -> tuple[str, str] | None:
     lists the written form, so the guard refuses it; a noun that happens to end
     in a clitic-looking word (*rendez-vous*) is still a compound.
     """
-    folded = _french_folded_compound(surface)
+    folded = _french_nfc_folded_surface(surface)
     entry = french_compound_headwords().get(folded)
     if entry is None:
         return None
@@ -608,7 +603,7 @@ def french_compound_headword(surface: str) -> tuple[str, str] | None:
 
 def french_is_elided_function_word(surface: str) -> bool:
     """Say whether a French surface is an elided function word that never merges."""
-    return _french_folded_compound(surface) in FRENCH_ELIDED_FUNCTION_WORDS
+    return _french_nfc_folded_surface(surface) in FRENCH_ELIDED_FUNCTION_WORDS
 
 
 # The closed clitic suffixes a hyphenated imperative cluster may carry (#3907).
@@ -2117,11 +2112,6 @@ def _italian_folded_surface(text: str) -> str:
     return _clean_surface(text).casefold().replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
 
 
-def _french_folded_surface(text: str) -> str:
-    """Return a French written form folded for the lemma-exception table."""
-    return _clean_surface(text).casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
-
-
 def _split_italian_contraction(
     token: Any, written_form: str, next_id: int
 ) -> tuple[_SyntheticToken, int]:
@@ -2442,6 +2432,37 @@ def _french_joined_surface(tokens: list[Any], first: int, last: int) -> str | No
     return joined
 
 
+def _french_split_reads_as_imperative_clitic(tokens: list[Any], first: int) -> bool:
+    """Say whether a split run is an imperative verb plus a clitic.
+
+    *Rendez-vous* in *Rendez-vous à la gare* is the imperative of *se rendre*,
+    so its split reading (a VERB/AUX host with ``Mood=Imp`` followed by a
+    clitic from the #3907 table) must not be re-merged into the noun
+    *rendez-vous*. It belongs to the imperative split or stays as analysed.
+    """
+    head = _single_word(tokens[first])
+    if head is None or head.upos not in {"VERB", "AUX"}:
+        return False
+    if _morphology(getattr(head, "feats", None)).get("Mood") != "Imp":
+        return False
+    position = first
+    while position + 1 < len(tokens) and _french_boundary_is_tight(
+        tokens[position], tokens[position + 1]
+    ):
+        position += 1
+        word = _single_word(tokens[position])
+        if word is None:
+            return False
+        if not word.upos or word.upos == "PUNCT":
+            continue
+        surface = _clean_surface(
+            str(getattr(word, "text", "") or getattr(tokens[position], "text", ""))
+        )
+        folded = surface.casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        return f"-{folded.lstrip('-')}" in FRENCH_IMPERATIVE_CLITIC_SUFFIXES
+    return False
+
+
 def _french_compound_run(tokens: list[Any], first: int) -> tuple[int, tuple[str, str]] | None:
     """Return the longest compound headword run starting at one lexical token."""
     head = _single_word(tokens[first])
@@ -2545,6 +2566,10 @@ def repair_french_compound_tokens(tokens: list[Any]) -> list[Any]:
     remap: dict[int, int] = {}
     index = 0
     while index < len(tokens):
+        if _french_split_reads_as_imperative_clitic(tokens, index):
+            repaired.append(tokens[index])
+            index += 1
+            continue
         matched = _french_compound_run(tokens, index)
         if matched is None:
             repaired.append(tokens[index])
@@ -2610,11 +2635,14 @@ def _split_french_clitic_token(
         next_id += 1
     spans = _french_clitic_word_spans(written, host_length, segments)
     host_surface, host_start, host_end = spans[0]
+    # An inversion's host is the auxiliary *être* (*êtes-vous*), which must stay
+    # AUX so eligibility still counts it; only an INTJ or VERB host becomes VERB.
+    host_upos = "AUX" if getattr(word, "upos", "") == "AUX" else "VERB"
     synthetic_words = [
         _SyntheticWord(
             text=host_surface,
             lemma=lemma,
-            upos="VERB",
+            upos=host_upos,
             feats=feats,
             start_char=base + host_start,
             end_char=base + host_end,
@@ -2832,7 +2860,7 @@ class Producer:
         elif self._is_french(language):
             # Every other French repair runs first, then the reviewed lemma
             # exceptions correct what those repairs and the analyzer left.
-            _retag_written_ordinals(tokens, _is_french_written_ordinal)
+            _retag_written_ordinals(tokens, _is_french_written_ordinal, require_adjective=False)
             self._retag_french_negation_particles(tokens)
             self._apply_french_lemma_exceptions(tokens)
         elif self._is_italian(language):
@@ -3210,7 +3238,7 @@ class Producer:
         accepts the token's head.
         """
         token = tokens[ordinal]
-        surface = _french_folded_surface(token.surface)
+        surface = _french_nfc_folded_surface(token.surface)
         morphology = token.morphology
         for (
             reviewed_surface,
@@ -3221,9 +3249,7 @@ class Producer:
                 continue
             if not all(morphology.get(name) == value for name, value in features):
                 continue
-            if exception.head_lemma is not None and not cls._french_head_matches(
-                tokens, ordinal, exception
-            ):
+            if not cls._french_head_matches(tokens, ordinal, exception):
                 continue
             return exception
         return None
@@ -3240,7 +3266,7 @@ class Producer:
             return False
         if tokens[ordinal].dependency not in exception.head_dependencies:
             return False
-        head_lemma = _french_folded_surface(tokens[head].canonical_lemma)
+        head_lemma = _french_nfc_folded_surface(tokens[head].canonical_lemma)
         return head_lemma == exception.head_lemma.casefold()
 
     @staticmethod

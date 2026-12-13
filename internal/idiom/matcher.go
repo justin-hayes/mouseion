@@ -27,6 +27,11 @@ const (
 
 	minWords = 2
 	maxWords = 4
+	// frenchMaxWords is the written headword's bound: *au fur et à mesure* is
+	// five written words whose contraction expands to six analyzed ones. The
+	// minimum counts analyzed words instead, because an elision splits one
+	// written word into two (*d'accord* is *d'* *accord*) (ADR 0114).
+	frenchMaxWords = 5
 )
 
 // Parameters are the named, versioned matching rules a candidate records.
@@ -126,7 +131,8 @@ type Candidate struct {
 // canonical lemma, in headword order, with at most parameters.GapBound other
 // tokens between consecutive words; a headword must have two to four words (an
 // Italian contraction expands to two analyzed tokens without lengthening the
-// headword, and a German entry's Idiom placeholders do not count). When
+// headword, a German entry's Idiom placeholders do not count, and French counts
+// analyzed words for its minimum and written words for its maximum, five). When
 // parameters anchor verb entries and the entry is a VERB headword, its last word
 // is the verb and matches a verb or auxiliary token in any position while the
 // entry's other words match tokens that reach it through their heads. Entries
@@ -198,12 +204,19 @@ func poolEntries(entries []Entry) []Entry {
 }
 
 func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, bool) {
-	// The 2-4 word bound is on the entry's headword words, not the analyzed
-	// tokens: an Italian contraction expands to two tokens (*al* → *a il*)
-	// without making the headword longer, and a German placeholder does not
-	// count (ADR 0114, ADR 0158 §3).
-	headwordWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
-	if headwordWords < minWords || headwordWords > maxWords {
+	// The word bound is counted the way matching reads the entry. An Italian
+	// contraction expands to two analyzed tokens without lengthening the
+	// headword and a German placeholder does not count (ADR 0114, ADR 0158 §3).
+	// French counts the analysis's words for its minimum, because an elision
+	// splits one written word into two (*d'accord* is *d'* *accord*), and the
+	// written headword's words for its maximum, because a contraction expands
+	// without lengthening it (*au* is *à* *le*).
+	writtenWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
+	if entry.Language == "fr" {
+		if len(entry.MatchingWords()) < minWords || writtenWords > frenchMaxWords {
+			return Candidate{}, false
+		}
+	} else if writtenWords < minWords || writtenWords > maxWords {
 		return Candidate{}, false
 	}
 	words := entry.MatchingWords()

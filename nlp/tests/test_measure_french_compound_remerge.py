@@ -152,6 +152,44 @@ def test_completed_run_exits_zero_and_writes_report(tmp_path: Path, monkeypatch)
     assert "SKIP" in report
 
 
+def test_completed_run_replays_the_pipeline_through_the_capturing_analyzer(
+    tmp_path: Path, monkeypatch
+) -> None:
+    analyzed: list[str] = []
+
+    def fake_pipeline(language: str):
+        def analyze(value: str) -> SimpleNamespace:
+            analyzed.append(value)
+            return SimpleNamespace(sentences=[])
+
+        return analyze
+
+    class CapturingProducer:
+        def __init__(self, *, pipeline_factory) -> None:
+            self.factory = pipeline_factory
+
+        def warmup(self, language: str) -> None:
+            # The run's capturing analyzer wraps the real pipeline factory.
+            self.factory(language)("Notre rendez-vous approche.")
+
+        def analyze(self, text: str, language: str, document: object) -> SimpleNamespace:
+            return SimpleNamespace(sentences=[])
+
+        def model_version(self, language: str) -> str:
+            return "test-model"
+
+    monkeypatch.setattr(
+        french_compound_measurement,
+        "_stanza_pipeline",
+        fake_pipeline,
+    )
+    monkeypatch.setattr(french_compound_measurement, "Producer", CapturingProducer)
+    output = tmp_path / "report.md"
+
+    assert run(write_input(tmp_path), output) == EXIT_OK
+    assert analyzed == ["Notre rendez-vous approche."]
+
+
 def test_skip_status_is_distinct_from_success_and_usage_error() -> None:
     assert EXIT_OK == 0
     assert EXIT_SKIPPED not in (EXIT_OK, 1, 2)

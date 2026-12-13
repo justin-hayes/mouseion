@@ -135,6 +135,20 @@ def test_measure_counts_retags_and_kept_plus() -> None:
     assert measurement.spot_checks[0].sentence == "Il ne boit plus."
 
 
+def test_measure_counts_an_unrelated_plus_as_other() -> None:
+    corpus = SimpleNamespace(
+        sentences=[
+            SimpleNamespace(text="Un plus.", tokens=[token("plus", "NOUN", None)]),
+        ]
+    )
+
+    measurement = measure(corpus)
+
+    assert measurement.other_plus_count == 1
+    assert measurement.comparative_count == 0
+    assert measurement.missed_negative_count == 0
+
+
 def retag_corpus(count: int) -> SimpleNamespace:
     return SimpleNamespace(
         sentences=[

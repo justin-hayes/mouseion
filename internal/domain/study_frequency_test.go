@@ -77,18 +77,25 @@ func TestStudyFrequencyBelowFloorCombinesAHyphenatedFormsParts(t *testing.T) {
 		"the rule is generic: a German hyphenated word gets the same treatment")
 }
 
-func TestStudyFrequencyBelowFloorUsesTheKnownPartsOfAHyphenatedForm(t *testing.T) {
-	table := frequencyTable(map[string]float64{"bahn": 5.04})
-	known := WordItem("de", "x-bahn", "NOUN", "")
-	assert.False(t, StudyFrequencyBelowFloor(known, nil, table),
-		"an unknown part contributes nothing; the known part still clears the floor")
-	assert.InDelta(t, math.Pow(10, 5.04), StudyFrequencyTotal(known, nil, table), 1e-6,
-		"only the known part proves the form")
+func TestStudyFrequencyBelowFloorNeedsEveryPartOfAHyphenatedForm(t *testing.T) {
+	// wordfreq's rule is 1/f = Σ 1/fᵢ, so an unknown part's term is infinite:
+	// the combined form has no frequency at all and scores like an absent word.
+	// The test states the rule in two languages; the real tables are never read.
+	german := frequencyTable(map[string]float64{"bahn": 5.04})
+	unknownPart := WordItem("de", "x-bahn", "NOUN", "")
+	assert.True(t, StudyFrequencyBelowFloor(unknownPart, nil, german),
+		"an unknown part makes the whole hyphenated form unknown, so it is below the floor")
+	assert.InDelta(t, 0.0, StudyFrequencyTotal(unknownPart, nil, german), 1e-9,
+		"an unknown part contributes no frequency, not the known part's")
 
-	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "zirbel-farn", "NOUN", ""), nil, table),
-		"a hyphenated form no part of which is known stays below the floor")
-	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "-bahn", "NOUN", ""), nil, table),
-		"a hyphen with only one part is not a compound, so the part is not combined")
+	french := frequencyTable(map[string]float64{"mère": 5.45})
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("fr", "x-mère", "NOUN", ""), nil, french),
+		"the same rule applies to a French hyphenated form")
+
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "zirbel-farn", "NOUN", ""), nil, german),
+		"a hyphenated form no part of which is known is below the floor")
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "-bahn", "NOUN", ""), nil, german),
+		"a hyphen with only one part is not a compound, so nothing is combined")
 	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "zirbelfarn", "NOUN", ""), nil,
 		frequencyTable(map[string]float64{"zirbel": 5.0, "farn": 5.0})),
 		"without a hyphen the parts are not combined")
