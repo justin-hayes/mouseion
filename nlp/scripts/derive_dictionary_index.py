@@ -112,6 +112,16 @@ ITALIAN_IDIOM_APOCOPES = {
     "veder": "vedere",
     "voler": "volere",
 }
+# A French contraction is one written word but two analysis tokens (*au* is
+# *à* + *le*). The analyzer splits all four correctly, so the headword word
+# expands to the same pair or the ordered matcher never sees the tokens.
+# French has no idiom apocope rule.
+FRENCH_IDIOM_CONTRACTIONS = {
+    "au": ("à", "le"),
+    "aux": ("à", "les"),
+    "du": ("de", "le"),
+    "des": ("de", "les"),
+}
 # Wiktionary's part of speech for proper nouns. Such entries are never idioms.
 WIKTIONARY_NAME_POS = "name"
 # ADR 0158 §4: German demonym entries are nouns that match ordinary text.
@@ -889,10 +899,23 @@ def idiom_headword_words(value: str) -> list[str]:
     return unicodedata.normalize("NFC", value).split()
 
 
-def _italian_idiom_word_tokens(word: str) -> list[str]:
-    """Return the analyzer's token forms of one Italian headword word."""
+def _idiom_word_tokens(
+    word: str,
+    contractions: dict[str, tuple[str, str]],
+    apocopes: dict[str, str],
+    expand_contraction_suffix: bool,
+) -> list[str]:
+    """Return the analyzer's token forms of one idiom headword word.
+
+    The analysis separates a fused word the way prose does not: a contraction
+    (*au*, *al*) becomes its two words, and an elided word (*s'en*, *d'œil*)
+    splits at its apostrophe. A consonant apocope takes the full form the
+    analysis restores. When the language also splits a contraction that follows
+    an elision (*jusqu'aux* is *jusqu'* *à* *les*), the split's suffix expands
+    too.
+    """
     folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
-    contraction = ITALIAN_IDIOM_CONTRACTIONS.get(folded)
+    contraction = contractions.get(folded)
     if contraction is not None:
         return list(contraction)
     apostrophe = folded.find("'")
@@ -900,29 +923,45 @@ def _italian_idiom_word_tokens(word: str) -> list[str]:
         # An elided word splits at its apostrophe. When the elided prefix is a
         # fused preposition and article (*dell'*), expand the prefix first.
         prefix, rest = folded[: apostrophe + 1], folded[apostrophe + 1 :]
-        contraction = ITALIAN_IDIOM_CONTRACTIONS.get(prefix)
+        contraction = contractions.get(prefix)
         if contraction is not None:
             return [*contraction, rest]
+        if expand_contraction_suffix:
+            suffix = contractions.get(rest)
+            if suffix is not None:
+                return [prefix, *suffix]
         return [prefix, rest]
-    apocope = ITALIAN_IDIOM_APOCOPES.get(folded)
+    apocope = apocopes.get(folded)
     if apocope is not None:
         return [apocope]
     return [folded]
 
 
+# The per-language tables the shared normaliser reads, and whether a
+# contraction after an elision expands. A language absent from this map keeps
+# its headword words unchanged.
+IDIOM_WORD_RULES: dict[str, tuple[dict[str, tuple[str, str]], dict[str, str], bool]] = {
+    ITALIAN_LANGUAGE: (ITALIAN_IDIOM_CONTRACTIONS, ITALIAN_IDIOM_APOCOPES, False),
+    FRENCH_LANGUAGE: (FRENCH_IDIOM_CONTRACTIONS, {}, True),
+}
+
+
 def idiom_matching_words(language: str, words: list[str]) -> list[str]:
     """Return an idiom's words in the forms the analysis matches.
 
-    Italian headwords spell words the way prose does, while the analyzer
-    expands contractions, splits elisions and restores consonant apocopes.
-    Normalising the headword words the same way lets the ordered matcher see
-    them (spec #3872). Every other language keeps its headword words.
+    Italian and French headwords spell words the way prose does, while the
+    analyzer expands contractions, splits elisions and (for Italian) restores
+    consonant apocopes. Normalising the headword words the same way lets the
+    ordered matcher see them (spec #3872, spec #3898). Every other language,
+    such as German and Greek, keeps its headword words.
     """
-    if language != ITALIAN_LANGUAGE:
+    rules = IDIOM_WORD_RULES.get(language)
+    if rules is None:
         return list(words)
+    contractions, apocopes, expand_contraction_suffix = rules
     matching: list[str] = []
     for word in words:
-        matching.extend(_italian_idiom_word_tokens(word))
+        matching.extend(_idiom_word_tokens(word, contractions, apocopes, expand_contraction_suffix))
     return matching
 
 
