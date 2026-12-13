@@ -28,7 +28,7 @@ func TestCurrentReadingInteractionIntegrationKeepsReadingOnlyBooksAndOwnerBounda
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	alice := createAccount(t, ctx, store, "goal-integration-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "goal-integration-bob", "bob-password")
 	newBook := func(owner domain.User, title string) domain.Book {

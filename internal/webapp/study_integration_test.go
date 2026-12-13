@@ -355,13 +355,13 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithClock(clock.Func()).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
+	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService
 	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
-	webAuth := auth.New(store, time.Hour)
+	webAuth := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,

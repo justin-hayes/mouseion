@@ -83,7 +83,7 @@ func ancientGreekHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock:           time.Now,
 		Auth:            authService,

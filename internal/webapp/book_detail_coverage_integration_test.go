@@ -36,7 +36,7 @@ func TestBookDetailShowsCoverageFromBrowseProjection(t *testing.T) {
 	seedStudyWord(t, ctx, store, owner.ID, "haus", true)
 	seedProjectionCurrent(t, ctx, store, owner.ID, book.ID)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock: time.Now,
 		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),

@@ -66,12 +66,16 @@ type CalibreLibraryStore interface {
 // CalibreService issues and verifies Calibre library credentials.
 type CalibreService struct {
 	store CalibreLibraryStore
-	now   func() time.Time
+	// now stamps revocations. The server sets it to the wall clock; a test
+	// fixes it to assert the stamp. It is required, so only
+	// NewCalibreService sets it.
+	now func() time.Time
 }
 
-// NewCalibreService returns a CalibreService over store.
-func NewCalibreService(store CalibreLibraryStore) *CalibreService {
-	return &CalibreService{store: store, now: time.Now}
+// NewCalibreService returns a CalibreService over store that stamps
+// revocations with now.
+func NewCalibreService(store CalibreLibraryStore, now func() time.Time) *CalibreService {
+	return &CalibreService{store: store, now: now}
 }
 
 // CalibreCredential is a newly issued Calibre library with the password shown once.

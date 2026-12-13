@@ -244,10 +244,10 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	assert.Contains(t, imprint, "Marchant 1904")
 	assert.Contains(t, imprint, "10.5281/zenodo.15199546", "the source layer's DOI reaches the imprint")
 
-	devices := auth.NewDeviceService(store)
+	devices := auth.NewDeviceService(store, time.Now)
 	device, err := devices.IssueDevice(ctx, seed.ownerID, "Palma")
 	require.NoError(t, err)
-	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(store, files))
+	handler := webauth.RequireDeviceBasic(devices, readingfeed.New(store, files, time.Now))
 	get := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 		request.SetBasicAuth(device.Device.Username, device.Password)

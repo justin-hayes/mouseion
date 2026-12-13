@@ -54,7 +54,7 @@ func kosyncProgressRequest(h http.Handler, method, path, key, body string) *http
 }
 
 func newTestKosync(p *fakeProgress) http.Handler {
-	return newKosync(fakeDevices{}, p, func() time.Time { return pushClock })
+	return NewKosync(fakeDevices{}, p, func() time.Time { return pushClock })
 }
 
 const goodPush = `{"document":"0123456789abcdef0123456789abcdef","progress":"/body/p[1].0","percentage":0.5,"device":"PocketBook","device_id":"A1B2"}`

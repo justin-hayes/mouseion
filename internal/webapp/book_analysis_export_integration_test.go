@@ -132,7 +132,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 	service := analysis.NewService(store.Pool(), client)
 
 	alice := createAccount(t, ctx, store, "export-alice", "alice-password")
-	imported, err := epub.NewService(store).Import(ctx, alice.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-main-text"))
+	imported, err := epub.NewService(store, time.Now).Import(ctx, alice.ID, "de", testutil.ZipDirectory(t, "../epub/testfixtures/epub3-main-text"))
 	require.NoError(t, err)
 	handle, err := service.SubmitAnalysis(ctx, alice.ID, imported.Source.ID)
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func newAnalysisExportHarness(t *testing.T) *analysisExportHarness {
 
 // handler serves the web application with the given store behind the export.
 func (a *analysisExportHarness) handler(export BookAnalysisExportStore) http.Handler {
-	authService := auth.New(a.store, time.Hour)
+	authService := auth.New(a.store, time.Hour, time.Now)
 	deps := storeDependencies(a.store)
 	deps.AnalysisExport = export
 	return New(Services{

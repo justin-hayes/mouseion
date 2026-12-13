@@ -42,10 +42,10 @@ func newReadSpanNoticeSetup(t *testing.T) *readSpanNoticeSetup {
 	testutil.Cleanup(t, "store", store.Close)
 
 	alice := createAccount(t, ctx, store, "read-span-alice", "alice-password")
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
-	deps.Devices = auth.NewDeviceService(store)
-	deps.CalibreLibraries = auth.NewCalibreService(store)
+	deps.Devices = auth.NewDeviceService(store, time.Now)
+	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
 	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	h := New(Services{
 		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour),

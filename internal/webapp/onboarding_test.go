@@ -148,8 +148,8 @@ func (failingOnboardingShell) ListStudyProgressLanguages(context.Context, string
 func TestOnboardingForLeavesAStepUndoneWhenItsReadFails(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
-		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore())
-		s.Store.CalibreLibraries = failingOnboardingCalibre{auth.NewCalibreService(fixtures.NewCalibreLibraryStore())}
+		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore(), time.Now)
+		s.Store.CalibreLibraries = failingOnboardingCalibre{auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now)}
 		s.Store.Shell = failingOnboardingShell{s.Store.Shell}
 	})
 	view := requireHandler(t, h).onboardingFor(context.Background(), domain.User{ID: fixtures.OwnerID, Username: "justin"}, nil)
@@ -188,8 +188,8 @@ func TestReadingHidesTheChecklistOnceThereIsABook(t *testing.T) {
 func TestOnboardingForHidesWithAStartedBookAndSurvivesAFailedDevicesRead(t *testing.T) {
 	t.Parallel()
 	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
-		s.Store.Devices = failingOnboardingDevices{auth.NewDeviceService(fixtures.NewDeviceStore())}
-		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore())
+		s.Store.Devices = failingOnboardingDevices{auth.NewDeviceService(fixtures.NewDeviceStore(), time.Now)}
+		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now)
 	})
 	handler := requireHandler(t, h)
 	user := domain.User{ID: fixtures.OwnerID, Username: "justin"}
@@ -210,8 +210,8 @@ func TestOnboardingForCountsADeviceACalibreLibraryAndStudyProgress(t *testing.T)
 		t.Helper()
 		devices, calibre := fixtures.NewDeviceStore(), fixtures.NewCalibreLibraryStore()
 		h, _, _, store := readingFixtureSessionWith(t, func(s *Services) {
-			s.Store.Devices = auth.NewDeviceService(devices)
-			s.Store.CalibreLibraries = auth.NewCalibreService(calibre)
+			s.Store.Devices = auth.NewDeviceService(devices, time.Now)
+			s.Store.CalibreLibraries = auth.NewCalibreService(calibre, time.Now)
 		})
 		return requireHandler(t, h), devices, calibre, store
 	}
@@ -281,7 +281,7 @@ func TestOnboardingForHidesWhenAllThreeStepsAreDone(t *testing.T) {
 	ctx := context.Background()
 	devices := fixtures.NewDeviceStore()
 	h, _, _, _ := readingFixtureSessionWith(t, func(s *Services) {
-		s.Store.Devices = auth.NewDeviceService(devices)
+		s.Store.Devices = auth.NewDeviceService(devices, time.Now)
 	})
 	_, err := devices.CreateDevice(ctx, fixtures.OwnerID, "Palma", "palma", "hash")
 	require.NoError(t, err)

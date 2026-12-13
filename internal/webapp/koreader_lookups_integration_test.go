@@ -64,15 +64,15 @@ func newLookupsSetup(t *testing.T) *lookupsSetup {
 	require.NoError(t, err)
 	s.bobDevice = bob.ID
 
-	authService := auth.New(store, time.Hour)
-	devices := auth.NewDeviceService(store)
+	authService := auth.New(store, time.Hour, time.Now)
+	devices := auth.NewDeviceService(store, time.Now)
 	deps := storeDependencies(store)
 	deps.Devices = devices
-	deps.CalibreLibraries = auth.NewCalibreService(store)
+	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
 	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	mux := http.NewServeMux()
-	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store, store, store, store, store))
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store, store, store, store, store, time.Now))
 	mux.Handle("/", web)
 	s.h = mux
 	s.aliceCookies, _ = loginCookies(t, s.h, "lookups-alice", "alice-password")

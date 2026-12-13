@@ -2,6 +2,7 @@ package readingfeed
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
@@ -86,8 +88,47 @@ func (allowingDevices) AuthenticateDevice(context.Context, string, string) (auth
 	return auth.DeviceIdentity{OwnerID: "owner"}, nil
 }
 
+type emptyFeedStore struct{}
+
+func (emptyFeedStore) ListReadingFeedBooks(context.Context, string, int, int) ([]domain.ReadingFeedBook, error) {
+	return nil, nil
+}
+
+func (emptyFeedStore) ReadingProjection(context.Context, string) (domain.ReadingProjection, error) {
+	return domain.ReadingProjection{}, nil
+}
+
+func (emptyFeedStore) GetCurrentLibraryFile(context.Context, string, string) (domain.ReadingFeedFile, error) {
+	return domain.ReadingFeedFile{}, errors.New("unused")
+}
+
+func (emptyFeedStore) GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error) {
+	return domain.BookCoverResource{}, errors.New("unused")
+}
+
+// TestRootStampsAnEmptyFeedWithTheInjectedClock checks that the feed's updated
+// timestamp for a page with no Books is the constructor's clock, not the wall
+// clock.
+func TestRootStampsAnEmptyFeedWithTheInjectedClock(t *testing.T) {
+	fixed := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
+	handler := webauth.RequireDevice(allowingDevices{}, New(emptyFeedStore{}, nil, testutil.NewManualClock(fixed).Func()))
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, rootPath, nil)
+	request.Header.Set("X-Auth-User", "device")
+	request.Header.Set("X-Auth-Key", "key")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	var feed struct {
+		Updated string `xml:"updated"`
+	}
+	require.NoError(t, xml.Unmarshal(response.Body.Bytes(), &feed))
+	require.Equal(t, "2026-08-24T00:00:00Z", feed.Updated)
+}
+
 func TestRootAnswers500WhenTheProjectionFails(t *testing.T) {
-	handler := webauth.RequireDevice(allowingDevices{}, newHandler(projectionFailureStore{}, nil, time.Now))
+	handler := webauth.RequireDevice(allowingDevices{}, New(projectionFailureStore{}, nil, time.Now))
 	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, rootPath, nil)
 	request.Header.Set("X-Auth-User", "device")
 	request.Header.Set("X-Auth-Key", "key")

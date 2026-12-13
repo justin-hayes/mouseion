@@ -23,7 +23,7 @@ func TestBookDetailNamesTheCalibreLibraryThatPushedTheBook(t *testing.T) {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	owner := createAccount(t, ctx, store, "pushed-provenance-owner", "owner-password")
 	deps := storeDependencies(store)
 	deps.PushProvenance = store

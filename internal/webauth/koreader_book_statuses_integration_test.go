@@ -47,7 +47,7 @@ func newBookStatusesSetup(t *testing.T) *bookStatusesSetup {
 	require.NoError(t, err)
 
 	return &bookStatusesSetup{
-		h:     NewKoreader(auth.NewDeviceService(store), store, store, store, store, store),
+		h:     NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now),
 		store: store, owner: user.ID, device: device.ID, user: "palma-book-statuses", key: key,
 	}
 }
