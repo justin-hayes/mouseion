@@ -99,10 +99,12 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # ``p. es.`` as UPOS X so they are not vocabulary. Version 6 splits an ellipsis
 # fused to a word (*Era…*) into the word and its own punctuation token, so the
 # word is analyzed as a word instead of swallowing the ellipsis and losing its
-# lemma. Later Italian producer repairs raise this version, and only this one,
-# so an existing Italian Book is offered an Analysis update without touching
-# another language.
-ITALIAN_NORMALIZATION_VERSION = "6"
+# lemma. Version 7 repairs articulated prepositions: a closed table forces the
+# preposition + article split when Stanza leaves the written form whole, and the
+# two spurious splits *bel* and *nulla* collapse back to one word. Later Italian
+# producer repairs raise this version, and only this one, so an existing Italian
+# Book is offered an Analysis update without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "7"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -119,6 +121,91 @@ ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+
+# An Italian articulated preposition is one written word but two analysis
+# tokens (*col* is *con* + *il*). A closed table forces the split when Stanza's
+# tokenizer leaves the written form whole, and accepts the split when it already
+# makes it. The elided forms keep the apostrophe in the article component, as
+# the analyzer writes it (*dell'* is *di* + *l'*). Lookup strips edge decoration
+# and folds case, so *Agli* and a quote-adjacent *“Alle* reach the same entry.
+# The dictionary derivation carries the same table for idiom headwords.
+ITALIAN_CONTRACTIONS = {
+    "al": ("a", "il"),
+    "allo": ("a", "lo"),
+    "alla": ("a", "la"),
+    "all'": ("a", "l'"),
+    "ai": ("a", "i"),
+    "agli": ("a", "gli"),
+    "alle": ("a", "le"),
+    "del": ("di", "il"),
+    "dello": ("di", "lo"),
+    "della": ("di", "la"),
+    "dell'": ("di", "l'"),
+    "dei": ("di", "i"),
+    "degli": ("di", "gli"),
+    "delle": ("di", "le"),
+    "nel": ("in", "il"),
+    "nello": ("in", "lo"),
+    "nella": ("in", "la"),
+    "nell'": ("in", "l'"),
+    "nei": ("in", "i"),
+    "negli": ("in", "gli"),
+    "nelle": ("in", "le"),
+    "sul": ("su", "il"),
+    "sullo": ("su", "lo"),
+    "sulla": ("su", "la"),
+    "sull'": ("su", "l'"),
+    "sui": ("su", "i"),
+    "sugli": ("su", "gli"),
+    "sulle": ("su", "le"),
+    "dal": ("da", "il"),
+    "dallo": ("da", "lo"),
+    "dalla": ("da", "la"),
+    "dall'": ("da", "l'"),
+    "dai": ("da", "i"),
+    "dagli": ("da", "gli"),
+    "dalle": ("da", "le"),
+    "col": ("con", "il"),
+    "collo": ("con", "lo"),
+    "colla": ("con", "la"),
+    "coll'": ("con", "l'"),
+    "coi": ("con", "i"),
+    "cogli": ("con", "gli"),
+    "colle": ("con", "le"),
+    "pel": ("per", "il"),
+    "pello": ("per", "lo"),
+    "pella": ("per", "la"),
+    "pell'": ("per", "l'"),
+    "pei": ("per", "i"),
+    "pegli": ("per", "gli"),
+    "pelle": ("per", "le"),
+}
+# A contraction the analyzer leaves whole is split only when it is not a content
+# word: *collo* (neck), *pelle* (skin) and *cogli* (*cogliere*) are nouns and
+# verbs in their own right, and keep their analysis.
+ITALIAN_CONTRACTION_CONTENT_UPOS = frozenset({"NOUN", "VERB"})
+# The article's UD features in a forced split. The elided *l'* leaves the gender
+# unresolved, as the analyzer's own split does. The article's canonical lemma is
+# always *il*.
+ITALIAN_ARTICLE_FEATURES = {
+    "il": "Definite=Def|Gender=Masc|Number=Sing|PronType=Art",
+    "lo": "Definite=Def|Gender=Masc|Number=Sing|PronType=Art",
+    "la": "Definite=Def|Gender=Fem|Number=Sing|PronType=Art",
+    "l'": "Definite=Def|Number=Sing|PronType=Art",
+    "i": "Definite=Def|Gender=Masc|Number=Plur|PronType=Art",
+    "gli": "Definite=Def|Gender=Masc|Number=Plur|PronType=Art",
+    "le": "Definite=Def|Gender=Fem|Number=Plur|PronType=Art",
+}
+# Two splits the analyzer makes are wrong: *bel* is the adjective *bello*, not
+# *ben* (bene) + *il*, and *nulla* is one pronoun, not *nu* + *la*. Their
+# written form stays one word with the reviewed lemma, UPOS and morphology. The
+# dependency is the analyzer's own on the fragment whose UPOS matches the
+# merged word, except where no fragment carries that class (*bel*); then the
+# entry names the relation and the head stays the first fragment's.
+ITALIAN_SPURIOUS_SPLITS: dict[str, tuple[str, str, str, str | None]] = {
+    "bel": ("bello", "ADJ", "Gender=Masc|Number=Sing", "amod"),
+    "nulla": ("nulla", "PRON", "Gender=Masc|Number=Sing|PronType=Ind", None),
+}
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
 # the sentence it closes, sometimes emits an opening guillemet as its own
@@ -1019,6 +1106,164 @@ def _primary_lemma(lemma: str) -> str:
     return alternatives[0] if alternatives else ""
 
 
+@dataclass(frozen=True)
+class _SyntheticWord:
+    """An analyzer word the producer rebuilds for an Italian contraction repair."""
+
+    text: str
+    lemma: str
+    upos: str
+    feats: str | None
+    start_char: int | None
+    end_char: int | None
+    id: int
+    head: int
+    deprel: str
+    xpos: str | None = None
+
+
+@dataclass(frozen=True)
+class _SyntheticToken:
+    """A tokenizer token rebuilt from synthetic words, with the written form kept."""
+
+    text: str
+    start_char: int | None
+    end_char: int | None
+    words: list[Any]
+
+
+def _italian_folded_surface(text: str) -> str:
+    """Return an Italian written form folded for the contraction tables."""
+    return _clean_surface(text).casefold().replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+
+
+def _split_italian_contraction(
+    token: Any, written_form: str, next_id: int
+) -> tuple[_SyntheticToken, int]:
+    """Rebuild a whole token as its preposition and article components.
+
+    The first component keeps the written form as its surface, so a card anchors
+    the target on the whole written span; the article takes its own form. Only
+    the lemma and UPOS describe the split.
+    """
+    preposition, article = ITALIAN_CONTRACTIONS[written_form]
+    written = getattr(token, "text", "")
+    word = token.words[0]
+    start = getattr(token, "start_char", None)
+    end = getattr(token, "end_char", None)
+    head = getattr(word, "head", 0)
+    first_id = getattr(word, "id", None)
+    if first_id is None:
+        first_id = next_id
+        next_id += 1
+    components = [
+        _SyntheticWord(
+            text=written,
+            lemma=preposition,
+            upos="ADP",
+            feats=None,
+            start_char=start,
+            end_char=end,
+            id=first_id,
+            head=head,
+            deprel="case",
+        ),
+        _SyntheticWord(
+            text=article,
+            lemma="il",
+            upos="DET",
+            feats=ITALIAN_ARTICLE_FEATURES[article],
+            start_char=start,
+            end_char=end,
+            id=next_id,
+            head=head,
+            deprel="det",
+        ),
+    ]
+    return (
+        _SyntheticToken(
+            text=getattr(token, "text", ""),
+            start_char=start,
+            end_char=end,
+            words=components,
+        ),
+        next_id + 1,
+    )
+
+
+def _collapse_italian_spurious_split(token: Any, written_form: str) -> _SyntheticToken:
+    """Rebuild a spurious split as the one word its written form is."""
+    lemma, upos, feats, deprel = ITALIAN_SPURIOUS_SPLITS[written_form]
+    word = token.words[0]
+    # Keep the analyzer's own relation from the fragment that carries the merged
+    # word's class (*la* in *nu* + *la*), so *nulla* is a subject or object
+    # where the analyzer read it as one. The first fragment keeps its id so the
+    # other words that head to it still resolve.
+    source = next((fragment for fragment in token.words if fragment.upos == upos), token.words[-1])
+    if deprel is None:
+        deprel = str(getattr(source, "deprel", ""))
+    start = getattr(token, "start_char", None)
+    end = getattr(token, "end_char", None)
+    return _SyntheticToken(
+        text=getattr(token, "text", ""),
+        start_char=start,
+        end_char=end,
+        words=[
+            _SyntheticWord(
+                text=getattr(token, "text", ""),
+                lemma=lemma,
+                upos=upos,
+                feats=feats,
+                start_char=start,
+                end_char=end,
+                id=getattr(word, "id", None) or 0,
+                head=getattr(source, "head", 0),
+                deprel=deprel,
+            )
+        ],
+    )
+
+
+def repair_italian_multiword_tokens(tokens: list[Any]) -> list[Any]:
+    """Split or rejoin Italian articulated prepositions before mapping tokens.
+
+    Stanza's tokenizer expands most articulated prepositions into a Multiword
+    token, but leaves some whole (*col*, *pel*, *Agli*, *“Alle*) and makes two
+    spurious splits (*bel* → *ben* + *il*, *nulla* → *nu* + *la*). A table
+    contraction forces the missing split; a listed spurious split collapses
+    back to one word. Every other analyzer split stays as it is: #3883 adds the
+    closed clitic-cluster set to this acceptance rule, and until then the
+    analyzer's own clitic splits pass through unchanged.
+    """
+    highest_id = max(
+        (getattr(word, "id", None) or 0 for token in tokens for word in token.words),
+        default=0,
+    )
+    next_id = highest_id + 1
+    repaired: list[Any] = []
+    for token in tokens:
+        words = getattr(token, "words", [])
+        written_form = _italian_folded_surface(getattr(token, "text", "") or "")
+        if not words or not written_form:
+            repaired.append(token)
+            continue
+        if len(words) > 1:
+            if written_form in ITALIAN_SPURIOUS_SPLITS:
+                repaired.append(_collapse_italian_spurious_split(token, written_form))
+            else:
+                repaired.append(token)
+            continue
+        if (
+            written_form in ITALIAN_CONTRACTIONS
+            and words[0].upos not in ITALIAN_CONTRACTION_CONTENT_UPOS
+        ):
+            split_token, next_id = _split_italian_contraction(token, written_form, next_id)
+            repaired.append(split_token)
+            continue
+        repaired.append(token)
+    return repaired
+
+
 def is_reattachable_particle(tokens: list[Any], verb_ordinal: int, particle_ordinal: int) -> bool:
     """Say whether a `compound:prt` dependent joins its verb's lemma (ADR 0061, 0182, 0183)."""
     particle = tokens[particle_ordinal]
@@ -1126,7 +1371,10 @@ class Producer:
     def _map_sentence(self, sentence: Any, source: SourceDocument, language: str) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
-        words = self._sentence_words(sentence)
+        sentence_tokens = sentence.tokens
+        if self._is_italian(language):
+            sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
+        words = self._sentence_words(sentence_tokens)
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
@@ -1137,7 +1385,7 @@ class Producer:
             self._retag_italian_ordinals(tokens)
             self._repair_italian_abbreviations(tokens)
 
-        multiword_tokens = self._multiword_tokens(source, sentence, words)
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words)
 
         start = tokens[0].location.start_offset if tokens else 0
@@ -1151,10 +1399,10 @@ class Producer:
         )
 
     @staticmethod
-    def _sentence_words(sentence: Any) -> list[Any]:
+    def _sentence_words(sentence_tokens: list[Any]) -> list[Any]:
         """Flatten each token's words, resolving offsets a word may omit."""
         words = []
-        for token in sentence.tokens:
+        for token in sentence_tokens:
             for word in token.words:
                 start: int | None = getattr(word, "start_char", None)
                 end: int | None = getattr(word, "end_char", None)
@@ -1279,7 +1527,7 @@ class Producer:
         return entities
 
     def _multiword_tokens(
-        self, source: SourceDocument, sentence: Any, words: list[Any]
+        self, source: SourceDocument, sentence_tokens: list[Any], words: list[Any]
     ) -> list[Any]:
         """Map the sentence's tokens that expanded to more than one word.
 
@@ -1290,7 +1538,7 @@ class Producer:
             emitted.setdefault(id(token), []).append(ordinal)
         return [
             self._multiword_token(source, token, emitted[id(token)], words)
-            for token in sentence.tokens
+            for token in sentence_tokens
             if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
         ]
 

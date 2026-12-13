@@ -52,6 +52,13 @@ def word(  # noqa: PLR0913 - mirrors the Stanza Word fields the fake token expos
     )
 
 
+def token(text: str, *words: Any):
+    """Build the Stanza token shape the producer reads: written form plus words."""
+    start = words[0].start_char if words else 0
+    end = words[-1].end_char if words else start + len(text)
+    return SimpleNamespace(text=text, start_char=start, end_char=end, words=list(words))
+
+
 def test_maps_one_batch_stanza_result_to_versioned_artifact() -> None:
     calls = []
     stanza_result = SimpleNamespace(
@@ -1541,6 +1548,229 @@ def test_italian_linguistic_regression_fixture() -> None:
 
     expected = _load_regression_fixture("italian_stanza_expected.json")
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
+
+
+def test_italian_forces_the_split_of_a_whole_articulated_preposition() -> None:
+    """A table contraction the analyzer leaves whole becomes ADP + DET."""
+    text = "Tagliava il pane col coltello, coi gesti."
+    tokens = [
+        token("Tagliava", word("Tagliava", "tagliare", "VERB", None, 0, 8, id=1, head=0)),
+        token("il", word("il", "il", "DET", None, 9, 11, id=2, head=4, deprel="det")),
+        token("pane", word("pane", "pane", "NOUN", None, 12, 16, id=3, head=1, deprel="obj")),
+        token(
+            "col",
+            word(
+                "col",
+                "col",
+                "ADJ",
+                "Gender=Masc|Number=Sing",
+                17,
+                20,
+                id=4,
+                head=5,
+                deprel="amod",
+            ),
+        ),
+        token(
+            "coltello",
+            word("coltello", "coltello", "NOUN", None, 21, 29, id=5, head=3, deprel="nmod"),
+        ),
+        token(",", word(",", ",", "PUNCT", None, 29, 30, id=6, head=1, deprel="punct")),
+        token("coi", word("coi", "coi", "DET", None, 31, 34, id=7, head=8, deprel="det")),
+        token("gesti", word("gesti", "gesto", "NOUN", None, 35, 40, id=8, head=3, deprel="conj")),
+        token(".", word(".", ".", "PUNCT", None, 40, 41, id=9, head=1, deprel="punct")),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _value: SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=tokens)])
+        )
+    )
+
+    sentence = producer.analyze(text, "it").sentences[0]
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Tagliava",
+        "il",
+        "pane",
+        "col",
+        "il",
+        "coltello",
+        ",",
+        "coi",
+        "i",
+        "gesti",
+        ".",
+    ]
+    for preposition, article in ((3, 4), (7, 8)):
+        assert sentence.tokens[preposition].pos == "ADP"
+        assert sentence.tokens[preposition].canonical_lemma == "con"
+        assert sentence.tokens[article].pos == "DET"
+        assert sentence.tokens[article].canonical_lemma == "il"
+        assert (
+            sentence.tokens[preposition].location.start_offset,
+            sentence.tokens[preposition].location.end_offset,
+        ) == (
+            sentence.tokens[article].location.start_offset,
+            sentence.tokens[article].location.end_offset,
+        )
+    assert [
+        (mwt.written_form, mwt.first_word_ordinal, mwt.last_word_ordinal)
+        for mwt in sentence.multiword_tokens
+    ] == [("col", 3, 4), ("coi", 7, 8)]
+
+
+def test_italian_forces_capitalised_and_quote_adjacent_contraction_splits() -> None:
+    """Case folding and edge decoration do not hide a contraction."""
+    text = "“Alle porte, Agli amici."
+    tokens = [
+        token("“Alle", word("“Alle", "allo", "DET", None, 0, 5, id=1, head=2, deprel="det")),
+        token("porte", word("porte", "porta", "NOUN", None, 6, 11, id=2, head=0)),
+        token(",", word(",", ",", "PUNCT", None, 11, 12, id=3, head=2, deprel="punct")),
+        token("Agli", word("Agli", "Agli", "PROPN", None, 13, 17, id=4, head=5, deprel="nsubj")),
+        token(
+            "amici", word("amici", "amico", "NOUN", None, 18, 23, id=5, head=4, deprel="flat:name")
+        ),
+        token(".", word(".", ".", "PUNCT", None, 23, 24, id=6, head=2, deprel="punct")),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _value: SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=tokens)])
+        )
+    )
+
+    sentence = producer.analyze(text, "it").sentences[0]
+
+    assert [token.surface for token in sentence.tokens[:2]] == ["Alle", "le"]
+    assert [token.surface for token in sentence.tokens[4:6]] == ["Agli", "gli"]
+    assert [token.pos for token in sentence.tokens[:2]] == ["ADP", "DET"]
+    assert [token.pos for token in sentence.tokens[4:6]] == ["ADP", "DET"]
+    assert [
+        (mwt.written_form, mwt.first_word_ordinal, mwt.last_word_ordinal)
+        for mwt in sentence.multiword_tokens
+    ] == [("“Alle", 0, 1), ("Agli", 4, 5)]
+
+
+def test_italian_rejects_the_spurious_bel_and_nulla_splits() -> None:
+    """*bel* stays the adjective *bello* and *nulla* stays one pronoun."""
+    text = "Un bel giorno non disse nulla."
+    tokens = [
+        token("Un", word("Un", "uno", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token(
+            "bel",
+            word("ben", "bene", "ADV", None, 3, 6, id=2, head=4, deprel="advmod"),
+            word(
+                "il",
+                "il",
+                "DET",
+                "Definite=Def|Gender=Masc|Number=Sing|PronType=Art",
+                3,
+                6,
+                id=3,
+                head=4,
+                deprel="det",
+            ),
+        ),
+        token("giorno", word("giorno", "giorno", "NOUN", None, 7, 13, id=4, head=0)),
+        token("non", word("non", "non", "ADV", None, 14, 17, id=5, head=6, deprel="advmod")),
+        token("disse", word("disse", "dire", "VERB", None, 18, 23, id=6, head=4, deprel="ccomp")),
+        token(
+            "nulla",
+            word("nu", "nu", "ADV", None, 24, 29, id=7, head=6, deprel="advmod"),
+            word("la", "la", "PRON", None, 24, 29, id=8, head=6, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 29, 30, id=9, head=4, deprel="punct")),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _value: SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=tokens)])
+        )
+    )
+
+    sentence = producer.analyze(text, "it").sentences[0]
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Un",
+        "bel",
+        "giorno",
+        "non",
+        "disse",
+        "nulla",
+        ".",
+    ]
+    bel = sentence.tokens[1]
+    assert (bel.raw_lemma, bel.canonical_lemma, bel.pos) == ("bello", "bello", "ADJ")
+    assert bel.morphology == {"Gender": "Masc", "Number": "Sing"}
+    assert bel.dependency == "amod"
+    nulla = sentence.tokens[5]
+    assert (nulla.raw_lemma, nulla.canonical_lemma, nulla.pos) == ("nulla", "nulla", "PRON")
+    assert nulla.morphology == {"Gender": "Masc", "Number": "Sing", "PronType": "Ind"}
+    assert nulla.dependency == "obj", "the merged pronoun keeps the analyzer's relation"
+    assert sentence.multiword_tokens == []
+
+
+def test_italian_keeps_an_analyzer_contraction_and_clitic_split() -> None:
+    """A split the analyzer already makes stays split until #3883 narrows it."""
+    text = "Parlo dell'acqua e voglio mangiarlo."
+    tokens = [
+        token("Parlo", word("Parlo", "parlare", "VERB", None, 0, 5, id=1, head=0)),
+        token(
+            "dell'",
+            word("di", "di", "ADP", None, 6, 11, id=2, head=4, deprel="case"),
+            word("l'", "il", "DET", None, 6, 11, id=3, head=4, deprel="det"),
+        ),
+        token("acqua", word("acqua", "acqua", "NOUN", None, 11, 16, id=4, head=1, deprel="obj")),
+        token("e", word("e", "e", "CCONJ", None, 17, 18, id=5, head=6, deprel="cc")),
+        token(
+            "voglio", word("voglio", "volere", "VERB", None, 19, 25, id=6, head=1, deprel="conj")
+        ),
+        token(
+            "mangiarlo",
+            word("mangiar", "mangiare", "VERB", None, 26, 35, id=7, head=6, deprel="xcomp"),
+            word("lo", "lo", "PRON", None, 26, 35, id=8, head=6, deprel="obj"),
+        ),
+        token(".", word(".", ".", "PUNCT", None, 35, 36, id=9, head=1, deprel="punct")),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _value: SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=tokens)])
+        )
+    )
+
+    sentence = producer.analyze(text, "it").sentences[0]
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Parlo",
+        "di",
+        "l'",
+        "acqua",
+        "e",
+        "voglio",
+        "mangiar",
+        "lo",
+        ".",
+    ]
+    assert [mwt.written_form for mwt in sentence.multiword_tokens] == ["dell'", "mangiarlo"]
+
+
+def test_italian_does_not_split_a_contraction_that_is_a_content_word() -> None:
+    """*collo* (neck) is a noun, not the archaic *con* + *lo*."""
+    text = "Il collo."
+    tokens = [
+        token("Il", word("Il", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")),
+        token("collo", word("collo", "collo", "NOUN", None, 3, 8, id=2, head=0)),
+        token(".", word(".", ".", "PUNCT", None, 8, 9, id=3, head=2, deprel="punct")),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: (
+            lambda _value: SimpleNamespace(sentences=[SimpleNamespace(text=text, tokens=tokens)])
+        )
+    )
+
+    sentence = producer.analyze(text, "it").sentences[0]
+
+    assert [token.surface for token in sentence.tokens] == ["Il", "collo", "."]
+    assert sentence.tokens[1].pos == "NOUN"
+    assert sentence.multiword_tokens == []
 
 
 def test_greek_linguistic_regression_fixture() -> None:
@@ -4033,7 +4263,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "6")
+    assert producer.normalization_identity("it") == ("italian", "7")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
