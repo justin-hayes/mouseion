@@ -207,7 +207,7 @@ func encodeAncientGreekCodePoints(value string) []string {
 	return points
 }
 
-func TestAncientGreekDisplayFormUnfoldsAFinalSigma(t *testing.T) {
+func TestGreekDisplayFormUnfoldsAFinalSigma(t *testing.T) {
 	for key, want := range map[string]string{
 		"λόγοσ":         "λόγος",
 		"ἀθηναῖοσ":      "ἀθηναῖος",
@@ -218,9 +218,17 @@ func TestAncientGreekDisplayFormUnfoldsAFinalSigma(t *testing.T) {
 		"σ":             "ς",
 		"ἀνδρόσ, καλόσ": "ἀνδρός, καλός",
 	} {
-		assert.Equal(t, want, AncientGreekDisplayForm(key), key)
+		assert.Equal(t, want, GreekDisplayForm(key), key)
 	}
-	assert.Equal(t, "λόγος", AncientGreekDisplayForm("λόγος"), "an already unfolded form is unchanged")
+	assert.Equal(t, "λόγος", GreekDisplayForm("λόγος"), "an already unfolded form is unchanged")
+}
+
+func TestIsGreek(t *testing.T) {
+	for language, want := range map[string]bool{"grc": true, "grc-GR": true, "el": true, "el-GR": true, "la": false, "de": false, "": false} {
+		if got := IsGreek(language); got != want {
+			t.Errorf("IsGreek(%q) = %v, want %v", language, got, want)
+		}
+	}
 }
 
 func TestIsAncientGreek(t *testing.T) {

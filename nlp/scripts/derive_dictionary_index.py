@@ -228,6 +228,7 @@ ITALIAN_VARIANT_TAGS = frozenset(
 # verb such as έχω has instead of an aorist.
 GREEK_AORIST_TAGS = frozenset({"first-person", "singular", "indicative", "past", "perfective"})
 GREEK_SUMMARY_PAST_TAGS = frozenset({"past"})
+GREEK_SUMMARY_IMPERFECT_TAGS = frozenset({"imperfect"})
 GREEK_IMPERFECT_TAGS = frozenset({"first-person", "singular", "imperfect", "indicative"})
 # A form carrying one of these tags is a variant, not the learner's first choice.
 GREEK_VARIANT_TAGS = frozenset(
@@ -702,7 +703,7 @@ def greek_summary_past(forms: object) -> tuple[str, set[str]]:
         text, tags = reading
         if tags == GREEK_SUMMARY_PAST_TAGS:
             summary = summary or text
-        elif tags >= GREEK_IMPERFECT_TAGS:
+        elif tags == GREEK_SUMMARY_IMPERFECT_TAGS or tags >= GREEK_IMPERFECT_TAGS:
             imperfects.add(text)
     return summary, imperfects
 

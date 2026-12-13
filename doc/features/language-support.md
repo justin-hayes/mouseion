@@ -221,7 +221,12 @@ Modern Greek (`el`):
    `Mouseion::el::<book title>` with the `lang::el` tag. Greek dictionary
    articles, glosses, plurals, IPA, and a verb's aorist (with its passive aorist
    when the dictionary records one) are rendered through the frozen card
-   contract.
+   contract;
+8. every learner-facing headword restores a word-final ς from the folded
+   vocabulary key, so Study, the primer, discards, reports, the forms line,
+   sentence study, and concordance show *δάσκαλος* and *πώς*, never
+   *δάσκαλοσ* or *πώσ*. Medial σ is never changed, and the stored identity
+   keeps the folded σ, so there is no normalization version change.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

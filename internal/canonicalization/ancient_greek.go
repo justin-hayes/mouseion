@@ -23,17 +23,22 @@ const (
 	ancientGreekLanguage = "grc"
 )
 
-// IsAncientGreek reports whether language is Ancient Greek, the language whose
-// vocabulary keys fold word-final sigma.
+// IsAncientGreek reports whether language is Ancient Greek, one of the
+// languages whose vocabulary keys fold word-final sigma.
 func IsAncientGreek(language string) bool {
 	return normalizeLanguage(language) == ancientGreekLanguage
 }
 
-// AncientGreekDisplayForm reverses the key's sigma folding for display: a σ at
-// the end of a word is always ς in Greek. Accents and breathings are never
-// folded, so nothing else changes. It is for learner-facing text only; keys stay
-// folded.
-func AncientGreekDisplayForm(key string) string {
+// IsGreek reports whether language is a Greek language whose vocabulary keys
+// fold word-final sigma, Ancient or Modern Greek. Its display form restores ς.
+func IsGreek(language string) bool {
+	return IsAncientGreek(language) || normalizeLanguage(language) == modernGreekLanguage
+}
+
+// GreekDisplayForm reverses the key's sigma folding for display: a σ at the end
+// of a word is always ς in Greek. Accents and breathings are never folded, so
+// nothing else changes. It is for learner-facing text only; keys stay folded.
+func GreekDisplayForm(key string) string {
 	runes := []rune(norm.NFC.String(key))
 	for i, r := range runes {
 		if r != 'σ' {

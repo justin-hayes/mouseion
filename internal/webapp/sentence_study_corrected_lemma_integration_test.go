@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -63,4 +65,47 @@ func TestSentenceStudyShowsACorrectedGreekLemmaAsACitationForm(t *testing.T) {
 		require.Contains(t, body, "analyzer lemma <code>δέω2</code>, effective lemma <code>φίλος</code>; morphology")
 		require.NotContains(t, body, "φίλοσ")
 	})
+}
+
+// TestSentenceStudyShowsAModernGreekKeyWithNoCitationFormUnfolded holds the same
+// rule for Modern Greek: an analysed key with no stored citation form reaches
+// Sentence study with its word-final sigma unfolded, never as the folded key.
+func TestSentenceStudyShowsAModernGreekKeyWithNoCitationFormUnfolded(t *testing.T) {
+	t.Parallel()
+	s := newLookupsSetup(t)
+	const text = "logos filos."
+	fixture := analyzeBook(t, s, "modern-greek-corrected-study", "el", "Modern Greek", text, func(unitID string, req analyzer.AnalyzeRequest) analyzer.Result {
+		at := func(start, end uint64) analyzer.SourceLocation {
+			return analyzer.SourceLocation{SourceDocumentID: unitID, StartOffset: start, EndOffset: end}
+		}
+		word := func(surface, raw, lemma string, upos domain.UPOS, dependency string, start, end uint64) analyzer.Token {
+			return analyzer.Token{Surface: surface, RawLemma: raw, CanonicalLemma: lemma, UPOS: upos, Dependency: dependency, Location: at(start, end)}
+		}
+		return analyzer.Result{
+			SchemaVersion: "1.2.0", Language: req.Language,
+			Sentences: []analyzer.Sentence{{
+				Text: text, Location: at(0, uint64(len([]rune(text)))),
+				Tokens: []analyzer.Token{
+					word("logos", "λόγοσ", "λόγοσ", "NOUN", "root", 0, 5),
+					word("filos", "φίλω", "φίλοσ", "ADJ", "amod", 6, 11),
+					word(".", ".", ".", "PUNCT", "punct", 11, 12),
+				},
+			}},
+			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fixture", AnalyzerVersion: "1"},
+			NormalizationProfile: analyzer.NormalizationProfile{Name: "modern-greek", Version: "1"},
+		}
+	})
+	// A correction stores only the key, so the display has no citation form to
+	// prefer and must unfold the key itself.
+	_, err := s.store.Pool().Exec(t.Context(), `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version)
+		VALUES($1,$2,$3,$4,$5,6,11,'φίλοσ','modern-greek','1')`,
+		s.alice.ID, fixture.book.ID, fixture.corpusID, fixture.runID, fixture.unitID)
+	require.NoError(t, err)
+
+	query := url.Values{"book": {fixture.book.ID}, "run": {fixture.runID}, "corpus": {fixture.corpusID}, "unit": {fixture.unitID}, "sentence": {"0"}, "target": {"1"}}
+	response := getAs(t, s.h, "/el/corpus/concordance/sentence?"+query.Encode(), s.aliceCookies)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	body := response.Body.String()
+	assert.Contains(t, body, "effective lemma <code>φίλος</code>")
+	assert.NotContains(t, body, "φίλοσ")
 }
