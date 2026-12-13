@@ -284,9 +284,12 @@ The classes are:
   entries.
 - **Literal-use controls** — *Τα έφτιαξα μόνος μου.* against *τα φτιάχνω*,
   where the pronoun is literal, and *άκου τι έχω να σου πω* against *τι να σου
-  πω*, where the matcher can pair the idiom's words across *έχω* within the gap
-  bound but the clause means "what I have to tell you". Both must return
-  `literal_use`.
+  πω*, where the matcher pairs the idiom's words (ordinals 7, 9, 10, 11) across
+  *έχω* within the gap bound but the clause means "what I have to tell you".
+  Both must return `literal_use`. The *τι να σου πω* case is the guard for the
+  confirmed false positive: it is latent today only because the index has no
+  Greek idiom entry, and #3954 must keep it passing when it adds Greek clitic
+  Idioms (spec #3926 user story 25).
 
 Every provider case carries language, headword, matched forms, one
 representative sentence, frozen dictionary senses, and its expected outcome. A
@@ -427,4 +430,5 @@ and are not re-graded.
   — first Greek idiom measurement on `idiom-review-v6`, without a Book sample:
   4/4 clitic positives confirmed (including the weak-pronoun *σου τη δίνει*),
   both Greek controls omitted, and the *τι να σου πω* matcher false positive
-  confirmed but latent (#3945).
+  confirmed but latent (#3945); #3954 owns the guard when it adds Greek clitic
+  Idioms.

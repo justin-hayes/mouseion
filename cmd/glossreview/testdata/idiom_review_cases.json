@@ -626,7 +626,7 @@
           "gloss": "what can I tell you; what should I say (resignation or uncertainty)"
         }
       ],
-      "notes": "The matcher can pair τι, να, σου and πω across έχω within the gap bound, but here the clause means \"what I have to tell you\" and the words are literal, so the card must be omitted (spec #3926 user story 25)."
+      "notes": "The matcher pairs τι, να, σου and πω (ordinals 7, 9, 10, 11) across έχω within the gap bound, so the false positive is confirmed; it is latent only because the index has no τι να σου πω entry. The clause means \"what I have to tell you\" and the words are literal, so the card must be omitted (spec #3926 user story 25). #3954 owns the guard: when it adds Greek clitic Idioms it must keep this control passing, so άκου τι έχω να σου πω does not match τι να σου πω."
     }
   ]
 }

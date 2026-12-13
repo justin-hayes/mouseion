@@ -40,9 +40,10 @@ false match is latent and no candidate reaches a Book. The case set supplies
 the words the matcher would pair and the provider omits the card as literal
 use. Spec #3926 user story 25 says the idiom must not match if the review set
 confirms the false positive, and this run confirms it at the matcher level.
-No ticket currently owns the matcher guard: #3948 is the golden-allowlist
-close-out and #3926 names no extra ticket. This baseline records the gap rather
-than fixing it here.
+The `idiom-review-v6` control case is the guard. **#3954** (reviewed Greek
+clitic Idioms, ADR 0188 §5, spec #3927) owns it: when #3954 adds the Greek
+idiom entries that make this false positive live, it must keep the control
+passing and ensure *άκου τι έχω να σου πω* does not match *τι να σου πω*.
 
 Outside Greek, the results match the French baseline: `it-rispetto-a-comparative`
 and `it-fare-bene-literal` are confirmed again, both as near-misses, and the
@@ -1078,7 +1079,7 @@ A control whose card is omitted, as `literal_use` or `ambiguous`, passes. A cont
 
 - Matched words: `τι, να, σου, πω`
 - Representative sentence: `Έλα εδώ, κάτσε λίγο και άκου τι έχω να σου πω.`
-- Notes: The matcher can pair τι, να, σου and πω across έχω within the gap bound, but here the clause means "what I have to tell you" and the words are literal, so the card must be omitted (spec #3926 user story 25).
+- Notes: The matcher pairs τι, να, σου and πω (ordinals 7, 9, 10, 11) across έχω within the gap bound, so the false positive is confirmed; it is latent only because the index has no τι να σου πω entry. The clause means "what I have to tell you" and the words are literal, so the card must be omitted (spec #3926 user story 25). #3954 owns the guard: when it adds Greek clitic Idioms it must keep this control passing, so άκου τι έχω να σου πω does not match τι να σου πω.
 
 ### Request summary
 
