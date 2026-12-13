@@ -27,6 +27,8 @@ GENERATOR_COMMAND = (
 EXIT_OK = 0
 EXIT_SKIPPED = 3
 SPOT_CHECK_LIMIT = 80
+# The Markdown separator row of a two-column table whose second column is a count.
+COUNT_TABLE_RULE = "| --- | ---: |"
 # Rows a reviewer judged false positives, keyed by (sentence number, surface,
 # analyzer canonical lemma). The verdicts are part of the committed evidence,
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
@@ -227,7 +229,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "## Counts",
         "",
         "| Measure | Count |",
-        "| --- | ---: |",
+        COUNT_TABLE_RULE,
         f"| Sentences | {measurement.sentence_count} |",
         f"| Tokens | {measurement.token_count} |",
         f"| Repaired tokens | {measurement.repair_count} |",
@@ -291,7 +293,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "## Repaired Forms",
             "",
             "| Surface | Repairs |",
-            "| --- | ---: |",
+            COUNT_TABLE_RULE,
         ]
     )
     lines.extend(f"| `{surface}` | {count} |" for surface, count in measurement.form_counts)
@@ -301,7 +303,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "## Repaired Headwords",
             "",
             "| Headword | Repairs |",
-            "| --- | ---: |",
+            COUNT_TABLE_RULE,
         ]
     )
     lines.extend(f"| `{headword}` | {count} |" for headword, count in measurement.headword_counts)
