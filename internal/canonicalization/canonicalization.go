@@ -136,6 +136,11 @@ var defaultRegistry = func() *Registry {
 	if err := r.Register(GermanPost1996Profile{version: "5"}, false); err != nil {
 		panic(err)
 	}
+	for _, version := range modernGreekHistoricalVersions {
+		if err := r.Register(ModernGreekProfile{version: version}, false); err != nil {
+			panic(err)
+		}
+	}
 	if err := r.Register(ModernGreek(), true); err != nil {
 		panic(err)
 	}
