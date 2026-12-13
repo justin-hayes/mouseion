@@ -37333,18 +37333,6 @@
   },
   {
    "scope": "target",
-   "id": "el-04",
-   "span": [
-    31,
-    34
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
    "id": "el-05",
    "span": [
     27,
@@ -37614,42 +37602,6 @@
    "invariant": "upos",
    "defect": "negative-plus-retag",
    "ticket": "#3904"
-  },
-  {
-   "scope": "target",
-   "id": "ng-04",
-   "span": [
-    14,
-    17
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
-   "id": "ng-05",
-   "span": [
-    46,
-    49
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
-  },
-  {
-   "scope": "target",
-   "id": "ng-06",
-   "span": [
-    11,
-    16
-   ],
-   "check": "go",
-   "invariant": "eligibility",
-   "defect": "negation-particle-eligibility",
-   "ticket": "#3903"
   },
   {
    "scope": "boundary",
