@@ -8,8 +8,9 @@ import "github.com/justin-hayes/mouseion/internal/canonicalization"
 // ITALIAN_PRONOMINAL_HEADWORDS, the only places a recovery rewrites a canonical
 // lemma to one of these words. The list decides card presentation only (which
 // clitics a card marks, ADR 0186 §7); the producer alone decides the identity.
-// TestIsItalianFullLemma pins it and the golden-corpus companion exercises every
-// entry the corpus holds.
+// Adding or removing a headword needs the same reviewed change in both places.
+// TestIsItalianFullLemma pins the list and the golden-corpus companion exercises
+// every entry the corpus holds.
 var italianFullLemmas = map[string]struct{}{
 	"farcela": {}, "prendersela": {}, "cavarsela": {}, "avercela": {},
 	"sentirsela": {}, "metterci": {}, "volerci": {}, "entrarci": {}, "starci": {},

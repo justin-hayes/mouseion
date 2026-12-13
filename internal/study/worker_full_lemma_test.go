@@ -25,8 +25,8 @@ func italianIdentity(lemma string) domain.StudyItem {
 // marks the verb and each clitic written as its own token, before the verb or
 // apart from it; a clitic written on the verb is covered by the written form the
 // card bolds as a whole. A base verb keeps its single span. Only the clitic
-// relations (expl, obj, iobj) are components; a stressed pronoun in an oblique
-// relation is not.
+// relations (obj, iobj and any expl subtype) are components; a stressed
+// pronoun in an oblique relation is not.
 func TestItalianFullLemmaMarksEveryComponent(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
@@ -65,6 +65,15 @@ func TestItalianFullLemmaMarksEveryComponent(t *testing.T) {
 			tokens: []analyzer.Token{
 				italianWord("c'", "ci", domain.UPOSPronoun, "expl", 1),
 				italianWord("entra", "entrarci", domain.UPOSVerb, "advcl", 1),
+			},
+			verb: 1,
+			want: []int{0, 1},
+		},
+		"an expl subtype is also a clitic": {
+			lemma: "pentirsi",
+			tokens: []analyzer.Token{
+				italianWord("si", "si", domain.UPOSPronoun, "expl:pv", 1),
+				italianWord("pente", "pentirsi", domain.UPOSVerb, "root", 1),
 			},
 			verb: 1,
 			want: []int{0, 1},

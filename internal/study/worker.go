@@ -661,8 +661,11 @@ func cliticComponents(tokens []analyzer.Token, multiwords []analyzer.MultiwordTo
 		if int64(index) == ordinal || int64(other.Head) != ordinal || other.UPOS != domain.UPOSPronoun {
 			continue
 		}
-		switch other.Dependency {
-		case "expl", "obj", "iobj":
+		// The producer's clitic read accepts obj, iobj and any expl subtype
+		// (expl:pv included), so a component it recovered is marked here.
+		switch {
+		case other.Dependency == "obj", other.Dependency == "iobj",
+			strings.HasPrefix(other.Dependency, "expl"):
 			if sentencequality.WrittenFormOf(multiwords, int64(index)) == "" {
 				clitics = append(clitics, index)
 			}
