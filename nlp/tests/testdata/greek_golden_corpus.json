@@ -37461,7 +37461,7 @@
     2,
     8
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37473,7 +37473,7 @@
     9,
     14
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37485,7 +37485,7 @@
     9,
     14
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37497,7 +37497,7 @@
     15,
     18
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37509,7 +37509,7 @@
     33,
     39
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37521,7 +37521,7 @@
     33,
     39
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37533,7 +37533,7 @@
     0,
     5
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37545,7 +37545,7 @@
     7,
     11
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37557,7 +37557,7 @@
     12,
     14
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37569,7 +37569,7 @@
     15,
     22
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37581,7 +37581,7 @@
     15,
     22
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37593,7 +37593,7 @@
     26,
     29
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37605,7 +37605,7 @@
     39,
     45
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37617,7 +37617,7 @@
     46,
     49
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37629,7 +37629,7 @@
     50,
     55
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37641,7 +37641,7 @@
     63,
     72
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "target",
@@ -37653,7 +37653,7 @@
     63,
     72
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags the word or leaves it unlemmatised; the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
   },
   {
    "scope": "token",
