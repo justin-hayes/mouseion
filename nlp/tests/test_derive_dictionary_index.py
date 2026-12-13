@@ -66,7 +66,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("14",)
+    ).fetchone() == ("15",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -488,7 +488,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("14",)
+    ).fetchone() == ("15",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -1997,7 +1997,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("14",)
+    ).fetchone() == ("15",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -3045,6 +3045,64 @@ def test_german_placeholder_positions_are_recorded_per_entry(tmp_path: Path):
         ("de", "jemanden auf den Arm nehmen", "[0]"),
         ("it", "etwas sich", "[]"),
     ]
+
+
+def test_french_reflexive_positions_are_recorded_per_entry(tmp_path: Path):
+    module = load_script()
+
+    derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # ADR 0187 §2: a standalone se/s' is a required word class, so its
+            # position is recorded for matching. The elided headword word is
+            # already split into the analysis's s' + en.
+            {
+                "word": "s'en prendre à",
+                "lang_code": "fr",
+                "pos": "verb",
+                "senses": [{"glosses": ["to take it out on"]}],
+            },
+            {
+                "word": "se rendre compte",
+                "lang_code": "fr",
+                "pos": "verb",
+                "senses": [{"glosses": ["to realise"]}],
+            },
+            # The word class is French-only: an Italian se stays a matched word.
+            {
+                "word": "se qualcosa",
+                "lang_code": "it",
+                "pos": "phrase",
+                "senses": [{"glosses": ["if something"]}],
+            },
+        ],
+    )
+
+    connection = sqlite3.connect(tmp_path / "dictionary.sqlite")
+    rows = connection.execute(
+        "SELECT language, headword, words_json, reflexive_positions_json FROM idiom_entries "
+        "ORDER BY language, headword"
+    ).fetchall()
+    connection.close()
+    assert rows == [
+        ("fr", "s'en prendre à", '["s\'","en","prendre","à"]', "[0]"),
+        ("fr", "se rendre compte", '["se","rendre","compte"]', "[0]"),
+        ("it", "se qualcosa", '["se","qualcosa"]', "[]"),
+    ]
+
+
+def test_french_reflexive_word_class_positions():
+    module = load_script()
+
+    assert module.idiom_reflexive_positions("fr", ["s'", "en", "prendre", "à"]) == [0]
+    assert module.idiom_reflexive_positions("fr", ["se", "rendre", "compte"]) == [0]
+    # The class reads the surface, so s'il's s' is the same word class; that is
+    # what keeps s'il te plaît matching (ADR 0187 §2).
+    assert module.idiom_reflexive_positions("fr", ["s'", "il", "te", "plaît"]) == [0]
+    assert module.idiom_reflexive_positions("fr", ["il", "te", "plaît"]) == []
+    # German sich is a placeholder, not this class.
+    assert module.idiom_reflexive_positions("de", ["sich", "erholen"]) == []
 
 
 def test_german_verb_frame_labelled_phrase_is_not_an_idiom(tmp_path: Path):
