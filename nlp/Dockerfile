@@ -14,6 +14,7 @@ RUN python -m pip install --no-cache-dir --only-binary :all: uv==0.13.0 && \
 ENV PATH=/opt/venv/bin:$PATH
 COPY nlp/ ./nlp/
 COPY internal/canonicalization/german_post1996.json ./internal/canonicalization/german_post1996.json
+COPY internal/canonicalization/french_spelling_variants.json ./internal/canonicalization/french_spelling_variants.json
 COPY internal/domain/studyfrequency/it.txt ./internal/domain/studyfrequency/it.txt
 COPY internal/domain/studyfrequency/fr.txt ./internal/domain/studyfrequency/fr.txt
 COPY proto/ ./proto/
