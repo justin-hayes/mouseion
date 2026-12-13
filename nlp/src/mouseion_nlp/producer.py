@@ -2087,9 +2087,7 @@ def _french_joined_surface(tokens: list[Any], first: int, last: int) -> str | No
     return joined
 
 
-def _french_compound_run(
-    tokens: list[Any], first: int
-) -> tuple[int, tuple[str, str]] | None:
+def _french_compound_run(tokens: list[Any], first: int) -> tuple[int, tuple[str, str]] | None:
     """Return the longest compound headword run starting at one lexical token."""
     head = _single_word(tokens[first])
     if head is None or not head.upos or head.upos == "PUNCT":
