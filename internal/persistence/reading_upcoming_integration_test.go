@@ -74,7 +74,7 @@ func (f *upcomingBook) buildReadiness() {
 	f.t.Helper()
 	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'de',$3,$4,$5)
 ON CONFLICT (owner_id, book_id) DO UPDATE SET analysis_run_id=excluded.analysis_run_id, corpus_id=excluded.corpus_id, builder_version=excluded.builder_version, ready_at=now()`,
-		f.owner, f.book.ID, f.runID, f.corpus, vocabularyBrowseCountBuilderVersion)
+		f.owner, f.book.ID, f.runID, f.corpus, VocabularyBrowseCountBuilderVersion)
 	require.NoError(f.t, err)
 }
 

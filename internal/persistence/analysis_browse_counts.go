@@ -61,7 +61,7 @@ func (s *PostgresStore) BrowseCountIdentityIsCurrentTx(ctx context.Context, tx p
 // are not ready for their current analysis at the builder version, so
 // reconciliation queues one rebuild for each.
 func (s *PostgresStore) ListBrowseCountRebuildTargetsTx(ctx context.Context, tx pgx.Tx) ([]BrowseCountRebuildTarget, error) {
-	rows, err := sqlcgen.New(tx).ListBrowseCountRebuildTargets(ctx, vocabularyBrowseCountBuilderVersion)
+	rows, err := sqlcgen.New(tx).ListBrowseCountRebuildTargets(ctx, VocabularyBrowseCountBuilderVersion)
 	if err != nil {
 		return nil, fmt.Errorf("find Books missing ready Browse counts: %w", err)
 	}
@@ -89,7 +89,7 @@ func (s *PostgresStore) BrowseCountCurrentRunTx(ctx context.Context, tx pgx.Tx, 
 // Browse count projection at the builder version.
 func (s *PostgresStore) BrowseCountsAreReadyTx(ctx context.Context, tx pgx.Tx, owner, book string) (bool, error) {
 	ready, err := sqlcgen.New(tx).BrowseCountsAreReady(ctx, sqlcgen.BrowseCountsAreReadyParams{
-		BuilderVersion: vocabularyBrowseCountBuilderVersion, OwnerID: owner, BookID: book,
+		BuilderVersion: VocabularyBrowseCountBuilderVersion, OwnerID: owner, BookID: book,
 	})
 	if err != nil {
 		return false, fmt.Errorf("check Browse rebuild readiness: %w", err)

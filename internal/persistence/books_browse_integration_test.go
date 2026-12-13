@@ -244,7 +244,7 @@ func TestMyBooksBrowseProjectsPopulatedCoverageAndCurrentReading(t *testing.T) {
 		_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_counts(owner_id,book_id,language,analysis_run_id,corpus_id,canonical_lemma,upos,occurrence_count) VALUES($1,$2,'el',$3,$4,$5,$6,$7)`, owner.ID, book.ID, runID, corpusID, count.lemma, count.upos, count.occurrences)
 		require.NoError(t, err)
 	}
-	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'el',$3,$4,$5)`, owner.ID, book.ID, runID, corpusID, vocabularyBrowseCountBuilderVersion)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness(owner_id,book_id,language,analysis_run_id,corpus_id,builder_version) VALUES($1,$2,'el',$3,$4,$5)`, owner.ID, book.ID, runID, corpusID, VocabularyBrowseCountBuilderVersion)
 	require.NoError(t, err)
 	browse, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "el", "", false, 0, 25)
 	require.NoError(t, err)

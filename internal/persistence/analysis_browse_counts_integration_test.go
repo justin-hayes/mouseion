@@ -103,7 +103,7 @@ func TestListBrowseCountRebuildTargetsListsBooksWithoutReadyCounts(t *testing.T)
 	_, err = tx.Exec(ctx, `INSERT INTO vocabulary_browse_count_readiness
 		(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version)
 		VALUES ($1, $2, 'de', $3, $4, $5)`,
-		f.owner, f.book.ID, f.run, f.corpus, vocabularyBrowseCountBuilderVersion)
+		f.owner, f.book.ID, f.run, f.corpus, VocabularyBrowseCountBuilderVersion)
 	require.NoError(t, err)
 	targets, err = f.store.ListBrowseCountRebuildTargetsTx(ctx, tx)
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestListBrowseCountRebuildTargetsListsBooksWithoutReadyCounts(t *testing.T)
 
 	// A projection built against another builder version is stale.
 	_, err = tx.Exec(ctx, `UPDATE vocabulary_browse_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
-		f.owner, f.book.ID, vocabularyBrowseCountBuilderVersion-1)
+		f.owner, f.book.ID, VocabularyBrowseCountBuilderVersion-1)
 	require.NoError(t, err)
 	targets, err = f.store.ListBrowseCountRebuildTargetsTx(ctx, tx)
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestBrowseCountReadinessFollowsStoredReadiness(t *testing.T) {
 				(owner_id, book_id, language, analysis_run_id, corpus_id, builder_version)
 				VALUES ($1, $2, 'de', $3, $4, $5)`,
 			update:         `UPDATE vocabulary_browse_count_readiness SET builder_version=$3 WHERE owner_id=$1 AND book_id=$2`,
-			builderVersion: vocabularyBrowseCountBuilderVersion,
+			builderVersion: VocabularyBrowseCountBuilderVersion,
 		},
 		{
 			name:  "Idiom counts",
