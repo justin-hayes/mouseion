@@ -128,7 +128,8 @@ func TestRootStampsAnEmptyFeedWithTheInjectedClock(t *testing.T) {
 }
 
 func TestRootAnswers500WhenTheProjectionFails(t *testing.T) {
-	handler := webauth.RequireDevice(allowingDevices{}, New(projectionFailureStore{}, nil, time.Now))
+	fixed := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
+	handler := webauth.RequireDevice(allowingDevices{}, New(projectionFailureStore{}, nil, testutil.NewManualClock(fixed).Func()))
 	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, rootPath, nil)
 	request.Header.Set("X-Auth-User", "device")
 	request.Header.Set("X-Auth-Key", "key")
