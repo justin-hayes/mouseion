@@ -325,7 +325,7 @@ FRENCH_PROFILE = LemmaPackageProfile(
     ),
     model_files=FRENCH_MODEL_FILES,
     tokenize_postprocessor=merge_french_dialogue_sentences,
-    pending_policy="#3899 spelling and referent policy",
+    pending_policy=None,
     provisioning_note=(
         "The pinned French default already provisions the same forward and "
         "backward `newswiki` character models for `pos` and `depparse`, so "

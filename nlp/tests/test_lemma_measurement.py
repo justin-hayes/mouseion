@@ -450,7 +450,9 @@ def test_french_report_renders_french_framing_and_the_3908_verdict(tmp_path: Pat
     assert "# French lemma package: character-model measurement" in report
     assert "## Lemma-error targets (#3908)" in report
     assert "| `tue` | `taire` |" in report
-    assert "#3899 spelling and referent policy" in report
+    assert "#3899 spelling and referent policy" not in report, (
+        "#3899 resolved the pending-policy targets"
+    )
     assert "Switch `lemma: combined_charlm`" in report
 
 
