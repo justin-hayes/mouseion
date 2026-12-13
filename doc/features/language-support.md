@@ -249,7 +249,15 @@ Modern Greek (`el`):
    form, the ordered matcher stays, every other language's idiom headwords are
    unchanged, and no Analysis update is needed because matching runs over the
    persisted analysis and the counts rebuild on the idiom index version.
-11. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
+11. the reviewed abbreviations *π.χ.*, *κτλ.*, *κ.*, *δηλ.*, *αι.*, *π.Χ.*,
+   *μ.Χ.*, *π.μ.*, *Ο.Η.Ε.*, *Ε.Ε.* and *κ.ά.* are never vocabulary: the
+   producer retags a listed abbreviation `X` when the analyzer marks it
+   `Abbr=Yes` or writes it with its full stop, whether the stop stays on the
+   token's raw lemma or span or arrives as the next token (as with *κτλ.*). An
+   all-capital word, an ordinary sentence-final word, and *κα* written without
+   the stop keep their analysis. Eligibility sees only lemma and UPOS, so `X` is
+   excluded.
+12. a written ordinal is retagged NUM, so it never becomes vocabulary: a digit
     with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a keraia numeral of
     one to three letters (*Αʹ*, *Βʹ*, *Γ΄*) keep their raw lemma and stop
     counting as new words or coverage, while a spelled-out ordinal (*πρώτος*)
