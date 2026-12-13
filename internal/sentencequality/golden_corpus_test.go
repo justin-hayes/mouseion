@@ -46,6 +46,9 @@ type goldenTarget struct {
 	// metadata, never a waiver: the target still records today's base form.
 	PendingPolicy *bool  `json:"pending_policy"`
 	Idiom         string `json:"idiom"`
+	// TokenMember names the word among the tokens that share Span[0] (auquel
+	// is à + lequel), so selecting it never depends on the expected lemma.
+	TokenMember *int `json:"token_member"`
 }
 
 type goldenMultiword struct {
@@ -82,6 +85,7 @@ type goldenException struct {
 	Scope     string    `json:"scope"`
 	ID        string    `json:"id"`
 	Span      [2]uint64 `json:"span"`
+	Member    *int      `json:"member"`
 	Check     string    `json:"check"`
 	Invariant string    `json:"invariant"`
 	Defect    string    `json:"defect"`
@@ -149,10 +153,20 @@ func buildGoldenSentence(t *testing.T, start int, sentence goldenSentence) analy
 	return out
 }
 
-// goldenTargetKey identifies one allowlist record: the object's scope and
-// start offset plus the exact invariant that fails.
-func goldenTargetKey(scope, id string, start uint64, invariant string) string {
-	return scope + "\x00" + id + "\x00" + strconv.FormatUint(start, 10) + "\x00" + invariant
+// goldenTargetKey identifies one allowlist record: the object's scope, full
+// span and member plus the exact invariant that fails. Two words of one
+// Multiword token share a span, so the member is what tells them apart.
+func goldenTargetKey(scope, id string, span [2]uint64, member int, invariant string) string {
+	return scope + "\x00" + id + "\x00" + strconv.FormatUint(span[0], 10) + ":" +
+		strconv.FormatUint(span[1], 10) + "\x00" + strconv.Itoa(member) + "\x00" + invariant
+}
+
+// exceptionMember returns a record's member, defaulting to zero.
+func exceptionMember(item goldenException) int {
+	if item.Member == nil {
+		return 0
+	}
+	return *item.Member
 }
 
 type goldenReplay struct {
@@ -161,16 +175,16 @@ type goldenReplay struct {
 	failed      map[string]bool
 }
 
-func (replay *goldenReplay) check(t *testing.T, scope, id string, start uint64, invariant, detail string, passed bool) {
+func (replay *goldenReplay) check(t *testing.T, scope, id string, span [2]uint64, member int, invariant, detail string, passed bool) {
 	t.Helper()
-	key := goldenTargetKey(scope, id, start, invariant)
+	key := goldenTargetKey(scope, id, span, member, invariant)
 	replay.evaluated[key] = true
 	if passed {
 		return
 	}
 	replay.failed[key] = true
 	if _, ok := replay.allowlisted[key]; !ok {
-		t.Errorf("%s %s %s at %d: %s", scope, id, invariant, start, detail)
+		t.Errorf("%s %s %s at %d:%d member %d: %s", scope, id, invariant, span[0], span[1], member, detail)
 	}
 }
 
