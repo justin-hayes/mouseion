@@ -40,6 +40,8 @@ GENERATOR_COMMAND = (
 
 CURRENT_LEMMA_PACKAGE = "combined_nocharlm"
 VARIANT_LEMMA_PACKAGE = "combined_charlm"
+CURRENT_LEMMA_MODEL = f"lemma {CURRENT_LEMMA_PACKAGE}"
+VARIANT_LEMMA_MODEL = f"lemma {VARIANT_LEMMA_PACKAGE}"
 
 # The D5 Stanza-lemma-error targets from the #3872 probe's findings.md.
 STANZA_LEMMA_ERROR_FORMS = ("arrossì", "spensero", "accorse", "pentito", "addormentati")
@@ -47,8 +49,8 @@ STANZA_LEMMA_ERROR_FORMS = ("arrossì", "spensero", "accorse", "pentito", "addor
 # Model files whose size makes up the provisioning cost. The character models
 # are shared: the pinned default already loads them for pos and depparse.
 MODEL_FILES = {
-    "lemma combined_nocharlm": ("it", "lemma", "combined_nocharlm.pt"),
-    "lemma combined_charlm": ("it", "lemma", "combined_charlm.pt"),
+    CURRENT_LEMMA_MODEL: ("it", "lemma", "combined_nocharlm.pt"),
+    VARIANT_LEMMA_MODEL: ("it", "lemma", "combined_charlm.pt"),
     "forward charlm conll17": ("it", "forward_charlm", "conll17.pt"),
     "backward charlm conll17": ("it", "backward_charlm", "conll17.pt"),
 }
@@ -65,8 +67,8 @@ def _recommendation(results: Sequence[TargetResult], provisioning: Provisioning)
     canonical_variant = sum(result.variant_canonical_match for result in results)
     changed = sum(result.changed for result in results)
     points = 100 * (raw_variant - raw_current) / total if total else 0.0
-    current_size = provisioning.sizes.get("lemma combined_nocharlm") or 0
-    variant_size = provisioning.sizes.get("lemma combined_charlm") or 0
+    current_size = provisioning.sizes.get(CURRENT_LEMMA_MODEL) or 0
+    variant_size = provisioning.sizes.get(VARIANT_LEMMA_MODEL) or 0
     growth = f"{(variant_size - current_size) / 2**20:.2f} MiB"
     return (
         "Keep `lemma: combined_nocharlm`. The variant moves the corpus raw-lemma "
@@ -419,8 +421,8 @@ def _provisioning_section(provisioning: Provisioning) -> str:
     for label, size in provisioning.sizes.items():
         rendered = f"{size:,}" if size is not None else "absent"
         lines.append(f"| {label} | {rendered} |")
-    current_size = provisioning.sizes.get("lemma combined_nocharlm")
-    variant_size = provisioning.sizes.get("lemma combined_charlm")
+    current_size = provisioning.sizes.get(CURRENT_LEMMA_MODEL)
+    variant_size = provisioning.sizes.get(VARIANT_LEMMA_MODEL)
     if current_size is not None and variant_size is not None:
         delta = variant_size - current_size
         lines.append(f"\nThe lemma checkpoint grows by {delta:,} bytes ({delta / 2**20:.2f} MiB).")
