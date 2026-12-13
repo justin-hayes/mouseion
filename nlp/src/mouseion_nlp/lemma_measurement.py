@@ -216,6 +216,26 @@ def _italian_recommendation(results: Sequence[TargetResult], provisioning: Provi
     )
 
 
+def _form_notation(results: Sequence[TargetResult]) -> str:
+    if not results:
+        return ""
+    return " (" + ", ".join(f"`{result.form}`" for result in results) + ")"
+
+
+def _french_verdict(raw_current: int, raw_variant: int) -> tuple[str, str]:
+    if raw_variant > raw_current:
+        return (
+            "Switch `lemma: combined_charlm`",
+            f"a net gain of {raw_variant - raw_current} raw targets",
+        )
+    if raw_variant < raw_current:
+        return (
+            "Keep `lemma: combined_nocharlm`",
+            f"a net regression of {raw_current - raw_variant} raw targets",
+        )
+    return "Keep `lemma: combined_nocharlm`", "no net raw change"
+
+
 def _french_recommendation(results: Sequence[TargetResult], provisioning: Provisioning) -> str:
     total = len(results)
     raw_current = sum(result.current_match for result in results)
@@ -242,46 +262,22 @@ def _french_recommendation(results: Sequence[TargetResult], provisioning: Provis
         for result in repaired
         if result.changed and not result.current_match and not result.variant_match
     ]
-    if raw_variant > raw_current:
-        verdict = "Switch `lemma: combined_charlm`"
-        net = f"a net gain of {raw_variant - raw_current} raw targets"
-    elif raw_variant < raw_current:
-        verdict = "Keep `lemma: combined_nocharlm`"
-        net = f"a net regression of {raw_current - raw_variant} raw targets"
-    else:
-        verdict = "Keep `lemma: combined_nocharlm`"
-        net = "no net raw change"
+    verdict, net = _french_verdict(raw_current, raw_variant)
     return (
         f"{verdict}. The variant moves the corpus raw-lemma score from "
         f"{raw_current} to {raw_variant} ({points:+.1f} percentage points) and the "
         f"canonical score from {canonical_current} to {canonical_variant}, {net}. "
         f"It changes {changed} targets. Of the {len(repaired)} #3908 lemma-error "
         f"targets it fixes {len(repaired_fixed)}"
-        + (
-            " (" + ", ".join(f"`{result.form}`" for result in repaired_fixed) + ")"
-            if repaired_fixed
-            else ""
-        )
+        + _form_notation(repaired_fixed)
         + f", leaves {len(repaired_still_wrong)} wrong"
-        + (
-            " (" + ", ".join(f"`{result.form}`" for result in repaired_still_wrong) + ")"
-            if repaired_still_wrong
-            else ""
-        )
+        + _form_notation(repaired_still_wrong)
         + f", breaks {len(repaired_broken)}"
-        + (
-            " (" + ", ".join(f"`{result.form}`" for result in repaired_broken) + ")"
-            if repaired_broken
-            else ""
-        )
+        + _form_notation(repaired_broken)
         + f" and changes {len(repaired_changed_wrong)} between two wrong lemmas"
-        + (
-            " (" + ", ".join(f"`{result.form}`" for result in repaired_changed_wrong) + ")"
-            if repaired_changed_wrong
-            else ""
-        )
+        + _form_notation(repaired_changed_wrong)
         + f". It fixes {len(fixed)} targets overall and breaks {len(broken)}"
-        + (" (" + ", ".join(f"`{result.form}`" for result in broken) + ")" if broken else "")
+        + _form_notation(broken)
         + f". The lemma checkpoint grows by {growth}. Every #3908 target needs the "
         "reviewed lemma-exception table under either package, so the checkpoint "
         "offers no repair the exception table does not supply more cheaply. "
