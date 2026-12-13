@@ -82,8 +82,9 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 GREEK_NORMALIZATION_VERSION = "3"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148).
-FRENCH_NORMALIZATION_VERSION = "4"
+# Version 4 adds Named entities (ADR 0148). Version 6 retags a negative *plus*
+# as PART so it is never vocabulary.
+FRENCH_NORMALIZATION_VERSION = "6"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -389,6 +390,15 @@ FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
 FRENCH_CLOSING_GUILLEMETS = frozenset({FRENCH_CLOSING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# French negation. Stanza gives a *plus* that takes part in a negation
+# (ne…plus, plus jamais, non plus) the feature Polarity=Neg, and never gives it
+# to the comparative or quantitative *plus* (plus étroit, plus d'un million).
+# The producer retags that token as PART, UD's negation particle, so
+# eligibility, which sees only lemma and UPOS, keeps it out of vocabulary while
+# the raw lemma and the source text stay untouched. The rule is a closed list:
+# *guère* and *jamais* also carry Polarity=Neg and stay vocabulary.
+FRENCH_NEGATION_PARTICLES = frozenset({"plus"})
 
 # Italian reuses the French dialogue merge. It adds the typographic right double
 # quote (U+201D) as a closer, and its tokenizer leaves the attribution dash at
@@ -1795,6 +1805,8 @@ class Producer:
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
+        elif self._is_french(language):
+            self._retag_french_negation_particles(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
         named_entities = self._named_entities(sentence, words, recovered)
@@ -2149,6 +2161,24 @@ class Producer:
                 continue
             if ITALIAN_ORDINAL_SURFACE.match(token.surface):
                 token.pos = "NUM"
+
+    @staticmethod
+    def _retag_french_negation_particles(tokens: list[Any]) -> None:
+        """Emit a negative *plus* as PART so it is never vocabulary.
+
+        Stanza marks the *plus* of *ne…plus*, *plus jamais* and *non plus* with
+        Polarity=Neg, and never marks the comparative or quantitative *plus*,
+        so the morphology is the discriminator. Eligibility sees only lemma and
+        UPOS, so retagging the token PART keeps it out of vocabulary while the
+        raw lemma and the source text stay untouched. Only the closed list is
+        retagged: *guère* and *jamais* also carry Polarity=Neg and stay
+        vocabulary.
+        """
+        for token in tokens:
+            if token.pos != "ADV" or token.morphology.get("Polarity") != "Neg":
+                continue
+            if token.surface.casefold() in FRENCH_NEGATION_PARTICLES:
+                token.pos = "PART"
 
     @staticmethod
     def _is_german(language: str) -> bool:
