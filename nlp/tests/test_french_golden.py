@@ -37,8 +37,7 @@ repairs it, so a ticket deletes only its own records. An
 ``accepted-model-limit`` record carries a ``reason`` instead of a ticket; the
 French close-out (#3915) left only those. A record whose invariant starts
 passing fails the check, which keeps the allowlist shrinking. The whole
-``allowlist`` key may be absent once it is empty. ``pending_policy`` marks a
-target that waits on #3899; it is metadata, never a waiver.
+``allowlist`` key may be absent once it is empty.
 
 To iterate on one ticket's entries without replaying all 90:
 
@@ -631,8 +630,6 @@ def _check_learner_sentence(
         target_start, target_end = target["span"]
         assert start <= target_start < target_end <= end, (entry["id"], target)
         assert isinstance(target["vocabulary"], bool), (entry["id"], target)
-        if "pending_policy" in target:
-            assert isinstance(target["pending_policy"], bool), (entry["id"], target)
         if "idiom" in target:
             assert isinstance(target["idiom"], str), (entry["id"], target)
             assert target["idiom"], (entry["id"], target)
