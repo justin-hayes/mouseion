@@ -10,6 +10,21 @@
 {"raw":"ne","canonical":"ne","note":"distinct from né"}
 {"raw":"è","canonical":"è","note":"grave accent is significant"}
 {"raw":"e","canonical":"e","note":"distinct from è"}
+{"raw":"tè","canonical":"tè","note":"grave accent is significant"}
+{"raw":"te","canonical":"te","note":"distinct from tè"}
+{"raw":"perchè","canonical":"perché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"poichè","canonical":"poiché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"finchè","canonical":"finché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"affinchè","canonical":"affinché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"benchè","canonical":"benché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"giacchè","canonical":"giacché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"dacchè","canonical":"dacché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"nonchè","canonical":"nonché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"allorchè","canonical":"allorché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"sicchè","canonical":"sicché","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"caffé","canonical":"caffè","note":"grave-for-acute misspelling shares one identity"}
+{"raw":"E'","canonical":"è","note":"case-folded apostrophe form is the verb è"}
+{"raw":"e'","canonical":"è","note":"apostrophe form is the verb è"}
 {"raw":"città","canonical":"città","note":"accent is kept"}
 {"raw":"CITTÀ","canonical":"città","note":"full case folding, accents kept"}
 {"raw":"po’","canonical":"po'","note":"U+2019 folds in the canonical lemma"}

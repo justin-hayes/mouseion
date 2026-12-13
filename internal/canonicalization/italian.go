@@ -15,10 +15,12 @@ const (
 	// change that raises the producer's Italian version raises this constant
 	// to match and keeps the previous version registered in the default
 	// registry (italianHistoricalVersions); TestItalianProfileVersionMatchesProducer
-	// fails otherwise. The canonical-lemma normalization is the same in every
-	// version; the versions differ in the producer's analysis only.
+	// fails otherwise. Every registered version derives the canonical lemma
+	// with the same current rules, including the closed accent-misspelling
+	// table; only the producer's analysis differs by version, so this package
+	// has no version-specific canonicalization.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "10"
+	ItalianProfileVersion = "11"
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -32,7 +34,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 
 // italianLegacyProfile resolves the pre-profile analyses: they were normalized
 // with the language-neutral unicode-casefold rules under the producer's 1.5.0
@@ -48,13 +50,35 @@ func (italianLegacyProfile) Canonical(value string) string {
 	return LanguageNeutralProfile{}.Canonical(value)
 }
 
+// italianAccentCorrections is the closed table of grave-for-acute accent
+// misspellings ADR 0186 §4 defines. It applies to the canonical lemma only, so
+// a book that prints *perchè* and one that prints *perché* study one word while
+// the card keeps the printed spelling. It never folds one real word onto
+// another: the accent-distinct pairs (là/la, tè/te) stay distinct. The table is
+// mirrored in the producer and pinned by the shared parity fixture.
+var italianAccentCorrections = map[string]string{
+	"perchè":   "perché",
+	"poichè":   "poiché",
+	"finchè":   "finché",
+	"affinchè": "affinché",
+	"benchè":   "benché",
+	"giacchè":  "giacché",
+	"dacchè":   "dacché",
+	"nonchè":   "nonché",
+	"allorchè": "allorché",
+	"sicchè":   "sicché",
+	"caffé":    "caffè",
+	"e'":       "è",
+}
+
 // ItalianProfile derives vocabulary identity keys for Italian. It applies NFC
 // normalization and full Unicode case folding while keeping accents
 // significant, so là and la, and è and e, stay distinct. In the canonical lemma
-// only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE and
-// Unicode punctuation and symbol decoration is stripped from the lemma's edges,
-// the same cleaning the producer applies. Raw lemmas and source text are never
-// rewritten.
+// only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE, Unicode
+// punctuation and symbol decoration is stripped from the lemma's edges, the same
+// cleaning the producer applies, and a closed table corrects the grave-for-acute
+// accent misspellings (*perchè* -> *perché*). Raw lemmas and source text are
+// never rewritten.
 type ItalianProfile struct{ version string }
 
 func Italian() ItalianProfile       { return ItalianProfile{} }
@@ -74,7 +98,11 @@ func (ItalianProfile) Canonical(value string) string {
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
 	value = cleanItalianLemmaEdges(value)
-	return strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
+	value = strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
+	if corrected, ok := italianAccentCorrections[value]; ok {
+		return corrected
+	}
+	return value
 }
 
 // cleanItalianLemmaEdges removes Unicode punctuation and symbol decoration
