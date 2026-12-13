@@ -302,14 +302,21 @@ a newly available language are blocked.
 ### French release gate
 
 French support is guarded by an opt-in pinned-model golden check, outside
-default CI. It replays the committed 47-string regression corpus
+default CI. It replays the committed corpus
 (`nlp/tests/testdata/french_golden_corpus.json`) through the exact pinned
-Stanza 1.15.0 combined package and asserts the expected sentence boundaries,
-tokens, lemmas, and target anchors. The gate passes only when it anchors 116/116
-eligible corpus targets with byte-identical persisted sentences; 19 of those
-targets have no word-bounded match and are reached by the persisted-token
-anchor. Run it before releasing French support and after any Stanza, package,
-processor, or analysis change.
+Stanza 1.15.1 runtime and `stanza-1.15.0-fr-combined` package. The corpus has
+two sections: the 47-string anchoring corpus, whose reviewed sentence
+boundaries, tokens, lemmas and target anchors the check asserts, and the #3898
+learner-outcome corpus (90 strings, 552 targets), whose reviewed canonical
+lemmas, parts of speech, dependency relations and heads, Multiword tokens,
+Named entities and Idiom matches it asserts. The gate passes only when it
+anchors 116/116 anchoring-section targets with byte-identical persisted
+sentences; 19 of those targets have no word-bounded match and are reached by
+the persisted-token anchor. The optional allowlist holds only accepted model
+limits, each with a reason; a record whose invariant starts passing fails the
+check, and the targets that wait on #3899 stay marked `pending_policy`. Run it
+before releasing French support and after any Stanza, package, processor, or
+analysis change.
 
 ```sh
 export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
@@ -321,9 +328,10 @@ MOUSEION_TEST_STANZA_RESOURCES_DIR="$STANZA_RESOURCES_DIR" make french-golden
 
 `make french-golden` fails fast when `MOUSEION_TEST_STANZA_RESOURCES_DIR` is
 unset; `make test` collects the check but skips it, so default CI never needs
-the models. `HF_HOME` must be exported before the test process starts. A
-deterministic Go test (`internal/cardexport`) anchors the same committed corpus
-in default CI, so only the pinned-model replay is opt-in.
+the models. `HF_HOME` must be exported before the test process starts. The
+deterministic Go companion (`internal/sentencequality`) checks eligibility,
+canonical parity, anchoring and the pinned Sentence-quality outcome over the
+same committed corpus in default CI, so only the pinned-model replay is opt-in.
 
 ### Italian release gate
 

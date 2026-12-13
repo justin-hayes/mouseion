@@ -223,8 +223,11 @@ English glosses, gender, plural or "invariable", h-status evidence and IPA:
   transcriptions and transcriptions tagged France, Europe or Paris are kept.
   When only other regional tags exist, IPA is omitted. The card never presents
   one transcription as covering every variety.
-- **No verb principal parts or conjugation summaries.** The German
-  principal-part extractor is not reused, and nothing is invented.
+- **Verb forms, but no conjugation summaries.** The Study card's verb forms
+  line shows the past participle and auxiliary from tagged Dictionary forms
+  (`venir` → *venu (être)*); the German principal-part extractor is not reused,
+  a missing part is omitted, and nothing is invented (amended #3898,
+  2026-12-13).
 - **Provenance.** The index records the Kaikki dump date, extraction date and
   source-file hash, so a card's evidence can be traced to its snapshot.
 
@@ -288,6 +291,14 @@ public or commercial use, remain unsupported.
 - Spaced compounds and fixed expressions are split: `petit déjeuner` yields
   *déjeuner* and `d'accord` yields *accord*. This is a documented launch
   limitation; multiword-expression detection is a later refinement.
+
+  > **Amended (#3898, 2026-12-13).** The idiom-headword normalisation now
+  > matches the spaced compounds and fused expressions the Dictionary holds as
+  > Idioms: *chemin de fer*, *pomme de terre*, *petit déjeuner*, *d'accord*,
+  > *coup d'œil*, *au fur et à mesure* and *s'il te plaît*. A spaced compound no
+  > entry holds as an Idiom is still reached through its content word;
+  > multiword-expression detection beyond the Dictionary remains a later
+  > refinement.
 - Base-lemma grouping keeps Known, Reserved and snapshot shapes unchanged, at the
   cost of pronominal-only dictionary meanings.
 - Some card fields are omitted rather than guessed: articles where the h status

@@ -32,11 +32,11 @@ python or go; ``invariant`` names the exact assertion (boundaries, tokens,
 lemma, upos, dependency, idiom, multiword, entity, eligibility, parity or
 anchor). ``member`` is the object's 0-based index among objects of the same
 scope and span, so the two words of *auquel* at ``[16, 22]`` are addressed
-separately. Each record names its defect class and is owned by the one ticket
-that repairs it (``DEFECT_OWNERS``), so later tickets delete only their own
-records. An ``accepted-model-limit`` record carries a ``reason`` instead of a
-ticket and is the only kind that survives #3915. A record whose invariant
-starts passing fails the check, which keeps the allowlist shrinking. The whole
+separately. A repairable record names its defect class and the ticket that
+repairs it, so a ticket deletes only its own records. An
+``accepted-model-limit`` record carries a ``reason`` instead of a ticket; the
+French close-out (#3915) left only those. A record whose invariant starts
+passing fails the check, which keeps the allowlist shrinking. The whole
 ``allowlist`` key may be absent once it is empty. ``pending_policy`` marks a
 target that waits on #3899; it is metadata, never a waiver.
 
@@ -123,21 +123,6 @@ INVARIANTS = {
 SCOPES = {"boundary", "token", "target", "multiword", "entity"}
 CHECKS = {"python", "go"}
 NAMED_ENTITY_TYPES = {"person", "place", "organisation", "other"}
-# One defect class has exactly one owner, so deleting a class is safe and a
-# ticket never inherits another's failures. A repairable record must name its
-# class here; accepted-model-limit records carry a reason instead.
-DEFECT_OWNERS = {
-    "tokenization-hyphenated-imperative": "#3907",
-    "tokenization-compound-split": "#3906",
-    "negation-particle-eligibility": "#3903",
-    "negative-plus-retag": "#3904",
-    "ordinal-eligibility": "#3905",
-    "lemma-error": "#3908",
-    "sentence-boundary": "#3902",
-    "canonical-parity": "#3901",
-    "upos-error": "#3915",
-    "idiom-headword-shape": "#3911",
-}
 # idiom.DefaultGapBound: the reviewed ordered matcher allows two other tokens
 # between consecutive headword words.
 IDIOM_GAP_BOUND = 2
@@ -394,7 +379,6 @@ def _check_allowlist(entries: dict[str, dict]) -> None:
             assert item.get("ticket"), item
             assert item["ticket"].startswith("#"), item
             assert item["ticket"][1:].isdigit(), item
-            assert DEFECT_OWNERS.get(item["defect"]) == item["ticket"], item
 
 
 def _check_allowlist_address(entry: dict, item: dict) -> None:
@@ -1082,7 +1066,6 @@ def test_french_golden_entry_selection_reads_ids_and_tickets() -> None:
     records = [
         {"id": "op-01", "ticket": "#3904"},
         {"id": "op-03", "ticket": "#3904"},
-        {"id": "mw-07", "ticket": "#3915"},
         {"id": "rg-06", "defect": "accepted-model-limit", "reason": "model limit"},
     ]
     assert _selection(None, records) is None

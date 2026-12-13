@@ -255,23 +255,27 @@ contract.
       `lang::fr` tag, and stays separate from Known vocabulary.
 2. **Pinned-model golden check, opt-in.** This is the recorded French release
    gate, run outside default CI. The committed corpus is
-   `nlp/tests/testdata/french_golden_corpus.json`: the 47-string French
-   regression corpus, made of the #2152 probe's 17 approved inputs, 5
-   typographic-apostrophe copies and 25 extended inputs, with their reviewed
-   sentence boundaries, tokens, lemmas and target anchors. The last five
-   extended inputs cover the ADR 0102 dialogue repairs. The check replays
-   them through the exact pinned Stanza 1.15.0 combined package and passes only
-   when every eligible target anchors with byte-identical persisted sentences:
-   116/116 targets, 19 of which only the persisted-token anchor reaches. The 116
-   are the probe's eligibility set, which predates the product's French negation
-   exclusion. Run it with
+   `nlp/tests/testdata/french_golden_corpus.json`, in two sections: the
+   47-string anchoring corpus (the #2152 probe's 17 approved inputs, 5
+   typographic-apostrophe copies and 25 extended inputs, the last five covering
+   the ADR 0102 dialogue repairs) and the #3898 learner-outcome corpus (90
+   strings, 552 targets). The check replays both through the exact pinned
+   Stanza 1.15.1 runtime and `stanza-1.15.0-fr-combined` package and compares
+   the reviewed sentence boundaries, tokens, canonical lemmas, parts of speech,
+   dependency relations and heads, Multiword tokens, Named entities, target
+   lemmas and UPOS, and the production Idiom headword normalisation. Every
+   anchoring-section target keeps its reviewed span and anchor (116/116, 19 of
+   which only the persisted-token anchor reaches). An allowlist carries only
+   accepted model limits, each with a reason; a record whose invariant starts
+   passing fails the check, and the 15 targets pending #3899 stay marked
+   `pending_policy` rather than waived. Run it with
    `MOUSEION_TEST_STANZA_RESOURCES_DIR=<provisioned dir> make
    french-golden`; the [operations guide](../operations.md) has the provisioning
-   steps. `make test` skips it, so default CI never needs the models. A
-   deterministic companion test in `internal/cardexport` anchors the same
-   committed corpus in default CI, so the Go anchor implementation and the
-   corpus cannot drift; together, the deterministic anchor test and the opt-in
-   model replay cover the product path end to end.
+   steps. `make test` skips it, so default CI never needs the models. The
+   deterministic companion in `internal/sentencequality` checks eligibility,
+   canonical parity, anchoring and the pinned Sentence-quality outcome over the
+   same file in default CI, so the Go implementation and the corpus cannot
+   drift.
 
 ### Acceptance checks
 
@@ -295,6 +299,11 @@ contract.
 | Provisioning and provenance | `fr` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the eight pinned artifacts (manifest `569db9d`, Hugging Face `caeb7742`) and verifies their sha256, failing fatally on a mismatch. The mechanism is generic, but only French uses it at launch. The marker records the French package selection and checksums, and serving is offline. The dictionary index records the Kaikki dump date (2026-09-02), extraction date (2026-10-03) and source hash. |
 | Failure isolation | A failed French warmup leaves `de`, `it` and `el` ready, and stored French labels stay legible. |
 
+French emits no Native tag. The pinned `fr/pos/combined_charlm.pt` XPOS
+vocabulary is empty (`<PAD>`, `<UNK>`, `<EMPTY>`, `<ROOT>`, with `_` ignored), so
+a French analysis records no raw tag or tagset name, and there is nothing to add
+until the pinned part-of-speech model changes.
+
 ### Proposed validations
 
 The human runs these after implementation. They have not been measured yet and
@@ -315,9 +324,12 @@ accuracy figure on real books.
 
 ### Accepted limitations
 
-- **Spaced compounds and fixed expressions are split.** `petit déjeuner` yields
-  *déjeuner*, and `d'accord` yields *accord*. The golden corpus records the split
-  as the expected output. Multiword-expression detection is a later refinement.
+- **Spaced compounds that are not Dictionary Idioms are split.** *chemin de
+  fer*, *pomme de terre* and *petit déjeuner* are Dictionary Idiom entries and
+  match, as do the fused and contracted *d'accord*, *coup d'œil*, *au fur et à
+  mesure* and *s'il te plaît*; a compound the Dictionary does not hold as an
+  Idiom is still reached through its content word. Multiword-expression
+  detection beyond the Dictionary is a later refinement.
 - **Pronominal-only meanings are unreachable by dictionary lookup.** Base-lemma
   lookup on *aller* cannot reach `s'en aller` "go away". The contextual Gloss
   covers the meaning on the card.
