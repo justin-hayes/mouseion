@@ -8,6 +8,7 @@ import pytest
 
 from mouseion_nlp import lemma_measurement
 from mouseion_nlp.lemma_measurement import (
+    FRENCH_PROFILE,
     AnalyzedEntry,
     Provisioning,
     ReportProvenance,
@@ -19,11 +20,12 @@ from mouseion_nlp.lemma_measurement import (
     analyze,
     declared_variant_dependencies,
     measure,
+    model_sizes,
     render_report,
     run,
     token_boundaries_match,
 )
-from mouseion_nlp.producer import merge_italian_sentences
+from mouseion_nlp.producer import merge_french_dialogue_sentences, merge_italian_sentences
 
 EXIT_OK = 0
 EXIT_SKIPPED = 3
@@ -379,3 +381,151 @@ def test_variant_pipeline_rejects_a_string_package(monkeypatch) -> None:
             lemma_measurement._variant_pipeline("it")
     finally:
         lemma_measurement._variant_pipeline.cache_clear()
+
+
+def french_results():
+    corpus = [
+        {
+            "id": "rg-07",
+            "category": "register",
+            "text": "tue",
+            "sentences": [
+                {"targets": [{"form": "tue", "lemma": "taire", "pos": "VERB", "span": [0, 3]}]}
+            ],
+        }
+    ]
+    current = [
+        AnalyzedEntry(
+            id="rg-07",
+            category="register",
+            words=(word("tue", "tuer", "tuer", 0, 3),),
+        )
+    ]
+    variant = [
+        AnalyzedEntry(
+            id="rg-07",
+            category="register",
+            words=(word("tue", "taire", "taire", 0, 3),),
+        )
+    ]
+    return measure(corpus, current, variant)
+
+
+def test_french_variant_pipeline_keeps_the_french_tokenize_postprocessor(monkeypatch) -> None:
+    captured = {}
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(lemma_measurement.stanza, "Pipeline", FakePipeline)
+    lemma_measurement._variant_pipeline.cache_clear()
+    try:
+        lemma_measurement._variant_pipeline("fr")
+    finally:
+        lemma_measurement._variant_pipeline.cache_clear()
+
+    assert captured["tokenize_postprocessor"] is merge_french_dialogue_sentences
+    assert captured["package"]["lemma"] == "combined_charlm"
+
+
+def test_french_report_renders_french_framing_and_the_3908_verdict(tmp_path: Path) -> None:
+    corpus_path = tmp_path / "corpus.json"
+    corpus_path.write_text(json.dumps({"description": "synthetic"}), encoding="utf-8")
+
+    report = render_report(
+        french_results(),
+        ReportProvenance(
+            corpus_path=corpus_path,
+            corpus_description="synthetic",
+            stanza_version="test",
+            provisioning=Provisioning(
+                sizes={"lemma combined_nocharlm": 100, "lemma combined_charlm": 300}
+            ),
+            boundaries_identical=True,
+        ),
+        FRENCH_PROFILE,
+    )
+
+    assert "# French lemma package: character-model measurement" in report
+    assert "## Lemma-error targets (#3908)" in report
+    assert "| `tue` | `taire` |" in report
+    assert "#3899 spelling and referent policy" in report
+    assert "Switch `lemma: combined_charlm`" in report
+
+
+def test_french_verdict_keeps_the_package_on_an_equal_or_lower_score() -> None:
+    assert lemma_measurement._french_verdict(5, 5) == (
+        "Keep `lemma: combined_nocharlm`",
+        "no net raw change",
+    )
+    assert lemma_measurement._french_verdict(5, 4) == (
+        "Keep `lemma: combined_nocharlm`",
+        "a net regression of 1 raw targets",
+    )
+
+
+def test_french_recommendation_keeps_the_package_when_the_variant_does_not_improve(
+    tmp_path: Path,
+) -> None:
+    corpus_path = tmp_path / "corpus.json"
+    corpus_path.write_text(json.dumps({"description": "synthetic"}), encoding="utf-8")
+    report = render_report(
+        sample_results(),
+        ReportProvenance(
+            corpus_path=corpus_path,
+            corpus_description="synthetic",
+            stanza_version="test",
+            provisioning=Provisioning(sizes={}),
+            boundaries_identical=True,
+        ),
+        FRENCH_PROFILE,
+    )
+
+    assert "Keep `lemma: combined_nocharlm`" in report
+
+
+def test_french_model_sizes_and_dependencies_read_the_french_manifest(tmp_path: Path) -> None:
+    (tmp_path / "fr" / "lemma").mkdir(parents=True)
+    (tmp_path / "fr" / "lemma" / "combined_charlm.pt").write_bytes(b"variant")
+    (tmp_path / "resources.json").write_text(
+        json.dumps(
+            {
+                "fr": {
+                    "lemma": {
+                        "combined_charlm": {
+                            "dependencies": [{"model": "forward_charlm", "package": "newswiki"}]
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    sizes = model_sizes(tmp_path, FRENCH_PROFILE)
+
+    assert sizes["lemma combined_charlm"] == len(b"variant")
+    assert sizes["lemma combined_nocharlm"] is None
+    assert declared_variant_dependencies(tmp_path, FRENCH_PROFILE) == ("forward_charlm/newswiki",)
+
+
+def test_analyze_uses_the_requested_language(monkeypatch) -> None:
+    seen: list[str] = []
+
+    class RecordingProducer(FakeProducer):
+        def analyze(self, text: str, language: str) -> SimpleNamespace:
+            seen.append(language)
+            return super().analyze(text, language)
+
+    analyze(RecordingProducer(), [{"id": "a", "category": "", "text": "x"}], "fr")
+
+    assert seen == ["fr"]
+
+
+def test_category_defaults_to_anchoring_when_the_corpus_entry_has_none() -> None:
+    entries = [{"id": "S01", "text": "x"}]
+
+    analyzed = analyze(FakeProducer(), entries)
+
+    assert analyzed[0].category == "anchoring"

@@ -8,3 +8,4 @@
 {"raw":"L\u2019","canonical":"l'","note":"elided article folds"}
 {"raw":"e\u0301te\u0301","canonical":"été","note":"NFC composes a decomposed accent"}
 {"raw":"  Maison  ","canonical":"maison","note":"surrounding whitespace is trimmed"}
+{"raw":"etc.","canonical":"etc","note":"trailing punctuation is edge decoration"}

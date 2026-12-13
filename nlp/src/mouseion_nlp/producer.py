@@ -9,6 +9,7 @@ import re
 import threading
 import unicodedata
 from collections.abc import Callable, Collection
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
@@ -120,8 +121,8 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # update without touching another language.
 GREEK_NORMALIZATION_VERSION = "10"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Version 4 adds Named entities (ADR 0148).
-FRENCH_NORMALIZATION_VERSION = "4"
+# Per-version French history: internal/canonicalization/french.go.
+FRENCH_NORMALIZATION_VERSION = "10"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -249,6 +250,19 @@ ITALIAN_ACCENT_CORRECTIONS = {
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+# A French ordinal written as digits carries one of these suffixes, optionally
+# pluralised: *1er*, *2e*, *1re*, *2nd*.
+FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$")
+# A French ordinal written as a Roman numeral carries a suffix too: *XIXe*,
+# *IIIe*. *Le*, *Ce*, *De* and *Me* are a single Roman letter plus *e*, so a
+# one-letter numeral is only an ordinal when the analyzer tags it NumType=Ord or
+# it has at least two Roman letters; the surface has already lost edge
+# punctuation. The suffix set is narrower than the digit one because *ère*,
+# *nd* and *nde* are not written on Roman numerals, and a plural *XIXes* is not
+# an ordinal.
+FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
+
+
 # A Greek ordinal written as digits carries an adjective suffix: *5ος*, *5ου*,
 # *5ο*, *5ον*, *1η*, *1ης*, *20ό* and their other inflections. A spelled-out
 # ordinal (*πρώτος*) carries no digits and stays an adjective. The surface has
@@ -311,9 +325,11 @@ def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any
     Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
     keeps it out of vocabulary while the raw lemma and source text stay
     untouched. A spelled-out ordinal carries no written form and stays an
-    adjective. Italian and Greek share this rule and differ only in which
-    surfaces and tags mark the ordinal; the predicate owns the UPOS guard
-    because a Greek keraia numeral can arrive as a noun.
+    adjective. Italian, Greek and French share this rule and differ only in
+    which surfaces and tags mark the ordinal; the predicate owns the UPOS
+    guard because a Greek keraia numeral can arrive as a noun, and French
+    applies its surface rule whatever the analyzer's UPOS, because a *2e*
+    tagged NOUN or an *XIXe* tagged ADV is still a written ordinal.
     """
     for token in tokens:
         if is_written_ordinal(token):
@@ -336,6 +352,15 @@ def _is_greek_written_ordinal(token: Any) -> bool:
         or GREEK_ORDINAL_KERAIA_SURFACE.match(token.surface) is not None
         or GREEK_ORDINAL_KERAIA_SURFACE.match(token.raw_lemma) is not None
     )
+
+
+def _is_french_written_ordinal(token: Any) -> bool:
+    if FRENCH_ORDINAL_DIGIT_SURFACE.match(token.surface):
+        return True
+    roman = FRENCH_ORDINAL_ROMAN_SURFACE.match(token.surface)
+    if roman is None:
+        return False
+    return token.morphology.get("NumType") == "Ord" or len(roman.group(1)) >= 2
 
 
 # ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
@@ -571,8 +596,8 @@ def _italian_lemma_exceptions_path() -> Path:
 
 # The Universal POS tags an exception key may name. A key outside this closed
 # set is malformed: the producer compares UPOS verbatim, and the corpus records
-# the analyzer's own tag.
-ITALIAN_LEMMA_EXCEPTION_UPOS = frozenset(
+# the analyzer's own tag. French and Italian share the set.
+LEMMA_EXCEPTION_UPOS = frozenset(
     {
         "ADJ",
         "ADP",
@@ -623,7 +648,7 @@ def load_italian_lemma_exceptions(
             or not surface
             or surface != surface.strip()
             or not isinstance(upos, str)
-            or upos not in ITALIAN_LEMMA_EXCEPTION_UPOS
+            or upos not in LEMMA_EXCEPTION_UPOS
             or not isinstance(lemma, str)
             or not lemma
             or lemma != lemma.strip()
@@ -790,6 +815,593 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
 GREEK_LEMMA_REPAIR = load_greek_lemma_repair()
 
 
+def _french_compound_headwords_path() -> Path:
+    """Return the reviewed French compound-headword artifact beside the package."""
+    return Path(__file__).resolve().parents[2] / "french_compound_headwords.json"
+
+
+# The Universal POS tags a compound-headword record may name. A record outside
+# this closed set is malformed: the merge stamps the dictionary's own reading.
+FRENCH_COMPOUND_UPOS = frozenset(
+    {
+        "ADJ",
+        "ADP",
+        "ADV",
+        "AUX",
+        "CCONJ",
+        "DET",
+        "INTJ",
+        "NOUN",
+        "NUM",
+        "PART",
+        "PRON",
+        "PROPN",
+        "PUNCT",
+        "SCONJ",
+        "SYM",
+        "VERB",
+        "X",
+    }
+)
+FRENCH_COMPOUND_SEPARATORS = frozenset({"-", "'", "\u2019"})
+# French elides these function words before the word they introduce. A merge
+# must never absorb one into the next word, so they are refused before the
+# headword lookup even when the joined string is a dictionary entry
+# (*d'abord*, *jusqu'à*). Content-word elisions (*presqu'île*, *aujourd'hui*,
+# *quelqu'un*, *entr'ouvrir*) are not in this closed set.
+FRENCH_ELIDED_FUNCTION_WORDS = frozenset(
+    {
+        "c'",
+        "d'",
+        "j'",
+        "l'",
+        "lorsqu'",
+        "m'",
+        "n'",
+        "puisqu'",
+        "qu'",
+        "quoiqu'",
+        "s'",
+        "t'",
+        "jusqu'",
+    }
+)
+# A French hyphen after a verb introduces a pronoun clitic: an inversion
+# (*a-t-il*, *puis-je*) or an imperative cluster (*donne-le-moi*, *vas-y*). The
+# written form may be a dictionary entry, but it is a verb phrase, not one
+# lexical compound, so the headword guard must not keep it whole. The closed
+# suffix table is shared with the hyphenated-imperative split.
+FRENCH_CLITIC_SUFFIXES = frozenset(
+    {
+        "-je",
+        "-tu",
+        "-il",
+        "-elle",
+        "-on",
+        "-nous",
+        "-vous",
+        "-ils",
+        "-elles",
+        "-moi",
+        "-toi",
+        "-le",
+        "-la",
+        "-les",
+        "-lui",
+        "-leur",
+        "-y",
+        "-en",
+        "-t-il",
+        "-t-elle",
+        "-t-on",
+        "-t-en",
+        "-t-y",
+        "-m'en",
+        "-t'en",
+    }
+)
+
+
+@cache
+def load_french_compound_headwords(
+    path: Path | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Load and validate the reviewed French compound-headword artifact.
+
+    The artifact is closed: each key is a single word joined by a hyphen or an
+    internal apostrophe, and each value is the dictionary's current headword and
+    its Universal POS. The producer cannot read the SQLite dictionary index at
+    serve time, so this committed derivation from the same Kaikki dump is the
+    only headword evidence a re-merge may consult.
+    """
+    with (path or _french_compound_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != ("french-compound-headwords/1"):
+        raise ValueError("the French compound-headword artifact has an unknown version")
+    records = document.get("headwords")
+    if not isinstance(records, dict) or not records:
+        raise ValueError("the French compound-headword artifact has no headwords")
+    headwords: dict[str, tuple[str, str]] = {}
+    for surface, record in records.items():
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or surface != surface.casefold()
+            or "\u2019" in surface
+            or any(character.isspace() for character in surface)
+            or not any(separator in surface[1:-1] for separator in FRENCH_COMPOUND_SEPARATORS)
+            or not isinstance(record, list)
+            or len(record) != 2
+            or not all(isinstance(value, str) and value for value in record)
+        ):
+            raise ValueError(f"malformed French compound headword: {surface!r} -> {record!r}")
+        lemma, upos = record
+        if (
+            lemma != lemma.strip()
+            or lemma != lemma.casefold()
+            or any(character.isspace() for character in lemma)
+        ):
+            raise ValueError(f"malformed French compound lemma: {surface!r} -> {lemma!r}")
+        if upos not in FRENCH_COMPOUND_UPOS:
+            raise ValueError(f"unknown French compound UPOS: {surface!r} -> {upos!r}")
+        headwords[surface] = (lemma, upos)
+    return headwords
+
+
+def french_compound_headwords() -> dict[str, tuple[str, str]]:
+    """Return the reviewed French compound-headword lexicon, loaded once."""
+    return load_french_compound_headwords()
+
+
+def _french_nfc_folded_surface(text: str) -> str:
+    """Return a French written form NFC-composed and folded for table lookups.
+
+    NFC composition comes first so a decomposed surface matches the composed
+    keys of the compound and lemma-exception tables.
+    """
+    return (
+        _clean_surface(unicodedata.normalize("NFC", text))
+        .casefold()
+        .replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+    )
+
+
+def french_hyphenates_a_clitic(surface: str) -> bool:
+    """Say whether a French written form ends in a pronoun clitic chain."""
+    folded = _french_nfc_folded_surface(surface)
+    return any(folded.endswith(suffix) for suffix in FRENCH_CLITIC_SUFFIXES)
+
+
+def french_compound_headword(surface: str) -> tuple[str, str] | None:
+    """Return a French compound word's current headword and UPOS, or None.
+
+    This is the shared headword guard: a component the analyzer split at the
+    same hyphen or apostrophe is one dictionary word and must not be split (or
+    must be rejoined), while a form the dictionary does not hold stays as the
+    analyzer produced it. A hyphenated verb plus clitic (*a-t-il*,
+    *appelez-vous*, *excusez-moi*) is a verb phrase even when the dictionary
+    lists the written form, so the guard refuses it; a noun that happens to end
+    in a clitic-looking word (*rendez-vous*) is still a compound.
+    """
+    folded = _french_nfc_folded_surface(surface)
+    entry = french_compound_headwords().get(folded)
+    if entry is None:
+        return None
+    _lemma, upos = entry
+    if upos in {"VERB", "AUX", "INTJ"} and french_hyphenates_a_clitic(folded):
+        return None
+    return entry
+
+
+def french_is_elided_function_word(surface: str) -> bool:
+    """Say whether a French surface is an elided function word that never merges."""
+    return _french_nfc_folded_surface(surface) in FRENCH_ELIDED_FUNCTION_WORDS
+
+
+# The closed clitic suffixes a hyphenated imperative cluster may carry (#3907).
+# Longest first, so a chained cluster is stripped one pronoun at a time
+# (*donne-le-moi* loses *-moi*, then *-le*). The headword guard's
+# FRENCH_CLITIC_SUFFIXES also names the inversion subject pronouns *-je*, *-tu*,
+# *-il*, *-elle*, *-on*, *-ils*, *-elles* and the euphonic *-t-* forms the
+# analyzer already splits; those are absent here. *-nous* and *-vous* stay
+# because they also form object imperatives (*donne-nous*, *dites-vous*) and the
+# analyzer sometimes leaves an inversion whole (*êtes-vous*).
+FRENCH_IMPERATIVE_CLITIC_SUFFIXES = (
+    "-t'en",
+    "-m'en",
+    "-nous",
+    "-vous",
+    "-leur",
+    "-moi",
+    "-toi",
+    "-lui",
+    "-les",
+    "-la",
+    "-le",
+    "-en",
+    "-y",
+)
+# The analyzer readings a whole clitic cluster may carry. A noun, adjective or
+# adverb reading means the written form is a lexical compound (*rendez-vous*),
+# never a verb phrase, so the split is refused; a dictionary headword is refused
+# by the shared guard even when its recorded class is verb-like.
+FRENCH_CLITIC_HOST_UPOS = frozenset({"INTJ", "VERB", "AUX"})
+# Reviewed French host forms whose infinitive the regular ending rule cannot
+# recover (aller, prendre, dire and the other irregulars). Every value is in the
+# committed French Study frequency table, so a recovered lemma is always a word
+# the learner could study; an unreviewed form falls through to the ending rule
+# and is rejected when no candidate is in that table.
+FRENCH_IMPERATIVE_HOST_LEMMAS = {
+    "va": "aller",
+    "vas": "aller",
+    "allons": "aller",
+    "allez": "aller",
+    "avons": "avoir",
+    "avez": "avoir",
+    "sommes": "être",
+    "êtes": "être",
+    "fais": "faire",
+    "faisons": "faire",
+    "faites": "faire",
+    "dis": "dire",
+    "disons": "dire",
+    "dites": "dire",
+    "pouvons": "pouvoir",
+    "pouvez": "pouvoir",
+    "voulons": "vouloir",
+    "voulez": "vouloir",
+    "savons": "savoir",
+    "savez": "savoir",
+    "prends": "prendre",
+    "prenons": "prendre",
+    "prenez": "prendre",
+    "mets": "mettre",
+    "mettons": "mettre",
+    "mettez": "mettre",
+    "tiens": "tenir",
+    "tenons": "tenir",
+    "tenez": "tenir",
+    "viens": "venir",
+    "venons": "venir",
+    "venez": "venir",
+    "vois": "voir",
+    "voyons": "voir",
+    "voyez": "voir",
+    "crois": "croire",
+    "croyons": "croire",
+    "croyez": "croire",
+    "souviens": "souvenir",
+    "taisez": "taire",
+    # Future forms: the ending rule cannot recover these, and an unreviewed
+    # *-rons/-rez/-ront* host is rejected rather than guessed (*ferons* must
+    # never become the unrelated verb *ferrer*).
+    "ferons": "faire",
+    "ferez": "faire",
+    "serons": "être",
+    "serez": "être",
+    "aurons": "avoir",
+    "aurez": "avoir",
+    "irons": "aller",
+    "irez": "aller",
+    "pourrons": "pouvoir",
+    "pourrez": "pouvoir",
+    "voudrons": "vouloir",
+    "voudrez": "vouloir",
+    "saurons": "savoir",
+    "saurez": "savoir",
+    "viendrons": "venir",
+    "viendrez": "venir",
+    "verrons": "voir",
+    "verrez": "voir",
+    "dirons": "dire",
+    "direz": "dire",
+    "prendrons": "prendre",
+    "prendrez": "prendre",
+    "mettrons": "mettre",
+    "mettrez": "mettre",
+}
+# Closed-list hosts that are not verbs: a preposition or conjunction before a
+# clitic-looking word is never an imperative (*chez-nous*, *sans-gêne*). The
+# ending rule could otherwise invent a verb from the host (*chez* -> *cher*).
+FRENCH_CLITIC_NONVERB_HOSTS = frozenset(
+    {
+        "après",
+        "chez",
+        "contre",
+        "depuis",
+        "dès",
+        "durant",
+        "entre",
+        "malgré",
+        "parmi",
+        "pendant",
+        "selon",
+        "sans",
+        "sous",
+        "vers",
+        "voici",
+        "voilà",
+    }
+)
+# The canonical lemma of each clitic word the split emits. An elided clitic is
+# two words (*t'en*, *m'en*), each with the full pronoun as its lemma.
+FRENCH_CLITIC_LEMMAS = {
+    "nous": "nous",
+    "vous": "vous",
+    "moi": "moi",
+    "toi": "toi",
+    "le": "le",
+    "la": "la",
+    "les": "les",
+    "lui": "lui",
+    "leur": "leur",
+    "y": "y",
+    "en": "en",
+    "t'": "te",
+    "m'": "me",
+}
+
+
+def _french_host_lemmas(host: str) -> list[str]:
+    """Return infinitive candidates for a French verb form before a clitic."""
+    reviewed = FRENCH_IMPERATIVE_HOST_LEMMAS.get(host)
+    if reviewed is not None:
+        return [reviewed]
+    if host in FRENCH_CLITIC_NONVERB_HOSTS:
+        return []
+    if host.endswith(("rons", "rez", "ront", "rai", "ras", "ra")):
+        # A future or conditional form whose infinitive the ending rule cannot
+        # recover. An unreviewed one is left whole rather than guessed.
+        return []
+    candidates: list[str] = []
+    if host.endswith("ez") and len(host) > 2:
+        candidates += [host[:-2] + "er", host[:-2] + "re", host[:-2] + "ir"]
+    if host.endswith("ons") and len(host) > 3:
+        candidates += [host[:-3] + "er", host[:-3] + "re", host[:-3] + "ir"]
+    if host.endswith("es") and len(host) > 2:
+        candidates.append(host[:-2] + "er")
+    if host.endswith(("is", "it")) and len(host) > 2:
+        candidates += [host[:-1] + "re", host[:-1] + "r"]
+    if host.endswith("s") and len(host) > 1:
+        candidates += [host[:-1] + "re", host[:-1] + "ir"]
+    if host.endswith("e") and len(host) > 1:
+        candidates.append(host[:-1] + "er")
+    return candidates
+
+
+def _french_clitic_host_lemma(host: str) -> str | None:
+    """Return the host verb lemma a clitic chain identifies, or None.
+
+    The reviewed irregular table decides the forms the ending rule cannot
+    recover; otherwise the infinitive candidates are filtered by the committed
+    French Study frequency table, so an invented stem never becomes a word.
+    """
+    table = french_study_frequency()
+    candidates = [lemma for lemma in _french_host_lemmas(host) if lemma in table]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda lemma: (table[lemma], lemma))
+
+
+def _french_clitic_host(surface: str, upos: str) -> tuple[str, list[str]] | None:
+    """Return a cluster's folded host and clitic chain, or None.
+
+    The guards are all here: a verb-like analyzer reading, no dictionary
+    compound (the shared #3906 guard), offsets that index the word text
+    unchanged, and at least one closed suffix with a two-letter host left.
+    """
+    if upos not in FRENCH_CLITIC_HOST_UPOS or french_compound_headword(surface) is not None:
+        return None
+    cleaned = _clean_surface(surface)
+    remaining = cleaned.casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+    if cleaned != surface or len(remaining) != len(cleaned):
+        # The cut offsets index the analyzer's word text; edge decoration or a
+        # length-changing fold would shift them, so the form is left alone.
+        return None
+    segments: list[str] = []
+    while True:
+        suffix = next(
+            (
+                candidate
+                for candidate in FRENCH_IMPERATIVE_CLITIC_SUFFIXES
+                if remaining.endswith(candidate)
+            ),
+            None,
+        )
+        if suffix is None:
+            break
+        host = remaining[: -len(suffix)]
+        if len(host) < 2:
+            return None
+        segments.insert(0, suffix[1:])
+        remaining = host
+    if not segments:
+        return None
+    return remaining, segments
+
+
+def french_clitic_split(surface: str, upos: str) -> tuple[int, tuple[str, ...], str] | None:
+    """Return a hyphenated cluster's host length, clitics and host lemma.
+
+    A form is split only when the analyzer left the whole cluster as one
+    verb-like word, the joined written form is not a dictionary compound
+    (the shared #3906 guard), a chain of closed clitic suffixes ends it, and the
+    host restores to a verb lemma in the Study frequency table. The host length
+    is in folded characters; the emitted words are cut from ``surface`` at that
+    boundary so the source spelling is preserved.
+    """
+    host = _french_clitic_host(surface, upos)
+    if host is None:
+        return None
+    remaining, segments = host
+    lemma = _french_clitic_host_lemma(remaining)
+    if lemma is None:
+        return None
+    return len(remaining), tuple(segments), lemma
+
+
+def _french_study_frequency_path() -> Path:
+    """Return the committed French Study frequency table, repo copy first."""
+    repository = (
+        Path(__file__).resolve().parents[3] / "internal" / "domain" / "studyfrequency" / "fr.txt"
+    )
+    container = Path("/src/internal/domain/studyfrequency/fr.txt")
+    return repository if repository.is_file() else container
+
+
+@cache
+def french_study_frequency() -> dict[str, float]:
+    """Load the committed French Study frequency table as form to Zipf score.
+
+    The table is the Study gate's source of truth and the only lexicon a lemma
+    exception may consult; an invented lemma absent from it is rejected, so an
+    exception never adds a word the learner could not study.
+    """
+    with _french_study_frequency_path().open(encoding="utf-8") as source:
+        table = {}
+        for line in source:
+            form, separator, zipf = line.partition("\t")
+            if separator and form:
+                table[form] = float(zipf)
+    if not table:
+        raise ValueError("the French Study frequency table is empty")
+    return table
+
+
+def _french_lemma_exceptions_path() -> Path:
+    """Return the reviewed French lemma-exception table beside the package."""
+    return Path(__file__).resolve().parents[2] / "french_lemma_exceptions.json"
+
+
+# A French exception keyed by folded surface, analyzer UPOS and reviewed
+# morphology; its value is the reviewed repair.
+FrenchLemmaExceptionKey = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+@dataclass(frozen=True)
+class FrenchLemmaException:
+    """One reviewed French lemma repair and its optional head guard.
+
+    A guard restricts the repair to a reviewed construction: the token's head
+    must carry the named lemma (``faire``) through one of the reviewed
+    dependencies (``obj`` or ``xcomp``). *Semblant* under *faire* is a noun; a
+    participle or gerund of *sembler* is not.
+    """
+
+    lemma: str
+    target_upos: str | None = None
+    head_lemma: str | None = None
+    head_dependencies: frozenset[str] = frozenset()
+
+
+def _valid_french_lemma_exception_morphology(morphology: object) -> bool:
+    """Whether a reviewed morphology key is a non-empty string mapping."""
+    return isinstance(morphology, dict) and all(
+        isinstance(name, str) and name and isinstance(value, str) and value
+        for name, value in morphology.items()
+    )
+
+
+def _valid_french_lemma_exception_target_upos(target_upos: object) -> bool:
+    """Whether an optional reviewed UPOS is absent or a known tag."""
+    return target_upos is None or (
+        isinstance(target_upos, str) and target_upos in LEMMA_EXCEPTION_UPOS
+    )
+
+
+def _french_lemma_exception_head(
+    record: object,
+) -> tuple[str | None, frozenset[str]]:
+    """Read a record's optional head guard: a lemma and its dependencies.
+
+    An absent guard is valid and matches any head. A guard must name a non-empty
+    lemma and at least one dependency, so a review can never half-restrict a
+    repair and quietly widen it back to every token.
+    """
+    head = record.get("head") if isinstance(record, dict) else None
+    if head is None:
+        return None, frozenset()
+    if not isinstance(head, dict):
+        raise ValueError(f"malformed French lemma exception: {record!r}")
+    lemma = head.get("lemma")
+    dependencies = head.get("dependencies")
+    well_formed_dependencies = isinstance(dependencies, list) and all(
+        isinstance(dependency, str) and dependency and dependency.strip() == dependency
+        for dependency in dependencies
+    )
+    if (
+        not isinstance(lemma, str)
+        or not lemma
+        or lemma != lemma.strip()
+        or not well_formed_dependencies
+        or not dependencies
+    ):
+        raise ValueError(f"malformed French lemma exception: {record!r}")
+    return lemma, frozenset(dependencies)
+
+
+def load_french_lemma_exceptions(
+    path: Path | None = None,
+) -> dict[FrenchLemmaExceptionKey, FrenchLemmaException]:
+    """Load and validate the reviewed French lemma-exception table.
+
+    The table repairs an analyzer lemma error on a correctly tokenized word,
+    keyed by the cleaned surface, its UPOS and a reviewed morphology subset
+    (``VerbForm=Part``). A record may also set the reviewed UPOS and an optional
+    head guard. A malformed record or an override target absent from the
+    committed Study frequency table is an error, so an exception can only name a
+    word the learner could study.
+    """
+    with (path or _french_lemma_exceptions_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    records = document.get("exceptions") if isinstance(document, dict) else None
+    if not isinstance(records, list) or not records:
+        raise ValueError("the French lemma-exception table has no exceptions")
+    frequency = french_study_frequency()
+    exceptions: dict[FrenchLemmaExceptionKey, FrenchLemmaException] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed French lemma exception: {record!r}")
+        surface = record.get("surface")
+        upos = record.get("upos")
+        lemma = record.get("lemma")
+        morphology = record.get("morphology", {})
+        target_upos = record.get("pos")
+        if (
+            not isinstance(surface, str)
+            or not surface
+            or surface != surface.strip()
+            or not isinstance(upos, str)
+            or upos not in LEMMA_EXCEPTION_UPOS
+            or not isinstance(lemma, str)
+            or not lemma
+            or lemma != lemma.strip()
+            or not _valid_french_lemma_exception_morphology(morphology)
+            or not _valid_french_lemma_exception_target_upos(target_upos)
+        ):
+            raise ValueError(f"malformed French lemma exception: {record!r}")
+        head_lemma, head_dependencies = _french_lemma_exception_head(record)
+        key = (surface.casefold(), upos, tuple(sorted(morphology.items())))
+        if key in exceptions:
+            raise ValueError(f"duplicate French lemma exception {key!r}")
+        if lemma not in frequency:
+            raise ValueError(
+                f"French lemma exception {surface!r} -> {lemma!r} "
+                "is not in the Study frequency table"
+            )
+        exceptions[key] = FrenchLemmaException(
+            lemma=lemma,
+            target_upos=target_upos,
+            head_lemma=head_lemma,
+            head_dependencies=head_dependencies,
+        )
+    return exceptions
+
+
+FRENCH_LEMMA_EXCEPTIONS = load_french_lemma_exceptions()
+
+
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
 # the sentence it closes, sometimes emits an opening guillemet as its own
 # sentence, splits a dialogue incise from the spoken sentence, and sometimes
@@ -804,6 +1416,15 @@ FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
 FRENCH_CLOSING_GUILLEMETS = frozenset({FRENCH_CLOSING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# French negation. Stanza gives a *plus* that takes part in a negation
+# (ne…plus, plus jamais, non plus) the feature Polarity=Neg, and never gives it
+# to the comparative or quantitative *plus* (plus étroit, plus d'un million).
+# The producer retags that token as PART, UD's negation particle, so
+# eligibility, which sees only lemma and UPOS, keeps it out of vocabulary while
+# the raw lemma and the source text stay untouched. The rule is a closed list:
+# *guère* and *jamais* also carry Polarity=Neg and stay vocabulary.
+FRENCH_NEGATION_PARTICLES = frozenset({"plus"})
 
 # Italian reuses the French dialogue merge. It adds the typographic right double
 # quote (U+201D) as a closer, and its tokenizer leaves the attribution dash at
@@ -1420,24 +2041,116 @@ def _merge_dialogue_sentences(
     return merged
 
 
+# Stanza calls the tokenizer post-processor with token texts only, never the
+# document, so the source text rides along in a context variable that
+# Producer.analyze sets around the pipeline call. It lets the semicolon rule
+# tell an in-paragraph cut from a paragraph break.
+_french_source_text: ContextVar[str] = ContextVar("french_source_text", default="")
+# A blank line separates paragraphs in extracted unit text; a single newline is
+# an authorial line break inside a paragraph.
+_FRENCH_PARAGRAPH_BREAK = re.compile(r"\n[^\S\n]*\n")
+
+
+def _source_token_spans(
+    sentences: list[list[TokenizerToken]], source_text: str
+) -> list[list[tuple[int, int]]] | None:
+    """Locate every token in its source text, in the order Stanza reassembles them."""
+    spans: list[list[tuple[int, int]]] = []
+    position = 0
+    for tokens in sentences:
+        sentence_spans: list[tuple[int, int]] = []
+        for token in tokens:
+            text = _dialogue_token_text(token)
+            start = source_text.find(text, position)
+            if start < 0:
+                return None
+            sentence_spans.append((start, start + len(text)))
+            position = start + len(text)
+        spans.append(sentence_spans)
+    return spans
+
+
+def _semicolon_continues(
+    previous: list[TokenizerToken],
+    current: list[TokenizerToken],
+    *,
+    source_text: str,
+    previous_span: tuple[int, int] | None,
+    current_span: tuple[int, int] | None,
+) -> bool:
+    """Detect a French sentence cut straight after a semicolon.
+
+    A semicolon joins two clauses of one sentence. The tokenizer sometimes
+    splits after it, and a lower-case start on the next sentence proves the
+    cut is not a real boundary; a capitalised start opens a new sentence. A
+    semicolon that ends a paragraph stays sentence-final even when the next
+    paragraph starts lower-case.
+    """
+    if not previous or not current:
+        return False
+    if _dialogue_token_text(previous[-1]) != ";":
+        return False
+    if not _dialogue_begins_lowercase(current[0]):
+        return False
+    if source_text and previous_span is not None and current_span is not None:
+        gap = source_text[previous_span[1] : current_span[0]]
+        if _FRENCH_PARAGRAPH_BREAK.search(gap):
+            return False
+    return True
+
+
+def _merge_semicolon_sentences(
+    sentences: list[list[TokenizerToken]], source_text: str
+) -> list[list[TokenizerToken]]:
+    """Rejoin a sentence cut after a semicolon with its lower-case continuation."""
+    spans = _source_token_spans(sentences, source_text) if source_text else None
+    merged: list[list[TokenizerToken]] = []
+    previous_span: tuple[int, int] | None = None
+    for index, tokens in enumerate(sentences):
+        current_start = spans[index][0] if spans and spans[index] else None
+        current_end = spans[index][-1] if spans and spans[index] else None
+        if merged and _semicolon_continues(
+            merged[-1],
+            tokens,
+            source_text=source_text,
+            previous_span=previous_span,
+            current_span=current_start,
+        ):
+            merged[-1].extend(tokens)
+        else:
+            merged.append(list(tokens))
+        previous_span = current_end
+    return merged
+
+
 def merge_french_dialogue_sentences(
     sentences: list[list[TokenizerToken]],
+    *,
+    source_text: str | None = None,
 ) -> list[list[TokenizerToken]]:
-    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+    """Rejoin French sentences that Stanza's tokenizer splits.
 
     Stanza splits a closing guillemet off the sentence it closes, sometimes
     emits an opening guillemet as its own sentence, splits a dialogue dash
     incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
     emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
-    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
-    each representative sentence whole and leaves the downstream processors to
-    analyze one complete sentence.
+    its own sentence. It also splits after a semicolon in running prose, which
+    cuts one sentence into two fragments. Rejoining them here, at the
+    tokenizer boundary, keeps each representative sentence whole and leaves
+    the downstream processors to analyze one complete sentence. A semicolon
+    followed by a capitalised start is a real boundary and stays split, as
+    does one that ends a paragraph. ``source_text`` defaults to the document
+    text Producer.analyze carries in ``_french_source_text``.
     """
-    return _merge_dialogue_sentences(
-        sentences,
-        closing_quotes=FRENCH_CLOSING_GUILLEMETS,
-        incise_boundaries=FRENCH_INCISE_BOUNDARY,
-        incise_after_leading_dash=False,
+    text = _french_source_text.get() if source_text is None else source_text
+    return _merge_semicolon_sentences(
+        _merge_dialogue_sentences(
+            sentences,
+            closing_quotes=FRENCH_CLOSING_GUILLEMETS,
+            incise_boundaries=FRENCH_INCISE_BOUNDARY,
+            incise_after_leading_dash=False,
+        ),
+        text,
     )
 
 
@@ -2193,8 +2906,8 @@ def _collapse_italian_unaccepted_split(token: Any) -> tuple[_SyntheticToken, dic
     )
 
 
-def _remap_italian_heads(tokens: list[Any], remap: dict[int, int]) -> None:
-    """Point every head that named a dropped split fragment at its merged word."""
+def _remap_merged_heads(tokens: list[Any], remap: dict[int, int]) -> None:
+    """Point every head that named a dropped merged fragment at its kept word."""
     if not remap:
         return
     for token in tokens:
@@ -2812,7 +3525,328 @@ def repair_italian_multiword_tokens(tokens: list[Any]) -> list[Any]:
             repaired.append(split_token)
             continue
         repaired.append(token)
-    _remap_italian_heads(repaired, remap)
+    _remap_merged_heads(repaired, remap)
+    return repaired
+
+
+def _single_word(token: Any) -> Any | None:
+    """Return a token's only word, or None when it has several or none."""
+    words = getattr(token, "words", [])
+    return words[0] if len(words) == 1 else None
+
+
+def _french_boundary_is_tight(left: Any, right: Any) -> bool:
+    """Say whether two tokens are adjacent with no source character between."""
+    left_end = getattr(left, "end_char", None)
+    right_start = getattr(right, "start_char", None)
+    return left_end is not None and right_start is not None and left_end == right_start
+
+
+def _french_joined_surface(tokens: list[Any], first: int, last: int) -> str | None:
+    """Return a token run's written form, or None when it holds whitespace.
+
+    Analyzer offsets are document-global, so the written form comes from the
+    tokens themselves rather than from a slice of the sentence text.
+    """
+    joined = "".join(str(getattr(token, "text", "")) for token in tokens[first : last + 1])
+    if not joined or any(character.isspace() for character in joined):
+        return None
+    return joined
+
+
+def _french_split_reads_as_imperative_clitic(tokens: list[Any], first: int) -> bool:
+    """Say whether a split run is an imperative verb plus a clitic.
+
+    *Rendez-vous* in *Rendez-vous à la gare* is the imperative of *se rendre*,
+    so its split reading (a VERB/AUX host with ``Mood=Imp`` followed by a
+    clitic from the #3907 table) must not be re-merged into the noun
+    *rendez-vous*. It belongs to the imperative split or stays as analysed.
+    """
+    head = _single_word(tokens[first])
+    if head is None or head.upos not in {"VERB", "AUX"}:
+        return False
+    if _morphology(getattr(head, "feats", None)).get("Mood") != "Imp":
+        return False
+    position = first
+    while position + 1 < len(tokens) and _french_boundary_is_tight(
+        tokens[position], tokens[position + 1]
+    ):
+        position += 1
+        word = _single_word(tokens[position])
+        if word is None:
+            return False
+        if not word.upos or word.upos == "PUNCT":
+            continue
+        surface = _clean_surface(
+            str(getattr(word, "text", "") or getattr(tokens[position], "text", ""))
+        )
+        folded = surface.casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        return f"-{folded.lstrip('-')}" in FRENCH_IMPERATIVE_CLITIC_SUFFIXES
+    return False
+
+
+def _french_compound_run(tokens: list[Any], first: int) -> tuple[int, tuple[str, str]] | None:
+    """Return the longest compound headword run starting at one lexical token."""
+    head = _single_word(tokens[first])
+    if head is None or not head.upos or head.upos == "PUNCT":
+        return None
+    if french_is_elided_function_word(getattr(head, "text", "")):
+        return None
+    best: tuple[int, tuple[str, str]] | None = None
+    last = first
+    while last + 1 < len(tokens):
+        if not _french_boundary_is_tight(tokens[last], tokens[last + 1]):
+            break
+        last += 1
+        word = _single_word(tokens[last])
+        if word is None:
+            break
+        if not word.upos or word.upos == "PUNCT":
+            continue
+        joined = _french_joined_surface(tokens, first, last)
+        if joined is None:
+            break
+        entry = french_compound_headword(joined)
+        if entry is not None:
+            best = (last, entry)
+    return best
+
+
+def _merge_french_compound(
+    tokens: list[Any], first: int, last: int, entry: tuple[str, str]
+) -> tuple[_SyntheticToken, dict[int, int]]:
+    """Rebuild one split French compound as the dictionary's single word.
+
+    The fragment whose analyzer reading the dictionary's part of speech matches
+    keeps its id, dependency and morphology, so the compound lands where the
+    analyzer put the word inside it; every dropped fragment's id is remapped.
+    """
+    lemma, upos = entry
+    parts = [tokens[index].words[0] for index in range(first, last + 1)]
+    # The rightmost reading that matches the dictionary's part of speech is the
+    # compound's lexical head (*ouvrit* after the dated *entr'*), so its
+    # morphology describes the joined word.
+    source = next((word for word in reversed(parts) if word.upos == upos), parts[-1])
+    written = _french_joined_surface(tokens, first, last) or "".join(
+        getattr(part, "text", "") for part in parts
+    )
+    start = getattr(tokens[first], "start_char", None)
+    end = getattr(tokens[last], "end_char", None)
+    kept_id = getattr(source, "id", None) or 0
+    dropped = {
+        word.id for word in parts if getattr(word, "id", None) is not None and word.id != kept_id
+    }
+    remap = dict.fromkeys(dropped, kept_id)
+    head = getattr(source, "head", 0)
+    deprel = str(getattr(source, "deprel", ""))
+    if head in dropped or head == kept_id:
+        # The source fragment's own governor is inside the compound (*ouvrit*
+        # heads to the dropped *entr'*), so take a governor from outside it.
+        outside = next(
+            (
+                word
+                for word in parts
+                if getattr(word, "head", 0) not in dropped and getattr(word, "head", 0) != kept_id
+            ),
+            None,
+        )
+        head = getattr(outside, "head", 0) if outside is not None else 0
+        deprel = str(getattr(outside, "deprel", "root")) if outside is not None else "root"
+    return (
+        _SyntheticToken(
+            text=written,
+            start_char=start,
+            end_char=end,
+            words=[
+                _SyntheticWord(
+                    text=written,
+                    lemma=lemma,
+                    upos=upos,
+                    feats=getattr(source, "feats", None),
+                    start_char=start,
+                    end_char=end,
+                    id=kept_id,
+                    head=head,
+                    deprel=deprel,
+                    xpos=getattr(source, "xpos", None),
+                )
+            ],
+        ),
+        remap,
+    )
+
+
+def repair_french_compound_tokens(tokens: list[Any]) -> list[Any]:
+    """Rejoin a French compound the analyzer split at a hyphen or apostrophe.
+
+    Adjacent words with no space between them are re-merged only when the joined
+    written form is a committed dictionary headword, and the canonical lemma is
+    the dictionary's current headword (*entr'ouvrit* -> *entrouvrir*). Elided
+    function words (*l'*, *d'*, *qu'*, *jusqu'*) never merge.
+    """
+    repaired: list[Any] = []
+    remap: dict[int, int] = {}
+    index = 0
+    while index < len(tokens):
+        if _french_split_reads_as_imperative_clitic(tokens, index):
+            repaired.append(tokens[index])
+            index += 1
+            continue
+        matched = _french_compound_run(tokens, index)
+        if matched is None:
+            repaired.append(tokens[index])
+            index += 1
+            continue
+        last, entry = matched
+        merged, dropped = _merge_french_compound(tokens, index, last, entry)
+        repaired.append(merged)
+        remap.update(dropped)
+        index = last + 1
+    _remap_merged_heads(repaired, remap)
+    return repaired
+
+
+def _french_clitic_word_spans(
+    written: str, host_length: int, segments: tuple[str, ...]
+) -> list[tuple[str, int, int]]:
+    """Cut the written cluster into (surface, start, end) words.
+
+    The verb is the host prefix; each clitic follows one separating hyphen. An
+    elided *t'en*/*m'en* is two words (*t'* + *en*), so the emitted words match
+    the way the analyzer tokenizes *Va-t'en*.
+    """
+    words = [(written[:host_length], 0, host_length)]
+    cursor = host_length
+    for segment in segments:
+        cursor += 1
+        end = cursor + len(segment)
+        if segment in {"t'en", "m'en"}:
+            words.append((written[cursor : cursor + 2], cursor, cursor + 2))
+            words.append((written[cursor + 2 : end], cursor + 2, end))
+        else:
+            words.append((written[cursor:end], cursor, end))
+        cursor = end
+    return words
+
+
+def _split_french_clitic_token(
+    token: Any,
+    word: Any,
+    written: str,
+    split: tuple[int, tuple[str, ...], str],
+    next_id: int,
+) -> tuple[_SyntheticToken, int] | None:
+    """Rebuild one whole imperative cluster as its verb and clitic words.
+
+    The verb keeps the analyzer word's id, governor and relation, so the
+    cluster stays where the analyzer put it; each clitic is a PRON headed by
+    that verb. A word without analyzer offsets is left alone rather than given
+    a dangling span.
+    """
+    host_length, segments, lemma = split
+    feats = getattr(word, "feats", None)
+    morphology = _morphology(feats)
+    base = getattr(word, "start_char", None)
+    start = getattr(token, "start_char", None) or base
+    end = getattr(token, "end_char", None) or getattr(word, "end_char", None)
+    if base is None or start is None or end is None:
+        return None
+    kept_id = getattr(word, "id", None)
+    if kept_id is None:
+        kept_id = next_id
+        next_id += 1
+    spans = _french_clitic_word_spans(written, host_length, segments)
+    host_surface, host_start, host_end = spans[0]
+    # An inversion's host is the auxiliary *être* (*êtes-vous*), which must stay
+    # AUX so eligibility still counts it; only an INTJ or VERB host becomes VERB.
+    host_upos = "AUX" if getattr(word, "upos", "") == "AUX" else "VERB"
+    synthetic_words = [
+        _SyntheticWord(
+            text=host_surface,
+            lemma=lemma,
+            upos=host_upos,
+            feats=feats,
+            start_char=base + host_start,
+            end_char=base + host_end,
+            id=kept_id,
+            head=getattr(word, "head", 0),
+            deprel=str(getattr(word, "deprel", "")),
+            xpos=getattr(word, "xpos", None),
+        )
+    ]
+    # *nous* and *vous* are subjects in an interrogative inversion
+    # (*êtes-vous*) and objects in an imperative (*tenez-vous*). The analyzer's
+    # finite non-imperative morphology is the only evidence the cluster gives.
+    inversion_subject = morphology.get("VerbForm") == "Fin" and morphology.get("Mood") in {
+        "Ind",
+        "Sub",
+        "Cnd",
+    }
+    for surface, word_start, word_end in spans[1:]:
+        folded = surface.casefold().replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+        deprel = "nsubj" if inversion_subject and folded in {"nous", "vous"} else "obj"
+        synthetic_words.append(
+            _SyntheticWord(
+                text=surface,
+                lemma=FRENCH_CLITIC_LEMMAS.get(folded, folded),
+                upos="PRON",
+                feats=None,
+                start_char=base + word_start,
+                end_char=base + word_end,
+                id=next_id,
+                head=kept_id,
+                deprel=deprel,
+                xpos=None,
+            )
+        )
+        next_id += 1
+    return (
+        _SyntheticToken(
+            text=getattr(token, "text", "") or written,
+            start_char=start,
+            end_char=end,
+            words=synthetic_words,
+        ),
+        next_id,
+    )
+
+
+def repair_french_clitic_tokens(tokens: list[Any]) -> list[Any]:
+    """Split a French hyphenated imperative cluster the analyzer left whole.
+
+    Only a token the analyzer emitted as one verb-like word is considered. A
+    closed clitic suffix chain must end it, the joined form must not be a
+    dictionary compound, and the host restores to a Study-frequency verb (see
+    ``french_clitic_split``). Forms the analyzer already splits are separate
+    tokens and are never touched.
+    """
+    highest_id = max(
+        (
+            getattr(word, "id", None) or 0
+            for token in tokens
+            for word in getattr(token, "words", [])
+        ),
+        default=0,
+    )
+    next_id = highest_id + 1
+    repaired: list[Any] = []
+    for token in tokens:
+        words = getattr(token, "words", [])
+        if len(words) != 1:
+            repaired.append(token)
+            continue
+        word = words[0]
+        written = str(getattr(word, "text", "") or getattr(token, "text", "") or "")
+        split = french_clitic_split(written, str(getattr(word, "upos", "") or ""))
+        if split is None:
+            repaired.append(token)
+            continue
+        rebuilt = _split_french_clitic_token(token, word, written, split, next_id)
+        if rebuilt is None:
+            repaired.append(token)
+            continue
+        synthetic, next_id = rebuilt
+        repaired.append(synthetic)
     return repaired
 
 
@@ -2884,7 +3918,15 @@ class Producer:
             # A failed run must not leak its split provenance into the next one.
             _GREEK_SPLIT_MARKS.sentences = None
             self._last_greek_lemma_repairs = {}
-        stanza_document = pipeline(text)
+        # Stanza's tokenizer post-processor sees token texts only. Carry the
+        # source text alongside the call so the French semicolon rule can tell
+        # a paragraph break from an in-paragraph cut.
+        french_source = _french_source_text.set(text) if self._is_french(language) else None
+        try:
+            stanza_document = pipeline(text)
+        finally:
+            if french_source is not None:
+                _french_source_text.reset(french_source)
         split_marks = _take_greek_split_marks() if self._is_greek(language) else []
         self._record_split_starts(stanza_document.sentences, split_marks)
         sentences = [
@@ -2964,6 +4006,9 @@ class Producer:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
         sentence_tokens = sentence.tokens
+        if self._is_french(language):
+            sentence_tokens = repair_french_compound_tokens(sentence_tokens)
+            sentence_tokens = repair_french_clitic_tokens(sentence_tokens)
         if self._is_italian(language):
             sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
         words = self._sentence_words(sentence_tokens)
@@ -2975,6 +4020,12 @@ class Producer:
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
+        elif self._is_french(language):
+            # Every other French repair runs first, then the reviewed lemma
+            # exceptions correct what those repairs and the analyzer left.
+            _retag_written_ordinals(tokens, _is_french_written_ordinal)
+            self._retag_french_negation_particles(tokens)
+            self._apply_french_lemma_exceptions(tokens)
         elif self._is_italian(language):
             _retag_written_ordinals(tokens, _is_italian_written_ordinal)
             self._repair_italian_abbreviations(tokens)
@@ -3401,6 +4452,69 @@ class Producer:
         return None
 
     @classmethod
+    def _apply_french_lemma_exceptions(cls, tokens: list[Any]) -> None:
+        """Give a known analyzer lemma error its reviewed canonical lemma.
+
+        The table is keyed by the cleaned surface, the analyzer's UPOS and a
+        reviewed morphology subset, so a homograph with a different tag keeps
+        the analyzer's lemma. It runs after the other French repairs and before
+        canonicalization. A record may also set the reviewed UPOS (*faire
+        semblant* is a noun) and guard the repair on the token's head, so a
+        participle or gerund of *sembler* outside *faire* keeps its analysis.
+        The raw lemma and the source text stay untouched; only the canonical
+        lemma and, on a reviewed retag, the UPOS change.
+        """
+        for ordinal, token in enumerate(tokens):
+            exception = cls._french_lemma_exception_for(tokens, ordinal)
+            if exception is None:
+                continue
+            token.canonical_lemma = cls._canonical_lemma("fr", exception.lemma)
+            if exception.target_upos is not None:
+                token.pos = exception.target_upos
+
+    @classmethod
+    def _french_lemma_exception_for(
+        cls, tokens: list[Any], ordinal: int
+    ) -> FrenchLemmaException | None:
+        """Return the reviewed repair matching a token, if the table has one.
+
+        A record matches only when the folded surface, the analyzer UPOS and
+        the reviewed morphology subset all agree, and its optional head guard
+        accepts the token's head.
+        """
+        token = tokens[ordinal]
+        surface = _french_nfc_folded_surface(token.surface)
+        morphology = token.morphology
+        for (
+            reviewed_surface,
+            reviewed_upos,
+            features,
+        ), exception in FRENCH_LEMMA_EXCEPTIONS.items():
+            if reviewed_surface != surface or reviewed_upos != token.pos:
+                continue
+            if not all(morphology.get(name) == value for name, value in features):
+                continue
+            if not cls._french_head_matches(tokens, ordinal, exception):
+                continue
+            return exception
+        return None
+
+    @staticmethod
+    def _french_head_matches(
+        tokens: list[Any], ordinal: int, exception: FrenchLemmaException
+    ) -> bool:
+        """Whether a token's head carries the exception's reviewed lemma and relation."""
+        if exception.head_lemma is None:
+            return True
+        head = tokens[ordinal].head
+        if not isinstance(head, int) or not 0 <= head < len(tokens) or head == ordinal:
+            return False
+        if tokens[ordinal].dependency not in exception.head_dependencies:
+            return False
+        head_lemma = _french_nfc_folded_surface(tokens[head].canonical_lemma)
+        return head_lemma == exception.head_lemma.casefold()
+
+    @classmethod
     def _rewrite_italian_pronominal_headwords(
         cls, tokens: list[Any], multiword_tokens: Any
     ) -> None:
@@ -3448,6 +4562,24 @@ class Producer:
             ):
                 continue
             token.canonical_lemma = entry.headword
+
+    @staticmethod
+    def _retag_french_negation_particles(tokens: list[Any]) -> None:
+        """Emit a negative *plus* as PART so it is never vocabulary.
+
+        Stanza marks the *plus* of *ne…plus*, *plus jamais* and *non plus* with
+        Polarity=Neg, and never marks the comparative or quantitative *plus*,
+        so the morphology is the discriminator. Eligibility sees only lemma and
+        UPOS, so retagging the token PART keeps it out of vocabulary while the
+        raw lemma and the source text stay untouched. Only the closed list is
+        retagged: *guère* and *jamais* also carry Polarity=Neg and stay
+        vocabulary.
+        """
+        for token in tokens:
+            if token.pos != "ADV" or token.morphology.get("Polarity") != "Neg":
+                continue
+            if token.surface.casefold() in FRENCH_NEGATION_PARTICLES:
+                token.pos = "PART"
 
     @staticmethod
     def _italian_clause_is_passive(tokens: list[Any], verb_ordinal: int) -> bool:
@@ -3518,10 +4650,10 @@ class Producer:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
-        if Producer._is_italian(language):
+        if Producer._is_french(language) or Producer._is_italian(language):
             # Clean the edges before normalizing as well as after: the analyst
             # may leave decoration separated by whitespace (*« S. »*), and the
-            # Go profile applies the same two-step cleaning.
+            # Go profiles apply the same two-step cleaning.
             lemma = _clean_surface(lemma)
         if Producer._is_greek(language):
             # The Greek profile applies the same lemma-edge cleaning as Go, so
@@ -3532,8 +4664,9 @@ class Producer:
         if Producer._is_french(language):
             # NFC plus case folding keeps accents significant, so où≠ou and
             # sûr≠sur. Only the canonical lemma folds the typographic
-            # apostrophe; the raw lemma and source text are untouched.
-            value = value.replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+            # apostrophe and strips edge decoration; the raw lemma and source
+            # text are untouched.
+            value = _clean_surface(value).replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic

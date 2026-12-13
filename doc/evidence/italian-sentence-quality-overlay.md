@@ -188,5 +188,7 @@ a shorter complete clause, or leaves a choice equally good.
   the idiom itself is still matched as an Idiom candidate, and another
   occurrence can still supply a Representative.
 - On balance the overlay produces better Representative sentences, so it is
-  switched on for Italian. German, French and Greek keep their current rubric:
-  only `de` and `it` hand a parse to GDEX.
+  switched on for Italian. When this report was measured, German, French and
+  Greek kept their current rubric: only `de` and `it` handed a parse to GDEX.
+  #3913 later switched French on, with its own
+  [evidence report](french-sentence-quality-overlay.md).

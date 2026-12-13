@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,6 +59,52 @@ func TestStudyFrequencyBelowFloorFoldsFormsTheWayTheCorpusDoes(t *testing.T) {
 		"the lemma is case-folded, Greek final sigma included")
 	assert.False(t, StudyFrequencyBelowFloor(WordItem("el", "λόγος", "NOUN", ""), []string{"ΛΌΓΟΣ"}, table),
 		"a Corpus form is folded the same way")
+}
+
+func TestStudyFrequencyBelowFloorCombinesAHyphenatedFormsParts(t *testing.T) {
+	// The table holds the parts but not the hyphenated form, as the committed
+	// tables do: wordfreq tokenizes on the hyphen, so grand-mère and U-Bahn are
+	// absent while grand, mère, u and bahn are present.
+	french := frequencyTable(map[string]float64{"grand": 5.79, "mère": 5.45})
+	grandMère := WordItem("fr", "grand-mère", "NOUN", "")
+	assert.False(t, StudyFrequencyBelowFloor(grandMère, nil, french),
+		"the parts' combined frequency clears the floor")
+	assert.InDelta(t, 1/(1/math.Pow(10, 5.79)+1/math.Pow(10, 5.45)), StudyFrequencyTotal(grandMère, nil, french), 1e-9,
+		"the parts combine by wordfreq's multi-token rule, 1/f = Σ 1/fᵢ")
+
+	german := frequencyTable(map[string]float64{"u": 5.51, "bahn": 5.04})
+	assert.False(t, StudyFrequencyBelowFloor(WordItem("de", "U-Bahn", "NOUN", ""), nil, german),
+		"the rule is generic: a German hyphenated word gets the same treatment")
+}
+
+func TestStudyFrequencyBelowFloorNeedsEveryPartOfAHyphenatedForm(t *testing.T) {
+	// wordfreq's rule is 1/f = Σ 1/fᵢ, so an unknown part's term is infinite:
+	// the combined form has no frequency at all and scores like an absent word.
+	// The test states the rule in two languages; the real tables are never read.
+	german := frequencyTable(map[string]float64{"bahn": 5.04})
+	unknownPart := WordItem("de", "x-bahn", "NOUN", "")
+	assert.True(t, StudyFrequencyBelowFloor(unknownPart, nil, german),
+		"an unknown part makes the whole hyphenated form unknown, so it is below the floor")
+	assert.InDelta(t, 0.0, StudyFrequencyTotal(unknownPart, nil, german), 1e-9,
+		"an unknown part contributes no frequency, not the known part's")
+
+	french := frequencyTable(map[string]float64{"mère": 5.45})
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("fr", "x-mère", "NOUN", ""), nil, french),
+		"the same rule applies to a French hyphenated form")
+
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "zirbel-farn", "NOUN", ""), nil, german),
+		"a hyphenated form no part of which is known is below the floor")
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "-bahn", "NOUN", ""), nil, german),
+		"a hyphen with only one part is not a compound, so nothing is combined")
+	assert.True(t, StudyFrequencyBelowFloor(WordItem("de", "zirbelfarn", "NOUN", ""), nil,
+		frequencyTable(map[string]float64{"zirbel": 5.0, "farn": 5.0})),
+		"without a hyphen the parts are not combined")
+}
+
+func TestStudyFrequencyBelowFloorUsesAHyphenatedFormTheTableHolds(t *testing.T) {
+	table := frequencyTable(map[string]float64{"grand-mère": 5.0, "grand": 2.0, "mère": 2.0})
+	assert.InDelta(t, math.Pow(10, 5.0), StudyFrequencyTotal(WordItem("fr", "grand-mère", "NOUN", ""), nil, table), 1e-9,
+		"a form the table holds is used as it is, not combined from its parts")
 }
 
 func TestStudyFrequencyTableForCoversTheLanguagesWithData(t *testing.T) {

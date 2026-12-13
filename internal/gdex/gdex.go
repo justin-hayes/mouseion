@@ -1,4 +1,4 @@
-// Package gdex scores German, Italian and Modern Greek sentences as
+// Package gdex scores German, Italian, Modern Greek and French sentences as
 // representative vocabulary examples.
 package gdex
 
@@ -67,6 +67,19 @@ func ScoreItalianSentenceQuality(sentence analyzer.Sentence, targetIndices []int
 // ScoreSentenceQuality.
 func ScoreGreekSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
 	return scoreSentenceQuality(sentence, targetIndices, hasProDropFiniteRootWithSubject, isGreekDeixis)
+}
+
+// ScoreFrenchSentenceQuality scores a French sentence using its normalized
+// tokens and dependency structure. French states its subjects, so it needs no
+// pro-drop rule, but the analyzer marks the impersonal subjects (*il y a*, *il
+// faut*, *il reste*) as expl:subj and causative subjects (*il a fait réparer*)
+// as nsubj:caus, neither of which the German knock-out counts. The French
+// knock-out keeps the German clause shape and counts every nsubj and csubj
+// subtype plus expl:subj. The gradual factors match the German overlay, with the
+// French deictic openers in place of the German list. targetIndices and the
+// named-entity density are as in ScoreSentenceQuality.
+func ScoreFrenchSentenceQuality(sentence analyzer.Sentence, targetIndices []int) SentenceQuality {
+	return scoreSentenceQuality(sentence, targetIndices, hasFrenchFiniteRootWithSubject, isFrenchDeixis)
 }
 
 // scoreSentenceQuality applies the shared GDEX knock-out and gradual factors
@@ -197,6 +210,47 @@ func hasProDropFiniteRootWithSubject(tokens []analyzer.Token) bool {
 // even when no subject pronoun or noun is written.
 func hasPerson(token analyzer.Token) bool {
 	return strings.TrimSpace(token.Morphology["Person"]) != ""
+}
+
+// hasFrenchFiniteRootWithSubject is the French finite-verb-and-subject test. It
+// keeps the German clause shape (a finite verb at the root or among its direct
+// dependents) and the German subject evidence, widened to the subject relations
+// the French analyzer emits.
+func hasFrenchFiniteRootWithSubject(tokens []analyzer.Token) bool {
+	for root, token := range tokens {
+		if !strings.EqualFold(strings.TrimSpace(token.Dependency), "root") {
+			continue
+		}
+		rootHasSubject := hasFrenchSubject(tokens, root)
+		for verb, candidate := range tokens {
+			if verb != root && !isDependentOf(tokens, verb, root) {
+				continue
+			}
+			if isFiniteVerb(candidate) && (rootHasSubject || hasFrenchSubject(tokens, verb)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasFrenchSubject counts the subject relations the French analyzer emits: nsubj
+// and its subtypes (*nsubj:caus* for *il a fait réparer*), csubj and its
+// subtypes, and the impersonal expletive *expl:subj* (*il y a*, *il faut*, *il
+// reste*).
+func hasFrenchSubject(tokens []analyzer.Token, head int) bool {
+	for index, dependent := range tokens {
+		if !isDependentOf(tokens, index, head) {
+			continue
+		}
+		dependency := strings.ToLower(strings.TrimSpace(dependent.Dependency))
+		if dependency == "expl:subj" ||
+			dependency == "nsubj" || strings.HasPrefix(dependency, "nsubj:") ||
+			dependency == "csubj" || strings.HasPrefix(dependency, "csubj:") {
+			return true
+		}
+	}
+	return false
 }
 
 // isDependentOf reports whether the token at index attaches directly to head.
@@ -396,6 +450,24 @@ func isGreekWeakPronoun(surface string) bool {
 	surface = strings.TrimSuffix(surface, "'")
 	surface = strings.TrimSuffix(surface, "’")
 	_, ok := greekWeakPronounSurfaces[surface]
+	return ok
+}
+
+// The French deictic openers are the demonstrative pronouns and the local or
+// temporal adverbs GDEX's German list also treats as pointing back at the
+// surrounding text. They count only at the sentence opening, where a card built
+// from the sentence would lack the referent.
+var frenchSentenceInitialDeixis = map[string]struct{}{
+	"ceci": {}, "cela": {}, "ça": {}, "ici": {}, "là": {}, "alors": {},
+}
+
+func isFrenchDeixis(tokens []analyzer.Token, index int, token analyzer.Token) bool {
+	for previous := range index {
+		if !strings.EqualFold(strings.TrimSpace(string(tokens[previous].UPOS)), "PUNCT") {
+			return false
+		}
+	}
+	_, ok := frenchSentenceInitialDeixis[strings.ToLower(strings.TrimSpace(token.Surface))]
 	return ok
 }
 

@@ -48,24 +48,32 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 	require.NotEmpty(t, rows)
 }
 
-// assertProfileVersionMatchesProducer reads the profile name and version the
-// producer stamps on language analyses and fails when Go has not registered
-// them: the active profile must carry the stamped version, and every earlier
-// version must stay addressable, so Lookup by any stamped version resolves.
-func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, wantName, wantVersion string) {
+// assertProfileVersionMatchesProducer pins the Go profile registered for
+// language to the profile name and version the producer stamps on analyses in
+// that language: the active profile must carry the stamped version, and every
+// earlier integer version must stay addressable, so Lookup by any stamped
+// version resolves.
+func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string) {
 	t.Helper()
 	source, err := os.ReadFile("../../nlp/src/mouseion_nlp/producer.py")
 	require.NoError(t, err)
 	name := producerConstant(t, source, nameConstant)
 	version := producerConstant(t, source, versionConstant)
 
-	assert.Equal(t, wantName, name, "Go profile name matches the producer")
-	assert.Equal(t, wantVersion, version, "raise the Go profile version with every producer %s bump", language)
+	assert.Equal(t, goName, name, "Go profile name matches the producer")
+	assert.Equal(t, goVersion, version, "raise the Go profile version with every producer %s bump", language)
 	active, err := For(language)
 	require.NoError(t, err)
 	assert.Equal(t, name, active.Name())
 	assert.Equal(t, version, active.Version())
+	assertRegisteredVersionsContiguous(t, language, name, version)
+}
 
+// assertRegisteredVersionsContiguous holds that the registry resolves every
+// integer version from 1 through the active profile, so a later bump cannot
+// leave a gap an older stamped analysis would fall into.
+func assertRegisteredVersionsContiguous(t *testing.T, language, name, version string) {
+	t.Helper()
 	latest, err := strconv.Atoi(version)
 	require.NoError(t, err)
 	for v := 1; v <= latest; v++ {

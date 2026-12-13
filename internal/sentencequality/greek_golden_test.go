@@ -174,7 +174,7 @@ func greekRuneIndex(text []rune, want string, from int) int {
 // document-absolute code-point offsets, so the product's eligibility and
 // boundary rules can judge it.
 //
-//nolint:dupl // the Greek and Italian corpora are separate types with the same analyzer-sentence shape.
+//nolint:dupl // the Greek corpus keeps its own types; the shared golden harness has the same analyzer-sentence shape.
 func greekSentence(t *testing.T, start int, sentence greekGoldenSentence) analyzer.Sentence {
 	t.Helper()
 	startOffset, err := checked.Uint64FromInt(start)
