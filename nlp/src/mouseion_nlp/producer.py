@@ -4661,8 +4661,7 @@ class Producer:
             if token.surface in GREEK_ANO_TELEIA and token.location.start_offset in split_starts:
                 token.pos = "PUNCT"
 
-    @classmethod
-    def _drop_greek_enclitic_accent(cls, tokens: list[Any]) -> None:
+    def _drop_greek_enclitic_accent(self, tokens: list[Any]) -> None:
         """Drop the enclitic second accent from a Greek lemma (ADR 0188 §2).
 
         A proparoxytone followed by an enclitic gains a second acute accent
@@ -4682,13 +4681,21 @@ class Producer:
             ):
                 continue
             deaccented_lemma = _drop_greek_enclitic_acute(lemma)
-            target = cls.greek_lemma_repair_target(
+            target = self.greek_lemma_repair_target(
                 _drop_greek_enclitic_acute(token.surface), deaccented_lemma, token.pos
             )
             if target is None:
                 token.canonical_lemma = deaccented_lemma
                 continue
-            token.canonical_lemma = cls._canonical_lemma("el", target[0])
+            self._last_greek_lemma_repairs[token.location.start_offset] = (
+                token.surface,
+                token.raw_lemma,
+                lemma,
+                token.pos,
+                target[0],
+                target[1],
+            )
+            token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
     @staticmethod

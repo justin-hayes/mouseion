@@ -396,10 +396,11 @@ Modern Greek (`el`):
 16. a proparoxytone followed by an enclitic no longer keeps the second accent in
     its lemma: when a lemma carries two acute accents, the last one is dropped,
     so *το αυτοκίνητό μου* gives *αυτοκίνητο* and *ο δάσκαλός μας* gives
-    *δάσκαλοσ* instead of a second identity. The de-accented surface is then
-    looked up in the committed dictionary form table where the table has it, so
-    a gerund recovers its verb and UPOS (*ακούγοντάς* → *ακούω* VERB); where
-    the table has no row, only the accent goes. A one-accent word and a word
+    *δάσκαλοσ*, and the word no longer splits into a second identity. The
+    de-accented surface is then looked up in the committed dictionary form
+    table where the table has it, so a gerund recovers its verb and UPOS
+    (*ακούγοντάς* → *ακούω* VERB); where the table has no row, only the accent
+    goes (*λέγοντάς* keeps its de-accented form). A one-accent word and a word
     with a diaeresis are unchanged, an accent-distinct pair (*πού*/*που*,
     *πώς*/*πως*) keeps its identity, and only the canonical lemma and the UPOS
     change while the raw lemma and the source text are never rewritten. The

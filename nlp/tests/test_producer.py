@@ -3743,6 +3743,24 @@ def test_greek_enclitic_accent_recovers_a_gerunds_verb_from_the_form_table() -> 
     assert repaired.raw_lemma == "ακούγοντάς", "the raw lemma is preserved"
 
 
+def test_greek_enclitic_accent_records_the_form_table_repair_for_measurement() -> None:
+    """The precision tooling sees a gerund recovered through the form table."""
+    text = "Ακούγοντάς"
+    sentence = SimpleNamespace(
+        text=text,
+        tokens=[token(text, word(text, "ακούγοντάς", "ADV", None, 0, len(text)))],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+
+    producer.analyze(text, "el")
+
+    assert producer.greek_lemma_repairs() == {
+        0: ("Ακούγοντάς", "ακούγοντάς", "ακούγοντάσ", "ADV", "ακούω", "VERB")
+    }
+
+
 @pytest.mark.parametrize(
     ("surface", "upos"),
     [
