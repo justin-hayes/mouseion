@@ -1,5 +1,5 @@
 {
- "description": "Pinned-model golden corpus for Greek: the #3926 probe's 90 reviewed sentences in 12 categories (weak-pronoun, verb-identity, mediopassive, participle, noun-adjective, contraction, function-word, sentence-boundary, orthography, proper-name, multiword-expression, register), with the probe's corpus fixes applied. Expected sentence boundaries and tokens record the reviewed analysis: where a ticket owns a token-level defect (the glued ano teleia, abbreviations, written ordinals) the fixture holds that ticket's repaired outcome and the current pinned-model failure is allowlisted. Each target records its surface, reviewed canonical lemma and UPOS, vocabulary decision and document-absolute Unicode code-point span; an ineligible written ordinal records the reviewed lemma as a measurement label without asserting it. Targets that depend on the #3927 identity policy are recorded at today's output and marked pending_policy; the marker is metadata, never a waiver. The allowlist has one record per currently failing invariant, owned by the ticket that repairs it, and fails when the invariant starts passing.",
+ "description": "Pinned-model golden corpus for Greek: the #3926 probe's 90 reviewed sentences in 12 categories (weak-pronoun, verb-identity, mediopassive, participle, noun-adjective, contraction, function-word, sentence-boundary, orthography, proper-name, multiword-expression, register), with the probe's corpus fixes applied. Expected sentence boundaries and tokens record the reviewed analysis: where a ticket owns a token-level defect (the glued ano teleia, abbreviations, written ordinals) the fixture holds that ticket's repaired outcome, marks the token repaired, keeps the producer's baseline raw and canonical lemma for canonical parity, and allowlists the current pinned-model failure. Every target records its surface, reviewed canonical lemma and UPOS (the truth an accuracy measurement reads), the pinned model's baseline lemma and UPOS on the same token, the reviewed vocabulary decision and document-absolute Unicode code-point span; an ineligible written ordinal records the reviewed lemma as a measurement label without asserting it. Targets that depend on the #3927 identity policy are recorded at today's output and marked pending_policy; the marker is metadata, never a waiver. Idiom candidates record the dictionary derivation's matching words and span, so a normalisation change reaches the matcher. The allowlist has one record per currently failing invariant, owned by the ticket that repairs it, and fails when the invariant starts passing.",
  "model": {
   "model_version": "stanza-1.15.0-gdt-accurate",
   "stanza_version": "1.15.1",
@@ -230,8 +230,10 @@
      "targets": [
       {
        "form": "Τον",
-       "lemma": "ο",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "PRON",
        "span": [
         0,
         3
@@ -242,6 +244,8 @@
        "form": "είδα",
        "lemma": "βλέπω",
        "pos": "VERB",
+       "baseline_lemma": "έδω",
+       "baseline_pos": "VERB",
        "span": [
         4,
         8
@@ -252,6 +256,8 @@
        "form": "μου",
        "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         35,
         38
@@ -262,6 +268,8 @@
        "form": "μίλησε",
        "lemma": "μιλώ",
        "pos": "VERB",
+       "baseline_lemma": "μιλώ",
+       "baseline_pos": "VERB",
        "span": [
         39,
         45
@@ -273,6 +281,8 @@
        "form": "αγορά",
        "lemma": "αγορά",
        "pos": "NOUN",
+       "baseline_lemma": "αγορά",
+       "baseline_pos": "NOUN",
        "span": [
         19,
         24
@@ -283,6 +293,8 @@
        "form": "χθες",
        "lemma": "χθεσ",
        "pos": "ADV",
+       "baseline_lemma": "χθεσ",
+       "baseline_pos": "ADV",
        "span": [
         9,
         13
@@ -470,8 +482,10 @@
      "targets": [
       {
        "form": "μου",
-       "lemma": "μου",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         9,
         12
@@ -480,8 +494,10 @@
       },
       {
        "form": "μού",
-       "lemma": "μού",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μού",
+       "baseline_pos": "PRON",
        "span": [
         13,
         16
@@ -490,8 +506,10 @@
       },
       {
        "form": "το",
-       "lemma": "εγώ",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         17,
         19
@@ -502,6 +520,8 @@
        "form": "το",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         26,
         28
@@ -512,6 +532,8 @@
        "form": "έδωσε",
        "lemma": "δίνω",
        "pos": "VERB",
+       "baseline_lemma": "δίνω",
+       "baseline_pos": "VERB",
        "span": [
         20,
         25
@@ -522,6 +544,8 @@
        "form": "γιαγιά",
        "lemma": "γιαγιά",
        "pos": "NOUN",
+       "baseline_lemma": "γιαγί",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -532,6 +556,8 @@
        "form": "πρωί",
        "lemma": "πρωί",
        "pos": "NOUN",
+       "baseline_lemma": "πρωί",
+       "baseline_pos": "NOUN",
        "span": [
         29,
         33
@@ -645,8 +671,10 @@
      "targets": [
       {
        "form": "μου",
-       "lemma": "μου",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         20,
         23
@@ -657,6 +685,8 @@
        "form": "το",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         7,
         9
@@ -667,6 +697,8 @@
        "form": "Βρήκες",
        "lemma": "βρίσκω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         6
@@ -677,6 +709,8 @@
        "form": "πορτοφόλι",
        "lemma": "πορτοφόλι",
        "pos": "NOUN",
+       "baseline_lemma": "πορτοφόλι",
+       "baseline_pos": "NOUN",
        "span": [
         10,
         19
@@ -887,6 +921,8 @@
        "form": "Δώσε",
        "lemma": "δίνω",
        "pos": "VERB",
+       "baseline_lemma": "δίνω",
+       "baseline_pos": "VERB",
        "span": [
         25,
         29
@@ -895,8 +931,10 @@
       },
       {
        "form": "μου",
-       "lemma": "μου",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         30,
         33
@@ -905,8 +943,10 @@
       },
       {
        "form": "το",
-       "lemma": "ο",
-       "pos": "DET",
+       "lemma": "αυτόσ",
+       "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         34,
         36
@@ -915,8 +955,10 @@
       },
       {
        "form": "το",
-       "lemma": "ο",
-       "pos": "DET",
+       "lemma": "αυτόσ",
+       "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         62,
         64
@@ -927,6 +969,8 @@
        "form": "φέρ'",
        "lemma": "φέρνω",
        "pos": "VERB",
+       "baseline_lemma": "φέρ'",
+       "baseline_pos": "ADP",
        "span": [
         57,
         61
@@ -937,6 +981,8 @@
        "form": "κλειδί",
        "lemma": "κλειδί",
        "pos": "NOUN",
+       "baseline_lemma": "κλειδί",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         56
@@ -947,6 +993,8 @@
        "form": "τώρα",
        "lemma": "τώρα",
        "pos": "ADV",
+       "baseline_lemma": "τώρα",
+       "baseline_pos": "ADV",
        "span": [
         37,
         41
@@ -1116,6 +1164,8 @@
        "form": "Λέγοντάς",
        "lemma": "λέω",
        "pos": "VERB",
+       "baseline_lemma": "λέγοντάσ",
+       "baseline_pos": "ADV",
        "span": [
         0,
         8
@@ -1124,8 +1174,10 @@
       },
       {
        "form": "του",
-       "lemma": "μου",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         9,
         12
@@ -1136,6 +1188,8 @@
        "form": "την",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         13,
         16
@@ -1146,6 +1200,8 @@
        "form": "αλήθεια",
        "lemma": "αλήθεια",
        "pos": "NOUN",
+       "baseline_lemma": "αλήθεια",
+       "baseline_pos": "NOUN",
        "span": [
         17,
         24
@@ -1156,6 +1212,8 @@
        "form": "ένιωσε",
        "lemma": "νιώθω",
        "pos": "VERB",
+       "baseline_lemma": "νιώχω",
+       "baseline_pos": "VERB",
        "span": [
         26,
         32
@@ -1166,6 +1224,8 @@
        "form": "αμέσως",
        "lemma": "αμέσωσ",
        "pos": "ADV",
+       "baseline_lemma": "αμέσωσ",
+       "baseline_pos": "ADV",
        "span": [
         33,
         39
@@ -1418,6 +1478,8 @@
        "form": "αυτοκίνητό",
        "lemma": "αυτοκίνητο",
        "pos": "NOUN",
+       "baseline_lemma": "αυτοκίνητό",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         13
@@ -1428,6 +1490,8 @@
        "form": "δάσκαλός",
        "lemma": "δάσκαλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "δάσκαλόσ",
+       "baseline_pos": "NOUN",
        "span": [
         38,
         46
@@ -1436,8 +1500,10 @@
       },
       {
        "form": "μου",
-       "lemma": "μου",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         14,
         17
@@ -1446,8 +1512,10 @@
       },
       {
        "form": "μας",
-       "lemma": "μου",
+       "lemma": "εμείσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         47,
         50
@@ -1458,6 +1526,8 @@
        "form": "είναι",
        "lemma": "είμαι",
        "pos": "AUX",
+       "baseline_lemma": "είμαι",
+       "baseline_pos": "AUX",
        "span": [
         18,
         23
@@ -1468,6 +1538,8 @@
        "form": "παλιό",
        "lemma": "παλιόσ",
        "pos": "ADJ",
+       "baseline_lemma": "παλιόσ",
+       "baseline_pos": "ADJ",
        "span": [
         24,
         29
@@ -1477,7 +1549,9 @@
       {
        "form": "έχει",
        "lemma": "έχω",
-       "pos": "AUX",
+       "pos": "VERB",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "AUX",
        "span": [
         51,
         55
@@ -1488,6 +1562,8 @@
        "form": "καινούργιο",
        "lemma": "καινούργιοσ",
        "pos": "ADJ",
+       "baseline_lemma": "καινούργιοσ",
+       "baseline_pos": "ADJ",
        "span": [
         56,
         66
@@ -1820,8 +1896,10 @@
      "targets": [
       {
        "form": "της",
-       "lemma": "μου",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         9,
         12
@@ -1830,8 +1908,10 @@
       },
       {
        "form": "μας",
-       "lemma": "μου",
+       "lemma": "εμείσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         13,
         16
@@ -1840,8 +1920,10 @@
       },
       {
        "form": "μας",
-       "lemma": "εγώ",
+       "lemma": "εμείσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         45,
         48
@@ -1852,6 +1934,8 @@
        "form": "κάλεσε",
        "lemma": "καλώ",
        "pos": "VERB",
+       "baseline_lemma": "καλώ",
+       "baseline_pos": "VERB",
        "span": [
         17,
         23
@@ -1862,6 +1946,8 @@
        "form": "γνωρίσει",
        "lemma": "γνωρίζω",
        "pos": "VERB",
+       "baseline_lemma": "γνωρίζω",
+       "baseline_pos": "VERB",
        "span": [
         49,
         57
@@ -1872,6 +1958,8 @@
        "form": "τον",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         58,
         61
@@ -1882,6 +1970,8 @@
        "form": "άντρα",
        "lemma": "άντρασ",
        "pos": "NOUN",
+       "baseline_lemma": "άντρασ",
+       "baseline_pos": "NOUN",
        "span": [
         62,
         67
@@ -1892,6 +1982,8 @@
        "form": "μητέρα",
        "lemma": "μητέρα",
        "pos": "NOUN",
+       "baseline_lemma": "μητέρα",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -1902,6 +1994,8 @@
        "form": "σπίτι",
        "lemma": "σπίτι",
        "pos": "NOUN",
+       "baseline_lemma": "σπίτι",
+       "baseline_pos": "NOUN",
        "span": [
         28,
         33
@@ -2086,6 +2180,8 @@
        "form": "Διάβασέ",
        "lemma": "διαβάζω",
        "pos": "VERB",
+       "baseline_lemma": "διαβάζω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         7
@@ -2094,8 +2190,10 @@
       },
       {
        "form": "το",
-       "lemma": "ο",
-       "pos": "DET",
+       "lemma": "αυτόσ",
+       "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         8,
         10
@@ -2106,6 +2204,8 @@
        "form": "γράψε",
        "lemma": "γράφω",
        "pos": "VERB",
+       "baseline_lemma": "γράφω",
+       "baseline_pos": "VERB",
        "span": [
         26,
         31
@@ -2116,6 +2216,8 @@
        "form": "μου",
        "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         32,
         35
@@ -2126,6 +2228,8 @@
        "form": "σκέφτεσαι",
        "lemma": "σκέφτομαι",
        "pos": "VERB",
+       "baseline_lemma": "σκτφτεύω",
+       "baseline_pos": "VERB",
        "span": [
         39,
         48
@@ -2136,6 +2240,8 @@
        "form": "προσεκτικά",
        "lemma": "προσεκτικά",
        "pos": "ADV",
+       "baseline_lemma": "προσεκτικά",
+       "baseline_pos": "ADV",
        "span": [
         11,
         21
@@ -2146,6 +2252,8 @@
        "form": "τι",
        "lemma": "τι",
        "pos": "PRON",
+       "baseline_lemma": "τι",
+       "baseline_pos": "PRON",
        "span": [
         36,
         38
@@ -2413,6 +2521,8 @@
        "form": "έγραψα",
        "lemma": "γράφω",
        "pos": "VERB",
+       "baseline_lemma": "γράττω",
+       "baseline_pos": "VERB",
        "span": [
         5,
         11
@@ -2423,6 +2533,8 @@
        "form": "είδα",
        "lemma": "βλέπω",
        "pos": "VERB",
+       "baseline_lemma": "έδω",
+       "baseline_pos": "VERB",
        "span": [
         24,
         28
@@ -2433,6 +2545,8 @@
        "form": "είπα",
        "lemma": "λέω",
        "pos": "VERB",
+       "baseline_lemma": "έπποσ",
+       "baseline_pos": "VERB",
        "span": [
         47,
         51
@@ -2443,6 +2557,8 @@
        "form": "γράμμα",
        "lemma": "γράμμα",
        "pos": "NOUN",
+       "baseline_lemma": "γράμμα",
+       "baseline_pos": "NOUN",
        "span": [
         16,
         22
@@ -2453,6 +2569,8 @@
        "form": "φίλο",
        "lemma": "φίλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "φίλοσ",
+       "baseline_pos": "NOUN",
        "span": [
         34,
         38
@@ -2463,6 +2581,8 @@
        "form": "νέα",
        "lemma": "νέοσ",
        "pos": "ADJ",
+       "baseline_lemma": "νέοσ",
+       "baseline_pos": "ADJ",
        "span": [
         55,
         58
@@ -2473,6 +2593,8 @@
        "form": "ένα",
        "lemma": "ένασ",
        "pos": "DET",
+       "baseline_lemma": "ένασ",
+       "baseline_pos": "DET",
        "span": [
         12,
         15
@@ -2483,6 +2605,8 @@
        "form": "έναν",
        "lemma": "ένασ",
        "pos": "DET",
+       "baseline_lemma": "ένασ",
+       "baseline_pos": "DET",
        "span": [
         29,
         33
@@ -2491,8 +2615,10 @@
       },
       {
        "form": "του",
-       "lemma": "μου",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         43,
         46
@@ -2850,6 +2976,8 @@
        "form": "Ήρθα",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έρχομαι",
+       "baseline_pos": "VERB",
        "span": [
         0,
         4
@@ -2860,6 +2988,8 @@
        "form": "πήγα",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "πηγαίνω",
+       "baseline_pos": "VERB",
        "span": [
         25,
         29
@@ -2870,6 +3000,8 @@
        "form": "βγήκα",
        "lemma": "βγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "βγάκω",
+       "baseline_pos": "VERB",
        "span": [
         53,
         58
@@ -2880,6 +3012,8 @@
        "form": "θάλασσα",
        "lemma": "θάλασσα",
        "pos": "NOUN",
+       "baseline_lemma": "θάλασσα",
+       "baseline_pos": "NOUN",
        "span": [
         41,
         48
@@ -2890,6 +3024,8 @@
        "form": "βράδυ",
        "lemma": "βράδυ",
        "pos": "NOUN",
+       "baseline_lemma": "βράδυ",
+       "baseline_pos": "NOUN",
        "span": [
         62,
         67
@@ -2900,6 +3036,8 @@
        "form": "φίλους",
        "lemma": "φίλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "φίλοσ",
+       "baseline_pos": "NOUN",
        "span": [
         71,
         77
@@ -2910,6 +3048,8 @@
        "form": "Αθήνα",
        "lemma": "αθήνα",
        "pos": "PROPN",
+       "baseline_lemma": "αθήνα",
+       "baseline_pos": "PROPN",
        "span": [
         10,
         15
@@ -2920,6 +3060,8 @@
        "form": "2010",
        "lemma": "2010",
        "pos": "NUM",
+       "baseline_lemma": "2010",
+       "baseline_pos": "NUM",
        "span": [
         19,
         23
@@ -2930,6 +3072,8 @@
        "form": "στη",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         37,
         40
@@ -3227,6 +3371,8 @@
        "form": "έφυγε",
        "lemma": "φεύγω",
        "pos": "VERB",
+       "baseline_lemma": "φεύγω",
+       "baseline_pos": "VERB",
        "span": [
         8,
         13
@@ -3237,6 +3383,8 @@
        "form": "ήπιε",
        "lemma": "πίνω",
        "pos": "VERB",
+       "baseline_lemma": "θέτω",
+       "baseline_pos": "VERB",
        "span": [
         33,
         37
@@ -3247,6 +3395,8 @@
        "form": "έφαγε",
        "lemma": "τρώω",
        "pos": "VERB",
+       "baseline_lemma": "φάγω",
+       "baseline_pos": "VERB",
        "span": [
         52,
         57
@@ -3257,6 +3407,8 @@
        "form": "καφέ",
        "lemma": "καφέσ",
        "pos": "NOUN",
+       "baseline_lemma": "καφέ",
+       "baseline_pos": "NOUN",
        "span": [
         43,
         47
@@ -3267,6 +3419,8 @@
        "form": "γλυκό",
        "lemma": "γλυκόσ",
        "pos": "NOUN",
+       "baseline_lemma": "γλυκόσ",
+       "baseline_pos": "NOUN",
        "span": [
         62,
         67
@@ -3278,6 +3432,8 @@
        "form": "νωρίς",
        "lemma": "νωρίσ",
        "pos": "ADV",
+       "baseline_lemma": "νωρίσ",
+       "baseline_pos": "ADV",
        "span": [
         14,
         19
@@ -3288,6 +3444,8 @@
        "form": "Νίκος",
        "lemma": "νίκοσ",
        "pos": "PROPN",
+       "baseline_lemma": "νίκοσ",
+       "baseline_pos": "PROPN",
        "span": [
         2,
         7
@@ -3298,6 +3456,8 @@
        "form": "Ελένη",
        "lemma": "ελένη",
        "pos": "PROPN",
+       "baseline_lemma": "ελένη",
+       "baseline_pos": "PROPN",
        "span": [
         27,
         32
@@ -3607,7 +3767,9 @@
       {
        "form": "θα",
        "lemma": "θα",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "θα",
+       "baseline_pos": "AUX",
        "span": [
         6,
         8
@@ -3618,6 +3780,8 @@
        "form": "γράψω",
        "lemma": "γράφω",
        "pos": "VERB",
+       "baseline_lemma": "γράφω",
+       "baseline_pos": "VERB",
        "span": [
         9,
         14
@@ -3627,7 +3791,9 @@
       {
        "form": "να",
        "lemma": "να",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "να",
+       "baseline_pos": "AUX",
        "span": [
         42,
         44
@@ -3638,6 +3804,8 @@
        "form": "μάθει",
        "lemma": "μαθαίνω",
        "pos": "VERB",
+       "baseline_lemma": "μαθβαίνω",
+       "baseline_pos": "VERB",
        "span": [
         45,
         50
@@ -3648,6 +3816,8 @@
        "form": "φύγει",
        "lemma": "φεύγω",
        "pos": "VERB",
+       "baseline_lemma": "φύνω",
+       "baseline_pos": "VERB",
        "span": [
         63,
         68
@@ -3658,6 +3828,8 @@
        "form": "θέλω",
        "lemma": "θέλω",
        "pos": "VERB",
+       "baseline_lemma": "θέλω",
+       "baseline_pos": "VERB",
        "span": [
         37,
         41
@@ -3668,6 +3840,8 @@
        "form": "γιατί",
        "lemma": "γιατί",
        "pos": "SCONJ",
+       "baseline_lemma": "γιατί",
+       "baseline_pos": "SCONJ",
        "span": [
         31,
         36
@@ -3678,6 +3852,8 @@
        "form": "πριν",
        "lemma": "πριν",
        "pos": "ADV",
+       "baseline_lemma": "πριν",
+       "baseline_pos": "ADV",
        "span": [
         58,
         62
@@ -3959,6 +4135,8 @@
        "form": "Έχω",
        "lemma": "έχω",
        "pos": "AUX",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "AUX",
        "span": [
         0,
         3
@@ -3969,6 +4147,8 @@
        "form": "γράψει",
        "lemma": "γράφω",
        "pos": "VERB",
+       "baseline_lemma": "γράω",
+       "baseline_pos": "VERB",
        "span": [
         4,
         10
@@ -3979,6 +4159,8 @@
        "form": "είχα",
        "lemma": "έχω",
        "pos": "AUX",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "AUX",
        "span": [
         33,
         37
@@ -3989,6 +4171,8 @@
        "form": "διαβάσει",
        "lemma": "διαβάζω",
        "pos": "VERB",
+       "baseline_lemma": "διαβάζω",
+       "baseline_pos": "VERB",
        "span": [
         38,
         46
@@ -3999,6 +4183,8 @@
        "form": "βιβλία",
        "lemma": "βιβλίο",
        "pos": "NOUN",
+       "baseline_lemma": "βιβλία",
+       "baseline_pos": "NOUN",
        "span": [
         16,
         22
@@ -4009,6 +4195,8 @@
        "form": "ποίηση",
        "lemma": "ποίηση",
        "pos": "NOUN",
+       "baseline_lemma": "ποίηση",
+       "baseline_pos": "NOUN",
        "span": [
         52,
         58
@@ -4019,6 +4207,8 @@
        "form": "ποτέ",
        "lemma": "ποτέ",
        "pos": "ADV",
+       "baseline_lemma": "ποτέ",
+       "baseline_pos": "ADV",
        "span": [
         47,
         51
@@ -4027,8 +4217,10 @@
       },
       {
        "form": "τρία",
-       "lemma": "τρεισ",
+       "lemma": "τρία",
        "pos": "NUM",
+       "baseline_lemma": "τρεισ",
+       "baseline_pos": "NUM",
        "span": [
         11,
         15
@@ -4039,6 +4231,8 @@
        "form": "τριάντα",
        "lemma": "τριάντα",
        "pos": "NUM",
+       "baseline_lemma": "τριάντα",
+       "baseline_pos": "NUM",
        "span": [
         71,
         78
@@ -4270,6 +4464,8 @@
        "form": "Έλα",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έλμομαι",
+       "baseline_pos": "VERB",
        "span": [
         0,
         3
@@ -4280,6 +4476,8 @@
        "form": "κάτσε",
        "lemma": "κάθομαι",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         9,
         14
@@ -4290,6 +4488,8 @@
        "form": "άκου",
        "lemma": "ακούω",
        "pos": "VERB",
+       "baseline_lemma": "άκου",
+       "baseline_pos": "VERB",
        "span": [
         24,
         28
@@ -4300,6 +4500,8 @@
        "form": "πω",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         43,
         45
@@ -4311,6 +4513,8 @@
        "form": "έχω",
        "lemma": "έχω",
        "pos": "VERB",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "VERB",
        "span": [
         32,
         35
@@ -4321,6 +4525,8 @@
        "form": "εδώ",
        "lemma": "εδώ",
        "pos": "ADV",
+       "baseline_lemma": "εδώ",
+       "baseline_pos": "ADV",
        "span": [
         4,
         7
@@ -4331,6 +4537,8 @@
        "form": "λίγο",
        "lemma": "λίγο",
        "pos": "ADV",
+       "baseline_lemma": "λίγο",
+       "baseline_pos": "ADV",
        "span": [
         15,
         19
@@ -4339,8 +4547,10 @@
       },
       {
        "form": "σου",
-       "lemma": "σου",
+       "lemma": "εσύ",
        "pos": "PRON",
+       "baseline_lemma": "σου",
+       "baseline_pos": "PRON",
        "span": [
         39,
         42
@@ -4691,6 +4901,8 @@
        "form": "Ανέβηκε",
        "lemma": "ανεβαίνω",
        "pos": "VERB",
+       "baseline_lemma": "ανέρχομαι",
+       "baseline_pos": "VERB",
        "span": [
         0,
         7
@@ -4701,6 +4913,8 @@
        "form": "μπήκε",
        "lemma": "μπαίνω",
        "pos": "VERB",
+       "baseline_lemma": "μπαίνω",
+       "baseline_pos": "VERB",
        "span": [
         19,
         24
@@ -4711,6 +4925,8 @@
        "form": "βρήκε",
        "lemma": "βρίσκω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         36,
         41
@@ -4721,6 +4937,8 @@
        "form": "πήρε",
        "lemma": "παίρνω",
        "pos": "VERB",
+       "baseline_lemma": "παίρνω",
+       "baseline_pos": "VERB",
        "span": [
         56,
         60
@@ -4731,6 +4949,8 @@
        "form": "βουνό",
        "lemma": "βουνό",
        "pos": "NOUN",
+       "baseline_lemma": "βουνό",
+       "baseline_pos": "NOUN",
        "span": [
         12,
         17
@@ -4741,6 +4961,8 @@
        "form": "κλειδί",
        "lemma": "κλειδί",
        "pos": "NOUN",
+       "baseline_lemma": "κλειδί",
+       "baseline_pos": "NOUN",
        "span": [
         45,
         51
@@ -4751,6 +4973,8 @@
        "form": "χρήματα",
        "lemma": "χρήμα",
        "pos": "NOUN",
+       "baseline_lemma": "χρήμα",
+       "baseline_pos": "NOUN",
        "span": [
         64,
         71
@@ -4987,6 +5211,8 @@
        "form": "αγαπούσε",
        "lemma": "αγαπάω",
        "pos": "VERB",
+       "baseline_lemma": "αγαπούδω",
+       "baseline_pos": "VERB",
        "span": [
         4,
         12
@@ -4997,6 +5223,8 @@
        "form": "αγαπά",
        "lemma": "αγαπώ",
        "pos": "VERB",
+       "baseline_lemma": "αγαπώ",
+       "baseline_pos": "VERB",
        "span": [
         51,
         56
@@ -5008,6 +5236,8 @@
        "form": "ρώτησε",
        "lemma": "ρωτώ",
        "pos": "VERB",
+       "baseline_lemma": "ρωτώ",
+       "baseline_pos": "VERB",
        "span": [
         32,
         38
@@ -5017,8 +5247,10 @@
       },
       {
        "form": "Τον",
-       "lemma": "ο",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "PRON",
        "span": [
         0,
         3
@@ -5027,8 +5259,10 @@
       },
       {
        "form": "τον",
-       "lemma": "εγώ",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         47,
         50
@@ -5039,6 +5273,8 @@
        "form": "πολύ",
        "lemma": "πολύ",
        "pos": "ADV",
+       "baseline_lemma": "πολύ",
+       "baseline_pos": "ADV",
        "span": [
         13,
         17
@@ -5049,6 +5285,8 @@
        "form": "αν",
        "lemma": "αν",
        "pos": "SCONJ",
+       "baseline_lemma": "αν",
+       "baseline_pos": "SCONJ",
        "span": [
         44,
         46
@@ -5320,6 +5558,8 @@
        "form": "έρχεται",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έρχομαι",
+       "baseline_pos": "VERB",
        "span": [
         7,
         14
@@ -5330,6 +5570,8 @@
        "form": "κάθεται",
        "lemma": "κάθομαι",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         27,
         34
@@ -5340,6 +5582,8 @@
        "form": "κοιμάται",
        "lemma": "κοιμάμαι",
        "pos": "VERB",
+       "baseline_lemma": "κοιμώ",
+       "baseline_pos": "VERB",
        "span": [
         51,
         59
@@ -5350,6 +5594,8 @@
        "form": "καναπέ",
        "lemma": "καναπέσ",
        "pos": "NOUN",
+       "baseline_lemma": "καναπέσ",
+       "baseline_pos": "NOUN",
        "span": [
         40,
         46
@@ -5360,6 +5606,8 @@
        "form": "βράδυ",
        "lemma": "βράδυ",
        "pos": "NOUN",
+       "baseline_lemma": "βράδυ",
+       "baseline_pos": "NOUN",
        "span": [
         20,
         25
@@ -5370,6 +5618,8 @@
        "form": "κάθε",
        "lemma": "κάθε",
        "pos": "DET",
+       "baseline_lemma": "κάθε",
+       "baseline_pos": "DET",
        "span": [
         15,
         19
@@ -5380,6 +5630,8 @@
        "form": "Άννα",
        "lemma": "άννα",
        "pos": "PROPN",
+       "baseline_lemma": "άννα",
+       "baseline_pos": "PROPN",
        "span": [
         2,
         6
@@ -5618,6 +5870,8 @@
        "form": "Θυμάμαι",
        "lemma": "θυμάμαι",
        "pos": "VERB",
+       "baseline_lemma": "θυμάμαι",
+       "baseline_pos": "VERB",
        "span": [
         0,
         7
@@ -5628,6 +5882,8 @@
        "form": "φοβάμαι",
        "lemma": "φοβούμαι",
        "pos": "VERB",
+       "baseline_lemma": "φοβούμαι",
+       "baseline_pos": "VERB",
        "span": [
         29,
         36
@@ -5639,6 +5895,8 @@
        "form": "σκέφτομαι",
        "lemma": "σκέφτομαι",
        "pos": "VERB",
+       "baseline_lemma": "σκέφτομαι",
+       "baseline_pos": "VERB",
        "span": [
         41,
         50
@@ -5649,6 +5907,8 @@
        "form": "ότι",
        "lemma": "ότι",
        "pos": "SCONJ",
+       "baseline_lemma": "ότι",
+       "baseline_pos": "SCONJ",
        "span": [
         37,
         40
@@ -5659,6 +5919,8 @@
        "form": "χωριό",
        "lemma": "χωριό",
        "pos": "NOUN",
+       "baseline_lemma": "χωριό",
+       "baseline_pos": "NOUN",
        "span": [
         17,
         22
@@ -5669,6 +5931,8 @@
        "form": "παρελθόν",
        "lemma": "παρελθόν",
        "pos": "NOUN",
+       "baseline_lemma": "παρελθόν",
+       "baseline_pos": "NOUN",
        "span": [
         59,
         67
@@ -5679,6 +5943,8 @@
        "form": "ακόμα",
        "lemma": "ακόμα",
        "pos": "ADV",
+       "baseline_lemma": "ακόμα",
+       "baseline_pos": "ADV",
        "span": [
         8,
         13
@@ -5888,6 +6154,8 @@
        "form": "γράφτηκε",
        "lemma": "γράφω",
        "pos": "VERB",
+       "baseline_lemma": "γραφωτώ",
+       "baseline_pos": "VERB",
        "span": [
         10,
         18
@@ -5898,6 +6166,8 @@
        "form": "μεταφράστηκε",
        "lemma": "μεταφράζω",
        "pos": "VERB",
+       "baseline_lemma": "μεταφράζω",
+       "baseline_pos": "VERB",
        "span": [
         31,
         43
@@ -5908,6 +6178,8 @@
        "form": "γλώσσες",
        "lemma": "γλώσσα",
        "pos": "NOUN",
+       "baseline_lemma": "γλώσσα",
+       "baseline_pos": "NOUN",
        "span": [
         52,
         59
@@ -5918,6 +6190,8 @@
        "form": "βιβλίο",
        "lemma": "βιβλίο",
        "pos": "NOUN",
+       "baseline_lemma": "βιβλίο",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         9
@@ -5928,6 +6202,8 @@
        "form": "δέκα",
        "lemma": "δέκα",
        "pos": "NUM",
+       "baseline_lemma": "δέκα",
+       "baseline_pos": "NUM",
        "span": [
         47,
         51
@@ -5937,7 +6213,9 @@
       {
        "form": "1950",
        "lemma": "1950",
-       "pos": "NOUN",
+       "pos": "NUM",
+       "baseline_lemma": "1950",
+       "baseline_pos": "NOUN",
        "span": [
         22,
         26
@@ -5948,6 +6226,8 @@
        "form": "σε",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         44,
         46
@@ -6196,6 +6476,8 @@
        "form": "πλύθηκα",
        "lemma": "πλένω",
        "pos": "VERB",
+       "baseline_lemma": "πλύω",
+       "baseline_pos": "VERB",
        "span": [
         8,
         15
@@ -6206,6 +6488,8 @@
        "form": "ντύθηκα",
        "lemma": "ντύνω",
        "pos": "VERB",
+       "baseline_lemma": "ντύω",
+       "baseline_pos": "VERB",
        "span": [
         17,
         24
@@ -6216,6 +6500,8 @@
        "form": "χτενίστηκα",
        "lemma": "χτενίζω",
        "pos": "VERB",
+       "baseline_lemma": "χτενιστώ",
+       "baseline_pos": "VERB",
        "span": [
         37,
         47
@@ -6226,6 +6512,8 @@
        "form": "καθρέφτη",
        "lemma": "καθρέφτησ",
        "pos": "NOUN",
+       "baseline_lemma": "καθρέφτη",
+       "baseline_pos": "NOUN",
        "span": [
         61,
         69
@@ -6236,6 +6524,8 @@
        "form": "γρήγορα",
        "lemma": "γρήγορα",
        "pos": "ADV",
+       "baseline_lemma": "γρήγορα",
+       "baseline_pos": "ADV",
        "span": [
         25,
         32
@@ -6246,6 +6536,8 @@
        "form": "μπροστά",
        "lemma": "μπροστά",
        "pos": "ADV",
+       "baseline_lemma": "μπροστά",
+       "baseline_pos": "ADV",
        "span": [
         48,
         55
@@ -6370,7 +6662,10 @@
        "surface": "λιμάνι",
        "raw_lemma": "λιμάνι",
        "canonical_lemma": "λιμάνι",
+       "baseline_raw_lemma": "λιμάνι·",
+       "baseline_canonical_lemma": "λιμάνι",
        "pos": "NOUN",
+       "repaired": true,
        "span": [
         34,
         40
@@ -6388,6 +6683,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         40,
         41
@@ -6549,6 +6845,8 @@
        "form": "βρίσκεται",
        "lemma": "βρίσκω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         14,
         23
@@ -6560,6 +6858,8 @@
        "form": "βρήκα",
        "lemma": "βρίσκω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         47,
         52
@@ -6570,6 +6870,8 @@
        "form": "χαμένο",
        "lemma": "χαμένοσ",
        "pos": "VERB",
+       "baseline_lemma": "χαμένοσ",
+       "baseline_pos": "VERB",
        "span": [
         60,
         66
@@ -6581,6 +6883,8 @@
        "form": "ξενοδοχείο",
        "lemma": "ξενοδοχείο",
        "pos": "NOUN",
+       "baseline_lemma": "ξενοδοχείο",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         13
@@ -6591,6 +6895,8 @@
        "form": "λιμάνι",
        "lemma": "λιμάνι",
        "pos": "NOUN",
+       "baseline_lemma": "λιμάνι",
+       "baseline_pos": "NOUN",
        "span": [
         34,
         40
@@ -6601,6 +6907,8 @@
        "form": "διαβατήριο",
        "lemma": "διαβατήριο",
        "pos": "NOUN",
+       "baseline_lemma": "διαβατήριο",
+       "baseline_pos": "NOUN",
        "span": [
         71,
         81
@@ -6611,6 +6919,8 @@
        "form": "κοντά",
        "lemma": "κοντά",
        "pos": "ADV",
+       "baseline_lemma": "κοντά",
+       "baseline_pos": "ADV",
        "span": [
         24,
         29
@@ -6621,6 +6931,8 @@
        "form": "εκεί",
        "lemma": "εκεί",
        "pos": "ADV",
+       "baseline_lemma": "εκεί",
+       "baseline_pos": "ADV",
        "span": [
         42,
         46
@@ -6753,6 +7065,8 @@
        "form": "Φαίνεσαι",
        "lemma": "φαίνομαι",
        "pos": "VERB",
+       "baseline_lemma": "φαίνεσαι",
+       "baseline_pos": "AUX",
        "span": [
         0,
         8
@@ -6763,6 +7077,8 @@
        "form": "έγινε",
        "lemma": "γίνομαι",
        "pos": "VERB",
+       "baseline_lemma": "γίνομαι",
+       "baseline_pos": "VERB",
        "span": [
         22,
         27
@@ -6773,6 +7089,8 @@
        "form": "κουρασμένος",
        "lemma": "κουράζω",
        "pos": "VERB",
+       "baseline_lemma": "κουράζω",
+       "baseline_pos": "VERB",
        "span": [
         9,
         20
@@ -6784,6 +7102,8 @@
        "form": "κάτι",
        "lemma": "κάτι",
        "pos": "PRON",
+       "baseline_lemma": "κάτι",
+       "baseline_pos": "PRON",
        "span": [
         28,
         32
@@ -6870,6 +7190,8 @@
        "form": "Χαίρομαι",
        "lemma": "χαίρω",
        "pos": "VERB",
+       "baseline_lemma": "χαίρω",
+       "baseline_pos": "VERB",
        "span": [
         34,
         42
@@ -6881,6 +7203,8 @@
        "form": "ήρθες",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "γίνομαι",
+       "baseline_pos": "VERB",
        "span": [
         47,
         52
@@ -6891,6 +7215,8 @@
        "form": "που",
        "lemma": "που",
        "pos": "SCONJ",
+       "baseline_lemma": "που",
+       "baseline_pos": "SCONJ",
        "span": [
         43,
         46
@@ -7196,6 +7522,8 @@
        "form": "Χάθηκα",
        "lemma": "χάνω",
        "pos": "VERB",
+       "baseline_lemma": "χάνω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         6
@@ -7207,6 +7535,8 @@
        "form": "έχασα",
        "lemma": "χάνω",
        "pos": "VERB",
+       "baseline_lemma": "χάνω",
+       "baseline_pos": "VERB",
        "span": [
         32,
         37
@@ -7217,6 +7547,8 @@
        "form": "λυπάμαι",
        "lemma": "λυπούμαι",
        "pos": "VERB",
+       "baseline_lemma": "λυπούμαι",
+       "baseline_pos": "VERB",
        "span": [
         52,
         59
@@ -7228,6 +7560,8 @@
        "form": "άργησα",
        "lemma": "αργώ",
        "pos": "VERB",
+       "baseline_lemma": "αργώ",
+       "baseline_pos": "VERB",
        "span": [
         69,
         75
@@ -7238,6 +7572,8 @@
        "form": "στενά",
        "lemma": "στενόσ",
        "pos": "ADJ",
+       "baseline_lemma": "στενόσ",
+       "baseline_pos": "ADJ",
        "span": [
         11,
         16
@@ -7249,6 +7585,8 @@
        "form": "Πλάκας",
        "lemma": "πλάκα",
        "pos": "PROPN",
+       "baseline_lemma": "πλάκα",
+       "baseline_pos": "PROPN",
        "span": [
         21,
         27
@@ -7259,6 +7597,8 @@
        "form": "λεωφορείο",
        "lemma": "λεωφορείο",
        "pos": "NOUN",
+       "baseline_lemma": "λεωφορείο",
+       "baseline_pos": "NOUN",
        "span": [
         41,
         50
@@ -7269,6 +7609,8 @@
        "form": "πολύ",
        "lemma": "πολύ",
        "pos": "ADV",
+       "baseline_lemma": "πολύ",
+       "baseline_pos": "ADV",
        "span": [
         60,
         64
@@ -7431,7 +7773,10 @@
        "surface": "πέρσι",
        "raw_lemma": "πέρσι",
        "canonical_lemma": "πέρσι",
+       "baseline_raw_lemma": "πέρσι·",
+       "baseline_canonical_lemma": "πέρσι",
        "pos": "ADV",
+       "repaired": true,
        "span": [
         49,
         54
@@ -7445,6 +7790,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         54,
         55
@@ -7619,6 +7965,8 @@
        "form": "εργάζεται",
        "lemma": "εργάζομαι",
        "pos": "VERB",
+       "baseline_lemma": "εργάζομαι",
+       "baseline_pos": "VERB",
        "span": [
         8,
         17
@@ -7629,6 +7977,8 @@
        "form": "παντρεύτηκε",
        "lemma": "παντρέπω",
        "pos": "VERB",
+       "baseline_lemma": "παντρέπω",
+       "baseline_pos": "VERB",
        "span": [
         37,
         48
@@ -7640,6 +7990,8 @@
        "form": "χτίστηκε",
        "lemma": "χτίζω",
        "pos": "VERB",
+       "baseline_lemma": "χτίζω",
+       "baseline_pos": "VERB",
        "span": [
         70,
         78
@@ -7650,6 +8002,8 @@
        "form": "τράπεζα",
        "lemma": "τράπεζα",
        "pos": "NOUN",
+       "baseline_lemma": "τράπεζα",
+       "baseline_pos": "NOUN",
        "span": [
         25,
         32
@@ -7660,6 +8014,8 @@
        "form": "πέρσι",
        "lemma": "πέρσι",
        "pos": "ADV",
+       "baseline_lemma": "πέρσι",
+       "baseline_pos": "ADP",
        "span": [
         49,
         54
@@ -7670,6 +8026,8 @@
        "form": "παππού",
        "lemma": "παππούσ",
        "pos": "NOUN",
+       "baseline_lemma": "παππό",
+       "baseline_pos": "NOUN",
        "span": [
         87,
         93
@@ -7678,8 +8036,10 @@
       },
       {
        "form": "τους",
-       "lemma": "μου",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         65,
         69
@@ -7690,6 +8050,8 @@
        "form": "Μαρία",
        "lemma": "μαρία",
        "pos": "PROPN",
+       "baseline_lemma": "μαρία",
+       "baseline_pos": "PROPN",
        "span": [
         2,
         7
@@ -7955,6 +8317,8 @@
        "form": "κλειστή",
        "lemma": "κλειστόσ",
        "pos": "ADJ",
+       "baseline_lemma": "κλειστόσ",
+       "baseline_pos": "ADJ",
        "span": [
         13,
         20
@@ -7965,6 +8329,8 @@
        "form": "ανοιχτό",
        "lemma": "ανοιχτόσ",
        "pos": "ADJ",
+       "baseline_lemma": "ανοιχτόσ",
+       "baseline_pos": "ADJ",
        "span": [
         46,
         53
@@ -7975,6 +8341,8 @@
        "form": "ήταν",
        "lemma": "είμαι",
        "pos": "AUX",
+       "baseline_lemma": "είμαι",
+       "baseline_pos": "AUX",
        "span": [
         8,
         12
@@ -7985,6 +8353,8 @@
        "form": "έμεινε",
        "lemma": "μένω",
        "pos": "VERB",
+       "baseline_lemma": "μένω",
+       "baseline_pos": "VERB",
        "span": [
         39,
         45
@@ -7995,6 +8365,8 @@
        "form": "πόρτα",
        "lemma": "πόρτα",
        "pos": "NOUN",
+       "baseline_lemma": "πόρτα",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         7
@@ -8005,6 +8377,8 @@
        "form": "παράθυρο",
        "lemma": "παράθυρο",
        "pos": "NOUN",
+       "baseline_lemma": "παράθυρο",
+       "baseline_pos": "NOUN",
        "span": [
         30,
         38
@@ -8015,6 +8389,8 @@
        "form": "νύχτα",
        "lemma": "νύχτα",
        "pos": "NOUN",
+       "baseline_lemma": "νύχτα",
+       "baseline_pos": "NOUN",
        "span": [
         61,
         66
@@ -8295,6 +8671,8 @@
        "form": "κουρασμένος",
        "lemma": "κουράζω",
        "pos": "VERB",
+       "baseline_lemma": "κουράζω",
+       "baseline_pos": "VERB",
        "span": [
         11,
         22
@@ -8306,6 +8684,8 @@
        "form": "γραμμένο",
        "lemma": "γραμμένω",
        "pos": "VERB",
+       "baseline_lemma": "γραμμένω",
+       "baseline_pos": "VERB",
        "span": [
         48,
         56
@@ -8317,6 +8697,8 @@
        "form": "Ήμουν",
        "lemma": "είμαι",
        "pos": "AUX",
+       "baseline_lemma": "έμω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         5
@@ -8327,6 +8709,8 @@
        "form": "διάβασα",
        "lemma": "διαβάζω",
        "pos": "VERB",
+       "baseline_lemma": "διαβάζω",
+       "baseline_pos": "VERB",
        "span": [
         29,
         36
@@ -8337,6 +8721,8 @@
        "form": "ποιητή",
        "lemma": "ποιητήσ",
        "pos": "NOUN",
+       "baseline_lemma": "ποιητήσ",
+       "baseline_pos": "NOUN",
        "span": [
         74,
         80
@@ -8561,6 +8947,8 @@
        "form": "αγαπημένη",
        "lemma": "αγαπημένομαι",
        "pos": "VERB",
+       "baseline_lemma": "αγαπημένομαι",
+       "baseline_pos": "VERB",
        "span": [
         2,
         11
@@ -8572,6 +8960,8 @@
        "form": "παντρεμένη",
        "lemma": "παντρέω",
        "pos": "VERB",
+       "baseline_lemma": "παντρέω",
+       "baseline_pos": "VERB",
        "span": [
         27,
         37
@@ -8583,6 +8973,8 @@
        "form": "μορφωμένο",
        "lemma": "μορφώνω",
        "pos": "VERB",
+       "baseline_lemma": "μορφώνω",
+       "baseline_pos": "VERB",
        "span": [
         46,
         55
@@ -8593,6 +8985,8 @@
        "form": "θεία",
        "lemma": "θεία",
        "pos": "NOUN",
+       "baseline_lemma": "θεία",
+       "baseline_pos": "NOUN",
        "span": [
         16,
         20
@@ -8603,6 +8997,8 @@
        "form": "άνθρωπο",
        "lemma": "άνθρωποσ",
        "pos": "NOUN",
+       "baseline_lemma": "άνθρωποσ",
+       "baseline_pos": "NOUN",
        "span": [
         56,
         63
@@ -8611,8 +9007,10 @@
       },
       {
        "form": "μου",
-       "lemma": "μου",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         12,
         15
@@ -8860,6 +9258,8 @@
        "form": "Περπατώντας",
        "lemma": "περπατώ",
        "pos": "VERB",
+       "baseline_lemma": "περπατώ",
+       "baseline_pos": "VERB",
        "span": [
         0,
         11
@@ -8871,6 +9271,8 @@
        "form": "τραγουδώντας",
        "lemma": "τραγουδώ",
        "pos": "VERB",
+       "baseline_lemma": "τραγουδώ",
+       "baseline_pos": "VERB",
        "span": [
         51,
         63
@@ -8882,6 +9284,8 @@
        "form": "σκεφτόταν",
        "lemma": "σκέφτομαι",
        "pos": "VERB",
+       "baseline_lemma": "σκέφτομαι",
+       "baseline_pos": "VERB",
        "span": [
         26,
         35
@@ -8892,6 +9296,8 @@
        "form": "παραλία",
        "lemma": "παραλία",
        "pos": "NOUN",
+       "baseline_lemma": "παραλία",
+       "baseline_pos": "NOUN",
        "span": [
         17,
         24
@@ -8902,6 +9308,8 @@
        "form": "παιδιά",
        "lemma": "παιδί",
        "pos": "NOUN",
+       "baseline_lemma": "παιδί",
+       "baseline_pos": "NOUN",
        "span": [
         39,
         45
@@ -8912,6 +9320,8 @@
        "form": "σιγανά",
        "lemma": "σιγανά",
        "pos": "ADV",
+       "baseline_lemma": "σιγανά",
+       "baseline_pos": "ADV",
        "span": [
         64,
         70
@@ -9252,6 +9662,8 @@
        "form": "ενδιαφερόμενοι",
        "lemma": "ενδιαφέρομενοσ",
        "pos": "NOUN",
+       "baseline_lemma": "ενδιαφέρομενοσ",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         17
@@ -9263,6 +9675,8 @@
        "form": "τρέχοντος",
        "lemma": "τρέχων",
        "pos": "ADJ",
+       "baseline_lemma": "τρέχων",
+       "baseline_pos": "ADJ",
        "span": [
         64,
         73
@@ -9273,6 +9687,8 @@
        "form": "ισχύοντες",
        "lemma": "ισχύων",
        "pos": "ADJ",
+       "baseline_lemma": "ισχύων",
+       "baseline_pos": "ADJ",
        "span": [
         96,
         105
@@ -9283,6 +9699,8 @@
        "form": "πρέπει",
        "lemma": "πρέπει",
        "pos": "VERB",
+       "baseline_lemma": "πρέπει",
+       "baseline_pos": "VERB",
        "span": [
         18,
         24
@@ -9293,6 +9711,8 @@
        "form": "υποβάλουν",
        "lemma": "υποβάλλω",
        "pos": "VERB",
+       "baseline_lemma": "υποβάλλω",
+       "baseline_pos": "VERB",
        "span": [
         28,
         37
@@ -9303,6 +9723,8 @@
        "form": "αίτηση",
        "lemma": "αίτηση",
        "pos": "NOUN",
+       "baseline_lemma": "αίτηση",
+       "baseline_pos": "NOUN",
        "span": [
         38,
         44
@@ -9313,6 +9735,8 @@
        "form": "τέλος",
        "lemma": "τέλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "τέλοσ",
+       "baseline_pos": "NOUN",
        "span": [
         54,
         59
@@ -9323,6 +9747,8 @@
        "form": "μήνα",
        "lemma": "μήνασ",
        "pos": "NOUN",
+       "baseline_lemma": "μήνασ",
+       "baseline_pos": "NOUN",
        "span": [
         74,
         78
@@ -9333,6 +9759,8 @@
        "form": "κανόνες",
        "lemma": "κανόνασ",
        "pos": "NOUN",
+       "baseline_lemma": "κανόνασ",
+       "baseline_pos": "NOUN",
        "span": [
         106,
         113
@@ -9343,6 +9771,8 @@
        "form": "μέχρι",
        "lemma": "μέχρι",
        "pos": "ADP",
+       "baseline_lemma": "μέχρι",
+       "baseline_pos": "ADP",
        "span": [
         45,
         50
@@ -9587,6 +10017,8 @@
        "form": "υπάρχουσα",
        "lemma": "υπάρχων",
        "pos": "ADJ",
+       "baseline_lemma": "υπάρχων",
+       "baseline_pos": "ADJ",
        "span": [
         2,
         11
@@ -9597,6 +10029,8 @@
        "form": "κατάσταση",
        "lemma": "κατάσταση",
        "pos": "NOUN",
+       "baseline_lemma": "κατάσταση",
+       "baseline_pos": "NOUN",
        "span": [
         12,
         21
@@ -9607,6 +10041,8 @@
        "form": "ικανοποιεί",
        "lemma": "ικανοποιώ",
        "pos": "VERB",
+       "baseline_lemma": "ικανοποιώ",
+       "baseline_pos": "VERB",
        "span": [
         26,
         36
@@ -9617,6 +10053,8 @@
        "form": "κανέναν",
        "lemma": "κανένασ",
        "pos": "PRON",
+       "baseline_lemma": "κανένασ",
+       "baseline_pos": "PRON",
        "span": [
         37,
         44
@@ -9627,6 +10065,8 @@
        "form": "μέλλον",
        "lemma": "μέλλον",
        "pos": "NOUN",
+       "baseline_lemma": "μέλλον",
+       "baseline_pos": "NOUN",
        "span": [
         53,
         59
@@ -9637,6 +10077,8 @@
        "form": "φαίνεται",
        "lemma": "φαίνομαι",
        "pos": "VERB",
+       "baseline_lemma": "φαίνομαι",
+       "baseline_pos": "VERB",
        "span": [
         60,
         68
@@ -9647,6 +10089,8 @@
        "form": "αβέβαιο",
        "lemma": "αβέβαιοσ",
        "pos": "ADJ",
+       "baseline_lemma": "αβέβαιοσ",
+       "baseline_pos": "ADJ",
        "span": [
         69,
         76
@@ -9935,6 +10379,8 @@
        "form": "άνθρωποι",
        "lemma": "άνθρωποσ",
        "pos": "NOUN",
+       "baseline_lemma": "άνθρωποσ",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         11
@@ -9945,6 +10391,8 @@
        "form": "ανθρώπων",
        "lemma": "άνθρωποσ",
        "pos": "NOUN",
+       "baseline_lemma": "άνθρωποσ",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         58
@@ -9955,6 +10403,8 @@
        "form": "πόλης",
        "lemma": "πόλη",
        "pos": "NOUN",
+       "baseline_lemma": "πόλη",
+       "baseline_pos": "NOUN",
        "span": [
         16,
         21
@@ -9965,6 +10415,8 @@
        "form": "μιλούν",
        "lemma": "μιλώ",
        "pos": "VERB",
+       "baseline_lemma": "μιλώ",
+       "baseline_pos": "VERB",
        "span": [
         22,
         28
@@ -9976,6 +10428,8 @@
        "form": "ζωή",
        "lemma": "ζωή",
        "pos": "NOUN",
+       "baseline_lemma": "ζωή",
+       "baseline_pos": "NOUN",
        "span": [
         42,
         45
@@ -9986,6 +10440,8 @@
        "form": "χωριά",
        "lemma": "χωριό",
        "pos": "NOUN",
+       "baseline_lemma": "χωριό",
+       "baseline_pos": "NOUN",
        "span": [
         63,
         68
@@ -9996,6 +10452,8 @@
        "form": "συχνά",
        "lemma": "συχνά",
        "pos": "ADV",
+       "baseline_lemma": "συχνά",
+       "baseline_pos": "ADV",
        "span": [
         29,
         34
@@ -10006,6 +10464,8 @@
        "form": "των",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         46,
         49
@@ -10016,6 +10476,8 @@
        "form": "για",
        "lemma": "για",
        "pos": "ADP",
+       "baseline_lemma": "για",
+       "baseline_pos": "ADP",
        "span": [
         35,
         38
@@ -10243,6 +10705,8 @@
        "form": "γυναίκες",
        "lemma": "γυναίκα",
        "pos": "NOUN",
+       "baseline_lemma": "γυναίκα",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         11
@@ -10253,6 +10717,8 @@
        "form": "κρέατα",
        "lemma": "κρέασ",
        "pos": "NOUN",
+       "baseline_lemma": "κρέατα",
+       "baseline_pos": "NOUN",
        "span": [
         21,
         27
@@ -10263,6 +10729,8 @@
        "form": "ψάρια",
        "lemma": "ψάρι",
        "pos": "NOUN",
+       "baseline_lemma": "ψάρι",
+       "baseline_pos": "NOUN",
        "span": [
         32,
         37
@@ -10273,6 +10741,8 @@
        "form": "παιδιά",
        "lemma": "παιδί",
        "pos": "NOUN",
+       "baseline_lemma": "παιδί",
+       "baseline_pos": "NOUN",
        "span": [
         45,
         51
@@ -10283,6 +10753,8 @@
        "form": "γειτονιάς",
        "lemma": "γειτονιά",
        "pos": "NOUN",
+       "baseline_lemma": "γειτονιά",
+       "baseline_pos": "NOUN",
        "span": [
         56,
         65
@@ -10293,6 +10765,8 @@
        "form": "αγόρασαν",
        "lemma": "αγοράζω",
        "pos": "VERB",
+       "baseline_lemma": "αγοράζω",
+       "baseline_pos": "VERB",
        "span": [
         12,
         20
@@ -10594,6 +11068,8 @@
        "form": "πόλεως",
        "lemma": "πόλη",
        "pos": "NOUN",
+       "baseline_lemma": "πόλη",
+       "baseline_pos": "NOUN",
        "span": [
         15,
         21
@@ -10604,6 +11080,8 @@
        "form": "έθνους",
        "lemma": "έθνοσ",
        "pos": "NOUN",
+       "baseline_lemma": "έθνοσ",
+       "baseline_pos": "NOUN",
        "span": [
         49,
         55
@@ -10614,6 +11092,8 @@
        "form": "δικαιώματα",
        "lemma": "δικαίωμα",
        "pos": "NOUN",
+       "baseline_lemma": "δικαίωμα",
+       "baseline_pos": "NOUN",
        "span": [
         63,
         73
@@ -10624,6 +11104,8 @@
        "form": "γυναικών",
        "lemma": "γυναίκα",
        "pos": "NOUN",
+       "baseline_lemma": "γυναίκα",
+       "baseline_pos": "NOUN",
        "span": [
         78,
         86
@@ -10634,6 +11116,8 @@
        "form": "δήμαρχος",
        "lemma": "δήμαρχοσ",
        "pos": "NOUN",
+       "baseline_lemma": "δήμαρχοσ",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         10
@@ -10644,6 +11128,8 @@
        "form": "ιστορία",
        "lemma": "ιστορία",
        "pos": "NOUN",
+       "baseline_lemma": "ιστορία",
+       "baseline_pos": "NOUN",
        "span": [
         37,
         44
@@ -10654,6 +11140,8 @@
        "form": "μίλησε",
        "lemma": "μιλώ",
        "pos": "VERB",
+       "baseline_lemma": "μιλώ",
+       "baseline_pos": "VERB",
        "span": [
         22,
         28
@@ -10966,6 +11454,8 @@
        "form": "μεγαλύτερο",
        "lemma": "μεγάλοσ",
        "pos": "ADJ",
+       "baseline_lemma": "μεγάλοσ",
+       "baseline_pos": "ADJ",
        "span": [
         19,
         29
@@ -10976,6 +11466,8 @@
        "form": "καλύτερο",
        "lemma": "καλόσ",
        "pos": "ADJ",
+       "baseline_lemma": "καλόσ",
+       "baseline_pos": "ADJ",
        "span": [
         34,
         42
@@ -10986,6 +11478,8 @@
        "form": "χειρότερος",
        "lemma": "κακόσ",
        "pos": "ADJ",
+       "baseline_lemma": "κακόσ",
+       "baseline_pos": "ADJ",
        "span": [
         76,
         86
@@ -10996,6 +11490,8 @@
        "form": "παλιό",
        "lemma": "παλιόσ",
        "pos": "ADJ",
+       "baseline_lemma": "παλιόσ",
+       "baseline_pos": "ADJ",
        "span": [
         50,
         55
@@ -11006,6 +11502,8 @@
        "form": "νέο",
        "lemma": "νέοσ",
        "pos": "ADJ",
+       "baseline_lemma": "νέοσ",
+       "baseline_pos": "ADJ",
        "span": [
         3,
         6
@@ -11016,6 +11514,8 @@
        "form": "κήπος",
        "lemma": "κήποσ",
        "pos": "NOUN",
+       "baseline_lemma": "κήποσ",
+       "baseline_pos": "NOUN",
        "span": [
         64,
         69
@@ -11026,6 +11526,8 @@
        "form": "από",
        "lemma": "από",
        "pos": "ADP",
+       "baseline_lemma": "από",
+       "baseline_pos": "ADP",
        "span": [
         43,
         46
@@ -11278,6 +11780,8 @@
        "form": "κοριτσάκι",
        "lemma": "κοριτσάκι",
        "pos": "NOUN",
+       "baseline_lemma": "κοριτσάκι",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         12
@@ -11288,6 +11792,8 @@
        "form": "γατάκι",
        "lemma": "γατάκι",
        "pos": "NOUN",
+       "baseline_lemma": "γατάκι",
+       "baseline_pos": "NOUN",
        "span": [
         27,
         33
@@ -11298,6 +11804,8 @@
        "form": "σπιτάκι",
        "lemma": "σπιτάκι",
        "pos": "NOUN",
+       "baseline_lemma": "σπιτάκι",
+       "baseline_pos": "NOUN",
        "span": [
         46,
         53
@@ -11308,6 +11816,8 @@
        "form": "έπαιζε",
        "lemma": "παίζω",
        "pos": "VERB",
+       "baseline_lemma": "παίζω",
+       "baseline_pos": "VERB",
        "span": [
         13,
         19
@@ -11318,6 +11828,8 @@
        "form": "γιαγιάς",
        "lemma": "γιαγιά",
        "pos": "NOUN",
+       "baseline_lemma": "γιαγία",
+       "baseline_pos": "NOUN",
        "span": [
         58,
         65
@@ -11598,6 +12110,8 @@
        "form": "πλούσιοι",
        "lemma": "πλούσιοσ",
        "pos": "ADJ",
+       "baseline_lemma": "πλούσιοσ",
+       "baseline_pos": "ADJ",
        "span": [
         3,
         11
@@ -11609,6 +12123,8 @@
        "form": "φτωχούς",
        "lemma": "φτωχόσ",
        "pos": "NOUN",
+       "baseline_lemma": "φτωχόσ",
+       "baseline_pos": "NOUN",
        "span": [
         41,
         48
@@ -11619,6 +12135,8 @@
        "form": "καλό",
        "lemma": "καλόσ",
        "pos": "ADJ",
+       "baseline_lemma": "καλόσ",
+       "baseline_pos": "ADJ",
        "span": [
         53,
         57
@@ -11630,6 +12148,8 @@
        "form": "καταλαβαίνουν",
        "lemma": "καταλαβαίνω",
        "pos": "VERB",
+       "baseline_lemma": "καταλαβαίνω",
+       "baseline_pos": "VERB",
        "span": [
         16,
         29
@@ -11640,6 +12160,8 @@
        "form": "προσπαθούν",
        "lemma": "προσπαθώ",
        "pos": "VERB",
+       "baseline_lemma": "προσπαθώ",
+       "baseline_pos": "VERB",
        "span": [
         76,
         86
@@ -11650,6 +12172,8 @@
        "form": "πάντα",
        "lemma": "πάντα",
        "pos": "ADV",
+       "baseline_lemma": "πάντα",
+       "baseline_pos": "ADV",
        "span": [
         30,
         35
@@ -11660,6 +12184,8 @@
        "form": "κάποιοι",
        "lemma": "κάποιοσ",
        "pos": "PRON",
+       "baseline_lemma": "κάποιοσ",
+       "baseline_pos": "PRON",
        "span": [
         68,
         75
@@ -11670,6 +12196,8 @@
        "form": "ότι",
        "lemma": "ότι",
        "pos": "SCONJ",
+       "baseline_lemma": "ότι",
+       "baseline_pos": "SCONJ",
        "span": [
         64,
         67
@@ -12001,6 +12529,8 @@
        "form": "είσοδος",
        "lemma": "είσοδοσ",
        "pos": "NOUN",
+       "baseline_lemma": "είσοδοσ",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         9
@@ -12011,6 +12541,8 @@
        "form": "οδό",
        "lemma": "οδόσ",
        "pos": "NOUN",
+       "baseline_lemma": "οδόσ",
+       "baseline_pos": "NOUN",
        "span": [
         34,
         37
@@ -12021,6 +12553,8 @@
        "form": "έξοδος",
        "lemma": "έξοδοσ",
        "pos": "NOUN",
+       "baseline_lemma": "έξοδοσ",
+       "baseline_pos": "NOUN",
        "span": [
         53,
         59
@@ -12029,8 +12563,10 @@
       },
       {
        "form": "Πατησίων",
-       "lemma": "πατήσι",
+       "lemma": "πατησίων",
        "pos": "PROPN",
+       "baseline_lemma": "πατήσι",
+       "baseline_pos": "PROPN",
        "span": [
         38,
         46
@@ -12041,6 +12577,8 @@
        "form": "σχολείου",
        "lemma": "σχολείο",
        "pos": "NOUN",
+       "baseline_lemma": "σχολείο",
+       "baseline_pos": "NOUN",
        "span": [
         14,
         22
@@ -12051,6 +12589,8 @@
        "form": "μέρος",
        "lemma": "μέροσ",
        "pos": "NOUN",
+       "baseline_lemma": "μέροσ",
+       "baseline_pos": "NOUN",
        "span": [
         69,
         74
@@ -12060,7 +12600,9 @@
       {
        "form": "πίσω",
        "lemma": "πίσω",
-       "pos": "ADJ",
+       "pos": "ADV",
+       "baseline_lemma": "πίσω",
+       "baseline_pos": "ADJ",
        "span": [
         64,
         68
@@ -12278,6 +12820,8 @@
        "form": "προβλήματα",
        "lemma": "πρόβλημα",
        "pos": "NOUN",
+       "baseline_lemma": "πρόβλημα",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         13
@@ -12288,6 +12832,8 @@
        "form": "κράτους",
        "lemma": "κράτοσ",
        "pos": "NOUN",
+       "baseline_lemma": "κράτοσ",
+       "baseline_pos": "NOUN",
        "span": [
         18,
         25
@@ -12298,6 +12844,8 @@
        "form": "λύνονται",
        "lemma": "λύνω",
        "pos": "VERB",
+       "baseline_lemma": "λύνω",
+       "baseline_pos": "VERB",
        "span": [
         26,
         34
@@ -12308,6 +12856,8 @@
        "form": "χρήματα",
        "lemma": "χρήμα",
        "pos": "NOUN",
+       "baseline_lemma": "χρήμα",
+       "baseline_pos": "NOUN",
        "span": [
         38,
         45
@@ -12318,6 +12868,8 @@
        "form": "λόγια",
        "lemma": "λόγοσ",
        "pos": "NOUN",
+       "baseline_lemma": "λόγοσ",
+       "baseline_pos": "NOUN",
        "span": [
         54,
         59
@@ -12328,6 +12880,8 @@
        "form": "όχι",
        "lemma": "όχι",
        "pos": "PART",
+       "baseline_lemma": "όχι",
+       "baseline_pos": "PART",
        "span": [
         47,
         50
@@ -12685,6 +13239,8 @@
        "form": "στο",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         7,
         10
@@ -12695,6 +13251,8 @@
        "form": "στη",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         19,
         22
@@ -12705,6 +13263,8 @@
        "form": "στην",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         36,
         40
@@ -12715,6 +13275,8 @@
        "form": "στον",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         59,
         63
@@ -12725,6 +13287,8 @@
        "form": "Πήγαμε",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "πηγαίνω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         6
@@ -12735,6 +13299,8 @@
        "form": "θέατρο",
        "lemma": "θέατρο",
        "pos": "NOUN",
+       "baseline_lemma": "θέατρο",
+       "baseline_pos": "NOUN",
        "span": [
         11,
         17
@@ -12745,6 +13311,8 @@
        "form": "συναυλία",
        "lemma": "συναυλία",
        "pos": "NOUN",
+       "baseline_lemma": "συναυλία",
+       "baseline_pos": "NOUN",
        "span": [
         23,
         31
@@ -12755,6 +13323,8 @@
        "form": "παραλία",
        "lemma": "παραλία",
        "pos": "NOUN",
+       "baseline_lemma": "παραλία",
+       "baseline_pos": "NOUN",
        "span": [
         41,
         48
@@ -12765,6 +13335,8 @@
        "form": "κινηματογράφο",
        "lemma": "κινηματογράφοσ",
        "pos": "NOUN",
+       "baseline_lemma": "κινηματογράφοσ",
+       "baseline_pos": "NOUN",
        "span": [
         64,
         77
@@ -13057,6 +13629,8 @@
        "form": "Στους",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         0,
         5
@@ -13067,6 +13641,8 @@
        "form": "στα",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         15,
         18
@@ -13077,6 +13653,8 @@
        "form": "στις",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         31,
         35
@@ -13087,6 +13665,8 @@
        "form": "δρόμους",
        "lemma": "δρόμοσ",
        "pos": "NOUN",
+       "baseline_lemma": "δρόμοσ",
+       "baseline_pos": "NOUN",
        "span": [
         6,
         13
@@ -13097,6 +13677,8 @@
        "form": "μαγαζιά",
        "lemma": "μαγαζί",
        "pos": "NOUN",
+       "baseline_lemma": "μαγαζία",
+       "baseline_pos": "NOUN",
        "span": [
         19,
         26
@@ -13107,6 +13689,8 @@
        "form": "πλατείες",
        "lemma": "πλατεία",
        "pos": "NOUN",
+       "baseline_lemma": "πλατεία",
+       "baseline_pos": "NOUN",
        "span": [
         36,
         44
@@ -13117,6 +13701,8 @@
        "form": "υπήρχε",
        "lemma": "υπάρχω",
        "pos": "VERB",
+       "baseline_lemma": "υπάρχω",
+       "baseline_pos": "VERB",
        "span": [
         49,
         55
@@ -13125,8 +13711,10 @@
       },
       {
        "form": "κανείς",
-       "lemma": "κανένασ",
+       "lemma": "κανείσ",
        "pos": "PRON",
+       "baseline_lemma": "κανένασ",
+       "baseline_pos": "PRON",
        "span": [
         56,
         62
@@ -13137,6 +13725,8 @@
        "form": "δεν",
        "lemma": "δεν",
        "pos": "PART",
+       "baseline_lemma": "δεν",
+       "baseline_pos": "PART",
        "span": [
         45,
         48
@@ -13396,6 +13986,8 @@
        "form": "Σ'",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         0,
         2
@@ -13406,6 +13998,8 @@
        "form": "απ'",
        "lemma": "από",
        "pos": "ADP",
+       "baseline_lemma": "από",
+       "baseline_pos": "ADP",
        "span": [
         30,
         33
@@ -13416,6 +14010,8 @@
        "form": "κι",
        "lemma": "και",
        "pos": "CCONJ",
+       "baseline_lemma": "και",
+       "baseline_pos": "CCONJ",
        "span": [
         27,
         29
@@ -13426,6 +14022,8 @@
        "form": "αυτό",
        "lemma": "αυτόσ",
        "pos": "DET",
+       "baseline_lemma": "αυτόσ",
+       "baseline_pos": "DET",
        "span": [
         3,
         7
@@ -13436,6 +14034,8 @@
        "form": "μεγάλωσα",
        "lemma": "μεγαλώνω",
        "pos": "VERB",
+       "baseline_lemma": "μεγαλώνω",
+       "baseline_pos": "VERB",
        "span": [
         17,
         25
@@ -13446,6 +14046,8 @@
        "form": "έβλεπα",
        "lemma": "βλέπω",
        "pos": "VERB",
+       "baseline_lemma": "βλέπω",
+       "baseline_pos": "VERB",
        "span": [
         46,
         52
@@ -13456,6 +14058,8 @@
        "form": "παράθυρο",
        "lemma": "παράθυρο",
        "pos": "NOUN",
+       "baseline_lemma": "παράθυρο",
+       "baseline_pos": "NOUN",
        "span": [
         37,
         45
@@ -13466,6 +14070,8 @@
        "form": "θάλασσα",
        "lemma": "θάλασσα",
        "pos": "NOUN",
+       "baseline_lemma": "θάλασσα",
+       "baseline_pos": "NOUN",
        "span": [
         56,
         63
@@ -13720,8 +14326,10 @@
      "targets": [
       {
        "form": "Μ'",
-       "lemma": "μ'",
+       "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μ'",
+       "baseline_pos": "PRON",
        "span": [
         0,
         2
@@ -13732,6 +14340,8 @@
        "form": "μ’",
        "lemma": "εγώ",
        "pos": "PRON",
+       "baseline_lemma": "μα",
+       "baseline_pos": "ADV",
        "span": [
         34,
         36
@@ -13742,6 +14352,8 @@
        "form": "αρέσει",
        "lemma": "αρέσω",
        "pos": "VERB",
+       "baseline_lemma": "αρασαίνω",
+       "baseline_pos": "VERB",
        "span": [
         3,
         9
@@ -13752,6 +14364,8 @@
        "form": "αρέσουν",
        "lemma": "αρέσω",
        "pos": "VERB",
+       "baseline_lemma": "αρέρω",
+       "baseline_pos": "VERB",
        "span": [
         37,
         44
@@ -13760,8 +14374,10 @@
       },
       {
        "form": "δε",
-       "lemma": "δε",
-       "pos": "ADV",
+       "lemma": "δεν",
+       "pos": "PART",
+       "baseline_lemma": "δε",
+       "baseline_pos": "ADV",
        "span": [
         31,
         33
@@ -13772,6 +14388,8 @@
        "form": "μουσική",
        "lemma": "μουσική",
        "pos": "NOUN",
+       "baseline_lemma": "μουσικόσ",
+       "baseline_pos": "ADJ",
        "span": [
         17,
         24
@@ -13782,6 +14400,8 @@
        "form": "τραγούδια",
        "lemma": "τραγούδι",
        "pos": "NOUN",
+       "baseline_lemma": "τραγούδια",
+       "baseline_pos": "NOUN",
        "span": [
         48,
         57
@@ -14053,6 +14673,8 @@
        "form": "'ρθω",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "'ρθω",
+       "baseline_pos": "VERB",
        "span": [
         3,
         7
@@ -14063,6 +14685,8 @@
        "form": "'θελα",
        "lemma": "θέλω",
        "pos": "VERB",
+       "baseline_lemma": "θέλω",
+       "baseline_pos": "VERB",
        "span": [
         21,
         26
@@ -14072,7 +14696,9 @@
       {
        "form": "Θα",
        "lemma": "θα",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "θα",
+       "baseline_pos": "AUX",
        "span": [
         0,
         2
@@ -14083,6 +14709,8 @@
        "form": "μα",
        "lemma": "μα",
        "pos": "CCONJ",
+       "baseline_lemma": "μα",
+       "baseline_pos": "CCONJ",
        "span": [
         15,
         17
@@ -14093,6 +14721,8 @@
        "form": "ξέρω",
        "lemma": "ξέρω",
        "pos": "VERB",
+       "baseline_lemma": "ξέρω",
+       "baseline_pos": "VERB",
        "span": [
         30,
         34
@@ -14103,6 +14733,8 @@
        "form": "ώρα",
        "lemma": "ώρα",
        "pos": "NOUN",
+       "baseline_lemma": "ώρα",
+       "baseline_pos": "NOUN",
        "span": [
         38,
         41
@@ -14113,6 +14745,8 @@
        "form": "ανοίγει",
        "lemma": "ανοίγω",
        "pos": "VERB",
+       "baseline_lemma": "ανοίγω",
+       "baseline_pos": "VERB",
        "span": [
         42,
         49
@@ -14123,6 +14757,8 @@
        "form": "μουσείο",
        "lemma": "μουσείο",
        "pos": "NOUN",
+       "baseline_lemma": "μουσείο",
+       "baseline_pos": "NOUN",
        "span": [
         53,
         60
@@ -14379,6 +15015,8 @@
        "form": "Τ'",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         0,
         2
@@ -14389,6 +15027,8 @@
        "form": "αυτιά",
        "lemma": "αυτί",
        "pos": "NOUN",
+       "baseline_lemma": "αυτί",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         8
@@ -14399,6 +15039,8 @@
        "form": "γι'",
        "lemma": "για",
        "pos": "ADP",
+       "baseline_lemma": "για",
+       "baseline_pos": "ADP",
        "span": [
         31,
         34
@@ -14409,6 +15051,8 @@
        "form": "πονούσαν",
        "lemma": "πονώ",
        "pos": "VERB",
+       "baseline_lemma": "πονώ",
+       "baseline_pos": "VERB",
        "span": [
         21,
         29
@@ -14420,6 +15064,8 @@
        "form": "παιδιού",
        "lemma": "παιδί",
        "pos": "NOUN",
+       "baseline_lemma": "παιδί",
+       "baseline_pos": "NOUN",
        "span": [
         13,
         20
@@ -14430,6 +15076,8 @@
        "form": "γιατρό",
        "lemma": "γιατρόσ",
        "pos": "NOUN",
+       "baseline_lemma": "γιατρόσ",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         56
@@ -14440,6 +15088,8 @@
        "form": "πήγε",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "πηγαίνω",
+       "baseline_pos": "VERB",
        "span": [
         40,
         44
@@ -14748,6 +15398,8 @@
        "form": "τον",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         5,
         8
@@ -14758,6 +15410,8 @@
        "form": "τη",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         17,
         19
@@ -14768,6 +15422,8 @@
        "form": "την",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         31,
         34
@@ -14778,6 +15434,8 @@
        "form": "το",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         55,
         57
@@ -14786,8 +15444,10 @@
       },
       {
        "form": "τους",
-       "lemma": "μου",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "μου",
+       "baseline_pos": "PRON",
        "span": [
         40,
         44
@@ -14798,6 +15458,8 @@
        "form": "πατέρα",
        "lemma": "πατέρασ",
        "pos": "NOUN",
+       "baseline_lemma": "πατέρα",
+       "baseline_pos": "NOUN",
        "span": [
         9,
         15
@@ -14808,6 +15470,8 @@
        "form": "κόρη",
        "lemma": "κόρη",
        "pos": "NOUN",
+       "baseline_lemma": "κόρη",
+       "baseline_pos": "NOUN",
        "span": [
         35,
         39
@@ -14818,6 +15482,8 @@
        "form": "φίλο",
        "lemma": "φίλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "φίλοσ",
+       "baseline_pos": "NOUN",
        "span": [
         58,
         62
@@ -15060,7 +15726,9 @@
       {
        "form": "Ας",
        "lemma": "ασ",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "ασ",
+       "baseline_pos": "AUX",
        "span": [
         0,
         2
@@ -15070,7 +15738,9 @@
       {
        "form": "να",
        "lemma": "να",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "να",
+       "baseline_pos": "AUX",
        "span": [
         17,
         19
@@ -15081,6 +15751,8 @@
        "form": "μην",
        "lemma": "μην",
        "pos": "PART",
+       "baseline_lemma": "μην",
+       "baseline_pos": "PART",
        "span": [
         20,
         23
@@ -15091,6 +15763,8 @@
        "form": "δεν",
        "lemma": "δεν",
        "pos": "PART",
+       "baseline_lemma": "δεν",
+       "baseline_pos": "PART",
        "span": [
         35,
         38
@@ -15101,6 +15775,8 @@
        "form": "φύγουμε",
        "lemma": "φεύγω",
        "pos": "VERB",
+       "baseline_lemma": "φύγω",
+       "baseline_pos": "VERB",
        "span": [
         3,
         10
@@ -15111,6 +15787,8 @@
        "form": "αργήσουμε",
        "lemma": "αργώ",
        "pos": "VERB",
+       "baseline_lemma": "αργώ",
+       "baseline_pos": "VERB",
        "span": [
         24,
         33
@@ -15121,6 +15799,8 @@
        "form": "περιμένουν",
        "lemma": "περιμένω",
        "pos": "VERB",
+       "baseline_lemma": "περιμένω",
+       "baseline_pos": "VERB",
        "span": [
         51,
         61
@@ -15131,6 +15811,8 @@
        "form": "τώρα",
        "lemma": "τώρα",
        "pos": "ADV",
+       "baseline_lemma": "τώρα",
+       "baseline_pos": "ADV",
        "span": [
         11,
         15
@@ -15341,6 +16023,8 @@
        "form": "ότι",
        "lemma": "ότι",
        "pos": "SCONJ",
+       "baseline_lemma": "ότι",
+       "baseline_pos": "SCONJ",
        "span": [
         9,
         12
@@ -15351,6 +16035,8 @@
        "form": "ό,τι",
        "lemma": "ό,τι",
        "pos": "PRON",
+       "baseline_lemma": "ό,τι",
+       "baseline_pos": "PRON",
        "span": [
         22,
         26
@@ -15361,6 +16047,8 @@
        "form": "κάνει",
        "lemma": "κάνω",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         16,
         21
@@ -15371,6 +16059,8 @@
        "form": "μπορεί",
        "lemma": "μπορώ",
        "pos": "VERB",
+       "baseline_lemma": "μπορώ",
+       "baseline_pos": "VERB",
        "span": [
         27,
         33
@@ -15381,6 +16071,8 @@
        "form": "βοηθήσει",
        "lemma": "βοηθώ",
        "pos": "VERB",
+       "baseline_lemma": "βοηθώ",
+       "baseline_pos": "VERB",
        "span": [
         41,
         49
@@ -15391,7 +16083,9 @@
       {
        "form": "θα",
        "lemma": "θα",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "θα",
+       "baseline_pos": "AUX",
        "span": [
         13,
         15
@@ -15559,6 +16253,8 @@
        "form": "Πού",
        "lemma": "πού",
        "pos": "ADV",
+       "baseline_lemma": "πού",
+       "baseline_pos": "ADV",
        "span": [
         0,
         3
@@ -15569,6 +16265,8 @@
        "form": "που",
        "lemma": "που",
        "pos": "PRON",
+       "baseline_lemma": "που",
+       "baseline_pos": "PRON",
        "span": [
         20,
         23
@@ -15579,6 +16277,8 @@
        "form": "έδωσες",
        "lemma": "δίνω",
        "pos": "VERB",
+       "baseline_lemma": "δίνω",
+       "baseline_pos": "VERB",
        "span": [
         28,
         34
@@ -15856,6 +16556,8 @@
        "form": "πώς",
        "lemma": "πώσ",
        "pos": "ADV",
+       "baseline_lemma": "πώσ",
+       "baseline_pos": "ADV",
        "span": [
         45,
         48
@@ -15866,6 +16568,8 @@
        "form": "πως",
        "lemma": "πωσ",
        "pos": "SCONJ",
+       "baseline_lemma": "πωσ",
+       "baseline_pos": "SCONJ",
        "span": [
         71,
         74
@@ -15876,6 +16580,8 @@
        "form": "έχασα",
        "lemma": "χάνω",
        "pos": "VERB",
+       "baseline_lemma": "χάνω",
+       "baseline_pos": "VERB",
        "span": [
         52,
         57
@@ -15886,6 +16592,8 @@
        "form": "άφησα",
        "lemma": "αφήνω",
        "pos": "VERB",
+       "baseline_lemma": "άφω",
+       "baseline_pos": "VERB",
        "span": [
         78,
         83
@@ -15896,6 +16604,8 @@
        "form": "νομίζω",
        "lemma": "νομίζω",
        "pos": "VERB",
+       "baseline_lemma": "νομίζω",
+       "baseline_pos": "VERB",
        "span": [
         64,
         70
@@ -15906,6 +16616,8 @@
        "form": "τρένο",
        "lemma": "τρένο",
        "pos": "NOUN",
+       "baseline_lemma": "τρένο",
+       "baseline_pos": "NOUN",
        "span": [
         88,
         93
@@ -16091,6 +16803,7 @@
        "raw_lemma": "μπορώ",
        "canonical_lemma": "μπορώ",
        "pos": "VERB",
+       "repaired": true,
        "span": [
         42,
         49
@@ -16112,6 +16825,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         49,
         50
@@ -16205,6 +16919,8 @@
        "form": "και",
        "lemma": "και",
        "pos": "CCONJ",
+       "baseline_lemma": "και",
+       "baseline_pos": "CCONJ",
        "span": [
         15,
         18
@@ -16215,6 +16931,8 @@
        "form": "όμως",
        "lemma": "όμωσ",
        "pos": "CCONJ",
+       "baseline_lemma": "όμωσ",
+       "baseline_pos": "CCONJ",
        "span": [
         33,
         37
@@ -16224,7 +16942,9 @@
       {
        "form": "μα",
        "lemma": "μα",
-       "pos": "ADV",
+       "pos": "CCONJ",
+       "baseline_lemma": "μα",
+       "baseline_pos": "ADV",
        "span": [
         51,
         53
@@ -16235,6 +16955,8 @@
        "form": "Ήθελε",
        "lemma": "θέλω",
        "pos": "VERB",
+       "baseline_lemma": "θέλω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         5
@@ -16245,6 +16967,8 @@
        "form": "έρθει",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έρχομαι",
+       "baseline_pos": "VERB",
        "span": [
         9,
         14
@@ -16255,6 +16979,8 @@
        "form": "μπόρεσε",
        "lemma": "μπορώ",
        "pos": "VERB",
+       "baseline_lemma": "μπορώ",
+       "baseline_pos": "VERB",
        "span": [
         42,
         49
@@ -16265,6 +16991,8 @@
        "form": "κάνουμε",
        "lemma": "κάνω",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         60,
         67
@@ -16275,6 +17003,8 @@
        "form": "αδελφή",
        "lemma": "αδελφή",
        "pos": "NOUN",
+       "baseline_lemma": "αδελφή",
+       "baseline_pos": "NOUN",
        "span": [
         21,
         27
@@ -16442,6 +17172,8 @@
        "form": "Άσε",
        "lemma": "αφήνω",
        "pos": "VERB",
+       "baseline_lemma": "άνω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         3
@@ -16451,7 +17183,9 @@
       {
        "form": "ας",
        "lemma": "ασ",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "ασ",
+       "baseline_pos": "AUX",
        "span": [
         14,
         16
@@ -16460,8 +17194,10 @@
       },
       {
        "form": "με",
-       "lemma": "με",
-       "pos": "ADP",
+       "lemma": "εγώ",
+       "pos": "PRON",
+       "baseline_lemma": "με",
+       "baseline_pos": "ADP",
        "span": [
         4,
         6
@@ -16472,6 +17208,8 @@
        "form": "ήσυχο",
        "lemma": "ήσυχοσ",
        "pos": "ADJ",
+       "baseline_lemma": "ήσυχο",
+       "baseline_pos": "NOUN",
        "span": [
         7,
         12
@@ -16482,6 +17220,8 @@
        "form": "συζητήσουμε",
        "lemma": "συζητώ",
        "pos": "VERB",
+       "baseline_lemma": "συζητώ",
+       "baseline_pos": "VERB",
        "span": [
         20,
         31
@@ -16582,7 +17322,9 @@
       {
        "form": "Να",
        "lemma": "να",
-       "pos": "AUX",
+       "pos": "INTJ",
+       "baseline_lemma": "να",
+       "baseline_pos": "AUX",
        "span": [
         39,
         41
@@ -16593,6 +17335,8 @@
        "form": "κλειδί",
        "lemma": "κλειδί",
        "pos": "NOUN",
+       "baseline_lemma": "κλειδί",
+       "baseline_pos": "NOUN",
        "span": [
         45,
         51
@@ -16881,6 +17625,8 @@
        "form": "ούτε",
        "lemma": "ούτε",
        "pos": "CCONJ",
+       "baseline_lemma": "ούτε",
+       "baseline_pos": "CCONJ",
        "span": [
         9,
         13
@@ -16891,6 +17637,8 @@
        "form": "καν",
        "lemma": "καν",
        "pos": "ADV",
+       "baseline_lemma": "καν",
+       "baseline_pos": "ADV",
        "span": [
         14,
         17
@@ -16901,6 +17649,8 @@
        "form": "ενώ",
        "lemma": "ενώ",
        "pos": "SCONJ",
+       "baseline_lemma": "ενώ",
+       "baseline_pos": "SCONJ",
        "span": [
         37,
         40
@@ -16909,8 +17659,10 @@
       },
       {
        "form": "εμείς",
-       "lemma": "εγώ",
+       "lemma": "εμείσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         41,
         46
@@ -16921,6 +17673,8 @@
        "form": "χαιρετήσει",
        "lemma": "χαιρετώ",
        "pos": "VERB",
+       "baseline_lemma": "χαιρετώ",
+       "baseline_pos": "VERB",
        "span": [
         25,
         35
@@ -16932,6 +17686,8 @@
        "form": "περιμέναμε",
        "lemma": "περιμένω",
        "pos": "VERB",
+       "baseline_lemma": "περιμένω",
+       "baseline_pos": "VERB",
        "span": [
         51,
         61
@@ -16942,6 +17698,8 @@
        "form": "πρωί",
        "lemma": "πρωί",
        "pos": "NOUN",
+       "baseline_lemma": "πρωί",
+       "baseline_pos": "NOUN",
        "span": [
         69,
         73
@@ -16952,6 +17710,8 @@
        "form": "ήρθε",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έρχομαι",
+       "baseline_pos": "VERB",
        "span": [
         4,
         8
@@ -17115,6 +17875,8 @@
        "form": "Μη",
        "lemma": "μην",
        "pos": "PART",
+       "baseline_lemma": "μην",
+       "baseline_pos": "PART",
        "span": [
         0,
         2
@@ -17123,8 +17885,10 @@
       },
       {
        "form": "σε",
-       "lemma": "σε",
+       "lemma": "εσύ",
        "pos": "PRON",
+       "baseline_lemma": "σε",
+       "baseline_pos": "PRON",
        "span": [
         19,
         21
@@ -17135,6 +17899,8 @@
        "form": "φοβάσαι",
        "lemma": "φοβάμαι",
        "pos": "VERB",
+       "baseline_lemma": "φοβάζω",
+       "baseline_pos": "VERB",
        "span": [
         3,
         10
@@ -17145,6 +17911,8 @@
        "form": "αφήσω",
        "lemma": "αφήνω",
        "pos": "VERB",
+       "baseline_lemma": "αφήνω",
+       "baseline_pos": "VERB",
        "span": [
         22,
         27
@@ -17155,6 +17923,8 @@
        "form": "μόνο",
        "lemma": "μόνοσ",
        "pos": "ADJ",
+       "baseline_lemma": "μόνο",
+       "baseline_pos": "ADV",
        "span": [
         28,
         32
@@ -17164,7 +17934,9 @@
       {
        "form": "θα",
        "lemma": "θα",
-       "pos": "AUX",
+       "pos": "PART",
+       "baseline_lemma": "θα",
+       "baseline_pos": "AUX",
        "span": [
         16,
         18
@@ -17237,6 +18009,8 @@
        "form": "πας",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         4,
         7
@@ -17247,6 +18021,8 @@
        "form": "Πού",
        "lemma": "πού",
        "pos": "ADV",
+       "baseline_lemma": "πού",
+       "baseline_pos": "ADV",
        "span": [
         0,
         3
@@ -17337,6 +18113,8 @@
        "form": "σχολείο",
        "lemma": "σχολείο",
        "pos": "NOUN",
+       "baseline_lemma": "σχολείο",
+       "baseline_pos": "NOUN",
        "span": [
         13,
         20
@@ -17437,6 +18215,8 @@
        "form": "γυρίσεις",
        "lemma": "γυρίζω",
        "pos": "VERB",
+       "baseline_lemma": "γυρίζω",
+       "baseline_pos": "VERB",
        "span": [
         32,
         40
@@ -17447,6 +18227,8 @@
        "form": "ώρα",
        "lemma": "ώρα",
        "pos": "NOUN",
+       "baseline_lemma": "ώρα",
+       "baseline_pos": "NOUN",
        "span": [
         25,
         28
@@ -17538,6 +18320,8 @@
        "form": "Στις",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         42,
         46
@@ -17548,6 +18332,8 @@
        "form": "πέντε",
        "lemma": "πέντε",
        "pos": "NUM",
+       "baseline_lemma": "πέντε",
+       "baseline_pos": "NUM",
        "span": [
         47,
         52
@@ -17606,7 +18392,10 @@
        "surface": "χάλασε",
        "raw_lemma": "χαλάω",
        "canonical_lemma": "χαλάω",
+       "baseline_raw_lemma": "χάλω",
+       "baseline_canonical_lemma": "χάλω",
        "pos": "VERB",
+       "repaired": true,
        "span": [
         9,
         15
@@ -17628,6 +18417,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         15,
         16
@@ -17726,6 +18516,8 @@
        "form": "χάλασε",
        "lemma": "χαλάω",
        "pos": "VERB",
+       "baseline_lemma": "χάλω",
+       "baseline_pos": "VERB",
        "span": [
         9,
         15
@@ -17736,6 +18528,8 @@
        "form": "αναβάλαμε",
        "lemma": "αναβάλλω",
        "pos": "VERB",
+       "baseline_lemma": "αναβάλλω",
+       "baseline_pos": "VERB",
        "span": [
         22,
         31
@@ -17746,6 +18540,8 @@
        "form": "εκδρομή",
        "lemma": "εκδρομή",
        "pos": "NOUN",
+       "baseline_lemma": "εκδρομή",
+       "baseline_pos": "NOUN",
        "span": [
         36,
         43
@@ -17756,6 +18552,8 @@
        "form": "καιρός",
        "lemma": "καιρόσ",
        "pos": "NOUN",
+       "baseline_lemma": "καιρόσ",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -17766,6 +18564,8 @@
        "form": "έτσι",
        "lemma": "έτσι",
        "pos": "ADV",
+       "baseline_lemma": "έτσι",
+       "baseline_pos": "ADV",
        "span": [
         17,
         21
@@ -17862,7 +18662,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 7
+       "head": 3
       },
       {
        "surface": "κανείς",
@@ -17914,8 +18714,8 @@
         "Tense": "Past",
         "Number": "Sing"
        },
-       "dependency": "conj",
-       "head": 3
+       "dependency": "root",
+       "head": 7
       },
       {
        "surface": ".",
@@ -17928,7 +18728,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 3
+       "head": 7
       }
      ],
      "multiword_tokens": [],
@@ -17937,6 +18737,8 @@
        "form": "άγρια",
        "lemma": "άγριοσ",
        "pos": "ADJ",
+       "baseline_lemma": "άγρια",
+       "baseline_pos": "ADJ",
        "span": [
         60,
         65
@@ -17947,6 +18749,8 @@
        "form": "κολύμπησε",
        "lemma": "κολυμπώ",
        "pos": "VERB",
+       "baseline_lemma": "κολυμπώ",
+       "baseline_pos": "VERB",
        "span": [
         78,
         87
@@ -18134,6 +18938,8 @@
        "form": "μαζί",
        "lemma": "μαζί",
        "pos": "ADV",
+       "baseline_lemma": "μαζί",
+       "baseline_pos": "ADV",
        "span": [
         12,
         16
@@ -18144,6 +18950,8 @@
        "form": "ρώτησε",
        "lemma": "ρωτώ",
        "pos": "VERB",
+       "baseline_lemma": "ρωτώ",
+       "baseline_pos": "VERB",
        "span": [
         22,
         28
@@ -18155,6 +18963,8 @@
        "form": "Ελένη",
        "lemma": "ελένη",
        "pos": "PROPN",
+       "baseline_lemma": "ελένη",
+       "baseline_pos": "PROPN",
        "span": [
         31,
         36
@@ -18336,6 +19146,8 @@
        "form": "είπε",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         45,
         49
@@ -18347,6 +19159,8 @@
        "form": "Όχι",
        "lemma": "όχι",
        "pos": "PART",
+       "baseline_lemma": "όχι",
+       "baseline_pos": "PART",
        "span": [
         40,
         43
@@ -18357,6 +19171,8 @@
        "form": "Πέτρος",
        "lemma": "πέτροσ",
        "pos": "PROPN",
+       "baseline_lemma": "πέτροσ",
+       "baseline_pos": "PROPN",
        "span": [
         52,
         58
@@ -18367,6 +19183,8 @@
        "form": "κουρασμένος",
        "lemma": "κουράζω",
        "pos": "VERB",
+       "baseline_lemma": "κουράζω",
+       "baseline_pos": "VERB",
        "span": [
         66,
         77
@@ -18603,6 +19421,8 @@
        "form": "είπε",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         88,
         92
@@ -18614,6 +19434,8 @@
        "form": "ανησυχείς",
        "lemma": "ανησυχώ",
        "pos": "VERB",
+       "baseline_lemma": "ανησυχώ",
+       "baseline_pos": "VERB",
        "span": [
         99,
         108
@@ -18624,6 +19446,8 @@
        "form": "πούμε",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         116,
         121
@@ -18633,8 +19457,10 @@
       },
       {
        "form": "τα",
-       "lemma": "εγώ",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         113,
         115
@@ -18709,6 +19535,7 @@
        "raw_lemma": "π.χ.",
        "canonical_lemma": "π.χ",
        "pos": "X",
+       "repaired": true,
        "span": [
         16,
         20
@@ -18801,6 +19628,7 @@
        "raw_lemma": "κτλ",
        "canonical_lemma": "κτλ",
        "pos": "X",
+       "repaired": true,
        "span": [
         47,
         50
@@ -18829,6 +19657,8 @@
        "form": "π.χ.",
        "lemma": "π.χ",
        "pos": "X",
+       "baseline_lemma": "π.χ",
+       "baseline_pos": "ADV",
        "span": [
         16,
         20
@@ -18839,6 +19669,8 @@
        "form": "κτλ.",
        "lemma": "κτλ",
        "pos": "X",
+       "baseline_lemma": "κτλ",
+       "baseline_pos": "ADV",
        "span": [
         47,
         51
@@ -18849,6 +19681,8 @@
        "form": "μήλα",
        "lemma": "μήλο",
        "pos": "NOUN",
+       "baseline_lemma": "μήλα",
+       "baseline_pos": "NOUN",
        "span": [
         21,
         25
@@ -18859,6 +19693,8 @@
        "form": "αχλάδια",
        "lemma": "αχλάδι",
        "pos": "NOUN",
+       "baseline_lemma": "αχλάδι",
+       "baseline_pos": "NOUN",
        "span": [
         27,
         34
@@ -18869,6 +19705,8 @@
        "form": "πορτοκάλια",
        "lemma": "πορτοκάλι",
        "pos": "NOUN",
+       "baseline_lemma": "πορτοκάλι",
+       "baseline_pos": "NOUN",
        "span": [
         36,
         46
@@ -18879,6 +19717,8 @@
        "form": "φρούτα",
        "lemma": "φρούτο",
        "pos": "NOUN",
+       "baseline_lemma": "φρούτα",
+       "baseline_pos": "NOUN",
        "span": [
         8,
         14
@@ -18914,6 +19754,7 @@
        "raw_lemma": "κ.",
        "canonical_lemma": "κ",
        "pos": "X",
+       "repaired": true,
        "span": [
         54,
         56
@@ -19061,6 +19902,7 @@
        "raw_lemma": "δηλ.",
        "canonical_lemma": "δηλ",
        "pos": "X",
+       "repaired": true,
        "span": [
         101,
         105
@@ -19139,8 +19981,10 @@
      "targets": [
       {
        "form": "κ.",
-       "lemma": "κ",
+       "lemma": "κύριοσ",
        "pos": "X",
+       "baseline_lemma": "κ",
+       "baseline_pos": "NOUN",
        "span": [
         54,
         56
@@ -19149,8 +19993,10 @@
       },
       {
        "form": "κα",
-       "lemma": "κα",
-       "pos": "PROPN",
+       "lemma": "κυρία",
+       "pos": "NOUN",
+       "baseline_lemma": "κα",
+       "baseline_pos": "PROPN",
        "span": [
         73,
         75
@@ -19159,8 +20005,10 @@
       },
       {
        "form": "δηλ.",
-       "lemma": "δηλ",
+       "lemma": "δηλαδή",
        "pos": "X",
+       "baseline_lemma": "δηλ",
+       "baseline_pos": "NOUN",
        "span": [
         101,
         105
@@ -19169,8 +20017,10 @@
       },
       {
        "form": "Παπαδάκης",
-       "lemma": "παπαδάκη",
+       "lemma": "παπαδάκησ",
        "pos": "PROPN",
+       "baseline_lemma": "παπαδάκη",
+       "baseline_pos": "PROPN",
        "span": [
         57,
         66
@@ -19179,8 +20029,10 @@
       },
       {
        "form": "Νικολάου",
-       "lemma": "νικόλαοσ",
+       "lemma": "νικολάου",
        "pos": "PROPN",
+       "baseline_lemma": "νικόλαοσ",
+       "baseline_pos": "PROPN",
        "span": [
         76,
         84
@@ -19191,6 +20043,8 @@
        "form": "αργότερα",
        "lemma": "αργά",
        "pos": "ADV",
+       "baseline_lemma": "αργά",
+       "baseline_pos": "ADV",
        "span": [
         91,
         99
@@ -19201,6 +20055,8 @@
        "form": "οκτώ",
        "lemma": "οκτώ",
        "pos": "NUM",
+       "baseline_lemma": "οκτώ",
+       "baseline_pos": "NUM",
        "span": [
         115,
         119
@@ -19300,6 +20156,7 @@
        "raw_lemma": "5ος",
        "canonical_lemma": "5οσ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         26,
         28
@@ -19318,6 +20175,7 @@
        "raw_lemma": "αι.",
        "canonical_lemma": "αι",
        "pos": "X",
+       "repaired": true,
        "span": [
         29,
         32
@@ -19331,6 +20189,7 @@
        "raw_lemma": "π.Χ.",
        "canonical_lemma": "π.χ",
        "pos": "X",
+       "repaired": true,
        "span": [
         33,
         37
@@ -19416,6 +20275,7 @@
        "raw_lemma": "6ος",
        "canonical_lemma": "6οσ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         61,
         63
@@ -19434,6 +20294,7 @@
        "raw_lemma": "αιος",
        "canonical_lemma": "αιοσ",
        "pos": "X",
+       "repaired": true,
        "span": [
         64,
         67
@@ -19452,6 +20313,7 @@
        "raw_lemma": "μ.Χ.",
        "canonical_lemma": "μ.χ",
        "pos": "X",
+       "repaired": true,
        "span": [
         68,
         72
@@ -19467,8 +20329,10 @@
      "targets": [
       {
        "form": "αι.",
-       "lemma": "αι",
+       "lemma": "αιώνασ",
        "pos": "X",
+       "baseline_lemma": "αι",
+       "baseline_pos": "NOUN",
        "span": [
         29,
         32
@@ -19479,6 +20343,8 @@
        "form": "π.Χ.",
        "lemma": "π.χ",
        "pos": "X",
+       "baseline_lemma": "π.χ",
+       "baseline_pos": "NOUN",
        "span": [
         33,
         37
@@ -19489,6 +20355,8 @@
        "form": "μ.Χ.",
        "lemma": "μ.χ",
        "pos": "X",
+       "baseline_lemma": "μ.χ",
+       "baseline_pos": "NOUN",
        "span": [
         68,
         72
@@ -19499,6 +20367,8 @@
        "form": "5ο",
        "lemma": "5οσ",
        "pos": "NUM",
+       "baseline_lemma": "5οσ",
+       "baseline_pos": "ADJ",
        "span": [
         26,
         28
@@ -19509,6 +20379,8 @@
        "form": "6ο",
        "lemma": "6οσ",
        "pos": "NUM",
+       "baseline_lemma": "6οσ",
+       "baseline_pos": "ADJ",
        "span": [
         61,
         63
@@ -19519,6 +20391,8 @@
        "form": "Παρθενώνας",
        "lemma": "παρθενώνασ",
        "pos": "PROPN",
+       "baseline_lemma": "παρθενώνασ",
+       "baseline_pos": "PROPN",
        "span": [
         2,
         12
@@ -19529,6 +20403,8 @@
        "form": "εκκλησία",
        "lemma": "εκκλησία",
        "pos": "NOUN",
+       "baseline_lemma": "εκκλησία",
+       "baseline_pos": "NOUN",
        "span": [
         48,
         56
@@ -19539,6 +20415,8 @@
        "form": "χτίστηκε",
        "lemma": "χτίζω",
        "pos": "VERB",
+       "baseline_lemma": "χτίζω",
+       "baseline_pos": "VERB",
        "span": [
         13,
         21
@@ -19549,6 +20427,8 @@
        "form": "έγινε",
        "lemma": "γίνομαι",
        "pos": "VERB",
+       "baseline_lemma": "γίνομαι",
+       "baseline_pos": "VERB",
        "span": [
         42,
         47
@@ -19665,8 +20545,10 @@
      "targets": [
       {
        "form": "τον",
-       "lemma": "εγώ",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         80,
         83
@@ -19677,6 +20559,8 @@
        "form": "επισκέπτονται",
        "lemma": "επισκέπτομαι",
        "pos": "VERB",
+       "baseline_lemma": "επισκέπτομαι",
+       "baseline_pos": "VERB",
        "span": [
         84,
         97
@@ -19687,6 +20571,8 @@
        "form": "εκατομμύρια",
        "lemma": "εκατομμύριο",
        "pos": "NOUN",
+       "baseline_lemma": "εκατομμύριο",
+       "baseline_pos": "NOUN",
        "span": [
         98,
         109
@@ -19697,6 +20583,8 @@
        "form": "τουρίστες",
        "lemma": "τουρίστασ",
        "pos": "NOUN",
+       "baseline_lemma": "τουρίστασ",
+       "baseline_pos": "NOUN",
        "span": [
         110,
         119
@@ -19752,6 +20640,7 @@
        "raw_lemma": "Αʹ",
        "canonical_lemma": "αʹ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         4,
         6
@@ -19839,6 +20728,7 @@
        "raw_lemma": "Βʹ",
        "canonical_lemma": "βʹ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         31,
         33
@@ -19952,6 +20842,7 @@
        "raw_lemma": "Γ΄",
        "canonical_lemma": "γ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         68,
         70
@@ -20009,6 +20900,7 @@
        "raw_lemma": "20ος",
        "canonical_lemma": "20οσ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         81,
         84
@@ -20069,6 +20961,8 @@
        "form": "Αʹ",
        "lemma": "αʹ",
        "pos": "NUM",
+       "baseline_lemma": "αʹ",
+       "baseline_pos": "ADJ",
        "span": [
         4,
         6
@@ -20079,6 +20973,8 @@
        "form": "Βʹ",
        "lemma": "βʹ",
        "pos": "NUM",
+       "baseline_lemma": "βʹ",
+       "baseline_pos": "ADJ",
        "span": [
         31,
         33
@@ -20087,8 +20983,10 @@
       },
       {
        "form": "Γ΄",
-       "lemma": "γ΄",
+       "lemma": "γ",
        "pos": "NUM",
+       "baseline_lemma": "γ",
+       "baseline_pos": "NOUN",
        "span": [
         68,
         70
@@ -20099,6 +20997,8 @@
        "form": "20ό",
        "lemma": "20όσ",
        "pos": "NUM",
+       "baseline_lemma": "20οσ",
+       "baseline_pos": "ADJ",
        "span": [
         81,
         84
@@ -20109,6 +21009,8 @@
        "form": "κεφάλαιο",
        "lemma": "κεφάλαιο",
        "pos": "NOUN",
+       "baseline_lemma": "κεφάλαιο",
+       "baseline_pos": "NOUN",
        "span": [
         7,
         15
@@ -20119,6 +21021,8 @@
        "form": "Παγκόσμιο",
        "lemma": "παγκόσμιοσ",
        "pos": "ADJ",
+       "baseline_lemma": "παγκόσμιοσ",
+       "baseline_pos": "ADJ",
        "span": [
         34,
         43
@@ -20129,6 +21033,8 @@
        "form": "Πόλεμο",
        "lemma": "πόλεμοσ",
        "pos": "NOUN",
+       "baseline_lemma": "πόλεμοσ",
+       "baseline_pos": "NOUN",
        "span": [
         44,
         50
@@ -20139,6 +21045,8 @@
        "form": "μιλάμε",
        "lemma": "μιλώ",
        "pos": "VERB",
+       "baseline_lemma": "μιλώ",
+       "baseline_pos": "VERB",
        "span": [
         16,
         22
@@ -20150,6 +21058,8 @@
        "form": "αφορά",
        "lemma": "αφορώ",
        "pos": "VERB",
+       "baseline_lemma": "αφορώ",
+       "baseline_pos": "VERB",
        "span": [
         71,
         76
@@ -20160,6 +21070,8 @@
        "form": "αιώνα",
        "lemma": "αιώνασ",
        "pos": "NOUN",
+       "baseline_lemma": "αιώνασ",
+       "baseline_pos": "NOUN",
        "span": [
         85,
         90
@@ -20202,6 +21114,7 @@
        "raw_lemma": "1ος",
        "canonical_lemma": "1οσ",
        "pos": "NUM",
+       "repaired": true,
        "span": [
         2,
         4
@@ -20420,6 +21333,7 @@
        "raw_lemma": "π.μ.",
        "canonical_lemma": "π.μ",
        "pos": "X",
+       "repaired": true,
        "span": [
         65,
         69
@@ -20447,6 +21361,8 @@
        "form": "1η",
        "lemma": "1οσ",
        "pos": "NUM",
+       "baseline_lemma": "1οσ",
+       "baseline_pos": "ADJ",
        "span": [
         2,
         4
@@ -20457,6 +21373,8 @@
        "form": "Σεπτεμβρίου",
        "lemma": "σεπτέμβριοσ",
        "pos": "PROPN",
+       "baseline_lemma": "σεπτέμβριοσ",
+       "baseline_pos": "PROPN",
        "span": [
         5,
         16
@@ -20467,6 +21385,8 @@
        "form": "Δευτέρα",
        "lemma": "δευτέρα",
        "pos": "NOUN",
+       "baseline_lemma": "δευτέρα",
+       "baseline_pos": "NOUN",
        "span": [
         27,
         34
@@ -20477,6 +21397,8 @@
        "form": "π.μ.",
        "lemma": "π.μ",
        "pos": "X",
+       "baseline_lemma": "π.μ",
+       "baseline_pos": "NOUN",
        "span": [
         65,
         69
@@ -20487,6 +21409,8 @@
        "form": "7:45",
        "lemma": "7:45",
        "pos": "NUM",
+       "baseline_lemma": "7:45",
+       "baseline_pos": "NUM",
        "span": [
         60,
         64
@@ -20497,6 +21421,8 @@
        "form": "2025",
        "lemma": "2025",
        "pos": "NUM",
+       "baseline_lemma": "2025",
+       "baseline_pos": "NUM",
        "span": [
         17,
         21
@@ -20507,6 +21433,8 @@
        "form": "έφυγε",
        "lemma": "φεύγω",
        "pos": "VERB",
+       "baseline_lemma": "φεύγω",
+       "baseline_pos": "VERB",
        "span": [
         49,
         54
@@ -20717,6 +21645,8 @@
        "form": "9.30",
        "lemma": "9.30",
        "pos": "NUM",
+       "baseline_lemma": "9.30",
+       "baseline_pos": "NUM",
        "span": [
         82,
         86
@@ -20727,6 +21657,8 @@
        "form": "καθυστέρηση",
        "lemma": "καθυστέρηση",
        "pos": "NOUN",
+       "baseline_lemma": "καθυστέρηση",
+       "baseline_pos": "NOUN",
        "span": [
         99,
         110
@@ -20737,6 +21669,8 @@
        "form": "ωρών",
        "lemma": "ώρα",
        "pos": "NOUN",
+       "baseline_lemma": "ώρα",
+       "baseline_pos": "NOUN",
        "span": [
         115,
         119
@@ -20747,6 +21681,8 @@
        "form": "Έφτασε",
        "lemma": "φτάνω",
        "pos": "VERB",
+       "baseline_lemma": "φτάνω",
+       "baseline_pos": "VERB",
        "span": [
         70,
         76
@@ -20757,6 +21693,8 @@
        "form": "δύο",
        "lemma": "δύο",
        "pos": "NUM",
+       "baseline_lemma": "δύο",
+       "baseline_pos": "NUM",
        "span": [
         111,
         114
@@ -20799,6 +21737,7 @@
        "raw_lemma": "Ο.Η.Ε.",
        "canonical_lemma": "ο.η.ε",
        "pos": "X",
+       "repaired": true,
        "span": [
         2,
         8
@@ -20846,6 +21785,7 @@
        "raw_lemma": "Ε.Ε.",
        "canonical_lemma": "ε.ε",
        "pos": "X",
+       "repaired": true,
        "span": [
         12,
         16
@@ -20861,6 +21801,7 @@
        "raw_lemma": "κ.άς",
        "canonical_lemma": "κ.άσ",
        "pos": "X",
+       "repaired": true,
        "span": [
         17,
         20
@@ -20959,6 +21900,8 @@
        "form": "Ο.Η.Ε.",
        "lemma": "ο.η.ε",
        "pos": "X",
+       "baseline_lemma": "ο.η.ε",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -20969,6 +21912,8 @@
        "form": "Ε.Ε.",
        "lemma": "ε.ε",
        "pos": "X",
+       "baseline_lemma": "ε.ε",
+       "baseline_pos": "NOUN",
        "span": [
         12,
         16
@@ -20977,8 +21922,10 @@
       },
       {
        "form": "κ.ά.",
-       "lemma": "κ.άσ",
+       "lemma": "κ.ά",
        "pos": "X",
+       "baseline_lemma": "κ.άσ",
+       "baseline_pos": "NOUN",
        "span": [
         17,
         21
@@ -20989,6 +21936,8 @@
        "form": "ανακοίνωσαν",
        "lemma": "ανακοινώνω",
        "pos": "VERB",
+       "baseline_lemma": "ανακοινώνω",
+       "baseline_pos": "VERB",
        "span": [
         22,
         33
@@ -20999,6 +21948,8 @@
        "form": "μέτρα",
        "lemma": "μέτρο",
        "pos": "NOUN",
+       "baseline_lemma": "μέτρο",
+       "baseline_pos": "NOUN",
        "span": [
         38,
         43
@@ -21168,6 +22119,8 @@
        "form": "εφαρμοστούν",
        "lemma": "εφαρμόζω",
        "pos": "VERB",
+       "baseline_lemma": "εφαρμόζω",
+       "baseline_pos": "VERB",
        "span": [
         73,
         84
@@ -21178,6 +22131,8 @@
        "form": "όμως",
        "lemma": "όμωσ",
        "pos": "CCONJ",
+       "baseline_lemma": "όμωσ",
+       "baseline_pos": "CCONJ",
        "span": [
         52,
         56
@@ -21186,8 +22141,10 @@
       },
       {
        "form": "Κανείς",
-       "lemma": "κανένασ",
+       "lemma": "κανείσ",
        "pos": "PRON",
+       "baseline_lemma": "κανένασ",
+       "baseline_pos": "PRON",
        "span": [
         45,
         51
@@ -21240,6 +22197,8 @@
        "form": "Περιμένουμε",
        "lemma": "περιμένω",
        "pos": "VERB",
+       "baseline_lemma": "περιμένω",
+       "baseline_pos": "VERB",
        "span": [
         88,
         99
@@ -21591,6 +22550,8 @@
        "form": "προϊόν",
        "lemma": "προϊόν",
        "pos": "NOUN",
+       "baseline_lemma": "προϊόν",
+       "baseline_pos": "NOUN",
        "span": [
         3,
         9
@@ -21601,6 +22562,8 @@
        "form": "Μαΐου",
        "lemma": "μάιοσ",
        "pos": "PROPN",
+       "baseline_lemma": "μαΐοσ",
+       "baseline_pos": "NOUN",
        "span": [
         29,
         34
@@ -21611,6 +22574,8 @@
        "form": "ρολόι",
        "lemma": "ρολόι",
        "pos": "NOUN",
+       "baseline_lemma": "ρολόσ",
+       "baseline_pos": "NOUN",
        "span": [
         44,
         49
@@ -21621,6 +22586,8 @@
        "form": "ρολόγια",
        "lemma": "ρολόι",
        "pos": "NOUN",
+       "baseline_lemma": "ρολόγι",
+       "baseline_pos": "NOUN",
        "span": [
         74,
         81
@@ -21631,6 +22598,8 @@
        "form": "καΐκι",
        "lemma": "καΐκι",
        "pos": "NOUN",
+       "baseline_lemma": "καΐκι",
+       "baseline_pos": "NOUN",
        "span": [
         61,
         66
@@ -21641,6 +22610,8 @@
        "form": "κυκλοφόρησε",
        "lemma": "κυκλοφορώ",
        "pos": "VERB",
+       "baseline_lemma": "κυκλοφορώ",
+       "baseline_pos": "VERB",
        "span": [
         10,
         21
@@ -21651,6 +22622,8 @@
        "form": "γεμάτο",
        "lemma": "γεμάτοσ",
        "pos": "ADJ",
+       "baseline_lemma": "γεμάτοσ",
+       "baseline_pos": "ADJ",
        "span": [
         67,
         73
@@ -21661,6 +22634,8 @@
        "form": "άργησαν",
        "lemma": "αργώ",
        "pos": "VERB",
+       "baseline_lemma": "αργώ",
+       "baseline_pos": "VERB",
        "span": [
         82,
         89
@@ -21846,6 +22821,8 @@
        "form": "Η",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         0,
         1
@@ -21856,6 +22833,8 @@
        "form": "ΕΛΛΑΔΑ",
        "lemma": "ελλαδα",
        "pos": "NOUN",
+       "baseline_lemma": "ελλαδα",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -21867,6 +22846,8 @@
        "form": "ΕΙΝΑΙ",
        "lemma": "ειναι",
        "pos": "NOUN",
+       "baseline_lemma": "ειναι",
+       "baseline_pos": "NOUN",
        "span": [
         9,
         14
@@ -21878,6 +22859,8 @@
        "form": "ΜΙΚΡΗ",
        "lemma": "μικροσ",
        "pos": "ADJ",
+       "baseline_lemma": "μικροσ",
+       "baseline_pos": "ADJ",
        "span": [
         19,
         24
@@ -21889,6 +22872,8 @@
        "form": "ΧΩΡΑ",
        "lemma": "χωρα",
        "pos": "NOUN",
+       "baseline_lemma": "χωρα",
+       "baseline_pos": "NOUN",
        "span": [
         25,
         29
@@ -21900,6 +22885,8 @@
        "form": "ΜΕΓΑΛΗ",
        "lemma": "μεγαλη",
        "pos": "NOUN",
+       "baseline_lemma": "μεγαλη",
+       "baseline_pos": "NOUN",
        "span": [
         33,
         39
@@ -21911,6 +22898,8 @@
        "form": "ΙΣΤΟΡΙΑ",
        "lemma": "ιστορια",
        "pos": "NOUN",
+       "baseline_lemma": "ιστορια",
+       "baseline_pos": "NOUN",
        "span": [
         40,
         47
@@ -21922,6 +22911,8 @@
        "form": "ΜΕ",
        "lemma": "με",
        "pos": "ADP",
+       "baseline_lemma": "με",
+       "baseline_pos": "ADP",
        "span": [
         30,
         32
@@ -21932,6 +22923,8 @@
        "form": "ΜΙΑ",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         15,
         18
@@ -22092,6 +23085,8 @@
        "form": "ΑΘΗΝΑ",
        "lemma": "αθηνα",
        "pos": "NOUN",
+       "baseline_lemma": "αθηνα",
+       "baseline_pos": "NOUN",
        "span": [
         0,
         5
@@ -22103,6 +23098,8 @@
        "form": "ΠΟΤΕ",
        "lemma": "ποτε",
        "pos": "NOUN",
+       "baseline_lemma": "ποτε",
+       "baseline_pos": "NOUN",
        "span": [
         7,
         11
@@ -22114,6 +23111,8 @@
        "form": "ΑΝΟΙΞΕΙ",
        "lemma": "ανοιξει",
        "pos": "NOUN",
+       "baseline_lemma": "ανοιξει",
+       "baseline_pos": "NOUN",
        "span": [
         15,
         22
@@ -22125,6 +23124,8 @@
        "form": "ΝΕΟ",
        "lemma": "νεο",
        "pos": "ADJ",
+       "baseline_lemma": "νεο",
+       "baseline_pos": "ADJ",
        "span": [
         26,
         29
@@ -22136,6 +23137,8 @@
        "form": "ΜΟΥΣΕΙΟ",
        "lemma": "μουσειο",
        "pos": "NOUN",
+       "baseline_lemma": "μουσειο",
+       "baseline_pos": "NOUN",
        "span": [
         30,
         37
@@ -22147,6 +23150,8 @@
        "form": "ΘΑ",
        "lemma": "θα",
        "pos": "AUX",
+       "baseline_lemma": "θα",
+       "baseline_pos": "AUX",
        "span": [
         12,
         14
@@ -22271,6 +23276,8 @@
        "form": "ΠΟΥ",
        "lemma": "που",
        "pos": "ADV",
+       "baseline_lemma": "που",
+       "baseline_pos": "ADV",
        "span": [
         56,
         59
@@ -22282,6 +23289,8 @@
        "form": "ΞΕΡΕΙ",
        "lemma": "ξερει",
        "pos": "VERB",
+       "baseline_lemma": "ξερει",
+       "baseline_pos": "VERB",
        "span": [
         50,
         55
@@ -22293,6 +23302,8 @@
        "form": "ΒΡΙΣΚΕΤΑΙ",
        "lemma": "βρισκεται",
        "pos": "NOUN",
+       "baseline_lemma": "βρισκεται",
+       "baseline_pos": "NOUN",
        "span": [
         63,
         72
@@ -22304,6 +23315,8 @@
        "form": "ΚΑΝΕΙΣ",
        "lemma": "κανεισ",
        "pos": "NOUN",
+       "baseline_lemma": "κανεισ",
+       "baseline_pos": "NOUN",
        "span": [
         39,
         45
@@ -22315,6 +23328,8 @@
        "form": "ΔΕΝ",
        "lemma": "δεν",
        "pos": "NOUN",
+       "baseline_lemma": "δεν",
+       "baseline_pos": "NOUN",
        "span": [
         46,
         49
@@ -22626,6 +23641,8 @@
        "form": "νόμος",
        "lemma": "νόμοσ",
        "pos": "NOUN",
+       "baseline_lemma": "νόμοσ",
+       "baseline_pos": "NOUN",
        "span": [
         7,
         12
@@ -22636,6 +23653,8 @@
        "form": "νομό",
        "lemma": "νομόσ",
        "pos": "NOUN",
+       "baseline_lemma": "νομόσ",
+       "baseline_pos": "NOUN",
        "span": [
         28,
         32
@@ -22646,6 +23665,8 @@
        "form": "γέρος",
        "lemma": "γέροσ",
        "pos": "NOUN",
+       "baseline_lemma": "γέροσ",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         55
@@ -22656,6 +23677,8 @@
        "form": "γερός",
        "lemma": "γερόσ",
        "pos": "ADJ",
+       "baseline_lemma": "γερόσ",
+       "baseline_pos": "ADJ",
        "span": [
         68,
         73
@@ -22666,6 +23689,8 @@
        "form": "ισχύει",
        "lemma": "ισχύω",
        "pos": "VERB",
+       "baseline_lemma": "ισχύω",
+       "baseline_pos": "VERB",
        "span": [
         13,
         19
@@ -22676,6 +23701,8 @@
        "form": "χώρας",
        "lemma": "χώρα",
        "pos": "NOUN",
+       "baseline_lemma": "χώρα",
+       "baseline_pos": "NOUN",
        "span": [
         37,
         42
@@ -22686,6 +23713,8 @@
        "form": "νέος",
        "lemma": "νέοσ",
        "pos": "ADJ",
+       "baseline_lemma": "νέοσ",
+       "baseline_pos": "ADJ",
        "span": [
         2,
         6
@@ -22696,6 +23725,8 @@
        "form": "ακόμα",
        "lemma": "ακόμα",
        "pos": "ADV",
+       "baseline_lemma": "ακόμα",
+       "baseline_pos": "ADV",
        "span": [
         62,
         67
@@ -22780,6 +23811,8 @@
        "form": "Πότε",
        "lemma": "πότε",
        "pos": "ADV",
+       "baseline_lemma": "πότε",
+       "baseline_pos": "ADV",
        "span": [
         0,
         4
@@ -22790,6 +23823,8 @@
        "form": "έρθεις",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "έρχοσ",
+       "baseline_pos": "VERB",
        "span": [
         8,
         14
@@ -22889,6 +23924,7 @@
        "raw_lemma": "τελειώνω",
        "canonical_lemma": "τελειώνω",
        "pos": "VERB",
+       "repaired": true,
        "span": [
         37,
         45
@@ -22910,6 +23946,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         45,
         46
@@ -23079,6 +24116,8 @@
        "form": "Ποτέ",
        "lemma": "ποτέ",
        "pos": "ADV",
+       "baseline_lemma": "ποτέ",
+       "baseline_pos": "ADV",
        "span": [
         16,
         20
@@ -23089,6 +24128,8 @@
        "form": "ή",
        "lemma": "ή",
        "pos": "CCONJ",
+       "baseline_lemma": "ή",
+       "baseline_pos": "CCONJ",
        "span": [
         47,
         48
@@ -23099,6 +24140,8 @@
        "form": "η",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         61,
         62
@@ -23109,6 +24152,8 @@
        "form": "τελειώνω",
        "lemma": "τελειώνω",
        "pos": "VERB",
+       "baseline_lemma": "τελειώνω",
+       "baseline_pos": "VERB",
        "span": [
         37,
         45
@@ -23119,6 +24164,8 @@
        "form": "τελειώσει",
        "lemma": "τελειώνω",
        "pos": "VERB",
+       "baseline_lemma": "τελειώνω",
+       "baseline_pos": "VERB",
        "span": [
         74,
         83
@@ -23129,6 +24176,8 @@
        "form": "αργήσω",
        "lemma": "αργώ",
        "pos": "VERB",
+       "baseline_lemma": "αργώ",
+       "baseline_pos": "VERB",
        "span": [
         52,
         58
@@ -23139,6 +24188,8 @@
        "form": "δουλειά",
        "lemma": "δουλειά",
        "pos": "NOUN",
+       "baseline_lemma": "δουλειά",
+       "baseline_pos": "NOUN",
        "span": [
         63,
         70
@@ -23373,6 +24424,8 @@
        "form": "διακοπές",
        "lemma": "διακοπή",
        "pos": "NOUN",
+       "baseline_lemma": "διακοπή",
+       "baseline_pos": "NOUN",
        "span": [
         5,
         13
@@ -23384,6 +24437,8 @@
        "form": "ψαράδες",
        "lemma": "ψαράσ",
        "pos": "NOUN",
+       "baseline_lemma": "ψαράδη",
+       "baseline_pos": "NOUN",
        "span": [
         48,
         55
@@ -23394,6 +24449,8 @@
        "form": "πολλούς",
        "lemma": "πολύσ",
        "pos": "ADJ",
+       "baseline_lemma": "πολύσ",
+       "baseline_pos": "ADJ",
        "span": [
         40,
         47
@@ -23404,6 +24461,8 @@
        "form": "νησί",
        "lemma": "νησί",
        "pos": "NOUN",
+       "baseline_lemma": "νησί",
+       "baseline_pos": "NOUN",
        "span": [
         32,
         36
@@ -23414,6 +24473,8 @@
        "form": "πήγαμε",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "πηγαίνω",
+       "baseline_pos": "VERB",
        "span": [
         18,
         24
@@ -23684,6 +24745,8 @@
        "form": "Ἡ",
        "lemma": "ἡ",
        "pos": "ADP",
+       "baseline_lemma": "ἡ",
+       "baseline_pos": "ADP",
        "span": [
         0,
         1
@@ -23695,6 +24758,8 @@
        "form": "ἔφτιαξε",
        "lemma": "ἔφτιάζω",
        "pos": "VERB",
+       "baseline_lemma": "ἔφτιάζω",
+       "baseline_pos": "VERB",
        "span": [
         13,
         20
@@ -23706,6 +24771,8 @@
        "form": "ψωμὶ",
        "lemma": "ψωμὶ",
        "pos": "PRON",
+       "baseline_lemma": "ψωμὶ",
+       "baseline_pos": "PRON",
        "span": [
         21,
         25
@@ -23717,6 +24784,8 @@
        "form": "καὶ",
        "lemma": "καὶ",
        "pos": "ADP",
+       "baseline_lemma": "καὶ",
+       "baseline_pos": "ADP",
        "span": [
         26,
         29
@@ -23728,6 +24797,8 @@
        "form": "τὸ",
        "lemma": "τὸ",
        "pos": "PRON",
+       "baseline_lemma": "τὸ",
+       "baseline_pos": "PRON",
        "span": [
         30,
         32
@@ -23739,6 +24810,8 @@
        "form": "μοίρασε",
        "lemma": "μοιράζω",
        "pos": "VERB",
+       "baseline_lemma": "μοιράζω",
+       "baseline_pos": "VERB",
        "span": [
         33,
         40
@@ -23749,6 +24822,8 @@
        "form": "στὰ",
        "lemma": "σε",
        "pos": "ADP",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         41,
         44
@@ -23759,6 +24834,8 @@
        "form": "παιδιὰ",
        "lemma": "παιδιὰ",
        "pos": "NOUN",
+       "baseline_lemma": "παιδιὰ",
+       "baseline_pos": "NOUN",
        "span": [
         45,
         51
@@ -23770,6 +24847,8 @@
        "form": "τῆς",
        "lemma": "εγώ",
        "pos": "ADP",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "ADP",
        "span": [
         52,
         55
@@ -23781,6 +24860,8 @@
        "form": "γειτονιᾶς",
        "lemma": "γειτονιά",
        "pos": "NOUN",
+       "baseline_lemma": "γειτονιά",
+       "baseline_pos": "NOUN",
        "span": [
         56,
         65
@@ -23791,6 +24872,8 @@
        "form": "μητέρα",
        "lemma": "μητέρα",
        "pos": "NOUN",
+       "baseline_lemma": "μητέρα",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -24121,6 +25204,8 @@
        "form": "Εν",
        "lemma": "εν",
        "pos": "ADP",
+       "baseline_lemma": "εν",
+       "baseline_pos": "ADP",
        "span": [
         0,
         2
@@ -24131,6 +25216,8 @@
        "form": "τω",
        "lemma": "ο",
        "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         3,
         5
@@ -24141,6 +25228,8 @@
        "form": "μεταξύ",
        "lemma": "μεταξύ",
        "pos": "ADV",
+       "baseline_lemma": "μεταξύ",
+       "baseline_pos": "ADV",
        "span": [
         6,
         12
@@ -24151,6 +25240,8 @@
        "form": "εξ",
        "lemma": "εκ",
        "pos": "ADP",
+       "baseline_lemma": "εκ",
+       "baseline_pos": "ADP",
        "span": [
         36,
         38
@@ -24161,6 +25252,8 @@
        "form": "αιτίας",
        "lemma": "αιτία",
        "pos": "NOUN",
+       "baseline_lemma": "αιτία",
+       "baseline_pos": "NOUN",
        "span": [
         39,
         45
@@ -24171,6 +25264,8 @@
        "form": "ούτως",
        "lemma": "ούτωσ",
        "pos": "ADV",
+       "baseline_lemma": "ούτωσ",
+       "baseline_pos": "ADV",
        "span": [
         60,
         65
@@ -24181,6 +25276,8 @@
        "form": "άλλως",
        "lemma": "άλλωσ",
        "pos": "ADV",
+       "baseline_lemma": "άλλωσ",
+       "baseline_pos": "ADV",
        "span": [
         68,
         73
@@ -24191,6 +25288,8 @@
        "form": "απεργίας",
        "lemma": "απεργία",
        "pos": "NOUN",
+       "baseline_lemma": "απεργία",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         58
@@ -24201,6 +25300,8 @@
        "form": "αργούσε",
        "lemma": "αργώ",
        "pos": "VERB",
+       "baseline_lemma": "αργώ",
+       "baseline_pos": "VERB",
        "span": [
         77,
         84
@@ -24629,7 +25730,9 @@
       {
        "form": "email",
        "lemma": "email",
-       "pos": "NOUN",
+       "pos": "X",
+       "baseline_lemma": "email",
+       "baseline_pos": "NOUN",
        "span": [
         12,
         17
@@ -24640,6 +25743,8 @@
        "form": "manager",
        "lemma": "manager",
        "pos": "X",
+       "baseline_lemma": "manager",
+       "baseline_pos": "X",
        "span": [
         23,
         30
@@ -24649,7 +25754,9 @@
       {
        "form": "Instagram",
        "lemma": "instagram",
-       "pos": "X",
+       "pos": "PROPN",
+       "baseline_lemma": "instagram",
+       "baseline_pos": "X",
        "span": [
         63,
         72
@@ -24660,6 +25767,8 @@
        "form": "laptop",
        "lemma": "laptop",
        "pos": "X",
+       "baseline_lemma": "laptop",
+       "baseline_pos": "X",
        "span": [
         80,
         86
@@ -24670,6 +25779,8 @@
        "form": "ίντερνετ",
        "lemma": "ίντερνετ",
        "pos": "NOUN",
+       "baseline_lemma": "ίντερνοσ",
+       "baseline_pos": "ADJ",
        "span": [
         100,
         108
@@ -24680,6 +25791,8 @@
        "form": "φωτογραφίες",
        "lemma": "φωτογραφία",
        "pos": "NOUN",
+       "baseline_lemma": "φωτογραφία",
+       "baseline_pos": "NOUN",
        "span": [
         47,
         58
@@ -24690,6 +25803,8 @@
        "form": "ανέβασα",
        "lemma": "ανεβάζω",
        "pos": "VERB",
+       "baseline_lemma": "αναβάζω",
+       "baseline_pos": "VERB",
        "span": [
         35,
         42
@@ -24700,6 +25815,8 @@
        "form": "έπεσε",
        "lemma": "πέφτω",
        "pos": "VERB",
+       "baseline_lemma": "πέφτω",
+       "baseline_pos": "VERB",
        "span": [
         109,
         114
@@ -24710,6 +25827,8 @@
        "form": "Έστειλα",
        "lemma": "στέλνω",
        "pos": "VERB",
+       "baseline_lemma": "έστω",
+       "baseline_pos": "VERB",
        "span": [
         0,
         7
@@ -25074,6 +26193,8 @@
        "form": "Γιώργος",
        "lemma": "γιώργοσ",
        "pos": "PROPN",
+       "baseline_lemma": "γιώργοσ",
+       "baseline_pos": "PROPN",
        "span": [
         2,
         9
@@ -25084,6 +26205,8 @@
        "form": "Μαρία",
        "lemma": "μαρία",
        "pos": "PROPN",
+       "baseline_lemma": "μαρία",
+       "baseline_pos": "PROPN",
        "span": [
         16,
         21
@@ -25094,6 +26217,8 @@
        "form": "Θεσσαλονίκη",
        "lemma": "θεσσαλονίκη",
        "pos": "PROPN",
+       "baseline_lemma": "θεσσαλονίκη",
+       "baseline_pos": "PROPN",
        "span": [
         34,
         45
@@ -25104,6 +26229,8 @@
        "form": "Κρήτη",
        "lemma": "κρήτη",
        "pos": "PROPN",
+       "baseline_lemma": "κρήτη",
+       "baseline_pos": "PROPN",
        "span": [
         75,
         80
@@ -25114,6 +26241,8 @@
        "form": "αδελφός",
        "lemma": "αδελφόσ",
        "pos": "NOUN",
+       "baseline_lemma": "αδελφόσ",
+       "baseline_pos": "NOUN",
        "span": [
         53,
         60
@@ -25124,6 +26253,8 @@
        "form": "ζει",
        "lemma": "ζω",
        "pos": "VERB",
+       "baseline_lemma": "ζω",
+       "baseline_pos": "VERB",
        "span": [
         66,
         69
@@ -25134,6 +26265,8 @@
        "form": "έμειναν",
        "lemma": "μένω",
        "pos": "VERB",
+       "baseline_lemma": "μένω",
+       "baseline_pos": "VERB",
        "span": [
         22,
         29
@@ -25240,6 +26373,8 @@
        "form": "κύριε",
        "lemma": "κύριοσ",
        "pos": "NOUN",
+       "baseline_lemma": "κύριοσ",
+       "baseline_pos": "NOUN",
        "span": [
         10,
         15
@@ -25250,6 +26385,8 @@
        "form": "Παπαδόπουλε",
        "lemma": "παπαδόπουλοσ",
        "pos": "PROPN",
+       "baseline_lemma": "παπαδόπουλοσ",
+       "baseline_pos": "NOUN",
        "span": [
         16,
         27
@@ -25259,7 +26396,9 @@
       {
        "form": "Καλημέρα",
        "lemma": "καλημέρα",
-       "pos": "VERB",
+       "pos": "NOUN",
+       "baseline_lemma": "καλημέρα",
+       "baseline_pos": "VERB",
        "span": [
         0,
         8
@@ -25427,6 +26566,8 @@
        "form": "Γιώργο",
        "lemma": "γιώργοσ",
        "pos": "PROPN",
+       "baseline_lemma": "γιώργοσ",
+       "baseline_pos": "PROPN",
        "span": [
         29,
         35
@@ -25436,7 +26577,9 @@
       {
        "form": "κύριο",
        "lemma": "κύριοσ",
-       "pos": "ADJ",
+       "pos": "NOUN",
+       "baseline_lemma": "κύριοσ",
+       "baseline_pos": "ADJ",
        "span": [
         62,
         67
@@ -25447,6 +26590,8 @@
        "form": "φέρε",
        "lemma": "φέρνω",
        "pos": "VERB",
+       "baseline_lemma": "φέρω",
+       "baseline_pos": "VERB",
        "span": [
         37,
         41
@@ -25457,6 +26602,8 @@
        "form": "καρέκλα",
        "lemma": "καρέκλα",
        "pos": "NOUN",
+       "baseline_lemma": "καρέκλο",
+       "baseline_pos": "NOUN",
        "span": [
         46,
         53
@@ -25777,6 +26924,8 @@
        "form": "Βουλή",
        "lemma": "βουλή",
        "pos": "NOUN",
+       "baseline_lemma": "βουλή",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         7
@@ -25787,6 +26936,8 @@
        "form": "Πανεπιστημίου",
        "lemma": "πανεπιστήμιο",
        "pos": "NOUN",
+       "baseline_lemma": "πανεπιστήμιο",
+       "baseline_pos": "NOUN",
        "span": [
         42,
         55
@@ -25797,6 +26948,8 @@
        "form": "Αθηνών",
        "lemma": "αθήνα",
        "pos": "PROPN",
+       "baseline_lemma": "αθήνα",
+       "baseline_pos": "PROPN",
        "span": [
         56,
         62
@@ -25807,6 +26960,8 @@
        "form": "Σύνταγμα",
        "lemma": "σύνταγμα",
        "pos": "PROPN",
+       "baseline_lemma": "σύνταγμα",
+       "baseline_pos": "NOUN",
        "span": [
         91,
         99
@@ -25817,6 +26972,8 @@
        "form": "ψήφισε",
        "lemma": "ψηφίζω",
        "pos": "VERB",
+       "baseline_lemma": "ψηφίζω",
+       "baseline_pos": "VERB",
        "span": [
         8,
         14
@@ -25827,6 +26984,8 @@
        "form": "νόμο",
        "lemma": "νόμοσ",
        "pos": "NOUN",
+       "baseline_lemma": "νόμοσ",
+       "baseline_pos": "NOUN",
        "span": [
         19,
         23
@@ -25837,6 +26996,8 @@
        "form": "φοιτητές",
        "lemma": "φοιτητήσ",
        "pos": "NOUN",
+       "baseline_lemma": "φοιτητήσ",
+       "baseline_pos": "NOUN",
        "span": [
         29,
         37
@@ -25847,6 +27008,8 @@
        "form": "διαμαρτυρήθηκαν",
        "lemma": "διαμαρτύρομαι",
        "pos": "VERB",
+       "baseline_lemma": "διαμαρτύρομαι",
+       "baseline_pos": "VERB",
        "span": [
         63,
         78
@@ -26209,6 +27372,8 @@
        "form": "Ελπίδα",
        "lemma": "ελπίδα",
        "pos": "PROPN",
+       "baseline_lemma": "ελπίδα",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         8
@@ -26219,6 +27384,8 @@
        "form": "Νίκη",
        "lemma": "νίκη",
        "pos": "PROPN",
+       "baseline_lemma": "νίκη",
+       "baseline_pos": "NOUN",
        "span": [
         15,
         19
@@ -26229,6 +27396,8 @@
        "form": "νίκη",
        "lemma": "νίκη",
        "pos": "NOUN",
+       "baseline_lemma": "νίκη",
+       "baseline_pos": "NOUN",
        "span": [
         33,
         37
@@ -26239,6 +27408,8 @@
        "form": "ελπίδα",
        "lemma": "ελπίδα",
        "pos": "NOUN",
+       "baseline_lemma": "ελπίδα",
+       "baseline_pos": "NOUN",
        "span": [
         73,
         79
@@ -26249,6 +27420,8 @@
        "form": "χαρά",
        "lemma": "χαρά",
        "pos": "NOUN",
+       "baseline_lemma": "χαρά",
+       "baseline_pos": "NOUN",
        "span": [
         64,
         68
@@ -26259,6 +27432,8 @@
        "form": "γιόρτασαν",
        "lemma": "γιορτάζω",
        "pos": "VERB",
+       "baseline_lemma": "γιορτάζω",
+       "baseline_pos": "VERB",
        "span": [
         20,
         29
@@ -26269,6 +27444,8 @@
        "form": "ομάδας",
        "lemma": "ομάδα",
        "pos": "NOUN",
+       "baseline_lemma": "ομάδα",
+       "baseline_pos": "NOUN",
        "span": [
         42,
         48
@@ -26279,6 +27456,8 @@
        "form": "μέλλον",
        "lemma": "μέλλον",
        "pos": "NOUN",
+       "baseline_lemma": "μέλλον",
+       "baseline_pos": "NOUN",
        "span": [
         87,
         93
@@ -26548,6 +27727,8 @@
        "form": "Άνοιξη",
        "lemma": "άνοιξη",
        "pos": "PROPN",
+       "baseline_lemma": "άνοιξη",
+       "baseline_pos": "NOUN",
        "span": [
         0,
         6
@@ -26558,6 +27739,8 @@
        "form": "άνοιξης",
        "lemma": "άνοιξη",
        "pos": "NOUN",
+       "baseline_lemma": "άνοιξη",
+       "baseline_pos": "NOUN",
        "span": [
         66,
         73
@@ -26568,6 +27751,8 @@
        "form": "γεννήθηκε",
        "lemma": "γεννώ",
        "pos": "VERB",
+       "baseline_lemma": "γεννώ",
+       "baseline_pos": "VERB",
        "span": [
         37,
         46
@@ -26579,6 +27764,8 @@
        "form": "ονόμασαν",
        "lemma": "ονομάζω",
        "pos": "VERB",
+       "baseline_lemma": "ονομάζω",
+       "baseline_pos": "VERB",
        "span": [
         7,
         15
@@ -26589,6 +27776,8 @@
        "form": "κόρη",
        "lemma": "κόρη",
        "pos": "NOUN",
+       "baseline_lemma": "κόρη",
+       "baseline_pos": "NOUN",
        "span": [
         20,
         24
@@ -26599,6 +27788,8 @@
        "form": "πρώτη",
        "lemma": "πρώτοσ",
        "pos": "ADJ",
+       "baseline_lemma": "πρώτοσ",
+       "baseline_pos": "ADJ",
        "span": [
         51,
         56
@@ -26609,6 +27800,8 @@
        "form": "μέρα",
        "lemma": "μέρα",
        "pos": "NOUN",
+       "baseline_lemma": "μέρα",
+       "baseline_pos": "NOUN",
        "span": [
         57,
         61
@@ -26681,6 +27874,8 @@
        "form": "Σήμερα",
        "lemma": "σήμερα",
        "pos": "ADV",
+       "baseline_lemma": "σήμερα",
+       "baseline_pos": "ADV",
        "span": [
         0,
         6
@@ -26691,6 +27886,8 @@
        "form": "βρέχει",
        "lemma": "βρέχω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         7,
         13
@@ -26773,6 +27970,8 @@
        "form": "Χθες",
        "lemma": "χθεσ",
        "pos": "ADV",
+       "baseline_lemma": "χθεσ",
+       "baseline_pos": "ADV",
        "span": [
         15,
         19
@@ -26783,6 +27982,8 @@
        "form": "είχε",
        "lemma": "έχω",
        "pos": "VERB",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "VERB",
        "span": [
         20,
         24
@@ -26793,6 +27994,8 @@
        "form": "ήλιο",
        "lemma": "ήλιοσ",
        "pos": "NOUN",
+       "baseline_lemma": "ήλιο",
+       "baseline_pos": "NOUN",
        "span": [
         25,
         29
@@ -26976,6 +28179,8 @@
        "form": "Αύριο",
        "lemma": "αύριο",
        "pos": "ADV",
+       "baseline_lemma": "αύριο",
+       "baseline_pos": "ADV",
        "span": [
         31,
         36
@@ -26986,6 +28191,8 @@
        "form": "λένε",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         38,
         42
@@ -26997,6 +28204,8 @@
        "form": "χιονίσει",
        "lemma": "χιονίζω",
        "pos": "VERB",
+       "baseline_lemma": "χιονίζω",
+       "baseline_pos": "VERB",
        "span": [
         47,
         55
@@ -27007,6 +28216,8 @@
        "form": "Πάρνηθα",
        "lemma": "πάρνηθα",
        "pos": "PROPN",
+       "baseline_lemma": "πάρνηθα",
+       "baseline_pos": "PROPN",
        "span": [
         61,
         68
@@ -27295,8 +28506,10 @@
      "targets": [
       {
        "form": "Οικονόμου",
-       "lemma": "οικόνομοσ",
+       "lemma": "οικονόμου",
        "pos": "PROPN",
+       "baseline_lemma": "οικόνομοσ",
+       "baseline_pos": "PROPN",
        "span": [
         8,
         17
@@ -27305,8 +28518,10 @@
       },
       {
        "form": "Ψαρά",
-       "lemma": "ψαρά",
+       "lemma": "ψαράσ",
        "pos": "PROPN",
+       "baseline_lemma": "ψαρά",
+       "baseline_pos": "PROPN",
        "span": [
         38,
         42
@@ -27315,8 +28530,10 @@
       },
       {
        "form": "Μαυρίδη",
-       "lemma": "μαυρίδη",
+       "lemma": "μαυρίδησ",
        "pos": "PROPN",
+       "baseline_lemma": "μαυρίδη",
+       "baseline_pos": "PROPN",
        "span": [
         58,
         65
@@ -27327,6 +28544,8 @@
        "form": "κυρία",
        "lemma": "κυρία",
        "pos": "NOUN",
+       "baseline_lemma": "κυρία",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         7
@@ -27336,7 +28555,9 @@
       {
        "form": "κύριο",
        "lemma": "κύριοσ",
-       "pos": "ADJ",
+       "pos": "NOUN",
+       "baseline_lemma": "κύριοσ",
+       "baseline_pos": "ADJ",
        "span": [
         32,
         37
@@ -27347,6 +28568,8 @@
        "form": "γιατρό",
        "lemma": "γιατρόσ",
        "pos": "NOUN",
+       "baseline_lemma": "γιατρόσ",
+       "baseline_pos": "NOUN",
        "span": [
         51,
         57
@@ -27357,6 +28580,8 @@
        "form": "γραφείο",
        "lemma": "γραφείο",
        "pos": "NOUN",
+       "baseline_lemma": "γραφείο",
+       "baseline_pos": "NOUN",
        "span": [
         70,
         77
@@ -27367,6 +28592,8 @@
        "form": "συνάντησε",
        "lemma": "συναντώ",
        "pos": "VERB",
+       "baseline_lemma": "συναντώ",
+       "baseline_pos": "VERB",
        "span": [
         18,
         27
@@ -27740,6 +28967,8 @@
        "form": "πήρε",
        "lemma": "παίρνω",
        "pos": "VERB",
+       "baseline_lemma": "παίρνω",
+       "baseline_pos": "VERB",
        "span": [
         27,
         31
@@ -27750,6 +28979,8 @@
        "form": "βουνά",
        "lemma": "βουνό",
        "pos": "NOUN",
+       "baseline_lemma": "βουνό",
+       "baseline_pos": "NOUN",
        "span": [
         35,
         40
@@ -27760,6 +28991,8 @@
        "form": "πήραμε",
        "lemma": "παίρνω",
        "pos": "VERB",
+       "baseline_lemma": "παίρνω",
+       "baseline_pos": "VERB",
        "span": [
         48,
         54
@@ -27770,6 +29003,8 @@
        "form": "βουνά",
        "lemma": "βουνό",
        "pos": "NOUN",
+       "baseline_lemma": "βουνό",
+       "baseline_pos": "NOUN",
        "span": [
         75,
         80
@@ -27780,6 +29015,8 @@
        "form": "Ηπείρου",
        "lemma": "ήπειροσ",
        "pos": "PROPN",
+       "baseline_lemma": "ήπειροσ",
+       "baseline_pos": "PROPN",
        "span": [
         85,
         92
@@ -27790,6 +29027,8 @@
        "form": "λεωφορείο",
        "lemma": "λεωφορείο",
        "pos": "NOUN",
+       "baseline_lemma": "λεωφορείο",
+       "baseline_pos": "NOUN",
        "span": [
         58,
         67
@@ -27800,6 +29039,8 @@
        "form": "έχασε",
        "lemma": "χάνω",
        "pos": "VERB",
+       "baseline_lemma": "χάνω",
+       "baseline_pos": "VERB",
        "span": [
         5,
         10
@@ -27909,7 +29150,10 @@
        "surface": "πλάκα",
        "raw_lemma": "πλάκα",
        "canonical_lemma": "πλάκα",
+       "baseline_raw_lemma": "πλάκα·",
+       "baseline_canonical_lemma": "πλάκα",
        "pos": "NOUN",
+       "repaired": true,
        "span": [
         25,
         30
@@ -27923,6 +29167,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         30,
         31
@@ -28057,6 +29302,8 @@
        "form": "κάνει",
        "lemma": "κάνω",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         19,
         24
@@ -28067,6 +29314,8 @@
        "form": "πλάκα",
        "lemma": "πλάκα",
        "pos": "NOUN",
+       "baseline_lemma": "πλάκα",
+       "baseline_pos": "ADV",
        "span": [
         25,
         30
@@ -28077,6 +29326,8 @@
        "form": "πλάκα",
        "lemma": "πλάκα",
        "pos": "NOUN",
+       "baseline_lemma": "πλάκα",
+       "baseline_pos": "NOUN",
        "span": [
         34,
         39
@@ -28087,6 +29338,8 @@
        "form": "πιστεύεις",
        "lemma": "πιστεύω",
        "pos": "VERB",
+       "baseline_lemma": "πιστεύω",
+       "baseline_pos": "VERB",
        "span": [
         8,
         17
@@ -28097,6 +29350,8 @@
        "form": "πεζοδρομίου",
        "lemma": "πεζοδρόμιο",
        "pos": "NOUN",
+       "baseline_lemma": "πεζοδρόμιο",
+       "baseline_pos": "NOUN",
        "span": [
         44,
         55
@@ -28107,6 +29362,8 @@
        "form": "έσπασε",
        "lemma": "σπάω",
        "pos": "VERB",
+       "baseline_lemma": "σπάττω",
+       "baseline_pos": "VERB",
        "span": [
         56,
         62
@@ -28223,7 +29480,10 @@
        "surface": "δίνει",
        "raw_lemma": "δίνω",
        "canonical_lemma": "δίνω",
+       "baseline_raw_lemma": "δίνει·",
+       "baseline_canonical_lemma": "δίνει",
        "pos": "VERB",
+       "repaired": true,
        "span": [
         23,
         28
@@ -28241,6 +29501,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         28,
         29
@@ -28419,6 +29680,8 @@
        "form": "δίνει",
        "lemma": "δίνω",
        "pos": "VERB",
+       "baseline_lemma": "δίνει",
+       "baseline_pos": "NOUN",
        "span": [
         23,
         28
@@ -28427,8 +29690,10 @@
       },
       {
        "form": "τη",
-       "lemma": "ο",
-       "pos": "DET",
+       "lemma": "αυτόσ",
+       "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         20,
         22
@@ -28439,6 +29704,8 @@
        "form": "δίνει",
        "lemma": "δίνω",
        "pos": "VERB",
+       "baseline_lemma": "δίνω",
+       "baseline_pos": "VERB",
        "span": [
         51,
         56
@@ -28449,6 +29716,8 @@
        "form": "θόρυβος",
        "lemma": "θόρυβοσ",
        "pos": "NOUN",
+       "baseline_lemma": "θόρυβοσ",
+       "baseline_pos": "NOUN",
        "span": [
         8,
         15
@@ -28459,6 +29728,8 @@
        "form": "συμβουλές",
        "lemma": "συμβουλή",
        "pos": "NOUN",
+       "baseline_lemma": "συμβουλή",
+       "baseline_pos": "NOUN",
        "span": [
         69,
         78
@@ -28469,6 +29740,8 @@
        "form": "καλές",
        "lemma": "καλόσ",
        "pos": "ADJ",
+       "baseline_lemma": "καλόσ",
+       "baseline_pos": "ADJ",
        "span": [
         63,
         68
@@ -28479,6 +29752,8 @@
        "form": "αντίθετα",
        "lemma": "αντίθετα",
        "pos": "ADV",
+       "baseline_lemma": "αντίθετα",
+       "baseline_pos": "ADV",
        "span": [
         30,
         38
@@ -28763,6 +30038,8 @@
        "form": "πάτησα",
        "lemma": "πατάω",
        "pos": "VERB",
+       "baseline_lemma": "παθώ",
+       "baseline_pos": "VERB",
        "span": [
         4,
         10
@@ -28771,8 +30048,10 @@
       },
       {
        "form": "Την",
-       "lemma": "ο",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "PRON",
        "span": [
         0,
         3
@@ -28783,6 +30062,8 @@
        "form": "αγγελία",
        "lemma": "αγγελία",
        "pos": "NOUN",
+       "baseline_lemma": "αγγελία",
+       "baseline_pos": "NOUN",
        "span": [
         24,
         31
@@ -28793,6 +30074,8 @@
        "form": "πλήρωσα",
        "lemma": "πληρώνω",
        "pos": "VERB",
+       "baseline_lemma": "πλήτω",
+       "baseline_pos": "VERB",
        "span": [
         36,
         43
@@ -28803,6 +30086,8 @@
        "form": "κινητό",
        "lemma": "κινητό",
        "pos": "NOUN",
+       "baseline_lemma": "κινητό",
+       "baseline_pos": "NOUN",
        "span": [
         52,
         58
@@ -28813,6 +30098,8 @@
        "form": "πίστεψα",
        "lemma": "πιστεύω",
        "pos": "VERB",
+       "baseline_lemma": "πιστεύω",
+       "baseline_pos": "VERB",
        "span": [
         12,
         19
@@ -28958,6 +30245,8 @@
        "form": "πατάς",
        "lemma": "πατάω",
        "pos": "VERB",
+       "baseline_lemma": "παίαω",
+       "baseline_pos": "VERB",
        "span": [
         87,
         92
@@ -28968,6 +30257,8 @@
        "form": "Πρόσεχε",
        "lemma": "προσέχω",
        "pos": "VERB",
+       "baseline_lemma": "προσέχω",
+       "baseline_pos": "VERB",
        "span": [
         75,
         82
@@ -28978,6 +30269,8 @@
        "form": "βράχο",
        "lemma": "βράχοσ",
        "pos": "NOUN",
+       "baseline_lemma": "βράχοσ",
+       "baseline_pos": "NOUN",
        "span": [
         98,
         103
@@ -29333,6 +30626,8 @@
        "form": "έφτιαξαν",
        "lemma": "φτιάχνω",
        "pos": "VERB",
+       "baseline_lemma": "φτιάχνω",
+       "baseline_pos": "VERB",
        "span": [
         22,
         30
@@ -29341,8 +30636,10 @@
       },
       {
        "form": "τα",
-       "lemma": "εγώ",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         19,
         21
@@ -29353,6 +30650,8 @@
        "form": "έφτιαξαν",
        "lemma": "φτιάχνω",
        "pos": "VERB",
+       "baseline_lemma": "φτιάχνω",
+       "baseline_pos": "VERB",
        "span": [
         64,
         72
@@ -29363,6 +30662,8 @@
        "form": "Ζωή",
        "lemma": "ζωή",
        "pos": "PROPN",
+       "baseline_lemma": "ζωή",
+       "baseline_pos": "NOUN",
        "span": [
         15,
         18
@@ -29373,6 +30674,8 @@
        "form": "καλοκαίρι",
        "lemma": "καλοκαίρι",
        "pos": "NOUN",
+       "baseline_lemma": "καλοκαίρι",
+       "baseline_pos": "NOUN",
        "span": [
         34,
         43
@@ -29383,6 +30686,8 @@
        "form": "γονείς",
        "lemma": "γονέασ",
        "pos": "NOUN",
+       "baseline_lemma": "γονέασ",
+       "baseline_pos": "NOUN",
        "span": [
         52,
         58
@@ -29393,6 +30698,8 @@
        "form": "κουζίνα",
        "lemma": "κουζίνα",
        "pos": "NOUN",
+       "baseline_lemma": "κουζίνα",
+       "baseline_pos": "NOUN",
        "span": [
         88,
         95
@@ -29543,7 +30850,10 @@
        "surface": "κατάφερε",
        "raw_lemma": "καταφέρνω",
        "canonical_lemma": "καταφέρνω",
+       "baseline_raw_lemma": "κατάφερο",
+       "baseline_canonical_lemma": "κατάφερο",
        "pos": "VERB",
+       "repaired": true,
        "span": [
         39,
         47
@@ -29561,6 +30871,7 @@
        "raw_lemma": "·",
        "canonical_lemma": "·",
        "pos": "PUNCT",
+       "repaired": true,
        "span": [
         47,
         48
@@ -29696,6 +31007,8 @@
        "form": "κατάφερε",
        "lemma": "καταφέρνω",
        "pos": "VERB",
+       "baseline_lemma": "κατάφερο",
+       "baseline_pos": "NOUN",
        "span": [
         39,
         47
@@ -29706,6 +31019,8 @@
        "form": "κατάφερε",
        "lemma": "καταφέρνω",
        "pos": "VERB",
+       "baseline_lemma": "καταφέρνω",
+       "baseline_pos": "VERB",
        "span": [
         53,
         61
@@ -29714,8 +31029,10 @@
       },
       {
        "form": "τα",
-       "lemma": "ο",
-       "pos": "DET",
+       "lemma": "αυτόσ",
+       "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "DET",
        "span": [
         36,
         38
@@ -29726,6 +31043,8 @@
        "form": "δυσκολεύτηκε",
        "lemma": "δυσκολεύω",
        "pos": "VERB",
+       "baseline_lemma": "δυσκολεύω",
+       "baseline_pos": "VERB",
        "span": [
         10,
         22
@@ -29737,6 +31056,8 @@
        "form": "τελικά",
        "lemma": "τελικά",
        "pos": "ADV",
+       "baseline_lemma": "τελικά",
+       "baseline_pos": "ADV",
        "span": [
         29,
         35
@@ -29747,6 +31068,8 @@
        "form": "αρχή",
        "lemma": "αρχή",
        "pos": "NOUN",
+       "baseline_lemma": "αρχή",
+       "baseline_pos": "NOUN",
        "span": [
         5,
         9
@@ -29757,6 +31080,8 @@
        "form": "βρει",
        "lemma": "βρίσκω",
        "pos": "VERB",
+       "baseline_lemma": "βρίσκω",
+       "baseline_pos": "VERB",
        "span": [
         70,
         74
@@ -30120,6 +31445,8 @@
        "form": "πειράζει",
        "lemma": "πειράζω",
        "pos": "VERB",
+       "baseline_lemma": "πειράζω",
+       "baseline_pos": "VERB",
        "span": [
         4,
         12
@@ -30129,7 +31456,9 @@
       {
        "form": "μία",
        "lemma": "ένασ",
-       "pos": "DET",
+       "pos": "NUM",
+       "baseline_lemma": "ένασ",
+       "baseline_pos": "DET",
        "span": [
         31,
         34
@@ -30140,6 +31469,8 @@
        "form": "κάτω",
        "lemma": "κάτω",
        "pos": "ADV",
+       "baseline_lemma": "κάτω",
+       "baseline_pos": "ADV",
        "span": [
         40,
         44
@@ -30150,6 +31481,8 @@
        "form": "κάτω",
        "lemma": "κάτω",
        "pos": "ADV",
+       "baseline_lemma": "κάτω",
+       "baseline_pos": "ADV",
        "span": [
         45,
         49
@@ -30160,6 +31493,8 @@
        "form": "άλλο",
        "lemma": "άλλοσ",
        "pos": "PRON",
+       "baseline_lemma": "άλλοσ",
+       "baseline_pos": "PRON",
        "span": [
         56,
         60
@@ -30170,6 +31505,8 @@
        "form": "δύσκολο",
        "lemma": "δύσκολοσ",
        "pos": "ADJ",
+       "baseline_lemma": "δύσκολοσ",
+       "baseline_pos": "ADJ",
        "span": [
         66,
         73
@@ -30180,6 +31517,8 @@
        "form": "έφτιαξα",
        "lemma": "φτιάχνω",
        "pos": "VERB",
+       "baseline_lemma": "φτάνω",
+       "baseline_pos": "VERB",
        "span": [
         17,
         24
@@ -30190,12 +31529,28 @@
        "form": "ήταν",
        "lemma": "είμαι",
        "pos": "AUX",
+       "baseline_lemma": "είμαι",
+       "baseline_pos": "AUX",
        "span": [
         74,
         78
        ],
        "vocabulary": false
       }
+     ]
+    }
+   ],
+   "idioms": [
+    {
+     "headword": "στο κάτω κάτω",
+     "words": [
+      "στο",
+      "κάτω",
+      "κάτω"
+     ],
+     "span": [
+      36,
+      49
      ]
     }
    ]
@@ -30468,6 +31823,8 @@
        "form": "Πού",
        "lemma": "πού",
        "pos": "ADV",
+       "baseline_lemma": "πού",
+       "baseline_pos": "ADV",
        "span": [
         0,
         3
@@ -30478,6 +31835,8 @@
        "form": "πού",
        "lemma": "πού",
        "pos": "ADV",
+       "baseline_lemma": "πού",
+       "baseline_pos": "ADV",
        "span": [
         8,
         11
@@ -30488,6 +31847,8 @@
        "form": "πάση",
        "lemma": "πασ",
        "pos": "ADJ",
+       "baseline_lemma": "πασ",
+       "baseline_pos": "ADJ",
        "span": [
         30,
         34
@@ -30499,6 +31860,8 @@
        "form": "περιπτώσει",
        "lemma": "περίπτωση",
        "pos": "NOUN",
+       "baseline_lemma": "περιπτώσει",
+       "baseline_pos": "NOUN",
        "span": [
         35,
         45
@@ -30509,6 +31872,8 @@
        "form": "τηλεφωνεί",
        "lemma": "τηλεφωνώ",
        "pos": "VERB",
+       "baseline_lemma": "τηλεφωνώ",
+       "baseline_pos": "VERB",
        "span": [
         16,
         25
@@ -30519,6 +31884,8 @@
        "form": "δούμε",
        "lemma": "βλέπω",
        "pos": "VERB",
+       "baseline_lemma": "βλέπω",
+       "baseline_pos": "VERB",
        "span": [
         54,
         59
@@ -30529,6 +31896,8 @@
        "form": "Χριστούγεννα",
        "lemma": "χριστούγεννα",
        "pos": "PROPN",
+       "baseline_lemma": "χριστούγεννα",
+       "baseline_pos": "PROPN",
        "span": [
         63,
         75
@@ -30539,12 +31908,28 @@
        "form": "εν",
        "lemma": "εν",
        "pos": "ADP",
+       "baseline_lemma": "εν",
+       "baseline_pos": "ADP",
        "span": [
         27,
         29
        ],
        "vocabulary": false
       }
+     ]
+    }
+   ],
+   "idioms": [
+    {
+     "headword": "εν πάση περιπτώσει",
+     "words": [
+      "εν",
+      "πάση",
+      "περιπτώσει"
+     ],
+     "span": [
+      27,
+      45
      ]
     }
    ]
@@ -30645,8 +32030,10 @@
      "targets": [
       {
        "form": "'ναι",
-       "lemma": "'ναι",
+       "lemma": "είμαι",
        "pos": "AUX",
+       "baseline_lemma": "'ναι",
+       "baseline_pos": "AUX",
        "span": [
         4,
         8
@@ -30655,8 +32042,10 @@
       },
       {
        "form": "Κώστας",
-       "lemma": "κώστα",
+       "lemma": "κώστασ",
        "pos": "PROPN",
+       "baseline_lemma": "κώστα",
+       "baseline_pos": "PROPN",
        "span": [
         11,
         17
@@ -30791,6 +32180,8 @@
        "form": "λες",
        "lemma": "λέω",
        "pos": "VERB",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "VERB",
        "span": [
         22,
         25
@@ -30801,6 +32192,8 @@
        "form": "'ρθει",
        "lemma": "έρχομαι",
        "pos": "VERB",
+       "baseline_lemma": "λρνω",
+       "baseline_pos": "VERB",
        "span": [
         30,
         35
@@ -30811,6 +32204,8 @@
        "form": "απόψε",
        "lemma": "απόψε",
        "pos": "ADV",
+       "baseline_lemma": "άποψη",
+       "baseline_pos": "NOUN",
        "span": [
         36,
         41
@@ -30821,6 +32216,8 @@
        "form": "Τι",
        "lemma": "τι",
        "pos": "PRON",
+       "baseline_lemma": "τι",
+       "baseline_pos": "PRON",
        "span": [
         19,
         21
@@ -30982,6 +32379,8 @@
        "form": "Έλα",
        "lemma": "έλοσ",
        "pos": "PRON",
+       "baseline_lemma": "έλοσ",
+       "baseline_pos": "PRON",
        "span": [
         0,
         3
@@ -30992,7 +32391,9 @@
       {
        "form": "ρε",
        "lemma": "ρε",
-       "pos": "PRON",
+       "pos": "INTJ",
+       "baseline_lemma": "ρε",
+       "baseline_pos": "PRON",
        "span": [
         4,
         6
@@ -31003,6 +32404,8 @@
        "form": "πάμε",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "παίνω",
+       "baseline_pos": "VERB",
        "span": [
         13,
         17
@@ -31013,6 +32416,8 @@
        "form": "φίλε",
        "lemma": "φίλοσ",
        "pos": "NOUN",
+       "baseline_lemma": "φίνω",
+       "baseline_pos": "VERB",
        "span": [
         7,
         11
@@ -31023,6 +32428,8 @@
        "form": "καφέ",
        "lemma": "καφέσ",
        "pos": "NOUN",
+       "baseline_lemma": "καφέ",
+       "baseline_pos": "NOUN",
        "span": [
         22,
         26
@@ -31181,6 +32588,8 @@
        "form": "μωρέ",
        "lemma": "μωρέ",
        "pos": "INTJ",
+       "baseline_lemma": "μέρω",
+       "baseline_pos": "VERB",
        "span": [
         42,
         46
@@ -31191,6 +32600,8 @@
        "form": "βαριέσαι",
        "lemma": "βαριέμαι",
        "pos": "VERB",
+       "baseline_lemma": "βαριέμαι",
+       "baseline_pos": "VERB",
        "span": [
         32,
         40
@@ -31588,6 +32999,8 @@
        "form": "οικία",
        "lemma": "οικία",
        "pos": "NOUN",
+       "baseline_lemma": "οικία",
+       "baseline_pos": "NOUN",
        "span": [
         2,
         7
@@ -31598,6 +33011,8 @@
        "form": "σπίτι",
        "lemma": "σπίτι",
        "pos": "NOUN",
+       "baseline_lemma": "σπίτι",
+       "baseline_pos": "NOUN",
        "span": [
         26,
         31
@@ -31608,6 +33023,8 @@
        "form": "νερό",
        "lemma": "νερό",
        "pos": "NOUN",
+       "baseline_lemma": "νερό",
+       "baseline_pos": "NOUN",
        "span": [
         42,
         46
@@ -31618,6 +33035,8 @@
        "form": "ύδατος",
        "lemma": "ύδωρ",
        "pos": "NOUN",
+       "baseline_lemma": "ύδατοσ",
+       "baseline_pos": "NOUN",
        "span": [
         62,
         68
@@ -31628,6 +33047,8 @@
        "form": "ανάλυση",
        "lemma": "ανάλυση",
        "pos": "NOUN",
+       "baseline_lemma": "ανάλυση",
+       "baseline_pos": "NOUN",
        "span": [
         50,
         57
@@ -31638,6 +33059,8 @@
        "form": "έδειξε",
        "lemma": "δείχνω",
        "pos": "VERB",
+       "baseline_lemma": "δείχνω",
+       "baseline_pos": "VERB",
        "span": [
         69,
         75
@@ -31648,6 +33071,8 @@
        "form": "καθαρό",
        "lemma": "καθαρόσ",
        "pos": "ADJ",
+       "baseline_lemma": "καθάροσ",
+       "baseline_pos": "ADJ",
        "span": [
         85,
         91
@@ -31658,6 +33083,8 @@
        "form": "απλό",
        "lemma": "απλόσ",
        "pos": "ADJ",
+       "baseline_lemma": "απλόσ",
+       "baseline_pos": "ADJ",
        "span": [
         21,
         25
@@ -31939,6 +33366,8 @@
        "form": "Ευχαρίστως",
        "lemma": "ευχαρίστωσ",
        "pos": "ADV",
+       "baseline_lemma": "ευχαρίστωσ",
+       "baseline_pos": "ADV",
        "span": [
         0,
         10
@@ -31949,6 +33378,8 @@
        "form": "ενώπιον",
        "lemma": "ενώπιον",
        "pos": "ADP",
+       "baseline_lemma": "ενώπιον",
+       "baseline_pos": "ADP",
        "span": [
         51,
         58
@@ -31959,6 +33390,8 @@
        "form": "λόγω",
        "lemma": "λόγω",
        "pos": "ADP",
+       "baseline_lemma": "λόγω",
+       "baseline_pos": "ADP",
        "span": [
         71,
         75
@@ -31969,6 +33402,8 @@
        "form": "καταθέσω",
        "lemma": "καταθέτω",
        "pos": "VERB",
+       "baseline_lemma": "καταθέτω",
+       "baseline_pos": "VERB",
        "span": [
         42,
         50
@@ -31979,6 +33414,8 @@
        "form": "βοηθήσω",
        "lemma": "βοηθώ",
        "pos": "VERB",
+       "baseline_lemma": "βοηθώ",
+       "baseline_pos": "VERB",
        "span": [
         18,
         25
@@ -31990,6 +33427,8 @@
        "form": "δικαστή",
        "lemma": "δικαστήσ",
        "pos": "NOUN",
+       "baseline_lemma": "δικαστήσ",
+       "baseline_pos": "NOUN",
        "span": [
         63,
         70
@@ -32000,6 +33439,8 @@
        "form": "υπόθεσης",
        "lemma": "υπόθεση",
        "pos": "NOUN",
+       "baseline_lemma": "υπόθεση",
+       "baseline_pos": "NOUN",
        "span": [
         80,
         88
@@ -32010,6 +33451,8 @@
        "form": "πρέπει",
        "lemma": "πρέπει",
        "pos": "VERB",
+       "baseline_lemma": "πρέπει",
+       "baseline_pos": "VERB",
        "span": [
         32,
         38
@@ -32018,8 +33461,10 @@
       },
       {
        "form": "σας",
-       "lemma": "εγώ",
+       "lemma": "εσείσ",
        "pos": "PRON",
+       "baseline_lemma": "εγώ",
+       "baseline_pos": "PRON",
        "span": [
         14,
         17
@@ -32339,6 +33784,8 @@
        "form": "Δόξα",
        "lemma": "δόξα",
        "pos": "NOUN",
+       "baseline_lemma": "δόξα",
+       "baseline_pos": "NOUN",
        "span": [
         0,
         4
@@ -32348,7 +33795,9 @@
       {
        "form": "τω",
        "lemma": "ο",
-       "pos": "ADP",
+       "pos": "DET",
+       "baseline_lemma": "ο",
+       "baseline_pos": "ADP",
        "span": [
         5,
         7
@@ -32357,8 +33806,10 @@
       },
       {
        "form": "Θεώ",
-       "lemma": "θεώ",
-       "pos": "PRON",
+       "lemma": "θεόσ",
+       "pos": "PROPN",
+       "baseline_lemma": "θεώ",
+       "baseline_pos": "PRON",
        "span": [
         8,
         11
@@ -32369,6 +33820,8 @@
        "form": "πήγαν",
        "lemma": "πηγαίνω",
        "pos": "VERB",
+       "baseline_lemma": "πέφτω",
+       "baseline_pos": "VERB",
        "span": [
         17,
         22
@@ -32379,6 +33832,8 @@
        "form": "καλά",
        "lemma": "καλά",
        "pos": "ADV",
+       "baseline_lemma": "καλά",
+       "baseline_pos": "ADV",
        "span": [
         23,
         27
@@ -32389,6 +33844,8 @@
        "form": "κατά",
        "lemma": "κατά",
        "pos": "ADP",
+       "baseline_lemma": "κατά",
+       "baseline_pos": "ADP",
        "span": [
         29,
         33
@@ -32399,6 +33856,8 @@
        "form": "παραμένει",
        "lemma": "παραμένω",
        "pos": "VERB",
+       "baseline_lemma": "παραμένω",
+       "baseline_pos": "VERB",
        "span": [
         55,
         64
@@ -32409,6 +33868,8 @@
        "form": "ως",
        "lemma": "ωσ",
        "pos": "ADV",
+       "baseline_lemma": "ωσ",
+       "baseline_pos": "ADV",
        "span": [
         65,
         67
@@ -32419,6 +33880,8 @@
        "form": "έχει",
        "lemma": "έχω",
        "pos": "VERB",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "VERB",
        "span": [
         68,
         72
@@ -32429,6 +33892,8 @@
        "form": "κατάσταση",
        "lemma": "κατάσταση",
        "pos": "NOUN",
+       "baseline_lemma": "κατάσταση",
+       "baseline_pos": "NOUN",
        "span": [
         45,
         54
@@ -32588,6 +34053,8 @@
        "form": "πω",
        "lemma": "λέγω",
        "pos": "VERB",
+       "baseline_lemma": "λέγω",
+       "baseline_pos": "VERB",
        "span": [
         10,
         12
@@ -32599,6 +34066,8 @@
        "form": "παιδί",
        "lemma": "παιδί",
        "pos": "NOUN",
+       "baseline_lemma": "παιδί",
+       "baseline_pos": "NOUN",
        "span": [
         14,
         19
@@ -32757,8 +34226,10 @@
      "targets": [
       {
        "form": "Δε",
-       "lemma": "δε",
-       "pos": "ADV",
+       "lemma": "δεν",
+       "pos": "PART",
+       "baseline_lemma": "δε",
+       "baseline_pos": "ADV",
        "span": [
         25,
         27
@@ -32769,6 +34240,8 @@
        "form": "δεν",
        "lemma": "δεν",
        "pos": "PART",
+       "baseline_lemma": "δεν",
+       "baseline_pos": "PART",
        "span": [
         40,
         43
@@ -32779,6 +34252,8 @@
        "form": "κάνω",
        "lemma": "κάνω",
        "pos": "VERB",
+       "baseline_lemma": "κάνω",
+       "baseline_pos": "VERB",
        "span": [
         34,
         38
@@ -32789,6 +34264,8 @@
        "form": "κέφι",
        "lemma": "κέφι",
        "pos": "NOUN",
+       "baseline_lemma": "κέφι",
+       "baseline_pos": "NOUN",
        "span": [
         48,
         52
@@ -32799,6 +34276,8 @@
        "form": "έχω",
        "lemma": "έχω",
        "pos": "VERB",
+       "baseline_lemma": "έχω",
+       "baseline_pos": "VERB",
        "span": [
         44,
         47
@@ -33086,8 +34565,10 @@
      "targets": [
       {
        "form": "'χω",
-       "lemma": "'χω",
+       "lemma": "έχω",
        "pos": "AUX",
+       "baseline_lemma": "'χω",
+       "baseline_pos": "AUX",
        "span": [
         3,
         6
@@ -33098,6 +34579,8 @@
        "form": "χάσει",
        "lemma": "χάνω",
        "pos": "VERB",
+       "baseline_lemma": "χάνω",
+       "baseline_pos": "VERB",
        "span": [
         7,
         12
@@ -33106,8 +34589,10 @@
       },
       {
        "form": "σ'",
-       "lemma": "σε",
-       "pos": "ADP",
+       "lemma": "εσύ",
+       "pos": "PRON",
+       "baseline_lemma": "σε",
+       "baseline_pos": "ADP",
        "span": [
         22,
         24
@@ -33118,6 +34603,8 @@
        "form": "'πα",
        "lemma": "λέω",
        "pos": "VERB",
+       "baseline_lemma": "'πα",
+       "baseline_pos": "NOUN",
        "span": [
         28,
         31
@@ -33128,6 +34615,8 @@
        "form": "καταφέρνω",
        "lemma": "καταφέρνω",
        "pos": "VERB",
+       "baseline_lemma": "καταφέρνω",
+       "baseline_pos": "VERB",
        "span": [
         43,
         52
@@ -33138,6 +34627,8 @@
        "form": "κομπιούτερ",
        "lemma": "κομπιούτερ",
        "pos": "NOUN",
+       "baseline_lemma": "κομπιούτερ",
+       "baseline_pos": "NOUN",
        "span": [
         59,
         69
@@ -33148,6 +34639,8 @@
        "form": "εντελώς",
        "lemma": "εντελώσ",
        "pos": "ADV",
+       "baseline_lemma": "εντελώσ",
+       "baseline_pos": "ADV",
        "span": [
         13,
         20
@@ -33158,6 +34651,8 @@
        "form": "πως",
        "lemma": "πωσ",
        "pos": "SCONJ",
+       "baseline_lemma": "πωσ",
+       "baseline_pos": "SCONJ",
        "span": [
         32,
         35
@@ -33166,8 +34661,10 @@
       },
       {
        "form": "Τα",
-       "lemma": "ο",
+       "lemma": "αυτόσ",
        "pos": "PRON",
+       "baseline_lemma": "ο",
+       "baseline_pos": "PRON",
        "span": [
         0,
         2
@@ -35723,6 +37220,1086 @@
     49
    ],
    "ticket": "#3944"
+  },
+  {
+   "scope": "target",
+   "id": "mp-05",
+   "check": "go",
+   "invariant": "parity",
+   "defect": "canonical-parity",
+   "span": [
+    34,
+    40
+   ],
+   "ticket": "#3930"
+  },
+  {
+   "scope": "target",
+   "id": "mp-08",
+   "check": "go",
+   "invariant": "parity",
+   "defect": "canonical-parity",
+   "span": [
+    49,
+    54
+   ],
+   "ticket": "#3930"
+  },
+  {
+   "scope": "target",
+   "id": "mw-02",
+   "check": "go",
+   "invariant": "parity",
+   "defect": "canonical-parity",
+   "span": [
+    25,
+    30
+   ],
+   "ticket": "#3930"
+  },
+  {
+   "scope": "target",
+   "id": "mw-03",
+   "check": "go",
+   "invariant": "parity",
+   "defect": "canonical-parity",
+   "span": [
+    23,
+    28
+   ],
+   "ticket": "#3930"
+  },
+  {
+   "scope": "target",
+   "id": "wp-01",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    3
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-02",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    9,
+    12
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-02",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    13,
+    16
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-02",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    17,
+    19
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    20,
+    23
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    30,
+    33
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    34,
+    36
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    34,
+    36
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    62,
+    64
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    62,
+    64
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    9,
+    12
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    14,
+    17
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    47,
+    50
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    51,
+    55
+   ],
+   "reason": "the pinned model tags lexical έχω AUX, which the eligibility rule treats as a function word; measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    9,
+    12
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    13,
+    16
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    45,
+    48
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    8,
+    10
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "wp-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    8,
+    10
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-01",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    43,
+    46
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    6,
+    8
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    42,
+    44
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    39,
+    42
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-08",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    3
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "vi-08",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    47,
+    50
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mp-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    22,
+    26
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mp-08",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    65,
+    69
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "pt-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    12,
+    15
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "na-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    38,
+    46
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "na-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    64,
+    68
+   ],
+   "reason": "the pinned model tags the token with a different UPOS than the reviewed label; the vocabulary decision is unchanged"
+  },
+  {
+   "scope": "target",
+   "id": "ct-02",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    56,
+    62
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "ct-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    2
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "ct-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    31,
+    33
+   ],
+   "reason": "the pinned model tags the function word differently from the reviewed label; #3936 repairs the vocabulary leak, not the tag"
+  },
+  {
+   "scope": "target",
+   "id": "ct-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    31,
+    33
+   ],
+   "reason": "the pinned model tags the function word differently from the reviewed label; #3936 repairs the vocabulary leak, not the tag"
+  },
+  {
+   "scope": "target",
+   "id": "ct-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    2
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "ct-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    40,
+    44
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-01",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    2
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-01",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    17,
+    19
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    13,
+    15
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    51,
+    53
+   ],
+   "reason": "the pinned model tags the function word differently from the reviewed label; #3936 repairs the vocabulary leak, not the tag"
+  },
+  {
+   "scope": "target",
+   "id": "fw-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    14,
+    16
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    4,
+    6
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    4,
+    6
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    39,
+    41
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    41,
+    46
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    19,
+    21
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "fw-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    16,
+    18
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    113,
+    115
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    54,
+    56
+   ],
+   "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    73,
+    75
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    73,
+    75
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    101,
+    105
+   ],
+   "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    57,
+    66
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    76,
+    84
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    29,
+    32
+   ],
+   "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
+  },
+  {
+   "scope": "target",
+   "id": "sb-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    80,
+    83
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "sb-08",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    17,
+    21
+   ],
+   "reason": "the pinned model lemmatises the abbreviation as its surface form; #3938 retags it X and excludes it from vocabulary, not its lemma"
+  },
+  {
+   "scope": "target",
+   "id": "sb-08",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    45,
+    51
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "or-09",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    12,
+    17
+   ],
+   "reason": "the pinned model tags the Latin-script token NOUN; #3943 makes it inadmissible, and the reviewed label is X"
+  },
+  {
+   "scope": "target",
+   "id": "or-09",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    63,
+    72
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "pn-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    8
+   ],
+   "reason": "the pinned model tags the token with a different UPOS than the reviewed label; the vocabulary decision is unchanged"
+  },
+  {
+   "scope": "target",
+   "id": "pn-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    62,
+    67
+   ],
+   "reason": "the pinned model tags the token with a different UPOS than the reviewed label; the vocabulary decision is unchanged"
+  },
+  {
+   "scope": "target",
+   "id": "pn-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    8,
+    17
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "pn-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    38,
+    42
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "pn-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    58,
+    65
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "pn-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    32,
+    37
+   ],
+   "reason": "the pinned model tags the token with a different UPOS than the reviewed label; the vocabulary decision is unchanged"
+  },
+  {
+   "scope": "target",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    20,
+    22
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-03",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    20,
+    22
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    3
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    19,
+    21
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    36,
+    38
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    36,
+    38
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "mw-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    31,
+    34
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-01",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    4,
+    8
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-01",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    11,
+    17
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-02",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    4,
+    6
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-04",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    14,
+    17
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    5,
+    7
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-05",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    8,
+    11
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-05",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    8,
+    11
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-06",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    25,
+    27
+   ],
+   "reason": "the pinned model tags the function word differently from the reviewed label; #3936 repairs the vocabulary leak, not the tag"
+  },
+  {
+   "scope": "target",
+   "id": "rg-06",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    25,
+    27
+   ],
+   "reason": "the pinned model tags the function word differently from the reviewed label; #3936 repairs the vocabulary leak, not the tag"
+  },
+  {
+   "scope": "target",
+   "id": "rg-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    3,
+    6
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    22,
+    24
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-07",
+   "check": "python",
+   "invariant": "upos",
+   "defect": "accepted-model-limit",
+   "span": [
+    22,
+    24
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
+  },
+  {
+   "scope": "target",
+   "id": "rg-07",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    0,
+    2
+   ],
+   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
   }
  ]
 }
