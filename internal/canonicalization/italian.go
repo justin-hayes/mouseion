@@ -18,7 +18,7 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	ItalianProfileName    = "italian"
-	ItalianProfileVersion = "10"
+	ItalianProfileVersion = "13"
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -32,7 +32,7 @@ const (
 
 // italianHistoricalVersions are the earlier Italian profile versions that stay
 // registered so an analysis stamped with one can still be reproduced.
-var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+var italianHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}
 
 // italianLegacyProfile resolves the pre-profile analyses: they were normalized
 // with the language-neutral unicode-casefold rules under the producer's 1.5.0
