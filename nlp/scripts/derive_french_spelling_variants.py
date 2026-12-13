@@ -169,9 +169,9 @@ def derive(input_path: Path, output_path: Path, source_sha256: str, dump_date: s
         "version": ARTIFACT_VERSION,
         "description": (
             "Closed French spelling-variant table for the canonical lemma. Each key is a "
-            "1990 rectified or nonstandard spelling; each value is the dictionary's main "
-            "headword. Derived from Kaikki spelling-variant senses, then reviewed; never "
-            "hand-edited."
+            "reviewed spelling variant (post-1990, pre-1990 or nonstandard); each value is "
+            "the dictionary's main headword. Derived from Kaikki spelling-variant senses, "
+            "then reviewed; never hand-edited."
         ),
         "source": (
             f"Kaikki.org Wiktextract enwiktionary JSONL; dump {dump_date}; sha256 {source_sha256}"

@@ -1,6 +1,6 @@
 {
  "version": "french-spelling-variants/1",
- "description": "Closed French spelling-variant table for the canonical lemma. Each key is a 1990 rectified or nonstandard spelling; each value is the dictionary's main headword. Derived from Kaikki spelling-variant senses, then reviewed; never hand-edited.",
+ "description": "Closed French spelling-variant table for the canonical lemma. Each key is a reviewed spelling variant (post-1990, pre-1990 or nonstandard); each value is the dictionary's main headword. Derived from Kaikki spelling-variant senses, then reviewed; never hand-edited.",
  "source": "Kaikki.org Wiktextract enwiktionary JSONL; dump 2026-12-10; sha256 3a5feb5c03181cfaf49bb615618e7342cf42c6c40df836bc4476270b59517887",
  "equivalences": {
   "abeillier": "abeiller",
