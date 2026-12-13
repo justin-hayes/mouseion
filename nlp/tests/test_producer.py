@@ -13,6 +13,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 
 from mouseion_nlp import Producer, SourceDocument
+from mouseion_nlp import producer as producer_module
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     TokenizerToken,
@@ -1774,6 +1775,43 @@ def test_italian_does_not_split_a_contraction_that_is_a_content_word() -> None:
     assert sentence.multiword_tokens == []
 
 
+def test_italian_forced_contraction_split_never_becomes_a_verb() -> None:
+    """*dalla*, *dalle* and *dallo* stay preposition + article, never *dare*."""
+    text = "Dalla finestra, dalle scale, dallo zio."
+    tokens = [
+        token("Dalla", word("Dalla", "dalla", "ADP", None, 0, 5, id=1, head=2, deprel="case")),
+        token("finestra", word("finestra", "finestra", "NOUN", None, 6, 14, id=2, head=0)),
+        token(",", word(",", ",", "PUNCT", None, 14, 15, id=3, head=2, deprel="punct")),
+        token("dalle", word("dalle", "dalle", "ADP", None, 16, 21, id=4, head=5, deprel="case")),
+        token("scale", word("scale", "scala", "NOUN", None, 22, 27, id=5, head=2, deprel="conj")),
+        token(",", word(",", ",", "PUNCT", None, 27, 28, id=6, head=5, deprel="punct")),
+        token("dallo", word("dallo", "dallo", "ADP", None, 29, 34, id=7, head=8, deprel="case")),
+        token("zio", word("zio", "zio", "NOUN", None, 35, 38, id=8, head=5, deprel="conj")),
+        token(".", word(".", ".", "PUNCT", None, 38, 39, id=9, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == [
+        "Dalla",
+        "la",
+        "finestra",
+        ",",
+        "dalle",
+        "le",
+        "scale",
+        ",",
+        "dallo",
+        "lo",
+        "zio",
+        ".",
+    ]
+    for ordinal in (0, 4, 8):
+        candidate = sentence.tokens[ordinal]
+        assert (candidate.canonical_lemma, candidate.pos) == ("da", "ADP")
+    assert all(token.canonical_lemma != "dare" for token in sentence.tokens)
+
+
 def _italian_stub_sentence(text: str, tokens: list[Any], *, ents: list[Any] | None = None):
     sentence = SimpleNamespace(text=text, tokens=tokens)
     sentence.ents = ents or []
@@ -1881,6 +1919,54 @@ def test_italian_clitic_recovery_leaves_homographs_and_inflections_alone() -> No
     ]
 
 
+def test_italian_clitic_recovery_restores_a_gerund_host_and_rejects_an_open_ending() -> None:
+    """A gerund host recovers aspect; an -o host is not an imperative or infinitive."""
+    text = "vedendolo vedolo"
+    tokens = [
+        token("vedendolo", word("vedendolo", "vedendolare", "VERB", None, 0, 9, id=1, head=0)),
+        token("vedolo", word("vedolo", "vedolare", "VERB", None, 10, 16, id=2, head=0)),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [(token.canonical_lemma, token.pos) for token in sentence.tokens] == [
+        ("vedere", "VERB"),
+        ("vedolare", "VERB"),
+    ]
+
+
+def test_italian_rejoins_a_spurious_split_and_remaps_heads_to_the_kept_word() -> None:
+    """A head naming a dropped fragment follows the fragment that survived."""
+    text = "nulla col ."
+    tokens = [
+        token(
+            "nulla",
+            word("nu", "nu", "ADV", None, 0, 5, id=1, head=0),
+            word("la", "la", "PRON", None, 0, 5, id=2, head=1, deprel="obj"),
+        ),
+        token("col", word("col", "col", "ADP", None, 6, 9, id=3, head=2, deprel="case")),
+        token(".", word(".", ".", "PUNCT", None, 10, 11, id=4, head=2, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [token.surface for token in sentence.tokens] == ["nulla", "col", "il", "."]
+    assert sentence.tokens[1].head == 0, "the preposition follows the kept word"
+    assert sentence.tokens[3].head == 0, "the punctuation follows the kept word"
+
+
+def test_italian_forces_a_contraction_split_without_an_analyzer_id() -> None:
+    """A whole contraction token with no analyzer id still gets fresh ids."""
+    sentence = _italian_stub_sentence(
+        "Col", [token("Col", word("Col", "col", "ADP", None, 0, 3, id=None, head=0))]
+    )
+
+    assert [(token.surface, token.pos) for token in sentence.tokens] == [
+        ("Col", "ADP"),
+        ("il", "DET"),
+    ]
+
+
 def test_italian_lemma_exceptions_repair_the_reviewed_analyzer_errors() -> None:
     """A reviewed surface and UPOS pair takes its UD lemma, raw lemma intact."""
     text = "arrossì pentito accorse addormentati spensero"
@@ -1938,6 +2024,52 @@ def test_italian_lemma_exception_does_not_re_override_a_recovered_clitic(monkeyp
     sentence = _italian_stub_sentence(text, tokens)
 
     assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == ("dire", "VERB")
+
+
+def test_italian_study_frequency_rejects_an_empty_table(tmp_path: Path, monkeypatch) -> None:
+    empty = tmp_path / "it.txt"
+    empty.write_text("", encoding="utf-8")
+    monkeypatch.setattr(producer_module, "_italian_study_frequency_path", lambda: empty)
+    producer_module.italian_study_frequency.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="Study frequency table is empty"):
+            producer_module.italian_study_frequency()
+    finally:
+        producer_module.italian_study_frequency.cache_clear()
+
+
+def test_italian_lemma_exception_loader_rejects_an_empty_table(tmp_path: Path) -> None:
+    path = tmp_path / "italian_lemma_exceptions.json"
+    path.write_text(json.dumps({"exceptions": []}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no exceptions"):
+        load_italian_lemma_exceptions(path)
+
+
+def test_italian_lemma_exception_loader_rejects_a_non_object_record(tmp_path: Path) -> None:
+    path = tmp_path / "italian_lemma_exceptions.json"
+    path.write_text(json.dumps({"exceptions": ["pentito"]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="malformed Italian lemma exception"):
+        load_italian_lemma_exceptions(path)
+
+
+def test_italian_lemma_exception_loader_rejects_a_duplicate_key(tmp_path: Path) -> None:
+    path = tmp_path / "italian_lemma_exceptions.json"
+    path.write_text(
+        json.dumps(
+            {
+                "exceptions": [
+                    {"surface": "pentito", "upos": "VERB", "lemma": "pentire"},
+                    {"surface": "Pentito", "upos": "VERB", "lemma": "pentire"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate Italian lemma exception"):
+        load_italian_lemma_exceptions(path)
 
 
 def test_italian_lemma_exception_loader_rejects_a_malformed_key(tmp_path: Path) -> None:
@@ -2854,6 +2986,19 @@ def test_italian_abbreviation_merger_leaves_a_lone_p_or_es_alone() -> None:
     assert merge_italian_abbreviation_sentences(sentences) == sentences
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (["Alcuni", "verbi", ",", "p."], ["es.", "andare", "e", "venire", "."]),
+        (["Alcuni", "verbi", ",", "p", "."], ["es", ".", "andare", "e", "venire", "."]),
+    ],
+)
+def test_italian_abbreviation_merger_rejoins_a_cut_between_p_and_es(
+    first: list[TokenizerToken], second: list[TokenizerToken]
+) -> None:
+    assert merge_italian_abbreviation_sentences([first, second]) == [[*first, *second]]
+
+
 def test_italian_abbreviation_merger_keeps_s_pietro_whole() -> None:
     sentences = [["La", "basilica", "di", "S.", "Pietro", "fu", "completata", "."]]
 
@@ -2877,6 +3022,15 @@ def test_italian_abbreviation_merger_keeps_a_sentence_final_ecc_before_a_capital
     sentences = [["Ci", "sono", "mele", ",", "pere", ",", "ecc", "."], ["Oggi", "piove", "."]]
 
     assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
+def test_italian_abbreviation_merger_rejoins_es_with_a_split_period_in_its_sentence() -> None:
+    sentences = [
+        ["Alcuni", "verbi", ",", "p", ".", "es", "."],
+        ["andare", "e", "venire", "."],
+    ]
+
+    assert merge_italian_abbreviation_sentences(sentences) == [[*sentences[0], *sentences[1]]]
 
 
 def test_italian_abbreviation_merger_leaves_plain_prose_and_other_abbreviations_alone() -> None:
@@ -2968,7 +3122,7 @@ def test_italian_abbreviation_repair_sets_title_lemmas_and_marks_p_es() -> None:
         (token.surface, token.raw_lemma, token.canonical_lemma, token.pos) for token in tokens
     ] == [
         ("Il", "il", "il", "DET"),
-        ("Sig", "signore", "signore", "PROPN"),
+        ("Sig", "Sig", "signore", "PROPN"),
         (".", ".", ".", "PUNCT"),
         ("Ferri", "Ferri", "ferri", "PROPN"),
         ("arriva", "arrivare", "arrivare", "VERB"),
@@ -2981,6 +3135,68 @@ def test_italian_abbreviation_repair_sets_title_lemmas_and_marks_p_es() -> None:
         ("andare", "andare", "andare", "VERB"),
         (".", ".", ".", "PUNCT"),
     ]
+
+
+def test_italian_abbreviation_repair_marks_p_es_when_periods_are_tokens() -> None:
+    text = "p. es. andare."
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(
+                    words=[word("p", "p", "NOUN", None, 0, 1, id=1, head=0, deprel="nmod")]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 1, 2, id=2, head=1, deprel="punct")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("es", "esempio", "NOUN", None, 3, 5, id=3, head=1, deprel="compound")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 5, 6, id=4, head=1, deprel="punct")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("andare", "andare", "VERB", None, 7, 13, id=5, head=0, deprel="root")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 13, 14, id=6, head=5, deprel="punct")]
+                ),
+            ],
+        )
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    )
+
+    artifact = producer.analyze(text, "it")
+
+    assert [token.pos for token in artifact.sentences[0].tokens] == [
+        "X",
+        "PUNCT",
+        "X",
+        "PUNCT",
+        "VERB",
+        "PUNCT",
+    ]
+
+
+def test_italian_abbreviation_repair_leaves_an_unfinished_or_unrelated_p_alone() -> None:
+    text = "p. x p."
+    tokens = [
+        token("p", word("p", "p", "NOUN", None, 0, 1, id=1, head=0, deprel="root")),
+        token(".", word(".", ".", "PUNCT", None, 1, 2, id=2, head=1, deprel="punct")),
+        token("x", word("x", "x", "NOUN", None, 3, 4, id=3, head=1, deprel="conj")),
+        token("p", word("p", "p", "NOUN", None, 5, 6, id=4, head=1, deprel="conj")),
+        token(".", word(".", ".", "PUNCT", None, 6, 7, id=5, head=4, deprel="punct")),
+    ]
+
+    sentence = _italian_stub_sentence(text, tokens)
+
+    assert [token.pos for token in sentence.tokens] == ["NOUN", "PUNCT", "NOUN", "NOUN", "PUNCT"]
 
 
 def test_italian_s_abbreviation_keeps_pron_and_takes_the_santo_lemma() -> None:
@@ -3061,7 +3277,7 @@ def test_italian_s_abbreviation_keeps_pron_and_takes_the_santo_lemma() -> None:
     token = artifact.sentences[0].tokens[3]
     assert (token.surface, token.raw_lemma, token.canonical_lemma, token.pos) == (
         "S",
-        "santo",
+        "S.",
         "santo",
         "PROPN",
     )
@@ -4273,7 +4489,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "9"
+    assert artifact.normalization_profile.version == "10"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -4526,7 +4742,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "9")
+    assert producer.normalization_identity("it") == ("italian", "10")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

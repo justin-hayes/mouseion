@@ -2168,6 +2168,20 @@ def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_
     }
 
 
+def test_italian_idiom_contraction_table_is_the_producer_table():
+    from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
+
+    module = load_script()
+
+    assert module.ITALIAN_IDIOM_CONTRACTIONS is ITALIAN_CONTRACTIONS
+
+
+def test_italian_idiom_word_expands_an_elided_contraction_prefix():
+    module = load_script()
+
+    assert module.idiom_matching_words("it", ["dell'acqua"]) == ["di", "l'", "acqua"]
+
+
 def test_idiom_lookup_excludes_proper_names_but_keeps_phrases(tmp_path: Path):
     module = load_script()
 

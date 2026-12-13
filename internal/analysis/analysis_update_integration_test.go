@@ -12,6 +12,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -569,8 +570,8 @@ func TestRaisedGermanNormalizationVersionOffersAnAnalysisUpdateThatCarriesCorrec
 }
 
 // TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOnly
-// holds that an Italian Book analysed under the shared unicode-casefold/1.5.0
-// identity is offered an Analysis update when the dedicated italian/2 profile
+// holds that an Italian Book analysed under the pre-profile unicode-casefold/1.5.0
+// identity is offered an Analysis update when the shipped italian profile
 // becomes current, while German, French and Greek Books stay current, and that
 // the update carries the Italian Book's Lemma correction and Occurrence
 // exclusion (ADR 0107, ADR 0126).
@@ -618,7 +619,9 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 	require.NoError(t, err)
 
 	h.pipeline.mu.Lock()
-	h.pipeline.identities["it"] = analyzer.NormalizationProfile{Name: "italian", Version: "2"}
+	h.pipeline.identities["it"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion,
+	}
 	h.pipeline.mu.Unlock()
 
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
@@ -627,8 +630,8 @@ func TestRaisedItalianNormalizationVersionOffersAnAnalysisUpdateToItalianBooksOn
 	offer, offered := offers[italianSource.ID]
 	require.True(t, offered)
 	assert.Equal(t, original.RunID, offer.PublishedRunID)
-	assert.Equal(t, "italian", offer.Target.NormalizationProfile)
-	assert.Equal(t, "2", offer.Target.NormalizationVersion)
+	assert.Equal(t, canonicalization.ItalianProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ItalianProfileVersion, offer.Target.NormalizationVersion)
 	assert.Equal(t, 1, offer.LemmaCorrections)
 	assert.Equal(t, 1, offer.OccurrenceExclusions)
 

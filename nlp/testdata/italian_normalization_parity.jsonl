@@ -24,3 +24,4 @@
 {"raw":"«ciao»","canonical":"ciao","note":"leading and trailing guillemets are decoration"}
 {"raw":"…","canonical":"…","note":"a standalone punctuation token keeps its identity"}
 {"raw":"  Città  ","canonical":"città","note":"surrounding whitespace is collapsed"}
+{"raw":"« S. »","canonical":"s","note":"decoration separated by whitespace is cleaned on both edges"}
