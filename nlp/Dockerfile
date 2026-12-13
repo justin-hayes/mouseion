@@ -15,6 +15,7 @@ ENV PATH=/opt/venv/bin:$PATH
 COPY nlp/ ./nlp/
 COPY internal/canonicalization/german_post1996.json ./internal/canonicalization/german_post1996.json
 COPY internal/domain/studyfrequency/it.txt ./internal/domain/studyfrequency/it.txt
+COPY internal/domain/studyfrequency/fr.txt ./internal/domain/studyfrequency/fr.txt
 COPY proto/ ./proto/
 COPY gen/python/ ./gen/python/
 # Copy the shared protobuf bindings so `from mouseion.v1 import ...` resolves.

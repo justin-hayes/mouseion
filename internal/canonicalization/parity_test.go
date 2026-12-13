@@ -44,10 +44,9 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 // assertProfileVersionMatchesProducer pins the Go profile registered for
 // language to the profile name and version the producer stamps on analyses in
 // that language: the active profile must carry the stamped version, and every
-// earlier integer version that was stamped must stay addressable, so Lookup by
-// any stamped version resolves. A language passes its never-stamped version
-// numbers as unstamped so the ratchet still catches a forgotten registration.
-func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string, unstamped ...string) {
+// earlier integer version must stay addressable, so Lookup by any stamped
+// version resolves.
+func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string) {
 	t.Helper()
 	source, err := os.ReadFile("../../nlp/src/mouseion_nlp/producer.py")
 	require.NoError(t, err)
@@ -63,15 +62,8 @@ func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, v
 
 	latest, err := strconv.Atoi(version)
 	require.NoError(t, err)
-	neverStamped := make(map[string]bool, len(unstamped))
-	for _, candidate := range unstamped {
-		neverStamped[candidate] = true
-	}
 	for v := 1; v <= latest; v++ {
 		stamped := strconv.Itoa(v)
-		if neverStamped[stamped] {
-			continue
-		}
 		profile, err := Lookup(language, stamped)
 		require.NoError(t, err, "%s version %s must stay registered", language, stamped)
 		assert.Equal(t, name, profile.Name())
