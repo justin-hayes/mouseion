@@ -46,9 +46,16 @@ func (LookupResolutionArgs) InsertOpts() river.InsertOpts {
 type LookupResolutionWorker struct {
 	river.WorkerDefaults[LookupResolutionArgs]
 	Store lookupResolutionStore
-	// Clock stamps the Study planner trigger the resolution queues. The server
-	// sets it to the wall clock; a test may fix it.
-	Clock func() time.Time
+	// clock stamps the Study planner trigger the resolution queues. The server
+	// sets it to the wall clock; a test may fix it. It is required, so only
+	// NewLookupResolutionWorker sets it.
+	clock func() time.Time
+}
+
+// NewLookupResolutionWorker returns the Lookup resolution worker over the
+// store and the clock its planner trigger reads.
+func NewLookupResolutionWorker(store lookupResolutionStore, clock func() time.Time) *LookupResolutionWorker {
+	return &LookupResolutionWorker{Store: store, clock: clock}
 }
 
 // lookupResolutionStore is the persistence a Lookup resolution needs: the
@@ -65,7 +72,7 @@ func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[Lookup
 	// The plan is inserted after the resolutions, in the same transaction, so it
 	// never misses the Lookups it must count (spec #3261).
 	enqueue := func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.Clock)
+		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.clock)
 	}
 	return w.Store.ResolveBookLookupsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, enqueue)
 }

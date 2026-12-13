@@ -37,14 +37,21 @@ type BrowseCountsRebuildWorker struct {
 	river.WorkerDefaults[BrowseCountsRebuildArgs]
 	store browseCountStore
 	// clock stamps the Study planner trigger the rebuild queues. The server
-	// sets it to the wall clock; a test may fix it.
+	// sets it to the wall clock; a test may fix it. It is required, so only
+	// newBrowseCountsRebuildWorker sets it.
 	clock func() time.Time
+}
+
+// newBrowseCountsRebuildWorker returns the Browse count rebuild worker over the
+// store and the clock its planner trigger reads.
+func newBrowseCountsRebuildWorker(store browseCountStore, clock func() time.Time) *BrowseCountsRebuildWorker {
+	return &BrowseCountsRebuildWorker{store: store, clock: clock}
 }
 
 // AddBrowseCountsWorker registers the Browse count rebuild worker over the
 // store the composition root opened and the clock its planner trigger reads.
 func AddBrowseCountsWorker(workers *river.Workers, store browseCountStore, clock func() time.Time) *BrowseCountsRebuildWorker {
-	worker := &BrowseCountsRebuildWorker{store: store, clock: clock}
+	worker := newBrowseCountsRebuildWorker(store, clock)
 	river.AddWorker(workers, worker)
 	return worker
 }

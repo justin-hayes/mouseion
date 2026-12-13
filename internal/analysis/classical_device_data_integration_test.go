@@ -819,7 +819,7 @@ func TestTheStartupCatchUpAnchorsAClassicalPositionReport(t *testing.T) {
 	require.NoError(t, service.EnqueueMissingPositionAnchors(f.ctx))
 	require.Equal(t, 1, f.positionAnchorJobs(t), "the startup catch-up queues the Book once")
 
-	worker := &PositionAnchorWorker{Store: f.store, Files: f.files, Clock: time.Now}
+	worker := NewPositionAnchorWorker(f.store, f.files, time.Now)
 	require.NoError(t, worker.Work(f.ctx, &river.Job[PositionAnchorArgs]{
 		Args: PositionAnchorArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID},
 	}))
@@ -853,7 +853,7 @@ func TestTheStartupCatchUpReanchorsAClassicalReportWhoseFileWasMissing(t *testin
 	require.NoError(t, service.EnqueueMissingPositionAnchors(f.ctx))
 	require.Equal(t, 1, f.positionAnchorJobs(t), "the catch-up queues the Book whose file was missing")
 
-	worker := &PositionAnchorWorker{Store: f.store, Files: f.files, Clock: time.Now}
+	worker := NewPositionAnchorWorker(f.store, f.files, time.Now)
 	require.NoError(t, worker.Work(f.ctx, &river.Job[PositionAnchorArgs]{
 		Args: PositionAnchorArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID, CatchUp: true},
 	}))
@@ -1039,7 +1039,7 @@ func TestTheStartupCatchUpPlacesAClassicalReadSpanRecordedBeforeSlicing(t *testi
 	require.NoError(t, service.EnqueueMissingReadSpanPlacements(f.ctx))
 	require.Equal(t, 1, f.readSpanPlacementJobs(t), "the startup catch-up queues the Book once")
 
-	worker := &ReadSpanPlacementWorker{Clock: fixedTriggerClock, Store: f.store, Files: f.files}
+	worker := NewReadSpanPlacementWorker(f.store, f.files, fixedTriggerClock)
 	require.NoError(t, worker.Work(f.ctx, &river.Job[ReadSpanPlacementArgs]{
 		Args: ReadSpanPlacementArgs{OwnerID: f.seed.ownerID, BookID: f.seed.bookID, CatchUp: true},
 	}))

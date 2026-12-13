@@ -58,11 +58,19 @@ type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
 	Store positionAnchorStore
 	Files libraryfile.Dir
-	// Clock reports the time the anchoring stamps each stored anchor's
+	// clock reports the time the anchoring stamps each stored anchor's
 	// resolved_at with and the Study planner trigger it queues. The server sets
 	// it to the wall clock; a test sets a fixed clock so it can assert the
-	// time-dependent output.
-	Clock func() time.Time
+	// time-dependent output. It is required, so only NewPositionAnchorWorker
+	// sets it.
+	clock func() time.Time
+}
+
+// NewPositionAnchorWorker returns the Position anchoring worker over the store,
+// the Library file volume a generated classical file's bytes are read from,
+// and the clock it stamps anchors and planner triggers with.
+func NewPositionAnchorWorker(store positionAnchorStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
+	return &PositionAnchorWorker{Store: store, Files: files, clock: clock}
 }
 
 // positionAnchorStore is the persistence Position anchoring needs: the
@@ -81,10 +89,10 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 		// The plan is inserted after the anchors, in the same transaction, so it
 		// never runs before the position it must read (spec #3261).
 		enqueue = func(ctx context.Context, tx pgx.Tx, owner, language string) error {
-			return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.Clock)
+			return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.clock)
 		}
 	}
-	return w.Store.ResolveBookPositionAnchorsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.Clock(), w.locators(), enqueue)
+	return w.Store.ResolveBookPositionAnchorsWithPlanning(ctx, job.Args.OwnerID, job.Args.BookID, job.Args.CatchUp, w.clock(), w.locators(), enqueue)
 }
 
 // locators are how the job reads a report's file: the EPUB locator, the
@@ -104,7 +112,7 @@ func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators 
 // clock its anchors are stamped with and its planner trigger reads, and
 // returns it. The server passes the wall clock; a test passes a fixed one.
 func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
-	worker := &PositionAnchorWorker{Store: store, Files: files, Clock: clock}
+	worker := NewPositionAnchorWorker(store, files, clock)
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register position anchor worker: %v", err)
 	}
