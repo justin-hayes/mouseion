@@ -30541,7 +30541,7 @@
       {
        "surface": "évènement",
        "raw_lemma": "évènement",
-       "canonical_lemma": "évènement",
+       "canonical_lemma": "événement",
        "pos": "NOUN",
        "span": [
         4,
@@ -30789,14 +30789,13 @@
      "targets": [
       {
        "form": "évènement",
-       "lemma": "évènement",
+       "lemma": "événement",
        "pos": "NOUN",
        "span": [
         4,
         13
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "événement",
@@ -31442,7 +31441,7 @@
       {
        "surface": "ognon",
        "raw_lemma": "ognon",
-       "canonical_lemma": "ognon",
+       "canonical_lemma": "oignon",
        "pos": "NOUN",
        "span": [
         49,
@@ -31534,14 +31533,13 @@
      "targets": [
       {
        "form": "ognon",
-       "lemma": "ognon",
+       "lemma": "oignon",
        "pos": "NOUN",
        "span": [
         49,
         54
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "oignons",
@@ -31761,7 +31759,7 @@
       {
        "surface": "nénuphars",
        "raw_lemma": "nénuphar",
-       "canonical_lemma": "nénuphar",
+       "canonical_lemma": "nénufar",
        "pos": "NOUN",
        "span": [
         47,
@@ -31853,7 +31851,7 @@
       },
       {
        "form": "nénuphars",
-       "lemma": "nénuphar",
+       "lemma": "nénufar",
        "pos": "NOUN",
        "span": [
         47,
@@ -32462,7 +32460,7 @@
       {
        "surface": "coeur",
        "raw_lemma": "coeur",
-       "canonical_lemma": "coeur",
+       "canonical_lemma": "cœur",
        "pos": "NOUN",
        "span": [
         49,
@@ -32570,14 +32568,13 @@
       },
       {
        "form": "coeur",
-       "lemma": "coeur",
+       "lemma": "cœur",
        "pos": "NOUN",
        "span": [
         49,
         54
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "œuvre",

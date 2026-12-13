@@ -1,10 +1,47 @@
 package canonicalization
 
 import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
 )
+
+//go:embed french_spelling_variants.json
+var frenchSpellingVariantsData []byte
+
+// frenchSpellingVariantsArtifactVersion is the reviewed artifact schema the
+// profile embeds. A file with any other version is a programming error.
+const frenchSpellingVariantsArtifactVersion = "french-spelling-variants/1"
+
+// frenchSpellingVariantsVersion is the French normalization version that
+// introduced the spelling-variant table. An analysis stamped with an earlier
+// version keeps the canonical lemma it actually recorded; only a new analysis
+// applies the table (ADR 0186 §8, ADR 0187 §5).
+const frenchSpellingVariantsVersion = 11
+
+type frenchSpellingVariantsPolicy struct {
+	Version      string            `json:"version"`
+	Equivalences map[string]string `json:"equivalences"`
+}
+
+var frenchSpellingVariantsPolicyData = func() frenchSpellingVariantsPolicy {
+	var policy frenchSpellingVariantsPolicy
+	if err := json.Unmarshal(frenchSpellingVariantsData, &policy); err != nil {
+		panic(fmt.Errorf("canonicalization: load French spelling-variant policy: %w", err))
+	}
+	if policy.Version != frenchSpellingVariantsArtifactVersion {
+		panic(fmt.Errorf("canonicalization: French spelling-variant policy version %q is not %q",
+			policy.Version, frenchSpellingVariantsArtifactVersion))
+	}
+	if len(policy.Equivalences) == 0 {
+		panic("canonicalization: French spelling-variant policy has no equivalences")
+	}
+	return policy
+}()
 
 const (
 	// FrenchProfileName and FrenchProfileVersion identify the normalization
@@ -14,8 +51,9 @@ const (
 	// change that raises the producer's French version raises this constant to
 	// match and keeps the previous version registered in the default registry
 	// (frenchHistoricalVersions); TestFrenchProfileVersionMatchesProducer
-	// fails otherwise. The canonical-lemma normalization is the same in every
-	// version; the versions differ in the producer's analysis only.
+	// fails otherwise. Each version applies only the closed tables it
+	// introduced, so a historical analysis reproduces the canonical lemma it
+	// recorded (ADR 0186 §8).
 	//
 	// Version 1 stays registered for reproducible historical analysis. Version
 	// 2 records the dialogue segmentation that keeps an en dash or horizontal
@@ -35,9 +73,13 @@ const (
 	// splits a hyphenated imperative cluster the analyzer left whole into its
 	// verb and clitic words (*Donne-le-moi*, *Attends-moi*, *Vas-y*,
 	// *Prends-en*), guarded by the same dictionary headword and by the French
-	// Study frequency table.
+	// Study frequency table. Version 11 folds the reviewed 1990 rectified and
+	// œ/oe spelling variants to the dictionary's main headword in the
+	// canonical lemma only (*évènement* -> *événement*, *ognon* -> *oignon*,
+	// *coeur* -> *cœur*, *nénuphar* -> *nénufar*), from the closed table in
+	// french_spelling_variants.json (ADR 0187 §5).
 	FrenchProfileName    = "french"
-	FrenchProfileVersion = "10"
+	FrenchProfileVersion = "11"
 
 	// frenchLanguage is the base language tag the profile serves and the
 	// language the registry treats as a dedicated-profile language.
@@ -55,15 +97,17 @@ const (
 // frenchHistoricalVersions are the earlier French profile versions that stay
 // registered so an analysis stamped with one can still be reproduced. They are
 // contiguous from version 1 to the active profile version.
-var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+var frenchHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 
 // FrenchProfile derives vocabulary identity keys for French. It applies NFC
 // normalization and full Unicode case folding while keeping accents
 // significant, so où and ou, and sûr and sur, stay distinct. In the canonical
-// lemma only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE and
+// lemma only, U+2019 RIGHT SINGLE QUOTATION MARK folds to U+0027 APOSTROPHE,
 // Unicode punctuation and symbol decoration is stripped from the lemma's edges,
-// the same cleaning the producer applies. Raw lemmas and source text are never
-// rewritten.
+// the same cleaning the producer applies, and the reviewed spelling-variant
+// table folds a 1990 rectified or œ/oe spelling to the dictionary's main
+// headword (*évènement* -> *événement*, *ognon* -> *oignon*). Raw lemmas and
+// source text are never rewritten.
 type FrenchProfile struct{ version string }
 
 func French() FrenchProfile        { return FrenchProfile{} }
@@ -75,7 +119,7 @@ func (p FrenchProfile) Version() string {
 	return p.version
 }
 func (FrenchProfile) Language() string { return frenchLanguage }
-func (FrenchProfile) Canonical(value string) string {
+func (p FrenchProfile) Canonical(value string) string {
 	// Clean the edges before and after normalizing, exactly as the producer
 	// does: the analyzer may leave decoration separated by whitespace
 	// (*« S. »*), and the second clean removes what the first exposed.
@@ -83,5 +127,22 @@ func (FrenchProfile) Canonical(value string) string {
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
 	value = cleanLemmaEdges(value)
-	return strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
+	value = strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
+	if frenchVersionAtLeast(p.Version(), frenchSpellingVariantsVersion) {
+		if main, ok := frenchSpellingVariantsPolicyData.Equivalences[value]; ok {
+			return main
+		}
+	}
+	return value
+}
+
+// frenchVersionAtLeast reports whether a numeric French profile version
+// introduced a table. A version this package cannot parse is treated as the
+// active rules, so only the registered historical versions change behaviour.
+func frenchVersionAtLeast(version string, minimum int) bool {
+	parsed, err := strconv.Atoi(version)
+	if err != nil {
+		return true
+	}
+	return parsed >= minimum
 }

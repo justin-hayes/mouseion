@@ -19,6 +19,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import cache
 from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
@@ -436,6 +437,24 @@ def load_german_normalization_policy() -> dict:
         return json.load(source)
 
 
+@cache
+def load_french_spelling_variants() -> dict[str, str]:
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "internal"
+        / "canonicalization"
+        / "french_spelling_variants.json"
+    )
+    with path.open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != ("french-spelling-variants/1"):
+        raise ValueError("the French spelling-variant artifact has an unknown version")
+    records = document.get("equivalences")
+    if not isinstance(records, dict) or not records:
+        raise ValueError("the French spelling-variant artifact has no equivalences")
+    return records
+
+
 GERMAN_NORMALIZATION_POLICY = load_german_normalization_policy()
 GERMAN_V6_EQUIVALENCES = GERMAN_NORMALIZATION_POLICY.get("v6_equivalences", {})
 
@@ -476,11 +495,13 @@ def normalize(language: str, value: str) -> str:
         # folds the typographic apostrophe to ASCII in the canonical lemma
         # only, so aujourd'hui and aujourd’hui share one identity, and strips
         # lemma-edge decoration before and after normalizing. This mirrors
-        # Go's french profile and the producer.
+        # Go's french profile and the producer, including the reviewed
+        # spelling-variant table (ADR 0187 §5).
         value = clean_lemma_edges(value)
     normalized = " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
     if language == FRENCH_LANGUAGE:
-        return clean_lemma_edges(normalized).replace("\u2019", "'")
+        folded = clean_lemma_edges(normalized).replace("\u2019", "'")
+        return load_french_spelling_variants().get(folded, folded)
     return normalized
 
 

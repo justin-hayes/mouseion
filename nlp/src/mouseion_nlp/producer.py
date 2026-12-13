@@ -48,8 +48,8 @@ def _language_family(language: str) -> str:
     return language.lower().replace("_", "-").split("-", 1)[0]
 
 
-def _italian_version_at_least(version: str | None, minimum: int) -> bool:
-    """Report whether an Italian normalization version includes a table.
+def _version_at_least(version: str | None, minimum: int) -> bool:
+    """Report whether a numeric normalization version includes a table.
 
     An unparseable version is treated as the active rules, so only the
     registered historical versions change their canonical output.
@@ -115,8 +115,10 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # update without touching another language.
 GREEK_NORMALIZATION_VERSION = "9"
 FRENCH_NORMALIZATION_PROFILE = "french"
-# Per-version French history: internal/canonicalization/french.go.
-FRENCH_NORMALIZATION_VERSION = "10"
+# Per-version French history: internal/canonicalization/french.go. Version 11
+# folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
+# headword in the canonical lemma only (ADR 0187 §5).
+FRENCH_NORMALIZATION_VERSION = "11"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -211,6 +213,10 @@ GREEK_ABBREVIATIONS = frozenset(
 # The typographic apostrophe French text uses for elision; the canonical lemma
 # folds it to the ASCII apostrophe, so aujourd'hui and aujourd’hui are one item.
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# The French normalization version that introduced the closed spelling-variant
+# table (ADR 0187 §5). An analysis stamped with an earlier version keeps the
+# canonical lemma it recorded; only a new analysis applies the table.
+FRENCH_SPELLING_VARIANTS_VERSION = 11
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # The Italian normalization versions that introduced each closed canonical
@@ -1401,6 +1407,68 @@ GERMAN_POST_1996_EQUIVALENCES = {
     **GERMAN_NORMALIZATION_POLICY["equivalences"],
     **GERMAN_NORMALIZATION_POLICY.get("v6_equivalences", {}),
 }
+
+
+FRENCH_SPELLING_VARIANTS_ARTIFACT_VERSION = "french-spelling-variants/1"
+
+
+def _french_spelling_variants_path() -> Path:
+    """Return the reviewed French spelling-variant table the Go profile embeds."""
+    repository_table = (
+        Path(__file__).resolve().parents[3]
+        / "internal"
+        / "canonicalization"
+        / "french_spelling_variants.json"
+    )
+    container_table = Path("/src/internal/canonicalization/french_spelling_variants.json")
+    return repository_table if repository_table.exists() else container_table
+
+
+def _is_folded_spelling(value: str) -> bool:
+    """Report whether a table spelling is NFC-composed and case-folded."""
+    return value == unicodedata.normalize("NFC", value).casefold()
+
+
+@cache
+def load_french_spelling_variants(path: Path | None = None) -> dict[str, str]:
+    """Load and validate the reviewed French spelling-variant table.
+
+    Each key is a variant spelling and each value the dictionary's main
+    headword. The artifact is closed: spellings are NFC-composed and
+    case-folded, so the profile consults the table after its own folding.
+    """
+    with (path or _french_spelling_variants_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if (
+        not isinstance(document, dict)
+        or document.get("version") != FRENCH_SPELLING_VARIANTS_ARTIFACT_VERSION
+    ):
+        raise ValueError("the French spelling-variant artifact has an unknown version")
+    records = document.get("equivalences")
+    if not isinstance(records, dict) or not records:
+        raise ValueError("the French spelling-variant artifact has no equivalences")
+    variants: dict[str, str] = {}
+    for variant, main in records.items():
+        if (
+            not isinstance(variant, str)
+            or not isinstance(main, str)
+            or variant != variant.strip()
+            or main != main.strip()
+            or not _is_folded_spelling(variant)
+            or not _is_folded_spelling(main)
+            or variant == main
+            or not any(character.isalpha() for character in variant)
+            or any(character.isdigit() for character in variant)
+        ):
+            raise ValueError(f"malformed French spelling variant: {variant!r} -> {main!r}")
+        variants[variant] = main
+    return variants
+
+
+def french_spelling_variants() -> dict[str, str]:
+    """Return the reviewed French spelling-variant table, loaded once."""
+    return load_french_spelling_variants()
+
 
 # Circumpositions: the closing particle of `opener ... closer` is half of a
 # preposition phrase, not the particle of a separable verb (ADR 0183).
@@ -4439,8 +4507,13 @@ class Producer:
             # NFC plus case folding keeps accents significant, so où≠ou and
             # sûr≠sur. Only the canonical lemma folds the typographic
             # apostrophe and strips edge decoration; the raw lemma and source
-            # text are untouched.
+            # text are untouched. The closed spelling-variant table applies
+            # from its introducing version, so a historical analysis reproduces
+            # the canonical lemma it recorded (ADR 0187 §5, ADR 0186 §8).
             value = _clean_surface(value).replace(FRENCH_TYPOGRAPHIC_APOSTROPHE, "'")
+            french_version = version if version is not None else FRENCH_NORMALIZATION_VERSION
+            if _version_at_least(french_version, FRENCH_SPELLING_VARIANTS_VERSION):
+                value = french_spelling_variants().get(value, value)
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
@@ -4449,9 +4522,9 @@ class Producer:
             # an earlier version reproduces its recorded canonical lemma.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
             italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
-            if _italian_version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
+            if _version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
                 value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
-            if _italian_version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
+            if _version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
                 # ADR 0186 §5: identity is always the full form. The closed
                 # table runs after the apostrophe fold, so both spellings reach
                 # one entry.
@@ -4476,9 +4549,9 @@ class Producer:
 def canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
     """Return a language's canonical lemma for an analyzer lemma.
 
-    ``version`` selects the Italian normalization version whose closed tables
-    apply; omit it for the active version. This is the public form of
-    ``Producer._canonical_lemma`` for readers that re-derive an analyzer lemma
-    from an already normalized artifact.
+    ``version`` selects the French or Italian normalization version whose
+    closed tables apply; omit it for the active version. This is the public form
+    of ``Producer._canonical_lemma`` for readers that re-derive an analyzer
+    lemma from an already normalized artifact.
     """
     return Producer._canonical_lemma(language, lemma, version=version)
