@@ -18,6 +18,8 @@ from mouseion_nlp.producer import (
     TokenizerToken,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
+    merge_italian_dialogue_sentences,
+    merge_italian_sentences,
 )
 
 
@@ -1375,6 +1377,7 @@ def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
         "model_dir": stanza.resources.common.DEFAULT_MODEL_DIR,
         "processors": "tokenize,mwt,pos,lemma,depparse,ner",
         "package": {"ner": "fbk"},
+        "tokenize_postprocessor": merge_italian_sentences,
         "download_method": DownloadMethod.NONE,
         "verbose": False,
     }
@@ -2100,6 +2103,119 @@ def test_french_dialogue_tokenizer_merger_keeps_an_empty_sentence() -> None:
     sentences = [["Il", "partit", "."], []]
 
     assert merge_french_dialogue_sentences(sentences) == [["Il", "partit", "."], []]
+
+
+def test_italian_dialogue_tokenizer_merger_rejoins_a_standalone_closing_double_quote() -> None:
+    # sent-02: the tokenizer emits the closing ``”`` as its own sentence.
+    sentences = [
+        ["“", "A", "che", "ora", "parte", "il", "treno", "?", "”", "domandò", "il", "vecchio", "."],
+        ["“", "Alle", "ore", "8.30", ",", "signore", "."],
+        ["”"],
+    ]
+
+    assert merge_italian_dialogue_sentences(sentences) == [
+        ["“", "A", "che", "ora", "parte", "il", "treno", "?", "”", "domandò", "il", "vecchio", "."],
+        ["“", "Alle", "ore", "8.30", ",", "signore", ".", "”"],
+    ]
+
+
+def test_italian_dialogue_tokenizer_merger_rejoins_a_dash_led_incise() -> None:
+    # sent-03: ``— Vieni?`` and ``— chiese lui.`` are one sentence; the next
+    # dialogue turn, although it also starts with a dash, begins with a capital.
+    sentences = [
+        ["—", "Vieni", "?"],
+        ["—", "chiese", "lui", "."],
+        [
+            "—",
+            "Forse",
+            "più",
+            "tardi",
+            "—",
+            "rispose",
+            "Giulia",
+            ",",
+            "senza",
+            "alzare",
+            "gli",
+            "occhi",
+            "da",
+            "il",
+            "libro",
+            ".",
+        ],
+    ]
+
+    assert merge_italian_dialogue_sentences(sentences) == [
+        ["—", "Vieni", "?", "—", "chiese", "lui", "."],
+        [
+            "—",
+            "Forse",
+            "più",
+            "tardi",
+            "—",
+            "rispose",
+            "Giulia",
+            ",",
+            "senza",
+            "alzare",
+            "gli",
+            "occhi",
+            "da",
+            "il",
+            "libro",
+            ".",
+        ],
+    ]
+
+
+def test_italian_dialogue_tokenizer_merger_rejoins_a_lone_leading_en_dash() -> None:
+    # sent-04: a lone leading dash joins the line it opens.
+    sentences = [
+        ["–"],
+        ["Non", "ci", "credo", "–", "disse", "Paolo", "."],
+        ["–", "Dimostramelo", "."],
+    ]
+
+    assert merge_italian_dialogue_sentences(sentences) == [
+        ["–", "Non", "ci", "credo", "–", "disse", "Paolo", "."],
+        ["–", "Dimostramelo", "."],
+    ]
+
+
+def test_italian_dialogue_tokenizer_merger_keeps_a_capitalised_dash_line_separate() -> None:
+    sentences = [
+        ["Vieni", "?"],
+        ["—", "Forse", "più", "tardi", "."],
+    ]
+
+    assert merge_italian_dialogue_sentences(sentences) == sentences
+
+
+def test_italian_dialogue_tokenizer_merger_leaves_plain_prose_alone() -> None:
+    sentences = [
+        ["Il", "vecchio", "domandò", "l'", "ora", "."],
+        ["La", "giovane", "rispose", "subito", "."],
+    ]
+
+    assert merge_italian_dialogue_sentences(sentences) == sentences
+
+
+def test_italian_dialogue_tokenizer_merger_preserves_multiword_tokens() -> None:
+    sentences = [
+        ["Il", "vecchio", "disse", "."],
+        [("dell'", True), "acqua", "."],
+    ]
+
+    merged = merge_italian_dialogue_sentences(sentences)
+
+    assert merged == sentences
+    assert merged[1][0] == ("dell'", True)
+
+
+def test_italian_postprocessor_runs_the_dialogue_merge() -> None:
+    sentences = [["–"], ["Dimostramelo", "."]]
+
+    assert merge_italian_sentences(sentences) == [["–", "Dimostramelo", "."]]
 
 
 def test_french_linguistic_regression_fixture() -> None:
@@ -3307,7 +3423,7 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     assert token.canonical_lemma == "s", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "3"
+    assert artifact.normalization_profile.version == "4"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -3560,7 +3676,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "3")
+    assert producer.normalization_identity("it") == ("italian", "4")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 

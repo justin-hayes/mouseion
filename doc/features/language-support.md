@@ -41,9 +41,14 @@ contract where a live model or database is unavailable:
 4. selection aggregates canonical content-word lemmas while filtering
    punctuation, determiners, adpositions, pronouns, conjunctions, and proper
    names under the same rules used for German;
-5. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
+5. the closed-list function words *non*, *mica* and *eccetera* (as ADV) and
+   *né* (as CCONJ or ADV) never become vocabulary in Italian, and they are
+   context stopwords for lexical sense ordering, under the same mechanism as
+   French negation (ADR 0102) and the Ancient Greek and Latin function words
+   (ADR 0140), under the domain eligibility rule (ADR 0180; #3876);
+6. coverage and 95/97/99 threshold insights use Italian lemma occurrences and
    the learner's owner-scoped known and reserved vocabulary;
-6. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
+7. the prepared-deck path emits an APKG containing cards tagged `lang::it` in
    the hierarchy `Mouseion::it::<book title>`, suitable for the Book's
     Goal's prepared artifact and historical provenance.
 
@@ -84,24 +89,35 @@ Italian is also guarded by the spec #3872 proof tiers:
   limit names its reason instead of a ticket. A check fails when an allowlisted
   invariant starts passing, so every repair ticket deletes only its own records
   and the allowlist can only shrink; the list may be absent once empty.
-- **Dedicated normalization profile.** Italian canonicalization is the
-  `italian` profile at version 2, registered under that version in the Go
-  canonicalization registry and applied by the producer: NFC and full case
-  folding with accents significant, so *là*/*la*, *lì*/*li*, *dà*/*da*,
-  *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical
-  lemma only, U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one
-  item) and the same Unicode punctuation and symbol edge cleaning runs in both
-  implementations (*S.* → *s*, *1°* → *1*). The producer stamps analyses with
-  the `italian` analysis identity at version 3, which adds the ordinal
-  retagging: an adjective ordinal written as digits (with an optional `°`) or
-  as a Roman numeral is emitted with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
-  never vocabulary while a spelled-out *diciassettesimo* stays an adjective and
-  remains eligible. The raw lemma and the source text are never rewritten.
-  Raising the version raises only Italian's Analysis
+- **Dedicated normalization profile.** Italian analyses carry the `italian`
+  profile, registered under the same name in the Go canonicalization registry
+  and the producer (the canonicalization profile is version 2). It applies NFC
+  and full case folding with accents significant, so *là*/*la*, *lì*/*li*,
+  *dà*/*da*, *sé*/*se*, *né*/*ne* and *è*/*e* stay distinct. In the canonical
+  lemma only,
+  U+2019 folds to the ASCII apostrophe (*po'* and *po’* are one item) and the
+  same Unicode punctuation and symbol edge cleaning runs in both
+  implementations (*S.* → *s*, *1°* → *1*). The raw lemma and the source text
+  are never rewritten. Raising the version raises only Italian's Analysis
   pipeline identity, so existing Italian Books are offered an Analysis update
   that carries Lemma corrections and Occurrence exclusions onto unchanged words
   ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md),
   [ADR 0126](../adr/0126-analysis-updates-carry-decisions-onto-identical-tokens.md)).
+- **Dialogue sentence repairs.** Italian reuses the French tokenizer dialogue
+  merge, generalised to the typographic closing quote `”`. A closing `”` stays
+  on the sentence it closes, a dash-led incise such as
+  `— Vieni? — chiese lui.` stays with the question it follows, and a lone
+  leading em or en dash joins the line it opens. Plain prose and the French and
+  German behaviours are unchanged, and tokens and source text are never
+  rewritten. This raised Italian's Analysis pipeline identity to version 3.
+- **Ordinal retagging.** An Italian ordinal written as digits (with an optional
+  `°`) or as a Roman numeral is an adjective with `NumType=Ord` whose lemma is
+  the spelled-out ordinal, and that lemma clears the Study frequency floor. The
+  producer emits such a token with UPOS `NUM`, so *XVII*, *XIV* and *1°* are
+  never vocabulary while a spelled-out *diciassettesimo* keeps its adjective and
+  stays eligible. The raw lemma and the source text are never rewritten, and
+  lower-case lookalikes (*Mi*, *di*, *mille*) and *CD* as a noun are unchanged.
+  This raises Italian's Analysis pipeline identity to version 4.
 
 German remains covered by its existing analysis, selection, coverage, display,
 and export regressions. Language columns and identities are general text values;

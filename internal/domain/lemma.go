@@ -18,54 +18,84 @@ func IsLemma(value string) bool {
 	return false
 }
 
-// functionWordAdverbs are closed per-language lists of function words that the
-// language's treebank tags ADV, an otherwise eligible part of speech: French
-// negation (ADR 0102), and the Ancient Greek and Latin conjunctions, particles
-// and negations (ADR 0140). Lemmas are canonical (Latin folds v to u). A word
-// matches by canonical lemma plus part of speech, so a content-word homograph
-// tagged NOUN, VERB or ADJ stays eligible, and real adverbs are not listed.
-var functionWordAdverbs = map[string][]string{
-	"fr": {"ne", "pas"},
+// functionWords are the closed per-language lists of function words that never
+// become vocabulary, grouped by the part of speech that would otherwise admit
+// them: French negation (ADR 0102), the Ancient Greek and Latin conjunctions,
+// particles and negations (ADR 0140), and the Italian negations, conjunctions
+// and generalisers (#3876). French and the classical languages list only ADV
+// words; Italian lists né as both ADV and CCONJ, because the reviewed corpus
+// reads it as a conjunction while the pinned treebank tags it a negation
+// adverb. Lemmas are canonical (Latin folds v to u). A word matches by
+// canonical lemma plus part of speech, so a content-word homograph tagged NOUN,
+// VERB or ADJ stays eligible, and real adverbs are not listed.
+var functionWords = map[string]map[string][]string{
+	"fr": {"ADV": {"ne", "pas"}},
 	"grc": {
-		"δέ", "καί", "τε", "μέν", "γάρ", "οὖν", "δή", "ἄν", "ἀλλά", "γε", "ἤ", "ἄρα",
-		"τοίνυν", "μέντοι", "οὐ", "οὐκ", "οὐχ", "μή", "μη", "οὐδέ", "μηδέ",
+		"ADV": {
+			"δέ", "καί", "τε", "μέν", "γάρ", "οὖν", "δή", "ἄν", "ἀλλά", "γε", "ἤ", "ἄρα",
+			"τοίνυν", "μέντοι", "οὐ", "οὐκ", "οὐχ", "μή", "μη", "οὐδέ", "μηδέ",
+		},
 	},
 	"la": {
-		"et", "ue", "uel", "nec", "atque", "enim", "nam", "uero", "igitur", "ergo", "itaque",
-		"tamen", "quoque", "quidem", "etiam", "non", "ne", "nonne", "num", "haud",
+		"ADV": {
+			"et", "ue", "uel", "nec", "atque", "enim", "nam", "uero", "igitur", "ergo", "itaque",
+			"tamen", "quoque", "quidem", "etiam", "non", "ne", "nonne", "num", "haud",
+		},
+	},
+	"it": {
+		"ADV":   {"non", "mica", "eccetera", "né"},
+		"CCONJ": {"né"},
 	},
 }
 
-var functionWordSets = func() map[string]map[string]struct{} {
-	sets := make(map[string]map[string]struct{}, len(functionWordAdverbs))
-	for language, lemmas := range functionWordAdverbs {
-		set := make(map[string]struct{}, len(lemmas))
-		for _, lemma := range lemmas {
-			set[lemma] = struct{}{}
+var functionWordSets = func() map[string]map[string]map[string]struct{} {
+	sets := make(map[string]map[string]map[string]struct{}, len(functionWords))
+	for language, words := range functionWords {
+		byUPOS := make(map[string]map[string]struct{}, len(words))
+		for upos, lemmas := range words {
+			set := make(map[string]struct{}, len(lemmas))
+			for _, lemma := range lemmas {
+				set[lemma] = struct{}{}
+			}
+			byUPOS[upos] = set
 		}
-		sets[language] = set
+		sets[language] = byUPOS
 	}
 	return sets
 }()
 
 // FunctionWordLemmas returns a copy of the language's closed function-word
-// list (canonical lemmas), or nil when the language has none. Context
-// stopwords reuse it so the two lists cannot drift.
+// list (canonical lemmas), across the parts of speech that admit each word,
+// each lemma once, or nil when the language has none. Context stopwords reuse
+// it so the two lists cannot drift.
 func FunctionWordLemmas(language string) []string {
-	return append([]string(nil), functionWordAdverbs[canonicalization.NormalizeLanguage(language)]...)
+	words := functionWords[canonicalization.NormalizeLanguage(language)]
+	if words == nil {
+		return nil
+	}
+	var lemmas []string
+	seen := make(map[string]struct{}, len(words))
+	for _, byUPOS := range words {
+		for _, lemma := range byUPOS {
+			if _, ok := seen[lemma]; ok {
+				continue
+			}
+			seen[lemma] = struct{}{}
+			lemmas = append(lemmas, lemma)
+		}
+	}
+	return lemmas
 }
 
 // IsVocabularyStopword reports whether a canonical lemma with the given part of
 // speech is a function word that never becomes vocabulary in its language, even
 // though its part of speech is otherwise eligible: French ADV ne/n' (lemma ne)
-// and ADV pas, and the Ancient Greek and Latin ADV function words. Every other
-// language is unaffected, and so is a homograph with another part of speech,
-// such as French NOUN pas.
+// and ADV pas, the Ancient Greek and Latin ADV function words, and the Italian
+// ADV words non, mica, eccetera and né plus the CCONJ né. Every other language
+// is unaffected, and so is a homograph with another part of speech, such as
+// French NOUN pas.
 func IsVocabularyStopword(language, lemma string, upos UPOS) bool {
-	set := functionWordSets[canonicalization.NormalizeLanguage(language)]
-	if set == nil || strings.ToUpper(strings.TrimSpace(string(upos))) != "ADV" {
-		return false
-	}
+	set := functionWordSets[canonicalization.NormalizeLanguage(language)][strings.ToUpper(strings.TrimSpace(string(upos)))]
 	_, stop := set[strings.TrimSpace(lemma)]
 	return stop
 }

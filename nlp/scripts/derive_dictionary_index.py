@@ -994,41 +994,42 @@ def default_reviewed_idioms_path() -> Path:
 def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, ...]:
     if not isinstance(value, list):
         raise ValueError(f"reviewed idioms for {language!r} must be a list")
-    reviewed: list[ReviewedIdiom] = []
-    for row in value:
-        if not isinstance(row, dict):
-            raise ValueError(f"reviewed idiom in {language!r} must be an object")
-        headword = row.get("headword")
-        words = row.get("words")
-        if not isinstance(headword, str) or not headword.strip():
-            raise ValueError(f"reviewed idiom in {language!r} needs a headword")
-        if not isinstance(words, list) or not all(
-            isinstance(word, str) and word.strip() for word in words
-        ):
-            raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
-        normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
-        normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
-        headword_words = normalized_headword.split()
-        # The bound is on the headword's own words, as in the dictionary path:
-        # an Italian contraction expands to two analyzed tokens without
-        # lengthening the headword, just as a German placeholder does not count.
-        matching_headword_words = german_matching_words(language, headword_words)
-        if not IDIOM_MIN_WORDS <= len(matching_headword_words) <= IDIOM_MAX_WORDS:
-            raise ValueError(
-                f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
-            )
-        # A row spells its headword either exactly as it reads or with the
-        # analysis's words, so an Italian contraction row writes *a il* where
-        # the headword writes *al* and still matches.
-        if (
-            tuple(headword_words) != normalized_words
-            and tuple(idiom_matching_words(language, headword_words)) != normalized_words
-        ):
-            raise ValueError(
-                f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
-            )
-        reviewed.append(ReviewedIdiom(headword=normalized_headword, words=normalized_words))
-    return tuple(reviewed)
+    return tuple(_reviewed_idiom_row(language, row) for row in value)
+
+
+def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
+    if not isinstance(row, dict):
+        raise ValueError(f"reviewed idiom in {language!r} must be an object")
+    headword = row.get("headword")
+    words = row.get("words")
+    if not isinstance(headword, str) or not headword.strip():
+        raise ValueError(f"reviewed idiom in {language!r} needs a headword")
+    if not isinstance(words, list) or not all(
+        isinstance(word, str) and word.strip() for word in words
+    ):
+        raise ValueError(f"reviewed idiom {headword!r} needs non-empty words")
+    normalized_headword = " ".join(unicodedata.normalize("NFC", headword).split())
+    normalized_words = tuple(unicodedata.normalize("NFC", word.strip()) for word in words)
+    headword_words = normalized_headword.split()
+    # The bound is on the headword's own words, as in the dictionary path:
+    # an Italian contraction expands to two analyzed tokens without
+    # lengthening the headword, just as a German placeholder does not count.
+    matching_headword_words = german_matching_words(language, headword_words)
+    if not IDIOM_MIN_WORDS <= len(matching_headword_words) <= IDIOM_MAX_WORDS:
+        raise ValueError(
+            f"reviewed idiom {headword!r} must have {IDIOM_MIN_WORDS}-{IDIOM_MAX_WORDS} words"
+        )
+    # A row spells its headword either exactly as it reads or with the
+    # analysis's words, so an Italian contraction row writes *a il* where
+    # the headword writes *al* and still matches.
+    if (
+        tuple(headword_words) != normalized_words
+        and tuple(idiom_matching_words(language, headword_words)) != normalized_words
+    ):
+        raise ValueError(
+            f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
+        )
+    return ReviewedIdiom(headword=normalized_headword, words=normalized_words)
 
 
 def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:

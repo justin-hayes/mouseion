@@ -86,15 +86,18 @@ FRENCH_NORMALIZATION_VERSION = "4"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
-# Version 3 adds the ordinal retagging: an adjective ordinal written as digits
-# (optionally with a degree sign) or as a Roman numeral emits UPOS NUM, so it is
-# never vocabulary. Version 2 is NFC plus case folding with accents preserved,
-# the typographic apostrophe folded in the canonical lemma only, and the same
-# lemma-edge cleaning as the Go profile. Version 1 stays addressable in the Go
-# registry for reproducible historical analysis. Later Italian producer repairs
-# raise this version, and only this one, so an existing Italian Book is offered
-# an Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "3"
+# Version 2 introduced the dedicated Italian profile: NFC plus case folding with
+# accents preserved, the typographic apostrophe folded in the canonical lemma
+# only, and the same lemma-edge cleaning as the Go profile. Version 1 stays
+# addressable in the Go registry for reproducible historical analysis. Version 3
+# keeps dialogue sentences whole: a closing ``”`` stays on the sentence it
+# closes, a dash-led incise stays with the question it follows, and a lone
+# leading dash joins the line it opens. Version 4 retags an adjective ordinal
+# written as digits (optionally with a degree sign) or as a Roman numeral NUM,
+# so it is never vocabulary. Later Italian producer repairs raise this version,
+# and only this one, so an existing Italian Book is offered an Analysis update
+# without touching another language.
+ITALIAN_NORMALIZATION_VERSION = "4"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -123,8 +126,19 @@ ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
 FRENCH_OPENING_GUILLEMET = "«"
 FRENCH_CLOSING_GUILLEMET = "»"
 FRENCH_OPENING_GUILLEMETS = frozenset({FRENCH_OPENING_GUILLEMET})
+FRENCH_CLOSING_GUILLEMETS = frozenset({FRENCH_CLOSING_GUILLEMET})
 FRENCH_DIALOGUE_DASHES = frozenset({"—", "–", "―"})
 FRENCH_INCISE_BOUNDARY = frozenset({"?", "!", "…", FRENCH_CLOSING_GUILLEMET})
+
+# Italian reuses the French dialogue merge. It adds the typographic right double
+# quote (U+201D) as a closer, and its tokenizer leaves the attribution dash at
+# the start of the incise (``— Vieni? — chiese lui.``), so a lower-case word
+# after a leading dash continues the sentence whose question it follows.
+ITALIAN_CLOSING_DOUBLE_QUOTE = "\u201d"
+ITALIAN_DIALOGUE_CLOSERS = frozenset({FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE})
+ITALIAN_INCISE_BOUNDARY = frozenset(
+    {"?", "!", "…", FRENCH_CLOSING_GUILLEMET, ITALIAN_CLOSING_DOUBLE_QUOTE}
+)
 
 # German writes an ordinal as digits or a Roman numeral followed by a period.
 # Stanza's tokenizer keeps ``14.`` as one token but may still end the sentence
@@ -591,7 +605,8 @@ def _is_lone_dialogue_marker(token: TokenizerToken, markers: frozenset[str]) -> 
 def _is_dialogue_dash(token: TokenizerToken) -> bool:
     """Detect a dialogue dash, alone or with an attached no-break space.
 
-    French marks dialogue with an em dash, an en dash or a horizontal bar.
+    French and Italian mark dialogue with an em dash, an en dash or a horizontal
+    bar.
     """
     return _is_lone_dialogue_marker(token, FRENCH_DIALOGUE_DASHES)
 
@@ -605,12 +620,27 @@ def _is_opening_guillemet(token: TokenizerToken) -> bool:
     return _is_lone_dialogue_marker(token, FRENCH_OPENING_GUILLEMETS)
 
 
-def _continues_french_incise(previous: list[TokenizerToken], current: list[TokenizerToken]) -> bool:
-    """Detect a dialogue incise split from the spoken sentence."""
+def _continues_dialogue_incise(
+    previous: list[TokenizerToken],
+    current: list[TokenizerToken],
+    boundaries: frozenset[str],
+    *,
+    allow_leading_dash: bool,
+) -> bool:
+    """Detect a dialogue incise split from the spoken sentence.
+
+    French leaves the incise dash on the spoken sentence (``demanda-t-il``).
+    Italian's tokenizer instead starts the incise with a dash (``— chiese lui``),
+    so a lower-case word after that dash continues the preceding sentence; a
+    capital after the dash opens a new one.
+    """
     if not previous or not current:
         return False
-    boundary = _dialogue_token_text(previous[-1])
-    return boundary in FRENCH_INCISE_BOUNDARY and _dialogue_begins_lowercase(current[0])
+    if _dialogue_token_text(previous[-1]) not in boundaries:
+        return False
+    if allow_leading_dash and _is_dialogue_dash(current[0]):
+        return len(current) > 1 and _dialogue_begins_lowercase(current[1])
+    return _dialogue_begins_lowercase(current[0])
 
 
 def _rejoin_leading_dialogue_markers(
@@ -638,25 +668,25 @@ def _rejoin_leading_dialogue_markers(
     return rejoined
 
 
-def merge_french_dialogue_sentences(
+def _merge_dialogue_sentences(
     sentences: list[list[TokenizerToken]],
+    *,
+    closing_quotes: frozenset[str],
+    incise_boundaries: frozenset[str],
+    incise_after_leading_dash: bool,
 ) -> list[list[TokenizerToken]]:
-    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+    """Rejoin dialogue sentences that Stanza's tokenizer splits.
 
-    Stanza splits a closing guillemet off the sentence it closes, sometimes
-    emits an opening guillemet as its own sentence, splits a dialogue dash
-    incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
-    emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
-    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
-    each representative sentence whole and leaves the downstream processors to
-    analyze one complete sentence.
+    The machinery is shared by French and Italian; ``closing_quotes`` and
+    ``incise_after_leading_dash`` carry the only differences in their
+    typography.
     """
     merged: list[list[TokenizerToken]] = []
     for tokens in _rejoin_leading_dialogue_markers(sentences):
         leading_closers = 0
         while (
             leading_closers < len(tokens)
-            and _dialogue_token_text(tokens[leading_closers]) == FRENCH_CLOSING_GUILLEMET
+            and _dialogue_token_text(tokens[leading_closers]) in closing_quotes
         ):
             leading_closers += 1
         if not merged:
@@ -673,11 +703,67 @@ def merge_french_dialogue_sentences(
                 merged[-1].extend(tokens[:leading_closers])
                 merged.append(remainder)
             continue
-        if _continues_french_incise(merged[-1], tokens):
+        if _continues_dialogue_incise(
+            merged[-1],
+            tokens,
+            incise_boundaries,
+            allow_leading_dash=incise_after_leading_dash,
+        ):
             merged[-1].extend(tokens)
             continue
         merged.append(tokens)
     return merged
+
+
+def merge_french_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin French dialogue sentences that Stanza's tokenizer splits.
+
+    Stanza splits a closing guillemet off the sentence it closes, sometimes
+    emits an opening guillemet as its own sentence, splits a dialogue dash
+    incise such as ``demanda-t-il`` from the spoken sentence, and sometimes
+    emits a leading dialogue dash (an em dash, en dash or horizontal bar) as
+    its own sentence. Rejoining them here, at the tokenizer boundary, keeps
+    each representative sentence whole and leaves the downstream processors to
+    analyze one complete sentence.
+    """
+    return _merge_dialogue_sentences(
+        sentences,
+        closing_quotes=FRENCH_CLOSING_GUILLEMETS,
+        incise_boundaries=FRENCH_INCISE_BOUNDARY,
+        incise_after_leading_dash=False,
+    )
+
+
+def merge_italian_dialogue_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Rejoin Italian dialogue sentences that Stanza's tokenizer splits.
+
+    Italian dialogue is closed by a guillemet or the typographic right double
+    quote, and its tokenizer leaves the attribution dash at the start of the
+    incise (``— Vieni? — chiese lui.``). A lone leading em or en dash joins the
+    line it opens. Rejoining here, at the tokenizer boundary, keeps each
+    representative sentence whole.
+    """
+    return _merge_dialogue_sentences(
+        sentences,
+        closing_quotes=ITALIAN_DIALOGUE_CLOSERS,
+        incise_boundaries=ITALIAN_INCISE_BOUNDARY,
+        incise_after_leading_dash=True,
+    )
+
+
+def merge_italian_sentences(
+    sentences: list[list[TokenizerToken]],
+) -> list[list[TokenizerToken]]:
+    """Run every Italian tokenizer post-processor in pipeline order.
+
+    Dialogue repair lands first; the abbreviation (#3879) and ellipsis (#3880)
+    repairs extend this function without changing its call site.
+    """
+    return merge_italian_dialogue_sentences(sentences)
 
 
 def _german_ordinal_continues(
@@ -750,6 +836,9 @@ def _stanza_pipeline(language: str) -> Any:
     elif Producer._is_german(config.language):
         # Keep a German ordinal inside its sentence.
         kwargs["tokenize_postprocessor"] = merge_german_ordinal_sentences
+    elif Producer._is_italian(config.language):
+        # Rejoin Italian dialogue before the syntactic processors run.
+        kwargs["tokenize_postprocessor"] = merge_italian_sentences
     for processor, package in (config.pretrain_dependencies or {}).items():
         # Stanza declares no pretrain dependency for the Greek lemma package, so
         # its checkpoint would otherwise fall back to the absolute path from the
