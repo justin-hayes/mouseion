@@ -18,6 +18,7 @@ from mouseion_nlp.producer import (
     TokenizerToken,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
+    merge_italian_abbreviation_sentences,
     merge_italian_dialogue_sentences,
     merge_italian_sentences,
 )
@@ -2448,6 +2449,258 @@ def test_italian_postprocessor_runs_the_dialogue_merge() -> None:
     assert merge_italian_sentences(sentences) == [["–", "Dimostramelo", "."]]
 
 
+@pytest.mark.parametrize(
+    ("abbreviation", "follower"),
+    [
+        ("Sig", "Ferri"),
+        ("Sigg", "Rossi"),
+        ("Dott", "Galli"),
+        ("Prof", "Verdi"),
+        ("Avv", "Neri"),
+        ("S", "Pietro"),
+    ],
+)
+def test_italian_abbreviation_merger_keeps_a_title_in_its_sentence(
+    abbreviation: str, follower: str
+) -> None:
+    sentences = [["Il", abbreviation, "."], [follower, "arrivò", "con", "noi", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == [
+        ["Il", abbreviation, ".", follower, "arrivò", "con", "noi", "."]
+    ]
+
+
+def test_italian_abbreviation_merger_keeps_p_es_in_its_sentence() -> None:
+    sentences = [
+        ["Alcuni", "verbi", ",", "p.", "es."],
+        ["andare", "e", "venire", "sono", "irregolari", "."],
+    ]
+
+    assert merge_italian_abbreviation_sentences(sentences) == [
+        ["Alcuni", "verbi", ",", "p.", "es.", "andare", "e", "venire", "sono", "irregolari", "."]
+    ]
+
+
+def test_italian_abbreviation_merger_leaves_a_lone_p_or_es_alone() -> None:
+    sentences = [["Vedi", "p."], ["Poi", "es."], ["Fine", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
+def test_italian_abbreviation_merger_keeps_s_pietro_whole() -> None:
+    sentences = [["La", "basilica", "di", "S.", "Pietro", "fu", "completata", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
+@pytest.mark.parametrize(
+    "sentences",
+    [
+        [["Ci", "sono", "mele", ",", "pere", ",", "ecc", "."], ["e", "anche", "uva", "."]],
+        [["Ci", "sono", "mele", ",", "pere", ",", "ecc."], ["e", "anche", "uva", "."]],
+    ],
+)
+def test_italian_abbreviation_merger_rejoins_ecc_before_a_lower_case_word(
+    sentences: list[list[TokenizerToken]],
+) -> None:
+    assert merge_italian_abbreviation_sentences(sentences) == [[*sentences[0], *sentences[1]]]
+
+
+def test_italian_abbreviation_merger_keeps_a_sentence_final_ecc_before_a_capital() -> None:
+    sentences = [["Ci", "sono", "mele", ",", "pere", ",", "ecc", "."], ["Oggi", "piove", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+
+
+def test_italian_abbreviation_merger_leaves_plain_prose_and_other_abbreviations_alone() -> None:
+    sentences = [["Il", "gatto", "dorme", "."], ["L'", "Ing", "."], ["Rossi", "parla", "."]]
+
+    assert merge_italian_abbreviation_sentences(sentences) == sentences
+    assert merge_italian_abbreviation_sentences([]) == []
+    assert merge_italian_abbreviation_sentences([["Sig", "."], []]) == [["Sig", "."], []]
+
+
+def test_italian_postprocessor_runs_the_abbreviation_merge() -> None:
+    sentences = [["Il", "Sig", "."], ["Ferri", "arriva", "."]]
+
+    assert merge_italian_sentences(sentences) == [["Il", "Sig", ".", "Ferri", "arriva", "."]]
+
+
+def test_italian_abbreviation_repair_sets_title_lemmas_and_marks_p_es() -> None:
+    sentences = [
+        SimpleNamespace(
+            text="Il Sig. Ferri arriva.",
+            tokens=[
+                SimpleNamespace(
+                    words=[word("Il", "il", "DET", None, 0, 2, id=1, head=4, deprel="det")]
+                ),
+                SimpleNamespace(
+                    words=[word("Sig", "Sig", "PROPN", None, 3, 6, id=2, head=4, deprel="nsubj")]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 6, 7, id=3, head=5, deprel="punct")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("Ferri", "Ferri", "PROPN", None, 8, 13, id=4, head=5, deprel="nsubj")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "arriva", "arrivare", "VERB", None, 14, 20, id=5, head=0, deprel="root"
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 20, 21, id=6, head=5, deprel="punct")]
+                ),
+            ],
+        ),
+        SimpleNamespace(
+            text="Alcuni verbi, p. es. andare.",
+            tokens=[
+                SimpleNamespace(
+                    words=[word("Alcuni", "alcuno", "DET", None, 0, 6, id=1, head=2, deprel="det")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("verbi", "verbo", "NOUN", None, 7, 12, id=2, head=6, deprel="nsubj")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(",", ",", "PUNCT", None, 12, 13, id=3, head=6, deprel="punct")]
+                ),
+                SimpleNamespace(
+                    words=[word("p", "p.", "NOUN", None, 14, 16, id=4, head=2, deprel="nmod")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("es", "esempio", "NOUN", None, 17, 20, id=5, head=4, deprel="compound")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("andare", "andare", "VERB", None, 21, 27, id=6, head=0, deprel="root")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 27, 28, id=7, head=6, deprel="punct")]
+                ),
+            ],
+        ),
+    ]
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    )
+
+    artifact = producer.analyze("Il Sig. Ferri arriva. Alcuni verbi, p. es. andare.", "it")
+
+    tokens = [token for sentence in artifact.sentences for token in sentence.tokens]
+    assert [
+        (token.surface, token.raw_lemma, token.canonical_lemma, token.pos) for token in tokens
+    ] == [
+        ("Il", "il", "il", "DET"),
+        ("Sig", "signore", "signore", "PROPN"),
+        (".", ".", ".", "PUNCT"),
+        ("Ferri", "Ferri", "ferri", "PROPN"),
+        ("arriva", "arrivare", "arrivare", "VERB"),
+        (".", ".", ".", "PUNCT"),
+        ("Alcuni", "alcuno", "alcuno", "DET"),
+        ("verbi", "verbo", "verbo", "NOUN"),
+        (",", ",", ",", "PUNCT"),
+        ("p", "p.", "p", "X"),
+        ("es", "esempio", "esempio", "X"),
+        ("andare", "andare", "andare", "VERB"),
+        (".", ".", ".", "PUNCT"),
+    ]
+
+
+def test_italian_s_abbreviation_keeps_pron_and_takes_the_santo_lemma() -> None:
+    text = "La basilica di S. Pietro fu completata."
+    sentences = [
+        SimpleNamespace(
+            text=text,
+            tokens=[
+                SimpleNamespace(
+                    words=[word("La", "il", "DET", None, 0, 2, id=1, head=2, deprel="det")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "basilica",
+                            "basilica",
+                            "NOUN",
+                            None,
+                            3,
+                            11,
+                            id=2,
+                            head=7,
+                            deprel="nsubj:pass",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word("di", "di", "ADP", None, 12, 14, id=3, head=2, deprel="case")]
+                ),
+                SimpleNamespace(
+                    words=[word("S", "S.", "PROPN", None, 15, 17, id=4, head=2, deprel="nmod")]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "Pietro",
+                            "Pietro",
+                            "PROPN",
+                            None,
+                            18,
+                            24,
+                            id=5,
+                            head=4,
+                            deprel="flat:name",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word("fu", "essere", "AUX", None, 25, 27, id=6, head=7, deprel="aux:pass")
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[
+                        word(
+                            "completata",
+                            "completare",
+                            "VERB",
+                            None,
+                            28,
+                            38,
+                            id=7,
+                            head=0,
+                            deprel="root",
+                        )
+                    ]
+                ),
+                SimpleNamespace(
+                    words=[word(".", ".", "PUNCT", None, 38, 39, id=8, head=7, deprel="punct")]
+                ),
+            ],
+        )
+    ]
+    artifact = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=sentences)
+    ).analyze(text, "it")
+
+    token = artifact.sentences[0].tokens[3]
+    assert (token.surface, token.raw_lemma, token.canonical_lemma, token.pos) == (
+        "S",
+        "santo",
+        "santo",
+        "PROPN",
+    )
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+
+
 def test_french_linguistic_regression_fixture() -> None:
     """Lock the normalized contract to representative French Stanza output.
 
@@ -3635,12 +3888,12 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
 
 
 def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
-    text = "S. Pietro"
+    text = "«Pietro»"
     sentences = [
         SimpleNamespace(
             text=text,
             tokens=[
-                SimpleNamespace(words=[word(text, "S.", "PROPN", None, 0, len(text))]),
+                SimpleNamespace(words=[word(text, text, "PROPN", None, 0, len(text))]),
             ],
         )
     ]
@@ -3649,11 +3902,11 @@ def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:
     ).analyze(text, "it")
 
     token = artifact.sentences[0].tokens[0]
-    assert token.raw_lemma == "S.", "the raw lemma keeps its edge punctuation"
-    assert token.canonical_lemma == "s", "only the canonical lemma is cleaned"
+    assert token.raw_lemma == "«Pietro»", "the raw lemma keeps its edge punctuation"
+    assert token.canonical_lemma == "pietro", "only the canonical lemma is cleaned"
     assert artifact.sentences[0].text == text, "the source text is never rewritten"
     assert artifact.normalization_profile.name == "italian"
-    assert artifact.normalization_profile.version == "5"
+    assert artifact.normalization_profile.version == "6"
 
 
 def test_italian_written_ordinals_are_emitted_num_and_keep_the_raw_lemma() -> None:
@@ -3906,7 +4159,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     assert producer.normalization_identity("de")[1] == "16"
     assert producer.normalization_identity("el")[1] == "3"
     assert producer.normalization_identity("fr")[1] == "4"
-    assert producer.normalization_identity("it") == ("italian", "5")
+    assert producer.normalization_identity("it") == ("italian", "6")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")
 
 
