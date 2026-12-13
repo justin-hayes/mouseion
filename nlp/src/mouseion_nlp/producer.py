@@ -2686,7 +2686,7 @@ class Producer:
         lemma and, on a reviewed retag, the UPOS change.
         """
         for ordinal, token in enumerate(tokens):
-            exception = cls._french_lemma_exception(tokens, ordinal, token)
+            exception = cls._french_lemma_exception_for(tokens, ordinal)
             if exception is None:
                 continue
             token.canonical_lemma = cls._canonical_lemma("fr", exception.lemma)
@@ -2694,10 +2694,16 @@ class Producer:
                 token.pos = exception.target_upos
 
     @classmethod
-    def _french_lemma_exception(
-        cls, tokens: list[Any], ordinal: int, token: Any
+    def _french_lemma_exception_for(
+        cls, tokens: list[Any], ordinal: int
     ) -> FrenchLemmaException | None:
-        """Return the reviewed exception the token matches, if any."""
+        """Return the reviewed repair matching a token, if the table has one.
+
+        A record matches only when the folded surface, the analyzer UPOS and
+        the reviewed morphology subset all agree, and its optional head guard
+        accepts the token's head.
+        """
+        token = tokens[ordinal]
         surface = _french_folded_surface(token.surface)
         morphology = token.morphology
         for (
