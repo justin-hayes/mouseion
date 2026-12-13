@@ -15,7 +15,6 @@ import stanza
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from .languages import LanguageDescriptor, configured_languages
-from .languages import supported_features as supported_features
 from .producer import Producer, SourceDocument
 
 
