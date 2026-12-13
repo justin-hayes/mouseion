@@ -46,6 +46,20 @@ def _language_family(language: str) -> str:
     return language.lower().replace("_", "-").split("-", 1)[0]
 
 
+def _italian_version_at_least(version: str | None, minimum: int) -> bool:
+    """Report whether an Italian normalization version includes a table.
+
+    An unparseable version is treated as the active rules, so only the
+    registered historical versions change their canonical output.
+    """
+    if version is None:
+        return True
+    try:
+        return int(version) >= minimum
+    except ValueError:
+        return True
+
+
 # The model's Named-entity labels map onto four types (ADR 0148). OTH and MISC
 # are the models' catch-alls for a name that is none of the three specific
 # types; an unrecognised label is recorded in the provenance and mapped to
@@ -141,6 +155,11 @@ GREEK_NATIVE_TAG_SCHEME = "gdt"
 FRENCH_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # Italian folds the same typographic apostrophe, so po' and po’ are one item.
 ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
+# The Italian normalization versions that introduced each closed canonical
+# table. An analysis stamped with an earlier version keeps the canonical lemma
+# it recorded; only a new analysis applies the table (ADR 0186 §8).
+ITALIAN_ACCENT_CORRECTIONS_VERSION = 11
+ITALIAN_APOSTROPHE_APOCOPES_VERSION = 13
 # A closed table of grave-for-acute accent misspellings (ADR 0186 §4), applied
 # to the canonical lemma only: a book that prints *perchè* and one that prints
 # *perché* study one word, while the card keeps the printed spelling. It never
@@ -1899,9 +1918,11 @@ _ITALIAN_CI_EXPL = _italian_clitic_requirement({"ci", "c'"}, {"expl"})
 # full signature match; the raw lemma and the source text stay untouched, and
 # an ambiguous signature keeps the base verb. Eight of the nine Full lemmas are
 # in the committed Italian Study frequency table (ADR 0160), so they enter Study
-# under the normal rules; sentirsela is absent (the table has only sentirselo),
-# so it never clears the floor and stays out of Study. The clitic tokens of a
-# recovered expression are PRON, so OccurrenceEligible never counts them.
+# under the normal rules; sentirsela itself is absent (the table has only
+# sentirselo), but the floor also sums the observed surface forms, and sento
+# alone scores 5.12 against the 3.0 floor, so the identity can enter Study when
+# the text supplies such a form. The clitic tokens of a recovered expression
+# are PRON, so OccurrenceEligible never counts them.
 ITALIAN_PROCOMPLEMENTARI = {
     "avere": ItalianProcomplementare(
         "avercela",
@@ -1917,7 +1938,13 @@ ITALIAN_PROCOMPLEMENTARI = {
     "stare": ItalianProcomplementare(
         "starci",
         (_ITALIAN_CI_EXPL,),
-        forbidden_complements=frozenset({"nsubj", "obj", "iobj", "obl", "nmod", "ccomp"}),
+        # §2: *ci* is the verb's only complement. A subject (nominal or
+        # clausal), object, locative/oblique complement or clause complement
+        # keeps *stare*; xcomp and csubj are the clausal complements apart
+        # from ccomp.
+        forbidden_complements=frozenset(
+            {"nsubj", "csubj", "obj", "iobj", "obl", "nmod", "ccomp", "xcomp"}
+        ),
     ),
     "volere": ItalianProcomplementare("volerci", (_ITALIAN_CI_EXPL,), forbids_infinitive=True),
 }
@@ -2725,7 +2752,7 @@ class Producer:
         return _language_family(language) == "it"
 
     @staticmethod
-    def _canonical_lemma(language: str, lemma: str) -> str:
+    def _canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
         if Producer._is_german(language):
             lowered = lemma.lower()
             return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
@@ -2743,14 +2770,18 @@ class Producer:
         elif Producer._is_italian(language):
             # The Italian profile applies the same lemma-edge cleaning as Go,
             # so S. becomes s and 1° becomes 1, and folds the typographic
-            # apostrophe in the canonical lemma only. The closed accent table
-            # then corrects a grave-for-acute misspelling so both spellings
-            # share one identity.
+            # apostrophe in the canonical lemma only. Each closed table applies
+            # from the version that introduced it, so an analysis stamped with
+            # an earlier version reproduces its recorded canonical lemma.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
-            value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
-            # ADR 0186 §5: identity is always the full form. The closed table
-            # runs after the apostrophe fold, so both spellings reach one entry.
-            value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
+            italian_version = version if version is not None else ITALIAN_NORMALIZATION_VERSION
+            if _italian_version_at_least(italian_version, ITALIAN_ACCENT_CORRECTIONS_VERSION):
+                value = ITALIAN_ACCENT_CORRECTIONS.get(value, value)
+            if _italian_version_at_least(italian_version, ITALIAN_APOSTROPHE_APOCOPES_VERSION):
+                # ADR 0186 §5: identity is always the full form. The closed
+                # table runs after the apostrophe fold, so both spellings reach
+                # one entry.
+                value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod
@@ -2762,3 +2793,14 @@ class Producer:
             start_offset=start,
             end_offset=end,
         )
+
+
+def canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
+    """Return a language's canonical lemma for an analyzer lemma.
+
+    ``version`` selects the Italian normalization version whose closed tables
+    apply; omit it for the active version. This is the public form of
+    ``Producer._canonical_lemma`` for readers that re-derive an analyzer lemma
+    from an already normalized artifact.
+    """
+    return Producer._canonical_lemma(language, lemma, version=version)

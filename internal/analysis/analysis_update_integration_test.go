@@ -15,7 +15,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -742,10 +745,35 @@ func TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela(t *testing.T)
 	var materialID, progressID string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state)
 		VALUES ($1, 'it', 'fare', 'VERB', 'pending') RETURNING id::text`, h.owner).Scan(&materialID))
+	introducedAt := time.Now().Add(-48 * time.Hour)
+	dueAt := time.Now().Add(time.Hour)
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id,
 		introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
 		VALUES ($1, 'it', 'fare', 'VERB', $2, $3, 'to do', 'review', $4, 30, 5, 30, 1, $3) RETURNING id::text`,
-		h.owner, materialID, time.Now().Add(-48*time.Hour), time.Now().Add(time.Hour)).Scan(&progressID))
+		h.owner, materialID, introducedAt, dueAt).Scan(&progressID))
+	type fareSchedule struct {
+		State          string
+		Due            time.Time
+		Stability      float64
+		Difficulty     float64
+		ScheduledDays  int
+		Reps           int
+		LastReview     time.Time
+		LearnedMeaning string
+		WithdrawnAt    *time.Time
+	}
+	readFareSchedule := func() fareSchedule {
+		t.Helper()
+		var schedule fareSchedule
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state, due, stability, difficulty,
+			scheduled_days, reps, last_review, learned_meaning, withdrawn_at
+			FROM study_progress WHERE owner_id=$1 AND id=$2`, h.owner, progressID).Scan(
+			&schedule.State, &schedule.Due, &schedule.Stability, &schedule.Difficulty,
+			&schedule.ScheduledDays, &schedule.Reps, &schedule.LastReview,
+			&schedule.LearnedMeaning, &schedule.WithdrawnAt))
+		return schedule
+	}
+	fareBefore := readFareSchedule()
 
 	var corpusID, documentID string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
@@ -807,6 +835,7 @@ func TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela(t *testing.T)
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_material
 		WHERE owner_id=$1 AND id=$2 AND language='it' AND canonical_lemma='fare'`, h.owner, materialID).Scan(&materialCount))
 	assert.Equal(t, 1, materialCount, "fare keeps its Study material")
+	assert.Equal(t, fareBefore, readFareSchedule(), "the update leaves fare's scheduling state untouched")
 
 	var occurrences int
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT occurrence_count FROM vocabulary_browse_counts
@@ -818,17 +847,19 @@ func TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela(t *testing.T)
 	require.NotNil(t, table)
 	assert.GreaterOrEqual(t, table["farcela"], domain.StudyFrequencyFloor, "farcela clears the Study frequency floor")
 
-	candidates, err := h.store.ListStudyCandidates(ctx, h.owner, "it")
+	// The Study frequency floor runs in planning, not in the candidate read:
+	// plan under the replacement analysis and assert farcela reserved
+	// preparation material while fare's scheduling state stayed as it was.
+	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
 	require.NoError(t, err)
-	var farcela *domain.StudyCandidate
-	for index := range candidates {
-		if candidates[index].CanonicalLemma == "farcela" && candidates[index].UPOS == "VERB" {
-			farcela = &candidates[index]
-			break
-		}
-	}
-	require.NotNil(t, farcela, "farcela enters the Study candidates")
-	assert.Equal(t, int64(1), farcela.Occurrences)
+	planner := study.NewService(h.store, riverClient).WithReviewContexts(false).WithPrimer(false)
+	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "it"))
+	var farcelaState string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
+		WHERE owner_id=$1 AND language='it' AND canonical_lemma='farcela' AND upos='VERB'`,
+		h.owner).Scan(&farcelaState))
+	assert.Equal(t, string(domain.StudyMaterialPending), farcelaState, "planning reserves farcela's material above the floor")
+	assert.Equal(t, fareBefore, readFareSchedule(), "planning leaves fare's scheduling state untouched")
 
 	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
 	require.NoError(t, err)

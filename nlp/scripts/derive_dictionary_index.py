@@ -837,15 +837,31 @@ def _italian_idiom_full_form(word: str) -> str | None:
 
     ADR 0186 §5: identity is always the full form, so a consonant apocope
     (*far*) and an apostrophe apocope (*mo'*) both stand for the word the
-    analyzer returns. Case is kept from the headword's display.
+    analyzer returns. A joined elision whose prefix is an apostrophe apocope
+    expands too (*sant'antonio* -> *santo antonio*), matching the analyzer's
+    token forms and keeping one Idiom from splitting. Case is kept from the
+    headword's display.
     """
-    folded = unicodedata.normalize("NFC", word).casefold().replace("\u2019", "'")
+    normalized = unicodedata.normalize("NFC", word)
+    folded = normalized.casefold().replace("\u2019", "'")
     full = ITALIAN_APOSTROPHE_APOCOPES.get(folded) or ITALIAN_IDIOM_APOCOPES.get(folded)
-    if full is None:
-        return None
-    if word[:1].isupper():
-        return full[:1].upper() + full[1:]
-    return full
+    if full is not None:
+        if word[:1].isupper():
+            return full[:1].upper() + full[1:]
+        return full
+    apostrophe = folded.find("'")
+    if 0 < apostrophe < len(folded) - 1:
+        prefix = folded[: apostrophe + 1]
+        expanded = ITALIAN_APOSTROPHE_APOCOPES.get(prefix)
+        if expanded is not None:
+            display_apostrophe = normalized.find("'")
+            if display_apostrophe < 0:
+                display_apostrophe = normalized.find("\u2019")
+            rest = normalized[display_apostrophe + 1 :]
+            if word[:1].isupper():
+                expanded = expanded[:1].upper() + expanded[1:]
+            return f"{expanded} {rest}"
+    return None
 
 
 def _italian_idiom_identity(language: str, words: list[str]) -> str:

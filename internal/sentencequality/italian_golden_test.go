@@ -406,10 +406,6 @@ func TestItalianGoldenCompanion(t *testing.T) {
 // clitic, and no clitic may be Eligible.
 func TestItalianProcomplementareCliticsAreNotEligible(t *testing.T) {
 	corpus := loadItalianGolden(t)
-	fullLemmas := map[string]bool{
-		"farcela": true, "prendersela": true, "cavarsela": true, "avercela": true,
-		"sentirsela": true, "metterci": true, "volerci": true, "entrarci": true, "starci": true,
-	}
 	clitics := 0
 	for _, entry := range corpus.Strings {
 		if entry.Category != "procomplementare" {
@@ -423,7 +419,7 @@ func TestItalianProcomplementareCliticsAreNotEligible(t *testing.T) {
 			cursor = start + len([]rune(sentence.Text))
 			parsed := italianSentence(t, start, sentence)
 			for _, target := range sentence.Targets {
-				if !fullLemmas[target.Lemma] {
+				if !domain.IsItalianFullLemma("it", target.Lemma) {
 					continue
 				}
 				ordinal, _, found := tokenOrdinalAt(parsed, target.Span[0])

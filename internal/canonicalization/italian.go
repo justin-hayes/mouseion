@@ -1,6 +1,7 @@
 package canonicalization
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -15,12 +16,20 @@ const (
 	// change that raises the producer's Italian version raises this constant
 	// to match and keeps the previous version registered in the default
 	// registry (italianHistoricalVersions); TestItalianProfileVersionMatchesProducer
-	// fails otherwise. Every registered version derives the canonical lemma
-	// with the same current rules, including the closed accent-misspelling and
-	// apostrophe-apocope tables; only the producer's analysis differs by
-	// version, so this package has no version-specific canonicalization.
+	// fails otherwise. Each registered version applies only the closed tables
+	// its version introduced (the accent-misspelling table from version 11 and
+	// the apostrophe-apocope table from version 13), so a historical analysis
+	// reproduces the canonical lemma it recorded before an Analysis update
+	// (ADR 0186 §8).
 	ItalianProfileName    = "italian"
 	ItalianProfileVersion = "14"
+
+	// italianAccentCorrectionsVersion and italianApostropheApocopesVersion are
+	// the Italian normalization versions that introduced each closed table.
+	// An analysis stamped with an earlier version keeps the canonical lemma it
+	// actually recorded; only a new analysis applies the table.
+	italianAccentCorrectionsVersion  = 11
+	italianApostropheApocopesVersion = 13
 
 	// italianLegacyVersion is the version the shared unicode-casefold producer
 	// stamped on Italian analyses before the dedicated profile existed. It stays
@@ -115,13 +124,28 @@ func (p ItalianProfile) Canonical(value string) string {
 	value = strings.Join(strings.Fields(value), " ")
 	value = cleanItalianLemmaEdges(value)
 	value = strings.ReplaceAll(value, rightSingleQuotationMark, asciiApostrophe)
-	if corrected, ok := italianAccentCorrections[value]; ok {
-		value = corrected
+	if italianVersionAtLeast(p.Version(), italianAccentCorrectionsVersion) {
+		if corrected, ok := italianAccentCorrections[value]; ok {
+			value = corrected
+		}
 	}
-	if full, ok := italianApostropheApocopes[value]; ok {
-		return full
+	if italianVersionAtLeast(p.Version(), italianApostropheApocopesVersion) {
+		if full, ok := italianApostropheApocopes[value]; ok {
+			return full
+		}
 	}
 	return value
+}
+
+// italianVersionAtLeast reports whether a numeric Italian profile version
+// introduced a table. A version this package cannot parse is treated as the
+// active rules, so only the registered historical versions change behaviour.
+func italianVersionAtLeast(version string, minimum int) bool {
+	parsed, err := strconv.Atoi(version)
+	if err != nil {
+		return true
+	}
+	return parsed >= minimum
 }
 
 // cleanItalianLemmaEdges removes Unicode punctuation and symbol decoration

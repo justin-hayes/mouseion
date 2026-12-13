@@ -2256,6 +2256,35 @@ def test_italian_clitic_reader_scopes_the_split_fallback_to_section_three() -> N
     ] == [("si", "expl", 4, 3, "attached")]
 
 
+def test_italian_reflexive_helper_skips_a_non_reflexive_clitic() -> None:
+    """A clitic outside the reflexive surfaces never marks a -si headword."""
+    clitics = (
+        ItalianClitic("la", "obj", 1, 2, "attached", "dependency"),
+        ItalianClitic("ne", "expl", 1, 3, "separate", "dependency"),
+    )
+
+    assert italian_reflexive_clitic(clitics) is None
+
+
+def test_italian_clitic_reader_needs_a_following_token_for_a_spelling_fallback() -> None:
+    """A final verb-shaped token with no clitic and no neighbour reads nothing."""
+    text = "pentir"
+    sentence = _italian_stub_sentence(
+        text,
+        [token("pentir", word("pentir", "pentire", "VERB", None, 0, 6, id=1))],
+    )
+
+    assert (
+        italian_verb_clitics(
+            list(sentence.tokens),
+            0,
+            base_lemma="pentire",
+            include_spelling=True,
+        )
+        == ()
+    )
+
+
 def test_italian_clitic_reader_ignores_a_strong_pronoun() -> None:
     """*di me* is a strong pronoun, not a clitic, so the enclitic still reads."""
     text = "Devi darti di me."
@@ -2673,6 +2702,29 @@ def test_italian_ci_procomplementari_recover_an_attached_clitic() -> None:
             ],
             "entra",
             "entrare",
+        ),
+        (
+            "ci sta a fare",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("a", "a", "ADP", "mark", 4),
+                ("fare", "fare", "VERB", "xcomp", 2),
+            ],
+            "sta",
+            "stare",
+        ),
+        (
+            "ci sta che sia tardi",
+            [
+                ("ci", "ci", "PRON", "expl", 2),
+                ("sta", "stare", "VERB", "root", 2),
+                ("che", "che", "SCONJ", "mark", 4),
+                ("sia", "essere", "VERB", "csubj", 2),
+                ("tardi", "tardi", "ADV", "advmod", 4),
+            ],
+            "sta",
+            "stare",
         ),
         (
             "me ne vado",
@@ -5236,8 +5288,11 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
     rows = _italian_parity_rows()
     assert rows, "the parity fixture must not be empty"
     for row in rows:
-        assert Producer._canonical_lemma("it", row["raw"]) == row["canonical"], row
-    canonical = {row["raw"]: row["canonical"] for row in rows}
+        assert (
+            Producer._canonical_lemma("it", row["raw"], version=row.get("version"))
+            == row["canonical"]
+        ), row
+    canonical = {row["raw"]: row["canonical"] for row in rows if not row.get("version")}
     for accented, plain in (
         ("là", "la"),
         ("lì", "li"),
@@ -5251,6 +5306,28 @@ def test_italian_canonical_lemma_matches_the_shared_parity_fixture() -> None:
     assert canonical["po\u2019"] == canonical["po'"], "both apostrophes share one identity"
     assert canonical["S."] == "s", "trailing punctuation is edge decoration"
     assert canonical["1°"] == "1", "the degree sign is edge decoration"
+
+
+def test_canonical_lemma_helper_selects_the_italian_version_tables() -> None:
+    """The public helper applies each closed table from its introducing version."""
+    assert Producer._canonical_lemma("it", "perchè", version="10") == "perchè"
+    assert Producer._canonical_lemma("it", "perchè", version="11") == "perché"
+    assert Producer._canonical_lemma("it", "po'", version="12") == "po'"
+    assert Producer._canonical_lemma("it", "po'", version="13") == "poco"
+    assert producer_module.canonical_lemma("it", "po'") == "poco"
+    assert producer_module.canonical_lemma("it", "po'", version="custom") == "poco"
+
+
+def test_italian_full_lemmas_match_the_shared_fixture() -> None:
+    """The Go presentation list and the producer's closed lists share one fixture."""
+    path = Path(__file__).parent.parent / "testdata" / "italian_full_lemmas.txt"
+    fixture = {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line}
+    producer_list = {
+        *(entry.headword for entry in producer_module.ITALIAN_PROCOMPLEMENTARI.values()),
+        *producer_module.ITALIAN_PRONOMINAL_HEADWORDS.values(),
+    }
+
+    assert producer_list == fixture
 
 
 def test_italian_canonical_lemma_cleans_edges_but_keeps_the_raw_lemma() -> None:

@@ -46,3 +46,5 @@
 {"raw":"…","canonical":"…","note":"a standalone punctuation token keeps its identity"}
 {"raw":"  Città  ","canonical":"città","note":"surrounding whitespace is collapsed"}
 {"raw":"« S. »","canonical":"s","note":"decoration separated by whitespace is cleaned on both edges"}
+{"raw":"perchè","canonical":"perchè","version":"10","note":"the accent table arrived in version 11, so a version-10 analysis keeps the misspelling"}
+{"raw":"po'","canonical":"po'","version":"12","note":"the apostrophe-apocope table arrived in version 13, so a version-12 analysis keeps the truncation"}

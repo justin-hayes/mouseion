@@ -221,10 +221,12 @@ learner's own books.
   and *smetterla* keep *essere*, *andare* and *smettere*, including *c'è*, *me
   ne vado* and *smettila* (ADR 0186 §6). The corpus's *e lui ci sta* keeps
   *stare* because *ci* is `iobj` beside the subject.
-- **A recovered Full lemma can still miss the Study frequency floor.**
+- **A recovered Full lemma clears the Study frequency floor on its own form.**
   *sentirsela* is absent from the committed Italian table (which has only
-  *sentirselo*), so its identity is recovered but it never clears the floor and
-  stays out of Study.
+  *sentirselo*), but the floor sums the lemma and the observed surface forms,
+  and *sento* alone scores 5.12 against the 3.0 floor. The identity can
+  therefore enter Study when the learner's text supplies such a form, like any
+  other word.
 - **An identity split starts the new word fresh.** When a procomplementare or
   *-si* headword splits an existing base-verb identity, the base verb keeps its
   progress and the Full lemma enters Study under the normal rules, including the

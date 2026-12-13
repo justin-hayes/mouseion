@@ -15,26 +15,13 @@ lives in mouseion_nlp.italian_pronominal_measurement.
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 from mouseion_nlp.italian_pronominal_measurement import run
+from mouseion_nlp.italian_recovery_cli import main
 
 DEFAULT_OUTPUT = Path("doc/evidence/italian-pronominal-recovery-precision.md")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--input",
-        type=Path,
-        required=True,
-        help="local Italian prose file to measure (never committed)",
-    )
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    args = parser.parse_args()
-    return run(args.input, args.output)
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(run, DEFAULT_OUTPUT))

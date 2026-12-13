@@ -52,6 +52,16 @@ func TestItalianProfileIdentity(t *testing.T) {
 	assert.Equal(t, "1", historical.Version())
 }
 
+// TestItalianUnparsedVersionUsesTheActiveRules keeps a custom or legacy-shaped
+// version registered elsewhere from silently dropping the closed tables.
+func TestItalianUnparsedVersionUsesTheActiveRules(t *testing.T) {
+	t.Parallel()
+	profile := ItalianProfile{version: "custom"}
+	assert.Equal(t, ItalianProfileVersion, Italian().Version())
+	assert.Equal(t, "poco", profile.Canonical("po'"))
+	assert.Equal(t, "perché", profile.Canonical("perchè"))
+}
+
 func TestItalianLegacyStampedVersionResolves(t *testing.T) {
 	// Italian Books analysed before the dedicated profile carry the shared
 	// profile's name and the producer's 1.5.0 stamp; a Lookup by that stamp must
@@ -66,6 +76,7 @@ func TestItalianLegacyStampedVersionResolves(t *testing.T) {
 }
 
 func TestItalianProfileCorrectsAccentMisspellings(t *testing.T) {
+	t.Parallel()
 	profile := Italian()
 	for misspelled, corrected := range map[string]string{
 		"perchè":   "perché",
@@ -82,7 +93,37 @@ func TestItalianProfileCorrectsAccentMisspellings(t *testing.T) {
 		"E'":       "è",
 		"e'":       "è",
 	} {
-		assert.Equal(t, corrected, profile.Canonical(misspelled), "%s is corrected", misspelled)
+		t.Run(misspelled, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, corrected, profile.Canonical(misspelled), "%s is corrected", misspelled)
+		})
+	}
+}
+
+// TestItalianHistoricalVersionsReproduceTheirCanonicalOutput pins the version
+// each closed table arrived in: an analysis stamped with an earlier version
+// keeps the canonical lemma it actually recorded, so the tables never change
+// an old identity before the learner accepts an Analysis update (ADR 0186 §8).
+func TestItalianHistoricalVersionsReproduceTheirCanonicalOutput(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name    string
+		version string
+		raw     string
+		want    string
+	}{
+		{"accent table absent before 11", "10", "perchè", "perchè"},
+		{"accent table present from 11", "11", "perchè", "perché"},
+		{"apocope table absent before 13", "12", "po'", "po'"},
+		{"apocope table present from 13", "13", "po'", "poco"},
+		{"both tables in the active version", ItalianProfileVersion, "po'", "poco"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			profile, err := Lookup("it", test.version)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, profile.Canonical(test.raw))
+		})
 	}
 }
 
