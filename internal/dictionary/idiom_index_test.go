@@ -47,6 +47,28 @@ func newIdiomPlaceholderTestIndex(t *testing.T, seedStatements ...string) *Index
 	return openIdiomTestIndex(t, dictionaryIdiomPlaceholderFixtureSchema, seedStatements...)
 }
 
+// dictionaryIdiomReflexiveFixtureSchema is the format that records each French
+// entry's reflexive word-class positions (spec #3899, ticket #3917, ADR 0187
+// §2) alongside the German placeholders.
+const dictionaryIdiomReflexiveFixtureSchema = `
+CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
+CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL);
+CREATE TABLE greek_noun_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, genitives_json TEXT NOT NULL, genders_json TEXT NOT NULL, plural_only INTEGER NOT NULL);
+CREATE TABLE greek_adjective_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, feminines_json TEXT NOT NULL, neuters_json TEXT NOT NULL);
+CREATE TABLE greek_verb_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, future TEXT NOT NULL, aorist TEXT NOT NULL, perfect_active TEXT NOT NULL, perfect_middle_passive TEXT NOT NULL, aorist_passive TEXT NOT NULL);
+CREATE TABLE german_adjectival_nouns (weak TEXT NOT NULL, masculine TEXT NOT NULL, female_equivalent INTEGER NOT NULL);
+CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, words_json TEXT NOT NULL, placeholder_positions_json TEXT NOT NULL, reflexive_positions_json TEXT NOT NULL, senses_json TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(language, headword, upos, source));
+CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
+CREATE INDEX idiom_words_lookup ON idiom_words(language, word);
+INSERT INTO metadata VALUES ('provider_version', 'fixture-v1');
+INSERT INTO metadata VALUES ('index_format', '15')`
+
+func newIdiomReflexiveTestIndex(t *testing.T, seedStatements ...string) *Index {
+	t.Helper()
+	return openIdiomTestIndex(t, dictionaryIdiomReflexiveFixtureSchema, seedStatements...)
+}
+
 func openIdiomTestIndex(t *testing.T, schema string, seedStatements ...string) *Index {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "dictionary.sqlite")
@@ -122,6 +144,33 @@ func TestIndexIdiomEntriesReadsGermanPlaceholderPositions(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.Equal(t, []int{0}, entries[0].Placeholders)
 	require.Equal(t, []string{"auf", "den", "arm", "nehmen"}, entries[0].MatchingWords())
+}
+
+func TestIndexIdiomEntriesReadsFrenchReflexivePositions(t *testing.T) {
+	index := newIdiomReflexiveTestIndex(t,
+		`INSERT INTO idiom_entries VALUES ('fr', 's''en prendre à', 'VERB', '["s''","en","prendre","à"]', '[]', '[0]', '[]', 'wiktionary', 'fixture-v1')`,
+		`INSERT INTO idiom_words VALUES ('fr', 'prendre', 's''en prendre à', 'VERB', 'wiktionary')`,
+	)
+
+	entries, err := index.IdiomEntries(t.Context(), "fr", "prendre")
+
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, []int{0}, entries[0].Reflexives)
+	require.Empty(t, entries[0].Placeholders)
+	require.Equal(t, []string{"en", "prendre", "à"}, entries[0].MatchingWords(),
+		"the lookup does not require the headword's s' as a first-person clitic")
+}
+
+func TestIndexIdiomEntriesRejectsNegativeReflexivePositions(t *testing.T) {
+	index := newIdiomReflexiveTestIndex(t,
+		`INSERT INTO idiom_entries VALUES ('fr', 'se rendre compte', 'VERB', '["se","rendre","compte"]', '[]', '[-1]', '[]', 'wiktionary', 'fixture-v1')`,
+		`INSERT INTO idiom_words VALUES ('fr', 'rendre', 'se rendre compte', 'VERB', 'wiktionary')`,
+	)
+
+	_, err := index.IdiomEntries(t.Context(), "fr", "rendre")
+
+	require.Error(t, err)
 }
 
 func TestIndexIdiomEntriesKeepsAnOlderIndexWithoutPlaceholderPositions(t *testing.T) {
@@ -442,6 +491,18 @@ func TestIndexIdiomDigestChangesWithPlaceholderPositions(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEqual(t, first, changed, "placeholder positions are part of the idiom evidence")
+}
+
+func TestIndexIdiomDigestChangesWithReflexivePositions(t *testing.T) {
+	entry := func(reflexives string) string {
+		return `INSERT INTO idiom_entries VALUES ('fr', 'se rendre compte', 'VERB', '["se","rendre","compte"]', '[]', '` + reflexives + `', '[]', 'wiktionary', 'fixture-v1')`
+	}
+	first, err := newIdiomReflexiveTestIndex(t, entry("[0]")).IdiomDigest(t.Context())
+	require.NoError(t, err)
+	changed, err := newIdiomReflexiveTestIndex(t, entry("[]")).IdiomDigest(t.Context())
+	require.NoError(t, err)
+
+	require.NotEqual(t, first, changed, "reflexive positions are part of the idiom evidence")
 }
 
 func TestIndexIdiomDigestReportsAnUnreadableTable(t *testing.T) {

@@ -34,11 +34,12 @@ func (i *Index) loadIdiomAvailability(ctx context.Context) error {
 	if !ok || version < indexFormatWithIdiomEntries {
 		return nil
 	}
-	var available, placeholders bool
+	var available, placeholders, reflexives bool
 	err = i.db.QueryRowContext(ctx, `SELECT
 		EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'idiom_entries')
 		AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'idiom_words'),
-		EXISTS(SELECT 1 FROM pragma_table_info('idiom_entries') WHERE name = 'placeholder_positions_json')`).Scan(&available, &placeholders)
+		EXISTS(SELECT 1 FROM pragma_table_info('idiom_entries') WHERE name = 'placeholder_positions_json'),
+		EXISTS(SELECT 1 FROM pragma_table_info('idiom_entries') WHERE name = 'reflexive_positions_json')`).Scan(&available, &placeholders, &reflexives)
 	if err != nil {
 		return fmt.Errorf("%w: idiom schema: %w", ErrInvalidIndex, err)
 	}
@@ -47,6 +48,7 @@ func (i *Index) loadIdiomAvailability(ctx context.Context) error {
 	// formats on a separate, higher scale, so an LSJ index from before the
 	// column (format 8) would otherwise pass for non-LSJ format 6.
 	i.idiomPlaceholders = available && placeholders
+	i.idiomReflexives = available && reflexives
 	return nil
 }
 
@@ -90,7 +92,7 @@ func (i *Index) IdiomEntries(ctx context.Context, language, word string) ([]idio
 	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable lookup failures.
 	entries := make([]idiom.Entry, 0, 2)
 	for rows.Next() {
-		entry, err := scanIdiomEntry(rows, language, i.idiomPlaceholders)
+		entry, err := scanIdiomEntry(rows, language, i.idiomPlaceholders, i.idiomReflexives)
 		if err != nil {
 			return nil, err
 		}
@@ -102,13 +104,16 @@ func (i *Index) IdiomEntries(ctx context.Context, language, word string) ([]idio
 	return entries, nil
 }
 
-// scanIdiomEntry reads one entry row, including its placeholder positions when
-// the index records them.
-func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idiom.Entry, error) {
-	var headword, upos, wordsJSON, sensesJSON, source, version, placeholdersJSON string
+// scanIdiomEntry reads one entry row, including its placeholder and reflexive
+// positions when the index records them.
+func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders, withReflexives bool) (idiom.Entry, error) {
+	var headword, upos, wordsJSON, sensesJSON, source, version, placeholdersJSON, reflexivesJSON string
 	destinations := []any{&headword, &upos, &wordsJSON, &sensesJSON, &source, &version}
 	if withPlaceholders {
 		destinations = append(destinations, &placeholdersJSON)
+	}
+	if withReflexives {
+		destinations = append(destinations, &reflexivesJSON)
 	}
 	if err := rows.Scan(destinations...); err != nil {
 		return idiom.Entry{}, fmt.Errorf("dictionary idiom row: %w", err)
@@ -121,7 +126,11 @@ func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idi
 	if err := json.Unmarshal([]byte(sensesJSON), &senses); err != nil {
 		return idiom.Entry{}, fmt.Errorf("dictionary idiom senses: %w", err)
 	}
-	placeholders, err := decodeIdiomPlaceholders(placeholdersJSON)
+	placeholders, err := decodeIdiomPositions(placeholdersJSON, "placeholders")
+	if err != nil {
+		return idiom.Entry{}, err
+	}
+	reflexives, err := decodeIdiomPositions(reflexivesJSON, "reflexives")
 	if err != nil {
 		return idiom.Entry{}, err
 	}
@@ -134,19 +143,40 @@ func scanIdiomEntry(rows *sql.Rows, language string, withPlaceholders bool) (idi
 		UPOS:         domain.UPOS(upos),
 		Words:        words,
 		Placeholders: placeholders,
+		Reflexives:   reflexives,
 		Senses:       senses,
 		Source:       source,
 		Version:      version,
 	}, nil
 }
 
-// idiomEntryRows reads the raw entry rows for one word. Two complete constant
-// queries rather than one assembled column list: the placeholder column exists
-// only in the newer index format, and each statement is a single literal, so
-// the lookup builds no SQL dynamically.
+// idiomEntryRows reads the raw entry rows for one word. The placeholder and
+// reflexive columns exist only in newer index formats, so each combination is a
+// complete constant query: the lookup builds no SQL dynamically.
 func (i *Index) idiomEntryRows(ctx context.Context, language, word string) (*sql.Rows, error) {
-	if i.idiomPlaceholders {
+	switch {
+	case i.idiomPlaceholders && i.idiomReflexives:
+		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.placeholder_positions_json, e.reflexive_positions_json
+		FROM idiom_words AS w
+		JOIN idiom_entries AS e
+		  ON e.language = w.language
+		 AND e.headword = w.headword
+		 AND e.upos = w.upos
+		 AND e.source = w.source
+		WHERE w.language = ? AND w.word = ?
+		ORDER BY e.headword, e.upos, e.source`, language, word)
+	case i.idiomPlaceholders:
 		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.placeholder_positions_json
+		FROM idiom_words AS w
+		JOIN idiom_entries AS e
+		  ON e.language = w.language
+		 AND e.headword = w.headword
+		 AND e.upos = w.upos
+		 AND e.source = w.source
+		WHERE w.language = ? AND w.word = ?
+		ORDER BY e.headword, e.upos, e.source`, language, word)
+	case i.idiomReflexives:
+		return i.db.QueryContext(ctx, `SELECT e.headword, e.upos, e.words_json, e.senses_json, e.source, e.version, e.reflexive_positions_json
 		FROM idiom_words AS w
 		JOIN idiom_entries AS e
 		  ON e.language = w.language
@@ -167,19 +197,19 @@ func (i *Index) idiomEntryRows(ctx context.Context, language, word string) (*sql
 		ORDER BY e.headword, e.upos, e.source`, language, word)
 }
 
-// decodeIdiomPlaceholders reads the stored placeholder positions. An empty
-// value (an index from before the column) leaves every word matching.
-func decodeIdiomPlaceholders(raw string) ([]int, error) {
+// decodeIdiomPositions reads stored position lists. An empty value (an index
+// from before the column) leaves every word matching.
+func decodeIdiomPositions(raw, name string) ([]int, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
 	var positions []int
 	if err := json.Unmarshal([]byte(raw), &positions); err != nil {
-		return nil, fmt.Errorf("dictionary idiom placeholders: %w", err)
+		return nil, fmt.Errorf("dictionary idiom %s: %w", name, err)
 	}
 	for _, position := range positions {
 		if position < 0 {
-			return nil, fmt.Errorf("dictionary idiom placeholders: negative position %d", position)
+			return nil, fmt.Errorf("dictionary idiom %s: negative position %d", name, position)
 		}
 	}
 	return positions, nil
@@ -238,36 +268,53 @@ var idiomEvidenceMetadataKeys = []string{
 func (i *Index) writeIdiomEntryDigest(ctx context.Context, digest hash.Hash) error {
 	var rows *sql.Rows
 	var err error
-	if i.idiomPlaceholders {
+	switch {
+	case i.idiomPlaceholders && i.idiomReflexives:
+		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json, placeholder_positions_json, reflexive_positions_json
+			FROM idiom_entries ORDER BY language, headword, upos, source`)
+	case i.idiomPlaceholders:
 		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json, placeholder_positions_json
 			FROM idiom_entries ORDER BY language, headword, upos, source`)
-	} else {
+	case i.idiomReflexives:
+		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json, reflexive_positions_json
+			FROM idiom_entries ORDER BY language, headword, upos, source`)
+	default:
 		rows, err = i.db.QueryContext(ctx, `SELECT language, headword, upos, source, version, words_json
 			FROM idiom_entries ORDER BY language, headword, upos, source`)
 	}
 	if err != nil {
 		return fmt.Errorf("dictionary idiom digest: %w", err)
 	}
+	return writeIdiomEntryDigestRows(rows, digest, i.idiomPlaceholders, i.idiomReflexives)
+}
+
+func writeIdiomEntryDigestRows(rows *sql.Rows, digest hash.Hash, withPlaceholders, withReflexives bool) error {
 	defer rows.Close() //nolint:errcheck // Rows.Err below reports actionable failures.
 	for rows.Next() {
 		var fields [6]string
-		destinations := make([]any, 0, len(fields)+1)
+		destinations := make([]any, 0, len(fields)+2)
 		for index := range fields {
 			destinations = append(destinations, &fields[index])
 		}
-		var placeholders string
-		if i.idiomPlaceholders {
+		var placeholders, reflexives string
+		if withPlaceholders {
 			destinations = append(destinations, &placeholders)
 		}
-		if err = rows.Scan(destinations...); err != nil {
+		if withReflexives {
+			destinations = append(destinations, &reflexives)
+		}
+		if err := rows.Scan(destinations...); err != nil {
 			return fmt.Errorf("dictionary idiom digest row: %w", err)
 		}
 		writeIdiomDigestFields(digest, fields[:]...)
-		if i.idiomPlaceholders {
+		if withPlaceholders {
 			writeIdiomDigestFields(digest, placeholders)
 		}
+		if withReflexives {
+			writeIdiomDigestFields(digest, reflexives)
+		}
 	}
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return fmt.Errorf("dictionary idiom digest rows: %w", err)
 	}
 	return nil

@@ -321,7 +321,8 @@ anchors 116/116 anchoring-section targets with byte-identical persisted
 sentences; 19 of those targets have no word-bounded match and are reached by
 the persisted-token anchor. The optional allowlist holds only accepted model
 limits, each with a reason; a record whose invariant starts passing fails the
-check, and the targets that wait on #3899 stay marked `pending_policy`. Run it
+check. No target is marked `pending_policy`: the #3899 identity decisions are
+recorded as their reviewed expectations. Run it
 before releasing French support and after any Stanza, package, processor, or
 analysis change.
 

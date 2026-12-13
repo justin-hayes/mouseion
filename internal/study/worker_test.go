@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,12 +187,34 @@ func (s *fakeStore) StudyTierBook(context.Context, string, domain.StudyItem) (st
 	return s.tierBook, nil
 }
 
-func (s *fakeStore) ListStudyIdiomSentenceRefs(context.Context, string, string, string, []string) ([]persistence.StudyIdiomSentenceRef, error) {
-	refs := make([]persistence.StudyIdiomSentenceRef, len(s.idiomSentences))
-	for i, sentence := range s.idiomSentences {
-		refs[i] = persistence.StudyIdiomSentenceRef{BookID: sentence.BookID, AnalysisRunID: sentence.AnalysisRunID, CorpusID: sentence.CorpusID, SentenceOrdinal: sentence.SentenceOrdinal}
+func (s *fakeStore) ListStudyIdiomSentenceRefs(_ context.Context, _, _, _ string, words []string) ([]persistence.StudyIdiomSentenceRef, error) {
+	var refs []persistence.StudyIdiomSentenceRef
+	for _, sentence := range s.idiomSentences {
+		if !sentenceCarriesEveryLookupWord(sentence, words) {
+			continue
+		}
+		refs = append(refs, persistence.StudyIdiomSentenceRef{BookID: sentence.BookID, AnalysisRunID: sentence.AnalysisRunID, CorpusID: sentence.CorpusID, SentenceOrdinal: sentence.SentenceOrdinal})
 	}
 	return refs, nil
+}
+
+// sentenceCarriesEveryLookupWord mirrors ListStudyIdiomSentences: each lookup
+// word must appear as a token's lower-case surface or effective lemma.
+func sentenceCarriesEveryLookupWord(sentence persistence.StudyIdiomSentence, words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	carried := make(map[string]bool, len(sentence.Effective)*2)
+	for _, token := range sentence.Effective {
+		carried[strings.ToLower(token.Surface)] = true
+		carried[strings.ToLower(token.CanonicalLemma)] = true
+	}
+	for _, word := range words {
+		if !carried[strings.ToLower(word)] {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *fakeStore) LoadStudyIdiomSentences(_ context.Context, _ string, refs []persistence.StudyIdiomSentenceRef) ([]persistence.StudyIdiomSentence, error) {

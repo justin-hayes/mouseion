@@ -30,6 +30,7 @@ from xml.etree import ElementTree
 # modules, so gen/python goes on the path too.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "gen" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from mouseion_nlp.french_spelling_variants import load_french_spelling_variants
 from mouseion_nlp.italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 
 LANGUAGES = {"de", "it", "el", "fr"}
@@ -70,8 +71,10 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # Ancient Greek adjective's feminine and neuter forms (issue #3482, ADR 0171);
 # format 14 adds the german_adjectival_nouns table, linking a German
 # Adjectival noun's weak -e lemma to its masculine -er entry (issue #3575,
-# ADR 0172).
-INDEX_FORMAT_VERSION = 14
+# ADR 0172); format 15 adds each French idiom entry's reflexive word-class
+# positions (spec #3899, ticket #3917, ADR 0187 §2). The LSJ format is not
+# bumped: the Go reader probes the column, not the number.
+INDEX_FORMAT_VERSION = 15
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already. French allows a fifth
@@ -86,6 +89,10 @@ FRENCH_IDIOM_MAX_WORDS = 5
 WIKTIONARY_IDIOM_SOURCE = "wiktionary"
 REVIEWED_IDIOM_SOURCE = "reviewed-idioms"
 DEFAULT_REVIEWED_IDIOM_VERSION = "reviewed-idioms/1"
+# ADR 0187 §3: a reviewed Idiom carries its own reviewed senses, so the index
+# records where the evidence came from rather than borrowing the dictionary's
+# origin.
+REVIEWED_IDIOM_ORIGIN = "Mouseion reviewed idiom list"
 # ADR 0158 §4: a German entry whose every word is a function word is not an
 # Idiom. The list is reviewed data, versioned with the derivation and recorded
 # in the index metadata; only German is filtered.
@@ -97,6 +104,11 @@ DEFAULT_GERMAN_FUNCTION_WORD_VERSION = "german-function-words/1"
 GERMAN_IDIOM_PLACEHOLDERS = frozenset(
     {"jemand", "jemandem", "jemanden", "jemandes", "etwas", "sich", "einen", "einem"}
 )
+# ADR 0187 §2: in a French idiom headword a standalone se/s' is a required
+# reflexive word class, not an optional German-style placeholder. The analysis
+# spells the clitic by person (me, te, se, nous, vous, m', t', s'), so matching
+# reads the clitic's surface and its head, never its lemma or relation.
+FRENCH_REFLEXIVE_WORDS = frozenset({"se", "s'"})
 # An Italian idiom headword word must expand to the same pair the producer
 # splits, or the ordered matcher never sees the tokens the analyzer produced.
 # The producer and this script share one table (mouseion_nlp.italian_tables).
@@ -369,6 +381,7 @@ CREATE TABLE idiom_entries (
     upos TEXT NOT NULL,
     words_json TEXT NOT NULL,
     placeholder_positions_json TEXT NOT NULL,
+    reflexive_positions_json TEXT NOT NULL,
     senses_json TEXT NOT NULL,
     source TEXT NOT NULL,
     version TEXT NOT NULL,
@@ -417,8 +430,8 @@ INSERT_LS_ENTRIES_SQL = (
     "VALUES (?, ?, ?, ?, ?)"
 )
 INSERT_IDIOM_ENTRIES_SQL = (
-    "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, senses_json, source, version) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO idiom_entries(language, headword, upos, words_json, placeholder_positions_json, reflexive_positions_json, senses_json, source, version) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 INSERT_IDIOM_WORDS_SQL = (
     "INSERT INTO idiom_words(language, word, headword, upos, source) VALUES (?, ?, ?, ?, ?)"
@@ -476,11 +489,13 @@ def normalize(language: str, value: str) -> str:
         # folds the typographic apostrophe to ASCII in the canonical lemma
         # only, so aujourd'hui and aujourd’hui share one identity, and strips
         # lemma-edge decoration before and after normalizing. This mirrors
-        # Go's french profile and the producer.
+        # Go's french profile and the producer, including the reviewed
+        # spelling-variant table (ADR 0187 §5).
         value = clean_lemma_edges(value)
     normalized = " ".join(unicodedata.normalize("NFC", value.strip()).casefold().split())
     if language == FRENCH_LANGUAGE:
-        return clean_lemma_edges(normalized).replace("\u2019", "'")
+        folded = clean_lemma_edges(normalized).replace("\u2019", "'")
+        return load_french_spelling_variants().get(folded, folded)
     return normalized
 
 
@@ -1243,9 +1258,18 @@ def idiom_senses_for_item(item: dict) -> Iterator[tuple[str, dict]]:
 
 
 @dataclass(frozen=True)
+class ReviewedSense:
+    """One reviewed sense of a reviewed Idiom, with its stable evidence ID."""
+
+    gloss: str
+    evidence_id: str
+
+
+@dataclass(frozen=True)
 class ReviewedIdiom:
     headword: str
     words: tuple[str, ...]
+    senses: tuple[ReviewedSense, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1260,13 +1284,41 @@ def default_reviewed_idioms_path() -> Path:
     return Path(__file__).resolve().parents[1] / "reviewed_idioms.json"
 
 
-def _reviewed_idiom_rows(language: str, value: object) -> tuple[ReviewedIdiom, ...]:
+def _reviewed_idiom_rows(language: str, value: object, version: str) -> tuple[ReviewedIdiom, ...]:
     if not isinstance(value, list):
         raise ValueError(f"reviewed idioms for {language!r} must be a list")
-    return tuple(_reviewed_idiom_row(language, row) for row in value)
+    return tuple(_reviewed_idiom_row(language, row, version) for row in value)
 
 
-def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
+def _reviewed_idiom_senses(headword: str, version: str, value: object) -> tuple[ReviewedSense, ...]:
+    """Read a reviewed Idiom's reviewed senses and give each its stable ID.
+
+    ADR 0187 §3: a reviewed Idiom is confirmed by citing its own reviewed
+    sense, so its row may carry a gloss the index turns into a citable sense.
+    The ID is derived from the reviewed list's version and the sense's
+    position, never authored in the reviewed data.
+    """
+    if not isinstance(value, list):
+        raise ValueError(f"reviewed idiom {headword!r} senses must be a list")
+    senses = []
+    for ordinal, raw_sense in enumerate(value, start=1):
+        if not isinstance(raw_sense, dict) or set(raw_sense) != {"gloss"}:
+            raise ValueError(
+                f"reviewed idiom {headword!r} sense {ordinal} must be an object with only a gloss"
+            )
+        gloss = raw_sense["gloss"]
+        if not isinstance(gloss, str) or not gloss.strip():
+            raise ValueError(f"reviewed idiom {headword!r} sense {ordinal} needs a non-empty gloss")
+        senses.append(
+            ReviewedSense(
+                gloss=gloss.strip(),
+                evidence_id=f"{version}:{headword}:{ordinal}",
+            )
+        )
+    return tuple(senses)
+
+
+def _reviewed_idiom_row(language: str, row: object, version: str) -> ReviewedIdiom:
     if not isinstance(row, dict):
         raise ValueError(f"reviewed idiom in {language!r} must be an object")
     headword = row.get("headword")
@@ -1298,7 +1350,11 @@ def _reviewed_idiom_row(language: str, row: object) -> ReviewedIdiom:
         raise ValueError(
             f"reviewed idiom {normalized_headword!r} does not spell its words {normalized_words!r}"
         )
-    return ReviewedIdiom(headword=normalized_headword, words=normalized_words)
+    return ReviewedIdiom(
+        headword=normalized_headword,
+        words=normalized_words,
+        senses=_reviewed_idiom_senses(normalized_headword, version, row.get("senses", [])),
+    )
 
 
 def _reviewed_idiom_excludes(language: str, value: object) -> frozenset[str]:
@@ -1327,6 +1383,7 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
     version = data.get("version")
     if not isinstance(version, str) or not version.strip():
         version = DEFAULT_REVIEWED_IDIOM_VERSION
+    version = version.strip()
     languages = data.get("languages", {})
     if not isinstance(languages, dict):
         raise ValueError("reviewed idioms languages must be an object")
@@ -1335,7 +1392,7 @@ def load_reviewed_idioms(path: Path) -> ReviewedIdioms:
         language = str(raw_language).strip().lower()
         if language not in LANGUAGES:
             raise ValueError(f"reviewed idioms name an unsupported language: {raw_language!r}")
-        reviewed[language] = _reviewed_idiom_rows(language, rows)
+        reviewed[language] = _reviewed_idiom_rows(language, rows, version)
     raw_excludes = data.get("exclude", {})
     if not isinstance(raw_excludes, dict):
         raise ValueError("reviewed idiom exclude must be an object")
@@ -1441,6 +1498,11 @@ class IdiomAccumulator:
                     for index, word in enumerate(words)
                     if is_german_placeholder(language, word)
                 ],
+                # ADR 0187 §2: a French se/s' is a required word class, so its
+                # positions are recorded for matching. It is not a placeholder.
+                "reflexives": [
+                    index for index, word in enumerate(words) if is_french_reflexive(language, word)
+                ],
                 "senses": [],
                 "version": version,
             },
@@ -1460,6 +1522,9 @@ class IdiomAccumulator:
             placeholders_json = json.dumps(
                 entry["placeholders"], ensure_ascii=False, separators=(",", ":")
             )
+            reflexives_json = json.dumps(
+                entry["reflexives"], ensure_ascii=False, separators=(",", ":")
+            )
             senses_json = json.dumps(entry["senses"], ensure_ascii=False, separators=(",", ":"))
             entries.append(
                 (
@@ -1468,6 +1533,7 @@ class IdiomAccumulator:
                     upos,
                     words_json,
                     placeholders_json,
+                    reflexives_json,
                     senses_json,
                     source,
                     entry["version"],
@@ -1494,6 +1560,19 @@ def is_german_function_word_entry(
 def is_german_placeholder(language: str, word: str) -> bool:
     """Report whether a headword word is a German Idiom placeholder."""
     return language == GERMAN_LANGUAGE and normalize(language, word) in GERMAN_IDIOM_PLACEHOLDERS
+
+
+def is_french_reflexive(language: str, word: str) -> bool:
+    """Report whether a headword word is the French reflexive word class.
+
+    ADR 0187 §2: a standalone se/s' is required, unlike a German placeholder.
+    """
+    return language == FRENCH_LANGUAGE and normalize(language, word) in FRENCH_REFLEXIVE_WORDS
+
+
+def idiom_reflexive_positions(language: str, words: list[str]) -> list[int]:
+    """Return the positions of a French headword's reflexive word-class words."""
+    return [index for index, word in enumerate(words) if is_french_reflexive(language, word)]
 
 
 def german_matching_words(language: str, words: list[str]) -> list[str]:
@@ -1674,7 +1753,8 @@ def add_reviewed_idioms(
 
     A reviewed German row obeys the same content-word rule as dictionary input;
     a frame the rule rejects fails the derivation rather than becoming an
-    entry silently.
+    entry silently. A row's reviewed senses become the entry's citable senses
+    (ADR 0187 §3).
     """
     if german_function_words is None:
         german_function_words = GermanFunctionWords()
@@ -1690,7 +1770,16 @@ def add_reviewed_idioms(
                 row.headword,
                 "",
                 words,
-                [],
+                [
+                    {
+                        "Gloss": sense.gloss,
+                        "evidence_id": sense.evidence_id,
+                        "Source": REVIEWED_IDIOM_SOURCE,
+                        "Origin": REVIEWED_IDIOM_ORIGIN,
+                        "Version": reviewed.version,
+                    }
+                    for sense in row.senses
+                ],
                 REVIEWED_IDIOM_SOURCE,
                 reviewed.version,
             )
@@ -3386,7 +3475,7 @@ class DerivedRows:
     german_adjectival_nouns: list[tuple[str, str, int]]
     lsj_entries: list[tuple[str, str, str, int]]
     ls_entries: list[tuple[str, str, str, str, int]]
-    idiom_entries: list[tuple[str, str, str, str, str, str, str, str]]
+    idiom_entries: list[tuple[str, str, str, str, str, str, str, str, str]]
     idiom_words: list[tuple[str, str, str, str, str]]
 
 

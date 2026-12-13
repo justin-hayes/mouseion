@@ -1,8 +1,19 @@
 {
-  "version": "reviewed-idioms/2",
+  "version": "reviewed-idioms/3",
   "languages": {
     "de": [],
     "el": [],
+    "fr": [
+      {
+        "headword": "se rendre compte",
+        "words": ["se", "rendre", "compte"],
+        "senses": [
+          {
+            "gloss": "to realise; to become aware"
+          }
+        ]
+      }
+    ],
     "it": []
   },
   "exclude": {

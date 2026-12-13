@@ -21,8 +21,10 @@ const (
 	// FrenchMatcherVersion identifies the French rules: a headword needs two to
 	// five words, counting analyzed words for the minimum (an elision splits one
 	// written word in two) and written words for the maximum (a contraction
-	// expands without lengthening the headword).
-	FrenchMatcherVersion = "idiom-matcher/4"
+	// expands without lengthening the headword), and a reflexive headword word
+	// matches any person's reflexive clitic attached to the entry's verb
+	// (ADR 0187 §2).
+	FrenchMatcherVersion = "idiom-matcher/5"
 	// DefaultGapBound is the initial bounded number of other tokens allowed
 	// between consecutive words of a headword.
 	DefaultGapBound = 2
@@ -73,26 +75,27 @@ func ParametersForLanguage(language string) Parameters {
 // idiom. Words are the language-normalized component words; a German entry's
 // Idiom placeholders stay in the list (they are part of the headword) but
 // Placeholders names their positions so MatchingWords leaves them out of
-// matching. Headword keeps the source's display form.
+// matching. Reflexives names a French headword's reflexive word-class positions
+// (ADR 0187 §2): such a word is required and matches any reflexive clitic
+// attached to the entry's verb, so it is a matched word, not a placeholder.
+// Headword keeps the source's display form.
 type Entry struct {
 	Language     string
 	Headword     string
 	UPOS         domain.UPOS
 	Words        []string
 	Placeholders []int
+	Reflexives   []int
 	Senses       []enrichment.LexicalSense
 	Source       string
 	Version      string
 }
 
-// MatchingWords returns the headword words matching reads. A German entry's
-// Idiom placeholders, named by their positions in Placeholders, are left out;
-// every other entry returns all its words. The headword keeps its placeholders
-// for display; matching and Study's candidate-sentence lookup use this list
-// instead, so a sentence may fill a placeholder with any word or leave it out
-// (ADR 0158 §3). The derivation records the positions in the index, so no
-// language word list is duplicated here.
-func (e Entry) MatchingWords() []string {
+// matchingWords returns the headword words the matcher reads. A German entry's
+// Idiom placeholders, named by their positions in Placeholders, are left out. A
+// French entry's reflexive word-class positions stay in: matching fills them
+// with a clitic and checks its attachment to the verb (ADR 0187 §2).
+func (e Entry) matchingWords() []string {
 	if len(e.Placeholders) == 0 {
 		return e.Words
 	}
@@ -103,6 +106,41 @@ func (e Entry) MatchingWords() []string {
 		}
 	}
 	return matching
+}
+
+// MatchingWords returns the headword words Study's candidate-sentence lookup
+// reads. A German entry's Idiom placeholders are left out, so a sentence may
+// fill one with any word or leave it out (ADR 0158 §3). A French entry's
+// reflexive word-class positions are left out too, so a first-person clitic
+// (*je m'en prends*) is not required to appear as the headword's *s'*: the
+// lookup needs the other words, and Study re-runs the matcher on each candidate
+// sentence, which still requires the clitic (ADR 0187 §2). The headword keeps
+// both for display. The derivation records the positions in the index, so no
+// language word list is duplicated here.
+func (e Entry) MatchingWords() []string {
+	if len(e.Placeholders) == 0 && !e.hasFrenchReflexives() {
+		return e.Words
+	}
+	matching := make([]string, 0, len(e.Words))
+	for index, word := range e.Words {
+		if slices.Contains(e.Placeholders, index) || e.isFrenchReflexive(index) {
+			continue
+		}
+		matching = append(matching, word)
+	}
+	return matching
+}
+
+// hasFrenchReflexives reports whether the entry carries the French reflexive
+// word class. The positions are recorded for French only.
+func (e Entry) hasFrenchReflexives() bool {
+	return e.Language == "fr" && len(e.Reflexives) > 0
+}
+
+// isFrenchReflexive reports whether index is a French reflexive word-class
+// position.
+func (e Entry) isFrenchReflexive(index int) bool {
+	return e.hasFrenchReflexives() && slices.Contains(e.Reflexives, index)
 }
 
 // Token is one analyzed sentence token. Ordinal is its position in the
@@ -141,14 +179,16 @@ type Candidate struct {
 // tokens between consecutive words; a headword must have two to four words (an
 // Italian contraction expands to two analyzed tokens without lengthening the
 // headword, a German entry's Idiom placeholders do not count, and French counts
-// analyzed words for its minimum and written words for its maximum, five). When
-// parameters anchor verb entries and the entry is a VERB headword, its last word
-// is the verb and matches a verb or auxiliary token in any position while the
-// entry's other words match tokens that reach it through their heads. Entries
-// that share a headword and source are pooled into one candidate carrying every
-// part of speech's senses. Overlapping candidates resolve to the longest
-// headword, then the earliest sentence position. MatchUnanchored is pure: it
-// performs no I/O and does not mutate its inputs.
+// analyzed words for its minimum and written words for its maximum, five). A
+// French headword's reflexive word class must match a reflexive clitic attached
+// to the entry's verb (ADR 0187 §2). When parameters anchor verb entries and the
+// entry is a VERB headword, its last word is the verb and matches a verb or
+// auxiliary token in any position while the entry's other words match tokens
+// that reach it through their heads. Entries that share a headword and source
+// are pooled into one candidate carrying every part of speech's senses.
+// Overlapping candidates resolve to the longest headword, then the earliest
+// sentence position. MatchUnanchored is pure: it performs no I/O and does not
+// mutate its inputs.
 func MatchUnanchored(parameters Parameters, tokens []Token, entries []Entry) []Candidate {
 	if len(tokens) == 0 || len(entries) == 0 {
 		return nil
@@ -222,13 +262,13 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	// without lengthening it (*au* is *à* *le*).
 	writtenWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
 	if entry.Language == "fr" {
-		if len(entry.MatchingWords()) < minWords || writtenWords > frenchMaxWords {
+		if len(entry.matchingWords()) < minWords || writtenWords > frenchMaxWords {
 			return Candidate{}, false
 		}
 	} else if writtenWords < minWords || writtenWords > maxWords {
 		return Candidate{}, false
 	}
-	words := entry.MatchingWords()
+	words := entry.matchingWords()
 	foldApostrophe := entry.Language == "el"
 	if foldApostrophe {
 		// The derivation records a Greek elision's typographic apostrophe as
@@ -239,10 +279,16 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	var ordinals []int
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, words)
-	} else if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe); found {
-		ordinals = make([]int, len(positions))
-		for index, position := range positions {
-			ordinals[index] = tokens[position].Ordinal
+	} else {
+		reflexives := entry.Reflexives
+		if entry.Language != "fr" {
+			reflexives = nil
+		}
+		if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe, reflexives); found {
+			ordinals = make([]int, len(positions))
+			for index, position := range positions {
+				ordinals[index] = tokens[position].Ordinal
+			}
 		}
 	}
 	if ordinals == nil {
@@ -376,7 +422,9 @@ func verbEntry(upos domain.UPOS) bool {
 }
 
 // searchWords finds the earliest token sequence that matches every headword
-// word, backtracking over candidate positions.
+// word, backtracking over candidate positions. A French reflexive position
+// matches a reflexive clitic surface, and every reflexive must hang off the
+// matched verb; a sequence whose reflexives do not is not a match.
 func searchWords(
 	gapBound int,
 	tokens []Token,
@@ -384,23 +432,98 @@ func searchWords(
 	wordIndex, start, lastPosition int,
 	matched []int,
 	foldApostrophe bool,
+	reflexives []int,
 ) ([]int, bool) {
 	if wordIndex == len(words) {
+		if !reflexivesAttached(tokens, matched, reflexives) {
+			return nil, false
+		}
 		return clonePositions(matched), true
 	}
 	for position := start; position < len(tokens); position++ {
 		if lastPosition >= 0 && position-lastPosition-1 > gapBound {
 			break
 		}
-		if !tokenMatches(words[wordIndex], tokens[position], foldApostrophe) {
+		if !headwordWordMatches(wordIndex, words[wordIndex], tokens[position], foldApostrophe, reflexives) {
 			continue
 		}
 		next := append(clonePositions(matched), position)
-		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe); found {
+		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe, reflexives); found {
 			return sequence, true
 		}
 	}
 	return nil, false
+}
+
+// headwordWordMatches reports whether a token fills one headword word: a
+// reflexive position accepts a reflexive clitic surface, every other position
+// compares the surface or lemma.
+func headwordWordMatches(wordIndex int, word string, token Token, foldApostrophe bool, reflexives []int) bool {
+	if slices.Contains(reflexives, wordIndex) {
+		return isFrenchReflexiveClitic(token)
+	}
+	return tokenMatches(word, token, foldApostrophe)
+}
+
+// isFrenchReflexiveClitic reports whether a token is a reflexive clitic
+// surface. ADR 0187 §2 matches the clitic's surface, not its lemma or one
+// dependency relation: the probe saw expl:pv, expl:pass, obj and iobj. A
+// subject is not a clitic even when its surface is nous/vous, so a subject
+// relation cannot fill the class.
+func isFrenchReflexiveClitic(token Token) bool {
+	if isSubjectRelation(token.Dependency) {
+		return false
+	}
+	surface := strings.ToLower(strings.ReplaceAll(
+		strings.TrimSpace(norm.NFC.String(token.Surface)), "\u2019", "'"))
+	switch surface {
+	case "me", "te", "se", "nous", "vous", "m'", "t'", "s'":
+		return true
+	}
+	return false
+}
+
+// isSubjectRelation reports whether a token's dependency is a subject relation.
+func isSubjectRelation(dependency string) bool {
+	base, _, _ := strings.Cut(dependency, ":")
+	return base == "nsubj" || base == "csubj"
+}
+
+// reflexivesAttached reports whether every French reflexive word matched a
+// clitic whose head is the entry's matched verb. A headword with no reflexive
+// word has nothing to check.
+func reflexivesAttached(tokens []Token, matched, reflexives []int) bool {
+	if len(reflexives) == 0 {
+		return true
+	}
+	verbOrdinal, ok := matchedVerbOrdinal(tokens, matched)
+	if !ok {
+		return false
+	}
+	for _, wordIndex := range reflexives {
+		if wordIndex < 0 || wordIndex >= len(matched) {
+			return false
+		}
+		if int(tokens[matched[wordIndex]].Head) != verbOrdinal {
+			return false
+		}
+	}
+	return true
+}
+
+// matchedVerbOrdinal returns the ordinal of the matched word's verb. An
+// auxiliary counts only when no verb is among the matched tokens.
+func matchedVerbOrdinal(tokens []Token, matched []int) (int, bool) {
+	auxiliary := -1
+	for _, position := range matched {
+		if tokens[position].UPOS == domain.UPOSVerb {
+			return tokens[position].Ordinal, true
+		}
+		if tokens[position].UPOS == domain.UPOSAuxiliaryVerb && auxiliary < 0 {
+			auxiliary = tokens[position].Ordinal
+		}
+	}
+	return auxiliary, auxiliary >= 0
 }
 
 func clonePositions(positions []int) []int {
@@ -431,8 +554,8 @@ func tokenMatches(word string, token Token, foldApostrophe bool) bool {
 
 func resolveOverlaps(candidates []Candidate) []Candidate {
 	sort.SliceStable(candidates, func(left, right int) bool {
-		leftLength := len(candidates[left].Entry.MatchingWords())
-		rightLength := len(candidates[right].Entry.MatchingWords())
+		leftLength := len(candidates[left].Entry.matchingWords())
+		rightLength := len(candidates[right].Entry.matchingWords())
 		if leftLength != rightLength {
 			return leftLength > rightLength
 		}

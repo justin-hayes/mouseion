@@ -9,3 +9,351 @@
 {"raw":"e\u0301te\u0301","canonical":"été","note":"NFC composes a decomposed accent"}
 {"raw":"  Maison  ","canonical":"maison","note":"surrounding whitespace is trimmed"}
 {"raw":"etc.","canonical":"etc","note":"trailing punctuation is edge decoration"}
+{"raw": "abeillier", "canonical": "abeiller", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "abime", "canonical": "abîme", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "abimer", "canonical": "abîmer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "abrègement", "canonical": "abrégement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "accroitre", "canonical": "accroître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "acuponcture", "canonical": "acupuncture", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "acuponcturer", "canonical": "acupuncturer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "acupuncteur", "canonical": "acuponcteur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "affuter", "canonical": "affûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "agro-alimentaire", "canonical": "agroalimentaire", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ainé", "canonical": "aîné", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "aitre", "canonical": "aître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "allo", "canonical": "allô", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "allégro", "canonical": "allegro", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ambigüiser", "canonical": "ambiguïser", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ambigüité", "canonical": "ambiguïté", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "amoncèlement", "canonical": "amoncellement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "aout", "canonical": "août", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "aoutat", "canonical": "aoûtat", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "apparaitre", "canonical": "apparaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "appuie-tête", "canonical": "appui-tête", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "apriori", "canonical": "a priori", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "arborétum", "canonical": "arboretum", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ardument", "canonical": "ardûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "argüer", "canonical": "arguer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "arrière-choeur", "canonical": "arrière-chœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "artefact", "canonical": "artéfact", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "assener", "canonical": "asséner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "assidument", "canonical": "assidûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "assoir", "canonical": "asseoir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "auroch", "canonical": "aurochs", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "auto-détruire", "canonical": "autodétruire", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "auto-patrouille", "canonical": "autopatrouille", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "auto-stoppeur", "canonical": "autostoppeur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "autostop", "canonical": "auto-stop", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "babyfoot", "canonical": "baby-foot", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "baseball", "canonical": "base-ball", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "basketball", "canonical": "basket-ball", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "belle-soeur", "canonical": "belle-sœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "besaigüe", "canonical": "besaiguë", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "biftèque", "canonical": "bifteck", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "blabla", "canonical": "bla-bla", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "blablabla", "canonical": "bla-bla-bla", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bloc-note", "canonical": "bloc-notes", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boeuf", "canonical": "bœuf", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boite", "canonical": "boîte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boite crânienne", "canonical": "boîte crânienne", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boite de réception", "canonical": "boîte de réception", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boite à cigare", "canonical": "boîte à cigare", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boite à gants", "canonical": "boîte à gants", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bonhommie", "canonical": "bonhomie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bonne soeur", "canonical": "bonne sœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bossèlement", "canonical": "bossellement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "boursouffler", "canonical": "boursoufler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bringeüre", "canonical": "bringeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "brulant", "canonical": "brûlant", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bruler", "canonical": "brûler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "brulot", "canonical": "brûlot", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "buche", "canonical": "bûche", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bucher", "canonical": "bûcher", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bucheron", "canonical": "bûcheron", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "bésicles", "canonical": "besicles", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cacahouète", "canonical": "cacahuète", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cahutte", "canonical": "cahute", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "canoé", "canonical": "canoë", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "carferry", "canonical": "car-ferry", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "casse-croute", "canonical": "casse-croûte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "chaine", "canonical": "chaîne", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "chainer", "canonical": "chaîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "chamane", "canonical": "chaman", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "chargeüre", "canonical": "chargeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "charriot", "canonical": "chariot", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "chaussetrappe", "canonical": "chausse-trape", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "choeur", "canonical": "chœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cigüe", "canonical": "ciguë", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cinquante-et-un", "canonical": "cinquante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cinquante-et-unième", "canonical": "cinquante et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cloitre", "canonical": "cloître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cloitrer", "canonical": "cloîtrer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "coeliaque", "canonical": "cœliaque", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "coeur", "canonical": "cœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "combattif", "canonical": "combatif", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "connaitre", "canonical": "connaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contigüité", "canonical": "contiguïté", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "continument", "canonical": "continûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contrattaque", "canonical": "contre-attaque", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contrattaquer", "canonical": "contre-attaquer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contre-pied", "canonical": "contrepied", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contrejour", "canonical": "contre-jour", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contremaitre", "canonical": "contremaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "contrerévolutionnaire", "canonical": "contre-révolutionnaire", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "corole", "canonical": "corolle", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "coup d'oeil", "canonical": "coup d'œil", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cout", "canonical": "coût", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cout d'opportunité", "canonical": "coût d'opportunité", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "couter", "canonical": "coûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "couteusement", "canonical": "coûteusement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "couteux", "canonical": "coûteux", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "cowboy", "canonical": "cow-boy", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "croitre", "canonical": "croître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "croquemort", "canonical": "croque-mort", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "croute", "canonical": "croûte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crouter", "canonical": "croûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crouton", "canonical": "croûton", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crument", "canonical": "crûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crème brulée", "canonical": "crème brûlée", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crème fraiche", "canonical": "crème fraîche", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "crèneler", "canonical": "créneler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "demi-soeur", "canonical": "demi-sœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dentelier", "canonical": "dentellier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dentelière", "canonical": "dentellière", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dessaouler", "canonical": "dessouler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dessoûler", "canonical": "dessouler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "diner", "canonical": "dîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dineur", "canonical": "dîneur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "disparaitre", "canonical": "disparaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dument", "canonical": "dûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "déboiter", "canonical": "déboîter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "déchainement", "canonical": "déchaînement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "déchainer", "canonical": "déchaîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "déciller", "canonical": "dessiller", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "décroitre", "canonical": "décroître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dégout", "canonical": "dégoût", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dégoutamment", "canonical": "dégoûtamment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dégoutant", "canonical": "dégoûtant", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dégouter", "canonical": "dégoûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dérèglementer", "canonical": "déréglementer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "désambigüisation", "canonical": "désambiguïsation", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "désambigüiser", "canonical": "désambiguïser", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "désemboiter", "canonical": "désemboîter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "désenvouter", "canonical": "désenvoûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "désoeuvré", "canonical": "désœuvré", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "dînatoire", "canonical": "dinatoire", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "embattre", "canonical": "embatre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "emboiter", "canonical": "emboîter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "embuche", "canonical": "embûche", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "embucher", "canonical": "embûcher", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "enchainement", "canonical": "enchaînement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "enchainer", "canonical": "enchaîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "encrouter", "canonical": "encroûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "enfaiter", "canonical": "enfaîter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "enfuter", "canonical": "enfûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entr'apercevoir", "canonical": "entrapercevoir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entrainement", "canonical": "entraînement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entrainer", "canonical": "entraîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entraineur", "canonical": "entraîneur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entraineuse", "canonical": "entraîneuse", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entre-temps", "canonical": "entretemps", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entreheurter", "canonical": "entre-heurter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entrelouer", "canonical": "entre-louer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "entête", "canonical": "en-tête", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "envoutement", "canonical": "envoûtement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "envouter", "canonical": "envoûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "et cétéra", "canonical": "et cetera", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "exigüité", "canonical": "exiguïté", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "extra-terrestre", "canonical": "extraterrestre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "exéma", "canonical": "eczéma", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "exémateux", "canonical": "eczémateux", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "faine", "canonical": "faîne", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "faitier", "canonical": "faîtier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "faitière", "canonical": "faîtière", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "faitout", "canonical": "fait-tout", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "flute", "canonical": "flûte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "flutiste", "canonical": "flûtiste", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "fraichement", "canonical": "fraîchement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "fraicheur", "canonical": "fraîcheur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "frisotis", "canonical": "frisottis", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "frisotter", "canonical": "frisoter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "fut", "canonical": "fût", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "féérique", "canonical": "féerique", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gageüre", "canonical": "gageure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gaiment", "canonical": "gaiement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gaité", "canonical": "gaieté", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "giter", "canonical": "gîter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gout", "canonical": "goût", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gouter", "canonical": "goûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gouteur", "canonical": "goûteur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "gouteux", "canonical": "goûteux", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "haut-de-forme", "canonical": "hauteforme", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "hors-d'oeuvre", "canonical": "hors-d'œuvre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "huitante-et-un", "canonical": "huitante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "huitre", "canonical": "huître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "huitrier", "canonical": "huîtrier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "huitrière", "canonical": "huîtrière", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "iglou", "canonical": "igloo", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ile", "canonical": "île", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ilot", "canonical": "îlot", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "imbécilité", "canonical": "imbécillité", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "indument", "canonical": "indûment", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "innomé", "canonical": "innommé", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "interpeler", "canonical": "interpeller", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "intervieweur", "canonical": "interviewer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "intramuros", "canonical": "intra-muros", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "jeuner", "canonical": "jeûner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "joailler", "canonical": "joaillier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "kébab", "canonical": "kebab", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "libero", "canonical": "libéro", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "louvèterie", "canonical": "louveterie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitre", "canonical": "maître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitre-chanteur", "canonical": "maître-chanteur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitre-nageur", "canonical": "maître-nageur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitresse", "canonical": "maîtresse", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitresse de maison", "canonical": "maîtresse de maison", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitrise", "canonical": "maîtrise", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "maitriser", "canonical": "maîtriser", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "mangeoter", "canonical": "mangeotter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "mangeüre", "canonical": "mangeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "marguiller", "canonical": "marguillier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "messoir", "canonical": "messeoir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "mout", "canonical": "moût", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "mure", "canonical": "mûre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "murir", "canonical": "mûrir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "méconnaitre", "canonical": "méconnaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "naitre", "canonical": "naître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "noeud", "canonical": "nœud", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "nonante-et-un", "canonical": "nonante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "nonante-et-unième", "canonical": "nonante et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "nénuphar", "canonical": "nénufar", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "octante-et-un", "canonical": "octante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeil", "canonical": "œil", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeillade", "canonical": "œillade", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeillet", "canonical": "œillet", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oenologie", "canonical": "œnologie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oenologue", "canonical": "œnologue", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeuf", "canonical": "œuf", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeuvre", "canonical": "œuvre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "oeuvrer", "canonical": "œuvrer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "off-shore", "canonical": "offshore", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ognon", "canonical": "oignon", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ossobuco", "canonical": "osso buco", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "otorhinolaryngologie", "canonical": "oto-rhino-laryngologie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "otorhinolaryngologique", "canonical": "oto-rhino-laryngologique", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "otorhinolaryngologiste", "canonical": "oto-rhino-laryngologiste", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ouvre-boite", "canonical": "ouvre-boîte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "paitre", "canonical": "paître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "paraitre", "canonical": "paraître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "passepartout", "canonical": "passe-partout", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "paélia", "canonical": "paella", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "persiffler", "canonical": "persifler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "picolo", "canonical": "piccolo", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "piquenique", "canonical": "pique-nique", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "piqure", "canonical": "piqûre", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "plateforme", "canonical": "plate-forme", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "plateforme de forage", "canonical": "plate-forme de forage", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "playboy", "canonical": "play-boy", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "plingeüre", "canonical": "plingeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ponch", "canonical": "punch", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "popcorn", "canonical": "pop-corn", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "portemine", "canonical": "porte-mine", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "pouding", "canonical": "pudding", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "presqu'ile", "canonical": "presqu'île", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "prudhommie", "canonical": "prud'homie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "prunelier", "canonical": "prunellier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "pré-orgasmique", "canonical": "préorgasmique", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "puiné", "canonical": "puîné", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "pénalty", "canonical": "penalty", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "quarante-et-un", "canonical": "quarante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "quarante-et-unième", "canonical": "quarante et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "quebracho", "canonical": "québracho", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "quincailler", "canonical": "quincaillier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "rafraichir", "canonical": "rafraîchir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ramasse-miette", "canonical": "ramasse-miettes", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "rancoeur", "canonical": "rancœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "rassoir", "canonical": "rasseoir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "recomparaitre", "canonical": "recomparaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "reconnaitre", "canonical": "reconnaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "recroitre", "canonical": "recroître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "relai", "canonical": "relais", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "renaitre", "canonical": "renaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "renouvèlement", "canonical": "renouvellement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "repaitre", "canonical": "repaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "reparaitre", "canonical": "reparaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "rongeüre", "canonical": "rongeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "règlementaire", "canonical": "réglementaire", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "règlementer", "canonical": "réglementer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "réalpolitique", "canonical": "realpolitik", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "réapparaitre", "canonical": "réapparaître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "répartie", "canonical": "repartie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "s'il te plait", "canonical": "s'il te plaît", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "s'il vous plait", "canonical": "s'il vous plaît", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "saccarine", "canonical": "saccharine", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sagefemme", "canonical": "sage-femme", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "saouler", "canonical": "souler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sconse", "canonical": "skunks", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "se mettre sur son trente-et-un", "canonical": "se mettre sur son trente et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "serpillère", "canonical": "serpillière", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "shékel", "canonical": "shekel", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "socio-historique", "canonical": "sociohistorique", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soeur", "canonical": "sœur", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soeurette", "canonical": "sœurette", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soixante-et-onze", "canonical": "soixante et onze", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soixante-et-onzième", "canonical": "soixante et onzième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soixante-et-un", "canonical": "soixante et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soixante-et-unième", "canonical": "soixante et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sorgo", "canonical": "sorgho", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sottie", "canonical": "sotie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soulard", "canonical": "soûlard", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soulerie", "canonical": "soûlerie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "souspréputial", "canonical": "sous-préputial", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "soûler", "canonical": "souler", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sur son trente-et-un", "canonical": "sur son trente et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "surement", "canonical": "sûrement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sursoir", "canonical": "surseoir", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sèche-cheveu", "canonical": "sèche-cheveux", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "sècheresse", "canonical": "sécheresse", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "talweg", "canonical": "thalweg", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "tamtam", "canonical": "tam-tam", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "tchao", "canonical": "ciao", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "tictac", "canonical": "tic-tac", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "tire-bouchonner", "canonical": "tirebouchonner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "tocade", "canonical": "toquade", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "torero", "canonical": "toréro", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "traineau", "canonical": "traîneau", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "trainer", "canonical": "traîner", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "traitre", "canonical": "traître", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "traînage", "canonical": "trainage", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "trente-et-un", "canonical": "trente et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "trente-et-unième", "canonical": "trente et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "trompe l'oeil", "canonical": "trompe-l'œil", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "téquila", "canonical": "tequila", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "ventail", "canonical": "vantail", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vergeüre", "canonical": "vergeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vingt-et-un", "canonical": "vingt et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vingt-et-unième", "canonical": "vingt et unième", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "voeu", "canonical": "vœu", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "volleyball", "canonical": "volley-ball", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "voute", "canonical": "voûte", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vouter", "canonical": "voûter", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vènerie", "canonical": "vénerie", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "vélum", "canonical": "velum", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "véto", "canonical": "veto", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "weekend", "canonical": "week-end", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "yidiche", "canonical": "yiddish", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "zarzuela", "canonical": "zarzuéla", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "à postériori", "canonical": "a posteriori", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "à priori", "canonical": "a priori", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "écoeurer", "canonical": "écœurer", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "édelweiss", "canonical": "edelweiss", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "égrugeüre", "canonical": "égrugeure", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "évènement", "canonical": "événement", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "être sur son trente-et-un", "canonical": "être sur son trente et un", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "îlien", "canonical": "ilien", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "îlotage", "canonical": "ilotage", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "îlotier", "canonical": "ilotier", "note": "ADR 0187 §5 reviewed spelling variant"}
+{"raw": "coexister", "canonical": "coexister", "note": "no generic oe fold; only reviewed dictionary variants"}
+{"raw": "moelle", "canonical": "moelle", "note": "no generic oe fold; only reviewed dictionary variants"}
+{"raw": "soir", "canonical": "soir", "note": "no generic oe fold; only reviewed dictionary variants"}
+{"raw": "100", "canonical": "100", "note": "no generic oe fold; only reviewed dictionary variants"}

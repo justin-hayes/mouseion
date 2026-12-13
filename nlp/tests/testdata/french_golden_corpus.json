@@ -1,5 +1,5 @@
 {
- "description": "Pinned-model golden corpus for French. Section one is the 47-string French regression corpus made of the #2152 probe's 17 approved inputs, 5 typographic-apostrophe copies and 25 extended inputs; the last five extended inputs add en-dash, horizontal-bar and lone-opening-guillemet dialogue. Its expected sentences, tokens, lemmas and target anchors are the reviewed observations. Section two is the #3898 probe's 90-string learner-outcome corpus (552 targets): each target records the reviewed canonical lemma, UPOS and vocabulary decision with its corpus fixes applied. The optional allowlist holds only accepted model limits, each with a reason; the targets that wait on #3899 stay marked pending_policy. Sentence boundaries include the ADR 0102 dialogue repairs.",
+ "description": "Pinned-model golden corpus for French. Section one is the 47-string French regression corpus made of the #2152 probe's 17 approved inputs, 5 typographic-apostrophe copies and 25 extended inputs; the last five extended inputs add en-dash, horizontal-bar and lone-opening-guillemet dialogue. Its expected sentences, tokens, lemmas and target anchors are the reviewed observations. Section two is the #3898 probe's 90-string learner-outcome corpus (552 targets): each target records the reviewed canonical lemma, UPOS and vocabulary decision with its corpus fixes applied. The optional allowlist holds only accepted model limits, each with a reason; the #3899 identity decisions are recorded as their reviewed expectations, so no target remains pending-policy. Sentence boundaries include the ADR 0102 dialogue repairs.",
  "model": {
   "model_version": "stanza-1.15.0-fr-combined",
   "stanza_version": "1.15.1",
@@ -5755,7 +5755,6 @@
         28
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'en prendre à"
       },
       {
@@ -6203,8 +6202,7 @@
         68,
         73
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "semblait",
@@ -6634,7 +6632,6 @@
         46
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'en sortir"
       },
       {
@@ -6999,8 +6996,7 @@
         43,
         47
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "complètement",
@@ -7307,7 +7303,6 @@
         12
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "en vouloir"
       },
       {
@@ -7957,7 +7952,6 @@
         21
        ],
        "vocabulary": true,
-       "pending_policy": true,
        "idiom": "s'y connaître"
       },
       {
@@ -8305,8 +8299,7 @@
         16,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "faits",
@@ -8704,8 +8697,7 @@
         6,
         13
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "doute",
@@ -9019,8 +9011,7 @@
         11,
         18
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "aperçu",
@@ -9399,7 +9390,7 @@
         20
        ],
        "vocabulary": true,
-       "pending_policy": true
+       "idiom": "se rendre compte"
       },
       {
        "form": "compte",
@@ -23899,8 +23890,7 @@
         104,
         113
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Personne",
@@ -30541,7 +30531,7 @@
       {
        "surface": "évènement",
        "raw_lemma": "évènement",
-       "canonical_lemma": "évènement",
+       "canonical_lemma": "événement",
        "pos": "NOUN",
        "span": [
         4,
@@ -30789,14 +30779,13 @@
      "targets": [
       {
        "form": "évènement",
-       "lemma": "évènement",
+       "lemma": "événement",
        "pos": "NOUN",
        "span": [
         4,
         13
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "événement",
@@ -31442,7 +31431,7 @@
       {
        "surface": "ognon",
        "raw_lemma": "ognon",
-       "canonical_lemma": "ognon",
+       "canonical_lemma": "oignon",
        "pos": "NOUN",
        "span": [
         49,
@@ -31534,14 +31523,13 @@
      "targets": [
       {
        "form": "ognon",
-       "lemma": "ognon",
+       "lemma": "oignon",
        "pos": "NOUN",
        "span": [
         49,
         54
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "oignons",
@@ -31761,7 +31749,7 @@
       {
        "surface": "nénuphars",
        "raw_lemma": "nénuphar",
-       "canonical_lemma": "nénuphar",
+       "canonical_lemma": "nénufar",
        "pos": "NOUN",
        "span": [
         47,
@@ -31853,7 +31841,7 @@
       },
       {
        "form": "nénuphars",
-       "lemma": "nénuphar",
+       "lemma": "nénufar",
        "pos": "NOUN",
        "span": [
         47,
@@ -32017,8 +32005,7 @@
         2,
         6
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "DOIT",
@@ -32462,7 +32449,7 @@
       {
        "surface": "coeur",
        "raw_lemma": "coeur",
-       "canonical_lemma": "coeur",
+       "canonical_lemma": "cœur",
        "pos": "NOUN",
        "span": [
         49,
@@ -32570,14 +32557,13 @@
       },
       {
        "form": "coeur",
-       "lemma": "coeur",
+       "lemma": "cœur",
        "pos": "NOUN",
        "span": [
         49,
         54
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "œuvre",

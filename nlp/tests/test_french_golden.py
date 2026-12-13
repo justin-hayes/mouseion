@@ -37,8 +37,7 @@ repairs it, so a ticket deletes only its own records. An
 ``accepted-model-limit`` record carries a ``reason`` instead of a ticket; the
 French close-out (#3915) left only those. A record whose invariant starts
 passing fails the check, which keeps the allowlist shrinking. The whole
-``allowlist`` key may be absent once it is empty. ``pending_policy`` marks a
-target that waits on #3899; it is metadata, never a waiver.
+``allowlist`` key may be absent once it is empty.
 
 To iterate on one ticket's entries without replaying all 90:
 
@@ -299,6 +298,72 @@ def test_french_golden_corpus_is_self_consistent() -> None:
     _check_corpus_idioms(entries)
 
 
+def _golden_idiom_token(
+    surface: str, lemma: str, pos: str, head: int, dependency: str = ""
+) -> dict:
+    return {
+        "surface": surface,
+        "canonical_lemma": lemma,
+        "pos": pos,
+        "head": head,
+        "dependency": dependency,
+    }
+
+
+def test_french_golden_idiom_mirror_requires_the_reflexive_class() -> None:
+    """The Python check mirrors the matcher's refused non-reflexive sentence."""
+    reflexive = [
+        _golden_idiom_token("il", "lui", "PRON", 2),
+        _golden_idiom_token("se", "soi", "PRON", 2, "expl:pv"),
+        _golden_idiom_token("rend", "rendre", "VERB", 2),
+        _golden_idiom_token("compte", "compte", "NOUN", 2),
+    ]
+    assert _idiom_matches("se rendre compte", reflexive)
+    # rendre compte must not match a headword with the required word class.
+    assert not _idiom_matches("se rendre compte", reflexive[:1] + reflexive[2:])
+
+    # Every person fills the class, and s'il's s' keeps its surface match.
+    first_person = [
+        _golden_idiom_token("je", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("m'", "soi", "PRON", 3, "expl:pv"),
+        _golden_idiom_token("en", "en", "PRON", 3, "expl:comp"),
+        _golden_idiom_token("prends", "prendre", "VERB", 3),
+        _golden_idiom_token("à", "à", "ADP", 3),
+    ]
+    assert _idiom_matches("s'en prendre à", first_person)
+    please = [
+        _golden_idiom_token("s'", "si", "SCONJ", 3, "expl:pv"),
+        _golden_idiom_token("il", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("te", "lui", "PRON", 3, "iobj"),
+        _golden_idiom_token("plaît", "plaire", "VERB", 3),
+    ]
+    assert _idiom_matches("s'il te plaît", please)
+
+    # A subject pronoun with the clitic surface is not a clitic.
+    subject_only = [
+        _golden_idiom_token("nous", "lui", "PRON", 2, "nsubj"),
+        _golden_idiom_token("en", "en", "PRON", 2, "expl:comp"),
+        _golden_idiom_token("sortirons", "sortir", "VERB", 2),
+    ]
+    assert not _idiom_matches("s'en sortir", subject_only)
+    nous_nous = [
+        _golden_idiom_token("nous", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("nous", "soi", "PRON", 3, "obj"),
+        _golden_idiom_token("en", "en", "PRON", 3, "expl:comp"),
+        _golden_idiom_token("sortirons", "sortir", "VERB", 3),
+    ]
+    assert _idiom_matches("s'en sortir", nous_nous)
+
+    # s'y connaître, the acceptance's third example.
+    connaitre = [
+        _golden_idiom_token("il", "lui", "PRON", 3, "nsubj"),
+        _golden_idiom_token("s'", "soi", "PRON", 3, "expl:pv"),
+        _golden_idiom_token("y", "y", "PRON", 3, "iobj"),
+        _golden_idiom_token("connaît", "connaître", "VERB", 3),
+    ]
+    assert _idiom_matches("s'y connaître", connaitre)
+
+
 def _check_anchoring_section() -> None:
     """Check the 47-string anchoring section's shape and expected totals."""
     assert len(ANCHORING_SECTION) == EXPECTED_STRINGS
@@ -423,18 +488,67 @@ def _idiom_token_matches(word: str, token) -> bool:
     }
 
 
-def _idiom_ordered_match(
-    words: list[str], tokens: list[dict], word_index: int = 0, start: int = 0, last: int = -1
+_FRENCH_REFLEXIVE_SURFACES = frozenset({"me", "te", "se", "nous", "vous", "m'", "t'", "s'"})
+
+
+def _idiom_is_reflexive_clitic(token) -> bool:
+    """Mirror idiom.isFrenchReflexiveClitic: the clitic's surface, not lemma."""
+    dependency = _token_field(token, "dependency")
+    if dependency.split(":", 1)[0] in {"nsubj", "csubj"}:
+        return False
+    surface = unicodedata.normalize("NFC", _token_field(token, "surface")).casefold()
+    return surface.replace("\u2019", "'") in _FRENCH_REFLEXIVE_SURFACES
+
+
+def _idiom_reflexives_attached(tokens: list, matched: tuple[int, ...], reflexives) -> bool:
+    """Mirror idiom.reflexivesAttached: every class word hangs off the verb."""
+    if not reflexives:
+        return True
+    verb = next(
+        (position for position in matched if _token_field(tokens[position], "pos") == "VERB"),
+        None,
+    )
+    if verb is None:
+        verb = next(
+            (position for position in matched if _token_field(tokens[position], "pos") == "AUX"),
+            None,
+        )
+    if verb is None:
+        return False
+    return all(
+        _token_field(tokens[matched[word_index]], "head") == verb for word_index in reflexives
+    )
+
+
+def _idiom_ordered_match(  # noqa: PLR0913 - mirrors idiom.searchWords' state
+    words: list[str],
+    tokens: list[dict],
+    reflexives=frozenset(),
+    word_index: int = 0,
+    start: int = 0,
+    last: int = -1,
+    matched: tuple[int, ...] = (),
 ) -> bool:
     """Mirror idiom.searchWords: ordered words with at most the gap bound."""
     if word_index == len(words):
-        return True
+        return _idiom_reflexives_attached(tokens, matched, reflexives)
     for position in range(start, len(tokens)):
         if last >= 0 and position - last - 1 > IDIOM_GAP_BOUND:
             break
-        if not _idiom_token_matches(words[word_index], tokens[position]):
+        if word_index in reflexives:
+            if not _idiom_is_reflexive_clitic(tokens[position]):
+                continue
+        elif not _idiom_token_matches(words[word_index], tokens[position]):
             continue
-        if _idiom_ordered_match(words, tokens, word_index + 1, position + 1, position):
+        if _idiom_ordered_match(
+            words,
+            tokens,
+            reflexives,
+            word_index + 1,
+            position + 1,
+            position,
+            (*matched, position),
+        ):
             return True
     return False
 
@@ -445,7 +559,9 @@ def _idiom_matches(headword: str, tokens: list[dict]) -> bool:
     words = module.idiom_headword_words(headword)
     if not module.idiom_within_word_bound("fr", words):
         return False
-    return _idiom_ordered_match(module.idiom_matching_words("fr", words), tokens)
+    matching = module.idiom_matching_words("fr", words)
+    reflexives = frozenset(module.idiom_reflexive_positions("fr", matching))
+    return _idiom_ordered_match(matching, tokens, reflexives)
 
 
 def _check_corpus_idioms(entries: dict[str, dict]) -> None:
@@ -514,8 +630,6 @@ def _check_learner_sentence(
         target_start, target_end = target["span"]
         assert start <= target_start < target_end <= end, (entry["id"], target)
         assert isinstance(target["vocabulary"], bool), (entry["id"], target)
-        if "pending_policy" in target:
-            assert isinstance(target["pending_policy"], bool), (entry["id"], target)
         if "idiom" in target:
             assert isinstance(target["idiom"], str), (entry["id"], target)
             assert target["idiom"], (entry["id"], target)
