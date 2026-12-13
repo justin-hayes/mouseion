@@ -194,10 +194,13 @@ ITALIAN_ARTICLE_FEATURES = {
 }
 # Two splits the analyzer makes are wrong: *bel* is the adjective *bello*, not
 # *ben* (bene) + *il*, and *nulla* is one pronoun, not *nu* + *la*. Their
-# written form stays one word with the reviewed lemma, UPOS and morphology.
-ITALIAN_SPURIOUS_SPLITS = {
+# written form stays one word with the reviewed lemma, UPOS and morphology. The
+# dependency is the analyzer's own on the fragment whose UPOS matches the
+# merged word, except where no fragment carries that class (*bel*); then the
+# entry names the relation and the head stays the first fragment's.
+ITALIAN_SPURIOUS_SPLITS: dict[str, tuple[str, str, str, str | None]] = {
     "bel": ("bello", "ADJ", "Gender=Masc|Number=Sing", "amod"),
-    "nulla": ("nulla", "PRON", "Gender=Masc|Number=Sing|PronType=Ind", "obj"),
+    "nulla": ("nulla", "PRON", "Gender=Masc|Number=Sing|PronType=Ind", None),
 }
 
 # French dialogue typography. Stanza's tokenizer splits a closing guillemet off
@@ -1064,6 +1067,13 @@ def _collapse_italian_spurious_split(token: Any, written_form: str) -> _Syntheti
     """Rebuild a spurious split as the one word its written form is."""
     lemma, upos, feats, deprel = ITALIAN_SPURIOUS_SPLITS[written_form]
     word = token.words[0]
+    # Keep the analyzer's own relation from the fragment that carries the merged
+    # word's class (*la* in *nu* + *la*), so *nulla* is a subject or object
+    # where the analyzer read it as one. The first fragment keeps its id so the
+    # other words that head to it still resolve.
+    source = next((fragment for fragment in token.words if fragment.upos == upos), token.words[-1])
+    if deprel is None:
+        deprel = str(getattr(source, "deprel", ""))
     start = getattr(token, "start_char", None)
     end = getattr(token, "end_char", None)
     return _SyntheticToken(
@@ -1079,7 +1089,7 @@ def _collapse_italian_spurious_split(token: Any, written_form: str) -> _Syntheti
                 start_char=start,
                 end_char=end,
                 id=getattr(word, "id", None) or 0,
-                head=getattr(word, "head", 0),
+                head=getattr(source, "head", 0),
                 deprel=deprel,
             )
         ],

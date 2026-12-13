@@ -1698,9 +1698,11 @@ def test_italian_rejects_the_spurious_bel_and_nulla_splits() -> None:
     bel = sentence.tokens[1]
     assert (bel.raw_lemma, bel.canonical_lemma, bel.pos) == ("bello", "bello", "ADJ")
     assert bel.morphology == {"Gender": "Masc", "Number": "Sing"}
+    assert bel.dependency == "amod"
     nulla = sentence.tokens[5]
     assert (nulla.raw_lemma, nulla.canonical_lemma, nulla.pos) == ("nulla", "nulla", "PRON")
     assert nulla.morphology == {"Gender": "Masc", "Number": "Sing", "PronType": "Ind"}
+    assert nulla.dependency == "obj", "the merged pronoun keeps the analyzer's relation"
     assert sentence.multiword_tokens == []
 
 
