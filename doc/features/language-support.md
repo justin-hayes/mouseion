@@ -238,6 +238,17 @@ Modern Greek (`el`):
    rule (ADR 0180). *πού*, *πώς*, *πότε*, *πριν* and *ως* stay eligible as
    interrogative adverbs, a content-word homograph tagged NOUN, VERB or ADJ
    stays eligible, and every other language is unchanged.
+10. idioms whose headword spells an articulated preposition (*στο κάτω κάτω*),
+   an elision (*σχωρέσ' την*) or an in-word comma (*άκουσον, άκουσον*) reach
+   Study as Idiom candidates: the dictionary derivation normalises each
+   headword word the way the analysis tokenises text — *στο* → *σε το*, *στη*
+   → *σε τη*, *στην* → *σε την*, *στον* → *σε τον*, *στα* → *σε τα*, *στους* →
+   *σε τους* and *στις* → *σε τις*; an elision keeps the one word the analyzer
+   emits; and a comma the headword attaches to a word's edge is dropped while a
+   lexicalised *ό,τι* keeps its comma. The source headword stays the display
+   form, the ordered matcher stays, every other language's idiom headwords are
+   unchanged, and no Analysis update is needed because matching runs over the
+   persisted analysis and the counts rebuild on the idiom index version.
 
 The Greek contract deliberately does not add a language enum, persistence table,
 or Greek-specific workflow state. A verb's aorist is read from tagged dictionary

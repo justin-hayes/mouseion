@@ -2162,13 +2162,82 @@ def test_italian_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
         )
 
 
-def test_idiom_headword_normalisation_is_italian_only():
+def test_greek_idiom_headword_words_are_normalised_to_the_analyzers_tokens():
+    module = load_script()
+    cases = {
+        # Already the analysis's words.
+        "κάτω κάτω": ["κάτω", "κάτω"],
+        "εν πάση περιπτώσει": ["εν", "πάση", "περιπτώσει"],
+        # An articulated preposition expands into the preposition and the
+        # article the analyzer writes as its second token.
+        "στο κάτω κάτω": ["σε", "το", "κάτω", "κάτω"],
+        "στη μπάντα": ["σε", "τη", "μπάντα"],
+        "στην άκρη της γλώσσας": ["σε", "την", "άκρη", "τησ", "γλώσσασ"],
+        "στον ενικό": ["σε", "τον", "ενικό"],
+        "στα χέρια": ["σε", "τα", "χέρια"],
+        "στους δρόμους": ["σε", "τους", "δρόμουσ"],
+        "στις πλατείες": ["σε", "τις", "πλατείεσ"],
+        # An elision keeps its apostrophe in the one token the analyzer emits;
+        # a typographic apostrophe folds to the ASCII form.
+        "σχωρέσ' την": ["σχωρέσ'", "την"],
+        "σχωρέσ\u2019 την": ["σχωρέσ'", "την"],
+        # A comma the headword attaches to a word's edge is punctuation the
+        # analyzer emits separately, so dropping it leaves the word the matcher
+        # reads. A comma inside a lexicalised word stays.
+        "άκουσον, άκουσον": ["άκουσον", "άκουσον"],
+        "σπίτι μου, σπιτάκι μου": ["σπίτι", "μου", "σπιτάκι", "μου"],
+        "ό,τι και να": ["ό,τι", "και", "να"],
+    }
+    for headword, expected in cases.items():
+        words = module.idiom_headword_words(headword)
+        assert module.idiom_matching_words("el", words) == expected
+
+
+def test_greek_idiom_headword_expansion_keeps_the_two_to_four_word_bound():
+    module = load_script()
+    function_words = module.GermanFunctionWords()
+    # Four written words whose contraction adds a fifth matching word: the
+    # bound counts the headword's own words, as an Italian contraction does.
+    headword = "στην άκρη της γλώσσας"
+    item = {
+        "word": headword,
+        "lang_code": "el",
+        "pos": "phrase",
+        "senses": [{"glosses": ["fixture"]}],
+    }
+    assert module.idiom_entry_candidate(item, function_words, frozenset()) == (
+        "el",
+        headword,
+        ["σε", "την", "άκρη", "τησ", "γλώσσασ"],
+    )
+
+
+def test_greek_idioms_with_no_fused_word_keep_their_headword_words():
+    module = load_script()
+    # The probe's Greek matches carry no contraction, elision or in-word comma,
+    # so normalisation leaves them unchanged.
+    matched = [
+        "πού και πού",
+        "εν πάση περιπτώσει",
+        "δόξα τω Θεώ",
+        "με τη μία",
+        "κάθε άλλο παρά",
+    ]
+    for headword in matched:
+        words = module.idiom_headword_words(headword)
+        # Normalisation still folds case, as the index's identity does, but it
+        # adds no word.
+        assert module.idiom_matching_words("el", words) == [word.casefold() for word in words]
+
+
+def test_idiom_headword_normalisation_is_italian_and_greek_only():
     module = load_script()
     function_words = module.GermanFunctionWords()
     cases = [
         ("de", "in den Arm nehmen", ["in", "den", "Arm", "nehmen"]),
         ("fr", "tomber d'accord", ["tomber", "d'accord"]),
-        ("el", "κάνω τα στραβά μάτια", ["κάνω", "τα", "στραβά", "μάτια"]),
+        # The Italian control has no fused word, so its words are unchanged.
+        ("it", "in gamba", ["in", "gamba"]),
     ]
     for language, headword, expected in cases:
         item = {
@@ -2218,6 +2287,38 @@ def test_idiom_lookup_indexes_italian_contraction_elision_and_apocope_words(tmp_
         "per amor del cielo": {"per", "amore", "di", "il", "cielo"},
         "essere d'accordo": {"essere", "d'", "accordo"},
         "voler dire": {"volere", "dire"},
+    }
+
+
+def test_idiom_lookup_indexes_greek_contraction_and_comma_words(tmp_path: Path):
+    module = load_script()
+    headwords = ["στο κάτω κάτω", "στα χέρια", "άκουσον, άκουσον", "σχωρέσ' την"]
+    entries, words = derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            {
+                "word": headword,
+                "lang_code": "el",
+                "pos": "phrase",
+                "senses": [{"glosses": ["fixture"]}],
+            }
+            for headword in headwords
+        ],
+    )
+
+    # The source headword stays the display form.
+    assert [headword for _language, headword, _upos, _senses, _source in entries] == sorted(
+        headwords
+    )
+    matching = {}
+    for word, headword, _source in words:
+        matching.setdefault(headword, set()).add(word)
+    assert matching == {
+        "στο κάτω κάτω": {"σε", "το", "κάτω"},
+        "στα χέρια": {"σε", "τα", "χέρια"},
+        "άκουσον, άκουσον": {"άκουσον"},
+        "σχωρέσ' την": {"σχωρέσ'", "την"},
     }
 
 
