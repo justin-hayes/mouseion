@@ -188,6 +188,7 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
         str(output),
     ]
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", argv)
     assert module.main() == 0
     first = output.read_text(encoding="utf-8")
@@ -204,6 +205,19 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
     output.write_text(first + " ", encoding="utf-8")
     assert module.main() == 1
     assert "is stale" in capsys.readouterr().err
+
+
+def test_a_path_outside_the_working_directory_is_rejected(monkeypatch, tmp_path: Path) -> None:
+    module = load_script()
+    root = tmp_path / "repo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(
+        sys, "argv", ["derive_greek_lemma_repair.py", "--index", "../index.sqlite?mode=rwc"]
+    )
+
+    with pytest.raises(SystemExit, match=r"--index .* resolves outside the working directory"):
+        module.main()
 
 
 def test_a_missing_index_is_reported(tmp_path: Path) -> None:
