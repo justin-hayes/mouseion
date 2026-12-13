@@ -38986,18 +38986,6 @@
     28
    ],
    "ticket": "#3930"
-  },
-  {
-   "scope": "idiom",
-   "id": "mw-07",
-   "check": "go",
-   "invariant": "match",
-   "defect": "idiom-contraction",
-   "span": [
-    36,
-    49
-   ],
-   "ticket": "#3944"
   }
  ]
 }
