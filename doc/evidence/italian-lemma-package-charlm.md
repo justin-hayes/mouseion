@@ -5,7 +5,7 @@ Compares Stanza's Italian default lemma package (`lemma: combined_nocharlm`, use
 ## Provenance
 
 - Corpus: `nlp/tests/testdata/italian_golden_corpus.json` — Pinned-model golden corpus for Italian: the #3872 probe's 90 reviewed sentences in 13 categories (enclitic, procomplementare, pronominal, articulated-preposition, elision, accent, apocope, function-word, sentence-boundary, nominalisation, multiword-expression, proper-name, irregular-morphology). Expected sentence boundaries and tokens are the reviewed observations; each target records its surface, expected canonical lemma, UPOS, vocabulary decision and document-absolute Unicode code-point span. Sentences also record the reviewed Multiword-token and person Named-entity spans, and tokens carry the analyzer morphology, dependency and head the #3887 GDEX overlay reads. The optional allowlist holds one record per today's failing invariant: scope (boundary, token, target, multiword, entity), the corpus object's id and span, the check (python or go) and invariant that fails, its defect class and the ticket that owns the repair. A check fails when its allowlisted invariant starts passing, so each ticket deletes exactly its own records; accepted-model-limit records carry a reason instead of an owner.
-- Corpus SHA-256: `0e70d0a7abc169ef144e02c13562da87d0e5fb567435a3c36731384720ec5260`
+- Corpus SHA-256: `b2ccfa48865b08d9103b794bb70d083f3c885b5c1e54321ad817648400cf50a4`
 - Stanza version: `1.15.1`
 - Resources: `$STANZA_RESOURCES_DIR` (the pinned models plus the variant lemma checkpoint)
 - Regenerate: `STANZA_RESOURCES_DIR=.stanza_resources PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_italian_lemma_package.py`
