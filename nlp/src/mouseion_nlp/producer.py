@@ -82,12 +82,16 @@ GERMAN_NORMALIZATION_VERSION = "16"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # Version 5 retags a reviewed Modern Greek abbreviation as X when the analyzer
 # marks it Abbr=Yes or writes it with its full stop, so it is never vocabulary.
-# Version 8 splits a trailing ano teleia fused to a word (*δίνει·*) into the
-# word and its own punctuation token before tagging, so the word is analyzed as
-# a word instead of swallowing the punctuation and losing its lemma; the
-# split-off ano teleia is PUNCT. Later Greek producer repairs raise this
-# version and only this one, so an existing Greek Book is offered an Analysis
-# update without touching another language.
+# Version 7 retags a written ordinal NUM so eligibility keeps it out of
+# vocabulary: a digit with a Greek ordinal suffix (*5ος*, *1η*, *20ό*) and a
+# keraia numeral of one to three letters (*Αʹ*, *Γ΄*). The raw lemma stays
+# untouched and a spelled-out ordinal (*πρώτος*) stays an adjective. Version 8
+# splits a trailing ano teleia fused to a word (*δίνει·*) into the word and its
+# own punctuation token before tagging, so the word is analyzed as a word
+# instead of swallowing the punctuation and losing its lemma; the split-off ano
+# teleia is PUNCT. Later Greek producer repairs raise this version, and only
+# this one, so an existing Greek Book is offered an Analysis update without
+# touching another language.
 GREEK_NORMALIZATION_VERSION = "8"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Version 4 adds Named entities (ADR 0148).
@@ -152,6 +156,77 @@ ITALIAN_TYPOGRAPHIC_APOSTROPHE = "\u2019"
 # while a spelled-out ordinal such as diciassettesimo stays an adjective. The
 # surface has already lost edge punctuation, so 1° arrives as 1.
 ITALIAN_ORDINAL_SURFACE = re.compile(r"^(?:[IVXLCDM]+|\d+°?)$")
+# A Greek ordinal written as digits carries an adjective suffix: *5ος*, *5ου*,
+# *5ο*, *5ον*, *1η*, *1ης*, *20ό* and their other inflections. A spelled-out
+# ordinal (*πρώτος*) carries no digits and stays an adjective. The surface has
+# already lost edge punctuation.
+GREEK_ORDINAL_DIGIT_SURFACE = re.compile(
+    r"^\d+(?:ους|ούς|ος|ός|ου|ού|ον|όν|οι|οί|ων|ών|ο|ό|η|ή|ης|ής|ην|ήν|ες|ές|α|ά|ε|έ)$"
+)
+# A Greek keraia numeral is one to three letters plus a keraia. U+0374 is the
+# Greek numeral sign (NFC rewrites it to U+02B9), and writers use U+0384 (tonos)
+# or U+00B4 (acute) in its place. The analyzer may keep the keraia on the raw
+# lemma only (*Γ* with lemma *Γ΄*), so both written fields are checked.
+GREEK_ORDINAL_KERAIA = "\u0374\u02b9\u0384\u00b4"
+GREEK_ORDINAL_LETTERS = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω"
+GREEK_ORDINAL_KERAIA_SURFACE = re.compile(
+    rf"^[{GREEK_ORDINAL_LETTERS}]{{1,3}}[{GREEK_ORDINAL_KERAIA}]$"
+)
+# A French ordinal written as digits carries one of these suffixes, optionally
+# pluralised: *1er*, *2e*, *1re*, *2nd*.
+FRENCH_ORDINAL_DIGIT_SURFACE = re.compile(r"^\d+(?:e|er|re|ère|ème|nd|nde)s?$")
+# A French ordinal written as a Roman numeral carries a suffix too: *XIXe*,
+# *IIIe*. *Le*, *Ce*, *De* and *Me* are a single Roman letter plus *e*, so a
+# one-letter numeral is only an ordinal when the analyzer tags it NumType=Ord or
+# it has at least two Roman letters; the surface has already lost edge
+# punctuation.
+FRENCH_ORDINAL_ROMAN_SURFACE = re.compile(r"^([IVXLCDM]+)(?:e|er|re|ème)$")
+
+
+def _retag_written_ordinals(tokens: list[Any], is_written_ordinal: Callable[[Any], bool]) -> None:
+    """Emit a written ordinal as NUM so it is never vocabulary.
+
+    Eligibility sees only lemma and UPOS, so retagging an adjective ordinal NUM
+    keeps it out of vocabulary while the raw lemma and source text stay
+    untouched. A spelled-out ordinal carries no written form and stays an
+    adjective. Italian and Greek share this rule and differ only in which
+    surfaces and tags mark the ordinal; the predicate owns the UPOS guard
+    because a Greek keraia numeral can arrive as a noun. French uses the same
+    rule once #3905 wires its dispatch arm.
+    """
+    for token in tokens:
+        if is_written_ordinal(token):
+            token.pos = "NUM"
+
+
+def _is_italian_written_ordinal(token: Any) -> bool:
+    return (
+        token.pos == "ADJ"
+        and token.morphology.get("NumType") == "Ord"
+        and ITALIAN_ORDINAL_SURFACE.match(token.surface) is not None
+    )
+
+
+def _is_greek_written_ordinal(token: Any) -> bool:
+    if token.pos not in {"ADJ", "NOUN"}:
+        return False
+    return (
+        GREEK_ORDINAL_DIGIT_SURFACE.match(token.surface) is not None
+        or GREEK_ORDINAL_KERAIA_SURFACE.match(token.surface) is not None
+        or GREEK_ORDINAL_KERAIA_SURFACE.match(token.raw_lemma) is not None
+    )
+
+
+def _is_french_written_ordinal(token: Any) -> bool:
+    if token.pos != "ADJ":
+        return False
+    if FRENCH_ORDINAL_DIGIT_SURFACE.match(token.surface):
+        return True
+    roman = FRENCH_ORDINAL_ROMAN_SURFACE.match(token.surface)
+    if roman is None:
+        return False
+    return token.morphology.get("NumType") == "Ord" or len(roman.group(1)) >= 2
+
 
 # ITALIAN_CONTRACTIONS comes from .italian_tables, shared with the dictionary
 # derivation so an idiom headword expands the same way the analysis tokenizes.
@@ -1860,12 +1935,13 @@ class Producer:
             self._reattach_separable_verbs(tokens)
             self._recover_adjectival_nouns(tokens)
         elif self._is_italian(language):
-            self._retag_italian_ordinals(tokens)
+            _retag_written_ordinals(tokens, _is_italian_written_ordinal)
             self._repair_italian_abbreviations(tokens)
             recovered = self._recover_italian_clitic_hosts(tokens)
             self._apply_italian_lemma_exceptions(tokens, recovered)
         elif self._is_greek(language):
             self._retag_greek_abbreviations(tokens)
+            _retag_written_ordinals(tokens, _is_greek_written_ordinal)
             self._retag_greek_ano_teleia(tokens)
 
         multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
@@ -2204,23 +2280,6 @@ class Producer:
             if lemma is None:
                 continue
             token.canonical_lemma = cls._canonical_lemma("it", lemma)
-
-    @staticmethod
-    def _retag_italian_ordinals(tokens: list[Any]) -> None:
-        """Emit a written ordinal as NUM so it is never vocabulary.
-
-        Stanza lemmatises a Roman numeral or a digit ordinal as an adjective
-        whose lemma is the spelled-out ordinal, and that lemma is above the
-        Study frequency floor. Eligibility sees only lemma and UPOS, so retagging
-        the token NUM keeps it out of vocabulary while the raw lemma and the
-        source text stay untouched. The surface is checked too, because a
-        spelled-out ordinal keeps its adjective.
-        """
-        for token in tokens:
-            if token.pos != "ADJ" or token.morphology.get("NumType") != "Ord":
-                continue
-            if ITALIAN_ORDINAL_SURFACE.match(token.surface):
-                token.pos = "NUM"
 
     @classmethod
     def _retag_greek_abbreviations(cls, tokens: list[Any]) -> None:

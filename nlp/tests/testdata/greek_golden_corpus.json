@@ -36897,18 +36897,6 @@
    "scope": "target",
    "id": "sb-05",
    "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    26,
-    28
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "python",
    "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
@@ -36921,18 +36909,6 @@
    "scope": "target",
    "id": "sb-05",
    "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    61,
-    63
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-05",
-   "check": "python",
    "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
@@ -36940,66 +36916,6 @@
     83
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    4,
-    6
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    31,
-    33
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    68,
-    70
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-06",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    81,
-    84
-   ],
-   "ticket": "#3937"
-  },
-  {
-   "scope": "target",
-   "id": "sb-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "ordinal-eligibility",
-   "span": [
-    2,
-    4
-   ],
-   "ticket": "#3937"
   },
   {
    "scope": "boundary",
