@@ -72,9 +72,8 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'queued') RETURNING id::text`,
 			}},
 		}, nil
 	}}
-	worker := &Worker{
-		Clock: fixedTriggerClock, store: store, Analyzer: fake, Capabilities: analyzertest.ReadyDepparseCapabilityProvider(), MaxChunkChars: 80,
-	}
+	worker := newWorker(store, fixedTriggerClock)
+	worker.Analyzer, worker.Capabilities, worker.MaxChunkChars = fake, analyzertest.ReadyDepparseCapabilityProvider(), 80
 	args := JobArgs{
 		OwnerID: owner.ID, SourceMaterialID: source.ID, ContentRevisionID: revisionID, SnapshotID: snapshotID,
 		Language: "de", ContentHash: source.ContentHash, ConfigIdentity: snapshotConfigIdentity, RunID: runID,

@@ -1048,10 +1048,17 @@ type Worker struct {
 	Analyzer      analyzer.Analyzer
 	Capabilities  analyzer.CapabilityProvider
 	MaxChunkChars int
-	// Clock reports the current time for the Study planner triggers a
+	// clock reports the current time for the Study planner triggers a
 	// publication stamps. The server sets it to the wall clock; a test may fix
-	// it.
-	Clock func() time.Time
+	// it. It is required, so only newWorker sets it.
+	clock func() time.Time
+}
+
+// newWorker returns the analysis run worker over the store and the clock its
+// publication's planner triggers read. The caller sets the analyzer, the
+// capabilities and the chunk size the run needs.
+func newWorker(store snapshotWorkerStore, clock func() time.Time) *Worker {
+	return &Worker{store: store, clock: clock}
 }
 
 // snapshotWorkerStore is the persistence one analysis run's worker needs: its
@@ -1608,7 +1615,7 @@ func (w *Worker) publishCompletedRun(ctx context.Context, a JobArgs, riverJobID 
 		}
 		return tx.Commit(ctx)
 	}
-	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0, w.Clock); err != nil {
+	if err := publishEligibleAnalysis(ctx, store, store, tx, a, bookID, 0, w.clock); err != nil {
 		return err
 	}
 	if err := store.CompleteAnalysisPublicationAttemptTx(ctx, tx, a.RunID, riverJobID); err != nil {
@@ -1729,9 +1736,11 @@ func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, cap
 	if len(workerSets) > 0 && workerSets[0] != nil {
 		workers = workerSets[0]
 	}
-	river.AddWorker(workers, &Worker{store: store, Analyzer: a, Capabilities: capabilities, Clock: clock})
+	worker := newWorker(store, clock)
+	worker.Analyzer, worker.Capabilities = a, capabilities
+	river.AddWorker(workers, worker)
 	AddBrowseCountsWorker(workers, store, clock)
-	river.AddWorker(workers, &LookupResolutionWorker{Store: store, Clock: clock})
+	river.AddWorker(workers, NewLookupResolutionWorker(store, clock))
 	river.AddWorker(workers, &HighlightResolutionWorker{Store: store})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,

@@ -66,7 +66,7 @@ func (f *anchorFixture) jobs(t *testing.T) int {
 func (f *anchorFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, (&analysis.PositionAnchorWorker{Store: f.h.store, Clock: f.clock.Func()}).Work(f.h.ctx, job))
+	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func()).Work(f.h.ctx, job))
 }
 
 func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
