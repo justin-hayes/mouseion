@@ -20,7 +20,7 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
-from .italian_tables import ITALIAN_CONTRACTIONS
+from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
 
 
@@ -112,10 +112,14 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # the committed Study frequency table. Version 10 repairs the final-review
 # defects: a forced contraction split never feeds clitic-host recovery, a title
 # abbreviation keeps the analyzer's raw lemma, and *p. es.* is recognised under
-# both of the analyzer's tokenizations. Later Italian producer repairs raise
-# this version, and only this one, so an existing Italian Book is offered an
-# Analysis update without touching another language.
-ITALIAN_NORMALIZATION_VERSION = "10"
+# both of the analyzer's tokenizations. Version 11 adds the closed
+# apostrophe-apocope table (*mo'* -> *modo*, *be'* -> *beh*, *po'* -> *poco*,
+# *Sant'* -> *santo*, *Senz'* -> *senza*, ADR 0186 §5); the same table
+# normalizes Italian idiom headwords in the dictionary derivation. Later
+# Italian producer repairs raise this version, and only this one, so an
+# existing Italian Book is offered an Analysis update without touching another
+# language.
+ITALIAN_NORMALIZATION_VERSION = "11"
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -2187,6 +2191,9 @@ class Producer:
             # so S. becomes s and 1° becomes 1, and folds the typographic
             # apostrophe in the canonical lemma only.
             value = _clean_surface(value).replace(ITALIAN_TYPOGRAPHIC_APOSTROPHE, "'")
+            # ADR 0186 §5: identity is always the full form. The closed table
+            # runs after the apostrophe fold, so both spellings reach one entry.
+            value = ITALIAN_APOSTROPHE_APOCOPES.get(value, value)
         return value
 
     @staticmethod

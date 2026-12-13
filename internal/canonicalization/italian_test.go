@@ -23,7 +23,7 @@ func TestItalianProfileCleansLemmaEdges(t *testing.T) {
 	assert.Equal(t, "s", profile.Canonical("S."), "trailing period is decoration")
 	assert.Equal(t, "1", profile.Canonical("1°"), "degree sign is decoration")
 	assert.Equal(t, "dott", profile.Canonical("Dott."), "abbreviation period is decoration")
-	assert.Equal(t, "po'", profile.Canonical("po'."), "apostrophe survives edge cleaning")
+	assert.Equal(t, "poco", profile.Canonical("po'."), "edge cleaning then the apostrophe-apocope table")
 	assert.Equal(t, "d'accordo", profile.Canonical("d'accordo"), "internal apostrophe is lexical")
 	assert.Equal(t, "...", profile.Canonical("..."), "a standalone punctuation token keeps its identity")
 }
@@ -44,6 +44,13 @@ func TestItalianProfileIdentity(t *testing.T) {
 	versioned, err := Lookup("it", ItalianProfileVersion)
 	require.NoError(t, err)
 	assert.Equal(t, ItalianProfileName, versioned.Name())
+
+	// Version 10 predates the apostrophe-apocope table, so its analyses stored
+	// the truncated canonical lemma; a Lookup by that stamp reproduces it.
+	beforeApocopes, err := Lookup("it", "10")
+	require.NoError(t, err)
+	assert.Equal(t, "po'", beforeApocopes.Canonical("po'"))
+	assert.Equal(t, "sant'", beforeApocopes.Canonical("Sant'"))
 
 	// Version 1 stays addressable so an earlier analysis can be reproduced.
 	historical, err := Lookup("it", "1")

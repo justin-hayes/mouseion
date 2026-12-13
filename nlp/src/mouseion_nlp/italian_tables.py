@@ -1,8 +1,14 @@
-"""Shared Italian contraction data.
+"""Shared Italian table data.
 
-The producer uses the table to split an articulated preposition the analyzer
-left whole, and the dictionary derivation uses it to expand an idiom headword
-word into the analyzer's tokens. Keeping one table keeps the two in step.
+The producer uses the contraction table to split an articulated preposition the
+analyzer left whole, and the dictionary derivation uses it to expand an idiom
+headword word into the analyzer's tokens. Keeping one table keeps the two in
+step.
+
+The apostrophe-apocope table is the closed identity table of ADR 0186 §5: the
+producer and the dictionary derivation both map a truncated analyzer lemma to
+its full form, and the Go profile duplicates it for the parity fixture. A new
+entry needs reviewed evidence and a new Italian normalization version.
 """
 
 # An Italian articulated preposition is one written word but two analysis
@@ -58,4 +64,18 @@ ITALIAN_CONTRACTIONS: dict[str, tuple[str, str]] = {
     "pei": ("per", "i"),
     "pegli": ("per", "gli"),
     "pelle": ("per", "le"),
+}
+
+# ADR 0186 §5: identity is always the full form. The analyzer returns the full
+# word for consonant apocopes (*bel* -> *bello*), but these apostrophised forms
+# keep a truncated lemma. *sant'* is the lemma the analyzer returns for *Sant'*;
+# *senz* is the apostrophe-less lemma it returns for *Senz'*, and *senz'* is
+# listed too so both spellings reach the same entry.
+ITALIAN_APOSTROPHE_APOCOPES: dict[str, str] = {
+    "be'": "beh",
+    "mo'": "modo",
+    "po'": "poco",
+    "sant'": "santo",
+    "senz": "senza",
+    "senz'": "senza",
 }
