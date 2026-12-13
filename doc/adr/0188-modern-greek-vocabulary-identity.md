@@ -70,8 +70,7 @@ compositional one keeps the active verb.
   *γράφω*, *πλένω* and *χτίζω*.
 - **Opaque mediopassives become Full lemmas from a closed, reviewed list.**
   Candidates are *-ομαι* headwords with their own senses and an active headword
-  whose senses differ; a candidate joins the list only after review, and a new
-  entry needs that evidence, reviewed and committed.
+  whose senses differ, and each is reviewed before it joins the list.
   - The seed list is *βρίσκομαι*, *χάνομαι*, *παντρεύομαι*, *δυσκολεύομαι* and
     *χαίρομαι*.
   - *λυπάμαι* and *φοβάμαι* arrive through the doublet table (§3).
@@ -100,8 +99,7 @@ dictionary-derived artifacts**:
 - the enclitic-accent rule (#3926);
 - this ADR's tables and lists (§1, §3, §4).
 
-The raw lemma is always preserved, and the source text is never rewritten. No
-rule decides a rewrite at run time from anything but these artifacts.
+The raw lemma is always preserved, and the source text is never rewritten.
 
 ### 3. Doublet table
 
