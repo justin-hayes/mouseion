@@ -31,10 +31,10 @@
     "docker-compose",
     "github-actions",
     "mise",
+    // Custom managers must be enabled with the "custom." prefix.
+    "custom.regex",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
-    // Custom regex managers, one per §8 pin outside mise (ADR 0189 §8).
-    "custom.regex",
   ],
   // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
   // version as a trailing comment. Scoped here so Dockerfiles keep native tags
