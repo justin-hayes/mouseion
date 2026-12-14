@@ -15,7 +15,7 @@ How to build, test, and change Mouseion. For running an installation, see the
   a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
 - Protobuf compiler 29.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
-- templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
+- templ `v0.3.1118` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the
