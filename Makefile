@@ -218,7 +218,7 @@ lint-go: go-tmp
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the
 # same target when plugin files change.
-CALIBRE_PLUGIN_RUFF := 0.17.5
+CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
 CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
@@ -236,7 +236,7 @@ calibre-plugin-check:
 # on first use. koreader-plugin-check runs it first, so make lint needs no
 # separate install step. CI runs the same check when plugin files change.
 KOREADER_PLUGIN_LUAJIT := b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
-KOREADER_PLUGIN_LUAROCKS := v3.12.2
+KOREADER_PLUGIN_LUAROCKS := v3.13.0
 KOREADER_PLUGIN_HEREROCKS := 0.25.1
 KOREADER_PLUGIN_BUSTED := 2.3.0-1
 KOREADER_PLUGIN_LUACHECK := 1.2.0-1

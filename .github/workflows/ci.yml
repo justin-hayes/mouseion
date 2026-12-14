@@ -282,7 +282,7 @@ jobs:
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.0'
+          version: '0.13.14'
           enable-cache: true
           cache-dependency-glob: nlp/uv.lock
 
@@ -470,7 +470,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          ALLOWED: justin-hayes renovate[bot] dependabot[bot]
+          ALLOWED: justin-hayes renovate[bot]
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
             --jq '.[] | [.sha[0:9], (.author.login // "-"), .commit.author.name, .commit.author.email] | @tsv' \
@@ -557,7 +557,7 @@ jobs:
           grep -q $'regex\t.github/workflows/ci.yml\tmcr.microsoft.com/playwright' .tmp/extracted.tsv \
             && echo "Playwright image extracted by the regex manager (not natively)" \
             || echo "Playwright image not extracted"
-          tools/renovate-extract-check.sh tools/renovate-expected.txt tools/renovate-extract-allowlist.txt < .tmp/extracted.tsv
+          tools/renovate-extract-check.sh tools/renovate-expected.txt < .tmp/extracted.tsv
 
   golangci:
     name: Go lint
@@ -690,7 +690,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.0'
+          version: '0.13.14'
 
       - name: KOReader plugin lint and test
         run: make koreader-plugin-check KOREADER_PLUGIN_LUA_DIR="$RUNNER_TEMP/lua"
@@ -832,7 +832,7 @@ jobs:
       # libraries. Pinned by digest. Its tag must match @playwright/test in
       # e2e/package-lock.json (checked below), so bump both together; see
       # e2e/README.md "Dependency and update policy".
-      PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

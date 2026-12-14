@@ -70,7 +70,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.0'
+          version: '0.13.14'
           enable-cache: true
           cache-dependency-glob: nlp/uv.lock
 
@@ -105,7 +105,7 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         continue-on-error: true
         with:
-          version: v2.14.0
+          version: v2.16.0
           args: --output.checkstyle.path=.tmp/lint/golangci-lint-report.xml
 
       # The reports are written in the formats Sonar imports: golangci-lint
