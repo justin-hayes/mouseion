@@ -26,9 +26,10 @@ func TestReintroductionDueWaitsForAMigratedWordsFirstMaterial(t *testing.T) {
 		"the material is prepared exactly at the lead time")
 }
 
-// Primer preparation runs only in an Acquiring language whose card policy is the
-// modern-language provider route (ADR 0133, ADR 0178 §3).
-func TestPrimerLaneEligibleOnlyForAcquiringModernLanguages(t *testing.T) {
+// Primer preparation runs in an Acquiring or Maintaining language whose card
+// policy is the modern-language provider route; Paused and source-evidence
+// languages never get it (ADR 0133, ADR 0178 §3, ADR 0190 §4).
+func TestPrimerLaneEligibleForAcquiringAndMaintainingModernLanguages(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
@@ -37,8 +38,9 @@ func TestPrimerLaneEligibleOnlyForAcquiringModernLanguages(t *testing.T) {
 		want     bool
 	}{
 		{name: "an Acquiring modern language", status: domain.StudyStatusAcquiring, language: "de", want: true},
+		{name: "a Maintaining modern language", status: domain.StudyStatusMaintaining, language: "de", want: true},
 		{name: "an Acquiring source-evidence language", status: domain.StudyStatusAcquiring, language: "grc", want: false},
-		{name: "a Maintaining language", status: domain.StudyStatusMaintaining, language: "de", want: false},
+		{name: "a Maintaining source-evidence language", status: domain.StudyStatusMaintaining, language: "grc", want: false},
 		{name: "a Paused language", status: domain.StudyStatusPaused, language: "de", want: false},
 	}
 	for _, test := range tests {
