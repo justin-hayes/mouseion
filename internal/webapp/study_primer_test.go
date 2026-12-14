@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -45,6 +46,8 @@ type primerStudyStore struct {
 	undoableCard  domain.StudyPrimerCard
 	undoable      bool
 	undoableErr   error
+	session       domain.StudyPrimerBatch
+	sessionErr    error
 	cardsErr      error
 	discards      []domain.StudyDiscard
 	discardsErr   error
@@ -55,6 +58,10 @@ type primerStudyStore struct {
 
 func (s *primerStudyStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
 	return s.progress, nil
+}
+
+func (s *primerStudyStore) StudyPrimerSession(context.Context, string, string, string) (domain.StudyPrimerBatch, error) {
+	return s.session, s.sessionErr
 }
 
 func (s *primerStudyStore) StudyPrimerSessionCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
@@ -320,13 +327,20 @@ func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 }
 
 // TestStudyPrimerAlreadyKnownPreScreensTheCard checks the front-only answer
-// reaches the pre-screen write and returns with its Undo offered, while a card
-// the form says is turned is refused without a write (ADR 0190 §5).
+// reaches the pre-screen write from a Priming session and returns with its Undo
+// offered, while a turned card, a form with no session and a session that does
+// not hold the card are refused without a write (ADR 0190 §5).
 func TestStudyPrimerAlreadyKnownPreScreensTheCard(t *testing.T) {
 	t.Parallel()
-	store := &primerStudyStore{}
+	store := &primerStudyStore{
+		session: domain.StudyPrimerBatch{ID: "session-1"},
+		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
+	}
 	h := newPrimerTestHandler(nil)
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"}, "csrf_token": {strings.Repeat("x", 32)}}
+	form := url.Values{
+		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
+	}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(primerCSRFCookie())
@@ -337,37 +351,74 @@ func TestStudyPrimerAlreadyKnownPreScreensTheCard(t *testing.T) {
 	assert.Empty(t, store.answeredID, "Already known is not a grade")
 	assert.Contains(t, response.Header().Get("Location"), studyPreScreenedParam+"=card-1")
 
-	turned := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"1"}, "csrf_token": {strings.Repeat("x", 32)}}
-	request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(turned.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(primerCSRFCookie())
+	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(values.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(primerCSRFCookie())
+		response := httptest.NewRecorder()
+		h.answerPrimerCard(store, response, request)
+		return response
+	}
+
 	refused := &primerStudyStore{}
-	response = httptest.NewRecorder()
-	h.answerPrimerCard(refused, response, request)
+	response = post(refused, url.Values{
+		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
+	})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, refused.preScreenedID, "a session that does not hold the card takes no Already known")
+
+	response = post(refused, url.Values{
+		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
+		"csrf_token": {strings.Repeat("x", 32)},
+	})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, refused.preScreenedID, "Already known is a Priming action, not a Today one")
+	assert.Empty(t, refused.answeredID)
+
+	refused = &primerStudyStore{session: domain.StudyPrimerBatch{ID: "session-1"}, cards: []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}}}
+	response = post(refused, url.Values{
+		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"1"},
+		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
+	})
 	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Empty(t, refused.preScreenedID, "a card the form says is turned takes no Already known")
 	assert.Empty(t, refused.answeredID)
 }
 
-// TestStudyPrimerAlreadyKnownUndoTargetsTheCard checks the immediate Undo
-// reaches its own write and keeps the learner on the page.
+// TestStudyPrimerAlreadyKnownUndoTargetsTheCard checks the immediate Undo from
+// a Priming session that holds the card reaches its own write and keeps the
+// learner on the page, while a form with no session changes nothing.
 func TestStudyPrimerAlreadyKnownUndoTargetsTheCard(t *testing.T) {
 	t.Parallel()
-	store := &primerStudyStore{}
+	store := &primerStudyStore{
+		session: domain.StudyPrimerBatch{ID: "session-1"},
+		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
+	}
 	h := newPrimerTestHandler(nil)
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(primerCSRFCookie())
-	response := httptest.NewRecorder()
-	h.undoPreScreenStudyPrimerCard(store, response, request)
+	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(values.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(primerCSRFCookie())
+		response := httptest.NewRecorder()
+		h.undoPreScreenStudyPrimerCard(store, response, request)
+		return response
+	}
+
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	response := post(store, form)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "card-1", store.clearedID)
+
+	unsessioned := &primerStudyStore{}
+	response = post(unsessioned, url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, unsessioned.clearedID, "the Undo belongs to a Priming session")
 }
 
 // TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard checks the page's Undo offer
-// is read from the query and shown only while the card is still answered
-// Already known and not completed.
+// is read from the query and shown only in the Priming session that holds the
+// card, while the card is still answered Already known and not completed.
 func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
 	t.Parallel()
 	store := &primerStudyStore{
@@ -375,7 +426,7 @@ func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
 		undoableCard: domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: primerWord("tisch")},
 	}
 	h := newPrimerTestHandler(nil)
-	view := &studyPageView{Language: "de"}
+	view := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study?pre_screened=card-1", nil)
 	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
 	require.NotNil(t, view.PreScreened)
@@ -385,30 +436,34 @@ func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
 	otherSession := &studyPageView{Language: "de", PrimerSessionID: "session-2"}
 	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", otherSession))
 	assert.Nil(t, otherSession.PreScreened, "the Undo belongs to the session that shows it")
-	sameSession := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
-	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", sameSession))
-	require.NotNil(t, sameSession.PreScreened)
+	unsessioned := &studyPageView{Language: "de"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", unsessioned))
+	assert.Nil(t, unsessioned.PreScreened, "Today's page no longer offers the Undo")
 
 	store.undoable = false
-	view = &studyPageView{Language: "de"}
+	view = &studyPageView{Language: "de", PrimerSessionID: "session-1"}
 	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
 	assert.Nil(t, view.PreScreened, "a card that moved on offers no Undo")
 
-	view = &studyPageView{Language: "de"}
+	view = &studyPageView{Language: "de", PrimerSessionID: "session-1"}
 	require.NoError(t, h.loadPreScreenedUndo(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, "owner", view))
 	assert.Nil(t, view.PreScreened)
 }
 
 // TestStudyPrimerCardRendersThePreScreenedUndo checks the Undo of an
-// Already-known answer names the word and posts to its own route, so it shows
-// on the next card and on the completion screen (ADR 0190 §5).
+// Already-known answer names the word and posts to its own route on the Priming
+// page, where it shows on the next card and on the completion screen, and that
+// Today no longer renders it (ADR 0190 §5).
 func TestStudyPrimerCardRendersThePreScreenedUndo(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,
+		PrimerSessionID: "session-1", PrimerSessionTotal: 1,
 		PreScreened: &studyPreScreenedView{CardID: "card-1", Name: "Tisch (noun)"},
 	}
-	page := renderStudyPage(t, view)
+	var body bytes.Buffer
+	require.NoError(t, StudyPrimingSessionPage(domain.User{Username: "learner"}, "csrf", view).Render(t.Context(), &body))
+	page := body.String()
 
 	for _, shown := range []string{
 		`id="study-pre-screened"`, `action="/study/primer/already-known/undo"`,
@@ -416,6 +471,11 @@ func TestStudyPrimerCardRendersThePreScreenedUndo(t *testing.T) {
 	} {
 		assert.Contains(t, page, shown)
 	}
+
+	today := view
+	today.PrimerSessionID, today.PrimerSessionTotal = "", 0
+	assert.NotContains(t, renderStudyPage(t, today), `id="study-pre-screened"`,
+		"Today no longer offers a Primer action")
 }
 
 // TestStudyPrimerCardTakesTheFocusLayout checks a Primer card is the focus

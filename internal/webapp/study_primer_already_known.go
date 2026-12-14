@@ -45,8 +45,10 @@ func studyPrimerTurned(showAnswer bool) string {
 }
 
 // loadPreScreenedUndo reads the card whose Already-known Undo the page was asked
-// to offer. It offers nothing unless the card is the learner's, in this
-// language, still answered Already known and not completed.
+// to offer. The offer belongs to the Priming session the page shows: it offers
+// nothing unless the page names a session, the card is in that session, the card
+// is the learner's, in this language, still answered Already known and not
+// completed.
 func (h *Handler) loadPreScreenedUndo(r *http.Request, store primerUndoStore, owner string, view *studyPageView) error {
 	cardID := strings.TrimSpace(r.URL.Query().Get(studyPreScreenedParam))
 	if cardID == "" {
@@ -59,7 +61,7 @@ func (h *Handler) loadPreScreenedUndo(r *http.Request, store primerUndoStore, ow
 	if !undoable {
 		return nil
 	}
-	if view.PrimerSessionID != "" && card.BatchID != view.PrimerSessionID {
+	if view.PrimerSessionID == "" || card.BatchID != view.PrimerSessionID {
 		return nil
 	}
 	headword, partOfSpeech := studyDiscardName(view.Language, card.StudyItem)

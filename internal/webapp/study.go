@@ -539,9 +539,6 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
-	if err := h.loadPreScreenedUndo(r, store, owner, view); err != nil {
-		return err
-	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err
 	}

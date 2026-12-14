@@ -377,7 +377,8 @@ type primerAnswerStore interface {
 // refused once the card has been turned: the form carries the rendered view and
 // must say the front, and the store's write refuses every answered card anyway.
 // A form scoped to a session carries its ID, and a card that is not in that
-// session changes nothing (ADR 0190 §3).
+// session changes nothing (ADR 0190 §3). Already known is a Priming action, so
+// it takes only a session-scoped form: a form with no session changes nothing.
 func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -390,7 +391,12 @@ func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWrite
 		return
 	}
 	owner, now := user(r).ID, h.now()
-	if sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r); scoped {
+	sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r)
+	if answer == domain.StudyPrimerAnswerAlreadyKnown && !scoped {
+		redirect(w, r, back)
+		return
+	}
+	if scoped {
 		if !sessionOK {
 			redirect(w, r, studyPrimingPath(language))
 			return
@@ -420,9 +426,11 @@ func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWrite
 // undoPreScreenStudyPrimerCard reverses an Already-known answer while its Undo
 // is offered: it clears the first answer and its time, so the card is offered
 // again (ADR 0190 §5, §10). Like a stale grade, a refused Undo changes nothing:
-// the learner is sent back to the page, and a second tap changes nothing.
+// the learner is sent back to the page, and a second tap changes nothing. The
+// offer belongs to a Priming session that holds the card, so a form with no
+// session, or one that does not hold the card, changes nothing.
 func (h *Handler) undoPreScreenStudyPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
-	language, back, ok := h.studyForm(w, r)
+	language, _, ok := h.studyForm(w, r)
 	if !ok {
 		return
 	}
@@ -432,12 +440,10 @@ func (h *Handler) undoPreScreenStudyPrimerCard(store primerAnswerStore, w http.R
 		return
 	}
 	owner, now := user(r).ID, h.now()
-	if sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r); scoped {
-		if !sessionOK {
-			redirect(w, r, studyPrimingPath(language))
-			return
-		}
-		back = sessionBack
+	back, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r)
+	if !scoped || !sessionOK {
+		redirect(w, r, studyPrimingPath(language))
+		return
 	}
 	err := store.ClearStudyPrimerCardFirstAnswer(r.Context(), owner, language, cardID, now)
 	primerFormOutcome(w, r, back, err)
