@@ -59,7 +59,7 @@ go-tmp: templ-if-installed
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
 setup: tools
-	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --locked --no-build --group dev
+	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python "$$(cat .python-version)" --locked --no-build --group dev
 
 build: go-tmp
 	go build ./...
@@ -241,7 +241,7 @@ koreader-plugin-setup: tools
 	$(MISE_PATH) test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
 		set -e; \
 		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
-		$(UV) tool run hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
+		$(UV) tool run --python "$$(cat .python-version)" hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install busted $(KOREADER_PLUGIN_BUSTED); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install luacheck $(KOREADER_PLUGIN_LUACHECK); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install dkjson $(KOREADER_PLUGIN_DKJSON); \
@@ -268,7 +268,7 @@ COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
 python-complexity: tools
-	$(MISE_PATH) $(UV) tool run complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+	$(MISE_PATH) $(UV) tool run --python "$$(cat .python-version)" complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 # First-party JavaScript is linted and format-checked by the pinned Biome
 # binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
