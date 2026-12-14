@@ -153,9 +153,10 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: every setup step
-      # below therefore stays ahead of mise's directories. A restored cache
-      # still runs install, which downloads nothing when the tools are present.
+      # prepends and later writes land ahead of earlier ones: any later step
+      # that adds a tool directory to PATH (such as actions/setup-go) therefore
+      # stays ahead of mise's directories. A restored cache still runs install,
+      # which downloads nothing when the tools are present.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

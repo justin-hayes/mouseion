@@ -58,9 +58,8 @@ go-tmp: templ-if-installed
 
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
-setup: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 setup: tools
-	UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --locked --no-build --group dev
+	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --locked --no-build --group dev
 
 build: go-tmp
 	go build ./...
@@ -215,11 +214,10 @@ CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
 CALIBRE_PLUGIN_UV := $(UV) run --no-project --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
-calibre-plugin-check: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 calibre-plugin-check: tools
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
 
 # The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
 # pinned luacheck and busted (luarocks, on LuaJIT 2.1). koreader-plugin-setup
@@ -239,9 +237,8 @@ KOREADER_PLUGIN_LUACHECK := 1.2.0-1
 KOREADER_PLUGIN_DKJSON := 2.8-1
 KOREADER_PLUGIN_LUA_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/mouseion/koreader-lua-$(KOREADER_PLUGIN_LUAJIT)-$(KOREADER_PLUGIN_LUAROCKS)-$(KOREADER_PLUGIN_BUSTED)-$(KOREADER_PLUGIN_LUACHECK)-$(KOREADER_PLUGIN_DKJSON)
 
-koreader-plugin-setup: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 koreader-plugin-setup: tools
-	@test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
+	$(MISE_PATH) test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
 		set -e; \
 		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
 		$(UV) tool run hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
@@ -270,9 +267,8 @@ koreader-plugin-check: koreader-plugin-setup
 COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
-python-complexity: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 python-complexity: tools
-	$(UV) tool run complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+	$(MISE_PATH) $(UV) tool run complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 # First-party JavaScript is linted and format-checked by the pinned Biome
 # binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
@@ -520,8 +516,8 @@ check-mise-bootstrap:
 
 # Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
 # golangci-lint, Biome, ShellCheck and Tailwind, from the committed mise.lock.
-# A no-op once installed. Targets that run a mise tool depend on it and adopt
-# the PATH prefix below.
+# A no-op once installed. Targets that run a mise tool depend on it and use
+# the recipe-local PATH below.
 #
 # MISE_LOCKED_SCOPES=project keeps the completeness proof to this project's
 # tools. mise otherwise installs the contributor's global config too, whose
@@ -536,19 +532,24 @@ tools:
 
 # Bin directories of the tools mise installs, colon-separated with one trailing
 # colon, ready to prepend to PATH. A target that needs mise tools depends on
-# `tools` and declares:
+# `tools` and prefixes its recipe lines with $(MISE_PATH), e.g.:
 #   target: tools
-#   target: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
-# `private` keeps the path off prerequisites (they keep the original PATH and
-# may stay mise-free), while the target's recipes, scripts and sub-makes still
-# receive it. Deferred (`=`), so the shell call runs only when a target that
-# needs it is built — never at parse time — and `make adrs` and every mise-free
-# target work with mise absent from PATH.
+#   target:
+#   	$(MISE_PATH) command
+# The PATH is recipe-local rather than target-specific: `private export PATH`
+# is unsupported by Apple's GNU Make 3.81, and a non-private target-specific
+# PATH leaks to prerequisites. Deferred (`=`), so the shell call runs only
+# when a recipe that needs it runs — after `tools` has installed the tools,
+# never at parse time — and `make adrs` and every mise-free target work with
+# mise absent from PATH.
 MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
 
-# The environment's PATH captured once, so a target-specific recursive PATH
-# can prepend mise's tool directories without referring to itself.
+# The environment's PATH captured once, so a recipe-local PATH can prepend
+# mise's tool directories without referring to itself.
 ORIGINAL_PATH := $(PATH)
+# Prepends mise's tool directories for one recipe shell line (exported so
+# scripts and sub-makes on that line inherit it); @ hides the long prefix.
+MISE_PATH = @export PATH="$(MISE_BIN_PATHS)$(ORIGINAL_PATH)";
 
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
@@ -599,9 +600,8 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
-	uv lock --project nlp --check
+	$(MISE_PATH) uv lock --project nlp --check
 	git diff --exit-code
 
 # Regenerate the committed sqlc query layer (gen/sqlc) from sqlc/queries and
@@ -631,15 +631,13 @@ verify-classical-manifest: go-tmp
 STUDY_FREQUENCY_WORDFREQ := 3.1.1
 STUDY_FREQUENCY_UV := $(UV) run --no-project --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
 
-study-frequency-tables: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 study-frequency-tables: tools
-	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
+	$(MISE_PATH) $(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
 
 # Fails when the committed tables differ from the generator's output for the
 # pinned version. Run it after changing the script or its cutoff.
-verify-study-frequency-tables: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
 verify-study-frequency-tables: tools
-	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py --check
+	$(MISE_PATH) $(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py --check
 
 # Construction release check (ADR 0123): fetches and verifies the pinned OGA
 # files into a cache outside the repository, runs the ungated detectors over
