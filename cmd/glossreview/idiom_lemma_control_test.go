@@ -223,7 +223,7 @@ func TestExecuteIdiomCommandScoresTheLemmaCardControls(t *testing.T) {
 	require.NoError(t, err)
 	report := string(rendered)
 	require.Contains(t, report, "- Dictionary index version: `fixture-v1`")
-	require.Contains(t, report, "- Idiom index version: `"+idiom.MatcherVersion+"+"+idiom.GermanMatcherVersion+"+"+idiom.FrenchMatcherVersion+"|fixture-v1|")
+	require.Contains(t, report, "- Idiom index version: `"+idiom.MatcherVersion+"+"+idiom.GermanMatcherVersion+"+"+idiom.FrenchMatcherVersion+"+"+idiom.GreekMatcherVersion+"|fixture-v1|")
 	require.Contains(t, report, "## `it-gamba-lemma-card` — it `in gamba` (lemma-card control)")
 	require.Contains(t, report, "| lemma card moves off the idiom sentence | **PASS** |")
 	require.Contains(t, report, "## `de-arm-lemma-card` — de `jemanden auf den Arm nehmen` (lemma-card control)")
