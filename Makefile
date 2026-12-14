@@ -236,7 +236,7 @@ calibre-plugin-check:
 # on first use. koreader-plugin-check runs it first, so make lint needs no
 # separate install step. CI runs the same check when plugin files change.
 KOREADER_PLUGIN_LUAJIT := b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
-KOREADER_PLUGIN_LUAROCKS := v3.12.2
+KOREADER_PLUGIN_LUAROCKS := v3.13.0
 KOREADER_PLUGIN_HEREROCKS := 0.25.1
 KOREADER_PLUGIN_BUSTED := 2.3.0-1
 KOREADER_PLUGIN_LUACHECK := 1.2.0-1
