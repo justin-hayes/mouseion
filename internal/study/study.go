@@ -1008,24 +1008,12 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	id := existingID
-	switch {
-	case id == "":
-		reserved, created, err := s.material.ReserveStudyMaterialTx(ctx, tx, owner, identity)
-		if err != nil {
-			return err
-		}
-		if !created {
-			return nil
-		}
-		id = reserved
-	case clearReadingEvidence:
-		// The retry is in progress now: until its job records a new outcome it
-		// counts in the preparation window, even if the reading evidence returns
-		// to what it was when the item first waited (issue #3315).
-		if err := s.material.ClearStudyMaterialReadingEvidenceTx(ctx, tx, owner, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
+	id, enqueue, err := s.resolveStudyMaterialTx(ctx, tx, owner, identity, existingID, clearReadingEvidence)
+	if err != nil {
+		return err
+	}
+	if !enqueue {
+		return nil
 	}
 	// A completed job must not stop a later plan from enqueueing a word again:
 	// a word whose only passing sentences were unread stays pending and is tried
@@ -1038,4 +1026,30 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 		return fmt.Errorf("enqueue study material preparation: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+// resolveStudyMaterialTx returns the pending material id to enqueue a job for.
+// With no existing id it reserves a record, reporting false when another caller
+// already reserved one. With an existing id, a retried preparation first clears
+// the reading evidence its previous attempt recorded.
+func (s *Service) resolveStudyMaterialTx(ctx context.Context, tx pgx.Tx, owner string, identity domain.StudyItem, existingID string, clearReadingEvidence bool) (string, bool, error) {
+	if existingID == "" {
+		reserved, created, err := s.material.ReserveStudyMaterialTx(ctx, tx, owner, identity)
+		if err != nil {
+			return "", false, err
+		}
+		if !created {
+			return "", false, nil
+		}
+		return reserved, true, nil
+	}
+	if clearReadingEvidence {
+		// The retry is in progress now: until its job records a new outcome it
+		// counts in the preparation window, even if the reading evidence returns
+		// to what it was when the item first waited (issue #3315).
+		if err := s.material.ClearStudyMaterialReadingEvidenceTx(ctx, tx, owner, existingID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return "", false, err
+		}
+	}
+	return existingID, true, nil
 }

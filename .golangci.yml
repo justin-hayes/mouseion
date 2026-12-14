@@ -378,9 +378,10 @@ linters:
       # stays bounded by funlen's statement limit (#3847).
       min-complexity: 15
     nestif:
-      # One level below the default (5), so a branch guarded inside two others
-      # is flattened before it grows. These functions stay under gocognit's 15,
-      # so the depth is what cognitive complexity misses (#3850).
+      # nestif sums each if's nesting depth (0 at the top level), so 4 reports
+      # a block such as an if inside two others plus a sibling inside one
+      # (0+1+2+1), which the default 5 lets pass. gocognit's 15 misses these,
+      # so the depth is what it does not measure (#3850).
       min-complexity: 4
     funlen:
       # A constructor or handler that outgrows these limits is doing too much,
