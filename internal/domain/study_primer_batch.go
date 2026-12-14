@@ -26,13 +26,22 @@ func ParseStudyPrimerBatchOutcome(text string) (StudyPrimerBatchOutcome, bool) {
 	return "", false
 }
 
-// StudyPrimerBatch is one offered Primer batch: the learner's language and Study
-// day, its outcome, and when it was offered and answered. AnsweredAt is zero
-// while the outcome is offered (ADR 0178 §7).
+// StudyPrimerBatch is one offered Primer batch or one Primer session: the
+// learner's language and Study day, its outcome, and when it was offered and
+// answered. AnsweredAt is zero while the outcome is offered (ADR 0178 §7). A
+// session is written taken with the span the learner chose, in word tokens;
+// Span is zero on an older Today batch (ADR 0190 §10).
 type StudyPrimerBatch struct {
 	ID, OwnerID, Language, StudyDay string
 	Outcome                         StudyPrimerBatchOutcome
+	Span                            int
 	OfferedAt, AnsweredAt           time.Time
+}
+
+// Session reports whether the batch is a Primer session: taken with the span the
+// learner chose (ADR 0190 §3, §10). A Today batch has no span.
+func (b StudyPrimerBatch) Session() bool {
+	return b.Outcome == StudyPrimerBatchTaken && b.Span > 0
 }
 
 // StudyPrimerBatchLedger is what one Study day has had of Primer batches: those

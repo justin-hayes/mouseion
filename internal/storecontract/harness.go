@@ -349,6 +349,12 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
 	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+	// StartStudyPrimerSession records a Primer session taken with its span and
+	// writes its cards; StudyPrimerSession reads one named session, and
+	// StudyPrimerSessionCards its cards in rank order (ADR 0190 §3, §10).
+	StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error)
+	StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error)
 }
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the

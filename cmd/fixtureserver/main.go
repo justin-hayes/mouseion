@@ -98,6 +98,7 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	seedAncientGreekVerbIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	seedPrimerIfRequested(store)
+	seedPrimingIfRequested(store)
 	seedScreeningIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
@@ -477,6 +478,19 @@ func seedPrimerIfRequested(store *fixtures.Store) {
 	}
 	if err := store.SeedPrimerScenario(fixtures.OwnerID); err != nil {
 		log.Fatalf("seed Primer scenario: %v", err)
+	}
+}
+
+// seedPrimingIfRequested gives German the same ready Primer words when the
+// Priming browser spec asks for it (MOUSEION_FIXTURE_STUDY_PRIMING), so the
+// Study page links to Priming and a session serves the words it holds. Every
+// other spec keeps its usual Study state.
+func seedPrimingIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRIMING") != "1" {
+		return
+	}
+	if err := store.SeedPrimingScenario(fixtures.OwnerID); err != nil {
+		log.Fatalf("seed Priming scenario: %v", err)
 	}
 }
 

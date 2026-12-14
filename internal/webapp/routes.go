@@ -63,6 +63,11 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.perLanguage(pageKindStudyScreening, h.studyScreening)
+	h.perLanguage(pageKindStudyPriming, h.studyPriming)
+	h.perLanguage(pageKindStudyPrimingSession, h.studyPrimingSession)
+	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.startStudyPrimerSession(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)
 	})))

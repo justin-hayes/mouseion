@@ -405,6 +405,7 @@ func studyScenarios() []Scenario {
 		}},
 		{Name: "a Primer batch is offered once, taken with its cards, answered once and declined, under the day's cap", Run: primerBatchScenario},
 		{Name: "Primer card records retire a first-showing Got it and hold the day's batch", Run: primerCardRecordsScenario},
+		{Name: "a Primer session is taken with its span and serves every ready word, out of Today's way", Run: primerSessionScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
@@ -647,6 +648,102 @@ func primerBatchScenario(t *testing.T, h Harness) {
 	italian, err := progressStore.ListStudyPrimerCards(owner, "it", day)
 	require.NoError(t, err)
 	assert.Empty(t, italian, "the day's cards belong to their language")
+}
+
+// primerSessionScenario checks a Primer session at the store seam: it is
+// recorded taken with the span the learner chose, serves its cards in rank
+// order, keeps the answers given before leaving, and stays out of Today's
+// ledger, offers and cards while its cards still count for retirement
+// (ADR 0190 §3, §7, §10).
+func primerSessionScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	tisch, buch := studyNoun("tisch"), studyNoun("buch")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	const day = "2026-11-25"
+	words := []domain.StudyBatchItem{
+		{StudyItem: haus, MaterialID: readyStudyWord(t, store, owner, haus)},
+		{StudyItem: hund, MaterialID: readyStudyWord(t, store, owner, hund)},
+		{StudyItem: tisch, MaterialID: readyStudyWord(t, store, owner, tisch)},
+	}
+
+	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, words)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchTaken, session.Outcome)
+	assert.Equal(t, domain.PrimerSpanDefault, session.Span)
+	assert.True(t, session.Session())
+	assert.True(t, now.Equal(session.OfferedAt))
+	assert.True(t, now.Equal(session.AnsweredAt), "starting is the decision to take the session")
+
+	read, err := progressStore.StudyPrimerSession(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.Equal(t, session, read)
+	_, err = progressStore.StudyPrimerSession(h.Seeds().OtherOwner(), Language, session.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its learner")
+	_, err = progressStore.StudyPrimerSession(owner, "it", session.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its language")
+	_, err = progressStore.StudyPrimerSession(owner, Language, uuid.NewString())
+	require.ErrorIs(t, err, domain.ErrNotFound)
+
+	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3, "every ready word, in rank order")
+	assert.Equal(t, []int{0, 1, 2}, []int{cards[0].Position, cards[1].Position, cards[2].Position})
+	assert.Equal(t, []domain.StudyItem{haus, hund, tisch}, []domain.StudyItem{cards[0].StudyItem, cards[1].StudyItem, cards[2].StudyItem})
+
+	// Answering keeps the first answer, and leaving early records nothing more.
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, now))
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeAgain, now))
+	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyGradeGotIt, cards[0].FirstAnswer)
+	assert.False(t, cards[0].GotItAt.IsZero())
+	assert.Equal(t, domain.StudyGradeAgain, cards[1].FirstAnswer)
+	assert.Empty(t, cards[2].FirstAnswer, "a card left unanswered records nothing")
+
+	// A session with no ready word is still recorded.
+	empty, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanLong, now, nil)
+	require.NoError(t, err)
+	assert.True(t, empty.Session())
+	emptyCards, err := progressStore.StudyPrimerSessionCards(owner, Language, empty.ID)
+	require.NoError(t, err)
+	assert.Empty(t, emptyCards)
+
+	// The session is out of Today's way: it is not the day's ledger, not an
+	// offer, and not one of Today's cards.
+	ledger, err := progressStore.StudyPrimerBatchLedger(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day}, ledger, "a session counts nothing Today counts")
+	todayCards, err := progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	assert.Empty(t, todayCards, "a session is not served as a Today batch")
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, now, 2, session.ID, words)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a session is not a Today offer")
+
+	today, err := progressStore.RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	assert.NotEqual(t, session.ID, today.ID)
+	assert.Zero(t, today.Span)
+	assert.False(t, today.Session())
+	_, err = progressStore.TakeStudyPrimerBatch(owner, Language, now, 2, today.ID,
+		[]domain.StudyBatchItem{{StudyItem: buch, MaterialID: readyStudyWord(t, store, owner, buch)}})
+	require.NoError(t, err)
+	ledger, err = progressStore.StudyPrimerBatchLedger(owner, Language, day)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPrimerBatchLedger{StudyDay: day, Offered: 1, Taken: 1}, ledger)
+	todayCards, err = progressStore.ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	require.Len(t, todayCards, 1, "Today serves its own batch alone")
+	assert.Equal(t, buch, todayCards[0].StudyItem)
+
+	// Both batches' cards still count for retirement, so a fresh session drops
+	// the word answered Got it at its first showing.
+	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
+	require.NoError(t, err)
+	retired := domain.StudyPrimerCardFactsOf(records, day).Retired
+	assert.True(t, retired[haus], "a session's first-showing Got it retires its word")
+	assert.False(t, retired[hund], "an Again keeps the word for a later session")
 }
 
 // primerCardRecordsScenario holds the card history Primer selection reads: each

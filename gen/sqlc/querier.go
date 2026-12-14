@@ -248,9 +248,10 @@ type Querier interface {
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
-	// Marks the day's offered batch taken or declined, under the day's cap on
+	// Marks the day's offered Today batch taken or declined, under the day's cap on
 	// batches taken or declined. One query serves both decisions. No row means the
-	// offer is gone or the cap is reached.
+	// offer is gone or the cap is reached. A session has a span and takes no part
+	// (ADR 0190 §10).
 	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	// A token is identical when its source document, offset span, surface and source
 	// (raw) lemma all match; UPOS and morphology are deliberately not compared. A
@@ -591,10 +592,15 @@ type Querier interface {
 	// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
 	// #3649). Priming creates no Study progress, review log, forecast or coverage
 	// change.
-	// The day's Primer batches by outcome. Every row was offered once, so offered
-	// counts them all; the day's cap counts only what was taken or declined.
+	// The day's Today Primer batches by outcome. Every row was offered once, so
+	// offered counts them all; the day's cap counts only what was taken or
+	// declined. A Primer session has a span and is counted by neither: the ledger
+	// is Today's alone (ADR 0190 §1, §10).
 	GetStudyPrimerBatchLedger(ctx context.Context, arg GetStudyPrimerBatchLedgerParams) (GetStudyPrimerBatchLedgerRow, error)
 	GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCardParams) (StudyPrimerCard, error)
+	// One named Primer session: taken with a span. A session is always addressed by
+	// the ID starting it returned, never as "the latest" (ADR 0190 §3).
+	GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
@@ -722,6 +728,11 @@ type Querier interface {
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
 	InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrimerCardParams) (StudyPrimerCard, error)
+	// Records a Primer session when the learner starts it: taken with the span
+	// chosen, in word tokens. The start is the decision to take the session, so
+	// offered_at and answered_at are the same moment and the answered check holds
+	// (ADR 0190 §3, §10).
+	InsertStudyPrimerSession(ctx context.Context, arg InsertStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
@@ -1337,10 +1348,15 @@ type Querier interface {
 	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
 	// contributes none.
 	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
-	// The cards of the language's taken Primer batches on the Study day, oldest
-	// batch first and in position order: what Today still serves and the words a
-	// batch today may not offer again.
+	// The cards of the language's taken Today Primer batches on the Study day,
+	// oldest batch first and in position order: what Today still serves and the
+	// words a batch today may not offer again. A session has a span and is not
+	// served as a Today batch (ADR 0190 §3, §10).
 	ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerCardsParams) ([]StudyPrimerCard, error)
+	// The cards of one named Primer session, in rank order. The session must be
+	// taken with a span and belong to the learner and language; an empty result is
+	// a session whose words were none ready (ADR 0190 §3).
+	ListStudyPrimerSessionCards(ctx context.Context, arg ListStudyPrimerSessionCardsParams) ([]StudyPrimerCard, error)
 	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
 	// #3506). Production progress is a word's second, separate FSRS memory; a
 	// production grade never writes Study progress or the review log.
@@ -1647,7 +1663,8 @@ type Querier interface {
 	// The Book's latest report, locked so a concurrent push cannot replace the
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
-	// The day's offered and unanswered batch, locked so one offer is recorded once.
+	// The day's offered and unanswered Today batch, locked so one offer is recorded
+	// once. A session is never on offer (ADR 0190 §10).
 	LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	// The owner-scoped analysis lock (ADR 0010, ADR 0103). Submission, source
 	// structure adoption, analysis update and publication for one learner share

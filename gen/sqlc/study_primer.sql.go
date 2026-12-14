@@ -58,13 +58,14 @@ const decideStudyPrimerBatch = `-- name: DecideStudyPrimerBatch :one
 UPDATE study_primer_batch AS batch
    SET outcome = $1::text, answered_at = $2::timestamptz, updated_at = $2::timestamptz
  WHERE batch.owner_id = $3 AND batch.id = $4 AND batch.language = $5
-   AND batch.outcome = 'offered'
+   AND batch.outcome = 'offered' AND batch.span IS NULL
    AND (SELECT count(*) FROM study_primer_batch decided
          WHERE decided.owner_id = batch.owner_id
            AND decided.language = batch.language
            AND decided.study_day = batch.study_day
+           AND decided.span IS NULL
            AND decided.outcome IN ('taken', 'declined')) < $6::int
-RETURNING batch.id, batch.owner_id, batch.language, batch.study_day, batch.outcome, batch.offered_at, batch.answered_at, batch.created_at, batch.updated_at
+RETURNING batch.id, batch.owner_id, batch.language, batch.study_day, batch.outcome, batch.offered_at, batch.answered_at, batch.created_at, batch.updated_at, batch.span
 `
 
 type DecideStudyPrimerBatchParams struct {
@@ -76,9 +77,10 @@ type DecideStudyPrimerBatchParams struct {
 	BatchLimit int
 }
 
-// Marks the day's offered batch taken or declined, under the day's cap on
+// Marks the day's offered Today batch taken or declined, under the day's cap on
 // batches taken or declined. One query serves both decisions. No row means the
-// offer is gone or the cap is reached.
+// offer is gone or the cap is reached. A session has a span and takes no part
+// (ADR 0190 §10).
 func (q *Queries) DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error) {
 	row := q.db.QueryRow(ctx, decideStudyPrimerBatch,
 		arg.Outcome,
@@ -99,12 +101,13 @@ func (q *Queries) DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPri
 		&i.AnsweredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }
 
 const getStudyPrimerBatch = `-- name: GetStudyPrimerBatch :one
-SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at FROM study_primer_batch
+SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
  WHERE owner_id = $1 AND id = $2 AND language = $3
 `
 
@@ -127,6 +130,7 @@ func (q *Queries) GetStudyPrimerBatch(ctx context.Context, arg GetStudyPrimerBat
 		&i.AnsweredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }
@@ -138,6 +142,7 @@ SELECT count(*)::int AS offered,
        count(*) FILTER (WHERE outcome = 'declined')::int AS declined
   FROM study_primer_batch
  WHERE owner_id = $1 AND language = $2 AND study_day = $3::date
+   AND span IS NULL
 `
 
 type GetStudyPrimerBatchLedgerParams struct {
@@ -155,8 +160,10 @@ type GetStudyPrimerBatchLedgerRow struct {
 // Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
 // #3649). Priming creates no Study progress, review log, forecast or coverage
 // change.
-// The day's Primer batches by outcome. Every row was offered once, so offered
-// counts them all; the day's cap counts only what was taken or declined.
+// The day's Today Primer batches by outcome. Every row was offered once, so
+// offered counts them all; the day's cap counts only what was taken or
+// declined. A Primer session has a span and is counted by neither: the ledger
+// is Today's alone (ADR 0190 §1, §10).
 func (q *Queries) GetStudyPrimerBatchLedger(ctx context.Context, arg GetStudyPrimerBatchLedgerParams) (GetStudyPrimerBatchLedgerRow, error) {
 	row := q.db.QueryRow(ctx, getStudyPrimerBatchLedger, arg.Owner, arg.Language, arg.StudyDay)
 	var i GetStudyPrimerBatchLedgerRow
@@ -196,10 +203,42 @@ func (q *Queries) GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCard
 	return i, err
 }
 
+const getStudyPrimerSession = `-- name: GetStudyPrimerSession :one
+SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
+ WHERE owner_id = $1 AND id = $2 AND language = $3
+   AND outcome = 'taken' AND span IS NOT NULL
+`
+
+type GetStudyPrimerSessionParams struct {
+	Owner    string
+	ID       string
+	Language string
+}
+
+// One named Primer session: taken with a span. A session is always addressed by
+// the ID starting it returned, never as "the latest" (ADR 0190 §3).
+func (q *Queries) GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, getStudyPrimerSession, arg.Owner, arg.ID, arg.Language)
+	var i StudyPrimerBatch
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.Outcome,
+		&i.OfferedAt,
+		&i.AnsweredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Span,
+	)
+	return i, err
+}
+
 const insertStudyPrimerBatch = `-- name: InsertStudyPrimerBatch :one
 INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, updated_at)
 VALUES ($1, $2, $3::date, 'offered', $4::timestamptz, $4::timestamptz)
-RETURNING id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at
+RETURNING id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span
 `
 
 type InsertStudyPrimerBatchParams struct {
@@ -227,6 +266,7 @@ func (q *Queries) InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPri
 		&i.AnsweredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }
@@ -276,6 +316,49 @@ func (q *Queries) InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrim
 		&i.GotItAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertStudyPrimerSession = `-- name: InsertStudyPrimerSession :one
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, span, offered_at, answered_at, updated_at)
+VALUES ($1, $2, $3::date, 'taken', $4::int,
+        $5::timestamptz, $5::timestamptz, $5::timestamptz)
+RETURNING id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span
+`
+
+type InsertStudyPrimerSessionParams struct {
+	Owner    string
+	Language string
+	StudyDay pgtype.Date
+	Span     int
+	Now      time.Time
+}
+
+// Records a Primer session when the learner starts it: taken with the span
+// chosen, in word tokens. The start is the decision to take the session, so
+// offered_at and answered_at are the same moment and the answered check holds
+// (ADR 0190 §3, §10).
+func (q *Queries) InsertStudyPrimerSession(ctx context.Context, arg InsertStudyPrimerSessionParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, insertStudyPrimerSession,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.Span,
+		arg.Now,
+	)
+	var i StudyPrimerBatch
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.Outcome,
+		&i.OfferedAt,
+		&i.AnsweredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }
@@ -340,7 +423,7 @@ SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.le
   FROM study_primer_card c
   JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
  WHERE c.owner_id = $1 AND b.language = $2
-   AND b.study_day = $3::date AND b.outcome = 'taken'
+   AND b.study_day = $3::date AND b.outcome = 'taken' AND b.span IS NULL
  ORDER BY b.offered_at, b.id, c."position"
 `
 
@@ -350,9 +433,10 @@ type ListStudyPrimerCardsParams struct {
 	StudyDay pgtype.Date
 }
 
-// The cards of the language's taken Primer batches on the Study day, oldest
-// batch first and in position order: what Today still serves and the words a
-// batch today may not offer again.
+// The cards of the language's taken Today Primer batches on the Study day,
+// oldest batch first and in position order: what Today still serves and the
+// words a batch today may not offer again. A session has a span and is not
+// served as a Today batch (ADR 0190 §3, §10).
 func (q *Queries) ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerCardsParams) ([]StudyPrimerCard, error) {
 	rows, err := q.db.Query(ctx, listStudyPrimerCards, arg.Owner, arg.Language, arg.StudyDay)
 	if err != nil {
@@ -388,10 +472,64 @@ func (q *Queries) ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerC
 	return items, nil
 }
 
+const listStudyPrimerSessionCards = `-- name: ListStudyPrimerSessionCards :many
+SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at
+  FROM study_primer_card c
+  JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
+ WHERE c.owner_id = $1 AND b.id = $2 AND b.language = $3
+   AND b.outcome = 'taken' AND b.span IS NOT NULL
+ ORDER BY c."position", c.id
+`
+
+type ListStudyPrimerSessionCardsParams struct {
+	Owner    string
+	Batch    string
+	Language string
+}
+
+// The cards of one named Primer session, in rank order. The session must be
+// taken with a span and belong to the learner and language; an empty result is
+// a session whose words were none ready (ADR 0190 §3).
+func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudyPrimerSessionCardsParams) ([]StudyPrimerCard, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerSessionCards, arg.Owner, arg.Batch, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudyPrimerCard{}
+	for rows.Next() {
+		var i StudyPrimerCard
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.BatchID,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.MaterialID,
+			&i.Position,
+			&i.FirstAnswer,
+			&i.FirstAnsweredAt,
+			&i.GotItAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOpenStudyPrimerBatch = `-- name: LockOpenStudyPrimerBatch :one
-SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at FROM study_primer_batch
+SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
  WHERE owner_id = $1 AND language = $2
    AND study_day = $3::date AND outcome = 'offered'
+   AND span IS NULL
  ORDER BY offered_at, id
  LIMIT 1
  FOR UPDATE
@@ -403,7 +541,8 @@ type LockOpenStudyPrimerBatchParams struct {
 	StudyDay pgtype.Date
 }
 
-// The day's offered and unanswered batch, locked so one offer is recorded once.
+// The day's offered and unanswered Today batch, locked so one offer is recorded
+// once. A session is never on offer (ADR 0190 §10).
 func (q *Queries) LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error) {
 	row := q.db.QueryRow(ctx, lockOpenStudyPrimerBatch, arg.Owner, arg.Language, arg.StudyDay)
 	var i StudyPrimerBatch
@@ -417,6 +556,7 @@ func (q *Queries) LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStud
 		&i.AnsweredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }

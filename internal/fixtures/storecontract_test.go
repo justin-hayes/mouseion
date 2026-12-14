@@ -348,6 +348,18 @@ func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, 
 	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
 }
 
+func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.StartStudyPrimerSession(context.Background(), owner, language, span, now, words)
+}
+
+func (h *contractHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	return h.store.StudyPrimerSession(context.Background(), owner, language, batchID)
+}
+
+func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
+}
+
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
 	return h.store.IntroduceStudyWord(context.Background(), owner, language, now, word)
 }

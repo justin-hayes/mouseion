@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // primerFacts is a selection in which every word passes every rule: the signals
@@ -278,4 +280,64 @@ func TestStudyPrimerTriedWithoutSentence(t *testing.T) {
 			assert.Equal(t, test.want, StudyPrimerTriedWithoutSentence(test.material, test.source))
 		})
 	}
+}
+
+// The picker offers only the three named spans, labelled by approximate pages
+// at 250 word tokens a page (ADR 0190 §2).
+func TestStudyPrimerSpansAndPages(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []int{2500, 6000, 15000}, StudyPrimerSpans)
+	assert.Equal(t, 10, StudyPrimerSpanPages(PrimerSpanShort))
+	assert.Equal(t, 25, StudyPrimerSpanPages(PrimerSpanDefault), "6000 word tokens is about 25 pages")
+	assert.Equal(t, 60, StudyPrimerSpanPages(PrimerSpanLong))
+}
+
+func TestParseStudyPrimerSpanAcceptsOnlyTheThreeSpans(t *testing.T) {
+	t.Parallel()
+	for _, span := range StudyPrimerSpans {
+		got, ok := ParseStudyPrimerSpan(strconv.Itoa(span))
+		assert.True(t, ok)
+		assert.Equal(t, span, got)
+	}
+	_, ok := ParseStudyPrimerSpan(" 6000 ")
+	assert.True(t, ok, "surrounding space is ignored")
+	for _, text := range []string{"", "5000", "0", "6001", "many", "-6000"} {
+		_, ok := ParseStudyPrimerSpan(text)
+		assert.False(t, ok, "%q is not an offered span", text)
+	}
+}
+
+func TestStudyPrimerSessionReportsASpanSession(t *testing.T) {
+	t.Parallel()
+	session := StudyPrimerBatch{Outcome: StudyPrimerBatchTaken, Span: PrimerSpanDefault}
+	assert.True(t, session.Session())
+	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchTaken}.Session(), "a Today batch has no span")
+	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchOffered, Span: PrimerSpanDefault}.Session())
+	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchDeclined, Span: PrimerSpanDefault}.Session())
+}
+
+// A session holds every ready ranked word, in rank order and with no cap, and
+// leaves a word whose material is not ready for a later session (ADR 0190 §3).
+func TestStudyPrimerSessionItemsHoldsEveryReadyWord(t *testing.T) {
+	t.Parallel()
+	many := make([]StudyPrimerWord, 0, PrimerBatchSize*3)
+	for i := range PrimerBatchSize * 3 {
+		many = append(many, StudyPrimerWord{StudyItem: WordItem("de", "wort", "NOUN", strconv.Itoa(i)), Ready: true})
+	}
+	material := make([]StudyMaterial, 0, len(many))
+	for i, word := range many {
+		state := StudyMaterialReady
+		if i == 2 {
+			state = StudyMaterialPending
+		}
+		material = append(material, StudyMaterial{ID: "material-" + strconv.Itoa(i), StudyItem: word.StudyItem, State: state})
+	}
+	items := StudyPrimerSessionItems(many, material)
+	require.Len(t, items, len(many)-1, "every ready word, with no size cap")
+	assert.Equal(t, many[0].StudyItem, items[0].StudyItem)
+	assert.Equal(t, many[1].StudyItem, items[1].StudyItem)
+	assert.Equal(t, many[3].StudyItem, items[2].StudyItem, "the unready word is left out in rank order")
+	assert.Equal(t, "material-0", items[0].MaterialID)
+
+	assert.Empty(t, StudyPrimerSessionItems(nil, nil))
 }
