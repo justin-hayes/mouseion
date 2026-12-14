@@ -709,10 +709,9 @@ Fork pull requests cannot read repository secrets, so `SONAR_TOKEN` is
 unavailable there. The scan step is skipped for them, and the coverage steps
 still run, so the job succeeds without an analysis. Those pull requests get no
 SonarQube Cloud analysis, so the required quality gate never reports and they
-cannot merge as they are. Dependabot pull requests read Dependabot secrets
-instead of repository secrets, so `SONAR_TOKEN` is also stored as a Dependabot
-secret; when that token expires, Dependabot pull requests wait on the gate
-until it is renewed.
+cannot merge as they are. Renovate pushes its branches to this repository, so
+its pull requests read repository secrets and get an analysis like any other
+branch.
 
 ## Regenerating screenshots
 
@@ -1013,42 +1012,149 @@ reports success. Local `make browser-smoke` is unchanged and still runs
 
 ## Dependency updates
 
-Dependabot version updates are configured in
-[`.github/dependabot.yml`](../.github/dependabot.yml). Each ecosystem entry
-follows the same conventions, so later ecosystems copy the pattern rather than
-inventing their own.
+[Renovate](https://docs.renovatebot.com/), installed as the Mend-hosted GitHub
+App on this repository only, opens every version-update pull request. Its
+configuration is [`renovate.json5`](../renovate.json5); ADR 0189 records the
+decision. Dependabot keeps only its alerts (see "Security alerts and
+vulnerability fixes").
 
-- **What it updates:** GitHub Actions (`github-actions`, `/`), Go modules
-  (`gomod`, `/`), the root `Dockerfile` image (`docker`, `/`), the root
-  `compose.yaml` images (`docker-compose`, `/`), Python NLP dependencies
-  (`uv`, `/nlp`, which updates `nlp/uv.lock` together with `nlp/pyproject.toml`),
-  and the browser acceptance npm packages (`npm`, `/e2e`).
-- **Schedule:** weekly, on Monday at 06:00 Berlin time.
-- **Grouping:** minor and patch updates share one pull request per ecosystem.
-  Major updates are not grouped, so each breaking change gets its own review.
-- **Open pull request cap:** at most five open version-update pull requests per
-  ecosystem.
+- **What it updates:** Go modules in `go.mod`, including the `tool` directives
+  (`gomod`; indirect modules are listed but not updated); `nlp/pyproject.toml`
+  together with `nlp/uv.lock` (`pep621`; the lock is regenerated with the uv
+  version `mise.toml` pins); the browser suite's npm packages in `e2e/` (`npm`);
+  the base images in `Dockerfile` and `nlp/Dockerfile` (`dockerfile`); the
+  `compose.yaml` images (`docker-compose`); actions, runner labels and
+  `setup-*` versions in the workflows (`github-actions`); the tools in
+  `mise.toml` together with `mise.lock` (`mise`); and, through regex managers,
+  the pins outside those files: the KOReader Lua toolchain (LuaJIT commit,
+  LuaRocks, hererocks, busted, luacheck), `TEMPL_VERSION`, `COMPLEXIPY_VERSION`,
+  the Calibre plugin's ruff and pytest, daisyUI, EPUBCheck, and the Playwright
+  image in `ci.yml`.
+- **Schedule:** weekly, Monday between 06:00 and 06:59 Berlin time. The
+  Dependency Dashboard issue can create a scheduled update early.
+- **Release age:** no version is proposed until it has been public for three
+  days. The LuaJIT commit and the Playwright image have no release timestamp,
+  so they are not held; the dashboard's warning about a missing
+  `releaseTimestamp` is expected and needs no action.
+- **Grouping:** minor and patch updates share one pull request per manager
+  (`go-modules`, `python-dependencies`, `mise-minor-patch`,
+  `github-actions-minor-patch`, and so on). Major updates are not grouped, so
+  each breaking change gets its own review. The groups that must move together
+  are listed below.
+- **Open pull request cap:** at most five open version-update pull requests
+  across the repository, with no hourly cap.
 - **Commit messages:** Conventional Commit prefixes, `ci(deps)` for GitHub
-  Actions and `build(deps)` for application ecosystems.
+  Actions and `build(deps)` otherwise. The titles pass the pull request title
+  check, and `renovate[bot]` is an allowed commit author.
 - **Pinning:** GitHub Actions stay pinned to a full commit SHA with the version
-  as a trailing comment. Dependabot updates both together. A reason for keeping
+  as a trailing comment. Renovate updates both together. A reason for keeping
   an action on an old version goes in a comment line above its `uses:` line,
-  because Dependabot rewrites the trailing comment.
-- **Review:** Dependabot pull requests are not auto-merged. The configuration,
-  workflows, and dependency manifests are in `.github/CODEOWNERS` and need human
-  review.
+  because Renovate rewrites the trailing comment.
+- **Review:** no update is auto-merged. The configuration, workflows, and
+  dependency manifests are in `.github/CODEOWNERS` and need human review.
+- **Rebasing:** Renovate rebases a branch only when it conflicts with `main`.
+  When two open pull requests touch the same file (for example `mise.toml` and
+  `mise.lock`), merge one, wait for Renovate's next run (hourly) to rebase the
+  other, and merge it once CI is green again. The rebase checkbox on the pull
+  request or on the dashboard rebuilds a branch from scratch.
+- **Closing an update:** Renovate does not reopen a closed pull request for the
+  same version. The dashboard's "PR Closed (Blocked)" section can recreate it.
 
-### Security alerts
+### Expected dependencies
+
+CI's `Renovate extraction check` runs the pinned Renovate image in extract-only
+mode over the checkout and compares what it finds with
+[`tools/renovate-expected.txt`](../tools/renovate-expected.txt), one
+`manager<TAB>file<TAB>dependency` line per pin. It fails on a missing or an
+unexpected dependency and names each one. A pull request that adds, moves or
+removes a pin updates the list in the same change, so every pin Renovate
+watches is reviewed. A major Go update that changes the module path (for
+example `github.com/yuin/goldmark` to `github.com/yuin/goldmark/v2`) also
+changes its line.
+
+### Groups that move together
+
+| Group | Members | Finish the pull request by |
+| --- | --- | --- |
+| `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Changing the `grpcio-tools` version check in the Makefile's `gen` target and the `Set up protoc` version in `ci.yml` to the new versions, then `make setup` and `make gen`, reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
+| `templ` | the `github.com/a-h/templ` module and `TEMPL_VERSION` in the Makefile | Checking the release's minimum Go version against the `go` directive, then `make templ` and committing the regenerated `internal/webapp/*_templ.go`. Until then the build fails on the committed views. |
+| `playwright` | `@playwright/test` and the `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml` | Nothing extra: see [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". |
+| `uv` | `uv` in `mise.toml` and the `version` of each `astral-sh/setup-uv` step | Changing `UV_VERSION` in the Makefile and the `uv==` pin in `nlp/Dockerfile` to match (see "Manual bumps"). |
+| `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay below 1.28 (see "Holds"). |
+
+Each group waits until both sides have an update (`minimumGroupSize`), so a
+group never arrives half done.
+
+### Pull requests a maintainer finishes
+
+Besides the `protobuf-family` and `templ` groups above, two updates fail CI
+until a maintainer adds the new release's checksum:
+
+- **daisyUI** (`daisyui_version` in `tools/build-frontend-css.sh`): set
+  `daisyui_sha256` to the SHA-256 of the release's `daisyui.mjs`, for example
+  `gh release download vX.Y.Z --repo saadeghi/daisyui --pattern daisyui.mjs -O - | sha256sum`.
+- **EPUBCheck** (`epubcheck_version` in `tools/epubcheck.sh`): set
+  `epubcheck_sha256` to the SHA-256 of `epubcheck-X.Y.Z.zip` from the
+  `w3c/epubcheck` release.
+
+CI reports `Checksum verification failed` for both until the checksum is
+committed. Review the release notes before trusting the new checksum.
+
+### Holds
+
+Each hold is an `allowedVersions` rule in `renovate.json5`, with a comment
+naming this section.
+
+| Hold | Applies to | Lift when |
+| --- | --- | --- |
+| Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
+| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version` (once the cutover adds it), and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
+| Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
+
+### Manual bumps
+
+Renovate cannot update these pins. Bump each by hand, then regenerate and verify
+as listed.
+
+- **dkjson** (`KOREADER_PLUGIN_DKJSON` in the Makefile): it is not hosted on
+  GitHub and Renovate has no LuaRocks datasource. Change the pin, then run
+  `make koreader-plugin-check`.
+- **mise** (the version `bin/mise` pins, and `min_version` in `mise.toml`):
+  `bin/mise` is not managed (ADR 0189 §4). Regenerate it with
+  `mise generate install-script --version X.Y.Z --write ./bin/mise`, raise
+  `min_version` if the new mise is required, then run
+  `make check-mise-bootstrap check-mise-config`.
+- **Go toolchain** (the `go` directive in `go.mod`, the `golang:` tag in the
+  `Dockerfile`, and the `<1.28` bound in `renovate.json5`): raise all three
+  together. CI reads `go.mod`, so it follows without a separate edit;
+  `make check-dockerfile-go`, which CI runs on Go changes, fails when the image
+  is older than the `go` directive. A `make vuln` finding that is fixed only in
+  a newer Go release, in the standard library or toolchain, is cleared the same
+  way. A patch raise inside 1.27 arrives as a normal `go-toolchain` pull
+  request.
+- **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
+  of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
+  mise update lands:
+  - `UV_VERSION` in the Makefile (checked by `make setup`) and the `uv==` pin
+    in `nlp/Dockerfile`, for `uv`;
+  - `SQLC_VERSION` in the Makefile and `sqlc-version` in `ci.yml`, for `sqlc`
+    (then `make sqlc` and review the `gen/sqlc` diff);
+  - `GOLANGCI_LINT_VERSION` in the Makefile, for `golangci-lint` (then
+    `make lint-go`);
+  - the `Set up protoc` download in `ci.yml`, for `protoc`.
+
+### Security alerts and vulnerability fixes
 
 Known vulnerabilities in dependencies appear under the repository's
-**Security** tab, in Dependabot alerts. When Dependabot security updates are
-enabled in the repository settings, Dependabot opens a pull request for each
-alert it can fix. Pull requests also run dependency review
-(`.github/workflows/dependency-review.yml`), a required check that fails on
-newly introduced vulnerable dependencies and dependencies whose license is not
-allowed. The
-action posts its findings as a comment on the pull request, so the job log is
-only needed for detail.
+**Security** tab, in Dependabot alerts, which stay on together with the
+dependency graph. Dependabot security updates are off: Renovate reads the
+alerts and opens a fix pull request for each one it can, outside the weekly
+schedule and the three-day release age. A held or manually bumped dependency
+may get no fix pull request, so check its alerts by hand. Pull requests also
+run dependency review (`.github/workflows/dependency-review.yml`), a required
+check that fails on newly introduced vulnerable dependencies and dependencies
+whose license is not allowed. The action posts its findings as a comment on the
+pull request, so the job log is only needed for detail.
 
 ### License check
 
@@ -1087,103 +1193,6 @@ comment. To handle a rejected license:
 
 The workflow and the allow list are CODEOWNERS paths, so changing them needs
 human review.
-
-### Ignore rules and security updates
-
-GitHub documents that an `ignore` rule in `dependabot.yml` applies to both
-version updates and security updates for the named dependency
-([Controlling which dependencies are updated by Dependabot](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/controlling-dependencies-updated)).
-Two consequences follow:
-
-- Excluding a dependency also stops its security pull requests. An excluded
-  dependency has to be watched through its Dependabot alerts by hand.
-- `update-types` in an `allow` rule restricts only version updates. GitHub
-  documents that security updates are created regardless, so `update-types`
-  cannot hold back a security fix.
-
-### Exclusions
-
-Each exclusion needs an `ignore` rule in `dependabot.yml`, a reason, and a
-tracking issue. Each rule carries its reason as a comment in `dependabot.yml`.
-
-| Dependency | Ecosystem | Reason | Lifted by | Tracking issue |
-| --- | --- | --- | --- | --- |
-| `github.com/a-h/templ` | `gomod` | The module must match the templ CLI pin (`TEMPL_VERSION`), which generates the committed views. Newer templ requires Go 1.25 or later. | Manual bump, below. | #1742 |
-| `google.golang.org/protobuf` | `gomod` | Must equal the `protoc-gen-go` tool version in `go.mod`, so the runtime and the generator that verify `gen/` move together. | Manual bump, below. | #1742 |
-| `golang` (tags `>= 1.28`) | `docker` | The Go toolchain is set by the `go` directive in `go.mod`, which CI reads. An image ahead of it would drift from the build. | Manual Go bump, below. | #1742 |
-| `grpcio`, `grpcio-tools`, `protobuf` | `uv` | `grpcio-tools` generates the committed Python protobuf code that CI verifies. grpcio is held at 1.71.2 for the Python 3.13 pin; Python 3.14 needs a grpcio upgrade first. | Manual Python protobuf bump, below. | #1743 |
-| `@playwright/test` | `npm` (`/e2e`) | Must match the digest-pinned Playwright image in `ci.yml`, which Dependabot cannot update. CI fails when they differ. | Manual Playwright bump: [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". | #1743 |
-
-Excluding a dependency also stops its security pull requests, so watch the
-Dependabot alerts for each excluded dependency and bump it by hand when one
-appears.
-
-#### Go directive raises
-
-Dependabot cannot express "updates that raise the `go` directive" as an ignore
-rule. A `gomod` pull request whose diff changes the `go` line in `go.mod` is
-therefore closed without merging, unless the maintainer is doing the Go bump
-below. The `golang` ignore rule covers the Docker image side only.
-
-### Manual bumps
-
-These pins are not in files Dependabot reads, or are excluded above. Bump each
-one by hand, then regenerate and verify as listed.
-
-- **templ** (`github.com/a-h/templ`, `TEMPL_VERSION` in the `Makefile`):
-  1. Check the release's minimum Go version against the `go` directive.
-  2. `go get github.com/a-h/templ@vX.Y.Z`, then update `TEMPL_VERSION` to the
-     same version.
-  3. `make templ && make build test lint`, then commit
-     the regenerated `internal/webapp/*_templ.go`.
-- **protoc-gen-go and the protobuf runtime** (`google.golang.org/protobuf` in
-  `go.mod`, and the `protoc-gen-go` tool directive in `go.mod`):
-  1. `go get google.golang.org/protobuf@vX.Y.Z` and
-     `go get -tool google.golang.org/protobuf/cmd/protoc-gen-go@vX.Y.Z`, so the
-     tool and the runtime match.
-  2. `make gen`, then review `git diff gen/` against the source change. The
-     generated headers record the generator version.
-  3. `make build test`.
-- **protoc-gen-go-grpc** (the `protoc-gen-go-grpc` tool directive in `go.mod`,
-  currently `v1.5.1`): run `go get -tool google.golang.org/grpc/cmd/protoc-gen-go-grpc@vX.Y.Z`,
-  then run `make gen` and review the `gen/go` diff. Its runtime, `google.golang.org/grpc`,
-  is a normal Dependabot-managed module.
-- **Go toolchain** (the `go` directive in `go.mod`, the `golang:` tag in the
-  `Dockerfile`, and the `golang` ignore rule's `>= 1.28` bound in
-  `dependabot.yml`): raise all three together. CI reads `go.mod`, so it follows
-  without a separate edit; `make check-dockerfile-go`, which CI runs on Go
-  changes, fails when the image is older than the `go` directive. Move the `>= 1.28` bound up with the image, so the
-  `docker` ecosystem can propose the next one. A `make vuln` finding that is
-  fixed only in a newer Go release, in the standard library or toolchain, is
-  cleared the same way; a patch raise (for example 1.27.0 to 1.27.2) leaves both
-  the `>= 1.28` bound and the image's minor line unchanged.
-- **sqlc** (`SQLC_VERSION` in the `Makefile`, `sqlc-version` in the
-  `sqlc-dev/setup-sqlc` step of `ci.yml`): change both, then run `make sqlc` and
-  review the `gen/sqlc` diff against the query change.
-- **golangci-lint** (`GOLANGCI_LINT_VERSION` in the `Makefile`, `version` in the
-  `golangci/golangci-lint-action` step of `ci.yml`): change both, then run
-  `make lint`.
-- **grpcio, grpcio-tools, protobuf** (Python; `grpcio==` and `protobuf==` in
-  `nlp/pyproject.toml`, `grpcio-tools==` in its `dev` group, and the
-  `grpcio-tools==` check in the `Makefile` `gen` target):
-  1. Change all of those to the target versions together, and confirm the target
-     has wheels for the Python version the project pins (3.13 today).
-  2. `uv lock --project nlp --check` must pass, so run `uv lock --project nlp`
-     and commit `nlp/uv.lock` with the pins.
-  3. `make setup`, then `make gen`, and review `git diff gen/` against the
-     change. `gen/python` is committed and CI checks it.
-  4. `make build test lint`.
-- **torch** (`torch==` in `nlp/pyproject.toml`, which resolves from the PyTorch
-  CPU index): change the pin, then `uv lock --project nlp`, and commit the lock
-  with it. The Sonar workflow installs from the same lock, so it follows.
-- **Other Python packages** held by the Dependabot ignore rules: edit the pin in
-  `nlp/pyproject.toml`, then `uv lock --project nlp --upgrade-package <name>` and
-  `uv lock --project nlp --check`. Dependabot's `uv` ecosystem proposes routine
-  updates against `nlp/uv.lock` and `nlp/pyproject.toml` together.
-- **@playwright/test** (`e2e/package.json`, `e2e/package-lock.json`, and the
-  `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml`): do not bump it alone. Follow
-  [`e2e/README.md`](../e2e/README.md), "Dependency and update policy", which
-  moves the package, lockfile, and image together.
 
 ## Conventions
 

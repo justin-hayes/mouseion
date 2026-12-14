@@ -470,7 +470,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          ALLOWED: justin-hayes renovate[bot] dependabot[bot]
+          ALLOWED: justin-hayes renovate[bot]
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
             --jq '.[] | [.sha[0:9], (.author.login // "-"), .commit.author.name, .commit.author.email] | @tsv' \
@@ -557,7 +557,7 @@ jobs:
           grep -q $'regex\t.github/workflows/ci.yml\tmcr.microsoft.com/playwright' .tmp/extracted.tsv \
             && echo "Playwright image extracted by the regex manager (not natively)" \
             || echo "Playwright image not extracted"
-          tools/renovate-extract-check.sh tools/renovate-expected.txt tools/renovate-extract-allowlist.txt < .tmp/extracted.tsv
+          tools/renovate-extract-check.sh tools/renovate-expected.txt < .tmp/extracted.tsv
 
   golangci:
     name: Go lint

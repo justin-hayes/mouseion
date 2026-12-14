@@ -1,13 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  // Dependabot's update policy; see doc/development.md, Dependency updates.
+  // Version-update policy; see doc/development.md, Dependency updates.
   timezone: "Europe/Berlin",
   // Weekly on Monday before 07:00 Berlin time. Cron, five fields; Renovate runs
   // in the 06:00 hour on Monday.
   schedule: ["* 6 * * 1"],
-  // At most five open version-update PRs, repository-wide (Dependabot's cap).
+  // At most five open version-update PRs, repository-wide.
   prConcurrentLimit: 5,
-  // Dependabot had no hourly cap; keep the Monday batch from being throttled.
+  // No hourly cap; keep the Monday batch from being throttled.
   prHourlyLimit: 0,
   // Conventional Commits: build(deps) everywhere, ci(deps) for GitHub Actions.
   semanticCommits: "enabled",
@@ -141,7 +141,7 @@
     },
   ],
   packageRules: [
-    // Per-manager minor+patch groups, using Dependabot's group names.
+    // Per-manager minor+patch groups; majors stay one pull request each.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
     { matchManagers: ["gomod"], matchUpdateTypes: ["minor", "patch"], groupName: "go-modules" },
     { matchManagers: ["dockerfile"], matchUpdateTypes: ["minor", "patch"], groupName: "docker-minor-patch" },
