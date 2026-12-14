@@ -470,7 +470,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          ALLOWED: justin-hayes dependabot[bot]
+          ALLOWED: justin-hayes renovate[bot] dependabot[bot]
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
             --jq '.[] | [.sha[0:9], (.author.login // "-"), .commit.author.name, .commit.author.email] | @tsv' \
