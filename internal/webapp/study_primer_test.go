@@ -557,7 +557,7 @@ func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
 	t.Parallel()
 	store := &primerStudyStore{
 		undoable:     true,
-		undoableCard: domain.StudyPrimerCard{ID: "card-1", StudyItem: primerWord("tisch")},
+		undoableCard: domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: primerWord("tisch")},
 	}
 	h := newPrimerTestHandler(nil)
 	view := &studyPageView{Language: "de"}
@@ -566,6 +566,13 @@ func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
 	require.NotNil(t, view.PreScreened)
 	assert.Equal(t, "card-1", view.PreScreened.CardID)
 	assert.Equal(t, "Tisch (noun)", view.PreScreened.Name)
+
+	otherSession := &studyPageView{Language: "de", PrimerSessionID: "session-2"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", otherSession))
+	assert.Nil(t, otherSession.PreScreened, "the Undo belongs to the session that shows it")
+	sameSession := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", sameSession))
+	require.NotNil(t, sameSession.PreScreened)
 
 	store.undoable = false
 	view = &studyPageView{Language: "de"}

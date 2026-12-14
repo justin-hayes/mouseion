@@ -59,6 +59,9 @@ func (h *Handler) loadPreScreenedUndo(r *http.Request, store primerUndoStore, ow
 	if !undoable {
 		return nil
 	}
+	if view.PrimerSessionID != "" && card.BatchID != view.PrimerSessionID {
+		return nil
+	}
 	headword, partOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	view.PreScreened = &studyPreScreenedView{CardID: card.ID, Name: headword + " (" + partOfSpeech + ")"}
 	return nil
