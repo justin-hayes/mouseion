@@ -107,7 +107,7 @@ func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingSt
 	if err != nil {
 		return view, err
 	}
-	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language, h.now()).session(), progress, domain.PrimerSpanDefault)
+	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, domain.PrimerSpanDefault)
 	if err != nil {
 		return view, err
 	}
@@ -149,7 +149,7 @@ func (h *Handler) startStudyPrimerSession(store studyPrimingStartStore, w http.R
 		fail(w, err)
 		return
 	}
-	_, words, material, err := h.primerSpanSelection(r.Context(), store, newPrimerDay(owner, language, now).session(), progress, span)
+	_, words, material, err := h.primerSpanSelection(r.Context(), store, newPrimerDay(owner, language), progress, span)
 	if err != nil {
 		fail(w, err)
 		return
@@ -265,9 +265,10 @@ func studyPrimingSessionPath(language, sessionID string) string {
 }
 
 // studySessionFormBack reads the session a Primer form was scoped to and checks
-// the posted card belongs to it. scoped is false for Today's forms, which keep
-// their own return page. ok is false when the session is not the learner's or
-// the card is not in it, so a cross-session submission changes nothing.
+// the posted card belongs to it. scoped is false for a form that carries no
+// session, which keeps its own return page. ok is false when the session is not
+// the learner's or the card is not in it, so a cross-session submission changes
+// nothing.
 func (h *Handler) studySessionFormBack(ctx context.Context, store primerSessionStore, owner, language string, r *http.Request) (back string, scoped, ok bool) {
 	sessionID := strings.TrimSpace(r.FormValue(studyPrimerSessionParam))
 	if sessionID == "" {
@@ -302,7 +303,7 @@ func (h *Handler) loadStudyPrimingLink(ctx context.Context, owner string, view *
 		log.Printf("mouseion: list progress for the Priming link: %v", err)
 		return
 	}
-	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, view.Language, h.now()).session(), progress, domain.PrimerSpanDefault)
+	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, view.Language), progress, domain.PrimerSpanDefault)
 	if err != nil {
 		log.Printf("mouseion: select Primer words for the Study link: %v", err)
 		return

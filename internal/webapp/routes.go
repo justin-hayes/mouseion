@@ -83,12 +83,6 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.declineStudyBatch(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/primer/batches/take", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.takePrimerBatch(h.services.Store.Study, w, r)
-	})))
-	h.mux.Handle("POST /study/primer/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.declinePrimerBatch(h.services.Store.Study, w, r)
-	})))
 	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.answerPrimerCard(h.services.Store.Study, w, r)
 	})))

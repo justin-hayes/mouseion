@@ -578,9 +578,10 @@ cannot quietly delete the last end-to-end test of a feature.
   prepared from an unread upcoming sentence; once a Read span covers that
   sentence, the word is introduced as a new word with the same material and no
   second provider call.
-- **A Primer batch to Done** — after the due reviews, taking a Primer batch
-  serves its cards; a card answered Again comes back and is then answered Got
-  it, and finishing the batch reaches Done with no Study progress written.
+- **Priming beside Today** — Today no longer offers or waits for Primer
+  batches; a Done Today links quietly to Priming, and a Primer session serves
+  every ready word in the span the learner chose, with no Study progress
+  written.
 
 ### Test coverage
 

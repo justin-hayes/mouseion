@@ -40,8 +40,6 @@ templ StudySession(csrf string, view studyPageView) {
 			@StudyReportedCard(csrf, view)
 		} else if view.PrimerCard != nil {
 			@StudyPrimerCard(csrf, view)
-		} else if view.PrimerOffer != nil {
-			@StudyPrimerBatchOffer(csrf, view)
 		} else if studyOfferOnly(view) {
 			@StudyBatchOffer(csrf, view)
 		} else {

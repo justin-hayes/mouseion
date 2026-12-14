@@ -31,6 +31,9 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 		} else {
 			if view.Finished {
 				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
+				if view.PrimingBook != "" && view.PrimerWords > 0 {
+					<p id="study-done-priming" class="study-status"><a href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Prime for upcoming reading</a></p>
+				}
 			} else {
 				<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 			}

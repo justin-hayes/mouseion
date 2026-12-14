@@ -202,7 +202,7 @@ func TestStudyPrimerTablesEnforceTheirShape(t *testing.T) {
 		Sentence: "Das Haus steht.", TargetWord: "Haus", Gloss: "house", SentenceTranslation: "The house stands.",
 	}))
 	now := time.Now().UTC()
-	batch, err := store.RecordStudyPrimerBatchOffer(ctx, owner.ID, "de", "2026-11-25", now)
+	batch, err := store.StartStudyPrimerSession(ctx, owner.ID, "de", domain.PrimerSpanDefault, now, nil)
 	require.NoError(t, err)
 
 	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at) VALUES ($1, 'de', '2026-11-25', 'bogus', $2)`, owner.ID, now)
@@ -229,16 +229,15 @@ VALUES ($1, $2, 'de', 'hund', 'NOUN', $3, 0, $4, $5, $6)`, owner.ID, batch.ID, m
 	_, err = store.Pool().Exec(ctx, `DELETE FROM study_primer_batch WHERE owner_id=$1 AND id=$2`, owner.ID, batch.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
-	assert.Zero(t, cards, "a batch's cards leave with it")
+	assert.Zero(t, cards, "a session's cards leave with it")
 }
 
-// TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch holds the card read
-// Primer selection takes across Study days (ADR 0178 §5): every card of the
-// language with its batch's Study day and first answer, another learner's and
-// another language's cards out of it, and the domain facts retiring a
-// first-showing Got it while both of a day's words are held out of a second
-// batch that day.
-func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
+// TestStudyPrimerCardRecordsReadTheRetirement holds the card read Primer
+// selection takes across Study days (ADR 0178 §5): every card of the language
+// with its session's Study day and first answer, another learner's and another
+// language's cards out of it, and the domain facts retiring a first-showing
+// Got it while a first Again returns the word to a later session.
+func TestStudyPrimerCardRecordsReadTheRetirement(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -271,23 +270,22 @@ func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
 	reserve(other.ID, haus)
 
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	take := func(learner, language, studyDay string, at time.Time, items ...domain.StudyItem) {
-		batch, err := store.RecordStudyPrimerBatchOffer(ctx, learner, language, studyDay, at)
-		require.NoError(t, err)
+	start := func(learner, language string, at time.Time, items ...domain.StudyItem) domain.StudyPrimerBatch {
 		words := make([]domain.StudyBatchItem, len(items))
 		for i, item := range items {
 			words[i] = domain.StudyBatchItem{StudyItem: item, MaterialID: materials[materialKey{learner: learner, item: item}]}
 		}
-		_, err = store.TakeStudyPrimerBatch(ctx, learner, language, at, domain.PrimerBatchesPerDay, batch.ID, words)
+		session, err := store.StartStudyPrimerSession(ctx, learner, language, domain.PrimerSpanDefault, at, words)
 		require.NoError(t, err)
+		return session
 	}
 
-	take(owner.ID, "de", day, now, haus, hund)
-	take(owner.ID, "de", nextDay, now.Add(24*time.Hour), tisch)
-	take(owner.ID, "it", day, now, casa)
-	take(other.ID, "de", day, now, haus)
+	first := start(owner.ID, "de", now, haus, hund)
+	start(owner.ID, "de", now.Add(24*time.Hour), tisch)
+	start(owner.ID, "it", now, casa)
+	start(other.ID, "de", now, haus)
 
-	cards, err := store.ListStudyPrimerCards(ctx, owner.ID, "de", day)
+	cards, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", first.ID)
 	require.NoError(t, err)
 	require.Len(t, cards, 2)
 	require.NoError(t, store.AnswerStudyPrimerCard(ctx, owner.ID, "de", cards[0].ID, domain.StudyGradeGotIt, now))
@@ -299,14 +297,9 @@ func TestStudyPrimerCardRecordsReadTheRetirementAndTodaysBatch(t *testing.T) {
 		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyGradeGotIt},
 		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyGradeAgain},
 		{StudyItem: tisch, StudyDay: nextDay},
-	}, records, "each card carries its batch's Study day and first answer; other learners and languages are out")
+	}, records, "each card carries its session's Study day and first answer; other learners and languages are out")
 
-	facts := domain.StudyPrimerCardFactsOf(records, day)
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, facts.Retired, "only the first-showing Got it retires its word")
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true, hund: true}, facts.InBatchToday, "both of the day's words are in a batch")
-
-	next := domain.StudyPrimerCardFactsOf(records, nextDay)
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, next.Retired)
-	assert.Equal(t, map[domain.StudyItem]bool{tisch: true}, next.InBatchToday,
-		"the Again word is out of today's batch and returns tomorrow; the Got it word stays retired")
+	facts := domain.StudyPrimerCardFactsOf(records)
+	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, facts.Retired,
+		"only the first-showing Got it retires its word; the Again word returns to a later session")
 }

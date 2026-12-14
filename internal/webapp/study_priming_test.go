@@ -83,14 +83,6 @@ func TestStudyPrimingPageOffersTheSpansWhenTheDefaultSpanIsEmpty(t *testing.T) {
 func TestStudyPageLinksToPrimingWithTheSourceBookAndDefaultCount(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)
-	// Today's own Primer offers take the focus layout; declining both of the
-	// day's places shows Today's details, where the link is.
-	day := domain.StudyDay(time.Now())
-	for range domain.PrimerBatchesPerDay {
-		batch, err := store.RecordStudyPrimerBatchOffer(t.Context(), fixtures.OwnerID, "de", day, time.Now())
-		require.NoError(t, err)
-		require.NoError(t, store.DeclineStudyPrimerBatch(t.Context(), fixtures.OwnerID, "de", time.Now(), domain.PrimerBatchesPerDay, batch.ID))
-	}
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
 
 	page := getAs(t, h, "/de/study", cookies).Body.String()
@@ -99,6 +91,24 @@ func TestStudyPageLinksToPrimingWithTheSourceBookAndDefaultCount(t *testing.T) {
 	assert.Contains(t, page, "Prime for upcoming reading")
 	assert.Contains(t, page, `id="study-priming-source"`)
 	assert.Contains(t, page, `id="study-priming-words">12 words to prime`)
+}
+
+// TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch holds ADR 0190 §1 and §9:
+// Today no longer shows a Primer batch offer, and a Done Today links quietly to
+// Priming.
+func TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "Today offers no Primer batch")
+	assert.NotContains(t, page, `id="study-primer-offer"`)
+	assert.NotContains(t, page, `action="/study/primer/batches/take"`)
+	assert.Contains(t, page, `id="study-finished"`)
+	assert.Contains(t, page, `id="study-done-priming"`)
+	assert.Contains(t, page, `href="/de/study/priming"`)
+	assert.Contains(t, page, "Prime for upcoming reading")
 }
 
 // TestStudyPageLeavesPrimingOutWhenItCannotBeOffered holds the gates #4028 keeps:

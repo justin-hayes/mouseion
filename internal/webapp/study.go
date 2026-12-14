@@ -54,7 +54,7 @@ type studyBatchStore interface {
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
-// card's seam, the New-word batch's, the Primer step's, and the report
+// card's seam, the New-word batch's, the Primer surface's, and the report
 // reconciliation the page runs before it loads. Today reads one store value
 // through it (ADR 0088), and the Study store embeds it so wiring still passes
 // one value to every family.
@@ -207,14 +207,11 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
-	// PrimerCard is the Primer card to answer and PrimerBatch its place in the
-	// taken batch; PrimerOffer is the Primer batch on offer. At most one of
-	// PrimerCard and PrimerOffer is set, and neither with Card. PrimerSession is
-	// the ID of the Primer session the card belongs to, which every form then
-	// carries; it is empty on Today's Primer card (ADR 0190 §3).
+	// PrimerCard is the Priming session's card to answer and PrimerBatch its
+	// place in the session. PrimerSession is the ID of the session the card
+	// belongs to, which every form then carries (ADR 0190 §3).
 	PrimerCard      *studyPrimerCardView
 	PrimerBatch     *studyBatchProgressView
-	PrimerOffer     *studyPrimerOfferView
 	PrimerSessionID string
 	// PrimerSessionSpan is the session's span in word tokens and
 	// PrimerSessionTotal its cards after discards, zero when none was ready.
@@ -695,23 +692,15 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
+	// New words come only after the due reviews are answered.
 	if !today.Finished {
-		// New words come only after the due reviews are answered.
-		return nil
-	}
-	// Primer batches come after the reviews and before new words (ADR 0178
-	// §4). A card of a taken batch comes first, then a batch on offer; while
-	// either holds the page, Today is not Done.
-	if served, err := h.loadStudyPrimer(r, store, owner, view, progress, now); err != nil {
-		return err
-	} else if served {
 		return nil
 	}
 	return h.loadStudyNewWordOffer(r, store, owner, view, progress, counts, today, now)
 }
 
 // loadStudyNewWordOffer fills Today's New-word batch offer and the day's Done
-// state once the reviews and the Primer step hold nothing more.
+// state once the reviews hold nothing more.
 func (h *Handler) loadStudyNewWordOffer(r *http.Request, store studyBatchStore, owner string, view *studyPageView, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, today domain.StudyToday, now time.Time) error {
 	ctx := r.Context()
 	offer, err := h.studyBatchOffer(r, store, owner, view.Language, view.Status, progress, now)
@@ -728,7 +717,7 @@ func (h *Handler) loadStudyNewWordOffer(r *http.Request, store studyBatchStore, 
 		}
 	}
 	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
-	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0, domain.StudyPrimerToday{})
+	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
 	return nil
 }
 

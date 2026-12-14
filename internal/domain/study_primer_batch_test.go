@@ -10,42 +10,6 @@ import (
 
 var primerTestTime = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-func TestStudyPrimerBatchOfferable(t *testing.T) {
-	t.Parallel()
-	// No case passes a forecast review load or a New-word ledger: the rule has
-	// neither input, so the backlog brake and the New-word cap never limit a
-	// Primer batch (ADR 0178 §4).
-	cases := []struct {
-		name   string
-		ledger StudyPrimerBatchLedger
-		status StudyStatus
-		want   bool
-	}{
-		{"an Acquiring language is offered the first batch", StudyPrimerBatchLedger{}, StudyStatusAcquiring, true},
-		{"an Acquiring language is offered the second batch", StudyPrimerBatchLedger{Taken: 1}, StudyStatusAcquiring, true},
-		{"the day's cap stops a third batch", StudyPrimerBatchLedger{Taken: 2}, StudyStatusAcquiring, false},
-		{"the cap counts declined batches too", StudyPrimerBatchLedger{Taken: 1, Declined: 1}, StudyStatusAcquiring, false},
-		{"a declined batch leaves the day's next offer", StudyPrimerBatchLedger{Declined: 1}, StudyStatusAcquiring, true},
-		{"a Maintaining language is offered none", StudyPrimerBatchLedger{}, StudyStatusMaintaining, false},
-		{"a Paused language is offered none", StudyPrimerBatchLedger{}, StudyStatusPaused, false},
-		{"a taken batch under Maintaining is still the day's", StudyPrimerBatchLedger{Taken: 1}, StudyStatusMaintaining, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tc.want, StudyPrimerBatchOfferable(tc.ledger, tc.status))
-		})
-	}
-}
-
-func TestStudyPrimerBatchesLeft(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, 2, StudyPrimerBatchesLeft(StudyPrimerBatchLedger{}))
-	assert.Equal(t, 1, StudyPrimerBatchesLeft(StudyPrimerBatchLedger{Taken: 1}))
-	assert.Equal(t, 0, StudyPrimerBatchesLeft(StudyPrimerBatchLedger{Taken: 1, Declined: 1}))
-	assert.Equal(t, 0, StudyPrimerBatchesLeft(StudyPrimerBatchLedger{Taken: 3}), "never below zero")
-}
-
 func TestNextStudyPrimerCardShowsUnseenWordsBeforeAnAgain(t *testing.T) {
 	t.Parallel()
 	again := StudyPrimerCard{ID: "a", Position: 0, FirstAnswer: StudyGradeAgain}
@@ -121,11 +85,4 @@ func TestStudyPrimerBatchProgress(t *testing.T) {
 	assert.Equal(t, 3, total)
 	assert.Equal(t, 1, answered)
 	assert.True(t, current)
-}
-
-func TestStudyPrimerTodayAwaiting(t *testing.T) {
-	t.Parallel()
-	assert.False(t, StudyPrimerToday{}.Awaiting())
-	assert.True(t, StudyPrimerToday{OfferOnHand: true}.Awaiting())
-	assert.True(t, StudyPrimerToday{CardsOutstanding: true}.Awaiting())
 }

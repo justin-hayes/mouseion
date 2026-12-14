@@ -87,7 +87,6 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 		Held:       held,
 		Discarded:  discarded,
 		Cards:      records,
-		StudyDay:   domain.StudyDay(s.now()),
 		States:     states,
 	})
 	words := primerPreparableWords(domain.StudyPrimerWords(facts), current, signals.Source)

@@ -248,11 +248,6 @@ type Querier interface {
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
-	// Marks the day's offered Today batch taken or declined, under the day's cap on
-	// batches taken or declined. One query serves both decisions. No row means the
-	// offer is gone or the cap is reached. A session has a span and takes no part
-	// (ADR 0190 §10).
-	DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	// A token is identical when its source document, offset span, surface and source
 	// (raw) lemma all match; UPOS and morphology are deliberately not compared. A
 	// correction whose lemma the new token already has is not copied but counts as
@@ -588,15 +583,6 @@ type Querier interface {
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)
-	GetStudyPrimerBatch(ctx context.Context, arg GetStudyPrimerBatchParams) (StudyPrimerBatch, error)
-	// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
-	// #3649). Priming creates no Study progress, review log, forecast or coverage
-	// change.
-	// The day's Today Primer batches by outcome. Every row was offered once, so
-	// offered counts them all; the day's cap counts only what was taken or
-	// declined. A Primer session has a span and is counted by neither: the ledger
-	// is Today's alone (ADR 0190 §1, §10).
-	GetStudyPrimerBatchLedger(ctx context.Context, arg GetStudyPrimerBatchLedgerParams) (GetStudyPrimerBatchLedgerRow, error)
 	GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCardParams) (StudyPrimerCard, error)
 	// One named Primer session: taken with a span. A session is always addressed by
 	// the ID starting it returned, never as "the latest" (ADR 0190 §3).
@@ -726,8 +712,10 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
-	InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrimerCardParams) (StudyPrimerCard, error)
+	// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
+	// #3649). Priming creates no Study progress, review log, forecast or coverage
+	// change.
 	// Records a Primer session when the learner starts it: taken with the span
 	// chosen, in word tokens. The start is the decision to take the session, so
 	// offered_at and answered_at are the same moment and the answered check holds
@@ -1348,11 +1336,6 @@ type Querier interface {
 	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
 	// contributes none.
 	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
-	// The cards of the language's taken Today Primer batches on the Study day,
-	// oldest batch first and in position order: what Today still serves and the
-	// words a batch today may not offer again. A session has a span and is not
-	// served as a Today batch (ADR 0190 §3, §10).
-	ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerCardsParams) ([]StudyPrimerCard, error)
 	// The cards of one named Primer session, in rank order. The session must be
 	// taken with a span and belong to the learner and language; an empty result is
 	// a session whose words were none ready (ADR 0190 §3).
@@ -1663,9 +1646,6 @@ type Querier interface {
 	// The Book's latest report, locked so a concurrent push cannot replace the
 	// same one; the push path reads it to decide whether to replace it.
 	LockLatestPositionReport(ctx context.Context, arg LockLatestPositionReportParams) (LockLatestPositionReportRow, error)
-	// The day's offered and unanswered Today batch, locked so one offer is recorded
-	// once. A session is never on offer (ADR 0190 §10).
-	LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error)
 	// The owner-scoped analysis lock (ADR 0010, ADR 0103). Submission, source
 	// structure adoption, analysis update and publication for one learner share
 	// one transaction-scoped advisory lock, so the state each decides from cannot

@@ -51,17 +51,10 @@ func ParseStudyPrimerSpan(text string) (int, bool) {
 	return span, true
 }
 
-// PrimerBatchSize is how many Primer words one Primer batch holds (ADR 0178 §4).
-const PrimerBatchSize = 10
-
-// PrimerBatchesPerDay is how many Primer batches a Study day offers (ADR 0178
-// §4).
-const PrimerBatchesPerDay = 2
-
 // PrimerPreparationTarget is how many Primer words in stream order Study keeps
-// material prepared for: about one Study day's Primer offer, so preparation
-// stays one day ahead and no further (ADR 0178 §6).
-const PrimerPreparationTarget = PrimerBatchSize * PrimerBatchesPerDay
+// material prepared for. It is still the retired daily offer's size until #4031
+// moves the lane to the default span (ADR 0190 §8).
+const PrimerPreparationTarget = 20
 
 // StudyPrimerSignal is one word's facts within the Primer span: how often it
 // comes up there and the position of its first occurrence, as the zero-based
@@ -162,9 +155,6 @@ type StudyPrimerFacts struct {
 	// Retired names the words a Primer card answered Got it at its first
 	// showing (ADR 0178 §5).
 	Retired map[StudyItem]bool
-	// InBatchToday names the words already in a Primer batch on this Study day
-	// (ADR 0178 §4).
-	InBatchToday map[StudyItem]bool
 	// States is each word's current Study material state. A word whose material
 	// is unpreparable can never be a Primer word; a word whose material is
 	// ready carries that fact to the caller.
@@ -182,39 +172,29 @@ type StudyPrimerCardRecord struct {
 }
 
 // StudyPrimerCardFacts are the card-derived inputs Primer selection reads: the
-// words retired from priming by a first-showing Got it, and the words already
-// in a taken batch on the Study day selection is reading for.
+// words retired from priming by a first-showing Got it.
 type StudyPrimerCardFacts struct {
-	Retired      map[StudyItem]bool
-	InBatchToday map[StudyItem]bool
+	Retired map[StudyItem]bool
 }
 
-// StudyPrimerCardFactsOf returns Primer selection's two card-derived inputs
-// from the learner's Primer cards (ADR 0178 §5). A word first answered Again,
-// or left unanswered, is not retired, so once its day has passed it is offered
-// again while it still qualifies; the two sets keep a word out of a second
-// batch on its own day.
-func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord, studyDay string) StudyPrimerCardFacts {
-	facts := StudyPrimerCardFacts{
-		Retired:      make(map[StudyItem]bool),
-		InBatchToday: make(map[StudyItem]bool),
-	}
+// StudyPrimerCardFactsOf returns Primer selection's card-derived input from the
+// learner's Primer cards (ADR 0178 §5). A word first answered Again, or left
+// unanswered, is not retired, so a later session offers it again while it still
+// qualifies.
+func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord) StudyPrimerCardFacts {
+	facts := StudyPrimerCardFacts{Retired: make(map[StudyItem]bool)}
 	for _, card := range cards {
 		if card.FirstAnswer == StudyGradeGotIt {
 			facts.Retired[card.StudyItem] = true
-		}
-		if card.StudyDay == studyDay {
-			facts.InBatchToday[card.StudyItem] = true
 		}
 	}
 	return facts
 }
 
 // StudyPrimerEvidence is everything Primer selection reads, before it is
-// assembled into the fact sets. The preparation lane and Today's offer build it
-// from the same reads and turn it into facts the same way
-// (StudyPrimerFactsOf), so the two decide from identically built facts.
-// StudyDay is the day the cards are read against.
+// assembled into the fact sets. The preparation lane and Priming build it from
+// the same reads and turn it into facts the same way (StudyPrimerFactsOf), so
+// the two decide from identically built facts.
 type StudyPrimerEvidence struct {
 	Signals    StudyPrimerSignals
 	Stream     StudyStream
@@ -225,26 +205,24 @@ type StudyPrimerEvidence struct {
 	Held       []StudyItem
 	Discarded  []StudyItem
 	Cards      []StudyPrimerCardRecord
-	StudyDay   string
 	States     map[StudyItem]StudyMaterialState
 }
 
 // StudyPrimerFactsOf assembles the fact sets Primer selection reads. An input
 // the caller leaves out is absent, so it excludes nothing.
 func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
-	cards := StudyPrimerCardFactsOf(evidence.Cards, evidence.StudyDay)
+	cards := StudyPrimerCardFactsOf(evidence.Cards)
 	return StudyPrimerFacts{
-		Signals:      evidence.Signals,
-		Occurrences:  studyOccurrences(evidence.Stream),
-		Met:          studyMet(evidence.Encounters),
-		LookedUp:     studyLookedUp(evidence.Lookups),
-		TooRare:      evidence.TooRare,
-		InStudy:      studyProgressSet(evidence.Progress),
-		Held:         studyItemSet(evidence.Held),
-		Discarded:    studyItemSet(evidence.Discarded),
-		Retired:      cards.Retired,
-		InBatchToday: cards.InBatchToday,
-		States:       evidence.States,
+		Signals:     evidence.Signals,
+		Occurrences: studyOccurrences(evidence.Stream),
+		Met:         studyMet(evidence.Encounters),
+		LookedUp:    studyLookedUp(evidence.Lookups),
+		TooRare:     evidence.TooRare,
+		InStudy:     studyProgressSet(evidence.Progress),
+		Held:        studyItemSet(evidence.Held),
+		Discarded:   studyItemSet(evidence.Discarded),
+		Retired:     cards.Retired,
+		States:      evidence.States,
 	}
 }
 
@@ -333,10 +311,10 @@ type StudyPrimerWord struct {
 
 // StudyPrimerWords returns the ranked Primer words: the words the signals name
 // that are never met or looked up, above the frequency floor, not in study,
-// held, Discarded or retired, not in a batch today, and whose material is not
-// unpreparable. It ranks by count within the Primer span, then by the
-// soonest first occurrence, then by ADR 0156's tier-5 order. Words only. The
-// slice is empty when the language has no Primer source Book.
+// held, Discarded or retired, and whose material is not unpreparable. It ranks
+// by count within the Primer span, then by the soonest first occurrence, then
+// by ADR 0156's tier-5 order. Words only. The slice is empty when the language
+// has no Primer source Book.
 func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	words := make([]StudyPrimerWord, 0, len(facts.Signals.Words))
 	for item, signal := range facts.Signals.Words {
@@ -356,8 +334,7 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 // studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
 // UpcomingMinCount times in the Primer span, is a word and never an Idiom,
 // was never met or looked up, is not below the frequency floor, is not in
-// study, held, Discarded or retired, is not in a batch today, and its material
-// is not unpreparable.
+// study, held, Discarded or retired, and its material is not unpreparable.
 func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
 		return false
@@ -365,7 +342,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
 		return false
 	}
-	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.InBatchToday[item] {
+	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] {
 		return false
 	}
 	return facts.States[item] != StudyMaterialUnpreparable
