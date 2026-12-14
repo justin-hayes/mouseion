@@ -304,11 +304,12 @@ def test_repository_roots_names_this_checkout() -> None:
 
 def test_repository_roots_adds_the_main_checkout_of_a_worktree(monkeypatch, tmp_path: Path) -> None:
     module = load_script()
+    derivation = importlib.import_module("greek_derivation")
     worktree, main = two_checkouts(tmp_path)
     completed = subprocess.CompletedProcess(
         [], 0, stdout=f"{worktree}\n{main / '.git'}\n", stderr=""
     )
-    monkeypatch.setattr(module.subprocess, "run", lambda *_args, **_kwargs: completed)
+    monkeypatch.setattr(derivation.subprocess, "run", lambda *_args, **_kwargs: completed)
 
     assert module.repository_roots() == (worktree, main)
 
@@ -324,11 +325,12 @@ def test_repository_roots_fails_outside_a_repository(monkeypatch, tmp_path: Path
 
 
 def test_repository_roots_fails_without_git(monkeypatch) -> None:
-    module = load_script()
-    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+    load_script()
+    derivation = importlib.import_module("greek_derivation")
+    monkeypatch.setattr(derivation.shutil, "which", lambda _name: None)
 
     with pytest.raises(SystemExit, match="git is not on PATH"):
-        module.repository_roots()
+        derivation.repository_roots()
 
 
 def test_a_missing_index_is_reported(tmp_path: Path) -> None:

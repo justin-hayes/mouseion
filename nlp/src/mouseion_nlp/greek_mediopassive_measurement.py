@@ -10,31 +10,55 @@ commits only a reviewed sample of spot-check rows (ADR 0188 §1).
 from __future__ import annotations
 
 import hashlib
-import sys
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .greek_measurement import (
+    COUNT_TABLE_RULE,
+    EXIT_OK,
+    EXIT_SKIPPED,
+    SOURCE_TITLE,
+    SOURCE_URL,
+    SPOT_CHECK_LIMIT,
+    THREE_COLUMN_RULE,
+    ReportProvenance,
+    analyze_sample,
+    bind_verdicts,
+    format_rule,
+    precision_rows,
+    provenance,
+    provenance_rows,
+    reviewed_corpus,
+    select_spot_checks,
+    spot_check_rows,
+    write_report,
+)
 from .producer import Producer, SourceDocument
 
-SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
-SOURCE_URL = "https://www.gutenberg.org/ebooks/36850"
 GENERATOR_COMMAND = (
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
     "nlp/scripts/measure_greek_mediopassive_recovery.py --input <local Greek prose>"
 )
-EXIT_OK = 0
-EXIT_SKIPPED = 3
-SPOT_CHECK_LIMIT = 80
 # The reviewed local copy's SHA-256. The generator writes the measured hash into
 # the report; the verdicts below are bound to this value.
 REVIEWED_CORPUS_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
 VOICE_PASSIVE = "voice-passive"
 MEDIOPASSIVE_ENDING = "mediopassive-ending"
 RULES = (VOICE_PASSIVE, MEDIOPASSIVE_ENDING)
-# The Markdown separator row of a two-column table whose second column is a count.
-COUNT_TABLE_RULE = "| --- | ---: |"
+# The reviewed probe sentences that exercise the ending read: the book and the
+# golden corpus carry no active-tagged second-person form of a listed active.
+# Each is a short second-person sentence the pinned tagger reads Voice=Act; the
+# ending rule recovers it, so the rule's precision is measured, not assumed.
+PROBE_TEXTS = (
+    "Βρίσκεσαι στο σπίτι;",
+    "Δυσκολεύεσαι να διαβάσεις;",
+    "Χαίρεσαι που ήρθες;",
+)
+PROBE_TEXT = "\n".join(PROBE_TEXTS)
+# The probes' SHA-256 binds their verdicts exactly as the book's SHA binds its.
+PROBE_SHA256 = hashlib.sha256(PROBE_TEXT.encode("utf-8")).hexdigest()
 # Rows a reviewer judged false positives, keyed by (sentence number, surface,
 # analyzer canonical lemma). The verdicts are part of the committed evidence,
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
@@ -129,12 +153,9 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
             tally.headword_counts[canonical] += 1
             if canonical != analyzer_lemma:
                 tally.lemma_pairs[(analyzer_lemma, canonical)] += 1
-    reviewed = bool(source_sha256) and source_sha256 == reviewed_corpus_sha256
-    verdicts = reviewed_occurrences or frozenset()
-    tally.rows = [
-        replace(row, false_positive=_false_positive(row, reviewed, verdicts)) for row in tally.rows
-    ]
-    spot_checks = _spot_checks(tally.rows, spot_check_limit)
+    reviewed = reviewed_corpus(source_sha256, reviewed_corpus_sha256)
+    tally.rows = bind_verdicts(tally.rows, reviewed, reviewed_occurrences or frozenset())
+    spot_checks = select_spot_checks(tally.rows, spot_check_limit)
     return Measurement(
         sentence_count=len(corpus.sentences),
         token_count=tally.token_count,
@@ -154,53 +175,22 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
     )
 
 
-def _false_positive(
-    row: Recovery, reviewed: bool, verdicts: frozenset[tuple[int, str, str]]
-) -> bool:
-    """Report whether the reviewer judged one sampled row wrong."""
-    return reviewed and (row.sentence_number, row.surface, row.analyzer_lemma) in verdicts
+def render_report(
+    measurement: Measurement,
+    provenance: ReportProvenance,
+    probes: Measurement | None = None,
+) -> str:
+    """Render the committed Markdown evidence report.
 
-
-def _spot_checks(rows: list[Recovery], limit: int) -> tuple[Recovery, ...]:
-    """Return a deterministic reviewed sample: one per surface, then first rows.
-
-    Every distinct surface gets its first occurrence, so a form used once is
-    never hidden by a frequent form; the remaining rows fill the sample in
-    document order. The sample is small enough to review by hand.
+    ``probes`` carries the reviewed ending-rule probe measurement; without it
+    the ending rule's precision is not claimed, as the book alone offered no
+    active-tagged second-person form of a listed active.
     """
-    selected: list[Recovery] = []
-    seen: set[str] = set()
-    for row in rows:
-        key = row.surface.casefold()
-        if key in seen:
-            continue
-        selected.append(row)
-        seen.add(key)
-        if len(selected) >= limit:
-            return tuple(selected)
-    chosen = {id(row) for row in selected}
-    for row in rows:
-        if id(row) in chosen:
-            continue
-        selected.append(row)
-        if len(selected) >= limit:
-            break
-    return tuple(sorted(selected, key=lambda row: row.sentence_number))
-
-
-@dataclass(frozen=True)
-class ReportProvenance:
-    """The source and tooling details rendered into a measurement report."""
-
-    source_title: str
-    source_url: str
-    source_sha256: str
-    stanza_version: str
-    generator_command: str
-
-
-def render_report(measurement: Measurement, provenance: ReportProvenance) -> str:
-    """Render the committed Markdown evidence report."""
+    voice_rows = [row for row in measurement.spot_checks if row.rule == VOICE_PASSIVE]
+    ending_rows = [row for row in measurement.spot_checks if row.rule == MEDIOPASSIVE_ENDING]
+    if probes is not None:
+        ending_rows.extend(probes.spot_checks)
+    ending_reviewed = measurement.reviewed_corpus or (probes is not None and probes.reviewed_corpus)
     lines = [
         "# Greek Mediopassive Full-Lemma Recovery Precision Evidence",
         "",
@@ -210,17 +200,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "surface has mediopassive morphology; the raw lemma and the source text",
         "stay untouched (ADR 0188 §1).",
         "",
-        "## Provenance",
-        "",
-        f"- Source: [{provenance.source_title}]({provenance.source_url})",
-        f"- Sample SHA-256: `{provenance.source_sha256}`",
-        f"- Stanza version: `{provenance.stanza_version}`",
-        f"- Regenerate: `{provenance.generator_command}`",
-        "- The measured book is not committed; the file's SHA-256 above identifies",
-        "  the local copy. An unavailable Stanza Greek model makes the generator",
-        "  print `SKIP`, exit with status 3 and write no report; this committed",
-        "  report is then left unchanged.",
-        "",
+        *provenance_rows(provenance),
         "## Counts",
         "",
         "| Measure | Count |",
@@ -229,76 +209,48 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Tokens | {measurement.token_count} |",
         f"| Recovered mediopassives | {measurement.recovery_count} |",
         f"| … whose Full lemma differs from the analyzer lemma | {measurement.lemma_change_count} |",
+        *precision_rows(measurement),
+        "",
+        "| Rule | Reviewed | False positives | Precision |",
+        "| --- | ---: | ---: | ---: |",
+        format_rule(VOICE_PASSIVE, voice_rows, measurement.reviewed_corpus),
+        format_rule(MEDIOPASSIVE_ENDING, ending_rows, ending_reviewed),
+        "",
+        "A recovered token is one whose listed active lemma and mediopassive",
+        "surface morphology met the closed list: `Voice=Pass` or a written",
+        "mediopassive ending (a second-person singular *-εσαι* form is tagged",
+        "active). A compositional passive keeps its active verb and is never on",
+        "the list. The analyzer lemma is recorded before the recovery, so a false",
+        "positive is a wrong Full-lemma identity, not a morphological misfire. The",
+        "sample is deterministic: one occurrence of every recovered surface, then",
+        "rows in document order up to the cap; it is not a token-weighted",
+        "estimate. The measured book is a 1922 katharevousa translation, not a",
+        "modern prose sample, so the figures describe this text and not a",
+        "population. The reviewed list is deliberately the five seeds ADR 0188 §1",
+        "names; *χαίρω* is the formal active the analyzer wrongly prefers over",
+        "*χαίρομαι*, and the remaining dictionary candidates are compositional",
+        "passives or belong to the doublet table (§3). The measured book's",
+        "recoveries fire on `Voice=Pass` except *ευρίσκεσαι*, whose active-tagged",
+        "*-εσαι* surface exercises the ending read; the golden corpus's",
+        "active-tagged second-person token (*σκέφτεσαι*) is not a listed active,",
+        "so it must not recover. Three further reviewed second-person probe",
+        "sentences (`Βρίσκεσαι`, `Δυσκολεύεσαι`, `Χαίρεσαι`) are each tagged",
+        "active and recovered by the ending read; their SHA-256 binds the",
+        "verdicts, and their rows are",
+        "separate from the book's sample. A `Voice=Pass` participle of a listed",
+        "active takes the Full lemma's identity here; the lexicalised-participle",
+        "headword is ADR 0188 §4's separate list (#3952). A false positive is a",
+        "token whose analyzer lemma is itself wrong (a participle of another verb,",
+        "say), so the Full lemma follows the listed active although the token's",
+        "identity cannot be recovered from its lemma alone. The verdicts are the",
+        "committed reviewer judgement, bound to the sample SHA-256; a regeneration",
+        "reproduces the counts but never re-judges them.",
+        "",
+        "## Recovered Full Lemmas",
+        "",
+        "| Full lemma | Recoveries |",
+        COUNT_TABLE_RULE,
     ]
-    if measurement.reviewed_rows:
-        precision = (
-            100
-            * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-            / measurement.reviewed_rows
-        )
-        lines.extend(
-            [
-                f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
-                f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-                f"| Precision on the reviewed rows | {precision:.1f}% |",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "| Spot-check rows reviewed | 0 |",
-                "| Precision | not claimed (this input is not the reviewed corpus) |",
-            ]
-        )
-    lines.extend(
-        [
-            "",
-            "| Rule | Reviewed | False positives | Precision |",
-            "| --- | ---: | ---: | ---: |",
-        ]
-    )
-    for rule in RULES:
-        rows = [row for row in measurement.spot_checks if row.rule == rule]
-        if measurement.reviewed_corpus and rows:
-            false_positives = sum(row.false_positive for row in rows)
-            rule_precision = 100 * (len(rows) - false_positives) / len(rows)
-            lines.append(f"| {rule} | {len(rows)} | {false_positives} | {rule_precision:.1f}% |")
-        else:
-            lines.append(f"| {rule} | 0 | 0 | not claimed |")
-    lines.extend(
-        [
-            "",
-            "A recovered token is one whose listed active lemma and mediopassive",
-            "surface morphology met the closed list: `Voice=Pass` or a written",
-            "mediopassive ending (a second-person singular *-εσαι* form is tagged",
-            "active). A compositional passive keeps its active verb and is never on",
-            "the list. The analyzer lemma is recorded before the recovery, so a false",
-            "positive is a wrong Full-lemma identity, not a morphological misfire. The",
-            "sample is deterministic: one occurrence of every recovered surface, then",
-            "rows in document order up to the cap; it is not a token-weighted",
-            "estimate. The measured book is a 1922 katharevousa translation, not a",
-            "modern prose sample, so the figures describe this text and not a",
-            "population. The reviewed list is deliberately the five seeds ADR 0188 §1",
-            "names; *χαίρω* is the formal active the analyzer wrongly prefers over",
-            "*χαίρομαι*, and the remaining dictionary candidates are compositional",
-            "passives or belong to the doublet table (§3). Every recovery in this",
-            "sample fired on `Voice=Pass`; the sample holds no active-tagged",
-            "mediopassive, so the written-ending rule's precision is unclaimed here.",
-            "A `Voice=Pass` participle of a listed active takes the Full lemma's",
-            "identity here; the lexicalised-participle headword is ADR 0188 §4's",
-            "separate list (#3952). A false positive is a token whose analyzer lemma",
-            "is itself wrong (a participle of another verb, say), so the Full lemma",
-            "follows the listed active although the token's identity cannot be",
-            "recovered from its lemma alone. The verdicts are the committed reviewer",
-            "judgement, bound to the sample SHA-256; a regeneration reproduces the",
-            "counts but never re-judges them.",
-            "",
-            "## Recovered Full Lemmas",
-            "",
-            "| Full lemma | Recoveries |",
-            COUNT_TABLE_RULE,
-        ]
-    )
     lines.extend(f"| `{headword}` | {count} |" for headword, count in measurement.headword_counts)
     lines.extend(
         [
@@ -306,7 +258,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "## Changed Lemma Pairs",
             "",
             "| Analyzer lemma | Full lemma | Occurrences |",
-            "| --- | --- | ---: |",
+            THREE_COLUMN_RULE,
         ]
     )
     lines.extend(
@@ -327,57 +279,62 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "| ---: | --- | --- | --- | --- | --- | --- |",
         ]
     )
-    for row in measurement.spot_checks:
-        context = row.sentence.replace("|", "\\|")
-        if not measurement.reviewed_corpus:
-            verdict = "not reviewed"
-        else:
-            verdict = "false positive" if row.false_positive else "ok"
-        lines.append(
-            f"| {row.sentence_number} | `{row.surface}` | "
-            f"{row.analyzer_upos} `{row.analyzer_lemma}` | "
-            f"{row.upos} `{row.canonical_lemma}` | {row.rule} | {verdict} | {context} |"
+    lines.extend(spot_check_rows(measurement, target_attr="canonical_lemma"))
+    if probes is not None:
+        lines.extend(
+            [
+                "",
+                "## Ending-Rule Probes",
+                "",
+                "Each row is a reviewed second-person probe sentence the pinned",
+                "tagger reads as active, with the analyzer's lemma and UPOS beside",
+                "the recovered Full lemma. The probes are committed here rather than",
+                "in the measured book, because the book and the golden corpus hold",
+                "no active-tagged second-person form of a listed active; their",
+                "SHA-256 binds the verdicts exactly as the book's does.",
+                "",
+                f"- Probes SHA-256: `{PROBE_SHA256}`",
+                "",
+                "| Sentence | Surface | Analyzer | Full lemma | Rule | Verdict | Probe sentence |",
+                "| ---: | --- | --- | --- | --- | --- | --- |",
+            ]
         )
+        lines.extend(spot_check_rows(probes, target_attr="canonical_lemma"))
     lines.append("")
     return "\n".join(lines)
 
 
 def run(input_path: Path, output_path: Path) -> int:
-    text = input_path.read_text(encoding="utf-8")
-    producer = Producer()
-    try:
-        producer.warmup("el")
-    except Exception as error:  # noqa: BLE001 - model availability is the gate
-        print(f"SKIP: Greek Stanza model unavailable: {error}", file=sys.stderr)
+    analyzed = analyze_sample(Producer, input_path, source_id="greek-mediopassive-measurement")
+    if analyzed is None:
         return EXIT_SKIPPED
-
-    sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    corpus = producer.analyze(
-        text,
+    producer, sha256, corpus = analyzed
+    measurement = measure(
+        corpus,
+        producer.greek_mediopassive_repairs(),
+        source_sha256=sha256,
+        reviewed_corpus_sha256=REVIEWED_CORPUS_SHA256,
+        reviewed_occurrences=REVIEWED_FALSE_POSITIVES,
+    )
+    probe_corpus = producer.analyze(
+        PROBE_TEXT,
         "el",
         SourceDocument(
-            id="greek-mediopassive-measurement",
+            id="greek-mediopassive-second-person-probes",
             source_identifier=SOURCE_URL,
             title=SOURCE_TITLE,
         ),
     )
-    report = render_report(
-        measure(
-            corpus,
-            producer.greek_mediopassive_repairs(),
-            source_sha256=sha256,
-            reviewed_corpus_sha256=REVIEWED_CORPUS_SHA256,
-            reviewed_occurrences=REVIEWED_FALSE_POSITIVES,
-        ),
-        ReportProvenance(
-            source_title=SOURCE_TITLE,
-            source_url=SOURCE_URL,
-            source_sha256=sha256,
-            stanza_version=producer.model_version("el"),
-            generator_command=GENERATOR_COMMAND,
-        ),
+    probes = measure(
+        probe_corpus,
+        producer.greek_mediopassive_repairs(),
+        source_sha256=PROBE_SHA256,
+        reviewed_corpus_sha256=PROBE_SHA256,
     )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8")
-    print(f"Wrote {output_path}")
+    report = render_report(
+        measurement,
+        provenance(sha256, producer.model_version("el"), GENERATOR_COMMAND),
+        probes,
+    )
+    write_report(output_path, report)
     return EXIT_OK

@@ -389,12 +389,15 @@ the source text are never rewritten.
   *παντρεμένοσ*, *χαμένος* → *χαμένοσ*); a participle the dictionary lists only
   as a verb form (*μορφωμένο*) stays with the verb.
 - **Weak-pronoun clitic Idioms (§5).** Greek clitic idioms are Idioms from the
-  reviewed list (*μου τη δίνει*, *την πάτησα*, *τα φτιάχνω*, *τα καταφέρνω*,
+  reviewed list (*μου τη δίνει*, *την πατάω*, *τα φτιάχνω*, *τα καταφέρνω*,
   *κάνω πλάκα*, *παίρνω τα βουνά*). Their tokens keep their own identity, and a
   weak-pronoun word class in a headword lets a person-fixed indirect-object
   clitic (*μου*) match any person (*σου*, *του*, *της*, *μας*, *σας*, *τους*),
   while object clitics (*τη*, *τα*) stay literal. Idiom changes need no Analysis
-  update.
+  update. The idioms are matched, counted and reviewed in this change, but Greek
+  Study idiom cards stay gated off: they wait for a Book sample and the
+  operator's approval of the drafted `idiom-review-v6` report. The *τι να σου
+  πω* control stays omitted and unmatched because it is not a reviewed entry.
 - **Tagging-input normalisation (§6).** Before tagging, polytonic folds to
   monotonic and all-caps runs fold to lowercase, code point for code point so
   every source offset survives; the accent is restored only when the dictionary

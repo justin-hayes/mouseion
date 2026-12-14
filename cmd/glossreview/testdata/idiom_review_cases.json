@@ -556,7 +556,7 @@
       "id": "el-tin-patisa",
       "language": "el",
       "kind": "positive",
-      "headword": "την πάτησα",
+      "headword": "την πατάω",
       "matched_forms": [
         "την",
         "πάτησα"
@@ -564,7 +564,7 @@
       "sentence": "Την πάτησα άσχημα με το ψέμα μου.",
       "evidence": [
         {
-          "evidence_id": "reviewed-idioms/4:την πάτησα:1",
+          "evidence_id": "reviewed-idioms/4:την πατάω:1",
           "gloss": "to get caught out, to be caught in the act"
         }
       ],
@@ -585,6 +585,10 @@
         {
           "evidence_id": "reviewed-idioms/4:τα φτιάχνω:1",
           "gloss": "to make up, to reconcile"
+        },
+        {
+          "evidence_id": "reviewed-idioms/4:τα φτιάχνω:2",
+          "gloss": "to get together, to become a couple"
         }
       ],
       "expected_gloss": "to make up",
@@ -604,6 +608,10 @@
         {
           "evidence_id": "reviewed-idioms/4:τα φτιάχνω:1",
           "gloss": "to make up, to reconcile"
+        },
+        {
+          "evidence_id": "reviewed-idioms/4:τα φτιάχνω:2",
+          "gloss": "to get together, to become a couple"
         }
       ],
       "notes": "The pronoun refers to the things the speaker repaired, so the words are literal and the card must be omitted."

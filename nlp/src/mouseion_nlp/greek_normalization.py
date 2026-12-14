@@ -28,12 +28,16 @@ GREEK_ACCENT_RESTORATION_VERSION = "greek-accent-restoration/1"
 
 # Combining marks the polytonic orthography adds around a base letter: the two
 # breathings and the iota subscript are dropped, and a grave or perispomeni
-# becomes the monotonic acute.
+# becomes the monotonic acute. A precomposed polytonic character is folded
+# whole; a decomposed source carries the same marks as separate code points.
 _BREATHINGS = frozenset({0x0313, 0x0314})
 _IOTA_SUBSCRIPT = 0x0345
 _GRAVE = 0x0300
 _PERISPOMENI = 0x0342
 _ACUTE = "\u0301"
+# A decomposed source's own combining marks fold one code point for one, so
+# every source offset survives: a grave or perispomeni becomes the acute.
+_DECOMPOSED_MARKS = {chr(_GRAVE): _ACUTE, chr(_PERISPOMENI): _ACUTE}
 
 # The cased Greek letters: uppercase (the all-caps alphabet, including the
 # accented and diaeresis forms) and lowercase, used to keep a run to a whole
@@ -86,8 +90,16 @@ _POLYTONIC = {
 
 
 def monotonic_greek(value: str) -> str:
-    """Fold polytonic characters to monotonic, one code point for one."""
-    return "".join(_POLYTONIC.get(character, character) for character in value)
+    """Fold polytonic characters to monotonic, one code point for one.
+
+    A precomposed polytonic character maps to its monotonic form, and a
+    decomposed combining grave or perispomeni maps to the combining acute, so a
+    decomposed source's offsets survive too.
+    """
+    return "".join(
+        _POLYTONIC.get(character, _DECOMPOSED_MARKS.get(character, character))
+        for character in value
+    )
 
 
 def _restored_word(lowered: str, restorations: Mapping[str, str]) -> str:
@@ -197,9 +209,10 @@ def normalize_tagging_input(text: str, restorations: Mapping[str, str] | None = 
     The substitution is code point for code point: no length changes, so every
     character offset in the original source still names the same character in
     the normalised text. Surfaces and sentence text are taken from the original
-    by the producer; this function only prepares the tagger's input. A text
-    whose polytonic letters are decomposed combining sequences is left as it
-    is: recomposing it would move every later offset.
+    by the producer; this function only prepares the tagger's input. A
+    decomposed source keeps its base letters and combining marks; only a
+    combining grave or perispomeni is rewritten to the combining acute, so
+    recomposition never moves a later offset.
     """
     restorations = greek_accent_restorations() if restorations is None else restorations
     return _fold_all_caps_words(_fold_polytonic_words(text, restorations), restorations)

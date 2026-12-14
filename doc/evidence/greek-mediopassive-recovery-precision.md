@@ -23,16 +23,16 @@ stay untouched (ADR 0188 §1).
 | --- | ---: |
 | Sentences | 1680 |
 | Tokens | 38946 |
-| Recovered mediopassives | 14 |
-| … whose Full lemma differs from the analyzer lemma | 14 |
-| Spot-check rows reviewed | 14 |
-| False positives in the reviewed rows | 1 |
-| Precision on the reviewed rows | 92.9% |
+| Recovered mediopassives | 17 |
+| … whose Full lemma differs from the analyzer lemma | 17 |
+| Spot-check rows reviewed | 17 |
+| False positives in the reviewed rows | 0 |
+| Precision on the reviewed rows | 100.0% |
 
 | Rule | Reviewed | False positives | Precision |
 | --- | ---: | ---: | ---: |
-| voice-passive | 14 | 1 | 92.9% |
-| mediopassive-ending | 0 | 0 | not claimed |
+| voice-passive | 16 | 0 | 100.0% |
+| mediopassive-ending | 4 | 0 | 100.0% |
 
 A recovered token is one whose listed active lemma and mediopassive
 surface morphology met the closed list: `Voice=Pass` or a written
@@ -47,32 +47,37 @@ modern prose sample, so the figures describe this text and not a
 population. The reviewed list is deliberately the five seeds ADR 0188 §1
 names; *χαίρω* is the formal active the analyzer wrongly prefers over
 *χαίρομαι*, and the remaining dictionary candidates are compositional
-passives or belong to the doublet table (§3). Every recovery in this
-sample fired on `Voice=Pass`; the sample holds no active-tagged
-mediopassive, so the written-ending rule's precision is unclaimed here.
-A `Voice=Pass` participle of a listed active takes the Full lemma's
-identity here; the lexicalised-participle headword is ADR 0188 §4's
-separate list (#3952). A false positive is a token whose analyzer lemma
-is itself wrong (a participle of another verb, say), so the Full lemma
-follows the listed active although the token's identity cannot be
-recovered from its lemma alone. The verdicts are the committed reviewer
-judgement, bound to the sample SHA-256; a regeneration reproduces the
-counts but never re-judges them.
+passives or belong to the doublet table (§3). The measured book's
+recoveries fire on `Voice=Pass` except *ευρίσκεσαι*, whose active-tagged
+*-εσαι* surface exercises the ending read; the golden corpus's
+active-tagged second-person token (*σκέφτεσαι*) is not a listed active,
+so it must not recover. Three further reviewed second-person probe
+sentences (`Βρίσκεσαι`, `Δυσκολεύεσαι`, `Χαίρεσαι`) are each tagged
+active and recovered by the ending read; their SHA-256 binds the
+verdicts, and their rows are
+separate from the book's sample. A `Voice=Pass` participle of a listed
+active takes the Full lemma's identity here; the lexicalised-participle
+headword is ADR 0188 §4's separate list (#3952). A false positive is a
+token whose analyzer lemma is itself wrong (a participle of another verb,
+say), so the Full lemma follows the listed active although the token's
+identity cannot be recovered from its lemma alone. The verdicts are the
+committed reviewer judgement, bound to the sample SHA-256; a regeneration
+reproduces the counts but never re-judges them.
 
 ## Recovered Full Lemmas
 
 | Full lemma | Recoveries |
 | --- | ---: |
-| `βρίσκομαι` | 7 |
-| `χάνομαι` | 6 |
+| `βρίσκομαι` | 11 |
+| `χάνομαι` | 5 |
 | `χαίρομαι` | 1 |
 
 ## Changed Lemma Pairs
 
 | Analyzer lemma | Full lemma | Occurrences |
 | --- | --- | ---: |
-| `βρίσκω` | `βρίσκομαι` | 7 |
-| `χάνω` | `χάνομαι` | 6 |
+| `βρίσκω` | `βρίσκομαι` | 11 |
+| `χάνω` | `χάνομαι` | 5 |
 | `χαίρω` | `χαίρομαι` | 1 |
 
 ## Reviewed Spot Checks
@@ -85,10 +90,15 @@ sentence; the false-positive count above is their aggregate.
 | Sentence | Surface | Analyzer | Full lemma | Rule | Verdict | Full sentence context |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 51 | `χαίρομαι` | VERB `χαίρω` | VERB `χαίρομαι` | voice-passive | ok | Είμαι μόνος και χαίρομαι την ζωήν μου εις αυτήν την χώραν, η οποία επλάσθη διά τοιαύτας ψυχάς σαν την ιδική μου. |
+| 59 | `ευρίσκεσαι` | VERB `βρίσκω` | VERB `βρίσκομαι` | mediopassive-ending | ok | — Καταβαίνεις μικρόν λόφον και ευρίσκεσαι έμπροσθεν θόλου, όπου είκοσι περίπου βαθμίδες καταβαίνουν, και εκεί κάτω αναβλύζει το πλέον διαυγές νερό από μαρμαρίνους βράχους. |
+| 96 | `ευρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | — θα έλεγα είσαι μωρός· ζητείς ό,τι δεν ευρίσκεται εδώ κάτω. |
+| 426 | `Ευρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Ευρίσκεται πάντοτε κοντά στην ετοιμοθάνατη φίλη της, και είναι πάντοτε η αυτή, πάντοτε το ευεργετικόν, χαριτωμένον πλάσμα, το οποίον, όπου προβλέπει, πραΰνει τους πόνους και καθιστά τους άλλους ευτυχείς. |
 | 668 | `χάνωνται` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | ok | Παραδέχεσαι ότι ονομάζομεν ασθένειαν θανάτου εκείνην, διά της οποίας τόσον προσβάλλεται η φύσις, ώστε αι δυνάμεις της εν μέρει μεν να χάνωνται, εν μέρει δε ν' αδρανούν, ώστε να μη είναι ικανή ν' αναλάβη πάλιν ούτε με μίαν ευτυχή επανάστασιν ν' αποκαταστήση εκ νέου την τακτικήν κυκλοφορίαν της ζωής. |
+| 679 | `ευρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Επανειλημμένη υπόσχεσις, η οποία επισφραγίζει την βεβαιότητα όλων των ελπίδων της, τολμηρά θωπεύματα που αυξάνουν τας επιθυμίας της, περιπλέκουν όλην την ψυχήν της· κολυμβά εις μίαν αμυδράν συνείδησιν, εις μίαν προαίσθησιν όλων των ηδονών, ευρίσκεται είς μεγίστην έντασιν, απλώνει τέλος τους βραχίονάς της για να περιπτυχθή όλας της τας επιθυμίας — και ο ερωμένος της την αφίνει. |
 | 716 | `βρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Αχ! η μεγάλη, η μοναδική συμφορά του κόσμου, η πλημμύρες αυτές που καταβροχθίζουν τις πόλεις σας με πληγώνουν· μου τρώει την καρδιά η δύναμις που καταβροχθίζει, αυτή που βρίσκεται κρυμμένη μέσα σε κάθε τι της φύσεως, αυτή που τίποτε δεν έπλασε το οποίον να μη καταστρέφει τον γείτονά του, τον εαυτόν του. |
 | 862 | `βρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Βέβαια, αφού δα ημείς έτσι επλάσθημεν, ώστε το παν να συγκρίνωμεν με τον εαυτόν μας, και τον εαυτόν μας με το παν, γι' αυτό και η ευτυχία ή η δυστυχία βρίσκεται εις τα αντικείμενα με τα οποία συγκρινόμεθα, και τότε τίποτε άλλο δεν είναι περισσότερο επικίνδυνο παρά η ερημία. |
 | 936 | `χάθηκε` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | ok | Το προζύμι, που έδινε την ορμή στην ζωή μου, λείπει· το θέλγητρον, που με κρατούσε έξυπνο βαθειές νύκτες, πάει· εκείνο που το πρωί με ξυπνούσε χάθηκε πια. |
+| 949 | `Ευρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Ευρίσκεται ο Αλβέρτος κοντά σας; και πώς; — Ο Θεός να μου συγχωρήση αυτήν την ερώτησι. |
 | 976 | `βρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Σ' αυτή μέσα τη σκέψη βρίσκεται μία κόλασις. |
 | 1058 | `βρίσκεται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Εις την μεγάλην φιλύραν, που βρίσκεται ένα τέταρτον της ώρας από την πόλη προς το Σ . . . ., εσταμάτησα, κατέβηκα και διέταξα τον αγωγιάτην να προχωρήση, για να γευθώ πεζός με όλη την καρδιά κάθε ανάμνηση άλλη μια φορά και ζωηρά. |
 | 1063 | `χάνωμαι` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | ok | Πολλές ώρες μπορούσα να κάθωμαι εδώ, και πλήρης πόθων να φέρωμαι πέραν και με όλην την ψυχήν μου να χάνωμαι εις τα δάση, τις κοιλάδες, που σκεπασμένες με λεπτούς ατμούς παρουσιάζοντο στα μάτια μου και όταν επειδή σε ωρισμένην ώρα έπρεπε να επιστρέψω, με πόση δυσαρέσκεια άφινα τον αγαπητό τόπο! |
@@ -96,5 +106,20 @@ sentence; the false-positive count above is their aggregate.
 | 1229 | `βρίσκονται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Τώρα βρίσκονται τα ξύλα χάμω. |
 | 1287 | `χάνεται` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | ok | Υποφέρω πολύ, γιατί έχασα ό,τι ήταν η μόνη ηδονή της ζωής μου· την ιερή ζωοποιό δύναμη, που μ' αυτήν έπλαθα κόσμους γύρω μου· πάει! — Όταν από το παράθυρό μου κυττάζω στο μακρινό λόφο, πώς ο πρωινός ήλιος σκορπά από πάνω του την ομίχλη και φωτίζει το ήσυχο λιβάδι, και το ήμερο ποτάμι έρχεται προς εμένα ανάμεσα των ιτιών, που βρίσκονται στις όχθες του ξεγυμνωμένες από φύλλα, — ω! όταν τότε η λαμπρή τούτη φύση μου φαίνεται χωρίς ψυχή, σαν μια βερνικωμένη εικόνα, και όλη η ηδονή ούτε σταλαματιά ευδαιμονίας μπορεί να τραβήξη από την καρδιά το μυαλό μου, και ο άνθρωπος ολόκληρος φαίνεται μπρος στο πρόσωπο του Θεού σαν στερεμένη βρύση, σαν άδειο βαρέλι ρίχτηκα συχνά κατά γης και εζήτησα από τον Θεό δάκρυα καθώς ένας γεωργός βροχή όταν ο ουρανός είναι μολυβένιος απάνω του και η γύρω του γη χάνεται από τη δίψα. |
 | 1287 | `βρίσκονται` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | ok | Υποφέρω πολύ, γιατί έχασα ό,τι ήταν η μόνη ηδονή της ζωής μου· την ιερή ζωοποιό δύναμη, που μ' αυτήν έπλαθα κόσμους γύρω μου· πάει! — Όταν από το παράθυρό μου κυττάζω στο μακρινό λόφο, πώς ο πρωινός ήλιος σκορπά από πάνω του την ομίχλη και φωτίζει το ήσυχο λιβάδι, και το ήμερο ποτάμι έρχεται προς εμένα ανάμεσα των ιτιών, που βρίσκονται στις όχθες του ξεγυμνωμένες από φύλλα, — ω! όταν τότε η λαμπρή τούτη φύση μου φαίνεται χωρίς ψυχή, σαν μια βερνικωμένη εικόνα, και όλη η ηδονή ούτε σταλαματιά ευδαιμονίας μπορεί να τραβήξη από την καρδιά το μυαλό μου, και ο άνθρωπος ολόκληρος φαίνεται μπρος στο πρόσωπο του Θεού σαν στερεμένη βρύση, σαν άδειο βαρέλι ρίχτηκα συχνά κατά γης και εζήτησα από τον Θεό δάκρυα καθώς ένας γεωργός βροχή όταν ο ουρανός είναι μολυβένιος απάνω του και η γύρω του γη χάνεται από τη δίψα. |
-| 1478 | `βρεγμένος` | VERB `βρίσκω` | VERB `βρίσκομαι` | voice-passive | false positive | Δεν ετόλμησε να του πη τίποτε, τον έγδυσε ήταν όλος βρεγμένος. |
-| 1495 | `χαμένοι` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | ok | Τώρα ακόμη ανήκω σε σένα, αγαπημένη μου! και σε μια μόνη στιγμή — χωρισμένοι, χαμένοι ο ένας για τον άλλον . |
+
+## Ending-Rule Probes
+
+Each row is a reviewed second-person probe sentence the pinned
+tagger reads as active, with the analyzer's lemma and UPOS beside
+the recovered Full lemma. The probes are committed here rather than
+in the measured book, because the book and the golden corpus hold
+no active-tagged second-person form of a listed active; their
+SHA-256 binds the verdicts exactly as the book's does.
+
+- Probes SHA-256: `c9466c20fac734b024e8fd6d3811ec2ec6f08d49fb0cd50cf26ad60f1f543e1f`
+
+| Sentence | Surface | Analyzer | Full lemma | Rule | Verdict | Probe sentence |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 1 | `Βρίσκεσαι` | VERB `βρίσκω` | VERB `βρίσκομαι` | mediopassive-ending | ok | Βρίσκεσαι στο σπίτι; |
+| 2 | `Δυσκολεύεσαι` | VERB `δυσκολεύω` | VERB `δυσκολεύομαι` | mediopassive-ending | ok | Δυσκολεύεσαι να διαβάσεις; |
+| 3 | `Χαίρεσαι` | VERB `χαίρω` | VERB `χαίρομαι` | mediopassive-ending | ok | Χαίρεσαι που ήρθες; |

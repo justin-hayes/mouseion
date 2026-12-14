@@ -29977,7 +29977,7 @@
   {
    "id": "mw-03",
    "category": "multiword-expression",
-   "text": "Αυτός ο θόρυβος μου τη δίνει· αντίθετα, η Άννα μου δίνει πάντα καλές συμβουλές.",
+   "text": "Αυτός ο θόρυβος μου τη δίνει· αντίθετα, η Άννα μου δίνει πάντα καλές συμβουλές. Μου τη δίνει κάθε πρωί.",
    "sentences": [
     {
      "text": "Αυτός ο θόρυβος μου τη δίνει· αντίθετα, η Άννα μου δίνει πάντα καλές συμβουλές.",
@@ -30369,6 +30369,133 @@
        ],
        "vocabulary": true
       }
+     ]
+    },
+    {
+     "text": "Μου τη δίνει κάθε πρωί.",
+     "tokens": [
+      {
+       "surface": "Μου",
+       "raw_lemma": "εγώ",
+       "canonical_lemma": "εγώ",
+       "pos": "PRON",
+       "span": [
+        80,
+        83
+       ],
+       "morphology": {
+        "Case": "Gen",
+        "Person": "1",
+        "Gender": "Masc",
+        "Number": "Sing",
+        "PronType": "Prs"
+       },
+       "dependency": "obj",
+       "head": 2,
+       "reviewed": true
+      },
+      {
+       "surface": "τη",
+       "raw_lemma": "εγώ",
+       "canonical_lemma": "εγώ",
+       "pos": "PRON",
+       "span": [
+        84,
+        86
+       ],
+       "morphology": {
+        "Case": "Acc",
+        "Person": "3",
+        "Gender": "Fem",
+        "Number": "Sing",
+        "PronType": "Prs"
+       },
+       "dependency": "obj",
+       "head": 2,
+       "reviewed": true
+      },
+      {
+       "surface": "δίνει",
+       "raw_lemma": "δίνω",
+       "canonical_lemma": "δίνω",
+       "pos": "VERB",
+       "span": [
+        87,
+        92
+       ],
+       "morphology": {
+        "Aspect": "Imp",
+        "Mood": "Ind",
+        "Person": "3",
+        "VerbForm": "Fin",
+        "Voice": "Act",
+        "Tense": "Pres",
+        "Number": "Sing"
+       },
+       "dependency": "root",
+       "head": 2,
+       "reviewed": true
+      },
+      {
+       "surface": "κάθε",
+       "raw_lemma": "κάθε",
+       "canonical_lemma": "κάθε",
+       "pos": "DET",
+       "span": [
+        93,
+        97
+       ],
+       "morphology": {
+        "Case": "Acc",
+        "Person": "3",
+        "Gender": "Neut",
+        "Number": "Sing",
+        "PronType": "Ind"
+       },
+       "dependency": "det",
+       "head": 4
+      },
+      {
+       "surface": "πρωί",
+       "raw_lemma": "πρωί",
+       "canonical_lemma": "πρωί",
+       "pos": "NOUN",
+       "span": [
+        98,
+        102
+       ],
+       "morphology": {
+        "Case": "Acc",
+        "Gender": "Neut",
+        "Number": "Sing"
+       },
+       "dependency": "obl",
+       "head": 2
+      },
+      {
+       "surface": ".",
+       "raw_lemma": ".",
+       "canonical_lemma": ".",
+       "pos": "PUNCT",
+       "span": [
+        102,
+        103
+       ],
+       "morphology": {},
+       "dependency": "punct",
+       "head": 2
+      }
+     ],
+     "multiword_tokens": [],
+     "targets": []
+    }
+   ],
+   "idioms": [
+    {
+     "headword": "Μου τη δίνει",
+     "span": [
+      80,
+      92
      ]
     }
    ]

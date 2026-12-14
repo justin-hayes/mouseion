@@ -9,26 +9,34 @@ and commits only a reviewed sample of spot-check rows.
 
 from __future__ import annotations
 
-import hashlib
-import sys
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .producer import Producer, SourceDocument, canonical_lemma
+from .greek_measurement import (
+    COUNT_TABLE_RULE,
+    EXIT_OK,
+    EXIT_SKIPPED,
+    SPOT_CHECK_LIMIT,
+    THREE_COLUMN_RULE,
+    ReportProvenance,
+    analyze_sample,
+    bind_verdicts,
+    precision_rows,
+    provenance,
+    provenance_rows,
+    reviewed_corpus,
+    select_spot_checks,
+    spot_check_rows,
+    write_report,
+)
+from .producer import Producer, canonical_lemma
 
-SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
-SOURCE_URL = "https://www.gutenberg.org/ebooks/36850"
 GENERATOR_COMMAND = (
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
     "nlp/scripts/measure_greek_participle_recovery.py --input <local Greek prose>"
 )
-EXIT_OK = 0
-EXIT_SKIPPED = 3
-SPOT_CHECK_LIMIT = 80
-# The Markdown separator row of a two-column table whose second column is a count.
-COUNT_TABLE_RULE = "| --- | ---: |"
 # Rows a reviewer judged false positives, keyed by (sentence number, surface,
 # analyzer canonical lemma). The verdicts are part of the committed evidence,
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
@@ -126,12 +134,9 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
             tally.headword_counts[headword] += 1
             if headword != analyzer_lemma:
                 tally.lemma_pairs[(analyzer_lemma, headword)] += 1
-    reviewed = bool(source_sha256) and source_sha256 == reviewed_corpus_sha256
-    verdicts = reviewed_occurrences or frozenset()
-    tally.rows = [
-        replace(row, false_positive=_false_positive(row, reviewed, verdicts)) for row in tally.rows
-    ]
-    spot_checks = _spot_checks(tally.rows, spot_check_limit)
+    reviewed = reviewed_corpus(source_sha256, reviewed_corpus_sha256)
+    tally.rows = bind_verdicts(tally.rows, reviewed, reviewed_occurrences or frozenset())
+    spot_checks = select_spot_checks(tally.rows, spot_check_limit)
     return Measurement(
         sentence_count=len(corpus.sentences),
         token_count=tally.token_count,
@@ -153,51 +158,6 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
     )
 
 
-def _false_positive(
-    row: Recovery, reviewed: bool, verdicts: frozenset[tuple[int, str, str]]
-) -> bool:
-    """Report whether the reviewer judged one sampled row wrong."""
-    return reviewed and (row.sentence_number, row.surface, row.analyzer_lemma) in verdicts
-
-
-def _spot_checks(rows: list[Recovery], limit: int) -> tuple[Recovery, ...]:
-    """Return a deterministic reviewed sample: one per surface, then first rows.
-
-    Every distinct surface gets its first occurrence, so a form used once is
-    never hidden by a frequent form; the remaining rows fill the sample in
-    document order. The sample is small enough to review by hand.
-    """
-    selected: list[Recovery] = []
-    seen: set[str] = set()
-    for row in rows:
-        key = row.surface.casefold()
-        if key in seen:
-            continue
-        selected.append(row)
-        seen.add(key)
-        if len(selected) >= limit:
-            return tuple(selected)
-    chosen = {id(row) for row in selected}
-    for row in rows:
-        if id(row) in chosen:
-            continue
-        selected.append(row)
-        if len(selected) >= limit:
-            break
-    return tuple(sorted(selected, key=lambda row: row.sentence_number))
-
-
-@dataclass(frozen=True)
-class ReportProvenance:
-    """The source and tooling details rendered into a measurement report."""
-
-    source_title: str
-    source_url: str
-    source_sha256: str
-    stanza_version: str
-    generator_command: str
-
-
 def render_report(measurement: Measurement, provenance: ReportProvenance) -> str:
     """Render the committed Markdown evidence report."""
     lines = [
@@ -209,17 +169,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "its own canonical lemma (ADR 0188 §4); the analyzer's UPOS, the raw lemma",
         "and the source text stay untouched.",
         "",
-        "## Provenance",
-        "",
-        f"- Source: [{provenance.source_title}]({provenance.source_url})",
-        f"- Sample SHA-256: `{provenance.source_sha256}`",
-        f"- Stanza version: `{provenance.stanza_version}`",
-        f"- Regenerate: `{provenance.generator_command}`",
-        "- The measured book is not committed; the file's SHA-256 above identifies",
-        "  the local copy. An unavailable Stanza Greek model makes the generator",
-        "  print `SKIP`, exit with status 3 and write no report; this committed",
-        "  report is then left unchanged.",
-        "",
+        *provenance_rows(provenance),
         "## Counts",
         "",
         "| Measure | Count |",
@@ -229,48 +179,25 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Recovered tokens | {measurement.recovery_count} |",
         f"| … as the citation form | {measurement.citation_count} |",
         f"| … as an inflected form | {measurement.inflected_form_count} |",
+        *precision_rows(measurement),
+        "",
+        "A recovered token is one whose surface is the citation form of a listed",
+        "participle headword or an inflected form the dictionary maps to it. The",
+        "analyzer lemma and UPOS are recorded before the recovery, so a false",
+        "positive is a wrong headword identity, not a morphological misfire. The",
+        "UPOS is kept in every row. The sample is deterministic: one occurrence",
+        "of every recovered surface, then rows in document order up to the cap;",
+        "it is not a token-weighted estimate. The measured book is a 1922",
+        "katharevousa translation, not a modern prose sample, so the figures",
+        "describe this text and not a population. The verdicts are the committed",
+        "reviewer judgement, bound to the sample SHA-256; a regeneration",
+        "reproduces the counts but never re-judges them.",
+        "",
+        "## Recovered Headwords",
+        "",
+        "| Headword | Recoveries |",
+        COUNT_TABLE_RULE,
     ]
-    if measurement.reviewed_rows:
-        precision = (
-            100
-            * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-            / measurement.reviewed_rows
-        )
-        lines.extend(
-            [
-                f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
-                f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-                f"| Precision on the reviewed rows | {precision:.1f}% |",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "| Spot-check rows reviewed | 0 |",
-                "| Precision | not claimed (this input is not the reviewed corpus) |",
-            ]
-        )
-    lines.extend(
-        [
-            "",
-            "A recovered token is one whose surface is the citation form of a listed",
-            "participle headword or an inflected form the dictionary maps to it. The",
-            "analyzer lemma and UPOS are recorded before the recovery, so a false",
-            "positive is a wrong headword identity, not a morphological misfire. The",
-            "UPOS is kept in every row. The sample is deterministic: one occurrence",
-            "of every recovered surface, then rows in document order up to the cap;",
-            "it is not a token-weighted estimate. The measured book is a 1922",
-            "katharevousa translation, not a modern prose sample, so the figures",
-            "describe this text and not a population. The verdicts are the committed",
-            "reviewer judgement, bound to the sample SHA-256; a regeneration",
-            "reproduces the counts but never re-judges them.",
-            "",
-            "## Recovered Headwords",
-            "",
-            "| Headword | Recoveries |",
-            COUNT_TABLE_RULE,
-        ]
-    )
     lines.extend(f"| `{headword}` | {count} |" for headword, count in measurement.headword_counts)
     lines.extend(
         [
@@ -288,7 +215,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "## Changed Lemma Pairs",
             "",
             "| Analyzer lemma | Canonical lemma | Occurrences |",
-            "| --- | --- | ---: |",
+            THREE_COLUMN_RULE,
         ]
     )
     lines.extend(
@@ -310,40 +237,18 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "| ---: | --- | --- | --- | --- | --- | --- |",
         ]
     )
-    for row in measurement.spot_checks:
-        context = row.sentence.replace("|", "\\|")
-        if not measurement.reviewed_corpus:
-            verdict = "not reviewed"
-        else:
-            verdict = "false positive" if row.false_positive else "ok"
-        lines.append(
-            f"| {row.sentence_number} | `{row.surface}` | "
-            f"{row.analyzer_upos} `{row.analyzer_lemma}` | "
-            f"{row.upos} `{row.headword}` | {row.rule} | {verdict} | {context} |"
-        )
+    lines.extend(spot_check_rows(measurement, target_attr="headword"))
     lines.append("")
     return "\n".join(lines)
 
 
 def run(input_path: Path, output_path: Path) -> int:
-    text = input_path.read_text(encoding="utf-8")
-    producer = Producer()
-    try:
-        producer.warmup("el")
-    except Exception as error:  # noqa: BLE001 - model availability is the gate
-        print(f"SKIP: Greek Stanza model unavailable: {error}", file=sys.stderr)
-        return EXIT_SKIPPED
-
-    sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    corpus = producer.analyze(
-        text,
-        "el",
-        SourceDocument(
-            id="greek-participle-recovery-measurement",
-            source_identifier=SOURCE_URL,
-            title=SOURCE_TITLE,
-        ),
+    analyzed = analyze_sample(
+        Producer, input_path, source_id="greek-participle-recovery-measurement"
     )
+    if analyzed is None:
+        return EXIT_SKIPPED
+    producer, sha256, corpus = analyzed
     report = render_report(
         measure(
             corpus,
@@ -352,15 +257,7 @@ def run(input_path: Path, output_path: Path) -> int:
             reviewed_corpus_sha256=REVIEWED_CORPUS_SHA256,
             reviewed_occurrences=REVIEWED_FALSE_POSITIVES,
         ),
-        ReportProvenance(
-            source_title=SOURCE_TITLE,
-            source_url=SOURCE_URL,
-            source_sha256=sha256,
-            stanza_version=producer.model_version("el"),
-            generator_command=GENERATOR_COMMAND,
-        ),
+        provenance(sha256, producer.model_version("el"), GENERATOR_COMMAND),
     )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8")
-    print(f"Wrote {output_path}")
+    write_report(output_path, report)
     return EXIT_OK

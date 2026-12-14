@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from .greek_measurement import select_spot_checks
 from .greek_normalization import (
     greek_accent_restorations,
     has_polytonic,
@@ -184,7 +185,12 @@ def measure(  # noqa: PLR0913 - the rows and review inputs are one measurement
                 in verdicts
             )
             tally.rows.append(replace(row, false_positive=false_positive))
-    sampled = _spot_checks(tally.rows, spot_check_limit)
+    sampled = select_spot_checks(
+        tally.rows,
+        spot_check_limit,
+        key=lambda row: (row.source, row.surface.casefold()),
+        order=lambda row: (row.source, row.sentence_number, row.start),
+    )
     all_caps = [row for row in tally.rows if row.kind == "all-caps"]
     polytonic = [row for row in tally.rows if row.kind == "polytonic"]
     return Measurement(
@@ -212,28 +218,6 @@ def measure(  # noqa: PLR0913 - the rows and review inputs are one measurement
             row.kind == "polytonic" and row.false_positive for row in sampled
         ),
     )
-
-
-def _spot_checks(rows: list[NormalisationRow], limit: int) -> tuple[NormalisationRow, ...]:
-    """Return a deterministic reviewed sample: one per surface, then first rows."""
-    selected: list[NormalisationRow] = []
-    seen: set[tuple[str, str]] = set()
-    for row in rows:
-        key = (row.source, row.surface.casefold())
-        if key in seen:
-            continue
-        selected.append(row)
-        seen.add(key)
-        if len(selected) >= limit:
-            return tuple(selected)
-    chosen = {id(row) for row in selected}
-    for row in rows:
-        if id(row) in chosen:
-            continue
-        selected.append(row)
-        if len(selected) >= limit:
-            break
-    return tuple(sorted(selected, key=lambda row: (row.source, row.sentence_number, row.start)))
 
 
 @dataclass(frozen=True)
@@ -364,8 +348,10 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "the first three and removed their pending-policy markers; ΘΑ stays a",
             "reviewed model limit. The all-caps mediopassive ΒΡΙΣΚΕΤΑΙ now reaches",
             "#3951's βρίσκομαι recovery and its allowlist record is gone. A",
-            "decomposed (NFD) source is left as it is rather than recomposed,",
-            "because recomposition would move every later source offset.",
+            "decomposed (NFD) source is never recomposed, because recomposition",
+            "would move every later source offset; a combining grave or",
+            "perispomeni is rewritten to the combining acute, one code point for",
+            "one.",
             "",
             "## Reviewed Spot Checks",
             "",
@@ -449,7 +435,7 @@ def run(input_path: Path, corpus_path: Path, output_path: Path) -> int:
 # The reviewed sources' SHA-256 values. The generator writes the hashes into the
 # report; set these after the first reviewed run binds the verdicts.
 REVIEWED_SAMPLE_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
-REVIEWED_CORPUS_SHA256 = "0ae7270e9fed751ffcd795c66258fddd29aa5db2ee5931609a5c4fac249026cf"
+REVIEWED_CORPUS_SHA256 = "181db956ffdcfa8333b931cf3ecf92fc034ac3e7e551602fffccc5e15abf9eb6"
 # Rows a reviewer judged a false analysis, keyed by (source, sentence number,
 # surface). A regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[str, int, str]] = frozenset(
@@ -468,8 +454,8 @@ REVIEWED_FALSE_POSITIVES: frozenset[tuple[str, int, str]] = frozenset(
         ("sample", 1671, "ΤΕΛΟΣ"),
         # The key is ambiguous, so the policy leaves these unaccented and the
         # tagger reads the wrong word; the reviewed labels are accepted limits.
-        ("golden corpus", 1, "τὸ"),
-        ("golden corpus", 2, "ΚΑΝΕΙΣ"),
-        ("golden corpus", 2, "ΠΟΥ"),
+        (CORPUS_SOURCE, 1, "τὸ"),
+        (CORPUS_SOURCE, 2, "ΚΑΝΕΙΣ"),
+        (CORPUS_SOURCE, 2, "ΠΟΥ"),
     }
 )
