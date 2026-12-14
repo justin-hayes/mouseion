@@ -38,6 +38,75 @@ expect() {
   fi
 }
 
+# start_repo begins a fixture repository whose mise.toml pins every tool a
+# duplicate-pin fixture can name.
+start_repo() {
+  cases=$((cases + 1))
+  dir="$work/case$cases"
+  mkdir -p "$dir"
+  cat >"$dir/mise.toml" <<'EOF'
+min_version = "2026.12.6"
+
+[tools]
+uv = "0.13.0"
+node = "20.20.2"
+protoc = "29.3"
+sqlc = "1.31.1"
+golangci-lint = "2.14.0"
+biome = "2.6.10"
+shellcheck = "0.11.0"
+"github:tailwindlabs/tailwindcss" = "4.1.11"
+EOF
+}
+
+# allowlist <entry>... writes the fixture allowlist, one entry per line.
+allowlist() {
+  mkdir -p "$dir/tools"
+  printf '%s\n' "$@" >"$dir/tools/mise-config-allowlist.txt"
+}
+
+# workflow writes the fixture repository's ci.yml from stdin.
+workflow() {
+  mkdir -p "$dir/.github/workflows"
+  cat >"$dir/.github/workflows/ci.yml"
+}
+
+# script_file <name> writes a fixture script under tools/ from stdin.
+script_file() {
+  mkdir -p "$dir/tools"
+  cat >"$dir/tools/$1"
+}
+
+# expect_repo <status> <description> <stderr substring>... runs the check over
+# the repository start_repo built and compares status, stderr and (empty)
+# stdout.
+expect_repo() {
+  local want=$1 name=$2
+  shift 2
+  local got=0 err out needle
+  "$script" "$dir" >"$work/stdout" 2>"$work/stderr" || got=$?
+  err=$(<"$work/stderr")
+  out=$(<"$work/stdout")
+  if [[ $got != "$want" ]]; then
+    echo "FAIL $name: exit $got, want $want; stderr [$err]" >&2
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ -n $out ]]; then
+    echo "FAIL $name: stdout [$out] is not empty" >&2
+    failures=$((failures + 1))
+    return
+  fi
+  for needle in "$@"; do
+    if ! grep -qF -- "$needle" "$work/stderr"; then
+      echo "FAIL $name: stderr [$err] lacks [$needle]" >&2
+      failures=$((failures + 1))
+      return
+    fi
+  done
+  echo "ok   $name"
+}
+
 expect 0 "clean config" "" \
   'min_version = "2026.12.6"' \
   '' \
@@ -213,6 +282,249 @@ else
   echo "FAIL no argument passes a clean fixture repository: exit $got, stderr [$(<"$work/stderr")]" >&2
   failures=$((failures + 1))
 fi
+
+# Duplicate pin kinds (ADR 0189 §10), unlisted then allowlisted.
+start_repo
+printf 'UV_VERSION := 0.13.0\n' >"$dir/Makefile"
+expect_repo 1 "unlisted Makefile version variable fails" \
+  "Makefile:1: uv is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+printf 'SQLC_VERSION := v1.31.1\n' >"$dir/Makefile"
+allowlist "Makefile sqlc existing duplicate pin; removed by the cutover spec"
+expect_repo 0 "allowlisted Makefile version variable passes"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+EOF
+expect_repo 1 "unlisted setup action version input fails" \
+  ".github/workflows/ci.yml:7: uv is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+EOF
+allowlist ".github/workflows/ci.yml uv existing duplicate pin; removed by the cutover spec"
+expect_repo 0 "allowlisted setup action version input passes"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up protoc
+        run: |
+          gh release download v29.3 --repo protocolbuffers/protobuf
+EOF
+expect_repo 1 "unlisted workflow release download fails" \
+  ".github/workflows/ci.yml:6: protoc is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up protoc
+        run: |
+          gh release download v29.3 --repo protocolbuffers/protobuf
+EOF
+allowlist ".github/workflows/ci.yml protoc existing duplicate pin; removed by the cutover spec"
+expect_repo 0 "allowlisted workflow release download passes"
+
+start_repo
+script_file biome.sh <<'EOF'
+biome_version=2.6.10
+biome_sha256=abc
+EOF
+expect_repo 1 "unlisted script checksum table fails" \
+  "tools/biome.sh:1: biome is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+script_file biome.sh <<'EOF'
+biome_version=2.6.10
+biome_sha256=abc
+EOF
+allowlist "tools/biome.sh biome existing duplicate pin; removed by the cutover spec"
+expect_repo 0 "allowlisted script checksum table passes"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@abc
+        with:
+          node-version: 20
+EOF
+expect_repo 1 "unlisted setup-node input fails" \
+  ".github/workflows/ci.yml:7: node is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up sqlc
+        uses: sqlc-dev/setup-sqlc@abc
+        with:
+          sqlc-version: '1.31.1'
+EOF
+expect_repo 1 "unlisted setup-sqlc input fails" \
+  ".github/workflows/ci.yml:7: sqlc is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@abc
+        with:
+          version: v2.14.0
+EOF
+expect_repo 1 "unlisted golangci-lint action input fails" \
+  ".github/workflows/ci.yml:7: golangci-lint is pinned outside mise.toml"
+
+# Blank lines do not end the action context.
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv
+        uses: astral-sh/setup-uv@abc
+
+        with:
+
+          version: '0.13.0'
+EOF
+expect_repo 1 "blank lines inside a step do not hide the input" \
+  ".github/workflows/ci.yml:9: uv is pinned outside mise.toml"
+
+# The tailwindcss key maps to the `tailwind` token in the CSS build script.
+start_repo
+script_file build-frontend-css.sh <<'EOF'
+tailwind_version=4.1.11
+EOF
+expect_repo 1 "tailwind key maps to the script token" \
+  "tools/build-frontend-css.sh:1: github:tailwindlabs/tailwindcss is pinned outside mise.toml"
+
+start_repo
+script_file build-frontend-css.sh <<'EOF'
+tailwind_version=4.1.11
+EOF
+allowlist "tools/build-frontend-css.sh github:tailwindlabs/tailwindcss existing duplicate pin"
+expect_repo 0 "allowlisted tailwind key passes"
+
+# The allowlist ratchet: an entry with no matching duplicate is stale.
+start_repo
+allowlist "Makefile uv existing duplicate pin"
+expect_repo 1 "stale allowlist entry fails" \
+  "stale allowlist entry for uv" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+allowlist "Makefile uv"
+expect_repo 1 "allowlist entry without a reason fails" \
+  "entry needs <path> <tool> <reason>"
+
+# Dockerfiles and prose are not pin sources for this check.
+start_repo
+printf 'FROM golang:1.27.5\nRUN uv pip install uv==0.13.0\n' >"$dir/Dockerfile"
+expect_repo 0 "Dockerfile mentions are ignored"
+
+start_repo
+mkdir -p "$dir/nlp"
+printf 'RUN uv pip install uv==0.13.0\n' >"$dir/nlp/Dockerfile"
+expect_repo 0 "nested Dockerfile mentions are ignored"
+
+start_repo
+printf 'Pin uv 0.13.0 and Node 20 in prose.\n' >"$dir/README.md"
+expect_repo 0 "Markdown mentions are ignored"
+
+# Tools outside mise.toml never match, even with a checksum table.
+start_repo
+script_file build-frontend-css.sh <<'EOF'
+daisyui_version=5.0.50
+daisyui_sha256=dddf
+EOF
+expect_repo 0 "non-mise tool checksum table is ignored"
+
+# The checksum table is the script duplicate kind; the script's own release
+# download line is not counted again.
+start_repo
+script_file shellcheck.sh <<'EOF'
+gh release download v0.11.0 --repo koalaman/shellcheck
+EOF
+expect_repo 0 "script release download alone is not a duplicate"
+
+# Occurrences are counted per (path, tool): ci.yml can carry two setup-uv
+# inputs, so it needs two entries.
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv one
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+      - name: Set up uv two
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+EOF
+allowlist ".github/workflows/ci.yml uv first setup-uv input"
+expect_repo 1 "a second duplicate occurrence needs its own entry" \
+  ".github/workflows/ci.yml:11: uv is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv one
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+      - name: Set up uv two
+        uses: astral-sh/setup-uv@abc
+        with:
+          version: '0.13.0'
+EOF
+allowlist \
+  ".github/workflows/ci.yml uv first setup-uv input" \
+  ".github/workflows/ci.yml uv second setup-uv input"
+expect_repo 0 "both duplicate occurrences allowlisted pass"
+
+# Recipe uses of a version variable are not pins, and non-mise variables never
+# match.
+start_repo
+cat >"$dir/Makefile" <<'EOF'
+TEMPL_VERSION := v0.3.1070
+check-uv:
+	@echo $(UV_VERSION)
+EOF
+expect_repo 0 "Makefile recipe uses and non-mise variables are not pins"
 
 repo=$(cd "$(dirname "$script")/.." && pwd)
 got=0
