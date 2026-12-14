@@ -138,6 +138,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs in the first step after checkout because $GITHUB_PATH
+      # prepends and later writes land ahead of earlier ones: every setup step
+      # below therefore stays ahead of mise's directories. A restored cache
+      # still runs install, which downloads nothing when the tools are present.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
       # Every tools/*.sh passes the pinned ShellCheck release. Build tooling
       # classifies as every class, including build, so a tools change runs it.
       - name: Shellcheck tools
@@ -473,6 +496,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs in the first step after checkout because $GITHUB_PATH
+      # prepends and later writes land ahead of earlier ones: Set up Go and the
+      # golangci-lint download below therefore stay ahead of mise's directories.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -536,6 +581,28 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs in the first step after checkout because $GITHUB_PATH
+      # prepends and later writes land ahead of earlier ones: Set up uv below
+      # therefore stays ahead of mise's directories.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
 
       # koreader-plugin-check builds LuaJIT 2.1, LuaRocks, and the pinned rocks
       # with hererocks run by uv, so the pins live only in the Makefile. uv is
@@ -707,6 +774,29 @@ jobs:
           test "$(cat .tmp/browser-fixture/platform)" = "$(uname -sm)"
           chmod 0755 .tmp/browser-fixture/fixtureserver
           test -x .tmp/browser-fixture/fixtureserver
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The fixture steps above stay first so a bad artifact fails fast. The
+      # install runs before every setup step because $GITHUB_PATH prepends and
+      # later writes land ahead of earlier ones: Set up Node below therefore
+      # stays ahead of mise's directories.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
