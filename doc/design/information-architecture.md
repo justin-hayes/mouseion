@@ -163,6 +163,7 @@ Today where a learner answers Already known for many words at a time, most
 common first. **Priming** (`/{language}/study/priming`) is the surface apart
 from Today where a learner primes the reading ahead in a Primer session; a
 session's cards are served at `/{language}/study/priming/session?session=…`.
+It is entered from the language's Study page or its card on the Study overview.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 

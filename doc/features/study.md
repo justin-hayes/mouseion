@@ -336,7 +336,9 @@ does reaches FSRS, the forecast, the finish line or coverage.
 
 - **Its own surface.** **Priming** stands beside Screening. The language's Study
   page links to it with the source Book and the number of Primer words in the
-  default span, as does a Done Today, while that span holds a word. Today no
+  default span, as does a Done Today, while that span holds a word. The
+  language's card on the Study overview links to it too, whenever the language
+  offers Priming. Today no
   longer has a priming phase, and Done no longer waits for it. There is no daily
   cap, and Primer cards never appear in Keep going.
 - **Which languages.** Acquiring and Maintaining languages whose card policy is

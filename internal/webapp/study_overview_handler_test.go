@@ -248,6 +248,24 @@ func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 	require.Contains(t, rows["fr"], `href="/fr/study"`)
 }
 
+// A language card links to Priming while the language offers it, and a Paused
+// language's card does not (ADR 0190 §4).
+func TestStudyOverviewLinksToPrimingWhileTheLanguageOffersIt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+	})
+
+	_, rows := overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
+	require.Contains(t, rows["de"], `href="/de/study/priming"`, "an Acquiring German offers Priming")
+	require.Contains(t, rows["de"], `aria-label="Priming for German"`)
+
+	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusPaused, now))
+	_, rows = overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
+	require.NotContains(t, rows["de"], `href="/de/study/priming"`, "a Paused German does not")
+}
+
 // /study is the overview and a language's /<language>/study is its Today: the
 // overview never redirects and Today never renders the overview.
 func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
