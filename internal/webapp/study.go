@@ -215,8 +215,11 @@ type studyPageView struct {
 	PrimerSessionID string
 	// PrimerSessionSpan is the session's span in word tokens and
 	// PrimerSessionTotal its cards after discards, zero when none was ready.
-	PrimerSessionSpan  int
-	PrimerSessionTotal int
+	// PrimerSessionPreparing is how many more qualifying words in that span are
+	// still being prepared (ADR 0190 §3, story 12).
+	PrimerSessionSpan      int
+	PrimerSessionTotal     int
+	PrimerSessionPreparing int
 	// Production is the Production card to show now, if one is chosen: a Keep
 	// going card for a Mature word (ADR 0166). At most one of Card, Production
 	// and Reported is set.

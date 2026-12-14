@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
@@ -86,13 +85,6 @@ type primerStore interface {
 	primerOfferStore
 	primerDiscardStore
 	primerSessionStore
-}
-
-// studyPrimerLanguageEligible reports whether a language gets Priming: the
-// modern-language provider route only, never a source-evidence language, whose
-// Primer cards are deferred (ADR 0178 §3).
-func studyPrimerLanguageEligible(language string) bool {
-	return !cardpolicy.For(language).SourceEvidence
 }
 
 // studyPrimerCardView is a Primer card: the word and its notes, never a
