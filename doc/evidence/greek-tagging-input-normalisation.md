@@ -10,7 +10,7 @@ lemma and UPOS are what the tagger made of the normalised input.
 ## Provenance
 
 - Source: [Βέρθερος: Μυθιστόρημα](https://www.gutenberg.org/ebooks/36850) — SHA-256 `8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e`
-- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `23157035a0d91de68a7ae2ef7483f24ff34d1e0aeee24b021583c1634cf65daf`
+- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `a4167123c6050269c47f6087624a09dc733fbdfca34486645174d88a906e0e89`
 - Stanza version: `stanza-1.15.0-gdt-accurate`
 - Regenerate: `PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_greek_tagging_input.py --input <local Greek prose>`
 - The measured novel is not committed; the SHA-256 above identifies the
@@ -93,7 +93,7 @@ regeneration reproduces the counts but never re-judges them.
 | sample | 16 | `ΑΘΗΝΑΙΣ` | `αθήναις` | NOUN `άθηνα` | `άθηνα` | ok |
 | sample | 17 | `ΝΕΑ` | `νέα` | ADJ `νέος` | `νέοσ` | ok |
 | sample | 17 | `ΕΚΔΟΤΙΚΗ` | `εκδοτικη` | ADJ `εκδοτικός` | `εκδοτικόσ` | ok |
-| sample | 17 | `ΕΤΑΙΡΙΑ` | `εταιρία` | NOUN `εταιρία` | `εταιρία` | ok |
+| sample | 17 | `ΕΤΑΙΡΙΑ` | `εταιρία` | NOUN `εταιρία` | `εταιρεία` | ok |
 | sample | 17 | `ΧΡΗΣΤΟΥ` | `χρηστου` | NOUN `χρήστος` | `χρήστοσ` | ok |
 | sample | 17 | `ΦΕΞΗ` | `φεξη` | PROPN `φεξη` | `φεξη` | ok |
 | sample | 17 | `ΒΑΣ` | `βας` | PROPN `βας` | `βασ` | ok |

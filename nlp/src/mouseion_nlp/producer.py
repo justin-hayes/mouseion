@@ -23,6 +23,7 @@ from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
 from .french_spelling_variants import load_french_spelling_variants
+from .greek_doublets import greek_doublets
 from .greek_normalization import normalize_tagging_input
 from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
@@ -130,15 +131,24 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # wrong real headwords (*ήπιε* -> *πίνω*, *κάθεται* -> *κάθομαι*), elided and
 # aphaeretic forms (*'ρθω* -> *έρχομαι*, *φέρ'* -> *φέρνω*, *μ’* -> *εγώ*), and
 # a reviewed UPOS where it differs (*απόψε* as ADV). The raw lemma is never
-# touched. Later Greek producer repairs raise this version, and only this one,
-# so an existing Greek Book is offered an Analysis update without touching
-# another language.
-# Version 16 normalises the tagger's input code point for code point:
-# polytonic characters fold to monotonic, and an all-caps word lowercases with
-# its accent restored only when the committed, dictionary-derived table maps
-# its bare key to exactly one accented headword form (ADR 0188 §6). Surfaces,
-# sentence text and every source offset stay the original text's.
+# touched. Version 13 folds the reviewed dictionary alt-of doublet table to the
+# dictionary's main headword in the canonical lemma only (*μιλώ* -> *μιλάω*,
+# *λέγω* -> *λέω*, *χτες* -> *χθες*, *φοβούμαι* -> *φοβάμαι*, *γονιός* ->
+# *γονέας*), from the closed table in internal/canonicalization/
+# greek_doublets.json; a true diglossic pair with its own senses (*ύδωρ*/*νερό*)
+# stays separate. Version 16 normalises the tagger's input code point for code
+# point: polytonic characters fold to monotonic, and an all-caps word
+# lowercases with its accent restored only when the committed,
+# dictionary-derived table maps its bare key to exactly one headword form
+# (ADR 0188 §6). Surfaces, sentence text and every source offset stay the
+# original text's. Later Greek producer repairs raise this version, and only
+# this one, so an existing Greek Book is offered an Analysis update without
+# touching another language.
 GREEK_NORMALIZATION_VERSION = "16"
+# The Greek normalization version that introduced the closed doublet table
+# (ADR 0188 §3). An analysis stamped with an earlier version keeps the canonical
+# lemma it recorded; only a new analysis applies the table.
+GREEK_DOUBLETS_VERSION = 13
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Per-version French history: internal/canonicalization/french.go. Version 11
 # folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
@@ -4614,7 +4624,7 @@ class Producer:
         table = GREEK_LEMMA_REPAIR
         if (lemma, upos) in table.headwords:
             return None
-        folded_surface = cls._canonical_lemma("el", surface)
+        folded_surface = cls._greek_folded_surface(surface)
         target = table.forms.get((folded_surface, upos))
         if target is not None or lemma in table.headword_lemmas:
             return target
@@ -4881,8 +4891,38 @@ class Producer:
             return Producer._canonical_italian_lemma(value, version)
         if Producer._is_greek(language):
             # The second clean removes what the first exposed after NFC and
-            # case folding, mirroring the Go profile.
-            value = _clean_surface(value)
+            # case folding, mirroring the Go profile, and the doublet table
+            # folds a formal or variant headword to the dictionary's main one.
+            return Producer._canonical_greek_lemma(value, version)
+        return value
+
+    @staticmethod
+    def _greek_folded_surface(value: str) -> str:
+        """Return the folded, edge-cleaned Greek key before the doublet table.
+
+        The lemma-repair form table is keyed by the surface's own headword
+        reading, so a variant surface (*λέγω*, *αγαπώ*) still reaches its row
+        before the doublet table folds the lemma to the dictionary's main
+        headword (*λέω*, *αγαπάω*); ADR 0188 §3 changes the lemma, not which
+        dictionary form a surface is.
+        """
+        value = _clean_surface(value)
+        return _clean_surface(" ".join(unicodedata.normalize("NFC", value).casefold().split()))
+
+    @staticmethod
+    def _canonical_greek_lemma(value: str, version: str | None) -> str:
+        """Apply the Greek rules to an NFC-composed, case-folded value.
+
+        NFC plus case folding keeps accents and diaeresis significant, so
+        πού≠που and προϊόν≠προιον. Only the canonical lemma strips edge
+        decoration; the raw lemma and source text are untouched. The closed
+        doublet table applies from its introducing version, so a historical
+        analysis reproduces the canonical lemma it recorded (ADR 0188 §3, §8).
+        """
+        value = _clean_surface(value)
+        greek_version = version if version is not None else GREEK_NORMALIZATION_VERSION
+        if _version_at_least(greek_version, GREEK_DOUBLETS_VERSION):
+            value = greek_doublets().get(value, value)
         return value
 
     @staticmethod

@@ -47,9 +47,10 @@ func newIdiomPlaceholderTestIndex(t *testing.T, seedStatements ...string) *Index
 	return openIdiomTestIndex(t, dictionaryIdiomPlaceholderFixtureSchema, seedStatements...)
 }
 
-// dictionaryIdiomReflexiveFixtureSchema is the format that records each French
-// entry's reflexive word-class positions (spec #3899, ticket #3917, ADR 0187
-// §2) alongside the German placeholders.
+// dictionaryIdiomReflexiveFixtureSchema is format 16, which records each French
+// entry's reflexive word-class positions (spec #3899, ticket #3917, ADR 0187 §2)
+// and each reviewed Greek entry's weak-pronoun positions (ADR 0188 §5)
+// alongside the German placeholders.
 const dictionaryIdiomReflexiveFixtureSchema = `
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
@@ -62,7 +63,7 @@ CREATE TABLE idiom_entries (language TEXT NOT NULL, headword TEXT NOT NULL, upos
 CREATE TABLE idiom_words (language TEXT NOT NULL, word TEXT NOT NULL, headword TEXT NOT NULL, upos TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(language, word, headword, upos, source));
 CREATE INDEX idiom_words_lookup ON idiom_words(language, word);
 INSERT INTO metadata VALUES ('provider_version', 'fixture-v1');
-INSERT INTO metadata VALUES ('index_format', '15')`
+INSERT INTO metadata VALUES ('index_format', '16')`
 
 func newIdiomReflexiveTestIndex(t *testing.T, seedStatements ...string) *Index {
 	t.Helper()

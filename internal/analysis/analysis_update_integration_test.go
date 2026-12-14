@@ -40,6 +40,7 @@ type pipelineFixture struct {
 	greek         bool // a Greek request gets είδα τον πατέρα
 	greekFixed    bool // the later Greek analysis repairs the tested Greek headword
 	greekEnclitic bool // a Greek request gets το αυτοκίνητό μου
+	greekDoublet  bool // a Greek request gets Μιλώ πολύ., canonicalised by its version
 	// greekException requests the one-token Greek sentence ήπιε, and
 	// greekExceptionFixed gives it the reviewed πίνω headword.
 	greekException      bool
@@ -104,6 +105,7 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 	italian, rewritten := p.italian, p.rewritten
 	french := p.french
 	greek, greekFixed, greekEnclitic := p.greek, p.greekFixed, p.greekEnclitic
+	greekDoublet := p.greekDoublet
 	greekException, greekExceptionFixed := p.greekException, p.greekExceptionFixed
 	p.mu.Unlock()
 	if gate != nil {
@@ -134,6 +136,36 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 					parsed("το", "ο", "ο", "DET", "det", 0, 2, 1),
 					parsed("αυτοκίνητό", "αυτοκίνητό", car, "NOUN", "root", 3, 13, 1),
 					parsed("μου", "μου", "μου", "PRON", "nmod", 14, 17, 1),
+				},
+				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
+			}},
+		}, nil
+	}
+	if req.Language == "el" && greekDoublet {
+		// The deployment's canonicalization follows the version it reports, so
+		// the same text analysed under version 12 keeps *μιλώ* while version 13
+		// folds it to the dictionary's main headword *μιλάω* (ADR 0188 §3).
+		greekProfile, err := canonicalization.Lookup("el", produced)
+		if err != nil {
+			return analyzer.Result{}, err
+		}
+		token := func(surface, upos, dependency string, start, end uint64, head uint32) analyzer.Token {
+			return analyzer.Token{
+				Surface: surface, RawLemma: strings.ToLower(surface), CanonicalLemma: greekProfile.Canonical(surface),
+				UPOS: domain.UPOS(upos), Dependency: dependency, Head: head,
+				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: start, EndOffset: end},
+			}
+		}
+		return analyzer.Result{
+			SchemaVersion: "1.0.0", Language: req.Language,
+			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
+			NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
+			Sentences: []analyzer.Sentence{{
+				Text: req.Document.Text,
+				Tokens: []analyzer.Token{
+					token("Μιλώ", "VERB", "root", 0, 4, 0),
+					token("πολύ", "ADV", "advmod", 5, 9, 0),
+					token(".", "PUNCT", "punct", 9, 10, 0),
 				},
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
 			}},
@@ -1002,6 +1034,134 @@ func TestRaisedFrenchNormalizationVersionFoldsSpellingVariantsOnUpdate(t *testin
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []carried{{0, "cet", false}, {16, "", true}}, got, "the correction and the exclusion carry over")
+}
+
+// TestRaisedGreekNormalizationVersionFoldsDoubletsOnUpdate holds that an
+// existing Greek Book analysed under version 12 is offered an Analysis update
+// when the doublet table lands, that the update folds μιλώ into μιλάω while
+// preserving the raw lemma, and that the learner's Lemma correction and
+// Occurrence exclusion carry over (ADR 0188 §3, ADR 0107, ADR 0126).
+func TestRaisedGreekNormalizationVersionFoldsDoubletsOnUpdate(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-greek-doublet")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"el", "de"}
+	h.pipeline.greekDoublet = true
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: "12"},
+		"de": {Name: "german-standard-post-1996", Version: "16"},
+	}
+	h.pipeline.mu.Unlock()
+
+	const greekText = "Μιλώ πολύ."
+	greek, greekSource, original := h.analyzedToReadBookTextIn(t, ctx, "greek-doublet", "el", greekText)
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-doublet", "de")
+	sources := []string{greekSource.ID, germanSource.ID}
+
+	var oldCanonical, oldRaw string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma, raw_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical, &oldRaw))
+	assert.Equal(t, "μιλώ", oldCanonical, "the pre-version-13 analysis keeps the formal variant")
+	assert.Equal(t, "μιλώ", oldRaw)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	var corpusID, documentID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT corpus_id::text FROM analysis_runs WHERE id=$1`, original.RunID).Scan(&corpusID))
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2`, h.owner, original.RunID).Scan(&documentID))
+	_, err = h.store.Pool().Exec(ctx, `INSERT INTO occurrence_lemma_corrections(owner_id,book_id,corpus_id,analysis_run_id,source_document_id,start_offset,end_offset,canonical_lemma,normalization_profile,normalization_version,excluded)
+		VALUES($1,$2,$3,$4,$5,5,9,'πολύσ','modern-greek','12',false),
+		      ($1,$2,$3,$4,$5,9,10,NULL,NULL,NULL,true)`, h.owner, greek.ID, corpusID, original.RunID, documentID)
+	require.NoError(t, err)
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["el"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion,
+	}
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Greek Book is offered an update")
+	offer, offered := offers[greekSource.ID]
+	require.True(t, offered)
+	assert.NotContains(t, offers, germanSource.ID)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.ModernGreekProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ModernGreekProfileVersion, offer.Target.NormalizationVersion)
+	assert.Equal(t, 1, offer.LemmaCorrections)
+	assert.Equal(t, 1, offer.OccurrenceExclusions)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, greek.ID, greekSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, greek.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, greekSource.ID))
+
+	var canonical, raw string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma, raw_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, update.RunID).Scan(&canonical, &raw))
+	assert.Equal(t, "μιλάω", canonical, "the update folds the formal doublet")
+	assert.Equal(t, "μιλώ", raw, "the raw lemma keeps the book's spelling")
+
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "μιλώ", oldCanonical, "the earlier analysis is not rewritten")
+
+	type carried struct {
+		Start    int
+		Lemma    string
+		Excluded bool
+	}
+	rows, err := h.store.Pool().Query(ctx, `SELECT start_offset, COALESCE(canonical_lemma,''), excluded FROM occurrence_lemma_corrections
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 ORDER BY start_offset`, h.owner, greek.ID, update.RunID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var got []carried
+	for rows.Next() {
+		var decision carried
+		require.NoError(t, rows.Scan(&decision.Start, &decision.Lemma, &decision.Excluded))
+		got = append(got, decision)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []carried{{5, "πολύσ", false}, {9, "", true}}, got, "the correction and the exclusion carry over")
+
+	// ADR 0160 / D12: the folded identity has one eligible occurrence, and its
+	// lemma and surface forms clear the Study frequency floor, so planning
+	// reserves its material rather than dropping it as too rare.
+	var occurrences int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT occurrence_count FROM vocabulary_browse_counts
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND canonical_lemma='μιλάω' AND upos='VERB'`,
+		h.owner, greek.ID, update.RunID).Scan(&occurrences))
+	assert.Equal(t, 1, occurrences, "μιλάω has an eligible occurrence in the new analysis")
+	assert.True(t, domain.OccurrenceEligible("el", "μιλάω", "VERB", "root"))
+	table := domain.StudyFrequencyTableFor("el")
+	require.NotNil(t, table)
+	assert.False(
+		t,
+		domain.StudyFrequencyBelowFloor(
+			domain.WordItem("el", "μιλάω", domain.UPOSVerb, ""),
+			[]string{"Μιλώ"},
+			table,
+		),
+		"μιλάω and its surface μιλώ clear the Study frequency floor",
+	)
+
+	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
+	require.NoError(t, err)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
+	var materialState string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
+		WHERE owner_id=$1 AND language='el' AND canonical_lemma='μιλάω' AND upos='VERB'`,
+		h.owner).Scan(&materialState))
+	assert.Equal(t, string(domain.StudyMaterialPending), materialState, "planning reserves μιλάω's material above the floor")
 }
 
 // TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly

@@ -8,9 +8,9 @@ import (
 )
 
 // TestIdiomIndexVersionPinsTheCurrentRules pins the index identity today's
-// counts are stamped with: Italian and Greek match with idiom-matcher/2,
-// German with idiom-matcher/3 and French with idiom-matcher/5, so the string
-// names all three.
+// counts are stamped with: Italian matches with idiom-matcher/2, German with
+// idiom-matcher/3, French with idiom-matcher/5 and Greek with idiom-matcher/6,
+// so the string names every language's matching rules.
 func TestIdiomIndexVersionPinsTheCurrentRules(t *testing.T) {
 	for name, test := range map[string]struct {
 		dictionaryVersion    string
@@ -22,18 +22,18 @@ func TestIdiomIndexVersionPinsTheCurrentRules(t *testing.T) {
 			dictionaryVersion:    "dictionary-v1",
 			functionWordsVersion: "german-function-words/1",
 			idiomDigest:          "digest",
-			want:                 "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5|dictionary-v1|german-function-words/1|digest",
+			want:                 "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5+idiom-matcher/6|dictionary-v1|german-function-words/1|digest",
 		},
 		"versions are trimmed": {
 			dictionaryVersion:    " dictionary-v1 ",
 			functionWordsVersion: " german-function-words/1 ",
 			idiomDigest:          "digest",
-			want:                 "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5|dictionary-v1|german-function-words/1|digest",
+			want:                 "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5+idiom-matcher/6|dictionary-v1|german-function-words/1|digest",
 		},
 		"an index without a function-word list keeps its empty component": {
 			dictionaryVersion: "dictionary-v1",
 			idiomDigest:       "digest",
-			want:              "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5|dictionary-v1||digest",
+			want:              "idiom-matcher/2+idiom-matcher/3+idiom-matcher/5+idiom-matcher/6|dictionary-v1||digest",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -66,7 +66,7 @@ def test_fixture_derives_filtered_entries_and_metadata(tmp_path: Path):
     ).fetchone() == ("Wiktionary contributors; CC BY-SA 4.0 / GFDL",)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("15",)
+    ).fetchone() == ("16",)
     row = connection.execute(
         "SELECT language, lemma, upos, senses_json, gender, article, plural FROM entries WHERE lemma = 'haus'"
     ).fetchone()
@@ -488,7 +488,7 @@ def test_french_derivation_writes_no_form_of_tables(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("15",)
+    ).fetchone() == ("16",)
     tables = {
         name
         for (name,) in connection.execute(
@@ -1997,7 +1997,7 @@ def test_without_lsj_dir_the_index_still_has_every_modern_table(tmp_path: Path):
     connection = sqlite3.connect(output)
     assert connection.execute(
         "SELECT value FROM metadata WHERE key = 'index_format'"
-    ).fetchone() == ("15",)
+    ).fetchone() == ("16",)
     assert connection.execute("SELECT count(*) FROM lsj_entries").fetchone() == (0,)
     assert connection.execute("SELECT count(*) FROM metadata WHERE key = 'lsj_pin'").fetchone() == (
         0,
@@ -3111,6 +3111,73 @@ def test_french_reflexive_word_class_positions():
     assert module.idiom_reflexive_positions("de", ["sich", "erholen"]) == []
 
 
+def test_greek_weak_pronoun_word_class_positions():
+    module = load_script()
+    reviewed = module.REVIEWED_IDIOM_SOURCE
+
+    # ADR 0188 §5: a reviewed row's person-fixed indirect-object clitic is a
+    # required word class, so its position is recorded and it matches any
+    # person's clitic.
+    assert module.idiom_reflexive_positions("el", ["μου", "τη", "δίνει"], reviewed) == [0]
+    for person in ["σου", "του", "της", "μας", "σας", "τους"]:
+        assert module.idiom_reflexive_positions("el", [person, "τη", "δίνει"], reviewed) == [0]
+    # A dictionary-derived Greek headword may use του/της as an article or a
+    # possessive, so it records no class and keeps literal matching.
+    assert module.idiom_reflexive_positions("el", ["μου", "τη", "δίνει"]) == []
+    assert module.idiom_reflexive_positions("el", ["τησ", "προκοπήσ"]) == []
+    assert module.idiom_reflexive_positions("el", ["κιβωτόσ", "του", "νώε"]) == []
+    # Object clitics stay literal, not part of the class.
+    assert module.idiom_reflexive_positions("el", ["τα", "φτιάχνω"], reviewed) == []
+    assert module.idiom_reflexive_positions("el", ["την", "πατάω"], reviewed) == []
+    # The French reflexive class is unchanged, whatever the source.
+    assert module.idiom_reflexive_positions("fr", ["se", "rendre", "compte"]) == [0]
+    assert module.idiom_reflexive_positions("fr", ["se", "rendre", "compte"], reviewed) == [0]
+
+
+def test_dictionary_greek_idioms_keep_weak_pronouns_literal(tmp_path: Path):
+    module = load_script()
+
+    derive_idiom_rows(
+        module,
+        tmp_path,
+        [
+            # ADR 0188 §5: clitic idioms come from the reviewed-idioms source.
+            # A dictionary headword's μου/της/του stays a literal word, so it
+            # matches its own surface and does not become a required class.
+            {
+                "word": "μου τη δίνει",
+                "lang_code": "el",
+                "pos": "verb",
+                "senses": [{"glosses": ["to drive someone up the wall"]}],
+            },
+            {
+                "word": "της προκοπής",
+                "lang_code": "el",
+                "pos": "phrase",
+                "senses": [{"glosses": ["worthwhile"]}],
+            },
+            {
+                "word": "Κιβωτός του Νώε",
+                "lang_code": "el",
+                "pos": "phrase",
+                "senses": [{"glosses": ["Noah's ark"]}],
+            },
+        ],
+    )
+
+    connection = sqlite3.connect(tmp_path / "dictionary.sqlite")
+    rows = connection.execute(
+        "SELECT language, headword, words_json, reflexive_positions_json "
+        "FROM idiom_entries ORDER BY headword"
+    ).fetchall()
+    connection.close()
+    assert rows == [
+        ("el", "Κιβωτός του Νώε", '["κιβωτόσ","του","νώε"]', "[]"),
+        ("el", "μου τη δίνει", '["μου","τη","δίνει"]', "[]"),
+        ("el", "της προκοπής", '["τησ","προκοπήσ"]', "[]"),
+    ]
+
+
 def test_german_verb_frame_labelled_phrase_is_not_an_idiom(tmp_path: Path):
     module = load_script()
     function_words = module.load_german_function_words(module.default_german_function_words_path())
@@ -3470,12 +3537,131 @@ def test_reviewed_french_idiom_keeps_its_reflexive_class_and_reviewed_senses(tmp
     ]
 
 
+def test_reviewed_greek_idiom_keeps_its_weak_pronoun_class(tmp_path: Path):
+    module = load_script()
+    source = tmp_path / "kaikki.jsonl"
+    source.write_text("", encoding="utf-8")
+    reviewed_path = tmp_path / "reviewed_idioms.json"
+    reviewed_path.write_text(
+        json.dumps(
+            {
+                "version": "reviewed-test/3",
+                "languages": {
+                    "el": [
+                        {
+                            "headword": "μου τη δίνει",
+                            "words": ["μου", "τη", "δίνει"],
+                            "senses": [{"gloss": "to drive someone up the wall"}],
+                        }
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "dictionary.sqlite"
+
+    module.derive(
+        source,
+        output,
+        "fixture-v1",
+        reviewed_idioms=module.load_reviewed_idioms(reviewed_path),
+    )
+
+    connection = sqlite3.connect(output)
+    entry = connection.execute(
+        "SELECT language, headword, words_json, placeholder_positions_json, "
+        "reflexive_positions_json, senses_json, source, version FROM idiom_entries"
+    ).fetchall()
+    words = connection.execute(
+        "SELECT language, word, headword, upos, source FROM idiom_words ORDER BY word"
+    ).fetchall()
+    connection.close()
+
+    assert len(entry) == 1
+    (
+        language,
+        headword,
+        words_json,
+        placeholders,
+        reflexives,
+        senses_json,
+        source_name,
+        version,
+    ) = entry[0]
+    assert (language, headword) == ("el", "μου τη δίνει")
+    # ADR 0188 §5: the indirect-object clitic is a required word class, so its
+    # position is recorded; the object clitic τη keeps its literal token.
+    assert json.loads(words_json) == ["μου", "τη", "δίνει"]
+    assert json.loads(placeholders) == []
+    assert json.loads(reflexives) == [0]
+    assert (source_name, version) == ("reviewed-idioms", "reviewed-test/3")
+    assert json.loads(senses_json)[0]["Gloss"] == "to drive someone up the wall"
+    assert words == [
+        ("el", "δίνει", "μου τη δίνει", "", "reviewed-idioms"),
+        ("el", "μου", "μου τη δίνει", "", "reviewed-idioms"),
+        ("el", "τη", "μου τη δίνει", "", "reviewed-idioms"),
+    ]
+
+
+def test_committed_reviewed_greek_clitic_idioms_carry_their_reviewed_sense():
+    module = load_script()
+    reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
+    greek = reviewed.languages["el"]
+    expected = [
+        ("μου τη δίνει", "to get on someone's nerves, to irritate", [0]),
+        ("την πάτησα", "to get caught out, to be caught in the act", []),
+        ("τα φτιάχνω", "to make up, to reconcile", []),
+        ("τα καταφέρνω", "to manage, to succeed", []),
+        ("κάνω πλάκα", "to joke, to kid", []),
+        ("παίρνω τα βουνά", "to take to the hills, to run away", []),
+    ]
+
+    assert reviewed.version == "reviewed-idioms/4"
+    assert [row.headword for row in greek] == [headword for headword, _, _ in expected]
+    for row, (headword, gloss, reflexives) in zip(greek, expected, strict=True):
+        assert row.words == tuple(headword.split())
+        assert [sense.gloss for sense in row.senses] == [gloss]
+        assert [sense.evidence_id for sense in row.senses] == [f"reviewed-idioms/4:{headword}:1"]
+        matching = module.idiom_matching_words("el", list(row.words))
+        assert (
+            module.idiom_reflexive_positions("el", matching, module.REVIEWED_IDIOM_SOURCE)
+            == reflexives
+        )
+
+
+def test_greek_idiom_review_cases_cite_the_minted_reviewed_sense_ids():
+    module = load_script()
+    reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
+    by_headword = {row.headword: row for row in reviewed.languages["el"]}
+    cases_path = (
+        Path(__file__).parents[2] / "cmd" / "glossreview" / "testdata" / "idiom_review_cases.json"
+    )
+    cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+
+    greek = [case for case in cases if case["language"] == "el"]
+    assert greek
+    # ADR 0188 §5 guard: this headword would match the έχω-gap false positive
+    # the idiom-review-v6 control pins, so it stays out of the reviewed list.
+    assert "τι να σου πω" not in by_headword
+    for case in greek:
+        if case["headword"] not in {"μου τη δίνει", "την πάτησα", "τα φτιάχνω"}:
+            continue
+        row = by_headword[case["headword"]]
+        assert [evidence["evidence_id"] for evidence in case["evidence"]] == [
+            sense.evidence_id for sense in row.senses
+        ]
+        assert [evidence["gloss"] for evidence in case["evidence"]] == [
+            sense.gloss for sense in row.senses
+        ]
+
+
 def test_committed_reviewed_idiom_list_loads_every_launch_language():
     module = load_script()
 
     reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
 
-    assert reviewed.version == "reviewed-idioms/3"
+    assert reviewed.version == "reviewed-idioms/4"
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages

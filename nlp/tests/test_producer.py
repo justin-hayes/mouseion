@@ -14,6 +14,7 @@ from stanza.pipeline.core import DownloadMethod
 
 from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
+from mouseion_nlp.greek_doublets import load_greek_doublets
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     FRENCH_IMPERATIVE_HOST_LEMMAS,
@@ -1236,14 +1237,31 @@ def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> Non
     rows = _greek_parity_rows()
     assert rows, "the parity fixture must not be empty"
     for row in rows:
-        assert Producer._canonical_lemma("el", row["raw"]) == row["canonical"], row
-    canonical = {row["raw"]: row["canonical"] for row in rows}
+        assert (
+            Producer._canonical_lemma("el", row["raw"], version=row.get("version"))
+            == row["canonical"]
+        ), row
+    canonical = {row["raw"]: row["canonical"] for row in rows if "version" not in row}
     assert canonical["ΟΔΟΣ"] == canonical["οδοσ"], "final and medial sigma share one identity"
     assert canonical["πού"] != canonical["που"], "tonos is significant"
     assert canonical["προϊόν"] != canonical["προιον"], "diaeresis is significant"
     assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
     assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
     assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
+    assert canonical["ύδωρ"] == "ύδωρ", "a true diglossic pair with its own senses stays separate"
+
+
+def test_modern_greek_parity_fixture_covers_the_doublet_table() -> None:
+    """Every reviewed doublet row is pinned in the shared fixture (ADR 0188 §3)."""
+    doublets = load_greek_doublets()
+    assert doublets, "the Greek doublet table must not be empty"
+    canonical = {
+        row["raw"]: row["canonical"] for row in _greek_parity_rows() if "version" not in row
+    }
+    missing = {
+        variant: main for variant, main in doublets.items() if canonical.get(variant) != main
+    }
+    assert not missing, f"doublets absent from the parity fixture: {missing}"
 
 
 def test_greek_retags_analyzer_marked_abbreviations_as_x() -> None:
@@ -1311,7 +1329,7 @@ def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
     sentence = _greek_stub_sentence(text, tokens)
 
     assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ", "NOUN"]
-    assert sentence.tokens[1].canonical_lemma == "λέγω"
+    assert sentence.tokens[1].canonical_lemma == "λέω"
     assert sentence.tokens[4].pos == "NOUN", (
         "the all-capital Abbr=Yes marker is not an abbreviation"
     )
@@ -3576,6 +3594,98 @@ def test_greek_lemma_repair_loader_rejects_a_non_headword_target(tmp_path: Path)
 
     with pytest.raises(ValueError, match="targets non-headword"):
         load_greek_lemma_repair(path)
+
+
+def _greek_doublet_document() -> dict:
+    return {"version": "greek-doublets/1", "doublets": {"μιλώ": "μιλάω"}}
+
+
+def _write_greek_doublets(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_doublet_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", _greek_doublet_document())
+
+    assert load_greek_doublets(path) == {"μιλώ": "μιλάω"}
+
+
+def test_greek_doublet_loader_accepts_the_committed_table() -> None:
+    doublets = load_greek_doublets()
+
+    assert doublets["μιλώ"] == "μιλάω"
+    assert doublets["λέγω"] == "λέω"
+    assert "ύδωρ" not in doublets, "a true diglossic pair with its own senses stays separate"
+
+
+def test_greek_doublet_loader_rejects_an_unknown_version(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["version"] = "greek-doublets/2"
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="unknown version"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_an_empty_table(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="no doublets"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_a_self_mapping(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"μιλώ": "μιλώ"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_an_unfolded_key(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"Μιλώ": "μιλάω"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_a_non_word(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"μιλώ.": "μιλάω"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_lemma_repair_target_reads_a_doublet_variant_row() -> None:
+    """The form table is keyed by the surface before the doublet fold (§3)."""
+    assert Producer.greek_lemma_repair_target("λέγω", "λάθος", "VERB") == ("λέω", "VERB")
+
+
+def test_greek_doublet_folds_the_canonical_lemma_and_keeps_the_raw_lemma() -> None:
+    """*μιλώ* and *μιλάω* are one word, shown as the dictionary's main headword."""
+    text = "μιλώ"
+    sentence = _greek_stub_sentence(text, [token("μιλώ", word("μιλώ", "μιλώ", "VERB", None, 0, 4))])
+
+    folded = sentence.tokens[0]
+    assert folded.canonical_lemma == "μιλάω"
+    assert folded.raw_lemma == "μιλώ", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_doublet_leaves_a_diglossic_pair_distinct() -> None:
+    """*ύδωρ* and *νερό* are two words with their own glosses (ADR 0188 §3)."""
+    text = "ύδωρ"
+    sentence = _greek_stub_sentence(text, [token("ύδωρ", word("ύδωρ", "ύδωρ", "NOUN", None, 0, 4))])
+
+    assert sentence.tokens[0].canonical_lemma == "ύδωρ"
 
 
 def test_greek_lemma_repair_gives_an_invented_lemma_its_surface_headword() -> None:

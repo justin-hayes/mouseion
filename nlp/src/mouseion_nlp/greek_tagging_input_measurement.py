@@ -394,7 +394,7 @@ def run(input_path: Path, corpus_path: Path, output_path: Path) -> int:
 # The reviewed sources' SHA-256 values. The generator writes the hashes into the
 # report; set these after the first reviewed run binds the verdicts.
 REVIEWED_SAMPLE_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
-REVIEWED_CORPUS_SHA256 = "23157035a0d91de68a7ae2ef7483f24ff34d1e0aeee24b021583c1634cf65daf"
+REVIEWED_CORPUS_SHA256 = "a4167123c6050269c47f6087624a09dc733fbdfca34486645174d88a906e0e89"
 # Rows a reviewer judged a false analysis, keyed by (source, sentence number,
 # surface). A regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[str, int, str]] = frozenset(
