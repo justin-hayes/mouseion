@@ -35,7 +35,13 @@ COUNT_TABLE_RULE = "| --- | ---: |"
 # Rows a reviewer judged false positives, keyed by (sentence number, surface,
 # analyzer canonical lemma). The verdicts are part of the committed evidence,
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
-REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset()
+REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset(
+    {
+        # The participle of βρέχω ("wet"); the analyzer's lemma βρίσκω is wrong,
+        # so the listed active's surface morphology is not a mediopassive at all.
+        (1478, "βρεγμένος", "βρίσκω"),
+    }
+)
 
 
 @dataclass(frozen=True)
