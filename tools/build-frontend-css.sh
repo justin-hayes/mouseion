@@ -8,7 +8,7 @@ mkdir -p "$cache"
 tailwind_version=4.1.11
 # Renovate proposes the daisyUI version; update daisyui_sha256 from the release
 # asset before merging (ADR 0189 §8).
-daisyui_version=5.0.50
+daisyui_version=5.8.3
 daisyui_sha256=dddf3a71d5d3bf8ddc63ba207e09e9aacc1e66e4396ec828b5366f064d7033cc
 
 case "$(uname -s):$(uname -m)" in
