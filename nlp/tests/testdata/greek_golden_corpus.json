@@ -23140,45 +23140,53 @@
       },
       {
        "surface": "ΕΛΛΑΔΑ",
-       "raw_lemma": "ΕΛΛΑΔΑ",
-       "canonical_lemma": "ελλαδα",
-       "pos": "NOUN",
+       "raw_lemma": "ελλάδα",
+       "canonical_lemma": "ελλάδα",
+       "pos": "PROPN",
        "span": [
         2,
         8
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Case": "Nom",
+        "Gender": "Fem",
+        "Number": "Sing"
        },
        "dependency": "nsubj",
        "head": 5
       },
       {
        "surface": "ΕΙΝΑΙ",
-       "raw_lemma": "ΕΙΝΑΙ",
-       "canonical_lemma": "ειναι",
-       "pos": "NOUN",
+       "raw_lemma": "είμαι",
+       "canonical_lemma": "είμαι",
+       "pos": "AUX",
        "span": [
         9,
         14
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Aspect": "Imp",
+        "Mood": "Ind",
+        "Person": "3",
+        "VerbForm": "Fin",
+        "Voice": "Pass",
+        "Tense": "Pres",
+        "Number": "Sing"
        },
        "dependency": "cop",
        "head": 5
       },
       {
        "surface": "ΜΙΑ",
-       "raw_lemma": "ο",
-       "canonical_lemma": "ο",
+       "raw_lemma": "ένας",
+       "canonical_lemma": "ένασ",
        "pos": "DET",
        "span": [
         15,
         18
        ],
        "morphology": {
-        "Case": "Acc",
+        "Case": "Nom",
         "Definite": "Ind",
         "Gender": "Fem",
         "Number": "Sing",
@@ -23189,15 +23197,15 @@
       },
       {
        "surface": "ΜΙΚΡΗ",
-       "raw_lemma": "μΙΚΡος",
-       "canonical_lemma": "μικροσ",
+       "raw_lemma": "μικρός",
+       "canonical_lemma": "μικρόσ",
        "pos": "ADJ",
        "span": [
         19,
         24
        ],
        "morphology": {
-        "Case": "Acc",
+        "Case": "Nom",
         "Gender": "Fem",
         "Number": "Sing"
        },
@@ -23206,15 +23214,15 @@
       },
       {
        "surface": "ΧΩΡΑ",
-       "raw_lemma": "ΧΩΡΑ",
-       "canonical_lemma": "χωρα",
+       "raw_lemma": "χώρα",
+       "canonical_lemma": "χώρα",
        "pos": "NOUN",
        "span": [
         25,
         29
        ],
        "morphology": {
-        "Case": "Acc",
+        "Case": "Nom",
         "Gender": "Fem",
         "Number": "Sing"
        },
@@ -23236,23 +23244,25 @@
       },
       {
        "surface": "ΜΕΓΑΛΗ",
-       "raw_lemma": "ΜΕΓΑΛΗ",
-       "canonical_lemma": "μεγαλη",
-       "pos": "NOUN",
+       "raw_lemma": "μεγάλος",
+       "canonical_lemma": "μεγάλοσ",
+       "pos": "ADJ",
        "span": [
         33,
         39
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Case": "Acc",
+        "Gender": "Fem",
+        "Number": "Sing"
        },
-       "dependency": "nmod",
+       "dependency": "amod",
        "head": 8
       },
       {
        "surface": "ΙΣΤΟΡΙΑ",
-       "raw_lemma": "ΙΣΤΟΡΙΑ",
-       "canonical_lemma": "ιστορια",
+       "raw_lemma": "ιστορία",
+       "canonical_lemma": "ιστορία",
        "pos": "NOUN",
        "span": [
         40,
@@ -23297,7 +23307,7 @@
       },
       {
        "form": "ΕΛΛΑΔΑ",
-       "lemma": "ελλαδα",
+       "lemma": "ελλάδα",
        "pos": "PROPN",
        "baseline_lemma": "ελλαδα",
        "baseline_pos": "NOUN",
@@ -23306,8 +23316,7 @@
         2,
         8
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "ΕΙΝΑΙ",
@@ -23320,12 +23329,11 @@
         9,
         14
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "ΜΙΚΡΗ",
-       "lemma": "μικροσ",
+       "lemma": "μικρόσ",
        "pos": "ADJ",
        "baseline_lemma": "μικροσ",
        "baseline_pos": "ADJ",
@@ -23334,12 +23342,11 @@
         19,
         24
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΧΩΡΑ",
-       "lemma": "χωρα",
+       "lemma": "χώρα",
        "pos": "NOUN",
        "baseline_lemma": "χωρα",
        "baseline_pos": "NOUN",
@@ -23348,8 +23355,7 @@
         25,
         29
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΜΕΓΑΛΗ",
@@ -23362,12 +23368,11 @@
         33,
         39
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΙΣΤΟΡΙΑ",
-       "lemma": "ιστορια",
+       "lemma": "ιστορία",
        "pos": "NOUN",
        "baseline_lemma": "ιστορια",
        "baseline_pos": "NOUN",
@@ -23376,8 +23381,7 @@
         40,
         47
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΜΕ",
@@ -23403,8 +23407,7 @@
         15,
         18
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       }
      ]
     }
@@ -23420,14 +23423,18 @@
      "tokens": [
       {
        "surface": "ΑΘΗΝΑ",
-       "raw_lemma": "ΑΘΗΝΑ",
+       "raw_lemma": "Αθηνα",
        "canonical_lemma": "αθηνα",
-       "pos": "NOUN",
+       "pos": "PROPN",
        "span": [
         0,
         5
        ],
-       "morphology": {},
+       "morphology": {
+        "Case": "Nom",
+        "Gender": "Fem",
+        "Number": "Sing"
+       },
        "dependency": "root",
        "head": 0
       },
@@ -23446,17 +23453,15 @@
       },
       {
        "surface": "ΠΟΤΕ",
-       "raw_lemma": "ΠΟΤΕ",
+       "raw_lemma": "ποτε",
        "canonical_lemma": "ποτε",
-       "pos": "NOUN",
+       "pos": "ADV",
        "span": [
         7,
         11
        ],
-       "morphology": {
-        "Abbr": "Yes"
-       },
-       "dependency": "nsubj",
+       "morphology": {},
+       "dependency": "advmod",
        "head": 4
       },
       {
@@ -23474,15 +23479,20 @@
       },
       {
        "surface": "ΑΝΟΙΞΕΙ",
-       "raw_lemma": "ΑΝΟΙΞΕΙ",
-       "canonical_lemma": "ανοιξει",
-       "pos": "NOUN",
+       "raw_lemma": "ανοίγω",
+       "canonical_lemma": "ανοίγω",
+       "pos": "VERB",
        "span": [
         15,
         22
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Aspect": "Perf",
+        "Mood": "Ind",
+        "Person": "3",
+        "Number": "Sing",
+        "VerbForm": "Fin",
+        "Voice": "Act"
        },
        "dependency": "parataxis",
        "head": 0
@@ -23508,35 +23518,36 @@
       },
       {
        "surface": "ΝΕΟ",
-       "raw_lemma": "ΝΕΟ",
-       "canonical_lemma": "νεο",
+       "raw_lemma": "νέος",
+       "canonical_lemma": "νέοσ",
        "pos": "ADJ",
        "span": [
         26,
         29
        ],
        "morphology": {
-        "Case": "Nom",
+        "Case": "Acc",
         "Gender": "Neut",
-        "Number": "Sing",
-        "NumType": "Ord"
+        "Number": "Sing"
        },
        "dependency": "amod",
        "head": 7
       },
       {
        "surface": "ΜΟΥΣΕΙΟ",
-       "raw_lemma": "ΜΟΥΣΕΙΟ",
-       "canonical_lemma": "μουσειο",
+       "raw_lemma": "μουσείο",
+       "canonical_lemma": "μουσείο",
        "pos": "NOUN",
        "span": [
         30,
         37
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Case": "Acc",
+        "Gender": "Neut",
+        "Number": "Sing"
        },
-       "dependency": "nsubj:pass",
+       "dependency": "nsubj",
        "head": 4
       },
       {
@@ -23566,8 +23577,7 @@
         0,
         5
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "ΠΟΤΕ",
@@ -23580,8 +23590,7 @@
         7,
         11
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΑΝΟΙΞΕΙ",
@@ -23594,8 +23603,7 @@
         15,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΝΕΟ",
@@ -23608,12 +23616,11 @@
         26,
         29
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΜΟΥΣΕΙΟ",
-       "lemma": "μουσειο",
+       "lemma": "μουσείο",
        "pos": "NOUN",
        "baseline_lemma": "μουσειο",
        "baseline_pos": "NOUN",
@@ -23622,8 +23629,7 @@
         30,
         37
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΘΑ",
@@ -23646,66 +23652,70 @@
      "tokens": [
       {
        "surface": "ΚΑΝΕΙΣ",
-       "raw_lemma": "ΚΑΝΕΙΣ",
-       "canonical_lemma": "κανεισ",
-       "pos": "NOUN",
+       "raw_lemma": "κάνω",
+       "canonical_lemma": "κάνω",
+       "pos": "VERB",
        "span": [
         39,
         45
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Aspect": "Imp",
+        "Mood": "Ind",
+        "Person": "1",
+        "VerbForm": "Fin",
+        "Voice": "Act",
+        "Tense": "Pres",
+        "Number": "Sing"
        },
-       "dependency": "nsubj",
-       "head": 2
+       "dependency": "root",
+       "head": 0
       },
       {
        "surface": "ΔΕΝ",
-       "raw_lemma": "ΔΕΝ",
+       "raw_lemma": "δεν",
        "canonical_lemma": "δεν",
-       "pos": "NOUN",
+       "pos": "PART",
        "span": [
         46,
         49
        ],
-       "morphology": {
-        "Abbr": "Yes"
-       },
+       "morphology": {},
        "dependency": "advmod",
        "head": 2
       },
       {
        "surface": "ΞΕΡΕΙ",
-       "raw_lemma": "ΞΕΡΕΙ",
-       "canonical_lemma": "ξερει",
+       "raw_lemma": "ξέρω",
+       "canonical_lemma": "ξέρω",
        "pos": "VERB",
        "span": [
         50,
         55
        ],
        "morphology": {
-        "Aspect": "Perf",
+        "Aspect": "Imp",
         "Mood": "Ind",
         "Person": "3",
         "VerbForm": "Fin",
         "Voice": "Act",
-        "Tense": "Past",
+        "Tense": "Pres",
         "Number": "Sing"
        },
-       "dependency": "root",
-       "head": 2
+       "dependency": "ccomp",
+       "head": 0
       },
       {
        "surface": "ΠΟΥ",
        "raw_lemma": "που",
        "canonical_lemma": "που",
-       "pos": "ADV",
+       "pos": "SCONJ",
        "span": [
         56,
         59
        ],
        "morphology": {},
-       "dependency": "advmod",
+       "dependency": "mark",
        "head": 5
       },
       {
@@ -23723,17 +23733,23 @@
       },
       {
        "surface": "ΒΡΙΣΚΕΤΑΙ",
-       "raw_lemma": "ΒΡΙΣΚΕΤΑΙ",
-       "canonical_lemma": "βρισκεται",
-       "pos": "NOUN",
+       "raw_lemma": "βρίσκω",
+       "canonical_lemma": "βρίσκω",
+       "pos": "VERB",
        "span": [
         63,
         72
        ],
        "morphology": {
-        "Abbr": "Yes"
+        "Aspect": "Imp",
+        "Mood": "Ind",
+        "Person": "3",
+        "VerbForm": "Fin",
+        "Voice": "Pass",
+        "Tense": "Pres",
+        "Number": "Sing"
        },
-       "dependency": "xcomp",
+       "dependency": "ccomp",
        "head": 2
       },
       {
@@ -23747,7 +23763,7 @@
        ],
        "morphology": {},
        "dependency": "punct",
-       "head": 2
+       "head": 0
       }
      ],
      "multiword_tokens": [],
@@ -23777,8 +23793,7 @@
         50,
         55
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΒΡΙΣΚΕΤΑΙ",
@@ -23796,7 +23811,7 @@
       },
       {
        "form": "ΚΑΝΕΙΣ",
-       "lemma": "κανεισ",
+       "lemma": "κανένασ",
        "pos": "PRON",
        "baseline_lemma": "κανεισ",
        "baseline_pos": "NOUN",
@@ -23819,8 +23834,7 @@
         46,
         49
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       }
      ]
     }
@@ -25002,15 +25016,21 @@
      "tokens": [
       {
        "surface": "Ἡ",
-       "raw_lemma": "Ἡ",
-       "canonical_lemma": "ἡ",
-       "pos": "ADP",
+       "raw_lemma": "ο",
+       "canonical_lemma": "ο",
+       "pos": "DET",
        "span": [
         0,
         1
        ],
-       "morphology": {},
-       "dependency": "case",
+       "morphology": {
+        "Case": "Nom",
+        "Definite": "Def",
+        "Gender": "Fem",
+        "Number": "Sing",
+        "PronType": "Art"
+       },
+       "dependency": "det",
        "head": 1
       },
       {
@@ -25052,8 +25072,8 @@
       },
       {
        "surface": "ἔφτιαξε",
-       "raw_lemma": "ἔφτιάζω",
-       "canonical_lemma": "ἔφτιάζω",
+       "raw_lemma": "φτιάχνω",
+       "canonical_lemma": "φτιάχνω",
        "pos": "VERB",
        "span": [
         13,
@@ -25073,28 +25093,26 @@
       },
       {
        "surface": "ψωμὶ",
-       "raw_lemma": "ψωμὶ",
-       "canonical_lemma": "ψωμὶ",
-       "pos": "PRON",
+       "raw_lemma": "ψωμί",
+       "canonical_lemma": "ψωμί",
+       "pos": "NOUN",
        "span": [
         21,
         25
        ],
        "morphology": {
         "Case": "Acc",
-        "Person": "1",
-        "Gender": "Masc",
-        "Number": "Sing",
-        "PronType": "Prs"
+        "Gender": "Neut",
+        "Number": "Sing"
        },
        "dependency": "obj",
        "head": 3
       },
       {
        "surface": "καὶ",
-       "raw_lemma": "καὶ",
-       "canonical_lemma": "καὶ",
-       "pos": "ADP",
+       "raw_lemma": "και",
+       "canonical_lemma": "και",
+       "pos": "CCONJ",
        "span": [
         26,
         29
@@ -25105,8 +25123,8 @@
       },
       {
        "surface": "τὸ",
-       "raw_lemma": "τὸ",
-       "canonical_lemma": "τὸ",
+       "raw_lemma": "εγώ",
+       "canonical_lemma": "εγώ",
        "pos": "PRON",
        "span": [
         30,
@@ -25115,7 +25133,7 @@
        "morphology": {
         "Case": "Acc",
         "Person": "3",
-        "Gender": "Masc",
+        "Gender": "Neut",
         "Number": "Sing",
         "PronType": "Prs"
        },
@@ -25169,7 +25187,7 @@
         "Case": "Acc",
         "Definite": "Def",
         "Gender": "Neut",
-        "Number": "Sing",
+        "Number": "Plur",
         "PronType": "Art"
        },
        "dependency": "det",
@@ -25177,8 +25195,8 @@
       },
       {
        "surface": "παιδιὰ",
-       "raw_lemma": "παιδιὰ",
-       "canonical_lemma": "παιδιὰ",
+       "raw_lemma": "παιδί",
+       "canonical_lemma": "παιδί",
        "pos": "NOUN",
        "span": [
         45,
@@ -25194,15 +25212,21 @@
       },
       {
        "surface": "τῆς",
-       "raw_lemma": "εγώ",
-       "canonical_lemma": "εγώ",
-       "pos": "ADP",
+       "raw_lemma": "ο",
+       "canonical_lemma": "ο",
+       "pos": "DET",
        "span": [
         52,
         55
        ],
-       "morphology": {},
-       "dependency": "case",
+       "morphology": {
+        "Case": "Gen",
+        "Definite": "Def",
+        "Gender": "Fem",
+        "Number": "Sing",
+        "PronType": "Art"
+       },
+       "dependency": "det",
        "head": 12
       },
       {
@@ -25215,7 +25239,7 @@
         65
        ],
        "morphology": {
-        "Case": "Acc",
+        "Case": "Gen",
         "Gender": "Fem",
         "Number": "Sing"
        },
@@ -25259,8 +25283,7 @@
         0,
         1
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "ἔφτιαξε",
@@ -25273,12 +25296,11 @@
         13,
         20
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ψωμὶ",
-       "lemma": "ψωμὶ",
+       "lemma": "ψωμί",
        "pos": "NOUN",
        "baseline_lemma": "ψωμὶ",
        "baseline_pos": "PRON",
@@ -25287,12 +25309,11 @@
         21,
         25
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "καὶ",
-       "lemma": "καὶ",
+       "lemma": "και",
        "pos": "CCONJ",
        "baseline_lemma": "καὶ",
        "baseline_pos": "ADP",
@@ -25301,8 +25322,7 @@
         26,
         29
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "τὸ",
@@ -25355,8 +25375,7 @@
         45,
         51
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τῆς",
@@ -25369,8 +25388,7 @@
         52,
         55
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "γειτονιᾶς",
@@ -36228,102 +36246,6 @@
   },
   {
    "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    2,
-    8
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    9,
-    14
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    9,
-    14
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    15,
-    18
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    33,
-    39
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-02",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    33,
-    39
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    0,
-    5
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    7,
-    11
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
    "id": "or-03",
    "check": "python",
    "invariant": "upos",
@@ -36332,43 +36254,7 @@
     12,
     14
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    15,
-    22
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    15,
-    22
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    26,
-    29
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "normalisation leaves the tagger's AUX for the reviewed modal PART; no rule in this spec retags a lexical modal particle, so the reviewed label is the probe's"
   },
   {
    "scope": "target",
@@ -36380,31 +36266,7 @@
     39,
     45
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    46,
-    49
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    50,
-    55
-   ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the all-caps key ΚΑΝΕΙΣ is ambiguous (κάνεις/κανείς), so it is lowercased without a guessed accent; the tagger tags the verb κάνω and the reviewed PRON label stands as an accepted model limit"
   },
   {
    "scope": "target",
@@ -36416,7 +36278,19 @@
     63,
     72
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
+   "reason": "the mediopassive Full lemma βρίσκομαι is the #3951 identity policy; #3955 repairs the all-caps input only, so the tagger's βρίσκω stands here until #3951 lands"
+  },
+  {
+   "scope": "target",
+   "id": "or-03",
+   "check": "python",
+   "invariant": "lemma",
+   "defect": "accepted-model-limit",
+   "span": [
+    39,
+    45
+   ],
+   "reason": "the all-caps key ΚΑΝΕΙΣ is ambiguous (κάνεις/κανείς), so it is lowercased without a guessed accent; the tagger reads the verb κάνω and the reviewed PRON κανένας stands as an accepted model limit"
   },
   {
    "scope": "target",
@@ -36425,70 +36299,10 @@
    "invariant": "upos",
    "defect": "accepted-model-limit",
    "span": [
-    63,
-    72
+    56,
+    59
    ],
-   "reason": "the pinned model cannot analyse all-capital Greek, which is written without accents: it mis-tags words, vocabulary verbs included, or leaves them unlemmatised; no ticket in this spec repairs all-caps analysis, the reviewed label stands, and the #3927 policy decides only how an all-caps key is restored"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    0,
-    1
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    0,
-    1
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    13,
-    20
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    21,
-    25
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    26,
-    29
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
+   "reason": "the all-caps key ΠΟΥ is ambiguous (που/πού), so it is lowercased without a guessed accent; the tagger reads the conjunction and the reviewed ADV label stands as an accepted model limit"
   },
   {
    "scope": "target",
@@ -36500,43 +36314,7 @@
     30,
     32
    ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    45,
-    51
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    52,
-    55
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
-  },
-  {
-   "scope": "target",
-   "id": "or-07",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    52,
-    55
-   ],
-   "reason": "the pinned model, trained on monotonic Greek, mis-analyses polytonic input; the reviewed label stands, and the #3927 policy decides only how a polytonic lemma folds"
+   "reason": "polytonic τὸ folds to the dictionary's atonic το, but the tagger still gives the contextual pronoun the lemma εγώ, not the reviewed αυτός; no rule in this spec repairs it"
   },
   {
    "scope": "target",

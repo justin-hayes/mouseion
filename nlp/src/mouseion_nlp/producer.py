@@ -23,6 +23,7 @@ from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
 from .french_spelling_variants import load_french_spelling_variants
+from .greek_normalization import normalize_tagging_input
 from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
@@ -132,7 +133,12 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # touched. Later Greek producer repairs raise this version, and only this one,
 # so an existing Greek Book is offered an Analysis update without touching
 # another language.
-GREEK_NORMALIZATION_VERSION = "12"
+# Version 16 normalises the tagger's input code point for code point:
+# polytonic characters fold to monotonic, and an all-caps word lowercases with
+# its accent restored only when the committed, dictionary-derived table maps
+# its bare key to exactly one accented headword form (ADR 0188 §6). Surfaces,
+# sentence text and every source offset stay the original text's.
+GREEK_NORMALIZATION_VERSION = "16"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Per-version French history: internal/canonicalization/french.go. Version 11
 # folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
@@ -4007,9 +4013,13 @@ class Producer:
         # Stanza's tokenizer post-processor sees token texts only. Carry the
         # source text alongside the call so the French semicolon rule can tell
         # a paragraph break from an in-paragraph cut.
+        # The tagger only knows monotonic accented lower case. Greek hands it a
+        # code-point-for-code-point normalised text; the offsets still name the
+        # same characters in the original, which every surface is read from.
+        tagging_text = normalize_tagging_input(text) if self._is_greek(language) else text
         french_source = _french_source_text.set(text) if self._is_french(language) else None
         try:
-            stanza_document = pipeline(text)
+            stanza_document = pipeline(tagging_text)
         finally:
             if french_source is not None:
                 _french_source_text.reset(french_source)
@@ -4021,6 +4031,8 @@ class Producer:
                 source,
                 language,
                 split_marks[ordinal] if ordinal < len(split_marks) else frozenset(),
+                original_text=text if self._is_greek(language) else None,
+                tagging_text=tagging_text if self._is_greek(language) else None,
             )
             for ordinal, stanza_sentence in enumerate(stanza_document.sentences)
         ]
@@ -4082,12 +4094,14 @@ class Producer:
             return []
         return sorted(set(ner.get_known_tags()))
 
-    def _map_sentence(
+    def _map_sentence(  # noqa: PLR0913 - the sentence, language and source views are one mapping
         self,
         sentence: Any,
         source: SourceDocument,
         language: str,
         split_marks: frozenset[int] = frozenset(),
+        original_text: str | None = None,
+        tagging_text: str | None = None,
     ) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
@@ -4097,11 +4111,11 @@ class Producer:
             sentence_tokens = repair_french_clitic_tokens(sentence_tokens)
         if self._is_italian(language):
             sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
-        words = self._sentence_words(sentence_tokens)
+        words = self._sentence_words(sentence_tokens, original_text, tagging_text)
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
-        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words, original_text)
         recovered: set[int] = set()
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
@@ -4137,8 +4151,11 @@ class Producer:
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
+        text = sentence.text
+        if original_text is not None and 0 <= start <= end <= len(original_text):
+            text = original_text[start:end]
         return normalized_corpus_pb2.Sentence(
-            text=sentence.text,
+            text=text,
             tokens=tokens,
             location=self._location(source, start, end),
             multiword_tokens=multiword_tokens,
@@ -4146,8 +4163,18 @@ class Producer:
         )
 
     @staticmethod
-    def _sentence_words(sentence_tokens: list[Any]) -> list[Any]:
-        """Flatten each token's words, resolving offsets a word may omit."""
+    def _sentence_words(
+        sentence_tokens: list[Any],
+        original_text: str | None = None,
+        tagging_text: str | None = None,
+    ) -> list[Any]:
+        """Flatten each token's words, resolving offsets a word may omit.
+
+        A Greek document is tagged on normalised input, so a single-word token's
+        written surface is read back from the original source by its span. A
+        Multiword token keeps its expanded words' own text (the original is its
+        ``written_form``), and every other language keeps the analyzer's text.
+        """
         words = []
         for token in sentence_tokens:
             for word in token.words:
@@ -4157,6 +4184,7 @@ class Producer:
                     start = getattr(token, "start_char", 0)
                 if end is None:
                     end = getattr(token, "end_char", start + len(word.text))
+                surface = Producer._written_surface(word, start, end, original_text, tagging_text)
                 lemma = word.lemma or word.text
                 primary_lemma = _primary_lemma(lemma)
                 if not primary_lemma:
@@ -4165,10 +4193,32 @@ class Producer:
                         extra={"raw_lemma": lemma},
                     )
                     continue
-                words.append(
-                    (word, token, start, end, _clean_surface(word.text), lemma, primary_lemma)
-                )
+                words.append((word, token, start, end, surface, lemma, primary_lemma))
         return words
+
+    @staticmethod
+    def _written_surface(
+        word: Any,
+        start: int,
+        end: int,
+        original_text: str | None,
+        tagging_text: str | None,
+    ) -> str:
+        """Return a word's written surface, reading Greek back from the source.
+
+        The tagger saw normalised Greek text, so a single-word token's span
+        identifies its original written surface. A word whose span does not
+        slice the normalised text it was tagged from (a Multiword expansion, or
+        a caller's synthetic fixture) keeps the analyzer's own text.
+        """
+        if (
+            original_text is not None
+            and tagging_text is not None
+            and 0 <= start <= end <= len(original_text)
+            and tagging_text[start:end] == word.text
+        ):
+            return _clean_surface(original_text[start:end])
+        return _clean_surface(word.text)
 
     def _sentence_tokens(
         self,
@@ -4275,7 +4325,11 @@ class Producer:
         return entities
 
     def _multiword_tokens(
-        self, source: SourceDocument, sentence_tokens: list[Any], words: list[Any]
+        self,
+        source: SourceDocument,
+        sentence_tokens: list[Any],
+        words: list[Any],
+        original_text: str | None = None,
     ) -> list[Any]:
         """Map the sentence's tokens that expanded to more than one word.
 
@@ -4285,13 +4339,18 @@ class Producer:
         for ordinal, (_word, token, *_rest) in enumerate(words):
             emitted.setdefault(id(token), []).append(ordinal)
         return [
-            self._multiword_token(source, token, emitted[id(token)], words)
+            self._multiword_token(source, token, emitted[id(token)], words, original_text)
             for token in sentence_tokens
             if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
         ]
 
     def _multiword_token(
-        self, source: SourceDocument, token: Any, emitted: list[int], words: list[Any]
+        self,
+        source: SourceDocument,
+        token: Any,
+        emitted: list[int],
+        words: list[Any],
+        original_text: str | None = None,
     ) -> Any:
         """Map a Stanza token that expanded to several words.
 
@@ -4304,10 +4363,13 @@ class Producer:
             start = words[min(emitted)][2]
         if end is None:
             end = words[max(emitted)][3]
+        written_form = token.text
+        if original_text is not None and 0 <= start <= end <= len(original_text):
+            written_form = original_text[start:end]
         return normalized_corpus_pb2.MultiwordToken(
             first_word_ordinal=min(emitted),
             last_word_ordinal=max(emitted),
-            written_form=token.text,
+            written_form=written_form,
             location=self._location(source, start, end),
         )
 

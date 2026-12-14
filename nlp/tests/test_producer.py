@@ -1220,7 +1220,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "16"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -4869,6 +4869,163 @@ def test_greek_linguistic_regression_fixture() -> None:
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
 
 
+def test_greek_tagging_input_is_normalised_before_the_pipeline() -> None:
+    """The tagger reads lowercased, accented input; the emission keeps the source."""
+    original = "Η ΕΛΛΑΔΑ ΕΙΝΑΙ ΜΙΑ ΧΩΡΑ."
+    normalized = "Η ελλάδα είναι μια χώρα."
+    calls = []
+
+    def factory(_language):
+        def pipeline(text):
+            calls.append(text)
+            return SimpleNamespace(
+                sentences=[
+                    SimpleNamespace(
+                        text=normalized,
+                        tokens=[
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "Η",
+                                        "ο",
+                                        "DET",
+                                        "Case=Nom",
+                                        0,
+                                        1,
+                                        id=1,
+                                        head=5,
+                                        deprel="det",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "ελλάδα",
+                                        "ελλάδα",
+                                        "PROPN",
+                                        "Case=Nom",
+                                        2,
+                                        8,
+                                        id=2,
+                                        head=5,
+                                        deprel="nsubj",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "είναι",
+                                        "είμαι",
+                                        "AUX",
+                                        None,
+                                        9,
+                                        14,
+                                        id=3,
+                                        head=5,
+                                        deprel="cop",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "μια",
+                                        "ένας",
+                                        "DET",
+                                        "Case=Acc",
+                                        15,
+                                        18,
+                                        id=4,
+                                        head=5,
+                                        deprel="det",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word("χώρα", "χώρα", "NOUN", "Case=Acc", 19, 23, id=5, head=5)
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        ".",
+                                        ".",
+                                        "PUNCT",
+                                        None,
+                                        23,
+                                        24,
+                                        id=6,
+                                        head=5,
+                                        deprel="punct",
+                                    )
+                                ]
+                            ),
+                        ],
+                    )
+                ]
+            )
+
+        return pipeline
+
+    artifact = Producer(pipeline_factory=factory).analyze(original, "el")
+    sentence = artifact.sentences[0]
+
+    assert calls == [normalized]
+    assert sentence.text == original
+    assert [token.surface for token in sentence.tokens] == [
+        "Η",
+        "ΕΛΛΑΔΑ",
+        "ΕΙΝΑΙ",
+        "ΜΙΑ",
+        "ΧΩΡΑ",
+        ".",
+    ]
+    assert sentence.tokens[1].canonical_lemma == "ελλάδα"
+    assert sentence.tokens[1].location.start_offset == 2
+
+
+def test_greek_surface_and_multiword_written_form_come_from_the_original() -> None:
+    """Polytonic surfaces and a multiword token show the source, not the tagger's input."""
+    original = "ΣΤΟ ψωμὶ."
+    normalized = "στο ψωμί."
+
+    def factory(_language):
+        return lambda _text: SimpleNamespace(
+            sentences=[
+                SimpleNamespace(
+                    text=normalized,
+                    tokens=[
+                        token(
+                            "ΣΤΟ",
+                            word("σε", "σε", "ADP", None, 0, 3, id=1, head=3, deprel="case"),
+                            word("το", "ο", "DET", "Case=Acc", 0, 3, id=2, head=3, deprel="det"),
+                        ),
+                        SimpleNamespace(
+                            words=[word("ψωμί", "ψωμί", "NOUN", "Case=Acc", 4, 8, id=3, head=3)]
+                        ),
+                        SimpleNamespace(
+                            words=[
+                                word(".", ".", "PUNCT", None, 8, 9, id=4, head=3, deprel="punct")
+                            ]
+                        ),
+                    ],
+                )
+            ]
+        )
+
+    artifact = Producer(pipeline_factory=factory).analyze(original, "el")
+    sentence = artifact.sentences[0]
+
+    assert sentence.text == original
+    assert [token.surface for token in sentence.tokens] == ["σε", "το", "ψωμὶ", "."]
+    assert sentence.multiword_tokens[0].written_form == "ΣΤΟ"
+    assert sentence.multiword_tokens[0].location.start_offset == 0
+    assert sentence.multiword_tokens[0].location.end_offset == 3
+
+
 def test_french_model_configuration_uses_the_combined_package() -> None:
     config = model_config_for_language("fr")
 
@@ -8220,7 +8377,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "12"
+    assert producer.normalization_identity("el")[1] == "16"
     assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

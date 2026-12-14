@@ -417,8 +417,10 @@ var greekGoldenQualityControls = []greekGoldenQualityControl{
 		Accepted: true, Deictic: true,
 	},
 	{
+		// Normalised tagging input (ADR 0188 §6) turns this all-caps heading into
+		// an analyzable sentence, so the overlay now accepts it as quality evidence.
 		ID: "or-02", Text: "Η ΕΛΛΑΔΑ ΕΙΝΑΙ ΜΙΑ ΜΙΚΡΗ ΧΩΡΑ ΜΕ ΜΕΓΑΛΗ ΙΣΤΟΡΙΑ.", Target: "ΧΩΡΑ",
-		Accepted: false, Deictic: false,
+		Accepted: true, Deictic: false,
 	},
 }
 
