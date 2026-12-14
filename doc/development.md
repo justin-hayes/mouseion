@@ -954,6 +954,7 @@ commit, failing when a shipped migration was edited, deleted or renamed.
 | Migrations (`migrations/**`) | Go and regeneration | run | run |
 | Go dependencies (`go.mod`, `go.sum`) | Go and regeneration | run | run |
 | Python dependencies (`nlp/pyproject.toml`, `nlp/uv.lock`) | Python and regeneration | skipped | skipped |
+| Renovate config (`renovate.json5`) | every check | run | run |
 | Build tooling, workflow, unmatched paths, manual dispatch | every check | run | run |
 
 The `lua` class gates its own job, "KOReader plugin lint and test", which runs

@@ -134,6 +134,8 @@ expect "Python dependency declaration runs generated and python checks" "build g
   nlp/pyproject.toml
 expect "build tooling runs every check, but neither gated job check" "$ALL" \
   Makefile
+expect "renovate config runs every check" "$ALL" \
+  renovate.json5
 expect "tools change runs every check and the tools tests" "$ALL tools" \
   tools/ci-changes.sh
 expect "a tools test change runs every check and the tools tests" "$ALL tools" \
