@@ -29302,7 +29302,8 @@
         "Number": "Sing"
        },
        "dependency": "root",
-       "head": 6
+       "head": 6,
+       "reviewed": true
       },
       {
        "surface": "τα",
@@ -29321,7 +29322,8 @@
         "PronType": "Art"
        },
        "dependency": "det",
-       "head": 8
+       "head": 8,
+       "reviewed": true
       },
       {
        "surface": "βουνά",
@@ -29338,7 +29340,8 @@
         "Number": "Plur"
        },
        "dependency": "obj",
-       "head": 6
+       "head": 6,
+       "reviewed": true
       },
       {
        "surface": "·",
@@ -29623,6 +29626,15 @@
       }
      ]
     }
+   ],
+   "idioms": [
+    {
+     "headword": "πήρε τα βουνά",
+     "span": [
+      27,
+      40
+     ]
+    }
    ]
   },
   {
@@ -29718,7 +29730,8 @@
         "Number": "Sing"
        },
        "dependency": "root",
-       "head": 4
+       "head": 4,
+       "reviewed": true
       },
       {
        "surface": "πλάκα",
@@ -29952,6 +29965,15 @@
        ],
        "vocabulary": true
       }
+     ]
+    }
+   ],
+   "idioms": [
+    {
+     "headword": "κάνει πλάκα",
+     "span": [
+      19,
+      30
      ]
     }
    ]
@@ -30380,7 +30402,8 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 1
+       "head": 1,
+       "reviewed": true
       },
       {
        "surface": "πάτησα",
@@ -30401,7 +30424,8 @@
         "Number": "Sing"
        },
        "dependency": "root",
-       "head": 1
+       "head": 1,
+       "reviewed": true
       },
       {
        "surface": ":",
@@ -30879,6 +30903,15 @@
       }
      ]
     }
+   ],
+   "idioms": [
+    {
+     "headword": "Την πάτησα",
+     "span": [
+      0,
+      10
+     ]
+    }
    ]
   },
   {
@@ -30991,7 +31024,8 @@
         "PronType": "Prs"
        },
        "dependency": "expl",
-       "head": 6
+       "head": 6,
+       "reviewed": true
       },
       {
        "surface": "έφτιαξαν",
@@ -31012,7 +31046,8 @@
         "Number": "Plur"
        },
        "dependency": "root",
-       "head": 6
+       "head": 6,
+       "reviewed": true
       },
       {
        "surface": "το",
@@ -31315,6 +31350,15 @@
       }
      ]
     }
+   ],
+   "idioms": [
+    {
+     "headword": "τα έφτιαξαν",
+     "span": [
+      19,
+      30
+     ]
+    }
    ]
   },
   {
@@ -31451,7 +31495,8 @@
         "PronType": "Prs"
        },
        "dependency": "obj",
-       "head": 8
+       "head": 8,
+       "reviewed": true
       },
       {
        "surface": "κατάφερε",
@@ -31704,6 +31749,15 @@
        ],
        "vocabulary": true
       }
+     ]
+    }
+   ],
+   "idioms": [
+    {
+     "headword": "τα κατάφερε",
+     "span": [
+      36,
+      47
      ]
     }
    ]
