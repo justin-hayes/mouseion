@@ -2,7 +2,10 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,6 +23,33 @@ const (
 	// PrimerSpanLong is about 60 pages: the whole Upcoming text.
 	PrimerSpanLong = 15000
 )
+
+// studyPrimerWordsPerPage is how many word tokens a page is taken to hold when
+// a span is labelled by approximate pages (ADR 0190 §2).
+const studyPrimerWordsPerPage = 250
+
+// StudyPrimerSpans are the spans a Primer session may cover, in the order the
+// picker offers them: short, default, long (ADR 0190 §2).
+var StudyPrimerSpans = []int{PrimerSpanShort, PrimerSpanDefault, PrimerSpanLong}
+
+// StudyPrimerSpanPages is a span's approximate page count at 250 word tokens a
+// page, rounded to the nearest five so the labels read about 10, 25 and 60
+// (ADR 0190 §2).
+func StudyPrimerSpanPages(span int) int {
+	pages := span / studyPrimerWordsPerPage
+	return max(5, (pages+2)/5*5)
+}
+
+// ParseStudyPrimerSpan reads the span a Primer form posted. Only the three named
+// spans are offered, so any other value is rejected rather than clamped
+// (ADR 0190 §2).
+func ParseStudyPrimerSpan(text string) (int, bool) {
+	span, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || !slices.Contains(StudyPrimerSpans, span) {
+		return 0, false
+	}
+	return span, true
+}
 
 // PrimerBatchSize is how many Primer words one Primer batch holds (ADR 0178 §4).
 const PrimerBatchSize = 10
@@ -357,6 +387,28 @@ func studyPrimerBefore(a, b StudyPrimerWord) bool {
 		StudyCandidate{StudyItem: a.StudyItem},
 		StudyCandidate{StudyItem: b.StudyItem},
 	)
+}
+
+// StudyPrimerSessionItems returns the cards a Primer session holds: every ready
+// ranked Primer word, in rank order, with its material. There is no size cap
+// (ADR 0190 §3); a word whose material is not ready yet is left for a later
+// session. The slice is empty when the span holds no ready word.
+func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) []StudyBatchItem {
+	ready := make(map[StudyItem]string, len(material))
+	for _, item := range material {
+		if item.State == StudyMaterialReady {
+			ready[item.StudyItem] = item.ID
+		}
+	}
+	items := make([]StudyBatchItem, 0, len(words))
+	for _, word := range words {
+		id, ok := ready[word.StudyItem]
+		if !word.Ready || !ok {
+			continue
+		}
+		items = append(items, StudyBatchItem{StudyItem: word.StudyItem, MaterialID: id})
+	}
+	return items
 }
 
 // StudyPrimerTargets returns the first PrimerPreparationTarget ranked words:

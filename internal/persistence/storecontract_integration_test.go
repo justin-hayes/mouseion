@@ -522,6 +522,18 @@ func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, 
 	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
 }
 
+func (h *postgresHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.StartStudyPrimerSession(h.ctx, owner, language, span, now, words)
+}
+
+func (h *postgresHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	return h.store.StudyPrimerSession(h.ctx, owner, language, batchID)
+}
+
+func (h *postgresHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	return h.store.StudyPrimerSessionCards(h.ctx, owner, language, batchID)
+}
+
 func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {
 	return h.store.DeclineStudyBatch(h.ctx, owner, language, studyDay, batchLimit)
 }

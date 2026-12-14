@@ -133,14 +133,23 @@ func (s *Store) SeedPrimerScenario(owner string) error {
 	return nil
 }
 
-// StudyPrimerBatchLedger reports the Primer batches offered, taken and declined
-// on a Study day.
+// SeedPrimingScenario gives German the same twelve ready Primer words as
+// SeedPrimerScenario, for the Priming browser spec: the Study page links to
+// Priming with the source Book and the default span's count, and a session
+// serves the words it holds.
+func (s *Store) SeedPrimingScenario(owner string) error {
+	return s.SeedPrimerScenario(owner)
+}
+
+// StudyPrimerBatchLedger reports Today's Primer batches offered, taken and
+// declined on a Study day. A Primer session has a span and takes no part: the
+// ledger is Today's alone (ADR 0190 §1, §10).
 func (s *Store) StudyPrimerBatchLedger(_ context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ledger := domain.StudyPrimerBatchLedger{StudyDay: studyDay}
 	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID != owner || batch.Language != canonicalization.NormalizeLanguage(language) || batch.StudyDay != studyDay {
+		if batch.OwnerID != owner || batch.Language != canonicalization.NormalizeLanguage(language) || batch.StudyDay != studyDay || batch.Span != 0 {
 			continue
 		}
 		ledger.Offered++
@@ -155,14 +164,16 @@ func (s *Store) StudyPrimerBatchLedger(_ context.Context, owner, language, study
 	return ledger, nil
 }
 
-// RecordStudyPrimerBatchOffer returns the day's open offer, recording one when
-// none is open. Showing the same offer again changes nothing.
+// RecordStudyPrimerBatchOffer returns the day's open Today offer, recording one
+// when none is open. Showing the same offer again changes nothing. A session is
+// never on offer (ADR 0190 §10).
 func (s *Store) RecordStudyPrimerBatchOffer(_ context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
 	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay && batch.Outcome == domain.StudyPrimerBatchOffered {
+		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay &&
+			batch.Outcome == domain.StudyPrimerBatchOffered && batch.Span == 0 {
 			return batch, nil
 		}
 	}
@@ -190,17 +201,83 @@ func (s *Store) TakeStudyPrimerBatch(_ context.Context, owner, language string, 
 	if err != nil {
 		return domain.StudyPrimerBatch{}, err
 	}
+	s.appendPrimerCardsLocked(batch, words)
+	return batch, nil
+}
+
+// StartStudyPrimerSession records a Primer session and its cards: taken with the
+// span the learner chose, both timestamps its start. The cards are one per ready
+// ranked word, in rank order, with no size cap; a session with no ready word is
+// still recorded (ADR 0190 §3, §10).
+func (s *Store) StartStudyPrimerSession(_ context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	batch := domain.StudyPrimerBatch{
+		ID:         fmt.Sprintf("fixture-primer-session-%d", len(s.studyPrimerSessions)+1),
+		OwnerID:    owner,
+		Language:   language,
+		StudyDay:   domain.StudyDay(now),
+		Outcome:    domain.StudyPrimerBatchTaken,
+		Span:       span,
+		OfferedAt:  now.UTC(),
+		AnsweredAt: now.UTC(),
+	}
+	s.studyPrimerSessions = append(s.studyPrimerSessions, batch)
+	s.appendPrimerCardsLocked(batch, words)
+	return batch, nil
+}
+
+// StudyPrimerSession reads one named session. A batch that is not the learner's,
+// not in the language, or not started as a session is errNotFound.
+func (s *Store) StudyPrimerSession(_ context.Context, owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, batch := range s.studyPrimerSessions {
+		if batch.OwnerID == owner && batch.Language == canonicalization.NormalizeLanguage(language) && batch.ID == batchID {
+			return batch, nil
+		}
+	}
+	return domain.StudyPrimerBatch{}, errNotFound
+}
+
+// StudyPrimerSessionCards returns one named session's cards in rank order. A
+// batch that is not the learner's, not in the language, or not a session is
+// errNotFound; a session whose words were none ready holds no cards.
+func (s *Store) StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	if _, err := s.StudyPrimerSession(ctx, owner, language, batchID); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var cards []domain.StudyPrimerCard
+	for _, card := range s.studyPrimerCards {
+		if card.OwnerID == owner && card.BatchID == batchID {
+			cards = append(cards, card)
+		}
+	}
+	sort.SliceStable(cards, func(i, j int) bool {
+		if cards[i].Position != cards[j].Position {
+			return cards[i].Position < cards[j].Position
+		}
+		return cards[i].ID < cards[j].ID
+	})
+	return cards, nil
+}
+
+// appendPrimerCardsLocked writes one card per word, in the order given, as its
+// position. The caller holds s.mu.
+func (s *Store) appendPrimerCardsLocked(batch domain.StudyPrimerBatch, words []domain.StudyBatchItem) {
 	for position, word := range words {
 		s.studyPrimerCards = append(s.studyPrimerCards, domain.StudyPrimerCard{
 			ID:         fmt.Sprintf("fixture-primer-card-%d", len(s.studyPrimerCards)+1),
-			OwnerID:    owner,
-			BatchID:    batchID,
+			OwnerID:    batch.OwnerID,
+			BatchID:    batch.ID,
 			StudyItem:  domain.WordItem(batch.Language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator),
 			MaterialID: word.MaterialID,
 			Position:   position,
 		})
 	}
-	return batch, nil
 }
 
 // DeclineStudyPrimerBatch marks the day's offered batch declined. It writes no
@@ -229,36 +306,38 @@ func (s *Store) decidePrimerBatchLocked(owner, language string, now time.Time, b
 	return *batch, nil
 }
 
-// openPrimerBatchIndexLocked is the index of the offered batch, or -1. The
+// openPrimerBatchIndexLocked is the index of Today's offered batch, or -1. The
 // caller holds s.mu.
 func (s *Store) openPrimerBatchIndexLocked(owner, language, batchID string) int {
 	for i, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.ID == batchID && batch.Outcome == domain.StudyPrimerBatchOffered {
+		if batch.OwnerID == owner && batch.Language == language && batch.ID == batchID &&
+			batch.Outcome == domain.StudyPrimerBatchOffered && batch.Span == 0 {
 			return i
 		}
 	}
 	return -1
 }
 
-// primerDecidedLocked counts the day's taken and declined batches. The caller
-// holds s.mu.
+// primerDecidedLocked counts the day's taken and declined Today batches. A
+// session takes no part (ADR 0190 §10). The caller holds s.mu.
 func (s *Store) primerDecidedLocked(owner, language, studyDay string) int {
 	decided := 0
 	for _, batch := range s.studyPrimerBatches {
 		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay &&
-			batch.Outcome != domain.StudyPrimerBatchOffered {
+			batch.Span == 0 && batch.Outcome != domain.StudyPrimerBatchOffered {
 			decided++
 		}
 	}
 	return decided
 }
 
-// ListStudyPrimerCards returns the cards of the language's taken Primer batches
-// on the Study day, oldest batch first and in position order.
+// ListStudyPrimerCards returns the cards of the language's taken Today Primer
+// batches on the Study day, oldest batch first and in position order. A session
+// has a span and is not served as a Today batch (ADR 0190 §10).
 func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), studyDay)
+	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), studyDay, true)
 	var cards []domain.StudyPrimerCard
 	for _, card := range s.studyPrimerCards {
 		if card.OwnerID == owner && batches[card.BatchID].ID != "" {
@@ -310,11 +389,12 @@ func (s *Store) DiscardStudyPrimerCard(_ context.Context, owner, language, cardI
 
 // ListStudyPrimerCardRecords returns every Primer card of the language with its
 // batch's Study day and first answer, the inputs Primer selection reads across
-// Study days (ADR 0178 §5). A declined batch has no cards.
+// Study days (ADR 0178 §5). A Today batch and a session both contribute: a
+// first-showing Got it retires the word in either (ADR 0190 §7).
 func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), "")
+	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), "", false)
 	var records []domain.StudyPrimerCardRecord
 	for _, card := range s.studyPrimerCards {
 		batch, ok := batches[card.BatchID]
@@ -329,17 +409,28 @@ func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language st
 }
 
 // takenPrimerBatchesLocked is the learner's taken batches in the language,
-// keyed by ID. An empty studyDay takes every day. The caller holds s.mu.
-func (s *Store) takenPrimerBatchesLocked(owner, language, studyDay string) map[string]domain.StudyPrimerBatch {
+// keyed by ID. An empty studyDay takes every day. todayOnly takes Today's
+// batches alone, leaving sessions out. The caller holds s.mu.
+func (s *Store) takenPrimerBatchesLocked(owner, language, studyDay string, todayOnly bool) map[string]domain.StudyPrimerBatch {
 	batches := map[string]domain.StudyPrimerBatch{}
-	for _, batch := range s.studyPrimerBatches {
+	add := func(batch domain.StudyPrimerBatch) {
 		if batch.OwnerID != owner || batch.Language != language || batch.Outcome != domain.StudyPrimerBatchTaken {
-			continue
+			return
 		}
 		if studyDay != "" && batch.StudyDay != studyDay {
-			continue
+			return
 		}
 		batches[batch.ID] = batch
+	}
+	for _, batch := range s.studyPrimerBatches {
+		if !todayOnly || batch.Span == 0 {
+			add(batch)
+		}
+	}
+	if !todayOnly {
+		for _, batch := range s.studyPrimerSessions {
+			add(batch)
+		}
 	}
 	return batches
 }

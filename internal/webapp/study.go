@@ -209,10 +209,17 @@ type studyPageView struct {
 	Card *studyCardView
 	// PrimerCard is the Primer card to answer and PrimerBatch its place in the
 	// taken batch; PrimerOffer is the Primer batch on offer. At most one of
-	// PrimerCard and PrimerOffer is set, and neither with Card.
-	PrimerCard  *studyPrimerCardView
-	PrimerBatch *studyBatchProgressView
-	PrimerOffer *studyPrimerOfferView
+	// PrimerCard and PrimerOffer is set, and neither with Card. PrimerSession is
+	// the ID of the Primer session the card belongs to, which every form then
+	// carries; it is empty on Today's Primer card (ADR 0190 §3).
+	PrimerCard      *studyPrimerCardView
+	PrimerBatch     *studyBatchProgressView
+	PrimerOffer     *studyPrimerOfferView
+	PrimerSessionID string
+	// PrimerSessionSpan is the session's span in word tokens and
+	// PrimerSessionTotal its cards after discards, zero when none was ready.
+	PrimerSessionSpan  int
+	PrimerSessionTotal int
 	// Production is the Production card to show now, if one is chosen: a Keep
 	// going card for a Mature word (ADR 0166). At most one of Card, Production
 	// and Reported is set.
@@ -284,6 +291,11 @@ type studyPageView struct {
 	// screened in the language.
 	ScreeningWaiting  int
 	ScreeningScreened int
+	// PrimingBook is the source Book's title and PrimerWords the default span's
+	// Primer word count; either being empty leaves the Priming link out
+	// (ADR 0190 §9).
+	PrimingBook string
+	PrimerWords int
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -532,6 +544,7 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	// details page, which shows the link, that pays for it.
 	if !studyFocused(*view) {
 		h.loadStudyScreeningLink(r.Context(), owner, view)
+		h.loadStudyPrimingLink(r.Context(), owner, view)
 	}
 	return nil
 }

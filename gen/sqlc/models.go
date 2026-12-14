@@ -1065,6 +1065,7 @@ type StudyPrimerBatch struct {
 	AnsweredAt pgtype.Timestamptz
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Span       pgtype.Int4
 }
 
 type StudyPrimerCard struct {

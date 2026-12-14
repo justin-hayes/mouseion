@@ -370,11 +370,15 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
 
 ### Priming
 
+Priming is available beside Today's Primer batches (#4028): the span choice, a
+Primer session's span and cards, and leaving early are implemented. The rest of
+this section follows as its tickets land.
+
 Proposed in
 [ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md);
-not yet implemented. Until it is, Primer batches work as above. It keeps ADR
-0178's Primer words and Primer card, and changes where and how much the learner
-primes.
+not yet fully implemented. Until it is, Primer batches work as above. It keeps
+ADR 0178's Primer words and Primer card, and changes where and how much the
+learner primes.
 
 - **Its own surface.** **Priming** stands beside Screening, linked from the
   language's Study page with the source Book and the number of Primer words in

@@ -201,6 +201,76 @@ func (s *PostgresStore) TakeStudyPrimerBatch(ctx context.Context, owner, languag
 	return batch, nil
 }
 
+// StartStudyPrimerSession records a Primer session and its cards. The session is
+// written taken with the span the learner chose, in word tokens, and both
+// timestamps are the start, since starting is the decision to take it
+// (ADR 0190 §3, §10). Cards are one per ready ranked word, in rank order, with
+// no size cap. A session with no ready word is still recorded: the learner
+// chose a span, and the session view says nothing is ready yet.
+func (s *PostgresStore) StartStudyPrimerSession(ctx context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	day, err := studyDayDate(domain.StudyDay(now))
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	var batch domain.StudyPrimerBatch
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		row, err := sqlcgen.New(tx).InsertStudyPrimerSession(ctx, sqlcgen.InsertStudyPrimerSessionParams{
+			Owner: owner, Language: language, StudyDay: day, Span: span, Now: now.UTC(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert study primer session: %w", err)
+		}
+		batch = studyPrimerBatchFromRow(row)
+		return insertStudyPrimerCards(ctx, sqlcgen.New(tx), owner, language, batch.ID, words)
+	})
+	if err != nil {
+		return domain.StudyPrimerBatch{}, err
+	}
+	return batch, nil
+}
+
+// StudyPrimerSession reads one named Primer session. A batch that is not the
+// learner's, is not in the language, or was not started as a session is
+// ErrNotFound. Sessions are addressed by the ID starting them returned, never
+// as "the latest" (ADR 0190 §3).
+func (s *PostgresStore) StudyPrimerSession(ctx context.Context, owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	if !validUUID(batchID) {
+		return domain.StudyPrimerBatch{}, ErrNotFound
+	}
+	row, err := sqlcgen.New(s.pool).GetStudyPrimerSession(ctx, sqlcgen.GetStudyPrimerSessionParams{
+		Owner: owner, ID: batchID, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyPrimerBatch{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyPrimerBatch{}, fmt.Errorf("get study primer session: %w", err)
+	}
+	return studyPrimerBatchFromRow(row), nil
+}
+
+// StudyPrimerSessionCards returns one named session's cards in rank order. A
+// batch that is not the learner's, is not in the language, or was not started
+// as a session is ErrNotFound; a session whose words were none ready holds no
+// cards.
+func (s *PostgresStore) StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	if _, err := s.StudyPrimerSession(ctx, owner, language, batchID); err != nil {
+		return nil, err
+	}
+	rows, err := sqlcgen.New(s.pool).ListStudyPrimerSessionCards(ctx, sqlcgen.ListStudyPrimerSessionCardsParams{
+		Owner: owner, Batch: batchID, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study primer session cards: %w", err)
+	}
+	cards := make([]domain.StudyPrimerCard, 0, len(rows))
+	for _, row := range rows {
+		cards = append(cards, studyPrimerCardFromRow(row))
+	}
+	return cards, nil
+}
+
 // decideStudyPrimerBatch marks the day's offered batch with its outcome, under
 // the day's cap on batches taken or declined. One query serves both decisions,
 // so the cap and the offer rules are checked in one place. No row updated is
@@ -372,6 +442,9 @@ func studyPrimerBatchFromRow(row sqlcgen.StudyPrimerBatch) domain.StudyPrimerBat
 	batch := domain.StudyPrimerBatch{
 		ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
 		StudyDay: row.StudyDay.Time.Format(time.DateOnly), Outcome: outcome, OfferedAt: row.OfferedAt,
+	}
+	if row.Span.Valid {
+		batch.Span = int(row.Span.Int32)
 	}
 	if row.AnsweredAt.Valid {
 		batch.AnsweredAt = row.AnsweredAt.Time
