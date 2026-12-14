@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.16.0
@@ -74,7 +74,7 @@ python-test-preflight:
 		exit 1; \
 	}
 
-test: python-test-preflight js-preflight go-tmp
+test: python-test-preflight go-tmp
 	go test $(RACE_FLAG) ./...
 	PYTHONPATH=nlp/src:gen/python $(VENV_BIN)/pytest -q nlp/tests
 	$(MAKE) test-js
@@ -82,14 +82,8 @@ test: python-test-preflight js-preflight go-tmp
 # First-party JavaScript unit tests (Node's built-in runner, no npm packages).
 JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js internal/webapp/static/test/layout.test.js internal/webapp/static/test/my-books.test.js
 
-js-preflight:
-	@command -v node >/dev/null 2>&1 || { \
-		printf '%s\n' "node (20 or newer) is required for the JavaScript unit tests but is not on PATH." >&2; \
-		exit 1; \
-	}
-
-test-js: js-preflight
-	node --test $(JS_TESTS)
+test-js: tools
+	$(MISE_PATH) node --test $(JS_TESTS)
 
 # Opt-in French release gate. The pinned-model golden check is excluded from
 # `make test` (CI saves no models); run it against a provisioned directory with
@@ -157,19 +151,20 @@ test-budget: go-tmp
 # plugin's tests need only the standard library and their stubs, so they run
 # under the NLP environment's pytest-cov. The Python and JavaScript reports are
 # written first, before the Go integration run, which needs a database. Fails
-# before any test runs when the Python environment or node is missing. CI's
-# "Build and test" job runs coverage-python and coverage-js as its Python and
-# JavaScript tests, so their reports reach the pull-request analysis.
+# before any test runs when the Python environment is missing; the JavaScript
+# target installs the locked Node through `tools`. CI's "Build and test" job
+# runs coverage-python and coverage-js as its Python and JavaScript tests, so
+# their reports reach the pull-request analysis.
 coverage-python: python-test-preflight
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
 	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
 
-coverage-js: js-preflight
+coverage-js: tools
 	mkdir -p $(COVERAGE_DIR)
-	node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
+	$(MISE_PATH) node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
 
-coverage: python-test-preflight js-preflight
+coverage: python-test-preflight
 	$(MAKE) coverage-python coverage-js
 	$(MAKE) test-go GO_COVERAGE=1
 	$(MAKE) test-integration GO_COVERAGE=1
@@ -667,32 +662,31 @@ gen: go-tmp
 	$(VENV_BIN)/python -m grpc_tools.protoc -I proto --grpc_python_out=gen/python $(PROTO_FILE)
 	touch gen/python/mouseion/__init__.py gen/python/mouseion/v1/__init__.py
 
-browser-smoke:
-	cd e2e && npm ci --ignore-scripts && npx playwright install chromium webkit && npx playwright test
+browser-smoke: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install chromium webkit && npx playwright test
 
 # Documentation screenshots of My Books and Reading on an isolated stack (not
 # part of browser-smoke or CI). See e2e/screenshot/run.mjs. `screenshot-my-books-clean`
 # removes the screenshot project's containers and volumes.
 # Checked before any install or download so a missing prerequisite fails fast.
-SCREENSHOT_PREFLIGHT = command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' || { printf '%s\n' 'Node.js 20 or newer with npm is required for the screenshot; install it and rerun.' >&2; exit 1; }; \
-	docker info >/dev/null 2>&1 || { printf '%s\n' 'Docker is unavailable. Start the Docker daemon and make sure this user can run docker, then rerun.' >&2; exit 1; }; \
+SCREENSHOT_PREFLIGHT = docker info >/dev/null 2>&1 || { printf '%s\n' 'Docker is unavailable. Start the Docker daemon and make sure this user can run docker, then rerun.' >&2; exit 1; }; \
 	docker compose version >/dev/null 2>&1 || { printf '%s\n' 'Docker Compose v2 is unavailable. Install the Docker Compose plugin (v2.24.4 or newer) and rerun.' >&2; exit 1; }
 
-screenshot-my-books:
-	$(SCREENSHOT_PREFLIGHT)
-	cd e2e && npm ci --ignore-scripts && npx playwright install chromium && node screenshot/run.mjs
+screenshot-my-books: tools
+	$(MISE_PATH) $(SCREENSHOT_PREFLIGHT)
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install chromium && node screenshot/run.mjs
 
-screenshot-my-books-clean:
-	$(SCREENSHOT_PREFLIGHT)
-	cd e2e && npm ci --ignore-scripts && node screenshot/run.mjs --clean
+screenshot-my-books-clean: tools
+	$(MISE_PATH) $(SCREENSHOT_PREFLIGHT)
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && node screenshot/run.mjs --clean
 
-browser-smoke-webkit:
-	cd e2e && npm ci --ignore-scripts && npx playwright install webkit && npx playwright test --project='webkit-*'
+browser-smoke-webkit: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install webkit && npx playwright test --project='webkit-*'
 
 # Type-checks the Playwright specs, support code and configuration without
 # launching a browser.
-e2e-typecheck:
-	cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
+e2e-typecheck: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
 
 dev: go-tmp
 	go run ./cmd/server

@@ -9,8 +9,6 @@
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md §10.
 Makefile sqlc existing duplicate pin; removed by the cutover spec (#4004-#4012)
 Makefile golangci-lint existing duplicate pin; removed by the cutover spec (#4004-#4012)
-.github/workflows/ci.yml node Build-and-test Set up Node node-version input; removed by the cutover spec (#4004-#4012)
-.github/workflows/ci.yml node Browser-smoke-shard Set up Node node-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml protoc Build-and-test protoc release download; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml sqlc Build-and-test setup-sqlc sqlc-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml golangci-lint Golangci release download; removed by the cutover spec (#4004-#4012)
