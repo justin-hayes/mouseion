@@ -278,9 +278,9 @@ jobs:
       # Python
       # ------------------------------------------------------------------
 
-      - name: Set up Python 3.13
+      - name: Set up Python
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
-        run: uv python install 3.13
+        run: uv python install
 
       # Fails when nlp/pyproject.toml and nlp/uv.lock disagree; run `uv lock` to fix.
       - name: Check Python lock
@@ -296,7 +296,6 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
             --project nlp \
-            --python 3.13 \
             --locked \
             --no-build \
             --group dev
@@ -401,7 +400,7 @@ jobs:
 
       # The Study frequency tables are generated from the pinned wordfreq
       # release in a throwaway uv environment, never from nlp/uv.lock (ADR 0160);
-      # CI reproduces the committed bytes. Python 3.13 is set up above; uv comes
+      # CI reproduces the committed bytes. Python is set up above; uv comes
       # from mise in the Makefile target.
       - name: Verify Study frequency tables
         if: needs.changes.outputs.generated == 'true'

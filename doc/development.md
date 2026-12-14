@@ -11,7 +11,9 @@ How to build, test, and change Mouseion. For running an installation, see the
   `mise.lock` ([ADR 0189](adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md)).
   The per-tool instructions below still work.
 - Go 1.27.5
-- Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (3.14 needs
+- Python: the exact interpreter is in `.python-version`, read by uv for
+  `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
+  in `nlp/pyproject.toml` stays the package's compatibility range (3.14 needs
   a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
 - Protobuf compiler 29.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
@@ -1022,7 +1024,8 @@ vulnerability fixes").
 - **What it updates:** Go modules in `go.mod`, including the `tool` directives
   (`gomod`; indirect modules are listed but not updated); `nlp/pyproject.toml`
   together with `nlp/uv.lock` (`pep621`; the lock is regenerated with the uv
-  version `mise.toml` pins); the browser suite's npm packages in `e2e/` (`npm`);
+  version `mise.toml` pins); the Python interpreter in `.python-version`
+  (`pyenv`); the browser suite's npm packages in `e2e/` (`npm`);
   the base images in `Dockerfile` and `nlp/Dockerfile` (`dockerfile`); the
   `compose.yaml` images (`docker-compose`); actions, runner labels and
   `setup-*` versions in the workflows (`github-actions`); the tools in
@@ -1109,7 +1112,7 @@ naming this section.
 | Hold | Applies to | Lift when |
 | --- | --- | --- |
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
-| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version` (once the cutover adds it), and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
+| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
 | Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
 
 ### Manual bumps

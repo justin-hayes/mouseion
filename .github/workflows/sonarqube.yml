@@ -66,8 +66,8 @@ jobs:
 
       # make coverage runs the NLP tests, so it needs the same Python environment
       # as ci.yml. Its preflight fails fast when this environment is missing.
-      - name: Set up Python 3.13
-        run: uv python install 3.13
+      - name: Set up Python
+        run: uv python install
 
       # Installs only from nlp/uv.lock, the same locked, binary-only environment
       # as ci.yml. The NLP package is never installed: the tests import it from
@@ -76,7 +76,6 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
             --project nlp \
-            --python 3.13 \
             --locked \
             --no-build \
             --group dev

@@ -59,7 +59,7 @@ go-tmp: templ-if-installed
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
 setup: tools
-	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python 3.13 --locked --no-build --group dev
+	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --locked --no-build --group dev
 
 build: go-tmp
 	go build ./...
@@ -212,7 +212,7 @@ lint-go: go-tmp
 # same target when plugin files change.
 CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
-CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
+CALIBRE_PLUGIN_UV := $(UV) run --no-project --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
 calibre-plugin-check: tools
 	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
@@ -268,7 +268,7 @@ COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
 python-complexity: tools
-	$(MISE_PATH) $(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+	$(MISE_PATH) $(UV) tool run complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 # First-party JavaScript is linted and format-checked by the pinned Biome
 # binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
@@ -629,7 +629,7 @@ verify-classical-manifest: go-tmp
 # throwaway environment, never from nlp/uv.lock (ADR 0160 decision 7). The data
 # is frozen, so a rerun needs no network after the first cached install.
 STUDY_FREQUENCY_WORDFREQ := 3.1.1
-STUDY_FREQUENCY_UV := $(UV) run --no-project --python 3.13 --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
+STUDY_FREQUENCY_UV := $(UV) run --no-project --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
 
 study-frequency-tables: tools
 	$(MISE_PATH) $(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
