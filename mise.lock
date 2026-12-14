@@ -111,29 +111,33 @@ checksum = "sha256:8be6f5e4bb128c82774f8a0b8d7a1cc1365a7977d9657cece0ca647b3fe04
 url = "https://nodejs.org/dist/v20.20.2/node-v20.20.2-darwin-x64.tar.gz"
 
 [[tools.protoc]]
-version = "29.3"
+version = "37.0"
 backend = "aqua:protocolbuffers/protobuf/protoc"
-specifiers = ["29.3"]
+specifiers = ["37.0"]
 
 [tools.protoc."platforms.linux-arm64"]
-checksum = "sha256:6427349140e01f06e049e707a58709a4f221ae73ab9a0425bc4a00c8d0e1ab32"
-url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-aarch_64.zip"
-url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/218974091"
+checksum = "sha256:65c266336ad9eaa4ba9eea385ba33f226286dedb04f299bc428f359bafa78460"
+checksum_source = "mise-versions"
+url = "https://github.com/protocolbuffers/protobuf/releases/download/v37.0/protoc-37.0-linux-aarch_64.zip"
+url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/855947834"
 
 [tools.protoc."platforms.linux-x64"]
-checksum = "sha256:3e866620c5be27664f3d2fa2d656b5f3e09b5152b42f1bedbf427b333e90021a"
-url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip"
-url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/218974096"
+checksum = "sha256:afa8f4004b4c8f446c03359258f6819d57bf061e6a92d5d52b42949a28c6ba88"
+checksum_source = "mise-versions"
+url = "https://github.com/protocolbuffers/protobuf/releases/download/v37.0/protoc-37.0-linux-x86_64.zip"
+url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/855947927"
 
 [tools.protoc."platforms.macos-arm64"]
-checksum = "sha256:2b8a3403cd097f95f3ba656e14b76c732b6b26d7f183330b11e36ef2bc028765"
-url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-osx-aarch_64.zip"
-url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/218974099"
+checksum = "sha256:72926acc267c6da43ae81b8d1ba099c700a6a453d517e44ee12980f05cd59be5"
+checksum_source = "mise-versions"
+url = "https://github.com/protocolbuffers/protobuf/releases/download/v37.0/protoc-37.0-osx-aarch_64.zip"
+url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/855947962"
 
 [tools.protoc."platforms.macos-x64"]
-checksum = "sha256:9a788036d8f9854f7b03c305df4777cf0e54e5b081e25bf15252da87e0e90875"
-url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-osx-x86_64.zip"
-url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/218974101"
+checksum = "sha256:2ae4e1a0ca71e5739b744671869cce9fde774191d49da2fe88a945c2f8429cea"
+checksum_source = "mise-versions"
+url = "https://github.com/protocolbuffers/protobuf/releases/download/v37.0/protoc-37.0-osx-x86_64.zip"
+url_api = "https://api.github.com/repos/protocolbuffers/protobuf/releases/assets/855947989"
 
 [[tools.shellcheck]]
 version = "0.11.0"

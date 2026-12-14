@@ -7,7 +7,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "grpcio==1.71.2",
     "huggingface-hub==2.7.0",
-    "protobuf==5.29.6",
+    "protobuf==7.37.0",
     "stanza==1.15.1",
     # CPU-only wheels from the explicit index below; never the CUDA stack from PyPI.
     "torch==2.15.0",
