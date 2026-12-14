@@ -154,6 +154,7 @@ func TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch(t *testing.T) {
 	assert.Contains(t, page, `id="study-finished"`)
 	assert.Contains(t, page, `id="study-done-priming"`)
 	assert.Contains(t, page, `href="/de/study/priming"`)
+	assert.Contains(t, page, `>Priming</a>`)
 	assert.Contains(t, page, "Prime for upcoming reading")
 }
 

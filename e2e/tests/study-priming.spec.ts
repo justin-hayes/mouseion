@@ -25,7 +25,7 @@ test.describe('Study Priming', () => {
       await decline.first().click();
     }
     await expect(page.locator('#study-finished')).toBeVisible();
-    await expect(page.locator('#study-done-priming').getByRole('link', { name: 'Prime for upcoming reading' })).toBeVisible();
+    await expect(page.locator('#study-done-priming').getByRole('link', { name: 'Priming' })).toBeVisible();
 
     const link = page.locator('#study-priming-link');
     await expect(link).toBeVisible();

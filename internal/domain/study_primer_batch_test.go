@@ -10,6 +10,20 @@ import (
 
 var primerTestTime = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
+// TestParseStudyPrimerBatchOutcomeKeepsOldRows pins the outcomes an existing
+// ledger row may hold: Today no longer writes offered or declined, but the rows
+// are kept and stay parseable (ADR 0190 §10, spec #4025 Out of Scope).
+func TestParseStudyPrimerBatchOutcomeKeepsOldRows(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []StudyPrimerBatchOutcome{StudyPrimerBatchOffered, StudyPrimerBatchTaken, StudyPrimerBatchDeclined} {
+		parsed, ok := ParseStudyPrimerBatchOutcome(string(outcome))
+		require.True(t, ok, "%q is a stored outcome", outcome)
+		assert.Equal(t, outcome, parsed)
+	}
+	_, ok := ParseStudyPrimerBatchOutcome("bogus")
+	assert.False(t, ok, "an unknown outcome is refused")
+}
+
 func TestNextStudyPrimerCardShowsUnseenWordsBeforeAnAgain(t *testing.T) {
 	t.Parallel()
 	again := StudyPrimerCard{ID: "a", Position: 0, FirstAnswer: StudyGradeAgain}
