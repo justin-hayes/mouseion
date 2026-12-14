@@ -31,6 +31,7 @@
     "docker-compose",
     "github-actions",
     "mise",
+    "custom.regex",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
   ],
@@ -41,9 +42,19 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // Empty until #3994–#3998 add one entry per §8 pin; the first of those tickets
-  // also adds "custom.regex" to enabledManagers.
-  customManagers: [],
+  // One regex manager per §8 pin that has no native file (ADR 0189 §8).
+  customManagers: [
+    { customType: "regex", description: "complexipy pin for the Python complexity check (pypi)",
+      managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["COMPLEXIPY_VERSION := (?<currentValue>[0-9][0-9a-zA-Z.-]*)\\n"],
+      depNameTemplate: "complexipy", datasourceTemplate: "pypi" },
+    { customType: "regex", description: "Calibre plugin ruff pin (pypi)", managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["CALIBRE_PLUGIN_RUFF := (?<currentValue>[0-9][0-9a-zA-Z.-]*)\\n"],
+      depNameTemplate: "ruff", datasourceTemplate: "pypi" },
+    { customType: "regex", description: "Calibre plugin pytest pin (pypi)", managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["CALIBRE_PLUGIN_PYTEST := (?<currentValue>[0-9][0-9a-zA-Z.-]*)\\n"],
+      depNameTemplate: "pytest", datasourceTemplate: "pypi" },
+  ],
   packageRules: [
     // Per-manager minor+patch groups, using Dependabot's group names.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
