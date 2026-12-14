@@ -103,6 +103,12 @@ jobs:
       - name: Check CODEOWNERS coverage
         run: make check-codeowners-only
 
+      # bin/mise is the only mise the build runs, so a version-only edit must
+      # not leave its embedded checksums behind. Regenerating through the
+      # committed script bootstraps the pinned mise into ~/.local/share/mise.
+      - name: Verify bin/mise freshness
+        run: make check-mise-bootstrap
+
       # Shipped migrations are immutable, the baseline included. The guard
       # needs the full history and the pull request's base commit, which only
       # this job has. Migrations change the Go class, so other changes skip it.
