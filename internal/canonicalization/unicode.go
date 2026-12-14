@@ -28,7 +28,7 @@ const (
 	// *γονιός* -> *γονέας*), from the closed table in greek_doublets.json
 	// (ADR 0188 §3).
 	ModernGreekProfileName    = "modern-greek"
-	ModernGreekProfileVersion = "15"
+	ModernGreekProfileVersion = "16"
 
 	// modernGreekLanguage is the base language tag the Modern Greek profile
 	// serves and the language the display helpers treat as Greek.
@@ -38,7 +38,7 @@ const (
 // modernGreekHistoricalVersions are the earlier Modern Greek profile versions
 // that stay registered so an analysis stamped with one can still be
 // reproduced.
-var modernGreekHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}
+var modernGreekHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"}
 
 var unicodeCasefold = cases.Fold()
 
