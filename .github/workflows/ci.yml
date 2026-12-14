@@ -277,15 +277,6 @@ jobs:
       # Python
       # ------------------------------------------------------------------
 
-      # uv is pinned to the version the Makefile and the NLP image use (ADR 0089).
-      - name: Set up uv
-        if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.14'
-          enable-cache: true
-          cache-dependency-glob: nlp/uv.lock
-
       - name: Set up Python 3.13
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
         run: uv python install 3.13
@@ -323,7 +314,7 @@ jobs:
         run: make coverage-python
 
       # The Calibre plugin has its own pinned ruff and pytest (make
-      # calibre-plugin-check), run by the uv set up above.
+      # calibre-plugin-check), run by the uv that make tools installs from mise.
       - name: Calibre plugin lint and test
         if: needs.changes.outputs.python == 'true'
         run: make calibre-plugin-check
@@ -409,7 +400,8 @@ jobs:
 
       # The Study frequency tables are generated from the pinned wordfreq
       # release in a throwaway uv environment, never from nlp/uv.lock (ADR 0160);
-      # CI reproduces the committed bytes. uv and Python 3.13 are set up above.
+      # CI reproduces the committed bytes. Python 3.13 is set up above; uv comes
+      # from mise in the Makefile target.
       - name: Verify Study frequency tables
         if: needs.changes.outputs.generated == 'true'
         run: make verify-study-frequency-tables
@@ -664,8 +656,7 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: Set up uv below
-      # therefore stays ahead of mise's directories.
+      # prepends and later writes land ahead of earlier ones.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -685,13 +676,8 @@ jobs:
           bin/mise bin-paths >> "$GITHUB_PATH"
 
       # koreader-plugin-check builds LuaJIT 2.1, LuaRocks, and the pinned rocks
-      # with hererocks run by uv, so the pins live only in the Makefile. uv is
-      # pinned to the version the Makefile and the NLP image use (ADR 0089).
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.14'
-
+      # with hererocks run by uv, so the pins live only in the Makefile; the
+      # target takes uv from mise (make tools).
       - name: KOReader plugin lint and test
         run: make koreader-plugin-check KOREADER_PLUGIN_LUA_DIR="$RUNNER_TEMP/lua"
 

@@ -7,17 +7,13 @@
 # delete your entries with the pins, and the last cutover ticket deletes this
 # file.
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md §10.
-Makefile uv existing duplicate pin; removed by the cutover spec (#4004-#4012)
 Makefile sqlc existing duplicate pin; removed by the cutover spec (#4004-#4012)
 Makefile golangci-lint existing duplicate pin; removed by the cutover spec (#4004-#4012)
-.github/workflows/ci.yml uv Build-and-test Set up uv version input; removed by the cutover spec (#4004-#4012)
-.github/workflows/ci.yml uv KOReader-plugin Set up uv version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml node Build-and-test Set up Node node-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml node Browser-smoke-shard Set up Node node-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml protoc Build-and-test protoc release download; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml sqlc Build-and-test setup-sqlc sqlc-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml golangci-lint Golangci release download; removed by the cutover spec (#4004-#4012)
-.github/workflows/sonarqube.yml uv Sonarqube Set up uv version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/sonarqube.yml golangci-lint Sonarqube golangci-lint-action version input; removed by the cutover spec (#4004-#4012)
 tools/biome.sh biome Biome checksum table; removed by the cutover spec (#4004-#4012)
 tools/shellcheck.sh shellcheck ShellCheck checksum table; removed by the cutover spec (#4004-#4012)
