@@ -12,8 +12,8 @@ How to build, test, and change Mouseion. For running an installation, see the
   The per-tool instructions below still work.
 - Go 1.27.5
 - Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (3.14 needs
-  a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
-- Protobuf compiler 29.x for regenerating the shared contract (`protoc-gen-go`
+  a grpcio upgrade: the pinned grpcio 1.86.0 has no 3.14 wheels)
+- Protobuf compiler 37.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
 - templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
@@ -1111,7 +1111,7 @@ tracking issue. Each rule carries its reason as a comment in `dependabot.yml`.
 | `github.com/a-h/templ` | `gomod` | The module must match the templ CLI pin (`TEMPL_VERSION`), which generates the committed views. Newer templ requires Go 1.25 or later. | Manual bump, below. | #1742 |
 | `google.golang.org/protobuf` | `gomod` | Must equal the `protoc-gen-go` tool version in `go.mod`, so the runtime and the generator that verify `gen/` move together. | Manual bump, below. | #1742 |
 | `golang` (tags `>= 1.28`) | `docker` | The Go toolchain is set by the `go` directive in `go.mod`, which CI reads. An image ahead of it would drift from the build. | Manual Go bump, below. | #1742 |
-| `grpcio`, `grpcio-tools`, `protobuf` | `uv` | `grpcio-tools` generates the committed Python protobuf code that CI verifies. grpcio is held at 1.71.2 for the Python 3.13 pin; Python 3.14 needs a grpcio upgrade first. | Manual Python protobuf bump, below. | #1743 |
+| `grpcio`, `grpcio-tools`, `protobuf` | `uv` | `grpcio-tools` generates the committed Python protobuf code that CI verifies. grpcio is held at 1.86.0 for the Python 3.13 pin; Python 3.14 needs a grpcio upgrade first. | Manual Python protobuf bump, below. | #1743 |
 | `@playwright/test` | `npm` (`/e2e`) | Must match the digest-pinned Playwright image in `ci.yml`, which Dependabot cannot update. CI fails when they differ. | Manual Playwright bump: [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". | #1743 |
 
 Excluding a dependency also stops its security pull requests, so watch the
@@ -1145,7 +1145,7 @@ one by hand, then regenerate and verify as listed.
      generated headers record the generator version.
   3. `make build test`.
 - **protoc-gen-go-grpc** (the `protoc-gen-go-grpc` tool directive in `go.mod`,
-  currently `v1.5.1`): run `go get -tool google.golang.org/grpc/cmd/protoc-gen-go-grpc@vX.Y.Z`,
+  currently `v1.6.2`): run `go get -tool google.golang.org/grpc/cmd/protoc-gen-go-grpc@vX.Y.Z`,
   then run `make gen` and review the `gen/go` diff. Its runtime, `google.golang.org/grpc`,
   is a normal Dependabot-managed module.
 - **Go toolchain** (the `go` directive in `go.mod`, the `golang:` tag in the

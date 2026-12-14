@@ -127,7 +127,7 @@ updates:
     ignore:
       # grpcio, grpcio-tools, protobuf: grpcio-tools generates the Python protobuf code
       # that CI verifies with `make gen`, so the three move together. grpcio is held at
-      # 1.71.2, the pin that matches the Python 3.13 toolchain; Python 3.14 needs a grpcio
+      # 1.86.0, the pin that matches the Python 3.13 toolchain; Python 3.14 needs a grpcio
       # upgrade first (AGENTS.md). Lift by bumping all three by hand
       # (doc/development.md, Dependency updates > Manual bumps).
       - dependency-name: "grpcio"

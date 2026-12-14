@@ -383,9 +383,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download v29.3 --repo protocolbuffers/protobuf \
-            --pattern protoc-29.3-linux-x86_64.zip --dir "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/protoc-29.3-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
+          gh release download v37.0 --repo protocolbuffers/protobuf \
+            --pattern protoc-37.0-linux-x86_64.zip --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/protoc-37.0-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/protoc/bin/protoc" --version
 
