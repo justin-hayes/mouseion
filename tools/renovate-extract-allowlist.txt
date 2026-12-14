@@ -14,5 +14,3 @@ regex	Makefile	lunarmodules/busted
 regex	Makefile	lunarmodules/luacheck
 regex	Makefile	pytest
 regex	Makefile	ruff
-regex	tools/build-frontend-css.sh	saadeghi/daisyui
-regex	tools/epubcheck.sh	w3c/epubcheck

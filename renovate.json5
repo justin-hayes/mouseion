@@ -31,6 +31,8 @@
     "docker-compose",
     "github-actions",
     "mise",
+    // Custom managers must be enabled with the "custom." prefix.
+    "custom.regex",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
   ],
@@ -41,9 +43,28 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // Empty until #3994–#3998 add one entry per §8 pin; the first of those tickets
-  // also adds "custom.regex" to enabledManagers.
-  customManagers: [],
+  // §8 pins outside mise. Each regex manager reads the bare version the scripts
+  // append to their release tag; the extraction report names the manager "regex".
+  customManagers: [
+    {
+      customType: "regex",
+      description: "daisyUI pin in tools/build-frontend-css.sh (github-releases); a maintainer updates daisyui_sha256 to finish the PR",
+      managerFilePatterns: ["/^tools\\/build-frontend-css\\.sh$/"],
+      matchStrings: ["daisyui_version=(?<currentValue>[0-9][0-9a-zA-Z.-]*)"],
+      depNameTemplate: "saadeghi/daisyui",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "EPUBCheck pin in tools/epubcheck.sh (github-releases); a maintainer updates epubcheck_sha256 to finish the PR",
+      managerFilePatterns: ["/^tools\\/epubcheck\\.sh$/"],
+      matchStrings: ["epubcheck_version=(?<currentValue>[0-9][0-9a-zA-Z.-]*)"],
+      depNameTemplate: "w3c/epubcheck",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
   packageRules: [
     // Per-manager minor+patch groups, using Dependabot's group names.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
