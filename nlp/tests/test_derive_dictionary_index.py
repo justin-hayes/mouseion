@@ -3622,9 +3622,7 @@ def test_committed_reviewed_greek_clitic_idioms_carry_their_reviewed_sense():
     for row, (headword, gloss, reflexives) in zip(greek, expected, strict=True):
         assert row.words == tuple(headword.split())
         assert [sense.gloss for sense in row.senses] == [gloss]
-        assert [sense.evidence_id for sense in row.senses] == [
-            f"reviewed-idioms/4:{headword}:1"
-        ]
+        assert [sense.evidence_id for sense in row.senses] == [f"reviewed-idioms/4:{headword}:1"]
         matching = module.idiom_matching_words("el", list(row.words))
         assert (
             module.idiom_reflexive_positions("el", matching, module.REVIEWED_IDIOM_SOURCE)
