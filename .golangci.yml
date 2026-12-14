@@ -40,10 +40,9 @@ linters:
     - sloglint # consistent slog key-value usage
     - gosec # security issues
     # Complexity and maintainability.
-    - gocognit # cognitive complexity cap; threshold below
+    - gocognit # cognitive complexity cap, the only complexity score; threshold below
     - nestif # deeply nested if blocks; at the default threshold
     - funlen # functions over 120 lines or 70 statements; thresholds below
-    - cyclop # cyclomatic complexity cap; wide if/switch chains; threshold below
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
     - interfacebloat # interfaces with too many methods
@@ -78,7 +77,6 @@ linters:
     - unqueryvet # SELECT * in SQL strings
     - iotamixing # iota mixed with explicit values in one const block
     - tparallel # inconsistent t.Parallel use in tests and subtests
-    - gocyclo # cyclomatic complexity cap; threshold below
     - maintidx # per-function maintainability index; at the default threshold
     - mirror # bytes/strings conversions use the matching package's helpers
     # Layering (#1974, #1975). ADR 0091's package groups are gated below in
@@ -92,7 +90,8 @@ linters:
   # Each count is total/production (non-test) findings, measured 2026-12-11 at
   # d13a399fe with golangci-lint 2.14.0, each linter alone over the repo with
   # generated files excluded. The revive defaults count was re-measured
-  # 2026-12-12 at d563b5a05.
+  # 2026-12-12 at d563b5a05, and the cyclop and gocyclo counts 2026-12-14 at
+  # 39b7fa517.
   # - contextcheck: 114/44; false positives on templ-generated code.
   # - wrapcheck: 1179/978; high volume, mostly noise.
   # - err113: 921/629; high volume, mostly noise.
@@ -128,6 +127,17 @@ linters:
   #   would churn sequential tests.
   # - gocognit in tests: 25 test findings (0 production); linear test scenarios
   #   exceed the threshold, so the `_test.go` exclusion stays.
+  # - cyclop at 20: 0/0 in the gate (9 test findings excluded); at 15: 40/26.
+  #   It mostly flags flat switch lookups (AGDT relation categories, book-state
+  #   phrases, the UPOS mapping) and flat validation lists that gocognit scores
+  #   between 0 and 8; splitting those to satisfy a path count makes them worse.
+  #   gocognit already matches Sonar's go:S3776 limit of 15, and funlen's
+  #   statement limit bounds a wide dispatch switch that gocognit scores as +1.
+  #   Retired in #3847.
+  # - gocyclo at 30: 0/0 in the gate (2 test findings excluded); at 15: 39/25,
+  #   a subset of cyclop's findings. It counts the same thing as cyclop, and
+  #   with cyclop capped at 20 its limit of 30 could never fire. Retired in
+  #   #3847.
 
   settings:
     # ADR 0091. Rules are keyed by file glob; each deny cites the ADR section
@@ -363,24 +373,16 @@ linters:
           msg: "read time through the owning service's injected clock: the web app's Services.Clock via h.now(), or the clock the service or worker carries; only an elapsed-time measurement may suppress this (#3723)"
     gocognit:
       # Matches SonarQube Cloud's go:S3776 default of 15, so the local gate
-      # and Sonar agree; no further ratchet step follows.
+      # and Sonar agree; no further ratchet step follows. This is the only
+      # complexity score: a wide dispatch switch that a path count would flag
+      # stays bounded by funlen's statement limit (#3847).
       min-complexity: 15
-    gocyclo:
-      # A function with 30 independent paths is too tangled to keep in mind,
-      # so it gets split before it grows further.
-      min-complexity: 30
     funlen:
       # A constructor or handler that outgrows these limits is doing too much,
       # so it gets split into named steps instead of growing further.
       lines: 120
       statements: 70
       ignore-comments: true
-    cyclop:
-      # gocognit under-weights wide if/switch chains, so cyclop caps raw
-      # cyclomatic complexity too. Package average off: one complex function
-      # is not excused by simple neighbours.
-      max-complexity: 20
-      package-average: 0
     gocritic:
       # Likely-bug (diagnostic) and style checks; performance checks stay off.
       # A disabled tag overrides an enabled one, so experimental and opinionated
@@ -465,8 +467,6 @@ linters:
           - gocognit
           - nestif
           - funlen
-          - cyclop
-          - gocyclo
           - maintidx
           - containedctx
       # The concrete-store ban covers non-test code under internal/ outside
