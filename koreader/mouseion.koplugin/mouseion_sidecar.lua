@@ -140,6 +140,30 @@ function Sidecar.parse(text)
         return sign * n
     end
 
+    --- A bare nan or inf, with an optional sign, to its number.
+    local function nonFinite()
+        local sign, word = text:match("^(%-?)(%a+)", pos)
+        pos = pos + #sign + #word
+        if word == "nan" then
+            return 0 / 0
+        end
+        return sign == "-" and -math.huge or math.huge
+    end
+
+    --- The value of the keyword word (true, false or nil).
+    local function literal(word)
+        pos = pos + #word
+        if text:match("^[%w_]", pos) then
+            fail("unexpected name")
+        end
+        if word == "true" then
+            return true
+        elseif word == "false" then
+            return false
+        end
+        return nil
+    end
+
     local value
 
     local function tableValue(depth)
@@ -211,27 +235,13 @@ function Sidecar.parse(text)
         elseif text:match("^%-?nan%f[^%w_]", pos) or text:match("^%-?inf%f[^%w_]", pos) then
             -- KOReader's dump.lua writes numbers with tostring, so a non-finite
             -- one is nan, -nan, inf or -inf (bare words). Only those forms.
-            local sign, word = text:match("^(%-?)(%a+)", pos)
-            pos = pos + #sign + #word
-            if word == "nan" then
-                return 0 / 0
-            end
-            return sign == "-" and -math.huge or math.huge
+            return nonFinite()
         elseif c:match("[%d%.%-]") then
             return number()
         end
         local word = text:match("^[%a_][%w_]*", pos)
         if word == "true" or word == "false" or word == "nil" then
-            pos = pos + #word
-            if text:match("^[%w_]", pos) then
-                fail("unexpected name")
-            end
-            if word == "true" then
-                return true
-            elseif word == "false" then
-                return false
-            end
-            return nil
+            return literal(word)
         end
         fail("not a literal")
     end

@@ -405,16 +405,28 @@ end
 
 local clip = Limits.clip
 
---- The event for the word the learner just looked up, or nil when it is not
---- worth sending: not an EPUB, or no partial MD5 in the document settings.
-function Mouseion:captureLookup(word)
+--- The partial MD5 of the open document when it is an EPUB, or nil.
+function Mouseion:epubDigest()
     local document = self.ui.document
     local file = document and document.file
-    if type(word) ~= "string" or word == "" or type(file) ~= "string" or not file:lower():match("%.epub$") then
+    if type(file) ~= "string" or not file:lower():match("%.epub$") then
         return nil
     end
     local digest = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
     if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    return digest
+end
+
+--- The event for the word the learner just looked up, or nil when it is not
+--- worth sending: not an EPUB, or no partial MD5 in the document settings.
+function Mouseion:captureLookup(word)
+    if type(word) ~= "string" or word == "" then
+        return nil
+    end
+    local digest = self:epubDigest()
+    if not digest then
         return nil
     end
     local highlight = self.ui.highlight
@@ -699,43 +711,61 @@ local function kindOf(event)
     return "lookups"
 end
 
+--- Splits a refused batch and sends each event on its own, so one bad Lookup
+--- does not take the good ones with it. Stops once over_budget() says so.
+local deliver
+local function deliverSplit(self, events, over_budget)
+    for i, event in ipairs(events) do
+        local single = deliver(self, { event }, over_budget)
+        if single ~= Client.OK and single ~= Client.REJECTED then
+            return single
+        end
+        if i < #events and over_budget() then
+            break
+        end
+    end
+    return Client.OK
+end
+
+--- Logs and drops the one event the server refused on its own, remembering a
+--- refused Highlight's state so it is not queued again unchanged.
+local function dropRejected(self, event, highlights)
+    require("logger").warn("Mouseion: dropped an event the server refused:",
+        tostring(event.word or event.key or event.start_xpointer or event.status))
+    self.dropped = (self.dropped or 0) + 1
+    if highlights and event.kind == Highlights.UPSERT then
+        -- Remember the refused state, so the unchanged Highlight is not
+        -- queued again at every close; a changed one is sent anew.
+        local refusedKey = self:highlightsRefusedKey()
+        self.settings:saveTable(refusedKey, Highlights.refuse(self.settings:readTable(refusedKey) or {}, event))
+    end
+end
+
+--- Moves the snapshot for the Highlights the server accepted.
+local function acceptHighlights(self, events)
+    -- The snapshot moves only for what Mouseion accepted.
+    local key, refusedKey = self:highlightsKey(), self:highlightsRefusedKey()
+    self.settings:saveTable(key, Highlights.accept(self.settings:readTable(key) or {}, events))
+    self.settings:saveTable(refusedKey, Highlights.clearRefused(self.settings:readTable(refusedKey) or {}, events))
+end
+
 --- Sends the batch and removes what Mouseion settled. A refused batch is
 --- split so one bad Lookup does not take the good ones with it; a Lookup it
 --- refuses on its own is dropped and logged. Returns OK, REJECTED (a single
 --- Lookup was dropped), UNAUTHORIZED or UNREACHABLE. Splitting stops once
 --- over_budget() says so, leaving the rest of the events queued.
-local function deliver(self, events, over_budget)
+function deliver(self, events, over_budget)
     local kind = kindOf(events[1])
     local highlights = kind == "highlights"
     local outcome = DISPATCH[kind].send(self.client, DISPATCH[kind].build(events))
     if outcome == Client.REJECTED and #events > 1 then
-        for i, event in ipairs(events) do
-            local single = deliver(self, { event }, over_budget)
-            if single ~= Client.OK and single ~= Client.REJECTED then
-                return single
-            end
-            if i < #events and over_budget() then
-                break
-            end
-        end
-        return Client.OK
+        return deliverSplit(self, events, over_budget)
     end
     if outcome == Client.REJECTED then
-        require("logger").warn("Mouseion: dropped an event the server refused:",
-            tostring(events[1].word or events[1].key or events[1].start_xpointer or events[1].status))
-        self.dropped = (self.dropped or 0) + 1
-        if highlights and events[1].kind == Highlights.UPSERT then
-            -- Remember the refused state, so the unchanged Highlight is not
-            -- queued again at every close; a changed one is sent anew.
-            local refusedKey = self:highlightsRefusedKey()
-            self.settings:saveTable(refusedKey, Highlights.refuse(self.settings:readTable(refusedKey) or {}, events[1]))
-        end
+        dropRejected(self, events[1], highlights)
     end
     if highlights and outcome == Client.OK then
-        -- The snapshot moves only for what Mouseion accepted.
-        local key, refusedKey = self:highlightsKey(), self:highlightsRefusedKey()
-        self.settings:saveTable(key, Highlights.accept(self.settings:readTable(key) or {}, events))
-        self.settings:saveTable(refusedKey, Highlights.clearRefused(self.settings:readTable(refusedKey) or {}, events))
+        acceptHighlights(self, events)
     end
     if outcome == Client.OK or outcome == Client.REJECTED then
         self.queue:remove(#events)
@@ -825,35 +855,42 @@ local function advanceStatisticsCursor(self, cursor)
     end
 end
 
+--- Splits a refused batch in half and sends each half, returning "paused" when
+--- over_budget() says to stop first: what is left is read again later.
+local deliverStatistics
+local function deliverStatisticsSplit(self, visits, last, over_budget)
+    local middle = math.floor(#visits / 2)
+    local first, second = {}, {}
+    for i, visit in ipairs(visits) do
+        table.insert(i <= middle and first or second, visit)
+    end
+    if over_budget() then
+        return "paused"
+    end
+    local single = deliverStatistics(self, first, first[#first].cursor, over_budget)
+    if single ~= Client.OK and single ~= Client.REJECTED then
+        return single
+    end
+    if over_budget() then
+        return "paused"
+    end
+    single = deliverStatistics(self, second, last, over_budget)
+    if single ~= Client.OK and single ~= Client.REJECTED then
+        return single
+    end
+    return Client.OK
+end
+
 --- Sends the visits, and moves the cursor to `last` once Mouseion settled them
 --- (accepted, or refused for good). A refused batch is split so one bad visit
 --- does not take the good ones with it; a visit it refuses on its own is dropped
 --- and logged. Returns OK, REJECTED (a single visit was dropped), UNAUTHORIZED or
 --- UNREACHABLE; the cursor stays put for the last two. It returns "paused" when
 --- over_budget() says so while splitting: what is left is read again later.
-local function deliverStatistics(self, visits, last, over_budget)
+function deliverStatistics(self, visits, last, over_budget)
     local outcome = self.client:sendPageVisits(Batch.buildPageVisits(visits))
     if outcome == Client.REJECTED and #visits > 1 then
-        local middle = math.floor(#visits / 2)
-        local first, second = {}, {}
-        for i, visit in ipairs(visits) do
-            table.insert(i <= middle and first or second, visit)
-        end
-        if over_budget() then
-            return "paused"
-        end
-        local single = deliverStatistics(self, first, first[#first].cursor, over_budget)
-        if single ~= Client.OK and single ~= Client.REJECTED then
-            return single
-        end
-        if over_budget() then
-            return "paused"
-        end
-        single = deliverStatistics(self, second, last, over_budget)
-        if single ~= Client.OK and single ~= Client.REJECTED then
-            return single
-        end
-        return Client.OK
+        return deliverStatisticsSplit(self, visits, last, over_budget)
     end
     if outcome == Client.REJECTED then
         require("logger").warn("Mouseion: dropped a page visit the server refused")
@@ -988,6 +1025,20 @@ function Mouseion:onSuspend()
     self:scheduleFlush()
 end
 
+--- The message Send now shows for what the flushes settled.
+local function sendNowText(lookups_outcome, outcome, dropped)
+    if lookups_outcome == nil and outcome == Client.OK then
+        return _("Reading statistics sent to Mouseion.")
+    elseif (outcome == Client.OK or outcome == Client.REJECTED) and dropped > 0 then
+        return _("Lookups sent to Mouseion. Some were refused and dropped; see KOReader's log.")
+    elseif outcome == Client.OK or outcome == Client.REJECTED then
+        return _("Lookups sent to Mouseion.")
+    elseif outcome == Client.UNAUTHORIZED then
+        return _("Mouseion refused the username or password. What is waiting stays queued.")
+    end
+    return _("Could not reach Mouseion. What is waiting stays queued.")
+end
+
 --- The menu's Send now: checks the open Book's and every remembered Book's
 --- status, tries even during a backoff and says what happened.
 function Mouseion:sendNow()
@@ -1015,18 +1066,7 @@ function Mouseion:sendNow()
         UIManager:show(InfoMessage:new{ text = _("No lookups are waiting.") })
         return
     end
-    local text
-    if lookups_outcome == nil and outcome == Client.OK then
-        text = _("Reading statistics sent to Mouseion.")
-    elseif (outcome == Client.OK or outcome == Client.REJECTED) and (self.dropped or 0) > 0 then
-        text = _("Lookups sent to Mouseion. Some were refused and dropped; see KOReader's log.")
-    elseif outcome == Client.OK or outcome == Client.REJECTED then
-        text = _("Lookups sent to Mouseion.")
-    elseif outcome == Client.UNAUTHORIZED then
-        text = _("Mouseion refused the username or password. What is waiting stays queued.")
-    else
-        text = _("Could not reach Mouseion. What is waiting stays queued.")
-    end
+    local text = sendNowText(lookups_outcome, outcome, self.dropped or 0)
     UIManager:show(InfoMessage:new{ text = text })
 end
 

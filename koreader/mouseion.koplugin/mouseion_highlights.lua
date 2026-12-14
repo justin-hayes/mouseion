@@ -55,13 +55,21 @@ end
 
 local clip = Limits.clip
 
+--- value when it is a string, "" otherwise: a field absent from an annotation.
+local function asText(value)
+    return type(value) == "string" and value or ""
+end
+
 --- The upsert event for an annotation, or nil when it is not a Highlight worth
 --- sending: a page bookmark (no pos0/pos1 xpointers) or one with no usable key
 --- or time. Every bounded field is cut to the server's limit (the title and
 --- authors too), so the batch is never refused for length.
 local function upsertEvent(annotation, document)
     local key, pos0, pos1 = annotation.datetime, annotation.pos0, annotation.pos1
-    if type(key) ~= "string" or key == "" or #key > Limits.HL_KEY or type(pos0) ~= "string" or pos0 == "" or type(pos1) ~= "string" or pos1 == "" then
+    if type(key) ~= "string" or key == "" or #key > Limits.HL_KEY then
+        return nil
+    end
+    if type(pos0) ~= "string" or pos0 == "" or type(pos1) ~= "string" or pos1 == "" then
         return nil
     end
     local created = Highlights.rfc3339(key)
@@ -75,12 +83,12 @@ local function upsertEvent(annotation, document)
         title = clip(document.title or "", Limits.TITLE), authors = clip(document.authors or "", Limits.TITLE),
         key = key, created_at = created, updated_at = updated,
         pos0 = clip(pos0, Limits.HL_XPOINTER), pos1 = clip(pos1, Limits.HL_XPOINTER),
-        text = clip(type(annotation.text) == "string" and annotation.text or "", Limits.HL_TEXT),
+        text = clip(asText(annotation.text), Limits.HL_TEXT),
         text_edited = annotation.text_edited == true,
-        note = clip(type(annotation.note) == "string" and annotation.note or "", Limits.HL_NOTE),
-        chapter = clip(type(annotation.chapter) == "string" and annotation.chapter or "", Limits.HL_CHAPTER),
-        drawer = clip(type(annotation.drawer) == "string" and annotation.drawer or "", Limits.HL_STYLE),
-        color = clip(type(annotation.color) == "string" and annotation.color or "", Limits.HL_STYLE),
+        note = clip(asText(annotation.note), Limits.HL_NOTE),
+        chapter = clip(asText(annotation.chapter), Limits.HL_CHAPTER),
+        drawer = clip(asText(annotation.drawer), Limits.HL_STYLE),
+        color = clip(asText(annotation.color), Limits.HL_STYLE),
     }
     event.hash = Highlights.hash(event)
     return event
