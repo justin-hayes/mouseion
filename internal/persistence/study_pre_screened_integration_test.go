@@ -278,6 +278,32 @@ func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.
 	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Len(t, progress, 1, "only the ordinary introduction remains")
+	var placeholders int
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT count(*) FROM study_material
+ WHERE owner_id=$1 AND canonical_lemma='hund' AND omission_reason='screening'`, owner.ID).Scan(&placeholders))
+	assert.Zero(t, placeholders, "the skipped word leaves no placeholder behind")
+}
+
+// TestListStudyPlanningTargetsIncludesAPreScreenedOnlyLanguage holds the day
+// rollover's booklet: a language whose only claim is a Pre-screened word is
+// planned, so the rollover reconciles it (ADR 0190 §5).
+func TestListStudyPlanningTargetsIncludesAPreScreenedOnlyLanguage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "pre-screened-target")
+	require.NoError(t, err)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	preScreenWord(t, ctx, store, owner.ID, now, domain.WordItem("de", "haus", "NOUN", ""))
+
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Empty(t, progress, "a pre-screen writes no Study progress")
+
+	targets, err := store.ListStudyPlanningTargets(ctx)
+	require.NoError(t, err)
+	assert.Contains(t, targets, StudyPlanningTarget{Owner: owner.ID, Language: "de"})
 }
 
 // TestRecordStudyPreScreenedEntrancesSharesScreeningFirstReviewDay holds

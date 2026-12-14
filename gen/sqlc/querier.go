@@ -1333,8 +1333,10 @@ type Querier interface {
 	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
 	// to decide every refresh (ADR 0154).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
-	// Every learner and Study language with progress, so the Study-day rollover
-	// plans each one. A language is included whatever its Study status.
+	// Every learner and Study language with progress or a pending claim, so the
+	// Study-day rollover plans each one: a language whose only claim is a
+	// Pre-screened word still reconciles it (ADR 0190 §5). A language is included
+	// whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
 	// The given words whose Primer card first answer is Already known: the raw
 	// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).

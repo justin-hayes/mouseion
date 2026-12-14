@@ -501,8 +501,12 @@ func (q *Queries) ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudy
 
 const listStudyPlanningTargets = `-- name: ListStudyPlanningTargets :many
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
-  FROM study_progress
- WHERE language <> ''
+  FROM (
+    SELECT owner_id, language FROM study_progress WHERE language <> ''
+    UNION
+    SELECT owner_id, language FROM study_primer_card
+     WHERE language <> '' AND first_answer = 'already-known'
+  ) targets
  ORDER BY owner_id, language
 `
 
@@ -511,8 +515,10 @@ type ListStudyPlanningTargetsRow struct {
 	Language string
 }
 
-// Every learner and Study language with progress, so the Study-day rollover
-// plans each one. A language is included whatever its Study status.
+// Every learner and Study language with progress or a pending claim, so the
+// Study-day rollover plans each one: a language whose only claim is a
+// Pre-screened word still reconciles it (ADR 0190 §5). A language is included
+// whatever its Study status.
 func (q *Queries) ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyPlanningTargets)
 	if err != nil {
