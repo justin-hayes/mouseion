@@ -50,8 +50,9 @@ func (b StudyPrimerBatch) Session() bool {
 // is answered; a later Got it sets GotItAt and keeps the first answer. A later
 // Again moves the card to the batch's end, which is its Position. Already known
 // is a first answer only, and pre-screens the word (ADR 0190 §5). RevealedAt is
-// when the front was first turned, set by the server: the back stays shown, and
-// Already known is refused afterwards (ADR 0190 §10).
+// when the front was turned, set by the server: the back stays shown, and
+// Already known is refused afterwards. An Again answer clears it, since the
+// repeat starts on the front (ADR 0190 §7, §10).
 type StudyPrimerCard struct {
 	ID, OwnerID, BatchID string
 	StudyItem

@@ -431,9 +431,9 @@ func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWrite
 // revealStudyPrimerCard records that the learner turned a Primer card's front,
 // so the back stays shown and Already known is refused afterwards (ADR 0190 §5,
 // §10). The server, not the client, observes the turn: the posted card must
-// belong to the learner's session, and the store refuses an answered card. A
-// stale or foreign session goes back to the span choice, and a card that moved
-// on changes nothing more than a stale grade does.
+// belong to the learner's session, and the store refuses a completed or
+// pre-screened card. A stale or foreign session goes back to the span choice,
+// and a card that moved on changes nothing more than a stale grade does.
 func (h *Handler) revealStudyPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {

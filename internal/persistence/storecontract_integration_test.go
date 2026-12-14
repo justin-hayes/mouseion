@@ -514,6 +514,10 @@ func (h *postgresHarness) PreScreenStudyPrimerCard(owner, language, cardID strin
 	return h.store.PreScreenStudyPrimerCard(h.ctx, owner, language, cardID, now)
 }
 
+func (h *postgresHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
+	return h.store.RevealStudyPrimerCard(h.ctx, owner, language, cardID, now)
+}
+
 func (h *postgresHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
 	return h.store.ClearStudyPrimerCardFirstAnswer(h.ctx, owner, language, cardID, now)
 }

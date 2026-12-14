@@ -344,6 +344,10 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// StudyPrimerCardUndoable reports the card while that undo is offered
 	// (ADR 0190 §5, §10).
 	PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error
+	// RevealStudyPrimerCard records that a card's front was turned; a card
+	// answered Already known or Got it is domain.ErrStudyStale (ADR 0190 §5,
+	// §10).
+	RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error
 	ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error
 	StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 	// StartStudyPrimerSession records a Primer session taken with its span and

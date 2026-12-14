@@ -52,9 +52,10 @@ type Querier interface {
 	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
-	// moving the card to its end so the other repeats come first. A card already
-	// completed changes no row, and a card pre-screened Already known is never
-	// graded: its answer is cleared by its undo first (ADR 0190 §5).
+	// moving the card to its end so the other repeats come first, and clears the
+	// turn so the repeat starts on the front. A card already completed changes no
+	// row, and a card pre-screened Already known is never graded: its answer is
+	// cleared by its undo first (ADR 0190 §5, §10).
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
@@ -1836,8 +1837,9 @@ type Querier interface {
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
 	// Records that a Primer card's front was turned, so its Gloss stays shown and
-	// Already known is refused afterwards (ADR 0190 §5, §10). Only an unanswered
-	// card is turned; a repeat keeps the first turn's time.
+	// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
+	// starts its repeat on the front and may be turned again; a card answered
+	// Already known or Got it is not turned. A repeat keeps the turn's first time.
 	RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error)
 	// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
 	// The row is kept: its Books and Library files are unchanged.

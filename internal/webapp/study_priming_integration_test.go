@@ -422,6 +422,44 @@ func TestStudyPrimingRecordsTheTurnAndRefusesAlreadyKnownAfterIt(t *testing.T) {
 	}
 }
 
+// TestStudyPrimingAgainRepeatStartsOnTheFront holds ADR 0190 §7: Again brings the
+// card back later in its session, and the repeat starts on the front so it can
+// be turned again, unlike a first showing whose back a reload keeps.
+func TestStudyPrimingAgainRepeatStartsOnTheFront(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startPrimingSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	// Clear the cards ahead of the one under test so its repeat is served next.
+	for _, card := range cards[1:] {
+		require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+			"language": {"de"}, "card": {card.ID}, "grade": {"got-it"}, studyPrimerSessionParam: {sessionID},
+		}).Code)
+	}
+	repeat := cards[0]
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/reveals", url.Values{
+		"language": {"de"}, "card": {repeat.ID}, studyPrimerSessionParam: {sessionID},
+	}).Code)
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {repeat.ID}, "grade": {"again"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+
+	page := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, page, `data-study-answer hidden`, "an Again repeat starts on the front")
+	assert.NotContains(t, page, `id="study-primer-already-known"`, "a repeat never offers the claim again")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/reveals", url.Values{
+		"language": {"de"}, "card": {repeat.ID}, studyPrimerSessionParam: {sessionID},
+	}).Code)
+	revealed := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, revealed, `data-study-answer hidden`, "the repeat can be turned again")
+	assert.Contains(t, revealed, `id="study-primer-gloss"`)
+}
+
 // TestStudyPrimingAlreadyKnownUndoOnTheCompletionScreen holds the undo after
 // the last card: the completion screen offers it, and undoing returns the
 // restored front rather than an empty session.

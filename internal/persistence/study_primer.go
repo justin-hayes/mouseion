@@ -330,9 +330,10 @@ func (s *PostgresStore) PreScreenStudyPrimerCard(ctx context.Context, owner, lan
 
 // RevealStudyPrimerCard records that the learner turned a Primer card's front, so
 // its back stays shown and Already known is refused afterwards (ADR 0190 §5,
-// §10). Only an unanswered card takes it, so a card already answered or gone
-// changes no row and is domain.ErrStudyStale; one that is not the learner's is
-// ErrNotFound. A repeat keeps the first turn's time.
+// §10). A card answered Again may be turned again when it repeats; one answered
+// Already known or Got it changes no row and is domain.ErrStudyStale, and one
+// that is not the learner's is ErrNotFound. A repeat keeps the turn's first
+// time.
 func (s *PostgresStore) RevealStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error {
 	if !validUUID(cardID) {
 		return ErrNotFound

@@ -17,6 +17,7 @@ UPDATE study_primer_card AS card
    SET first_answer = COALESCE(card.first_answer, $1::text),
        first_answered_at = COALESCE(card.first_answered_at, $2::timestamptz),
        got_it_at = CASE WHEN $1::text = 'got-it' THEN $2::timestamptz ELSE card.got_it_at END,
+       revealed_at = CASE WHEN $1::text = 'again' THEN NULL ELSE card.revealed_at END,
        "position" = CASE WHEN card.first_answer IS NOT NULL AND $1::text = 'again'
                          THEN (SELECT COALESCE(max(existing."position"), 0) + 1
                                  FROM study_primer_card existing
@@ -39,9 +40,10 @@ type AnswerStudyPrimerCardParams struct {
 
 // Records a Primer card's answer: the first when it has none, otherwise a later
 // one. A later Again is not stored as an answer: it only reorders the batch,
-// moving the card to its end so the other repeats come first. A card already
-// completed changes no row, and a card pre-screened Already known is never
-// graded: its answer is cleared by its undo first (ADR 0190 §5).
+// moving the card to its end so the other repeats come first, and clears the
+// turn so the repeat starts on the front. A card already completed changes no
+// row, and a card pre-screened Already known is never graded: its answer is
+// cleared by its undo first (ADR 0190 §5, §10).
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
@@ -682,7 +684,7 @@ UPDATE study_primer_card AS card
    SET revealed_at = COALESCE(card.revealed_at, $1::timestamptz),
        updated_at = $1::timestamptz
  WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
-   AND card.first_answer IS NULL AND card.got_it_at IS NULL
+   AND card.got_it_at IS NULL AND card.first_answer IS DISTINCT FROM 'already-known'
 `
 
 type RevealStudyPrimerCardParams struct {
@@ -693,8 +695,9 @@ type RevealStudyPrimerCardParams struct {
 }
 
 // Records that a Primer card's front was turned, so its Gloss stays shown and
-// Already known is refused afterwards (ADR 0190 §5, §10). Only an unanswered
-// card is turned; a repeat keeps the first turn's time.
+// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
+// starts its repeat on the front and may be turned again; a card answered
+// Already known or Got it is not turned. A repeat keeps the turn's first time.
 func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revealStudyPrimerCard,
 		arg.RevealedAt,
