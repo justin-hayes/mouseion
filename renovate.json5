@@ -1,13 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  // Dependabot's update policy; see doc/development.md, Dependency updates.
+  // Version-update policy; see doc/development.md, Dependency updates.
   timezone: "Europe/Berlin",
   // Weekly on Monday before 07:00 Berlin time. Cron, five fields; Renovate runs
   // in the 06:00 hour on Monday.
   schedule: ["* 6 * * 1"],
-  // At most five open version-update PRs, repository-wide (Dependabot's cap).
+  // At most five open version-update PRs, repository-wide.
   prConcurrentLimit: 5,
-  // Dependabot had no hourly cap; keep the Monday batch from being throttled.
+  // No hourly cap; keep the Monday batch from being throttled.
   prHourlyLimit: 0,
   // Conventional Commits: build(deps) everywhere, ci(deps) for GitHub Actions.
   semanticCommits: "enabled",
@@ -141,7 +141,7 @@
     },
   ],
   packageRules: [
-    // Per-manager minor+patch groups, using Dependabot's group names.
+    // Per-manager minor+patch groups; majors stay one pull request each.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
     { matchManagers: ["gomod"], matchUpdateTypes: ["minor", "patch"], groupName: "go-modules" },
     { matchManagers: ["dockerfile"], matchUpdateTypes: ["minor", "patch"], groupName: "docker-minor-patch" },
@@ -203,6 +203,10 @@
       // One pull request for every update type: grpcio-tools minors require
       // new protobuf majors, so a major/minor split leaves both unresolvable.
       separateMajorMinor: false,
+      // A major branch skips go mod tidy unless gomodUpdateImportPaths is on
+      // (Renovate gomod artifacts); the group's Go modules are v1, so this only
+      // keeps go.sum tidy.
+      postUpdateOptions: ["gomodTidy", "gomodUpdateImportPaths"],
     },
     {
       // mise's github: backend reads release tags (v4.3.5); without this,
@@ -221,8 +225,8 @@
       allowedVersions: "<1.28",
     },
     {
-      // Python 3.14 needs the grpcio upgrade first (AGENTS.md); lift this hold
-      // with that upgrade (doc/development.md, Dependency updates). pep621
+      // Moving to Python 3.14 is its own change (grpcio 1.86.0 has 3.14 wheels);
+      // lift this hold with it (doc/development.md, Dependency updates). pep621
       // covers nlp/pyproject.toml's requires-python.
       matchManagers: ["dockerfile", "pyenv", "pep621"],
       matchDepNames: ["python"],
@@ -235,6 +239,15 @@
       // Lift this hold with that decision.
       matchDepNames: ["node"],
       allowedVersions: "<21",
+    },
+    {
+      // The goldmark replace in go.mod pins x/tools' and actionlint's v1 import
+      // path to a CVE-fixed release; v2 is a different module path that nothing
+      // here imports (doc/development.md, Dependency updates). Lift this hold
+      // when the replace is dropped or a dependency moves to goldmark/v2.
+      matchManagers: ["gomod"],
+      matchDepNames: ["github.com/yuin/goldmark"],
+      allowedVersions: "<2",
     },
   ],
 }

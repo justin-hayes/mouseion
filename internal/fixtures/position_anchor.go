@@ -49,7 +49,7 @@ func (s *Store) ResolveBookPositionAnchors(_ context.Context, owner, bookID stri
 		}
 		text := domain.ChapterText{Analysed: true, DocumentDigests: seeded.digests(), Units: seeded.units}
 		for i, report := range s.positionReports {
-			if report.owner != owner || report.bookID != bookID || report.source != domain.PositionSourceProgressSync || (report.anchor != nil && report.anchor.analysis == generation) || !slices.Contains(seeded.digests(), report.digest) {
+			if !report.awaitsAnchor(owner, bookID, generation, seeded.digests()) {
 				continue
 			}
 			anchor, err := anchorFixtureReport(seeded, text, report, generation)
@@ -60,6 +60,19 @@ func (s *Store) ResolveBookPositionAnchors(_ context.Context, owner, bookID stri
 		}
 	}
 	return nil
+}
+
+// awaitsAnchor reports whether the report is the owner's progress-sync report
+// for the Book, in one of the given documents, and not yet anchored to the
+// generation.
+func (report fixturePositionReport) awaitsAnchor(owner, bookID string, generation int, digests []string) bool {
+	if report.owner != owner || report.bookID != bookID || report.source != domain.PositionSourceProgressSync {
+		return false
+	}
+	if report.anchor != nil && report.anchor.analysis == generation {
+		return false
+	}
+	return slices.Contains(digests, report.digest)
 }
 
 // anchorFixtureReport is the anchor of one report, nil when it names no unit.

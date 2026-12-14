@@ -47,7 +47,7 @@ export GOTMPDIR := $(CURDIR)/.tmp/go
 .PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.14.0
+GOLANGCI_LINT_VERSION := 2.16.0
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
 GOLANGCI_LINT_ARGS ?=
 
@@ -58,13 +58,13 @@ go-tmp: templ-if-installed
 
 # uv is pinned because its lock output is part of the reproducible install. CI and
 # the NLP image pin the same version (ADR 0089).
-UV_VERSION := 0.13.0
+UV_VERSION := 0.13.14
 
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
 setup:
 	@test "$$($(UV) --version 2>/dev/null | cut -d' ' -f2)" = "$(UV_VERSION)" || { \
-		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update 0.13.0 or pip install uv==0.13.0).\n' >&2; \
+		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update $(UV_VERSION) or pip install uv==$(UV_VERSION)).\n' >&2; \
 		exit 1; \
 	}
 	UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python 3.13 --locked --no-build --group dev
@@ -218,7 +218,7 @@ lint-go: go-tmp
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the
 # same target when plugin files change.
-CALIBRE_PLUGIN_RUFF := 0.17.5
+CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
 CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
@@ -236,7 +236,7 @@ calibre-plugin-check:
 # on first use. koreader-plugin-check runs it first, so make lint needs no
 # separate install step. CI runs the same check when plugin files change.
 KOREADER_PLUGIN_LUAJIT := b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
-KOREADER_PLUGIN_LUAROCKS := v3.12.2
+KOREADER_PLUGIN_LUAROCKS := v3.13.0
 KOREADER_PLUGIN_HEREROCKS := 0.25.1
 KOREADER_PLUGIN_BUSTED := 2.3.0-1
 KOREADER_PLUGIN_LUACHECK := 1.2.0-1
@@ -654,7 +654,7 @@ dictionary-index:
 gen: go-tmp
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
-	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.71.2"' || { printf '%s\n' "grpcio-tools 1.71.2 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
+	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.86.0"' || { printf '%s\n' "grpcio-tools 1.86.0 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
 	protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)

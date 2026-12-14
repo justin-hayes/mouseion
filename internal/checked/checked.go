@@ -56,6 +56,14 @@ func Uint64FromInt64(value int64) (uint64, error) {
 	return uint64(value), nil
 }
 
+func UintFromInt(value int) (uint, error) {
+	if value < 0 {
+		return 0, ErrOverflow
+	}
+	// The range check above makes this sign conversion safe.
+	return uint(value), nil
+}
+
 func Uint64FromInt(value int) (uint64, error) {
 	if value < 0 {
 		return 0, ErrOverflow

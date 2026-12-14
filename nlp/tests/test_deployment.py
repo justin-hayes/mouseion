@@ -57,7 +57,7 @@ def test_nlp_image_installs_only_from_the_lock() -> None:
     assert "uv sync --project /src/nlp --locked --no-build --no-dev" in dockerfile
     # pip is used only to bootstrap the pinned uv; every dependency comes from the lock.
     assert dockerfile.count("pip install") == 1
-    assert "uv==0.13.0" in dockerfile
+    assert "uv==0.13.14" in dockerfile
 
 
 def test_nlp_services_do_not_override_the_image_user_to_root() -> None:

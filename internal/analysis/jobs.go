@@ -544,7 +544,8 @@ func (s *Service) resolveFinalizationAttempt(ctx context.Context, runState domai
 	if err != nil {
 		return attempt
 	}
-	//exhaustive:ignore River's job state is an open upstream enum; a live or unreadable job leaves the attempt unchanged.
+	// River's job state is an open upstream enum; a live or unreadable job leaves the attempt unchanged.
+	//exhaustive:ignore
 	switch row.State {
 	case rivertype.JobStateDiscarded:
 		attempt.State = domain.JobLifecycleFailed

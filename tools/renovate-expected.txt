@@ -1,7 +1,6 @@
 # Dependencies Renovate must extract, as <manager><TAB><file><TAB><dependency>
-# triples. This is the complete end state: an entry also listed in
-# tools/renovate-extract-allowlist.txt is not extracted yet. Blank lines and
-# lines starting with # are ignored. Sorted for review; the check compares sets.
+# triples. Blank lines and lines starting with # are ignored. Sorted for
+# review; the check compares sets.
 # The custom-manager name is "regex", not "custom.regex".
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md section 7.
 docker-compose	compose.yaml	postgres
@@ -45,6 +44,7 @@ gomod	go.mod	github.com/andybalholm/brotli
 gomod	go.mod	github.com/bmatcuk/doublestar/v4
 gomod	go.mod	github.com/boumenot/gocover-cobertura
 gomod	go.mod	github.com/cenkalti/backoff/v4
+gomod	go.mod	github.com/cenkalti/backoff/v7
 gomod	go.mod	github.com/cespare/xxhash/v2
 gomod	go.mod	github.com/cli/browser
 gomod	go.mod	github.com/clipperhouse/uax29/v2

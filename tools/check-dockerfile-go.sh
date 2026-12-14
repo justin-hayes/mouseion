@@ -3,7 +3,7 @@
 # directive. The official golang images set GOTOOLCHAIN=local, so an older
 # image cannot build the module and the container build fails at
 # `go mod download`. CI's Go jobs read their version from go.mod and never see
-# the mismatch. A newer image is fine; Dependabot bumps it on its own.
+# the mismatch. A newer image is fine; Renovate proposes it on its own.
 #
 # Usage: tools/check-dockerfile-go.sh [go.mod] [Dockerfile]
 set -euo pipefail
