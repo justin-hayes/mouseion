@@ -93,11 +93,11 @@ Dependency and update policy: the image tag must equal the locked
 `.github/workflows/ci.yml` (the image is matched by a regex manager in
 `renovate.json5`), so the two never move separately; the image registry
 publishes no release timestamp, so the group waits for the npm package's
-three-day release age. When reviewing the PR, confirm the new image contains the
-browser builds that version expects. The `Verify Playwright image matches locked
-version` step still fails CI if they differ. Image provisioning and pull time
-are part of the CI cost; compare end-to-end shard timings against the previous
-run before claiming a speedup.
+three-day release age. When reviewing the PR, confirm the new image contains
+the browser builds that version expects. The
+`Verify Playwright image matches locked version` step still fails CI if they
+differ. Image provisioning and pull time are part of the CI cost; compare
+end-to-end shard timings against the previous run before claiming a speedup.
 
 The WebKit journey covers server-rendered sign-in and invalid-credential
 recovery, the authenticated shell and native language/navigation forms,
