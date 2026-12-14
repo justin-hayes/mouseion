@@ -17,7 +17,7 @@ Mouseion is a self-hosted reading environment for learning foreign languages. Go
 Go 1.27, Python 3.13 (pin `3.13`; moving to 3.14 is its own change, held in `renovate.json5`: the pinned grpcio 1.86.0 has 3.14 wheels), protoc 37.x, templ pinned to `v0.3.1070` (newer templ requires Go >= 1.25).
 
 ```sh
-make setup            # .venv from nlp/uv.lock (uv 0.13.0, locked, binary-only, CPU torch)
+make setup            # .venv from nlp/uv.lock (uv 0.13.14, locked, binary-only, CPU torch)
 make tools            # install the standalone tools through bin/mise (ADR 0189)
 make gen              # protobuf -> gen/go, gen/python (source of truth: proto/)
 make templ            # templ generate -> internal/webapp/*_templ.go (committed)
@@ -36,7 +36,7 @@ make dev              # go run ./cmd/server (needs Postgres + NLP running)
 ```
 
 Non-obvious setup:
-- Python dependencies are declared in `nlp/pyproject.toml` and locked in `nlp/uv.lock`; `make setup` needs uv 0.13.0 on PATH (the version the Makefile, CI, and the NLP image pin) and runs `uv sync --project nlp --locked --no-build --group dev` into `.venv`. It installs only locked, binary-only wheels, CPU-only torch from the lock's explicit index, and never builds the NLP project. Do not run `pip` or `uv pip` against the environment. After changing a dependency, run `uv lock --project nlp`, then `uv lock --project nlp --check`; CI fails when the lock is stale.
+- Python dependencies are declared in `nlp/pyproject.toml` and locked in `nlp/uv.lock`; `make setup` needs uv 0.13.14 on PATH (the version the Makefile, CI, and the NLP image pin) and runs `uv sync --project nlp --locked --no-build --group dev` into `.venv`. It installs only locked, binary-only wheels, CPU-only torch from the lock's explicit index, and never builds the NLP project. Do not run `pip` or `uv pip` against the environment. After changing a dependency, run `uv lock --project nlp`, then `uv lock --project nlp --check`; CI fails when the lock is stale.
 - `make gen` needs `protoc` on PATH; `protoc-gen-go`, `protoc-gen-go-grpc`, and templ run via `go tool` from the `tool` directives in `go.mod` (no install step), and `grpcio-tools==1.86.0` comes from the dev group in `make setup`. Run `make gen` in the venv-configured shell; CI verifies it via `git diff --exit-code`.
 - Python commands require `PYTHONPATH=nlp/src:gen/python` and the `.venv` from `make setup`.
 - Integration tests use Testcontainers (needs a working Docker daemon) or fall back to `MOUSEION_TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/mouseion_test`). Every supported integration command uses Go's `-count=1` flag, so repeated runs execute the packages again and never report `(cached)`; ordinary unit-test commands retain Go's normal result caching.

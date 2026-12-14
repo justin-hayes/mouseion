@@ -32,14 +32,14 @@ How to build, test, and change Mouseion. For running an installation, see the
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
 ([ADR 0089](adr/0089-nlp-python-dependency-locking.md)). `make setup` needs uv
-`0.13.0` on PATH; CI and the NLP image pin the same version.
+`0.13.14` on PATH; CI and the NLP image pin the same version.
 
 ```sh
 GO_BIN_DIR="$(go env GOBIN 2>/dev/null)"
 [ -n "$GO_BIN_DIR" ] || GO_BIN_DIR="$(go env GOPATH)/bin"
 export PATH="$PATH:$GO_BIN_DIR:/usr/local/go/bin"
 curl -sSfL https://golangci-lint.run/install.sh | sh -s -- \
-  -b "$GO_BIN_DIR" v2.14.0
+  -b "$GO_BIN_DIR" v2.16.0
 make setup
 make gen
 make build

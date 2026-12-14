@@ -47,7 +47,7 @@ export GOTMPDIR := $(CURDIR)/.tmp/go
 .PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.14.0
+GOLANGCI_LINT_VERSION := 2.16.0
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
 GOLANGCI_LINT_ARGS ?=
 
@@ -58,13 +58,13 @@ go-tmp: templ-if-installed
 
 # uv is pinned because its lock output is part of the reproducible install. CI and
 # the NLP image pin the same version (ADR 0089).
-UV_VERSION := 0.13.0
+UV_VERSION := 0.13.14
 
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
 setup:
 	@test "$$($(UV) --version 2>/dev/null | cut -d' ' -f2)" = "$(UV_VERSION)" || { \
-		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update 0.13.0 or pip install uv==0.13.0).\n' >&2; \
+		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update $(UV_VERSION) or pip install uv==$(UV_VERSION)).\n' >&2; \
 		exit 1; \
 	}
 	UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python 3.13 --locked --no-build --group dev
