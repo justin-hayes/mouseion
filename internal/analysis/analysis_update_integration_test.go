@@ -49,7 +49,11 @@ type pipelineFixture struct {
 	// moves Χάθηκα from its active χάνω to the opaque Full lemma χάνομαι.
 	greekMediopassive      bool
 	greekMediopassiveFixed bool
-	gate                   chan error
+	// greekParticiple requests the one-token Greek sentence κουρασμένος, and
+	// greekParticipleFixed gives it the lexicalised participle headword.
+	greekParticiple      bool
+	greekParticipleFixed bool
+	gate                 chan error
 	// languages overrides the advertised languages; nil advertises German only.
 	languages []string
 	// identities overrides the reported and produced normalization identity per
@@ -112,6 +116,7 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 	greekDoublet := p.greekDoublet
 	greekException, greekExceptionFixed := p.greekException, p.greekExceptionFixed
 	mediopassive, mediopassiveFixed := p.greekMediopassive, p.greekMediopassiveFixed
+	greekParticiple, greekParticipleFixed := p.greekParticiple, p.greekParticipleFixed
 	p.mu.Unlock()
 	if gate != nil {
 		if err := <-gate; err != nil {
@@ -233,6 +238,26 @@ func (p *pipelineFixture) analyze(_ context.Context, req analyzer.AnalyzeRequest
 					parsed("στα", "σε", "σε", "ADP", "case", 7, 10, 2),
 					parsed("στενά", "στενός", "στενόσ", "ADJ", "obl", 11, 16, 0),
 				},
+				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
+			}},
+		}, nil
+	}
+	if req.Language == "el" && greekParticiple {
+		kourasmenos := "κουράζω"
+		if greekParticipleFixed {
+			kourasmenos = "κουρασμένοσ"
+		}
+		return analyzer.Result{
+			SchemaVersion: "1.0.0", Language: req.Language,
+			Analysis:             analyzer.AnalysisProvenance{AnalyzerName: "fake", AnalyzerVersion: "1"},
+			NormalizationProfile: analyzer.NormalizationProfile{Name: profile, Version: produced},
+			Sentences: []analyzer.Sentence{{
+				Text: req.Document.Text,
+				Tokens: []analyzer.Token{{
+					Surface: "κουρασμένος", RawLemma: "κουράζω", CanonicalLemma: kourasmenos, UPOS: domain.UPOS("VERB"),
+					Dependency: "root", Head: 0,
+					Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, StartOffset: 0, EndOffset: 11},
+				}},
 				Location: analyzer.SourceLocation{SourceDocumentID: req.Document.ID, EndOffset: length},
 			}},
 		}, nil
@@ -1438,6 +1463,116 @@ func TestRaisedGreekNormalizationVersionMovesIpieToPino(t *testing.T) {
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
 		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
 	assert.Equal(t, "θέτω", oldCanonical, "the earlier analysis is not rewritten")
+}
+
+// TestRaisedGreekNormalizationVersionMovesKourasmenosToItsParticipleHeadword
+// holds ADR 0188 §4 and §8 end to end for the lexicalised participles. A Greek
+// Book analysed under version 14 is offered an update against version 15. The
+// update moves κουρασμένος from the verb κουράζω to the participle headword
+// κουρασμένοσ, keeps the raw lemma, leaves German, Italian and French Books
+// untouched, and planning reserves the new identity's material because it
+// clears the Study frequency floor.
+func TestRaisedGreekNormalizationVersionMovesKourasmenosToItsParticipleHeadword(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-greek-participle")
+	h.pipeline.mu.Lock()
+	h.pipeline.languages = []string{"el", "de", "it", "fr"}
+	h.pipeline.greekParticiple = true
+	h.pipeline.identities = map[string]analyzer.NormalizationProfile{
+		"el": {Name: canonicalization.ModernGreekProfileName, Version: "14"},
+		"de": {Name: canonicalization.GermanPost1996().Name(), Version: canonicalization.GermanPost1996().Version()},
+		"it": {Name: canonicalization.ItalianProfileName, Version: canonicalization.ItalianProfileVersion},
+		"fr": {Name: canonicalization.FrenchProfileName, Version: canonicalization.FrenchProfileVersion},
+	}
+	h.pipeline.mu.Unlock()
+
+	const greekText = "κουρασμένος"
+	greek, greekSource, original := h.analyzedToReadBookTextIn(t, ctx, "greek-kourasmenos", "el", greekText)
+	_, germanSource, _ := h.analyzedToReadBookIn(t, ctx, "german-kourasmenos", "de")
+	_, italianSource, _ := h.analyzedToReadBookIn(t, ctx, "italian-kourasmenos", "it")
+	_, frenchSource, _ := h.analyzedToReadBookIn(t, ctx, "french-kourasmenos", "fr")
+	sources := []string{greekSource.ID, germanSource.ID, italianSource.ID, frenchSource.ID}
+
+	var oldCanonical string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "κουράζω", oldCanonical, "the pre-version-15 analysis keeps the verb")
+
+	// The learner studies the verb; the update must leave its material alone.
+	var materialID string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state)
+		VALUES ($1, 'el', 'κουράζω', 'VERB', 'pending') RETURNING id::text`, h.owner).Scan(&materialID))
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an analysis under the current identity is not offered an update")
+
+	h.pipeline.mu.Lock()
+	h.pipeline.identities["el"] = analyzer.NormalizationProfile{
+		Name: canonicalization.ModernGreekProfileName, Version: canonicalization.ModernGreekProfileVersion,
+	}
+	h.pipeline.greekParticipleFixed = true
+	h.pipeline.mu.Unlock()
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Greek Book is offered an update")
+	offer, offered := offers[greekSource.ID]
+	require.True(t, offered)
+	assert.NotContains(t, offers, germanSource.ID)
+	assert.NotContains(t, offers, italianSource.ID)
+	assert.NotContains(t, offers, frenchSource.ID)
+	assert.Equal(t, original.RunID, offer.PublishedRunID)
+	assert.Equal(t, canonicalization.ModernGreekProfileName, offer.Target.NormalizationProfile)
+	assert.Equal(t, canonicalization.ModernGreekProfileVersion, offer.Target.NormalizationVersion)
+
+	update, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, greek.ID, greekSource.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	completed, err := h.service.Wait(ctx, h.owner, update.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, completed.State, completed.Error)
+	require.Eventually(t, func() bool { return h.publishedRun(t, ctx, greek.ID) == update.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, 2, h.runCount(t, ctx, greekSource.ID))
+
+	var canonical, raw string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma, raw_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, update.RunID).Scan(&canonical, &raw))
+	assert.Equal(t, "κουρασμένοσ", canonical, "the update moves the token to its participle headword")
+	assert.Equal(t, "κουράζω", raw, "the raw lemma is preserved")
+
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT canonical_lemma FROM corpus_tokens
+		WHERE owner_id=$1 AND analysis_run_id=$2 AND start_offset=0`, h.owner, original.RunID).Scan(&oldCanonical))
+	assert.Equal(t, "κουράζω", oldCanonical, "the earlier analysis is not rewritten")
+
+	var occurrences int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT occurrence_count FROM vocabulary_browse_counts
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND canonical_lemma='κουρασμένοσ' AND upos='VERB'`,
+		h.owner, greek.ID, update.RunID).Scan(&occurrences))
+	assert.Equal(t, 1, occurrences, "κουρασμένοσ has an eligible occurrence in the new analysis")
+	assert.True(t, domain.OccurrenceEligible("el", "κουρασμένοσ", "VERB", "root"))
+	table := domain.StudyFrequencyTableFor("el")
+	require.NotNil(t, table)
+	assert.GreaterOrEqual(t, table["κουρασμένοσ"], domain.StudyFrequencyFloor, "κουρασμένοσ clears the Study frequency floor")
+
+	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
+	require.NoError(t, err)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
+	var participleState string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
+		WHERE owner_id=$1 AND language='el' AND canonical_lemma='κουρασμένοσ' AND upos='VERB'`,
+		h.owner).Scan(&participleState))
+	assert.Equal(t, string(domain.StudyMaterialPending), participleState, "planning reserves the participle's material above the floor")
+	var materialCount int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_material
+		WHERE owner_id=$1 AND id=$2 AND language='el' AND canonical_lemma='κουράζω'`, h.owner, materialID).Scan(&materialCount))
+	assert.Equal(t, 1, materialCount, "κουράζω keeps its Study material")
+
+	offers, err = h.service.AnalysisUpdateCandidates(ctx, h.owner, sources)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "the replacement is current")
 }
 
 // TestRaisedGreekNormalizationVersionDropsEncliticAccentFromTheLemma holds

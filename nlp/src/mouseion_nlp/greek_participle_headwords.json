@@ -1,0 +1,7368 @@
+{
+  "version": "greek-participle-headwords/1",
+  "description": "Dictionary-derived Modern Greek lexicalised participle headwords (ADR 0188 §4). Each record is a *-μένος* headword with an own dictionary sense, its own-sense glosses and tags, and every inflected form the index maps to it. A form-of-only participle stays with its verb; the producer gives a listed token this headword as its canonical lemma and keeps the UPOS.",
+  "source": "Kaikki.org Wiktextract enwiktionary JSONL",
+  "dump_date": "2026-10-01",
+  "extraction_date": "2026-10-30",
+  "wiktextract_commit": "19f9a30",
+  "headwords": [
+    {
+      "headword": "αβγατισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "increased, multiplied",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αβγατισμένα",
+        "αβγατισμένε",
+        "αβγατισμένεσ",
+        "αβγατισμένη",
+        "αβγατισμένησ",
+        "αβγατισμένο",
+        "αβγατισμένοι",
+        "αβγατισμένοσ",
+        "αβγατισμένου",
+        "αβγατισμένουσ",
+        "αβγατισμένων"
+      ]
+    },
+    {
+      "headword": "αβγοκομμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "with added lemon and egg juice",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αβγοκομμένα",
+        "αβγοκομμένε",
+        "αβγοκομμένεσ",
+        "αβγοκομμένη",
+        "αβγοκομμένησ",
+        "αβγοκομμένο",
+        "αβγοκομμένοι",
+        "αβγοκομμένοσ",
+        "αβγοκομμένου",
+        "αβγοκομμένουσ",
+        "αβγοκομμένων"
+      ]
+    },
+    {
+      "headword": "αγανακτισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "angry, indignant",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγανακτισμένα",
+        "αγανακτισμένε",
+        "αγανακτισμένεσ",
+        "αγανακτισμένη",
+        "αγανακτισμένησ",
+        "αγανακτισμένο",
+        "αγανακτισμένοι",
+        "αγανακτισμένοσ",
+        "αγανακτισμένου",
+        "αγανακτισμένουσ",
+        "αγανακτισμένων",
+        "αγαναχτισμένοσ"
+      ]
+    },
+    {
+      "headword": "αγαπημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dear, loved, beloved",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "favourite (UK), favorite (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγαπημένα",
+        "αγαπημένε",
+        "αγαπημένη",
+        "αγαπημένο",
+        "αγαπημένοι",
+        "αγαπημένοσ",
+        "αγαπημένου",
+        "αγαπημένουσ",
+        "αγαπημένων"
+      ]
+    },
+    {
+      "headword": "αγγαρεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "compelled to do work",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγγαρεμένοσ"
+      ]
+    },
+    {
+      "headword": "αγγελμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "announced",
+          "tags": [
+            "masculine",
+            "participle",
+            "rare"
+          ]
+        }
+      ],
+      "forms": [
+        "αγγελμένοσ"
+      ]
+    },
+    {
+      "headword": "αγγιγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "touched",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγγιγμένα",
+        "αγγιγμένε",
+        "αγγιγμένεσ",
+        "αγγιγμένη",
+        "αγγιγμένησ",
+        "αγγιγμένο",
+        "αγγιγμένοι",
+        "αγγιγμένοσ",
+        "αγγιγμένου",
+        "αγγιγμένουσ",
+        "αγγιγμένων",
+        "αγγισμένοσ"
+      ]
+    },
+    {
+      "headword": "αγγλοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "anglicised (UK), anglicized (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγγλοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "αγιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "consecrated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "be canonised",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "sprinkled with holy water",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγιασμένοσ"
+      ]
+    },
+    {
+      "headword": "αγιογραφημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "with painted icons",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγιογραφημένοσ"
+      ]
+    },
+    {
+      "headword": "αγιοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "canonised (UK), canonized (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγιοποιημένα",
+        "αγιοποιημένε",
+        "αγιοποιημένεσ",
+        "αγιοποιημένη",
+        "αγιοποιημένησ",
+        "αγιοποιημένο",
+        "αγιοποιημένοι",
+        "αγιοποιημένοσ",
+        "αγιοποιημένου",
+        "αγιοποιημένουσ",
+        "αγιοποιημένων",
+        "ἁγιοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "αγκαζαρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reserved, hired",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγκαζαρισμένοσ"
+      ]
+    },
+    {
+      "headword": "αγκαλιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "embraced, cuddled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγκαλιασμένοσ"
+      ]
+    },
+    {
+      "headword": "αγκιστρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hooked",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγκιστρωμένοσ"
+      ]
+    },
+    {
+      "headword": "αγνοημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "ignored",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγνοημένοσ"
+      ]
+    },
+    {
+      "headword": "αγνοούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "missing",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "posted as missing",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγνοουμένου",
+        "αγνοουμένουσ",
+        "αγνοουμένων",
+        "αγνοούμενε",
+        "αγνοούμενο",
+        "αγνοούμενοι",
+        "αγνοούμενοσ"
+      ]
+    },
+    {
+      "headword": "αγορασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "bought",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγορασμένοσ"
+      ]
+    },
+    {
+      "headword": "αγριεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "made wild",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "scared",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγριεμένοσ"
+      ]
+    },
+    {
+      "headword": "αγριοκοιταγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has been looked at angrily",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγριοκοιταγμένοσ"
+      ]
+    },
+    {
+      "headword": "αγρυπνισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sleepless",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αγρυπνισμένοσ"
+      ]
+    },
+    {
+      "headword": "αγχωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stressed",
+          "tags": [
+            "masculine",
+            "participle",
+            "stressed"
+          ]
+        }
+      ],
+      "forms": [
+        "αγχωμένοσ"
+      ]
+    },
+    {
+      "headword": "αδειασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "made empty",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδειασμένοσ"
+      ]
+    },
+    {
+      "headword": "αδελφωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fraternised (UK), fraternized (USA)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδελφωμένοσ"
+      ]
+    },
+    {
+      "headword": "αδερφωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "a less formal variant of αδελφωμένος (adelfoménos)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδερφωμένοσ"
+      ]
+    },
+    {
+      "headword": "αδικημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "wronged, offended against",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδικημένοσ"
+      ]
+    },
+    {
+      "headword": "αδρανοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "inactivated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδρανοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "αδυνατισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "emaciated, gaunt, weakened",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αδυνατισμένοσ"
+      ]
+    },
+    {
+      "headword": "αερομεταφερόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "airborne, carried by air",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "air transmitted, transmitted through air",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αερομεταφερόμενοσ"
+      ]
+    },
+    {
+      "headword": "αηδιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "disgusted, repelled, revolted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αηδιασμένα",
+        "αηδιασμένε",
+        "αηδιασμένεσ",
+        "αηδιασμένη",
+        "αηδιασμένησ",
+        "αηδιασμένο",
+        "αηδιασμένοι",
+        "αηδιασμένοσ",
+        "αηδιασμένου",
+        "αηδιασμένουσ",
+        "αηδιασμένων"
+      ]
+    },
+    {
+      "headword": "αιματοβαμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "bloodstained, bloody (covered with blood)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "bloody (resulting from great bloodshed and destruction)",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αιματοβαμμένα",
+        "αιματοβαμμένε",
+        "αιματοβαμμένεσ",
+        "αιματοβαμμένη",
+        "αιματοβαμμένησ",
+        "αιματοβαμμένο",
+        "αιματοβαμμένοι",
+        "αιματοβαμμένοσ",
+        "αιματοβαμμένου",
+        "αιματοβαμμένουσ",
+        "αιματοβαμμένων",
+        "ματοβαμμένοσ"
+      ]
+    },
+    {
+      "headword": "αλατισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "salty, salted (stresses the addition of salt).",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αλατισμένα",
+        "αλατισμένε",
+        "αλατισμένεσ",
+        "αλατισμένη",
+        "αλατισμένησ",
+        "αλατισμένο",
+        "αλατισμένοι",
+        "αλατισμένοσ",
+        "αλατισμένου",
+        "αλατισμένουσ",
+        "αλατισμένων"
+      ]
+    },
+    {
+      "headword": "αλαφιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "panicky, alarmed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αλαφιασμένα",
+        "αλαφιασμένε",
+        "αλαφιασμένεσ",
+        "αλαφιασμένη",
+        "αλαφιασμένησ",
+        "αλαφιασμένο",
+        "αλαφιασμένοι",
+        "αλαφιασμένοσ",
+        "αλαφιασμένου",
+        "αλαφιασμένουσ",
+        "αλαφιασμένων",
+        "απαρχαιωμένου"
+      ]
+    },
+    {
+      "headword": "αλευρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "mealy (like meal or flour)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αλευρωμένα",
+        "αλευρωμένε",
+        "αλευρωμένεσ",
+        "αλευρωμένη",
+        "αλευρωμένησ",
+        "αλευρωμένο",
+        "αλευρωμένοι",
+        "αλευρωμένοσ",
+        "αλευρωμένου",
+        "αλευρωμένουσ",
+        "αλευρωμένων"
+      ]
+    },
+    {
+      "headword": "αλληλοσυγκρουόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "colliding to each other",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "conflicting with each other",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αλληλοσυγκρουόμενα",
+        "αλληλοσυγκρουόμενε",
+        "αλληλοσυγκρουόμενεσ",
+        "αλληλοσυγκρουόμενη",
+        "αλληλοσυγκρουόμενησ",
+        "αλληλοσυγκρουόμενο",
+        "αλληλοσυγκρουόμενοι",
+        "αλληλοσυγκρουόμενοσ",
+        "αλληλοσυγκρουόμενου",
+        "αλληλοσυγκρουόμενουσ",
+        "αλληλοσυγκρουόμενων"
+      ]
+    },
+    {
+      "headword": "αλυσοδεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "chained",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αλυσοδεμένα",
+        "αλυσοδεμένε",
+        "αλυσοδεμένεσ",
+        "αλυσοδεμένη",
+        "αλυσοδεμένησ",
+        "αλυσοδεμένο",
+        "αλυσοδεμένοι",
+        "αλυσοδεμένοσ",
+        "αλυσοδεμένου",
+        "αλυσοδεμένουσ",
+        "αλυσοδεμένων"
+      ]
+    },
+    {
+      "headword": "αμφιλεγόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "controversial",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αμφιλεγόμενα",
+        "αμφιλεγόμενε",
+        "αμφιλεγόμενεσ",
+        "αμφιλεγόμενη",
+        "αμφιλεγόμενησ",
+        "αμφιλεγόμενο",
+        "αμφιλεγόμενοι",
+        "αμφιλεγόμενοσ",
+        "αμφιλεγόμενου",
+        "αμφιλεγόμενουσ",
+        "αμφιλεγόμενων"
+      ]
+    },
+    {
+      "headword": "αναβαλλόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "being continuously postponed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναβαλλόμενα",
+        "αναβαλλόμενε",
+        "αναβαλλόμενεσ",
+        "αναβαλλόμενη",
+        "αναβαλλόμενησ",
+        "αναβαλλόμενο",
+        "αναβαλλόμενοι",
+        "αναβαλλόμενοσ",
+        "αναβαλλόμενου",
+        "αναβαλλόμενουσ",
+        "αναβαλλόμενων"
+      ]
+    },
+    {
+      "headword": "αναγγελμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "already announced",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναγγελμένοσ"
+      ]
+    },
+    {
+      "headword": "αναγεννημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reborn, rejuvenated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναγεννημένοσ"
+      ]
+    },
+    {
+      "headword": "αναγνωρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "identified, recognised (UK), recognized (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "acknowledged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναγνωρισμένα",
+        "αναγνωρισμένε",
+        "αναγνωρισμένεσ",
+        "αναγνωρισμένη",
+        "αναγνωρισμένησ",
+        "αναγνωρισμένο",
+        "αναγνωρισμένοι",
+        "αναγνωρισμένοσ",
+        "αναγνωρισμένου",
+        "αναγνωρισμένουσ",
+        "αναγνωρισμένων",
+        "ανεγνωρισμένοσ"
+      ]
+    },
+    {
+      "headword": "αναδημιουργημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "regenerated, recreated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναδημιουργημένα",
+        "αναδημιουργημένε",
+        "αναδημιουργημένεσ",
+        "αναδημιουργημένη",
+        "αναδημιουργημένησ",
+        "αναδημιουργημένο",
+        "αναδημιουργημένοι",
+        "αναδημιουργημένοσ",
+        "αναδημιουργημένου",
+        "αναδημιουργημένουσ",
+        "αναδημιουργημένων"
+      ]
+    },
+    {
+      "headword": "αναζητημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "searched for",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναζητημένοσ"
+      ]
+    },
+    {
+      "headword": "αναθεματισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "damned, accursed, cursed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "damned, blasted, bloody",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναθεματισμένα",
+        "αναθεματισμένε",
+        "αναθεματισμένεσ",
+        "αναθεματισμένη",
+        "αναθεματισμένησ",
+        "αναθεματισμένο",
+        "αναθεματισμένοι",
+        "αναθεματισμένοσ",
+        "αναθεματισμένου",
+        "αναθεματισμένουσ",
+        "αναθεματισμένων"
+      ]
+    },
+    {
+      "headword": "ανακλασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reflected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανακλασμένοσ"
+      ]
+    },
+    {
+      "headword": "ανακλώμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "being reflected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανακλώμενοσ"
+      ]
+    },
+    {
+      "headword": "ανακτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "retrieved, recovered, regained",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανακτημένοσ"
+      ]
+    },
+    {
+      "headword": "αναμαλλιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dishevelled (UK), disheveled (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "touselled (UK), touseled (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναμαλλιασμένα",
+        "αναμαλλιασμένε",
+        "αναμαλλιασμένεσ",
+        "αναμαλλιασμένη",
+        "αναμαλλιασμένησ",
+        "αναμαλλιασμένο",
+        "αναμαλλιασμένοι",
+        "αναμαλλιασμένοσ",
+        "αναμαλλιασμένου",
+        "αναμαλλιασμένουσ",
+        "αναμαλλιασμένων"
+      ]
+    },
+    {
+      "headword": "αναμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "burning, alight, incandescent, emitting flame",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "enraged, angry, fiery",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναμμένα",
+        "αναμμένε",
+        "αναμμένεσ",
+        "αναμμένη",
+        "αναμμένησ",
+        "αναμμένο",
+        "αναμμένοι",
+        "αναμμένοσ",
+        "αναμμένου",
+        "αναμμένουσ",
+        "αναμμένων"
+      ]
+    },
+    {
+      "headword": "αναρτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hung, suspended",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αναρτημένοσ"
+      ]
+    },
+    {
+      "headword": "ανερχόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "rising to success, up-and-coming",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανερχόμενοσ"
+      ]
+    },
+    {
+      "headword": "ανθισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "flowering; in blossom, in bloom (bearing flowers)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανθισμένοσ"
+      ]
+    },
+    {
+      "headword": "ανοιγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "which has been opened, open",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανοιγμένοσ"
+      ]
+    },
+    {
+      "headword": "ανταριασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "agitated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ανταριασμένοσ"
+      ]
+    },
+    {
+      "headword": "αντασφαλισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reinsured",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αντασφαλισμένοσ"
+      ]
+    },
+    {
+      "headword": "αντικατεστημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "older form of αντικαταστημένος (antikatastiménos) with internal augment -ε-: replaced",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αντικατεστημένοσ"
+      ]
+    },
+    {
+      "headword": "αντικατοπτρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reflected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αντικατοπτρισμένοσ"
+      ]
+    },
+    {
+      "headword": "αντικρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "seen, viewed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "placed face-to-face, facing opposite (usually of parts of materials)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αντικρισμένοσ"
+      ]
+    },
+    {
+      "headword": "αντλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "drawn, concluded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αντλημένοσ"
+      ]
+    },
+    {
+      "headword": "απαγγελμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "recited, delivered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "indicted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαγγελμένοσ"
+      ]
+    },
+    {
+      "headword": "απαγορευμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "prohibited, forbidden",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "banned (book, etc)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "taboo (word, practice)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαγορευμένοσ"
+      ]
+    },
+    {
+      "headword": "απαιτούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "necessary, required, requisite",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "necessary funds see απαιτούμενα (apaitoúmena)",
+          "tags": [
+            "in-plural",
+            "masculine",
+            "neuter",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαιτούμενοσ"
+      ]
+    },
+    {
+      "headword": "απαλλαγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "free from, clear of (without obligations)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαλλαγμένα",
+        "απαλλαγμένε",
+        "απαλλαγμένεσ",
+        "απαλλαγμένη",
+        "απαλλαγμένησ",
+        "απαλλαγμένο",
+        "απαλλαγμένοι",
+        "απαλλαγμένοσ",
+        "απαλλαγμένου",
+        "απαλλαγμένουσ",
+        "απαλλαγμένων",
+        "απηλλαγμένοσ"
+      ]
+    },
+    {
+      "headword": "απαντημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "answered, already answered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "encountered, met",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαντημένοσ"
+      ]
+    },
+    {
+      "headword": "απαρχαιωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "antiquated, outdated, obsolete",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "old-fashioned, antiquated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απαρχαιωμένα",
+        "απαρχαιωμένε",
+        "απαρχαιωμένεσ",
+        "απαρχαιωμένη",
+        "απαρχαιωμένησ",
+        "απαρχαιωμένο",
+        "απαρχαιωμένοι",
+        "απαρχαιωμένοσ",
+        "απαρχαιωμένουσ",
+        "απαρχαιωμένων"
+      ]
+    },
+    {
+      "headword": "απασχολημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "busy",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απασχολημένα",
+        "απασχολημένε",
+        "απασχολημένεσ",
+        "απασχολημένη",
+        "απασχολημένησ",
+        "απασχολημένο",
+        "απασχολημένοι",
+        "απασχολημένοσ",
+        "απασχολημένου",
+        "απασχολημένουσ",
+        "απασχολημένων"
+      ]
+    },
+    {
+      "headword": "απατημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "cheated, whose spouse is unfaithful, deceived",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "tricked, deceived",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απατημένοσ"
+      ]
+    },
+    {
+      "headword": "απελευθερωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "released, freed, liberated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "emancipated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απελευθερωμένοσ"
+      ]
+    },
+    {
+      "headword": "απελπισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "in despair, despairing, desperate",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απελπισμένα",
+        "απελπισμένε",
+        "απελπισμένεσ",
+        "απελπισμένη",
+        "απελπισμένησ",
+        "απελπισμένο",
+        "απελπισμένοι",
+        "απελπισμένοσ",
+        "απελπισμένου",
+        "απελπισμένουσ",
+        "απελπισμένων"
+      ]
+    },
+    {
+      "headword": "απεσταλμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sent, dispatched (acting as) an emissary",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απεσταλμένοσ"
+      ]
+    },
+    {
+      "headword": "απηγγελμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "(having been) recited, derlivered, older form of απαγγελμένος (apangelménos)",
+          "tags": [
+            "dated",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απηγγελμένοσ"
+      ]
+    },
+    {
+      "headword": "απηγορευμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "older form of απαγορευμένος (apagorevménos), as in the ancient ἀπηγορευμένος (apēgoreuménos)",
+          "tags": [
+            "dated",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απηγορευμένοσ"
+      ]
+    },
+    {
+      "headword": "απηρχαιωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "old form of απαρχαιωμένος (aparchaioménos)",
+          "tags": [
+            "dated",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απηρχαιωμένοσ",
+        "απηρχαιωμένου"
+      ]
+    },
+    {
+      "headword": "απισχνασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "extremely thin, emaciated, scrawny, skinny",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απισχνασμένοσ"
+      ]
+    },
+    {
+      "headword": "αποδιωγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "ousted, driven away, rejected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποδιωγμένοσ"
+      ]
+    },
+    {
+      "headword": "αποθαμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dead, deceased, passed away",
+          "tags": [
+            "literary",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποθαμένοσ"
+      ]
+    },
+    {
+      "headword": "αποκαμωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fed up, exhausted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποκαμωμένοσ"
+      ]
+    },
+    {
+      "headword": "αποκλεισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "blocked, shut out",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "banned",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "excluded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποκλεισμένα",
+        "αποκλεισμένε",
+        "αποκλεισμένεσ",
+        "αποκλεισμένη",
+        "αποκλεισμένησ",
+        "αποκλεισμένο",
+        "αποκλεισμένοι",
+        "αποκλεισμένοσ",
+        "αποκλεισμένου",
+        "αποκλεισμένουσ",
+        "αποκλεισμένων"
+      ]
+    },
+    {
+      "headword": "αποκομμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "isolated, severed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποκομμένοσ"
+      ]
+    },
+    {
+      "headword": "αποκτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "acquired, gained",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποκτημένοσ"
+      ]
+    },
+    {
+      "headword": "απολιθωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fossilised (UK), fossilized (US), petrified",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "petrified",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απολιθωμένοσ"
+      ]
+    },
+    {
+      "headword": "απομακρυσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "distant, removed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απομακρυσμένοσ"
+      ]
+    },
+    {
+      "headword": "απομονωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "isolated, withdrawn, secluded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απομονωμένα",
+        "απομονωμένε",
+        "απομονωμένεσ",
+        "απομονωμένη",
+        "απομονωμένησ",
+        "απομονωμένο",
+        "απομονωμένοι",
+        "απομονωμένοσ",
+        "απομονωμένου",
+        "απομονωμένουσ",
+        "απομονωμένων"
+      ]
+    },
+    {
+      "headword": "αποξενωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "alienated, estranged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποξενωμένοσ"
+      ]
+    },
+    {
+      "headword": "αποξηραμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dried, desiccated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποξηραμένα",
+        "αποξηραμένε",
+        "αποξηραμένεσ",
+        "αποξηραμένη",
+        "αποξηραμένησ",
+        "αποξηραμένο",
+        "αποξηραμένοι",
+        "αποξηραμένοσ",
+        "αποξηραμένου",
+        "αποξηραμένουσ"
+      ]
+    },
+    {
+      "headword": "αποπροσανατολισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "disoriented",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποπροσανατολισμένοσ"
+      ]
+    },
+    {
+      "headword": "απορημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "bewildered, confused",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απορημένοσ"
+      ]
+    },
+    {
+      "headword": "απορροφημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "immersed in, absorbed",
+          "tags": [
+            "figuratively",
+            "literally",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απορροφημένοσ"
+      ]
+    },
+    {
+      "headword": "απορροφούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "less frequent variant of απορροφώμενος (aporrofómenos)",
+          "tags": [
+            "colloquial",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απορροφούμενα",
+        "απορροφούμενε",
+        "απορροφούμενεσ",
+        "απορροφούμενη",
+        "απορροφούμενησ",
+        "απορροφούμενοι",
+        "απορροφούμενοσ",
+        "απορροφούμενου",
+        "απορροφούμενουσ",
+        "απορροφούμενων"
+      ]
+    },
+    {
+      "headword": "απορροφώμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is being absorbed, engrossed, preoccupied (mentally)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "absorbed (physically)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απορροφώμενοσ"
+      ]
+    },
+    {
+      "headword": "απορφανισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "orphaned",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απορφανισμένοσ"
+      ]
+    },
+    {
+      "headword": "αποσκελετωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "gaunt, emaciated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποσκελετωμένοσ"
+      ]
+    },
+    {
+      "headword": "αποσπασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "extracted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "transferred, moved temporarily to alternative assignment",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "distracted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποσπασμένοσ"
+      ]
+    },
+    {
+      "headword": "αποσταγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "distilled (obtained by distillation)",
+          "tags": [
+            "informal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απεσταγμένοσ",
+        "αποσταγμένοσ"
+      ]
+    },
+    {
+      "headword": "αποσταλμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "less frequent, demotic form of απεσταλμένος (apestalménos) without the internal augment",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποσταλμένοσ"
+      ]
+    },
+    {
+      "headword": "αποστειρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sterile, sterilised (UK), sterilized (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποστειρωμένοσ"
+      ]
+    },
+    {
+      "headword": "αποστραμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "turned to a different direction",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποστραμμένοσ"
+      ]
+    },
+    {
+      "headword": "αποσχισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "seceded, severed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποσχισμένοσ"
+      ]
+    },
+    {
+      "headword": "αποτιτανωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "calcified",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποτιτανωμένοσ"
+      ]
+    },
+    {
+      "headword": "αποτραβηγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "withdrawn, pulled away from",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποτραβηγμένοσ"
+      ]
+    },
+    {
+      "headword": "αποτυχημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "failed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποτυχημένοσ"
+      ]
+    },
+    {
+      "headword": "αποφασισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "resolved, determined",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αποφασισμένοσ"
+      ]
+    },
+    {
+      "headword": "απωθημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "repelled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "repressed feeling",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "inhibitions",
+          "tags": [
+            "in-plural",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "απωθημένα",
+        "απωθημένε",
+        "απωθημένεσ",
+        "απωθημένη",
+        "απωθημένησ",
+        "απωθημένο",
+        "απωθημένοι",
+        "απωθημένοσ",
+        "απωθημένουσ",
+        "απωθημένων"
+      ]
+    },
+    {
+      "headword": "αραγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "anchored, moored",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "at rest",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αραγμένοσ"
+      ]
+    },
+    {
+      "headword": "αραχνιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "covered with cobwebs, full of cobwebs",
+          "tags": [
+            "literally",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "out-of-date, outdated",
+          "tags": [
+            "figuratively",
+            "idiomatic",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αραχνιασμένα",
+        "αραχνιασμένε",
+        "αραχνιασμένεσ",
+        "αραχνιασμένη",
+        "αραχνιασμένησ",
+        "αραχνιασμένο",
+        "αραχνιασμένοι",
+        "αραχνιασμένοσ",
+        "αραχνιασμένου",
+        "αραχνιασμένουσ",
+        "αραχνιασμένων"
+      ]
+    },
+    {
+      "headword": "αρματωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "armed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αρματωμένοσ"
+      ]
+    },
+    {
+      "headword": "αρρωστημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "beyond normal, healthy boundaries, pervert",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "sick",
+          "tags": [
+            "masculine",
+            "participle",
+            "rare"
+          ]
+        },
+        {
+          "gloss": "sickly",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αρρωστημένα",
+        "αρρωστημένε",
+        "αρρωστημένεσ",
+        "αρρωστημένη",
+        "αρρωστημένησ",
+        "αρρωστημένο",
+        "αρρωστημένοι",
+        "αρρωστημένοσ",
+        "αρρωστημένου",
+        "αρρωστημένουσ",
+        "αρρωστημένων"
+      ]
+    },
+    {
+      "headword": "ασημοκαπνισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "silver-plated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ασημοκαπνισμένοσ"
+      ]
+    },
+    {
+      "headword": "ασκημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "trained",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ασκημένοσ"
+      ]
+    },
+    {
+      "headword": "ασφαλισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "insured",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ασφαλισμένοσ"
+      ]
+    },
+    {
+      "headword": "αυγοκομμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "a different spelling of of αβγοκομμένος (avgokomménos)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αυγοκομμένοσ"
+      ]
+    },
+    {
+      "headword": "αυξομειωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "increased and decreased, which has fluctuated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αυξομειωμένοσ"
+      ]
+    },
+    {
+      "headword": "αυτορρυθμιζόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "self-adjusting, self-regulating",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αυτορρυθμιζόμενοσ"
+      ]
+    },
+    {
+      "headword": "αυτοϊκανοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "self-satisfied",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αυτοϊκανοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "αφηγημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "narrated, recounted",
+          "tags": [
+            "masculine",
+            "participle",
+            "uncommon"
+          ]
+        }
+      ],
+      "forms": [
+        "αφηγημένοσ"
+      ]
+    },
+    {
+      "headword": "αφιερωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "devoted, dedicated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αφιερωμένοσ"
+      ]
+    },
+    {
+      "headword": "αφορισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "excommunicated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αφορισμένοσ"
+      ]
+    },
+    {
+      "headword": "αφοσιωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "devoted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "faithful, attached",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "absorbed (in doing something)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αφοσιωμένοσ"
+      ]
+    },
+    {
+      "headword": "αφρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "foamy",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "foaming, frenzied",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "αφρισμένοσ"
+      ]
+    },
+    {
+      "headword": "βαθμολογημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "marked, rated, graded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "calibrated, graduated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βαθμολογημένα",
+        "βαθμολογημένε",
+        "βαθμολογημένεσ",
+        "βαθμολογημένη",
+        "βαθμολογημένησ",
+        "βαθμολογημένο",
+        "βαθμολογημένοι",
+        "βαθμολογημένοσ",
+        "βαθμολογημένου",
+        "βαθμολογημένουσ",
+        "βαθμολογημένων"
+      ]
+    },
+    {
+      "headword": "βασταγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "held",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "held back",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "endured",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βασταγμένοσ",
+        "βαστηγμένοσ"
+      ]
+    },
+    {
+      "headword": "βεβιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hurried, rushed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βεβιασμένοσ"
+      ]
+    },
+    {
+      "headword": "βιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "raped, forced",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βιασμένοσ"
+      ]
+    },
+    {
+      "headword": "βλαμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stupid, retarded",
+          "tags": [
+            "colloquial",
+            "dated",
+            "derogatory",
+            "masculine",
+            "offensive",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "mentally deranged, psychologically unbalanced",
+          "tags": [
+            "colloquial",
+            "derogatory",
+            "masculine",
+            "offensive",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "irritating person (also substantivized)",
+          "tags": [
+            "colloquial",
+            "derogatory",
+            "figuratively",
+            "masculine",
+            "offensive",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "meaning of the participle: one who has been damaged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βλαμμένα",
+        "βλαμμένε",
+        "βλαμμένεσ",
+        "βλαμμένη",
+        "βλαμμένησ",
+        "βλαμμένο",
+        "βλαμμένοι",
+        "βλαμμένοσ",
+        "βλαμμένου",
+        "βλαμμένουσ",
+        "βλαμμένων"
+      ]
+    },
+    {
+      "headword": "βοηθημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "assisted, helped",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βοηθημένοσ"
+      ]
+    },
+    {
+      "headword": "βοηθούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is being assisted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βοηθούμενοσ"
+      ]
+    },
+    {
+      "headword": "βουτυρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "buttered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βουτυρωμένα",
+        "βουτυρωμένε",
+        "βουτυρωμένεσ",
+        "βουτυρωμένη",
+        "βουτυρωμένησ",
+        "βουτυρωμένο",
+        "βουτυρωμένοι",
+        "βουτυρωμένοσ",
+        "βουτυρωμένου",
+        "βουτυρωμένουσ",
+        "βουτυρωμένων"
+      ]
+    },
+    {
+      "headword": "βραβευμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "commended, who have been awarded (something)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βραβευμένοσ"
+      ]
+    },
+    {
+      "headword": "βρεγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "wet",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βρεγμένοσ",
+        "βρεμένοσ"
+      ]
+    },
+    {
+      "headword": "βυζαγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "suckled, breastfed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βυζαγμένοσ"
+      ]
+    },
+    {
+      "headword": "βυθισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "submerged, sunken",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "βυθισμένα",
+        "βυθισμένε",
+        "βυθισμένεσ",
+        "βυθισμένη",
+        "βυθισμένησ",
+        "βυθισμένο",
+        "βυθισμένοι",
+        "βυθισμένοσ",
+        "βυθισμένου",
+        "βυθισμένουσ",
+        "βυθισμένων"
+      ]
+    },
+    {
+      "headword": "γαμημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fucked",
+          "tags": [
+            "colloquial",
+            "literally",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        },
+        {
+          "gloss": "fucking, damned, bloody",
+          "tags": [
+            "colloquial",
+            "emphatic",
+            "intensifier",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        }
+      ],
+      "forms": [
+        "γαμημένα",
+        "γαμημένε",
+        "γαμημένεσ",
+        "γαμημένη",
+        "γαμημένησ",
+        "γαμημένο",
+        "γαμημένοι",
+        "γαμημένοσ",
+        "γαμημένου",
+        "γαμημένουσ",
+        "γαμημένων"
+      ]
+    },
+    {
+      "headword": "γελασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "mistaken, having miscalculated (also ironic)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "γελασμένοσ"
+      ]
+    },
+    {
+      "headword": "γεννημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "born",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "γεννημένοσ"
+      ]
+    },
+    {
+      "headword": "γερασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has aged, who looks aged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "γερασμένοσ"
+      ]
+    },
+    {
+      "headword": "γκαστρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "(mainly for animals, also for women): impregnated",
+          "tags": [
+            "informal",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "preggers, knocked up, up the duff, in a family way (pregnant)",
+          "tags": [
+            "colloquial",
+            "informal",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "extremely annoyed",
+          "tags": [
+            "colloquial",
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "impregnating events, developments.",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "γκαστρωμένα",
+        "γκαστρωμένε",
+        "γκαστρωμένεσ",
+        "γκαστρωμένη",
+        "γκαστρωμένησ",
+        "γκαστρωμένο",
+        "γκαστρωμένοι",
+        "γκαστρωμένοσ",
+        "γκαστρωμένου",
+        "γκαστρωμένουσ",
+        "γκαστρωμένων"
+      ]
+    },
+    {
+      "headword": "γυαλισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "polished",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "γυαλισμένοσ"
+      ]
+    },
+    {
+      "headword": "δεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "tied",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δεμένοσ"
+      ]
+    },
+    {
+      "headword": "δηλωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "declared",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "registered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δηλωμένοσ"
+      ]
+    },
+    {
+      "headword": "δημιουργημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "created",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δημιουργημένοσ"
+      ]
+    },
+    {
+      "headword": "δημοσιευμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "published",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δημοσιευμένοσ"
+      ]
+    },
+    {
+      "headword": "διαδεδομένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "widespread, prevalent, common",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διαδεδομένοσ"
+      ]
+    },
+    {
+      "headword": "διαθλασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "refracted, diffracted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διαθλασμένοσ"
+      ]
+    },
+    {
+      "headword": "διαιρεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "divided",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διαιρεμένοσ",
+        "διηρημένοσ"
+      ]
+    },
+    {
+      "headword": "διαλυμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dissolved",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "dismantled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "wrecked, broken up, tired, exhausted",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διαλελυμένοσ",
+        "διαλυμένα",
+        "διαλυμένε",
+        "διαλυμένεσ",
+        "διαλυμένη",
+        "διαλυμένησ",
+        "διαλυμένο",
+        "διαλυμένοι",
+        "διαλυμένοσ",
+        "διαλυμένου",
+        "διαλυμένουσ",
+        "διαλυμένων"
+      ]
+    },
+    {
+      "headword": "διαπερασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "passed through",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διαπερασμένοσ"
+      ]
+    },
+    {
+      "headword": "διασωληνωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "intubated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διασωληνωμένα",
+        "διασωληνωμένε",
+        "διασωληνωμένεσ",
+        "διασωληνωμένη",
+        "διασωληνωμένησ",
+        "διασωληνωμένο",
+        "διασωληνωμένοι",
+        "διασωληνωμένοσ",
+        "διασωληνωμένου",
+        "διασωληνωμένουσ",
+        "διασωληνωμένων"
+      ]
+    },
+    {
+      "headword": "διατηρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "preserved, maintained, kept",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διατηρημένοσ"
+      ]
+    },
+    {
+      "headword": "διεγερμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stimulated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διεγερμένοσ"
+      ]
+    },
+    {
+      "headword": "διεφθαρμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "corrupt",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διεφθαρμένοσ"
+      ]
+    },
+    {
+      "headword": "διψασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "thirsty, dry",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "eager",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "διψασμένα",
+        "διψασμένε",
+        "διψασμένεσ",
+        "διψασμένη",
+        "διψασμένησ",
+        "διψασμένο",
+        "διψασμένοι",
+        "διψασμένοσ",
+        "διψασμένου",
+        "διψασμένουσ",
+        "διψασμένων"
+      ]
+    },
+    {
+      "headword": "δοκιμασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "tried out, tested",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "experienced",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "who has suffered a lot",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δοκιμασμένοσ"
+      ]
+    },
+    {
+      "headword": "δολοφονημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "murdered, assassinated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "δολοφονημένοσ"
+      ]
+    },
+    {
+      "headword": "εγκατεστημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "residing",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "installed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "εγκατεστημένοσ"
+      ]
+    },
+    {
+      "headword": "ειλημμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "taken (emphatically e.g. of decisions, commitments, obligations), undertaken",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ειλημμένα",
+        "ειλημμένε",
+        "ειλημμένεσ",
+        "ειλημμένη",
+        "ειλημμένησ",
+        "ειλημμένο",
+        "ειλημμένοι",
+        "ειλημμένοσ",
+        "ειλημμένου",
+        "ειλημμένουσ",
+        "ειλημμένων"
+      ]
+    },
+    {
+      "headword": "εκλεπτυσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "refined, cultured, subtle, sophisticated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "εκλεπτυσμένοσ"
+      ]
+    },
+    {
+      "headword": "εκνευρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "irritated, nervous",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "εκνευρισμένη",
+        "εκνευρισμένο",
+        "εκνευρισμένοι",
+        "εκνευρισμένοσ"
+      ]
+    },
+    {
+      "headword": "εμπνευσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "inspired, charismatic, talented",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "inspiring, produced by great inspiration",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "εμπνευσμένα",
+        "εμπνευσμένε",
+        "εμπνευσμένεσ",
+        "εμπνευσμένη",
+        "εμπνευσμένησ",
+        "εμπνευσμένο",
+        "εμπνευσμένοι",
+        "εμπνευσμένοσ",
+        "εμπνευσμένου",
+        "εμπνευσμένουσ",
+        "εμπνευσμένων"
+      ]
+    },
+    {
+      "headword": "ενδεχόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "potential, possible",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ενδεχόμενο",
+        "ενδεχόμενοσ"
+      ]
+    },
+    {
+      "headword": "ενοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "integrated, merged, united",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ενοποιημένα",
+        "ενοποιημένε",
+        "ενοποιημένεσ",
+        "ενοποιημένη",
+        "ενοποιημένησ",
+        "ενοποιημένο",
+        "ενοποιημένοι",
+        "ενοποιημένοσ",
+        "ενοποιημένου",
+        "ενοποιημένουσ",
+        "ενοποιημένων"
+      ]
+    },
+    {
+      "headword": "ενωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "united, joined, connected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ενωμένοσ"
+      ]
+    },
+    {
+      "headword": "εξοπλισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "equipped with arms",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "εξοπλισμένα",
+        "εξοπλισμένε",
+        "εξοπλισμένεσ",
+        "εξοπλισμένη",
+        "εξοπλισμένησ",
+        "εξοπλισμένο",
+        "εξοπλισμένοι",
+        "εξοπλισμένοσ",
+        "εξοπλισμένου",
+        "εξοπλισμένουσ",
+        "εξοπλισμένων"
+      ]
+    },
+    {
+      "headword": "επανειλημμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "repeated (persistently)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "επανειλημμένα",
+        "επανειλημμένε",
+        "επανειλημμένεσ",
+        "επανειλημμένη",
+        "επανειλημμένησ",
+        "επανειλημμένο",
+        "επανειλημμένοι",
+        "επανειλημμένοσ",
+        "επανειλημμένου",
+        "επανειλημμένουσ",
+        "επανειλημμένων"
+      ]
+    },
+    {
+      "headword": "επερχόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "approaching, oncoming, upcoming",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "επερχόμενοσ"
+      ]
+    },
+    {
+      "headword": "επικείμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "imminent, impending (soon to happen)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "επικείμενοσ"
+      ]
+    },
+    {
+      "headword": "επιπλωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "furnished",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "επιπλωμένοσ"
+      ]
+    },
+    {
+      "headword": "ερχόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "one who is coming",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "coming, next, forthcoming",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ερχομένη",
+        "ερχομένησ",
+        "ερχομένου",
+        "ερχομένουσ",
+        "ερχομένων",
+        "ερχόμενα",
+        "ερχόμενε",
+        "ερχόμενεσ",
+        "ερχόμενη",
+        "ερχόμενησ",
+        "ερχόμενο",
+        "ερχόμενοι",
+        "ερχόμενοσ",
+        "ερχόμενου",
+        "ερχόμενουσ",
+        "ερχόμενων"
+      ]
+    },
+    {
+      "headword": "ερωτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "asked",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ερωτημένοσ"
+      ]
+    },
+    {
+      "headword": "ευχαριστημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "pleased (chiefly used adjectively)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ευχαριστημένοσ"
+      ]
+    },
+    {
+      "headword": "ζεσταμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "warmed up",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ζεσταμένα",
+        "ζεσταμένε",
+        "ζεσταμένεσ",
+        "ζεσταμένη",
+        "ζεσταμένησ",
+        "ζεσταμένο",
+        "ζεσταμένοι",
+        "ζεσταμένοσ",
+        "ζεσταμένου",
+        "ζεσταμένουσ",
+        "ζεσταμένων"
+      ]
+    },
+    {
+      "headword": "ζητημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sought-after",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ζητημένοσ"
+      ]
+    },
+    {
+      "headword": "ηθελημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "intentional, wilful",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ηθελημένοσ"
+      ]
+    },
+    {
+      "headword": "ηλικιωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "elderly, aged, (usually for people over 70 years old)",
+          "tags": [
+            "masculine",
+            "participle",
+            "polite"
+          ]
+        }
+      ],
+      "forms": [
+        "ηλικιωμένα",
+        "ηλικιωμένε",
+        "ηλικιωμένη",
+        "ηλικιωμένο",
+        "ηλικιωμένοι",
+        "ηλικιωμένοσ",
+        "ηλικιωμένου",
+        "ηλικιωμένουσ",
+        "ηλικιωμένων",
+        "ἡλικιωμένοσ"
+      ]
+    },
+    {
+      "headword": "θλιμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "feeling sad, sorrowful, grieved",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "showing sadness, gloomy",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "θλιμμένα",
+        "θλιμμένε",
+        "θλιμμένεσ",
+        "θλιμμένη",
+        "θλιμμένησ",
+        "θλιμμένο",
+        "θλιμμένοι",
+        "θλιμμένοσ",
+        "θλιμμένου",
+        "θλιμμένουσ",
+        "θλιμμένων"
+      ]
+    },
+    {
+      "headword": "θρεμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fed, nurtured",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "fattened up, with sufficient weight",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "θρεμμένη",
+        "θρεμμένο",
+        "θρεμμένοι",
+        "θρεμμένοσ"
+      ]
+    },
+    {
+      "headword": "θυμωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "angry, irate, disgruntled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "θυμωμένα",
+        "θυμωμένε",
+        "θυμωμένεσ",
+        "θυμωμένη",
+        "θυμωμένησ",
+        "θυμωμένο",
+        "θυμωμένοι",
+        "θυμωμένοσ",
+        "θυμωμένου",
+        "θυμωμένουσ",
+        "θυμωμένων"
+      ]
+    },
+    {
+      "headword": "ιδρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sweaty",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ιδρωμένοσ"
+      ]
+    },
+    {
+      "headword": "ικανοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "satisfied",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ικανοποιημένα",
+        "ικανοποιημένε",
+        "ικανοποιημένεσ",
+        "ικανοποιημένη",
+        "ικανοποιημένησ",
+        "ικανοποιημένο",
+        "ικανοποιημένοι",
+        "ικανοποιημένοσ",
+        "ικανοποιημένου",
+        "ικανοποιημένουσ",
+        "ικανοποιημένων"
+      ]
+    },
+    {
+      "headword": "καθισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "seated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καθισμένα",
+        "καθισμένε",
+        "καθισμένεσ",
+        "καθισμένη",
+        "καθισμένησ",
+        "καθισμένο",
+        "καθισμένοι",
+        "καθισμένοσ",
+        "καθισμένου",
+        "καθισμένουσ",
+        "καθισμένων"
+      ]
+    },
+    {
+      "headword": "κακογαμημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "badly-fucked (fucked in an unsatisfying, inadequate way)",
+          "tags": [
+            "colloquial",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        }
+      ],
+      "forms": [
+        "κακογαμημένα",
+        "κακογαμημένε",
+        "κακογαμημένεσ",
+        "κακογαμημένη",
+        "κακογαμημένησ",
+        "κακογαμημένο",
+        "κακογαμημένοι",
+        "κακογαμημένοσ",
+        "κακογαμημένου",
+        "κακογαμημένουσ",
+        "κακογαμημένων"
+      ]
+    },
+    {
+      "headword": "καλεσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "invited as a guest, asked to attend",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καλεσμένοσ"
+      ]
+    },
+    {
+      "headword": "καλομαθημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "(used frequently) spoiled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "accustomed to an easy life, without deprivations",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "well-bred, well-mannered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καλομαθημένα",
+        "καλομαθημένε",
+        "καλομαθημένεσ",
+        "καλομαθημένη",
+        "καλομαθημένησ",
+        "καλομαθημένο",
+        "καλομαθημένοι",
+        "καλομαθημένοσ",
+        "καλομαθημένου",
+        "καλομαθημένουσ",
+        "καλομαθημένων"
+      ]
+    },
+    {
+      "headword": "καμωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "made, done",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καμωμένοσ"
+      ]
+    },
+    {
+      "headword": "καταραμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "damned, confounded, accursed, cursed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καταραμένοσ"
+      ]
+    },
+    {
+      "headword": "καταφρονημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "scorned, sneered at",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καταφρονεμένοσ",
+        "καταφρονημένοσ"
+      ]
+    },
+    {
+      "headword": "κατεστημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "established",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατεστημένοσ"
+      ]
+    },
+    {
+      "headword": "κατεψυγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "frozen",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατεψυγμένα",
+        "κατεψυγμένε",
+        "κατεψυγμένεσ",
+        "κατεψυγμένη",
+        "κατεψυγμένησ",
+        "κατεψυγμένο",
+        "κατεψυγμένοι",
+        "κατεψυγμένοσ",
+        "κατεψυγμένουσ",
+        "κατεψυγμένων"
+      ]
+    },
+    {
+      "headword": "κατηγορημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has been accused",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατηγορημένοσ"
+      ]
+    },
+    {
+      "headword": "κατοικημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "inhabited, residential",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατοικημένοσ"
+      ]
+    },
+    {
+      "headword": "κατουρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "pissed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "extremely scared",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατουρημένοσ"
+      ]
+    },
+    {
+      "headword": "κεντημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "embroidered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κεντημένοσ"
+      ]
+    },
+    {
+      "headword": "κινούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "moving, in motion",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κινούμενοσ"
+      ]
+    },
+    {
+      "headword": "κλασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "farted",
+          "tags": [
+            "literally",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "stoned, baked, high (under the influence of drugs)",
+          "tags": [
+            "colloquial",
+            "masculine",
+            "participle",
+            "slang"
+          ]
+        }
+      ],
+      "forms": [
+        "κλασμένοσ"
+      ]
+    },
+    {
+      "headword": "κλεισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "closed, which has been closed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κεκλεισμένοσ",
+        "κλεισμένα",
+        "κλεισμένε",
+        "κλεισμένεσ",
+        "κλεισμένη",
+        "κλεισμένησ",
+        "κλεισμένο",
+        "κλεισμένοι",
+        "κλεισμένοσ",
+        "κλεισμένου",
+        "κλεισμένουσ",
+        "κλεισμένων"
+      ]
+    },
+    {
+      "headword": "κλεμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stolen",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "who has eloped",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κλεμμένοσ"
+      ]
+    },
+    {
+      "headword": "κληρονομημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "inherited",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κληρονομημένοσ"
+      ]
+    },
+    {
+      "headword": "κολλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "glued, stuck",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "with an idée fixe stuck in the mind",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κολλημένοσ"
+      ]
+    },
+    {
+      "headword": "κομμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "cut",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "sliced, shredded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "tired, exhausted (of appearance, especially of the face)",
+          "tags": [
+            "colloquial",
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κομμένα",
+        "κομμένε",
+        "κομμένεσ",
+        "κομμένη",
+        "κομμένησ",
+        "κομμένο",
+        "κομμένοι",
+        "κομμένοσ",
+        "κομμένου",
+        "κομμένουσ",
+        "κομμένων"
+      ]
+    },
+    {
+      "headword": "κουβαλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "carried (informal)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κουβαλημένοσ"
+      ]
+    },
+    {
+      "headword": "κουρασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "tired, worn out",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "having run out of ideas",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κουρασμένα",
+        "κουρασμένε",
+        "κουρασμένεσ",
+        "κουρασμένη",
+        "κουρασμένησ",
+        "κουρασμένο",
+        "κουρασμένοι",
+        "κουρασμένοσ",
+        "κουρασμένου",
+        "κουρασμένουσ",
+        "κουρασμένων"
+      ]
+    },
+    {
+      "headword": "κραγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "flaming, extremely camp (exhibiting typical assumed homosexual behaviour)",
+          "tags": [
+            "colloquial",
+            "derogatory",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κραγμένα",
+        "κραγμένε",
+        "κραγμένεσ",
+        "κραγμένη",
+        "κραγμένησ",
+        "κραγμένο",
+        "κραγμένοι",
+        "κραγμένοσ",
+        "κραγμένου",
+        "κραγμένουσ",
+        "κραγμένων"
+      ]
+    },
+    {
+      "headword": "κρεμασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hung, suspended",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "hanged (executed by suspension by neck)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "dependent",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κρεμασμένα",
+        "κρεμασμένε",
+        "κρεμασμένεσ",
+        "κρεμασμένη",
+        "κρεμασμένησ",
+        "κρεμασμένο",
+        "κρεμασμένοι",
+        "κρεμασμένοσ",
+        "κρεμασμένου",
+        "κρεμασμένουσ",
+        "κρεμασμένων"
+      ]
+    },
+    {
+      "headword": "κρυμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hidden, latent",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κρυμμένα",
+        "κρυμμένε",
+        "κρυμμένεσ",
+        "κρυμμένη",
+        "κρυμμένησ",
+        "κρυμμένο",
+        "κρυμμένοι",
+        "κρυμμένοσ",
+        "κρυμμένου",
+        "κρυμμένουσ",
+        "κρυμμένων"
+      ]
+    },
+    {
+      "headword": "κρυολογημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has caught a cold, a chill",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κρυολογημένοσ"
+      ]
+    },
+    {
+      "headword": "κρυωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "such that has a cold, a sniffle",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κρυωμένοσ"
+      ]
+    },
+    {
+      "headword": "κυβερνημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "governed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κυβερνημένοσ"
+      ]
+    },
+    {
+      "headword": "κυκλοφορημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "circulated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κυκλοφορημένοσ"
+      ]
+    },
+    {
+      "headword": "κυνηγημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hunted, chased",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κυνηγημένα",
+        "κυνηγημένε",
+        "κυνηγημένεσ",
+        "κυνηγημένη",
+        "κυνηγημένησ",
+        "κυνηγημένο",
+        "κυνηγημένοι",
+        "κυνηγημένοσ",
+        "κυνηγημένου",
+        "κυνηγημένουσ",
+        "κυνηγημένων"
+      ]
+    },
+    {
+      "headword": "λαλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sounded, spoken",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "λαλημένοσ"
+      ]
+    },
+    {
+      "headword": "λανθασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "incorrect, erroneous, wrong",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "λανθασμένοσ"
+      ]
+    },
+    {
+      "headword": "λαχανιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "gasping, panting, being out of breath",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "λαχανιασμένοσ"
+      ]
+    },
+    {
+      "headword": "λυμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "untied",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "solved",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "and see λύνω",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "κατεψυγμένου",
+        "λυμένα",
+        "λυμένε",
+        "λυμένεσ",
+        "λυμένη",
+        "λυμένησ",
+        "λυμένο",
+        "λυμένοι",
+        "λυμένοσ",
+        "λυμένου",
+        "λυμένουσ",
+        "λυμένων"
+      ]
+    },
+    {
+      "headword": "λυπημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sorrowful, sad, melancholy",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "λυπημένα",
+        "λυπημένε",
+        "λυπημένεσ",
+        "λυπημένη",
+        "λυπημένησ",
+        "λυπημένο",
+        "λυπημένοι",
+        "λυπημένοσ",
+        "λυπημένου",
+        "λυπημένουσ",
+        "λυπημένων"
+      ]
+    },
+    {
+      "headword": "λυσσασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has rabies",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "obsessed with, craving for",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "enraged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "λυσσασμένοσ"
+      ]
+    },
+    {
+      "headword": "μαζεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "collected, gathered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "shrunk",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "very shy",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαζεμένοσ"
+      ]
+    },
+    {
+      "headword": "μαθημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "which has been learnt",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "which has been learnt",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "to be accustomed to something",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαθημένα",
+        "μαθημένε",
+        "μαθημένεσ",
+        "μαθημένη",
+        "μαθημένησ",
+        "μαθημένο",
+        "μαθημένοι",
+        "μαθημένοσ",
+        "μαθημένου",
+        "μαθημένουσ",
+        "μαθημένων"
+      ]
+    },
+    {
+      "headword": "μαλακισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "drowsy/lethargic from excessive masturbation",
+          "tags": [
+            "colloquial",
+            "literally",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        },
+        {
+          "gloss": "fucking, cunting, bloody; imbecilic, moronic, braindead",
+          "tags": [
+            "colloquial",
+            "figuratively",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        }
+      ],
+      "forms": [
+        "μαλακισμένα",
+        "μαλακισμένε",
+        "μαλακισμένεσ",
+        "μαλακισμένη",
+        "μαλακισμένησ",
+        "μαλακισμένο",
+        "μαλακισμένοι",
+        "μαλακισμένοσ",
+        "μαλακισμένου",
+        "μαλακισμένουσ",
+        "μαλακισμένων"
+      ]
+    },
+    {
+      "headword": "μαλωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fighting, quarreling, not on speaking terms",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαλωμένα",
+        "μαλωμένε",
+        "μαλωμένεσ",
+        "μαλωμένη",
+        "μαλωμένησ",
+        "μαλωμένο",
+        "μαλωμένοι",
+        "μαλωμένοσ",
+        "μαλωμένου",
+        "μαλωμένουσ",
+        "μαλωμένων"
+      ]
+    },
+    {
+      "headword": "μαρκαρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stamped, marked, ticked",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαρκαρισμένοσ"
+      ]
+    },
+    {
+      "headword": "μαρτυρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "testified",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "betrayed, revealed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "attested",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαρτυρημένοσ"
+      ]
+    },
+    {
+      "headword": "μαυρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "blacked, blackened",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "suntanned",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "voted against (with a black ballot)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μαυρισμένα",
+        "μαυρισμένε",
+        "μαυρισμένεσ",
+        "μαυρισμένη",
+        "μαυρισμένησ",
+        "μαυρισμένο",
+        "μαυρισμένοι",
+        "μαυρισμένοσ",
+        "μαυρισμένου",
+        "μαυρισμένουσ",
+        "μαυρισμένων"
+      ]
+    },
+    {
+      "headword": "μεθυσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "drunk, intoxicated, inebriated, drunken",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μεθυσμένα",
+        "μεθυσμένε",
+        "μεθυσμένεσ",
+        "μεθυσμένη",
+        "μεθυσμένησ",
+        "μεθυσμένο",
+        "μεθυσμένοι",
+        "μεθυσμένοσ",
+        "μεθυσμένου",
+        "μεθυσμένουσ",
+        "μεθυσμένων"
+      ]
+    },
+    {
+      "headword": "μελετημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "studied, well prepared",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μελετημένοσ"
+      ]
+    },
+    {
+      "headword": "μετρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "counted, measured",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "moderate, careful in speech and manners, never exaggerating",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μετρημένοσ"
+      ]
+    },
+    {
+      "headword": "μισημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is hated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μισημένοσ"
+      ]
+    },
+    {
+      "headword": "μοιρασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "divided",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μοιρασμένα",
+        "μοιρασμένε",
+        "μοιρασμένεσ",
+        "μοιρασμένη",
+        "μοιρασμένησ",
+        "μοιρασμένο",
+        "μοιρασμένοι",
+        "μοιρασμένοσ",
+        "μοιρασμένου",
+        "μοιρασμένουσ",
+        "μοιρασμένων"
+      ]
+    },
+    {
+      "headword": "μουσκεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sodden, soaked, drenched",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μουσκεμένα",
+        "μουσκεμένε",
+        "μουσκεμένεσ",
+        "μουσκεμένη",
+        "μουσκεμένησ",
+        "μουσκεμένο",
+        "μουσκεμένοι",
+        "μουσκεμένοσ",
+        "μουσκεμένου",
+        "μουσκεμένουσ",
+        "μουσκεμένων"
+      ]
+    },
+    {
+      "headword": "μπερδεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "tangled, knotty, muddled (hair, string, etc)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "confused (thought, etc)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "tricky, complicated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μπερδεμένα",
+        "μπερδεμένε",
+        "μπερδεμένεσ",
+        "μπερδεμένη",
+        "μπερδεμένησ",
+        "μπερδεμένο",
+        "μπερδεμένοι",
+        "μπερδεμένοσ",
+        "μπερδεμένου",
+        "μπερδεμένουσ",
+        "μπερδεμένων"
+      ]
+    },
+    {
+      "headword": "μυρωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fragrant, anointed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "μυρωμένα",
+        "μυρωμένε",
+        "μυρωμένεσ",
+        "μυρωμένη",
+        "μυρωμένησ",
+        "μυρωμένο",
+        "μυρωμένοι",
+        "μυρωμένοσ",
+        "μυρωμένου",
+        "μυρωμένουσ",
+        "μυρωμένων"
+      ]
+    },
+    {
+      "headword": "νευριασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "angry, mad, pissed off",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "νευριασμένα",
+        "νευριασμένε",
+        "νευριασμένεσ",
+        "νευριασμένη",
+        "νευριασμένησ",
+        "νευριασμένο",
+        "νευριασμένοι",
+        "νευριασμένοσ",
+        "νευριασμένου",
+        "νευριασμένουσ",
+        "νευριασμένων"
+      ]
+    },
+    {
+      "headword": "νικημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "defeated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "νικημένα",
+        "νικημένε",
+        "νικημένεσ",
+        "νικημένη",
+        "νικημένησ",
+        "νικημένο",
+        "νικημένοι",
+        "νικημένοσ",
+        "νικημένου",
+        "νικημένουσ",
+        "νικημένων"
+      ]
+    },
+    {
+      "headword": "ντροπιασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "ashamed, embarrassed, shamefaced (feeling intense shame)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ντροπιασμένα",
+        "ντροπιασμένε",
+        "ντροπιασμένεσ",
+        "ντροπιασμένη",
+        "ντροπιασμένησ",
+        "ντροπιασμένο",
+        "ντροπιασμένοι",
+        "ντροπιασμένοσ",
+        "ντροπιασμένου",
+        "ντροπιασμένουσ",
+        "ντροπιασμένων"
+      ]
+    },
+    {
+      "headword": "ντυμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "clad, dressed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "covered (of surfaces, objects)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ντυμένοσ"
+      ]
+    },
+    {
+      "headword": "ξεπερασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "outdated, out of date, passé, obsolete",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ξεπερασμένοσ"
+      ]
+    },
+    {
+      "headword": "ξερασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "vomited",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ξερασμένοσ"
+      ]
+    },
+    {
+      "headword": "ξεχασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "forgotten",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ξεχασμένοσ"
+      ]
+    },
+    {
+      "headword": "ξεψυχισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "faint, toneless",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ξεψυχισμένοσ"
+      ]
+    },
+    {
+      "headword": "οδηγημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "driven, led",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "οδηγημένοσ"
+      ]
+    },
+    {
+      "headword": "ομολογημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "confessed, admitted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ομολογημένοσ"
+      ]
+    },
+    {
+      "headword": "οπλισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "reinforced",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "armed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "οπλισμένο",
+        "οπλισμένοσ"
+      ]
+    },
+    {
+      "headword": "ορθωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is raised, erect, lifted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ορθωμένοσ"
+      ]
+    },
+    {
+      "headword": "ορισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "defined",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ορισμένοσ"
+      ]
+    },
+    {
+      "headword": "ορυγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dug",
+          "tags": [
+            "dated",
+            "masculine",
+            "participle",
+            "uncommon"
+          ]
+        }
+      ],
+      "forms": [
+        "ορυγμένοσ"
+      ]
+    },
+    {
+      "headword": "παγωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "iced, chilled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "frosty",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παγωμένα",
+        "παγωμένε",
+        "παγωμένεσ",
+        "παγωμένη",
+        "παγωμένησ",
+        "παγωμένο",
+        "παγωμένοι",
+        "παγωμένοσ",
+        "παγωμένου",
+        "παγωμένουσ",
+        "παγωμένων"
+      ]
+    },
+    {
+      "headword": "παντρεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "married, wed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παντρεμένα",
+        "παντρεμένε",
+        "παντρεμένη",
+        "παντρεμένο",
+        "παντρεμένοι",
+        "παντρεμένοσ",
+        "παντρεμένου",
+        "παντρεμένουσ",
+        "παντρεμένων"
+      ]
+    },
+    {
+      "headword": "παρακείμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "lie beside or before, left or right",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παρακείμενα",
+        "παρακείμενε",
+        "παρακείμενεσ",
+        "παρακείμενη",
+        "παρακείμενησ",
+        "παρακείμενο",
+        "παρακείμενοι",
+        "παρακείμενοσ",
+        "παρακείμενου",
+        "παρακείμενουσ",
+        "παρακείμενων",
+        "παρακειμένου",
+        "παρακειμένουσ",
+        "παρακειμένων"
+      ]
+    },
+    {
+      "headword": "παρατεταμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "prolonged, protracted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παρατεταμένη",
+        "παρατεταμένο",
+        "παρατεταμένοσ"
+      ]
+    },
+    {
+      "headword": "παρηγορημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "comforted, consoled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παρηγορημένοσ"
+      ]
+    },
+    {
+      "headword": "παρκαρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "parked (of a vehicle)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "παρκαρισμένοσ"
+      ]
+    },
+    {
+      "headword": "πατημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "trodden, flattened, or compacted",
+          "tags": [
+            "masculine",
+            "participle",
+            "usually"
+          ]
+        },
+        {
+          "gloss": "pressed; held down",
+          "tags": [
+            "masculine",
+            "participle",
+            "usually"
+          ]
+        },
+        {
+          "gloss": "over the stated age; used in the neuter plural with a numeral denoting age",
+          "tags": [
+            "colloquial",
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πατημένοσ"
+      ]
+    },
+    {
+      "headword": "πεθαμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "dead, deceased, (English euphemisms): departed, late, passed away",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "lost, perished",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "exhausted",
+          "tags": [
+            "figuratively",
+            "idiomatic",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "(neutral plural) see πεθαμένα (pethaména)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πεθαμένα",
+        "πεθαμένε",
+        "πεθαμένεσ",
+        "πεθαμένη",
+        "πεθαμένησ",
+        "πεθαμένο",
+        "πεθαμένοι",
+        "πεθαμένοσ",
+        "πεθαμένου",
+        "πεθαμένουσ",
+        "πεθαμένων"
+      ]
+    },
+    {
+      "headword": "πειθόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "being convinced, being persuaded",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πειθόμενα",
+        "πειθόμενε",
+        "πειθόμενεσ",
+        "πειθόμενη",
+        "πειθόμενησ",
+        "πειθόμενο",
+        "πειθόμενοι",
+        "πειθόμενοσ",
+        "πειθόμενου",
+        "πειθόμενουσ",
+        "πειθόμενων"
+      ]
+    },
+    {
+      "headword": "πεινασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "hungry",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πεινασμένα",
+        "πεινασμένε",
+        "πεινασμένεσ",
+        "πεινασμένη",
+        "πεινασμένησ",
+        "πεινασμένο",
+        "πεινασμένοι",
+        "πεινασμένοσ",
+        "πεινασμένου",
+        "πεινασμένουσ",
+        "πεινασμένων"
+      ]
+    },
+    {
+      "headword": "πεισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "convinced, persuaded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πεισμένα",
+        "πεισμένε",
+        "πεισμένεσ",
+        "πεισμένη",
+        "πεισμένησ",
+        "πεισμένο",
+        "πεισμένοι",
+        "πεισμένοσ",
+        "πεισμένου",
+        "πεισμένουσ",
+        "πεισμένων"
+      ]
+    },
+    {
+      "headword": "πεπειραμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "experienced, seasoned (having experience)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πεπειραμένοσ"
+      ]
+    },
+    {
+      "headword": "πεπεισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "convinced, persuaded",
+          "tags": [
+            "formal",
+            "literary",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πεπεισμένα",
+        "πεπεισμένε",
+        "πεπεισμένεσ",
+        "πεπεισμένη",
+        "πεπεισμένησ",
+        "πεπεισμένο",
+        "πεπεισμένοι",
+        "πεπεισμένοσ",
+        "πεπεισμένου",
+        "πεπεισμένουσ",
+        "πεπεισμένων"
+      ]
+    },
+    {
+      "headword": "περασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "passed (through, over, etc)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "of the past",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "of the past",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "of the past",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "registered",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "past",
+          "tags": [
+            "masculine",
+            "participle",
+            "past"
+          ]
+        },
+        {
+          "gloss": "see περασμένα (perasména)",
+          "tags": [
+            "gender-neutral",
+            "masculine",
+            "participle",
+            "plural"
+          ]
+        },
+        {
+          "gloss": "and see Expressions",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "περασμένα",
+        "περασμένε",
+        "περασμένεσ",
+        "περασμένη",
+        "περασμένησ",
+        "περασμένο",
+        "περασμένοι",
+        "περασμένοσ",
+        "περασμένου",
+        "περασμένουσ",
+        "περασμένων"
+      ]
+    },
+    {
+      "headword": "περιορισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "limited",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "περιορισμένοσ"
+      ]
+    },
+    {
+      "headword": "περπατημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "walked",
+          "tags": [
+            "literally",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "experienced in too many love affairs, who has been around",
+          "tags": [
+            "masculine",
+            "participle",
+            "slang"
+          ]
+        }
+      ],
+      "forms": [
+        "περπατημένοσ"
+      ]
+    },
+    {
+      "headword": "πηδηγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "fucked",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "skipped, omitted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πηδηγμένοσ",
+        "πηδημένοσ"
+      ]
+    },
+    {
+      "headword": "πολυαγαπημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "beloved, darling, dearest (much loved, dearly loved)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πολυαγαπημένοσ"
+      ]
+    },
+    {
+      "headword": "πολυσυζητημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "overdiscussed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πολυσυζητημένοσ"
+      ]
+    },
+    {
+      "headword": "πρησμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "swollen, bloated (distended)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πρησμένα",
+        "πρησμένε",
+        "πρησμένεσ",
+        "πρησμένη",
+        "πρησμένησ",
+        "πρησμένο",
+        "πρησμένοι",
+        "πρησμένοσ",
+        "πρησμένου",
+        "πρησμένουσ",
+        "πρησμένων"
+      ]
+    },
+    {
+      "headword": "προειδοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "warned, who has been warned",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προειδοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "προηγούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "preceding, previous",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προηγουμένη",
+        "προηγουμένου",
+        "προηγουμένουσ",
+        "προηγουμένων",
+        "προηγούμενα",
+        "προηγούμενε",
+        "προηγούμενη",
+        "προηγούμενησ",
+        "προηγούμενο",
+        "προηγούμενοι",
+        "προηγούμενοσ",
+        "προηγούμενου",
+        "προηγούμενουσ",
+        "προηγούμενων"
+      ]
+    },
+    {
+      "headword": "προκείμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "in front, who is set before us",
+          "tags": [
+            "participle"
+          ]
+        },
+        {
+          "gloss": "in question, at hand, at issue (currently receiving attention; under discussion)",
+          "tags": [
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προκείμενοσ"
+      ]
+    },
+    {
+      "headword": "προσαρτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "annexed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "appended",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προσαρτημένοσ"
+      ]
+    },
+    {
+      "headword": "προσεγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "carefully done/made, neat",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προσεγμένοσ"
+      ]
+    },
+    {
+      "headword": "προσκαλεσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has been invited",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προσκαλεσμένοσ"
+      ]
+    },
+    {
+      "headword": "προσκεκλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who has been invited as a guest, form of προκαλεσμένος (prokalesménos)",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προσκεκλημένοσ"
+      ]
+    },
+    {
+      "headword": "προστατευόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "protected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προστατευόμενοσ"
+      ]
+    },
+    {
+      "headword": "προχωρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "advanced (in a late stage of development or education; having greatly progressed beyond an initial stage)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "προχωρημένοσ"
+      ]
+    },
+    {
+      "headword": "πρωτοκολλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "registered and numbered in a logbook",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "πρωτοκολλημένοσ"
+      ]
+    },
+    {
+      "headword": "ρουφηγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sipped and see ρουφάω (roufáo)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "hollow (of lips, cheeks)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ρουφηγμένοσ"
+      ]
+    },
+    {
+      "headword": "ρωτημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "asked",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ρωτημένοσ"
+      ]
+    },
+    {
+      "headword": "σεσημασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "branded (of criminals)",
+          "tags": [
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σεσημασμένοσ"
+      ]
+    },
+    {
+      "headword": "σκασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "burst, exploded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "worried, annoyed",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σκασμένα",
+        "σκασμένε",
+        "σκασμένεσ",
+        "σκασμένη",
+        "σκασμένησ",
+        "σκασμένο",
+        "σκασμένοι",
+        "σκασμένοσ",
+        "σκασμένου",
+        "σκασμένουσ",
+        "σκασμένων"
+      ]
+    },
+    {
+      "headword": "σκουντηγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "nudged, pushed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σκουντηγμένοσ",
+        "σκουντημένοσ"
+      ]
+    },
+    {
+      "headword": "σπασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "broken, ruptured, fractured",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "broken (by age and bad health)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "pissed off, annoyed, fed up",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "spoken with foreign accent",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σπασμένα",
+        "σπασμένε",
+        "σπασμένεσ",
+        "σπασμένη",
+        "σπασμένησ",
+        "σπασμένο",
+        "σπασμένοι",
+        "σπασμένοσ",
+        "σπασμένου",
+        "σπασμένουσ",
+        "σπασμένων"
+      ]
+    },
+    {
+      "headword": "σταλμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sent",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σταλμένοσ"
+      ]
+    },
+    {
+      "headword": "σταματημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "halted, stopped, motionless",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "σταματημένοσ"
+      ]
+    },
+    {
+      "headword": "στενοχωρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "worried, upset and depressed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στεναχωρημένοσ",
+        "στενοχωρημένα",
+        "στενοχωρημένε",
+        "στενοχωρημένεσ",
+        "στενοχωρημένη",
+        "στενοχωρημένησ",
+        "στενοχωρημένο",
+        "στενοχωρημένοι",
+        "στενοχωρημένοσ",
+        "στενοχωρημένου",
+        "στενοχωρημένουσ",
+        "στενοχωρημένων"
+      ]
+    },
+    {
+      "headword": "στηριγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "upheld",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "supported (also figuratively)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στηριγμένοσ"
+      ]
+    },
+    {
+      "headword": "στιγματισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "stigmatised (UK), stigmatized (US), labelled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στιγματισμένοσ"
+      ]
+    },
+    {
+      "headword": "στοιχειωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "haunted, eerie",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στοιχειωμένοσ"
+      ]
+    },
+    {
+      "headword": "στριμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "twisted (rope, wire, etc)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "grouchy, crotchety (mood, character, etc)",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στριμμένα",
+        "στριμμένε",
+        "στριμμένεσ",
+        "στριμμένη",
+        "στριμμένησ",
+        "στριμμένο",
+        "στριμμένοι",
+        "στριμμένοσ",
+        "στριμμένου",
+        "στριμμένουσ",
+        "στριμμένων"
+      ]
+    },
+    {
+      "headword": "στυμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "squeezed, wrung",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "στειμμένοσ",
+        "στιμμένοσ",
+        "στυμμένα",
+        "στυμμένε",
+        "στυμμένεσ",
+        "στυμμένη",
+        "στυμμένησ",
+        "στυμμένο",
+        "στυμμένοι",
+        "στυμμένοσ",
+        "στυμμένου",
+        "στυμμένουσ",
+        "στυμμένων"
+      ]
+    },
+    {
+      "headword": "συγκινημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "moved, touched (affected emotionally) (often implies tears or crying)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συγκινημένα",
+        "συγκινημένε",
+        "συγκινημένεσ",
+        "συγκινημένη",
+        "συγκινημένησ",
+        "συγκινημένο",
+        "συγκινημένοι",
+        "συγκινημένοσ",
+        "συγκινημένου",
+        "συγκινημένουσ",
+        "συγκινημένων"
+      ]
+    },
+    {
+      "headword": "συγκρουόμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "colliding",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "conflicting",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συγκρουόμενε",
+        "συγκρουόμενεσ",
+        "συγκρουόμενη",
+        "συγκρουόμενησ",
+        "συγκρουόμενο",
+        "συγκρουόμενοι",
+        "συγκρουόμενοσ",
+        "συγκρουόμενουσ"
+      ]
+    },
+    {
+      "headword": "συζητημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "discussed, talked about",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συζητημένοσ"
+      ]
+    },
+    {
+      "headword": "συμπυκνωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "concentrated, condensed, compressed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συμπυκνωμένοσ"
+      ]
+    },
+    {
+      "headword": "συμφωνημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "agreed upon",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συμφωνημένοσ"
+      ]
+    },
+    {
+      "headword": "συνηθισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "ordinary, habitual, routine, common",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "accustomed, used to",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "συνηθισμένα",
+        "συνηθισμένε",
+        "συνηθισμένεσ",
+        "συνηθισμένη",
+        "συνηθισμένησ",
+        "συνηθισμένο",
+        "συνηθισμένοι",
+        "συνηθισμένοσ",
+        "συνηθισμένου",
+        "συνηθισμένουσ",
+        "συνηθισμένων"
+      ]
+    },
+    {
+      "headword": "συντελεσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "perfect",
+          "tags": [
+            "masculine",
+            "participle",
+            "perfect"
+          ]
+        }
+      ],
+      "forms": [
+        "συντελεσμένοσ"
+      ]
+    },
+    {
+      "headword": "ταλαιπωρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "miserable from hardships, wretched",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ταλαιπωρημένοσ"
+      ]
+    },
+    {
+      "headword": "τελεσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "done, accomplished",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τελεσμένοσ"
+      ]
+    },
+    {
+      "headword": "τεταμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "tense (characterized by strain (on the nerves, emotions, etc.))",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "tense (showing signs of stress or strain; not relaxed)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τεταμένοσ"
+      ]
+    },
+    {
+      "headword": "τετριμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "mundane, commonplace, platitudinous, trite",
+          "tags": [
+            "figuratively",
+            "formal",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τετριμμένα",
+        "τετριμμέναι",
+        "τετριμμένασ",
+        "τετριμμένε",
+        "τετριμμένεσ",
+        "τετριμμένη",
+        "τετριμμένην",
+        "τετριμμένησ",
+        "τετριμμένο",
+        "τετριμμένοι",
+        "τετριμμένοσ",
+        "τετριμμένου",
+        "τετριμμένουσ",
+        "τετριμμένων"
+      ]
+    },
+    {
+      "headword": "τοποθετημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "placed, positioned",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τοποθετημένοσ"
+      ]
+    },
+    {
+      "headword": "τραβηγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "pulled",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τραβηγμένοσ"
+      ]
+    },
+    {
+      "headword": "τραγουδημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sung, a less frequent variant of of τραγουδισμένος (tragoudisménos)",
+          "tags": [
+            "literary",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τραγουδημένοσ"
+      ]
+    },
+    {
+      "headword": "τραγουδισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "sung",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τραγουδισμένοσ"
+      ]
+    },
+    {
+      "headword": "τρακαρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "collided, bumped, crashed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "with stage fright",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τρακαρισμένοσ"
+      ]
+    },
+    {
+      "headword": "τρεχούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "current, running",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τρεχούμενη",
+        "τρεχούμενο",
+        "τρεχούμενοι",
+        "τρεχούμενοσ"
+      ]
+    },
+    {
+      "headword": "τριμμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "grated, shredded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "worn out",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τριμμένα",
+        "τριμμένε",
+        "τριμμένεσ",
+        "τριμμένη",
+        "τριμμένησ",
+        "τριμμένο",
+        "τριμμένοι",
+        "τριμμένοσ",
+        "τριμμένου",
+        "τριμμένουσ",
+        "τριμμένων"
+      ]
+    },
+    {
+      "headword": "τρομοκρατημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "terrorised (UK), terrorized (US)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "terrified, intimidated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τρομοκρατημένοσ"
+      ]
+    },
+    {
+      "headword": "τρυπημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "pierced, with holes",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τρυπημένοσ"
+      ]
+    },
+    {
+      "headword": "τυλιγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "wrapped",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "τυλιγμένοσ"
+      ]
+    },
+    {
+      "headword": "υπερτιμημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "overvalued, overpriced",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "overrated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "υπερτιμημένοσ"
+      ]
+    },
+    {
+      "headword": "υποβοηθούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is being assisted, abetted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "υποβοηθούμενα",
+        "υποβοηθούμενε",
+        "υποβοηθούμενεσ",
+        "υποβοηθούμενη",
+        "υποβοηθούμενησ",
+        "υποβοηθούμενο",
+        "υποβοηθούμενοι",
+        "υποβοηθούμενοσ",
+        "υποβοηθούμενου",
+        "υποβοηθούμενουσ",
+        "υποβοηθούμενων"
+      ]
+    },
+    {
+      "headword": "υποθηκευμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "mortgaged",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "υποθηκευμένοσ"
+      ]
+    },
+    {
+      "headword": "υπολογισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "calculated, estimated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "υπολογισμένα",
+        "υπολογισμένε",
+        "υπολογισμένεσ",
+        "υπολογισμένη",
+        "υπολογισμένησ",
+        "υπολογισμένο",
+        "υπολογισμένοι",
+        "υπολογισμένοσ",
+        "υπολογισμένου",
+        "υπολογισμένουσ",
+        "υπολογισμένων"
+      ]
+    },
+    {
+      "headword": "υψωμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "lifted, elevated (for objects, abstract nouns)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "υψωμένοσ"
+      ]
+    },
+    {
+      "headword": "φιλημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "kissed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φιλημένοσ"
+      ]
+    },
+    {
+      "headword": "φιλοξενούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "who is guest or visitor",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φιλοξενούμενοσ"
+      ]
+    },
+    {
+      "headword": "φορεμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "beaten",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φορεμένοσ"
+      ]
+    },
+    {
+      "headword": "φορολογούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "taxpaying",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "taxpayer",
+          "tags": [
+            "masculine",
+            "noun-from-verb",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φορολογούμενοσ"
+      ]
+    },
+    {
+      "headword": "φυλαγμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "guarded, protected",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φυλαγμένοσ"
+      ]
+    },
+    {
+      "headword": "φυλλομετρημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "browsed, with pages flipped through (of a book)",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "φυλλομετρημένοσ"
+      ]
+    },
+    {
+      "headword": "χαλασμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "rancid, stale, spoilt",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "out of order, broken-down, unserviceable, spoilt",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "χαλασμένα",
+        "χαλασμένε",
+        "χαλασμένεσ",
+        "χαλασμένη",
+        "χαλασμένησ",
+        "χαλασμένο",
+        "χαλασμένοι",
+        "χαλασμένοσ",
+        "χαλασμένου",
+        "χαλασμένουσ",
+        "χαλασμένων"
+      ]
+    },
+    {
+      "headword": "χαμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "lost, missing",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "lost, defeated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "wasted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "lost",
+          "tags": [
+            "figuratively",
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "χαμένη",
+        "χαμένο",
+        "χαμένοι",
+        "χαμένοσ"
+      ]
+    },
+    {
+      "headword": "χαρούμενοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "happy, cheerful, joyful, merry",
+          "tags": [
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "καταχαρούμενοσ",
+        "χαρούμενα",
+        "χαρούμενε",
+        "χαρούμενεσ",
+        "χαρούμενη",
+        "χαρούμενησ",
+        "χαρούμενο",
+        "χαρούμενοι",
+        "χαρούμενοσ",
+        "χαρούμενου",
+        "χαρούμενουσ",
+        "χαρούμενων"
+      ]
+    },
+    {
+      "headword": "χεσμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "beshitted, shit-stained, soiled (with faeces)",
+          "tags": [
+            "colloquial",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        },
+        {
+          "gloss": "not give a shit about, not give a damn about (someone or something)",
+          "tags": [
+            "colloquial",
+            "figuratively",
+            "masculine",
+            "participle",
+            "vulgar"
+          ]
+        }
+      ],
+      "forms": [
+        "χεσμένα",
+        "χεσμένε",
+        "χεσμένεσ",
+        "χεσμένη",
+        "χεσμένησ",
+        "χεσμένο",
+        "χεσμένοι",
+        "χεσμένοσ",
+        "χεσμένου",
+        "χεσμένουσ",
+        "χεσμένων"
+      ]
+    },
+    {
+      "headword": "χρησιμοποιημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "used",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "χρησιμοποιημένοσ"
+      ]
+    },
+    {
+      "headword": "χτυπημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "beaten, struck",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "wounded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "χτυπημένοσ"
+      ]
+    },
+    {
+      "headword": "χωρισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "divided, separated",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        },
+        {
+          "gloss": "divorced",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "χωρισμένοσ"
+      ]
+    },
+    {
+      "headword": "ψαλμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "chanted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ψαλμένοσ"
+      ]
+    },
+    {
+      "headword": "ψημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "baked, roasted, stewed",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ψημένα",
+        "ψημένε",
+        "ψημένεσ",
+        "ψημένη",
+        "ψημένησ",
+        "ψημένο",
+        "ψημένοι",
+        "ψημένοσ",
+        "ψημένου",
+        "ψημένουσ",
+        "ψημένων"
+      ]
+    },
+    {
+      "headword": "ψηφισμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "voted",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ψηφισμένα",
+        "ψηφισμένε",
+        "ψηφισμένεσ",
+        "ψηφισμένη",
+        "ψηφισμένησ",
+        "ψηφισμένο",
+        "ψηφισμένοι",
+        "ψηφισμένοσ",
+        "ψηφισμένου",
+        "ψηφισμένουσ",
+        "ψηφισμένων"
+      ]
+    },
+    {
+      "headword": "ψιλοκομμένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "minced, chopped, shredded",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ψιλοκομμένοσ"
+      ]
+    },
+    {
+      "headword": "ψυχαγωγημένοσ",
+      "upos": "VERB",
+      "senses": [
+        {
+          "gloss": "entertained, who has been entertained",
+          "tags": [
+            "masculine",
+            "participle"
+          ]
+        }
+      ],
+      "forms": [
+        "ψυχαγωγημένα",
+        "ψυχαγωγημένε",
+        "ψυχαγωγημένεσ",
+        "ψυχαγωγημένη",
+        "ψυχαγωγημένησ",
+        "ψυχαγωγημένο",
+        "ψυχαγωγημένοι",
+        "ψυχαγωγημένοσ",
+        "ψυχαγωγημένου",
+        "ψυχαγωγημένουσ",
+        "ψυχαγωγημένων"
+      ]
+    }
+  ]
+}
