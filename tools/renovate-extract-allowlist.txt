@@ -4,12 +4,3 @@
 # tools/renovate-expected.txt; an entry Renovate now extracts fails as stale, so
 # delete it with the ticket that adds its manager or pin. The last ticket
 # deletes this file. ADR 0189 section 7.
-regex	Makefile	LuaJIT/LuaJIT
-regex	Makefile	complexipy
-regex	Makefile	github.com/a-h/templ
-regex	Makefile	hererocks
-regex	Makefile	luarocks/luarocks
-regex	Makefile	lunarmodules/busted
-regex	Makefile	lunarmodules/luacheck
-regex	Makefile	pytest
-regex	Makefile	ruff
