@@ -138,7 +138,13 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # stays separate. Later Greek producer repairs raise this version, and only
 # this one, so an existing Greek Book is offered an Analysis update without
 # touching another language.
-GREEK_NORMALIZATION_VERSION = "13"
+# Version 14 recovers an opaque mediopassive's Full lemma from the closed,
+# reviewed list (ADR 0188 §1): *Χάθηκα* is studied as *χάνομαι*, not *χάνω*,
+# when the surface has mediopassive morphology (Voice=Pass or a written
+# mediopassive ending, including an active-tagged second-person form). The raw
+# lemma is never touched, a compositional passive keeps its active verb, and a
+# token the form table already moved to the mediopassive is unchanged.
+GREEK_NORMALIZATION_VERSION = "14"
 # The Greek normalization version that introduced the closed doublet table
 # (ADR 0188 §3). An analysis stamped with an earlier version keeps the canonical
 # lemma it recorded; only a new analysis applies the table.
@@ -903,6 +909,132 @@ def load_greek_lemma_exceptions(
 
 
 GREEK_LEMMA_EXCEPTIONS = load_greek_lemma_exceptions()
+
+
+def _greek_mediopassive_headwords_path() -> Path:
+    """Return the reviewed mediopassive Full-lemma list beside the package."""
+    return Path(__file__).resolve().with_name("greek_mediopassive_headwords.json")
+
+
+GREEK_MEDIOPASSIVE_HEADWORDS_VERSION = "greek-mediopassive-headwords/1"
+
+
+def _greek_mediopassive_record(record: dict, headwords: dict[str, str]) -> None:
+    """Validate one mediopassive record and add it to the closed list."""
+    active = record.get("active")
+    headword = record.get("headword")
+    for value in (active, headword):
+        if (
+            not isinstance(value, str)
+            or not value
+            or value != value.strip()
+            or value != greek_lemma_repair_key(value)
+        ):
+            raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+    if not isinstance(active, str) or not isinstance(headword, str):
+        raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+    if active == headword:
+        raise ValueError(f"Greek mediopassive headword {headword!r} duplicates its active")
+    if active in headwords:
+        raise ValueError(f"duplicate Greek mediopassive active {active!r}")
+    for field in ("headword_glosses", "active_glosses"):
+        glosses = record.get(field)
+        if (
+            not isinstance(glosses, list)
+            or not glosses
+            or not all(isinstance(gloss, str) and gloss.strip() for gloss in glosses)
+        ):
+            raise ValueError(f"Greek mediopassive record {headword!r} has no {field}")
+    if set(record["headword_glosses"]) == set(record["active_glosses"]):
+        raise ValueError(f"Greek mediopassive record {headword!r} has no differing senses")
+    headwords[active] = headword
+
+
+def load_greek_mediopassive_headwords(path: Path | None = None) -> dict[str, str]:
+    """Load and validate the closed, reviewed Greek mediopassive Full lemmas.
+
+    ADR 0188 §1: the list maps the active lemma the producer leaves on a token
+    to the opaque ``-ομαι`` headword that is the learner's identity. Each record
+    carries its dictionary evidence — the headword's own senses and the active's
+    differing senses — so the closed list is generated, evidenced and reviewed,
+    not a bare allowlist. The loader rejects a malformed record, a duplicate
+    active, a headword that equals its active, missing evidence and a record
+    whose two sense lists do not differ.
+    """
+    with (path or _greek_mediopassive_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != (
+        GREEK_MEDIOPASSIVE_HEADWORDS_VERSION
+    ):
+        raise ValueError(
+            f"the Greek mediopassive headwords have no version {GREEK_MEDIOPASSIVE_HEADWORDS_VERSION}"
+        )
+    records = document.get("headwords")
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Greek mediopassive headwords have no headwords")
+    headwords: dict[str, str] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+        _greek_mediopassive_record(record, headwords)
+    return headwords
+
+
+GREEK_MEDIOPASSIVE_HEADWORDS = load_greek_mediopassive_headwords()
+
+
+# The surface endings that mark a mediopassive form. The analyzer tags a
+# second-person singular *-εσαι* form Voice=Act, so recovery reads the written
+# ending as well as Voice=Pass; the same read applies to every person (ADR 0188
+# §1). The list is keyed by the active lemma, so a non-mediopassive surface of a
+# listed active cannot match here.
+GREEK_MEDIOPASSIVE_ENDINGS = (
+    "ομαι",
+    "εσαι",
+    "εται",
+    "ομαστε",
+    "εστε",
+    "ονται",
+    "άμαι",
+    "άσαι",
+    "άται",
+    "όμαστε",
+    "άστε",
+    "ούνται",
+    "ιέμαι",
+    "ιέσαι",
+    "ιέται",
+    "ιόμαστε",
+    "ιέστε",
+    "ιούνται",
+    "ούμαι",
+    "ούσαι",
+    "ούται",
+    "ούμαστε",
+    "ούστε",
+    "ομουν",
+    "όμουν",
+    "οσουν",
+    "όσουν",
+    "οταν",
+    "όταν",
+    "ομασταν",
+    "όμασταν",
+    "οσασταν",
+    "όσασταν",
+    "ονταν",
+    "ιόμουν",
+    "ιόσουν",
+    "ιόταν",
+    "ιόμασταν",
+    "ιόσασταν",
+    "ιόνταν",
+    "ούμουν",
+    "ούσουν",
+    "ούταν",
+    "ούμασταν",
+    "ούσασταν",
+)
 
 
 def _french_compound_headwords_path() -> Path:
@@ -3980,6 +4112,9 @@ class Producer:
         self._pipeline_factory = pipeline_factory
         self._last_greek_split_starts: frozenset[int] = frozenset()
         self._last_greek_lemma_repairs: dict[int, tuple[str, str, str, str, str, str]] = {}
+        self._last_greek_mediopassive_repairs: dict[
+            int, tuple[str, str, str, str, str, str, str]
+        ] = {}
 
     def warmup(self, language: str) -> None:
         """Load (and, on first run, download) the Stanza pipeline for a language.
@@ -4014,6 +4149,7 @@ class Producer:
             # A failed run must not leak its split provenance into the next one.
             _GREEK_SPLIT_MARKS.sentences = None
             self._last_greek_lemma_repairs = {}
+            self._last_greek_mediopassive_repairs = {}
         # Stanza's tokenizer post-processor sees token texts only. Carry the
         # source text alongside the call so the French semicolon rule can tell
         # a paragraph break from an in-paragraph cut.
@@ -4142,6 +4278,7 @@ class Producer:
             self._drop_greek_enclitic_accent(tokens)
             self._apply_greek_lemma_repair(tokens)
             self._apply_greek_lemma_exceptions(tokens, analyzer_upos)
+            self._rewrite_greek_mediopassive_headwords(tokens)
 
         named_entities = self._named_entities(sentence, words, recovered)
 
@@ -4535,6 +4672,53 @@ class Producer:
             self._last_greek_lemma_repairs.pop(token.location.start_offset, None)
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
+
+    def _rewrite_greek_mediopassive_headwords(self, tokens: list[Any]) -> None:
+        """Give an opaque mediopassive its Full lemma (ADR 0188 §1).
+
+        The recovery runs after the form and exception tables and before
+        canonicalization. A token qualifies when the canonical lemma the tables
+        left is a listed active and the surface has mediopassive morphology —
+        Voice=Pass or a written mediopassive ending, whatever the person — so an
+        active-tagged second-person form still recovers. Only the canonical
+        lemma changes; the raw lemma and the source text stay untouched. When
+        the form table already produced the mediopassive headword the lookup is
+        a no-op. A proper name, punctuation, symbol or unknown token is never
+        rewritten.
+        """
+        for token in tokens:
+            headword = GREEK_MEDIOPASSIVE_HEADWORDS.get(token.canonical_lemma)
+            if headword is None or token.pos in {"PUNCT", "SYM", "X", "PROPN"}:
+                continue
+            if not self._greek_surface_is_mediopassive(token):
+                continue
+            self._last_greek_mediopassive_repairs[token.location.start_offset] = (
+                token.surface,
+                token.raw_lemma,
+                token.canonical_lemma,
+                token.pos,
+                headword,
+                token.pos,
+                "voice-passive"
+                if token.morphology.get("Voice") == "Pass"
+                else "mediopassive-ending",
+            )
+            token.canonical_lemma = self._canonical_lemma("el", headword)
+
+    @staticmethod
+    def _greek_surface_is_mediopassive(token: Any) -> bool:
+        """Whether a Greek token's surface carries mediopassive morphology."""
+        if token.morphology.get("Voice") == "Pass":
+            return True
+        return token.surface.casefold().endswith(GREEK_MEDIOPASSIVE_ENDINGS)
+
+    def greek_mediopassive_repairs(self) -> dict[int, tuple[str, str, str, str, str, str, str]]:
+        """Return the mediopassive recoveries the last Greek analyze made, by offset.
+
+        Measurement tooling reads the analyzer lemma and UPOS beside the Full
+        lemma and the rule that fired; serving never reads it.
+        """
+        return dict(self._last_greek_mediopassive_repairs)
 
     def greek_lemma_repairs(self) -> dict[int, tuple[str, str, str, str, str, str]]:
         """Return the lemma repairs the last Greek analyze made, by start offset.
