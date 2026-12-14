@@ -26,9 +26,9 @@ func TestAuthenticatedMyBooksSectionsAndRetiredRoutes(t *testing.T) {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	alice := createAccount(t, ctx, store, "alice", "alice-password")
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 
 	create := func(title string) domain.Book {
 		book, createErr := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
@@ -65,9 +65,9 @@ func TestAuthenticatedPreviouslyReadHistory(t *testing.T) {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	alice := createAccount(t, ctx, store, "previously-read-alice", "alice-password")
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	book, err := store.CreateBook(ctx, domain.Book{OwnerID: alice.ID, Title: "Previously read book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	cookies, csrf := loginCookies(t, h, "previously-read-alice", "alice-password")

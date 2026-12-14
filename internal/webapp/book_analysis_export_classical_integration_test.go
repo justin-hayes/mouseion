@@ -41,11 +41,12 @@ func classicalExportBook(t *testing.T, source preparationSource) (body, syntaxSt
 
 	catalog, err := classical.NewCatalog(fixture.definitions)
 	require.NoError(t, err)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
 	exporting := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
 		SessionLifetime: time.Hour,
 	})
@@ -226,10 +227,10 @@ func TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis(t *te
 	testutil.SeedCorpusSentence(t, ctx, store.Pool(), learner.ID, corpus.ID, "la", runID, domain.EPUBUnitID(0, "gallia"), 0, 0,
 		testutil.CorpusSentence("la", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 1}))
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, Capabilities: readyLatin(), SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, Capabilities: readyLatin(), SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	download := func() testutil.CoNLLUSentence {
 		response := getAs(t, h, "/books/"+book.ID+"/analysis.conllu", cookies)

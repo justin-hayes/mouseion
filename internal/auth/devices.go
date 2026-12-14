@@ -78,12 +78,16 @@ type DeviceStore interface {
 // DeviceService issues and lists Device credentials.
 type DeviceService struct {
 	store DeviceStore
-	now   func() time.Time
+	// now stamps revocations and last-seen times. The server sets it to the
+	// wall clock; a test fixes it to assert the stamp. It is required, so only
+	// NewDeviceService sets it.
+	now func() time.Time
 }
 
-// NewDeviceService returns a DeviceService over store.
-func NewDeviceService(store DeviceStore) *DeviceService {
-	return &DeviceService{store: store, now: time.Now}
+// NewDeviceService returns a DeviceService over store that stamps revocations
+// and last-seen times with now.
+func NewDeviceService(store DeviceStore, now func() time.Time) *DeviceService {
+	return &DeviceService{store: store, now: now}
 }
 
 // DeviceCredential is a newly issued Device with the password shown once.

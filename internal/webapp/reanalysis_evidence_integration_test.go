@@ -33,13 +33,14 @@ func TestPublishedAnalysisStaysInEffectDuringReanalysis(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	alice := createAccount(t, ctx, store, "reanalysis-alice", "alice-password")
 	capabilities := staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
 		{Language: "de", DisplayName: "German", Ready: true},
 	}}}
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: fixtures.Analysis{}, AnalysisInsights: analysisinsights.NewService(store), Capabilities: capabilities,
 		SessionLifetime: time.Hour,
 	})

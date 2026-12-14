@@ -149,8 +149,9 @@ func newClassicalFailureHarness(t *testing.T, opts classicalFailureOptions) *cla
 	require.NoError(t, err)
 
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
+		Clock:                time.Now,
 		Auth:                 authService,
 		WebAuth:              webauth.New(authService, false, time.Hour),
 		Store:                storeDependencies(store),

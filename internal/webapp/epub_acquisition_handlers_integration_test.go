@@ -45,7 +45,7 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	store, err := persistence.Open(ctx, databaseURL)
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	owner := createAccount(t, ctx, store, "acquisition-handler-owner", "owner-password")
 
 	workers := river.NewWorkers()
@@ -59,7 +59,8 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 
 	recorder := &recordingAnalysis{}
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis:        recorder,
 		EPUBAcquisition: analysis.NewService(store.Pool(), client),
 		Capabilities:    readyGerman(), SessionLifetime: time.Hour,
@@ -177,7 +178,7 @@ func TestEPUBAcquisitionLifecycleOnMyBooks(t *testing.T) {
 	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape(epubPreparationConfirmation))
 	assert.Equal(t, 2, fixture.acquisitionJobCount(t), "the learner's Retry starts a new job")
 
-	imported, err := epub.NewService(fixture.store).ImportForAcquisitionForBook(ctx, fixture.owner.ID, "de", bookID, epub.AcquisitionContent{
+	imported, err := epub.NewService(fixture.store, time.Now).ImportForAcquisitionForBook(ctx, fixture.owner.ID, "de", bookID, epub.AcquisitionContent{
 		Content: testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text")),
 	})
 	require.NoError(t, err)
@@ -247,7 +248,7 @@ func TestEPUBBookThatAlreadyHasItsEPUBRetriesAnalysisWithoutAcquisition(t *testi
 	t.Parallel()
 	fixture := newAcquisitionHandlerFixture(t)
 	book := fixture.createToReadBook(t, "Already acquired")
-	imported, err := epub.NewService(fixture.store).ImportForAcquisitionForBook(context.Background(), fixture.owner.ID, "de", book.ID, epub.AcquisitionContent{
+	imported, err := epub.NewService(fixture.store, time.Now).ImportForAcquisitionForBook(context.Background(), fixture.owner.ID, "de", book.ID, epub.AcquisitionContent{
 		Content: testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text")),
 	})
 	require.NoError(t, err)

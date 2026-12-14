@@ -69,9 +69,10 @@ func TestBookDetailShowsTheDeviceFileReplacementNotice(t *testing.T) {
 	current, err := store.LoadClassicalGenerationTarget(ctx, owner.ID, registration.BookID)
 	require.NoError(t, err)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour),
 		Store: storeDependencies(store), Analysis: &recordingAnalysis{},
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})

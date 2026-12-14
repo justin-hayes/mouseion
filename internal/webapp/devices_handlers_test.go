@@ -62,8 +62,8 @@ func (s failingDeviceReadSpanStore) DevicesWithoutReadSpans(context.Context, str
 func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, []*http.Cookie, string) {
 	t.Helper()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
-		s.Store.Devices = auth.NewDeviceService(store)
-		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore())
+		s.Store.Devices = auth.NewDeviceService(store, time.Now)
+		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now)
 	})
 	return h, cookies, csrf
 }

@@ -71,8 +71,8 @@ func TestPoetrySpeakerLabelRefusesStudyAndLabelsConcordance(t *testing.T) {
 		{{"Faust", "Faust", "PROPN"}, {"tritt", "treten", "VERB"}, {"ein", "ein", "ADV"}},
 	})
 
-	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	authService := auth.New(store, time.Hour, time.Now)
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "poetry-alice", "alice-password")
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 

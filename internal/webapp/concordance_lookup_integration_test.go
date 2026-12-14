@@ -145,8 +145,8 @@ func TestConcordanceFindsEvidencedLemmasOrLiteralWordFormsOverHTTP(t *testing.T)
 		alice.ID, gamma.ID, corpusID, runID, unitID)
 	require.NoError(t, err)
 
-	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	authService := auth.New(store, time.Hour, time.Now)
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "lookup-alice", "alice-password")
 	get := func(language string, values url.Values) *httptest.ResponseRecorder {
 		if language == "" {

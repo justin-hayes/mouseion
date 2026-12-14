@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
@@ -28,7 +29,7 @@ func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "epub-bob")
 	require.NoError(t, err)
-	result, err := NewService(store).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
+	result, err := NewService(store, time.Now).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
 	require.NoError(t, err)
 	got, err := store.GetSourceMaterial(ctx, alice.ID, result.Source.ID)
 	require.NoError(t, err)
@@ -46,7 +47,7 @@ func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
 	t.Run("bob cannot read Alice's extracted units", func(t *testing.T) {
 		require.ErrorIs(t, err, ErrExtractedUnitsUnavailable)
 	})
-	second, err := NewService(store).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
+	second, err := NewService(store, time.Now).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
 	require.NoError(t, err)
 	assert.Equal(t, result.Source.ID, second.Source.ID)
 	var snapshotCount, unitCount int
@@ -59,7 +60,7 @@ func TestImportPostgresOwnerIsolationHistoryAndDeletion(t *testing.T) {
 	reimportSnapshotID, _, err := store.GetExtractedUnitSnapshot(ctx, alice.ID, result.Source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, snapshotID, reimportSnapshotID)
-	replacement, err := NewService(store).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-reimport"))
+	replacement, err := NewService(store, time.Now).Import(ctx, alice.ID, "de", fixtureDirectory(t, "testfixtures/epub3-reimport"))
 	require.NoError(t, err)
 	assert.Equal(t, result.Source.ID, replacement.Source.ID)
 	units, err = store.GetExtractedUnits(ctx, alice.ID, result.Source.ID)
@@ -117,13 +118,13 @@ func TestImportReimportRestoresPreviousRevision(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "epub-revision-return")
 	require.NoError(t, err)
 
-	first, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
+	first, err := NewService(store, time.Now).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
 	require.NoError(t, err)
 	require.NotEmpty(t, first.Source.ContentRevisionID)
 	firstSnapshotID, _, err := store.GetExtractedUnitSnapshot(ctx, owner.ID, first.Source.ID)
 	require.NoError(t, err)
 
-	changed, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-reimport"))
+	changed, err := NewService(store, time.Now).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-reimport"))
 	require.NoError(t, err)
 	changedSnapshotID, _, err := store.GetExtractedUnitSnapshot(ctx, owner.ID, first.Source.ID)
 	require.NoError(t, err)
@@ -133,7 +134,7 @@ func TestImportReimportRestoresPreviousRevision(t *testing.T) {
 		require.NotEqual(t, firstSnapshotID, changedSnapshotID)
 	})
 
-	restored, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
+	restored, err := NewService(store, time.Now).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-edge-cases"))
 	require.NoError(t, err)
 	restoredUnits, err := store.GetExtractedUnits(ctx, owner.ID, first.Source.ID)
 	require.NoError(t, err)
@@ -165,7 +166,7 @@ func TestImportMainTextFixturePreservesAllDeclaredUnits(t *testing.T) {
 	owner, err := store.CreateUser(ctx, "main-text-import")
 	require.NoError(t, err)
 
-	result, err := NewService(store).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-main-text"))
+	result, err := NewService(store, time.Now).Import(ctx, owner.ID, "de", fixtureDirectory(t, "testfixtures/epub3-main-text"))
 	require.NoError(t, err)
 	assert.Equal(t, "Vorwort\n\nDies ist Vorwort.\n\nKapitel eins\n\nDies ist Haupttext eins.\n\nKapitel zwei\n\nDies ist Haupttext zwei.\n\nBibliographie\n\nDies ist Zusatztext.", result.Book.FullText)
 	assert.Equal(t, result.Book.ExtractedUnits, mustExtractedUnits(t, store, owner.ID, result.Source.ID))
@@ -196,7 +197,7 @@ func TestImportForAcquisitionWritesV2SnapshotAndRetainsBytes(t *testing.T) {
 	extracted, err := ExtractV2(data)
 	require.NoError(t, err)
 
-	result, err := NewService(store).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
+	result, err := NewService(store, time.Now).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
 	require.NoError(t, err)
 	require.False(t, result.AlreadyPresent)
 
@@ -256,7 +257,7 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
 	t.Run("a repeat acquisition converges on the same snapshot", func(t *testing.T) {
 		firstSnapshot, _, err := store.GetExtractedUnitSnapshot(ctx, owner.ID, result.Source.ID)
 		require.NoError(t, err)
-		second, err := NewService(store).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
+		second, err := NewService(store, time.Now).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
 		require.NoError(t, err)
 		require.True(t, second.AlreadyPresent)
 		assert.Equal(t, result.Source.ID, second.Source.ID)
@@ -293,7 +294,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "faust.epub")
 	require.NoError(t, os.WriteFile(path, data, 0o600))
 
-	result, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+	result, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	require.False(t, result.AlreadyPresent)
 
@@ -306,7 +307,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	require.NoError(t, admin.QueryRow(ctx, `SELECT r.document_digest FROM source_materials s JOIN source_content_revisions r ON r.owner_id=s.owner_id AND r.revision_id=s.current_content_revision_id WHERE s.owner_id=$1 AND s.id=$2`, owner.ID, result.Source.ID).Scan(&documentDigest))
 	assert.Equal(t, download.PartialMD5Of(data), documentDigest)
 
-	again, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+	again, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyPresent)
 
@@ -315,7 +316,7 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	const libraryDigest = "0123456789abcdef0123456789abcdef"
 	library := LocalFile{Path: path, Size: int64(len(data)), Digest: domain.EPUBContentDigest(data), DocumentDigest: libraryDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	for range 2 {
-		joined, err := ImportLocalFile(ctx, NewService(store), owner.ID, "de", "", library)
+		joined, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", library)
 		require.NoError(t, err)
 		assert.True(t, joined.AlreadyPresent)
 		assert.Equal(t, result.Source.ContentRevisionID, joined.Source.ContentRevisionID)

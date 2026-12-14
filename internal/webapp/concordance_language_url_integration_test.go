@@ -41,8 +41,8 @@ func TestCorpusPagesAreAddressedByStudyLanguage(t *testing.T) {
 	seedLookupSentences(t, ctx, store, italian, "it", [][]lookupToken{{{"Andiamo", "andare", "VERB"}}})
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 
-	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	authService := auth.New(store, time.Hour, time.Now)
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "language-url-alice", "alice-password")
 	type result struct {
 		code           int

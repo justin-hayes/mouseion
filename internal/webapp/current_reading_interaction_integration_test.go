@@ -28,7 +28,7 @@ func TestCurrentReadingInteractionIntegrationKeepsReadingOnlyBooksAndOwnerBounda
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	alice := createAccount(t, ctx, store, "goal-integration-alice", "alice-password")
 	bob := createAccount(t, ctx, store, "goal-integration-bob", "bob-password")
 	newBook := func(owner domain.User, title string) domain.Book {
@@ -40,7 +40,7 @@ func TestCurrentReadingInteractionIntegrationKeepsReadingOnlyBooksAndOwnerBounda
 	readingOnly := newBook(alice, "Reading-only integration book")
 	replacement := newBook(alice, "Replacement integration book")
 
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")
 	bobCookies, bobCSRF := loginCookies(t, h, bob.Username, "bob-password")
 

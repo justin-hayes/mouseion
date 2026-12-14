@@ -122,9 +122,10 @@ func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissio
 	require.NoError(t, err)
 	testutil.StopOnCleanup(t, "latin admission client", client.Stop)
 	service := analysis.NewService(store.Pool(), client).WithClassicalPreparationStore(store)
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	handler := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Analysis: service, AnalysisUpdates: service, AnalysisInsights: analysisinsights.NewService(store),
 		Capabilities:         analyzertest.CapabilityProvider{},
 		ClassicalPreparation: service, Classical: catalog,

@@ -64,8 +64,8 @@ func TestMyBooksToReadSortsByMatureCoverageOverHTTP(t *testing.T) {
 	assert.EqualValues(t, 5, coverage["Zulu High"].CoverageTotalTokens)
 	assert.EqualValues(t, 0, coverage["Mike None"].CoverageTotalTokens)
 
-	authService := auth.New(store, time.Hour)
-	h := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), SessionLifetime: time.Hour})
+	authService := auth.New(store, time.Hour, time.Now)
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, owner.Username, "learner-password")
 
 	titleOrder := func(body string) bool {

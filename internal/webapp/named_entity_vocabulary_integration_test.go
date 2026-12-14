@@ -30,8 +30,9 @@ func newEntityVocabularySetup(t *testing.T) *lookupsSetup {
 	testutil.Cleanup(t, "store", store.Close)
 	s := &lookupsSetup{store: store}
 	s.alice = createAccount(t, ctx, store, "entity-vocabulary-alice", "entity-password")
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	s.h = New(Services{
+		Clock:           time.Now,
 		Auth:            authService,
 		WebAuth:         webauth.New(authService, false, time.Hour),
 		Store:           storeDependencies(store),

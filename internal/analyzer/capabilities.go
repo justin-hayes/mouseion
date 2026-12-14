@@ -95,8 +95,8 @@ type CachedCapabilityProvider struct {
 	fetched time.Time
 }
 
-func NewCachedCapabilityProvider(provider CapabilityProvider, ttl time.Duration) *CachedCapabilityProvider {
-	return &CachedCapabilityProvider{provider: provider, ttl: ttl, now: time.Now}
+func NewCachedCapabilityProvider(provider CapabilityProvider, ttl time.Duration, now func() time.Time) *CachedCapabilityProvider {
+	return &CachedCapabilityProvider{provider: provider, ttl: ttl, now: now}
 }
 
 func (c *CachedCapabilityProvider) GetCapabilities(ctx context.Context) (Capabilities, error) {

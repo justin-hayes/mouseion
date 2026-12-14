@@ -8,15 +8,11 @@ import (
 // KosyncPrefix is where the kosync protocol is mounted on the outer mux.
 const KosyncPrefix = "/kosync"
 
-// NewKosync returns the KOReader progress-sync server for Device credentials.
-// It is mounted outside the session-authenticated mux: it carries no CSRF
-// token and no cookie, only KOReader's own headers. A missing or different
-// Accept header is served, not refused (ADR 0143).
-func NewKosync(devices DeviceAuthenticator, progress KosyncProgressStore) http.Handler {
-	return newKosync(devices, progress, time.Now)
-}
-
-func newKosync(devices DeviceAuthenticator, progress KosyncProgressStore, now func() time.Time) http.Handler {
+// NewKosync returns the KOReader progress-sync server for Device credentials,
+// stamping progress with now. It is mounted outside the session-authenticated
+// mux: it carries no CSRF token and no cookie, only KOReader's own headers. A
+// missing or different Accept header is served, not refused (ADR 0143).
+func NewKosync(devices DeviceAuthenticator, progress KosyncProgressStore, now func() time.Time) http.Handler {
 	k := kosyncProgress{store: progress, now: now}
 	mux := http.NewServeMux()
 	mux.Handle("GET /users/auth", RequireDevice(devices, http.HandlerFunc(kosyncAuth)))

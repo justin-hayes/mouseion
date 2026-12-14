@@ -65,7 +65,7 @@ SELECT id, attempt, args, kind, state::text, priority, scheduled_at, max_attempt
 }
 
 // TestWithdrawnReviewTriggerIsStampedWithTheServiceClock checks that a check
-// the service queues carries a trigger derived from the clock WithClock sets,
+// the service queues carries a trigger derived from the clock NewService takes,
 // so the harness's fixed time reaches the identifier (spec #3723).
 func TestWithdrawnReviewTriggerIsStampedWithTheServiceClock(t *testing.T) {
 	t.Parallel()

@@ -31,9 +31,10 @@ func TestBookCoverEndpointServesOnlyTheOwnersBook(t *testing.T) {
 	book := seedWebappCover(t, ctx, store, alice.ID, "Retained cover", "cover-v1", []byte("cover bytes"))
 	unavailable := seedWebappCover(t, ctx, store, alice.ID, "Unavailable cover", "", nil)
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")

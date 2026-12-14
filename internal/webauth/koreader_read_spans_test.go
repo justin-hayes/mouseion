@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,12 +22,14 @@ import (
 type fakeReadSpans struct {
 	batches []domain.ReadSpanBatch
 	owner   string
+	at      time.Time
 	err     error
 }
 
-func (f *fakeReadSpans) RecordReadSpans(_ context.Context, owner, _ string, batch domain.ReadSpanBatch, _ time.Time) (domain.ReadSpanReceipt, error) {
+func (f *fakeReadSpans) RecordReadSpans(_ context.Context, owner, _ string, batch domain.ReadSpanBatch, at time.Time) (domain.ReadSpanReceipt, error) {
 	f.owner = owner
 	f.batches = append(f.batches, batch)
+	f.at = at
 	return domain.ReadSpanReceipt{Accepted: len(batch.Spans)}, f.err
 }
 
@@ -39,8 +42,8 @@ func postReadSpans(h http.Handler, key, body string) *httptest.ResponseRecorder 
 	return w
 }
 
-func newReadSpanHandler(store ReadSpanStore) http.Handler {
-	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, store, &fakeBookStatuses{})
+func newReadSpanHandler(store ReadSpanStore, now func() time.Time) http.Handler {
+	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, store, &fakeBookStatuses{}, now)
 }
 
 // readSpanContractCase is one shared Read span fixture. Setup batches are
@@ -64,8 +67,9 @@ func loadReadSpanContractCase(t *testing.T, name string) readSpanContractCase {
 func TestKoreaderReadSpansStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	fixture := loadReadSpanContractCase(t, "live")
 	store := &fakeReadSpans{}
+	fixed := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-	w := postReadSpans(newReadSpanHandler(store), "good", string(fixture.Request))
+	w := postReadSpans(newReadSpanHandler(store, testutil.NewManualClock(fixed).Func()), "good", string(fixture.Request))
 
 	t.Run("answers as the fixture says", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
@@ -74,6 +78,7 @@ func TestKoreaderReadSpansStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	t.Run("stores the batch for the Device's owner", func(t *testing.T) {
 		require.Len(t, store.batches, 1)
 		require.Equal(t, "owner", store.owner)
+		require.Equal(t, fixed, store.at)
 		require.Len(t, store.batches[0].Spans, 3)
 	})
 	t.Run("stores each span as sent", func(t *testing.T) {
@@ -94,7 +99,7 @@ func TestKoreaderReadSpansPostTheMultiDocumentContractFixture(t *testing.T) {
 	fixture := loadReadSpanContractCase(t, "several_titles")
 	store := &fakeReadSpans{}
 
-	w := postReadSpans(newReadSpanHandler(store), "good", string(fixture.Request))
+	w := postReadSpans(newReadSpanHandler(store, time.Now), "good", string(fixture.Request))
 
 	t.Run("answers as the fixture says", func(t *testing.T) {
 		require.Equal(t, fixture.Status, w.Code)
@@ -111,7 +116,7 @@ func TestKoreaderReadSpansRefuseWithoutAValidCredential(t *testing.T) {
 	fixture := loadReadSpanContractCase(t, "live")
 	store := &fakeReadSpans{}
 
-	w := postReadSpans(newReadSpanHandler(store), "bad", string(fixture.Request))
+	w := postReadSpans(newReadSpanHandler(store, time.Now), "bad", string(fixture.Request))
 
 	t.Run("refuses the batch", func(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, w.Code)
@@ -147,7 +152,7 @@ func TestKoreaderReadSpansRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeReadSpans{}
 
-			w := postReadSpans(newReadSpanHandler(store), "good", body)
+			w := postReadSpans(newReadSpanHandler(store, time.Now), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid read span batch."}`, w.Body.String())
@@ -160,7 +165,7 @@ func TestKoreaderReadSpansAcceptAStartWithinTolerance(t *testing.T) {
 	start := time.Now().Add(time.Minute).Unix()
 	body := fmt.Sprintf(`{"documents":[{"digest":"abc","title":"t","authors":"a"}],"spans":[{"digest":"abc","start_xpointer":"/body/DocFragment[1]","end_xpointer":"/body/DocFragment[1]","start":%d,"duration":5}]}`, start)
 
-	w := postReadSpans(newReadSpanHandler(&fakeReadSpans{}), "good", body)
+	w := postReadSpans(newReadSpanHandler(&fakeReadSpans{}, time.Now), "good", body)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 }
@@ -168,7 +173,7 @@ func TestKoreaderReadSpansAcceptAStartWithinTolerance(t *testing.T) {
 func TestKoreaderReadSpansCapTheBody(t *testing.T) {
 	store := &fakeReadSpans{}
 
-	w := postReadSpans(newReadSpanHandler(store), "good", `{"spans":[],"pad":"`+strings.Repeat("x", maxReadSpansBody)+`"}`)
+	w := postReadSpans(newReadSpanHandler(store, time.Now), "good", `{"spans":[],"pad":"`+strings.Repeat("x", maxReadSpansBody)+`"}`)
 
 	t.Run("refuses the body", func(t *testing.T) {
 		require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
@@ -179,7 +184,7 @@ func TestKoreaderReadSpansCapTheBody(t *testing.T) {
 }
 
 func TestKoreaderReadSpansAnswerAStoreFailureWithoutDetail(t *testing.T) {
-	w := postReadSpans(newReadSpanHandler(&fakeReadSpans{err: assert.AnError}), "good", string(loadReadSpanContractCase(t, "live").Request))
+	w := postReadSpans(newReadSpanHandler(&fakeReadSpans{err: assert.AnError}, time.Now), "good", string(loadReadSpanContractCase(t, "live").Request))
 
 	t.Run("answers with a server error", func(t *testing.T) {
 		require.Equal(t, http.StatusInternalServerError, w.Code)

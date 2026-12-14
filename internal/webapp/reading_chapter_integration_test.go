@@ -82,7 +82,7 @@ func newChapterSetup(t *testing.T) *chapterSetup {
 	s.bob = createAccount(t, ctx, store, "chapter-bob", "bob-password")
 	s.aliceBook, s.aliceSource = seedChapterBook(t, ctx, store, s.alice.ID, "alice", chapterTextSeed(kosyncDocument))
 	s.bobBook, _ = seedChapterBook(t, ctx, store, s.bob.ID, "bob", chapterTextSeed(kosyncDocument))
-	devices := auth.NewDeviceService(store)
+	devices := auth.NewDeviceService(store, time.Now)
 	issue := func(owner, name string) credential {
 		issued, err := devices.IssueDevice(ctx, owner, name)
 		require.NoError(t, err)
@@ -90,13 +90,13 @@ func newChapterSetup(t *testing.T) *chapterSetup {
 	}
 	s.aliceDevice, s.bobDevice = issue(s.alice.ID, "Palma"), issue(s.bob.ID, "Bob's Kindle")
 
-	authService := auth.New(store, time.Hour)
+	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.Devices = devices
-	deps.CalibreLibraries = auth.NewCalibreService(store)
-	web := New(Services{Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
+	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	mux := http.NewServeMux()
-	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store))
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
 	mux.Handle("/", web)
 	s.h = mux
 	s.aliceCookies, s.aliceCSRF = loginCookies(t, s.h, "chapter-alice", "alice-password")

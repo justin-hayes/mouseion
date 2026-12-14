@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,12 +19,14 @@ import (
 type fakeHighlights struct {
 	batches []domain.HighlightBatch
 	owner   string
+	at      time.Time
 	err     error
 }
 
-func (f *fakeHighlights) RecordHighlights(_ context.Context, owner, _ string, batch domain.HighlightBatch, _ time.Time) (domain.HighlightReceipt, error) {
+func (f *fakeHighlights) RecordHighlights(_ context.Context, owner, _ string, batch domain.HighlightBatch, at time.Time) (domain.HighlightReceipt, error) {
 	f.owner = owner
 	f.batches = append(f.batches, batch)
+	f.at = at
 	return domain.HighlightReceipt{Upserted: len(batch.Upserts)}, f.err
 }
 
@@ -44,13 +47,15 @@ const highlightBody = `{"documents":[{"digest":"abc123","title":"Faust","authors
 
 func TestKoreaderHighlightsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	store := &fakeHighlights{}
+	fixed := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}), "good", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}, testutil.NewManualClock(fixed).Func()), "good", highlightBody)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"upserted":1,"deleted":0}`, w.Body.String())
 	require.Len(t, store.batches, 1)
 	assert.Equal(t, "owner", store.owner)
+	assert.Equal(t, fixed, store.at)
 	created := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	assert.Equal(t, domain.Highlight{
 		Digest: "abc123", Key: "2026-11-01 10:00:00", CreatedAt: created, UpdatedAt: created.Add(5 * time.Minute),
@@ -63,7 +68,7 @@ func TestKoreaderHighlightsStoreTheBatchForTheDevicesOwner(t *testing.T) {
 func TestKoreaderHighlightsRefuseWithoutAValidCredential(t *testing.T) {
 	store := &fakeHighlights{}
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}), "bad", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "bad", highlightBody)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Empty(t, store.batches)
@@ -91,7 +96,7 @@ func TestKoreaderHighlightsRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeHighlights{}
 
-			w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}), "good", body)
+			w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid highlight batch."}`, w.Body.String())
@@ -103,14 +108,14 @@ func TestKoreaderHighlightsRefuseAMalformedBatch(t *testing.T) {
 func TestKoreaderHighlightsCapTheBody(t *testing.T) {
 	store := &fakeHighlights{}
 
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}), "good", `{"upserts":[],"pad":"`+strings.Repeat("x", maxHighlightsBody)+`"}`)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, store, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "good", `{"upserts":[],"pad":"`+strings.Repeat("x", maxHighlightsBody)+`"}`)
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Empty(t, store.batches)
 }
 
 func TestKoreaderHighlightsAnswer500WhenTheStoreFails(t *testing.T) {
-	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{err: errors.New("db down")}, &fakeReadSpans{}, &fakeBookStatuses{}), "good", highlightBody)
+	w := postHighlights(NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{err: errors.New("db down")}, &fakeReadSpans{}, &fakeBookStatuses{}, time.Now), "good", highlightBody)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "the plugin keeps the batch and retries")
 }

@@ -48,8 +48,8 @@ func (s *failingCalibreStore) RevokeCalibreLibrary(ctx context.Context, ownerID,
 func calibreFixtureSession(t *testing.T, store auth.CalibreLibraryStore) (http.Handler, []*http.Cookie, string) {
 	t.Helper()
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
-		s.Store.CalibreLibraries = auth.NewCalibreService(store)
-		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore())
+		s.Store.CalibreLibraries = auth.NewCalibreService(store, time.Now)
+		s.Store.Devices = auth.NewDeviceService(fixtures.NewDeviceStore(), time.Now)
 	})
 	return h, cookies, csrf
 }

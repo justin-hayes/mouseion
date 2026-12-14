@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,12 +23,14 @@ type fakeBookStatuses struct {
 	batches []domain.BookStatusBatch
 	owner   string
 	seen    map[string]bool
+	at      time.Time
 	err     error
 }
 
-func (f *fakeBookStatuses) RecordBookStatuses(_ context.Context, owner, _ string, batch domain.BookStatusBatch, _ time.Time) (domain.BookStatusReceipt, error) {
+func (f *fakeBookStatuses) RecordBookStatuses(_ context.Context, owner, _ string, batch domain.BookStatusBatch, at time.Time) (domain.BookStatusReceipt, error) {
 	f.owner = owner
 	f.batches = append(f.batches, batch)
+	f.at = at
 	if f.seen == nil {
 		f.seen = map[string]bool{}
 	}
@@ -53,8 +56,8 @@ func postBookStatuses(h http.Handler, key, body string) *httptest.ResponseRecord
 	return w
 }
 
-func newBookStatusHandler(store BookStatusStore) http.Handler {
-	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, store)
+func newBookStatusHandler(store BookStatusStore, now func() time.Time) http.Handler {
+	return NewKoreader(fakeDevices{}, &fakeLookups{}, &fakePageVisits{}, &fakeHighlights{}, &fakeReadSpans{}, store, now)
 }
 
 // bookStatusContractCase is one shared Book status fixture. Setup batches are
@@ -78,8 +81,9 @@ func loadBookStatusContractCase(t *testing.T, name string) bookStatusContractCas
 func TestKoreaderBookStatusesStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	fixture := loadBookStatusContractCase(t, "single")
 	store := &fakeBookStatuses{}
+	fixed := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-	w := postBookStatuses(newBookStatusHandler(store), "good", string(fixture.Request))
+	w := postBookStatuses(newBookStatusHandler(store, testutil.NewManualClock(fixed).Func()), "good", string(fixture.Request))
 
 	t.Run("answers as the fixture says", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
@@ -88,6 +92,7 @@ func TestKoreaderBookStatusesStoreTheBatchForTheDevicesOwner(t *testing.T) {
 	t.Run("stores the batch for the Device's owner", func(t *testing.T) {
 		require.Len(t, store.batches, 1)
 		require.Equal(t, "owner", store.owner)
+		require.Equal(t, fixed, store.at)
 		require.Len(t, store.batches[0].Statuses, 1)
 	})
 	t.Run("stores each report as sent", func(t *testing.T) {
@@ -107,7 +112,7 @@ func TestKoreaderBookStatusesPostTheMultiDocumentContractFixture(t *testing.T) {
 	fixture := loadBookStatusContractCase(t, "multi_document")
 	store := &fakeBookStatuses{}
 
-	w := postBookStatuses(newBookStatusHandler(store), "good", string(fixture.Request))
+	w := postBookStatuses(newBookStatusHandler(store, time.Now), "good", string(fixture.Request))
 
 	t.Run("answers as the fixture says", func(t *testing.T) {
 		require.Equal(t, fixture.Status, w.Code)
@@ -124,7 +129,7 @@ func TestKoreaderBookStatusesPostTheBackfillContractFixture(t *testing.T) {
 	fixture := loadBookStatusContractCase(t, "backfill")
 	store := &fakeBookStatuses{}
 
-	w := postBookStatuses(newBookStatusHandler(store), "good", string(fixture.Request))
+	w := postBookStatuses(newBookStatusHandler(store, time.Now), "good", string(fixture.Request))
 
 	t.Run("answers as the fixture says", func(t *testing.T) {
 		require.Equal(t, fixture.Status, w.Code)
@@ -138,7 +143,7 @@ func TestKoreaderBookStatusesPostTheBackfillContractFixture(t *testing.T) {
 func TestKoreaderBookStatusesPostTheDuplicateContractFixture(t *testing.T) {
 	fixture := loadBookStatusContractCase(t, "duplicate")
 	store := &fakeBookStatuses{}
-	h := newBookStatusHandler(store)
+	h := newBookStatusHandler(store, time.Now)
 	for _, earlier := range fixture.Setup {
 		w := postBookStatuses(h, "good", string(earlier))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -159,7 +164,7 @@ func TestKoreaderBookStatusesRefuseWithoutAValidCredential(t *testing.T) {
 	fixture := loadBookStatusContractCase(t, "single")
 	store := &fakeBookStatuses{}
 
-	w := postBookStatuses(newBookStatusHandler(store), "bad", string(fixture.Request))
+	w := postBookStatuses(newBookStatusHandler(store, time.Now), "bad", string(fixture.Request))
 
 	t.Run("refuses the batch", func(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, w.Code)
@@ -196,7 +201,7 @@ func TestKoreaderBookStatusesRefuseAMalformedBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeBookStatuses{}
 
-			w := postBookStatuses(newBookStatusHandler(store), "good", body)
+			w := postBookStatuses(newBookStatusHandler(store, time.Now), "good", body)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"code":2003,"message":"Invalid book status batch."}`, w.Body.String())
@@ -209,7 +214,7 @@ func TestKoreaderBookStatusesAcceptAnObservedTimeWithinTolerance(t *testing.T) {
 	observed := time.Now().Add(time.Minute).Unix()
 	body := fmt.Sprintf(`{"documents":[{"digest":"abc","title":"t","authors":"a"}],"statuses":[{"digest":"abc","status":"complete","status_date":"2026-09-20","observed_at":%d}]}`, observed)
 
-	w := postBookStatuses(newBookStatusHandler(&fakeBookStatuses{}), "good", body)
+	w := postBookStatuses(newBookStatusHandler(&fakeBookStatuses{}, time.Now), "good", body)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 }
@@ -217,7 +222,7 @@ func TestKoreaderBookStatusesAcceptAnObservedTimeWithinTolerance(t *testing.T) {
 func TestKoreaderBookStatusesCapTheBody(t *testing.T) {
 	store := &fakeBookStatuses{}
 
-	w := postBookStatuses(newBookStatusHandler(store), "good", `{"statuses":[],"pad":"`+strings.Repeat("x", maxBookStatusesBody)+`"}`)
+	w := postBookStatuses(newBookStatusHandler(store, time.Now), "good", `{"statuses":[],"pad":"`+strings.Repeat("x", maxBookStatusesBody)+`"}`)
 
 	t.Run("refuses the body", func(t *testing.T) {
 		require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
@@ -228,7 +233,7 @@ func TestKoreaderBookStatusesCapTheBody(t *testing.T) {
 }
 
 func TestKoreaderBookStatusesAnswerAStoreFailureWithoutDetail(t *testing.T) {
-	w := postBookStatuses(newBookStatusHandler(&fakeBookStatuses{err: assert.AnError}), "good", string(loadBookStatusContractCase(t, "single").Request))
+	w := postBookStatuses(newBookStatusHandler(&fakeBookStatuses{err: assert.AnError}, time.Now), "good", string(loadBookStatusContractCase(t, "single").Request))
 
 	t.Run("answers with a server error", func(t *testing.T) {
 		require.Equal(t, http.StatusInternalServerError, w.Code)
