@@ -13,8 +13,8 @@
         ]
       },
       {
-        "headword": "την πάτησα",
-        "words": ["την", "πάτησα"],
+        "headword": "την πατάω",
+        "words": ["την", "πατάω"],
         "senses": [
           {
             "gloss": "to get caught out, to be caught in the act"
@@ -27,6 +27,9 @@
         "senses": [
           {
             "gloss": "to make up, to reconcile"
+          },
+          {
+            "gloss": "to get together, to become a couple"
           }
         ]
       },

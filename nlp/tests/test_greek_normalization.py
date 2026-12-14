@@ -148,6 +148,30 @@ def test_a_decomposed_text_whose_nfc_shifts_offsets_is_left_alone() -> None:
     assert normalize_tagging_input(source, {}) == source
 
 
+def test_a_decomposed_grave_folds_to_the_combining_acute() -> None:
+    source = "ψωμι\u0300 και\u0300"
+    normalized = normalize_tagging_input(source, {})
+
+    assert normalized == "ψωμι\u0301 και\u0301"
+    assert len(normalized) == len(source)
+    assert monotonic_greek(source) == normalized
+
+
+def test_a_decomposed_perispomeni_folds_to_the_combining_acute() -> None:
+    source = "τη\u0342ς"
+    normalized = normalize_tagging_input(source, {})
+
+    assert normalized == "τη\u0301ς"
+    assert len(normalized) == len(source)
+    assert monotonic_greek(source) == normalized
+
+
+def test_a_decomposed_acute_and_breathing_are_unchanged() -> None:
+    source = "α\u0313\u0301"  # a decomposed smooth breathing and acute
+
+    assert normalize_tagging_input(source, {}) == source
+
+
 def test_normalisation_leaves_mixed_case_words_alone() -> None:
     source = "Ελλάδα Αθήνα iPhone"
 

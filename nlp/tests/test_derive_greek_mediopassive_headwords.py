@@ -118,6 +118,7 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
     build_index(index)
 
     monkeypatch.setattr(module, "lemma_repair_generator", _fake_generator(index))
+    monkeypatch.setattr(module, "repository_roots", lambda: (tmp_path.resolve(),))
     argv = [
         "derive_greek_mediopassive_headwords.py",
         "--index",
@@ -149,16 +150,10 @@ def test_render_is_byte_reproducible_and_check_rejects_staleness(
 
 
 def _fake_generator(index: Path):
-    """Return an index helper that confines every path and reads the test index."""
+    """Return an index helper that reads the test index."""
     helper = load_script().lemma_repair_generator()
 
     class Fake:
-        def repository_roots(self):
-            return (index.parent.resolve(),)
-
-        def confined(self, path, _flag, _roots):
-            return path
-
         def read_entries(self, _path):
             return helper.read_entries(index)
 

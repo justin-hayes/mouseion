@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -219,6 +220,74 @@ def test_render_reports_precision_by_rule_and_a_per_row_verdict() -> None:
     )
 
 
+def test_render_measures_the_ending_rule_on_reviewed_probes() -> None:
+    corpus = SimpleNamespace(
+        sentences=[
+            sentence(
+                "Βρίσκεσαι",
+                [token("Βρίσκεσαι", "βρίσκω", "βρίσκομαι", "VERB", 0, 8)],
+            )
+        ]
+    )
+    repairs = {
+        0: (
+            "Βρίσκεσαι",
+            "βρίσκω",
+            "βρίσκω",
+            "VERB",
+            "βρίσκομαι",
+            "VERB",
+            "mediopassive-ending",
+        )
+    }
+    book = measure(
+        corpus,
+        {
+            0: (
+                "Βρίσκεσαι",
+                "βρίσκω",
+                "βρίσκω",
+                "VERB",
+                "βρίσκομαι",
+                "VERB",
+                "voice-passive",
+            )
+        },
+    )
+    probes = measure(
+        corpus,
+        repairs,
+        source_sha256="probe-sha",
+        reviewed_corpus_sha256="probe-sha",
+    )
+    provenance = ReportProvenance(
+        source_title="Book",
+        source_url="https://example.test/book",
+        source_sha256="a" * 64,
+        stanza_version="stanza-test",
+        generator_command="generate",
+    )
+
+    report = render_report(book, provenance, probes)
+
+    assert "| voice-passive | 0 | 0 | not claimed |" in report
+    assert "| mediopassive-ending | 1 | 0 | 100.0% |" in report
+    assert "## Ending-Rule Probes" in report
+    assert (
+        "| 1 | `Βρίσκεσαι` | VERB `βρίσκω` | VERB `βρίσκομαι` | "
+        "mediopassive-ending | ok | Βρίσκεσαι |"
+    ) in report
+
+
+def test_the_ending_probes_are_second_person_and_sha_bound() -> None:
+    """The probe text is committed and its verdict binding is deterministic."""
+    module = greek_mediopassive_measurement
+    assert len(module.PROBE_TEXTS) == 3
+    assert all(text.endswith((";", ".")) for text in module.PROBE_TEXTS)
+    assert hashlib.sha256(module.PROBE_TEXT.encode("utf-8")).hexdigest() == (module.PROBE_SHA256)
+    assert "\n".join(module.PROBE_TEXTS) == module.PROBE_TEXT
+
+
 def test_committed_report_measures_the_real_book() -> None:
     """The script's default output is the committed evidence report."""
     report = Path("doc/evidence/greek-mediopassive-recovery-precision.md")
@@ -227,3 +296,7 @@ def test_committed_report_measures_the_real_book() -> None:
     text = report.read_text(encoding="utf-8")
     assert "Greek Mediopassive Full-Lemma Recovery Precision Evidence" in text
     assert "Stanza version" in text
+    assert "## Ending-Rule Probes" in text
+    assert "| voice-passive | 16 | 0 | 100.0% |" in text
+    assert "| mediopassive-ending | 4 | 0 | 100.0% |" in text
+    assert f"- Probes SHA-256: `{greek_mediopassive_measurement.PROBE_SHA256}`" in text

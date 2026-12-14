@@ -3609,20 +3609,26 @@ def test_committed_reviewed_greek_clitic_idioms_carry_their_reviewed_sense():
     reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
     greek = reviewed.languages["el"]
     expected = [
-        ("μου τη δίνει", "to get on someone's nerves, to irritate", [0]),
-        ("την πάτησα", "to get caught out, to be caught in the act", []),
-        ("τα φτιάχνω", "to make up, to reconcile", []),
-        ("τα καταφέρνω", "to manage, to succeed", []),
-        ("κάνω πλάκα", "to joke, to kid", []),
-        ("παίρνω τα βουνά", "to take to the hills, to run away", []),
+        ("μου τη δίνει", ["to get on someone's nerves, to irritate"], [0]),
+        ("την πατάω", ["to get caught out, to be caught in the act"], []),
+        (
+            "τα φτιάχνω",
+            ["to make up, to reconcile", "to get together, to become a couple"],
+            [],
+        ),
+        ("τα καταφέρνω", ["to manage, to succeed"], []),
+        ("κάνω πλάκα", ["to joke, to kid"], []),
+        ("παίρνω τα βουνά", ["to take to the hills, to run away"], []),
     ]
 
     assert reviewed.version == "reviewed-idioms/4"
     assert [row.headword for row in greek] == [headword for headword, _, _ in expected]
-    for row, (headword, gloss, reflexives) in zip(greek, expected, strict=True):
+    for row, (headword, glosses, reflexives) in zip(greek, expected, strict=True):
         assert row.words == tuple(headword.split())
-        assert [sense.gloss for sense in row.senses] == [gloss]
-        assert [sense.evidence_id for sense in row.senses] == [f"reviewed-idioms/4:{headword}:1"]
+        assert [sense.gloss for sense in row.senses] == glosses
+        assert [sense.evidence_id for sense in row.senses] == [
+            f"reviewed-idioms/4:{headword}:{ordinal}" for ordinal in range(1, len(glosses) + 1)
+        ]
         matching = module.idiom_matching_words("el", list(row.words))
         assert (
             module.idiom_reflexive_positions("el", matching, module.REVIEWED_IDIOM_SOURCE)
@@ -3645,7 +3651,7 @@ def test_greek_idiom_review_cases_cite_the_minted_reviewed_sense_ids():
     # the idiom-review-v6 control pins, so it stays out of the reviewed list.
     assert "τι να σου πω" not in by_headword
     for case in greek:
-        if case["headword"] not in {"μου τη δίνει", "την πάτησα", "τα φτιάχνω"}:
+        if case["headword"] not in {"μου τη δίνει", "την πατάω", "τα φτιάχνω"}:
             continue
         row = by_headword[case["headword"]]
         assert [evidence["evidence_id"] for evidence in case["evidence"]] == [

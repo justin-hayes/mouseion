@@ -724,7 +724,7 @@ func TestReviewIdiomScoresTheFailedReviewCards(t *testing.T) {
 				return idiomStubAnswer{translation: "the facts", unresolvedKind: string(enrichment.ContextualGlossUnresolvedLiteralUse), reason: "The word facts is literal here."}
 			case "μου τη δίνει":
 				return idiomStubAnswer{translation: "to get on someone's nerves", gloss: "to get on someone's nerves"}
-			case "την πάτησα":
+			case "την πατάω":
 				return idiomStubAnswer{translation: "to get caught out", gloss: "to get caught out"}
 			case "τα φτιάχνω":
 				if strings.Contains(payload.ExampleSentence, "Τα έφτιαξα") {

@@ -10,7 +10,7 @@ lemma and UPOS are what the tagger made of the normalised input.
 ## Provenance
 
 - Source: [Βέρθερος: Μυθιστόρημα](https://www.gutenberg.org/ebooks/36850) — SHA-256 `8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e`
-- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `0ae7270e9fed751ffcd795c66258fddd29aa5db2ee5931609a5c4fac249026cf`
+- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `181db956ffdcfa8333b931cf3ecf92fc034ac3e7e551602fffccc5e15abf9eb6`
 - Stanza version: `stanza-1.15.0-gdt-accurate`
 - Regenerate: `PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_greek_tagging_input.py --input <local Greek prose>`
 - The measured novel is not committed; the SHA-256 above identifies the
@@ -77,8 +77,10 @@ all-caps keys ΚΑΝΕΙΣ and ΠΟΥ, the contextual pronoun τὸ, and the mod
 the first three and removed their pending-policy markers; ΘΑ stays a
 reviewed model limit. The all-caps mediopassive ΒΡΙΣΚΕΤΑΙ now reaches
 #3951's βρίσκομαι recovery and its allowlist record is gone. A
-decomposed (NFD) source is left as it is rather than recomposed,
-because recomposition would move every later source offset.
+decomposed (NFD) source is never recomposed, because recomposition
+would move every later source offset; a combining grave or
+perispomeni is rewritten to the combining acute, one code point for
+one.
 
 ## Reviewed Spot Checks
 
