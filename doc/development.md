@@ -11,8 +11,8 @@ How to build, test, and change Mouseion. For running an installation, see the
   `mise.lock` ([ADR 0189](adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md)).
   The per-tool instructions below still work.
 - Go 1.27.5
-- Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (3.14 needs
-  a grpcio upgrade: the pinned grpcio 1.86.0 has no 3.14 wheels)
+- Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (moving to 3.14
+  is its own change; see "Holds" under "Dependency updates")
 - Protobuf compiler 37.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
 - templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
@@ -1108,7 +1108,7 @@ naming this section.
 | Hold | Applies to | Lift when |
 | --- | --- | --- |
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
-| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version` (once the cutover adds it), and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
+| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version` (once the cutover adds it), and `requires-python` in `nlp/pyproject.toml` | Moving to the new Python version is decided. Confirm the pinned `grpcio` has wheels for it (1.86.0 has 3.14 wheels), then raise the Python pin and the bound together. |
 | Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
 
 ### Manual bumps

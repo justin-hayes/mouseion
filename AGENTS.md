@@ -14,7 +14,7 @@ Mouseion is a self-hosted reading environment for learning foreign languages. Go
 
 ## Commands
 
-Go 1.27, Python 3.13 (pin `3.13`; 3.14 needs a grpcio upgrade, since the pinned grpcio 1.86.0 has no 3.14 wheels), protoc 37.x, templ pinned to `v0.3.1070` (newer templ requires Go >= 1.25).
+Go 1.27, Python 3.13 (pin `3.13`; moving to 3.14 is its own change, held in `renovate.json5`: the pinned grpcio 1.86.0 has 3.14 wheels), protoc 37.x, templ pinned to `v0.3.1070` (newer templ requires Go >= 1.25).
 
 ```sh
 make setup            # .venv from nlp/uv.lock (uv 0.13.0, locked, binary-only, CPU torch)
