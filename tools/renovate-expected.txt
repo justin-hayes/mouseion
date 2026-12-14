@@ -162,6 +162,7 @@ pep621	nlp/pyproject.toml	setuptools
 pep621	nlp/pyproject.toml	stanza
 pep621	nlp/pyproject.toml	torch
 pep621	nlp/pyproject.toml	transformers
+pyenv	.python-version	python
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	LuaJIT/LuaJIT
 regex	Makefile	complexipy
