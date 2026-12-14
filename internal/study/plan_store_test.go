@@ -47,6 +47,11 @@ type planStore struct {
 	reservedRefreshes []reservedRefresh
 	txs               []*recordingTx
 	inserted          []string
+
+	// Failures the tests inject into the material writes.
+	reserveErr  error
+	notReserved bool
+	clearErr    error
 }
 
 // reservedRefresh is a refresh the planner reserved.
@@ -156,7 +161,13 @@ func (s *planStore) DeleteStudyRefreshTx(_ context.Context, _ pgx.Tx, _, id stri
 }
 
 func (s *planStore) ReserveStudyMaterialTx(_ context.Context, _ pgx.Tx, _ string, identity domain.StudyItem) (string, bool, error) {
+	if s.reserveErr != nil {
+		return "", false, s.reserveErr
+	}
 	s.reservedWords = append(s.reservedWords, identity)
+	if s.notReserved {
+		return "", false, nil
+	}
 	return "new-" + identity.CanonicalLemma, true, nil
 }
 
@@ -166,6 +177,9 @@ func (s *planStore) ReserveStudyRefreshTx(_ context.Context, _ pgx.Tx, _ string,
 }
 
 func (s *planStore) ClearStudyMaterialReadingEvidenceTx(_ context.Context, _ pgx.Tx, _, id string) error {
+	if s.clearErr != nil {
+		return s.clearErr
+	}
 	s.clearedEvidence = append(s.clearedEvidence, id)
 	return nil
 }

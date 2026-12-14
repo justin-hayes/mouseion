@@ -511,3 +511,118 @@ func withdrawn(word domain.StudyProgress) domain.StudyProgress {
 	word.Withdrawn = true
 	return word
 }
+
+// A reservation another planner process won leaves the word to that process's
+// job, and a failed reservation fails the planning pass.
+func TestPlanningHandlesMaterialReservationOutcomes(t *testing.T) {
+	t.Parallel()
+	table := domain.StudyFrequencyTable{"haus": 5.0}
+	serviceFor := func(t *testing.T, store *planStore) *Service {
+		t.Helper()
+		service, _ := newPlanner(t, store)
+		return service
+	}
+
+	t.Run("a reservation another caller holds enqueues nothing", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{
+			stream: domain.StudyStream{Candidates: candidates("haus")}, statuses: acquiring(), table: table,
+			notReserved: true,
+		}
+
+		plan(t, serviceFor(t, store))
+
+		assert.Empty(t, store.inserted)
+	})
+	t.Run("a reservation failure fails the pass", func(t *testing.T) {
+		t.Parallel()
+		reserveErr := errors.New("reserve failed")
+		store := &planStore{
+			stream: domain.StudyStream{Candidates: candidates("haus")}, statuses: acquiring(), table: table,
+			reserveErr: reserveErr,
+		}
+
+		require.ErrorIs(t, serviceFor(t, store).PlanPreparation(t.Context(), "owner", "de"), reserveErr)
+	})
+}
+
+// resolveStudyMaterialTx decides whether a word still needs its preparation
+// job, so each branch that stops or continues it is checked directly.
+func TestResolveStudyMaterialTx(t *testing.T) {
+	t.Parallel()
+	identity := germanNoun("haus")
+	writeErr := errors.New("write failed")
+
+	t.Run("a new word reserves a record and enqueues", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "", false)
+
+		require.NoError(t, err)
+		assert.True(t, enqueue)
+		assert.Equal(t, "new-haus", id)
+	})
+	t.Run("a reservation another caller already holds enqueues nothing", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{notReserved: true}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "", false)
+
+		require.NoError(t, err)
+		assert.False(t, enqueue)
+		assert.Empty(t, id)
+	})
+	t.Run("a reservation failure is returned", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{reserveErr: writeErr}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "", false)
+
+		require.ErrorIs(t, err, writeErr)
+		assert.False(t, enqueue)
+		assert.Empty(t, id)
+	})
+	t.Run("an existing record keeps its id", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "m1", false)
+
+		require.NoError(t, err)
+		assert.True(t, enqueue)
+		assert.Equal(t, "m1", id)
+		assert.Empty(t, store.clearedEvidence)
+	})
+	t.Run("a retried preparation clears its old reading evidence", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "m1", true)
+
+		require.NoError(t, err)
+		assert.True(t, enqueue)
+		assert.Equal(t, "m1", id)
+		assert.Equal(t, []string{"m1"}, store.clearedEvidence)
+	})
+	t.Run("a record with no reading evidence is still enqueued", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{clearErr: domain.ErrNotFound}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "m1", true)
+
+		require.NoError(t, err)
+		assert.True(t, enqueue)
+		assert.Equal(t, "m1", id)
+	})
+	t.Run("a clear failure is returned", func(t *testing.T) {
+		t.Parallel()
+		store := &planStore{clearErr: writeErr}
+
+		id, enqueue, err := (&Service{material: store}).resolveStudyMaterialTx(t.Context(), &recordingTx{}, "owner", identity, "m1", true)
+
+		require.ErrorIs(t, err, writeErr)
+		assert.False(t, enqueue)
+		assert.Empty(t, id)
+	})
+}

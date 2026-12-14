@@ -192,15 +192,15 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 		pageRows.encounters = reading.stats
 		pageRows.summaryOrder = reading.order
 		pageRows.headwords = reading.headwords
-		if interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
-			lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
-			if err != nil {
-				return concordanceRowPage{}, nil, err
-			}
-			pageRows.lookups = lookups
-		}
 	} else if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
 		return concordanceRowPage{}, nil, err
+	}
+	if hasReading && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
+		lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
+		if err != nil {
+			return concordanceRowPage{}, nil, err
+		}
+		pageRows.lookups = lookups
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return concordanceRowPage{}, nil, err

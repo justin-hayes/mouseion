@@ -150,21 +150,21 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 	if err != nil {
 		return ImportResult{}, err
 	}
-	if found {
-		// The match can come through the source's stale content_hash while its
-		// current revision holds other bytes; only a revision whose bytes are
-		// the Retained EPUB or the Catalog file may take this file's digest.
-		if existing.ContentDigest == contentHash || (acquisition.CatalogDigest != "" && existing.ContentDigest == acquisition.CatalogDigest) {
-			if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest, acquisition.DocumentDigestOrigin); err != nil {
-				return ImportResult{}, err
-			}
-		}
-		if err := s.linkAcquiredSourceForBook(ctx, ownerID, language, bookID, existing, book.Title); err != nil {
+	if !found {
+		return s.importBookForBook(ctx, ownerID, language, bookID, content, &acquisition, extraction)
+	}
+	// The match can come through the source's stale content_hash while its
+	// current revision holds other bytes; only a revision whose bytes are
+	// the Retained EPUB or the Catalog file may take this file's digest.
+	if existing.ContentDigest == contentHash || (acquisition.CatalogDigest != "" && existing.ContentDigest == acquisition.CatalogDigest) {
+		if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest, acquisition.DocumentDigestOrigin); err != nil {
 			return ImportResult{}, err
 		}
-		return ImportResult{Source: existing, Book: book, AlreadyPresent: true}, nil
 	}
-	return s.importBookForBook(ctx, ownerID, language, bookID, content, &acquisition, extraction)
+	if err := s.linkAcquiredSourceForBook(ctx, ownerID, language, bookID, existing, book.Title); err != nil {
+		return ImportResult{}, err
+	}
+	return ImportResult{Source: existing, Book: book, AlreadyPresent: true}, nil
 }
 
 // fillDocumentDigest records the file's Document digest on a revision
