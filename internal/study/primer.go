@@ -23,12 +23,13 @@ type plannerPrimerStore interface {
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 }
 
-// primerLaneEligible reports whether a language gets Primer preparation: only
-// an Acquiring language whose card policy is the modern-language provider route
-// (ADR 0133, ADR 0178 §3). A Maintaining or Paused language takes on no new
-// vocabulary work, and a source-evidence language's Primer cards are deferred.
+// primerLaneEligible reports whether a language gets Primer preparation: it
+// offers Priming under ADR 0190 §4, so an Acquiring or Maintaining language
+// whose card policy is the modern-language provider route (ADR 0133, ADR 0178
+// §3). A Paused language takes on no new vocabulary work, and a source-evidence
+// language's Primer cards are deferred.
 func primerLaneEligible(status domain.StudyStatus, language string) bool {
-	return status == domain.StudyStatusAcquiring && !cardpolicy.For(language).SourceEvidence
+	return domain.StudyPrimingOffered(status, cardpolicy.For(language).SourceEvidence)
 }
 
 // planPrimerWords keeps every qualifying word within the default Primer span

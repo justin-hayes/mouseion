@@ -117,40 +117,45 @@ func TestStudyPrimingPageOffersTheSpansWhenTheDefaultSpanIsEmpty(t *testing.T) {
 	assert.Contains(t, page, `action="/study/priming/start"`)
 }
 
-// TestStudyPageLinksToPrimingWithTheSourceBookAndDefaultCount holds the entry
-// point: while the language is Acquiring, Today's details link to Priming with
-// the source Book and the default span's Primer word count (ADR 0190 §9).
-func TestStudyPageLinksToPrimingWithTheSourceBookAndDefaultCount(t *testing.T) {
+// TestStudyPageLinksToPrimingForAcquiringAndMaintainingLanguages holds the entry
+// point: an Acquiring or Maintaining language links to Priming with the source
+// Book and the default span's Primer word count (ADR 0190 §4, §9).
+func TestStudyPageLinksToPrimingForAcquiringAndMaintainingLanguages(t *testing.T) {
 	t.Parallel()
-	store := primingFixtureStore(t)
-	// Today's own Primer offers take the focus layout; declining both of the
-	// day's places shows Today's details, where the link is.
-	day := domain.StudyDay(time.Now())
-	for range domain.PrimerBatchesPerDay {
-		batch, err := store.RecordStudyPrimerBatchOffer(t.Context(), fixtures.OwnerID, "de", day, time.Now())
-		require.NoError(t, err)
-		require.NoError(t, store.DeclineStudyPrimerBatch(t.Context(), fixtures.OwnerID, "de", time.Now(), domain.PrimerBatchesPerDay, batch.ID))
-	}
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			store := primingFixtureStore(t)
+			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", status, time.Now()))
+			// Today's own Primer offers take the focus layout; declining both of
+			// the day's places shows Today's details, where the link is.
+			day := domain.StudyDay(time.Now())
+			for range domain.PrimerBatchesPerDay {
+				batch, err := store.RecordStudyPrimerBatchOffer(t.Context(), fixtures.OwnerID, "de", day, time.Now())
+				require.NoError(t, err)
+				require.NoError(t, store.DeclineStudyPrimerBatch(t.Context(), fixtures.OwnerID, "de", time.Now(), domain.PrimerBatchesPerDay, batch.ID))
+			}
+			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
 
-	page := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.Contains(t, page, `id="study-priming-link"`)
-	assert.Contains(t, page, `href="/de/study/priming"`)
-	assert.Contains(t, page, "Prime for upcoming reading")
-	assert.Contains(t, page, `id="study-priming-source"`)
-	assert.Contains(t, page, `id="study-priming-words">12 words to prime`)
+			page := getAs(t, h, "/de/study", cookies).Body.String()
+			assert.Contains(t, page, `id="study-priming-link"`)
+			assert.Contains(t, page, `href="/de/study/priming"`)
+			assert.Contains(t, page, "Prime for upcoming reading")
+			assert.Contains(t, page, `id="study-priming-source"`)
+			assert.Contains(t, page, `id="study-priming-words">12 words to prime`)
+		})
+	}
 }
 
-// TestStudyPageLeavesPrimingOutWhenItCannotBeOffered holds the gates #4028 keeps:
-// only an Acquiring modern language links to Priming, and a language with no
-// source Book links to none (#4030 relaxes the status).
+// TestStudyPageLeavesPrimingOutWhenItCannotBeOffered holds the remaining gates:
+// a Paused language and a language with no source Book link to none (ADR 0190
+// §4, §9).
 func TestStudyPageLeavesPrimingOutWhenItCannotBeOffered(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		status         domain.StudyStatus
 		seedPrimerSpan bool
 	}{
-		"Maintaining":    {status: domain.StudyStatusMaintaining, seedPrimerSpan: true},
 		"Paused":         {status: domain.StudyStatusPaused, seedPrimerSpan: true},
 		"no source Book": {status: domain.StudyStatusAcquiring},
 	} {

@@ -51,6 +51,17 @@ func (s *studyHarness) startPrimingSession(t *testing.T, span string) string {
 	return sessionID
 }
 
+// primingSessions counts the Primer sessions recorded for a language: a taken
+// ledger row carrying a span (ADR 0190 §3, §10).
+func (s *studyHarness) primingSessions(language string) int {
+	s.t.Helper()
+	var sessions int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_primer_batch WHERE owner_id=$1 AND language=$2 AND span IS NOT NULL`,
+		s.owner.ID, language).Scan(&sessions))
+	return sessions
+}
+
 // TestStudyPrimingChooosesASpanAndServesEveryReadyWord is the surface's
 // essential path (ADR 0190 §2-§3, §9; ticket #4028): the Study page links to
 // Priming with the source Book and the default span's count, the picker offers
@@ -244,21 +255,48 @@ SELECT count(*) FROM study_primer_batch
 	assert.Zero(t, reviews, "priming writes no review-log row")
 }
 
-// TestStudyPrimingLeavesOutALanguageThatCannotPrime holds the gates #4028 keeps:
-// Maintaining is not offered until #4030, Latin is never offered, and a language
-// with no source Book says there is nothing to prime (ADR 0190 §4, §9).
+// TestStudyPrimingLeavesOutALanguageThatCannotPrime holds the gates #4030 keeps:
+// a Maintaining modern language is offered, a Paused language is not, Latin is
+// never offered in any status, and a language with no source Book says there is
+// nothing to prime (ADR 0190 §4, §9).
 func TestStudyPrimingLeavesOutALanguageThatCannotPrime(t *testing.T) {
 	t.Parallel()
-	t.Run("Maintaining is not offered", func(t *testing.T) {
+	t.Run("Maintaining is offered", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 		s.seedPrimingBook(t)
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 
 		response := getAs(t, s.h, "/de/study/priming", s.cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.Contains(t, response.Body.String(), `id="study-priming-heading"`)
+
+		// Today's New-word offer takes the focus layout; declining it shows the
+		// details page, where the Priming link is.
+		s.declineNewWordBatch()
+		assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-priming-link"`)
+
+		sessionID := s.startPrimingSession(t, "6000")
+		cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+		require.NoError(t, err)
+		assert.Len(t, cards, 3)
+	})
+
+	t.Run("Paused is not offered", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+		s.seedPrimingBook(t)
+		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+
+		response := getAs(t, s.h, "/de/study/priming", s.cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Equal(t, "/de/study", response.Header().Get("Location"))
 		assert.NotContains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-priming-link"`)
+
+		start := s.post("/study/priming/start", url.Values{"language": {"de"}, "span": {"6000"}})
+		require.Equal(t, http.StatusSeeOther, start.Code)
+		assert.Equal(t, "/de/study", start.Header().Get("Location"))
+		assert.Zero(t, s.primingSessions("de"), "a refused start records no session")
 	})
 
 	t.Run("Latin is never offered", func(t *testing.T) {
@@ -266,9 +304,17 @@ func TestStudyPrimingLeavesOutALanguageThatCannotPrime(t *testing.T) {
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyLatin()})
 		s.seedBookIn("la", "latin", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 2})
 
-		response := getAs(t, s.h, "/la/study/priming", s.cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/la/study", response.Header().Get("Location"))
+		for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining} {
+			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "la", status, s.clock.Now()))
+			response := getAs(t, s.h, "/la/study/priming", s.cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/la/study", response.Header().Get("Location"), status)
+
+			start := s.post("/study/priming/start", url.Values{"language": {"la"}, "span": {"6000"}})
+			require.Equal(t, http.StatusSeeOther, start.Code)
+			assert.Equal(t, "/la/study", start.Header().Get("Location"), status)
+		}
+		assert.Zero(t, s.primingSessions("la"), "a refused start records no session")
 	})
 
 	t.Run("no source Book says there is nothing to prime", func(t *testing.T) {
