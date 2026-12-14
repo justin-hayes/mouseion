@@ -80,3 +80,14 @@ func TestCorpusTokenKeepsOutOfSetUPOSRawAndReportsTheSource(t *testing.T) {
 	assert.Equal(t, domain.UPOS("SPACE"), sentence.Tokens[0].UPOS)
 	assert.Contains(t, logged.String(), `tag="SPACE" source=corpus-sentences`)
 }
+
+// TestListCorpusSentencesSkipsQueryWithoutCorpus pins that a Study material
+// with no corpus never reaches the database: the nil pool would panic on a
+// query, and Postgres would reject the empty uuid.
+func TestListCorpusSentencesSkipsQueryWithoutCorpus(t *testing.T) {
+	store := &PostgresStore{}
+
+	sentences, err := store.ListCorpusSentences(t.Context(), "owner", "", []int64{1, 2})
+	require.NoError(t, err)
+	assert.Empty(t, sentences)
+}

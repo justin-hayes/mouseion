@@ -19,7 +19,9 @@ func (s *PostgresStore) ListCorpusSentences(ctx context.Context, owner, corpusID
 
 func listCorpusSentences(ctx context.Context, q sqlcgen.DBTX, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error) {
 	result := make(map[int64]analyzer.Sentence, len(ordinals))
-	if len(ordinals) == 0 {
+	// Study materials migrated by ADR 0136 have no corpus; an empty ID is not a
+	// valid uuid, so querying it would only make Postgres log an error.
+	if len(ordinals) == 0 || corpusID == "" {
 		return result, nil
 	}
 	rows, err := sqlcgen.New(q).ListCorpusSentences(ctx, sqlcgen.ListCorpusSentencesParams{
