@@ -47,7 +47,6 @@ export GOTMPDIR := $(CURDIR)/.tmp/go
 .PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.16.0
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
 GOLANGCI_LINT_ARGS ?=
 
@@ -190,22 +189,9 @@ coverage-new-ci:
 	tools/coverage-new-ci_test.sh
 	VENV=$(VENV) tools/coverage-new-ci.sh $(PR)
 
-lint-go: go-tmp
-	@version="$$( "$(GOLANGCI_LINT)" version 2>&1 )" || { \
-		printf '%s\n' "golangci-lint $(GOLANGCI_LINT_VERSION) is required; unable to execute $(GOLANGCI_LINT)." >&2; \
-		printf 'detail: %s\n' "$$version" >&2; \
-		exit 1; \
-	}; \
-	case "$$version" in \
-		*"has version $(GOLANGCI_LINT_VERSION) "*) ;; \
-		*) \
-			printf '%s\n' "golangci-lint $(GOLANGCI_LINT_VERSION) is required; found:" >&2; \
-			printf '%s\n' "$$version" >&2; \
-			exit 1; \
-		;; \
-	esac
-	"$(GOLANGCI_LINT)" config verify
-	"$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
+lint-go: go-tmp tools
+	$(MISE_PATH) "$(GOLANGCI_LINT)" config verify
+	$(MISE_PATH) "$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
 
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the

@@ -570,8 +570,9 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: Set up Go and the
-      # golangci-lint download below therefore stay ahead of mise's directories.
+      # prepends and later writes land ahead of earlier ones: Set up Go below
+      # therefore stays ahead of mise's directories. A restored cache still
+      # runs install, which downloads nothing when the tools are present.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -597,10 +598,8 @@ jobs:
 
       # golangci-lint's analysis cache is content-addressed, so a stale one is
       # safe and only saves work. Each run saves its own key, so a re-push to the
-      # same pull request restores it. A new pull request can read only main's
-      # caches; CI does not run on main, but the SonarQube workflow's
-      # golangci-lint-action saves the same directory there under the
-      # golangci-lint.cache-Linux- prefix, which is the best-effort fallback.
+      # same pull request restores it; a new pull request starts cold because CI
+      # does not run on main and no workflow saves this cache there.
       - name: Restore golangci-lint cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -609,20 +608,12 @@ jobs:
           restore-keys: |
             golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-
             golangci-lint-ci-
-            golangci-lint.cache-Linux-
 
-      # GitHub's release-download redirect has intermittently returned 504 on
-      # shared runners. Resolve the pinned upstream archive through the API
-      # instead; the Makefile still enforces the exact version. The same run
-      # writes the checkstyle report the SonarQube Cloud job imports.
+      # `make lint-go` runs the mise-installed golangci-lint, verifies
+      # .golangci.yml, and writes the checkstyle report the SonarQube Cloud job
+      # imports.
       - name: golangci-lint
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download v2.16.0 --repo golangci/golangci-lint \
-            --pattern golangci-lint-2.16.0-linux-amd64.tar.gz --dir "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/golangci-lint-2.16.0-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/golangci-lint-2.16.0-linux-amd64:$PATH"
           mkdir -p .tmp/lint
           make lint-go GOLANGCI_LINT_ARGS="--output.text.path=stdout --output.checkstyle.path=.tmp/lint/golangci-lint-report.xml"
 

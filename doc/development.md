@@ -38,11 +38,6 @@ the uv that mise pins through `make tools`; CI and the NLP image use the same
 uv version.
 
 ```sh
-GO_BIN_DIR="$(go env GOBIN 2>/dev/null)"
-[ -n "$GO_BIN_DIR" ] || GO_BIN_DIR="$(go env GOPATH)/bin"
-export PATH="$PATH:$GO_BIN_DIR:/usr/local/go/bin"
-curl -sSfL https://golangci-lint.run/install.sh | sh -s -- \
-  -b "$GO_BIN_DIR" v2.16.0
 make setup
 make gen
 make build
@@ -57,7 +52,7 @@ index, and no build of the NLP project. Python commands need
 `PYTHONPATH=nlp/src:gen/python`.
 
 Formatting is enforced: `make lint` fails on unformatted Go, Python or
-first-party JavaScript. Fix it with `golangci-lint fmt ./...`,
+first-party JavaScript. Fix it with `bin/mise exec -- golangci-lint fmt ./...`,
 `.venv/bin/ruff format nlp/src nlp/tests nlp/scripts tools/*.py`, and
 `tools/biome.sh format --write`.
 
@@ -1144,8 +1139,6 @@ as listed.
   mise update lands:
   - `SQLC_VERSION` in the Makefile and `sqlc-version` in `ci.yml`, for `sqlc`
     (then `make sqlc` and review the `gen/sqlc` diff);
-  - `GOLANGCI_LINT_VERSION` in the Makefile, for `golangci-lint` (then
-    `make lint-go`);
   - the `Set up protoc` download in `ci.yml`, for `protoc`.
 
 ### Security alerts and vulnerability fixes
