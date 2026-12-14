@@ -1529,7 +1529,12 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   language Study does not serve, and goes to that language's Discarded section
   on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
   Study items, so an Idiom is not called a word; it says "none" when nothing is
-  discarded and "unavailable" when the count could not be read. Paused cards
+  discarded and "unavailable" when the count could not be read. The
+  **Priming** link (named "Priming for German") goes to the language's Priming
+  page and shows only while the language offers Priming: Acquiring or
+  Maintaining, on the modern-language card policy (ADR 0190 §4). It reads
+  nothing else, so a language with no source Book still links, and Priming
+  says there is nothing to prime. Paused cards
   stay in the collapsed "N paused" group after the others; a language Study
   does not serve comes last. A dashed note links to the Catalog to study
   another language.

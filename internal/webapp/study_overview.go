@@ -98,6 +98,10 @@ type studyOverviewRow struct {
 	// stays and says so instead of claiming none.
 	Discarded           int
 	DiscardsUnavailable bool
+	// Priming is whether the language offers Priming (ADR 0190 §4), so its card
+	// links to it. It reads nothing: a language with no source Book still links,
+	// and the Priming page says there is nothing to prime.
+	Priming bool
 }
 
 // studyOverview serves /study: every study language with the reviews still due
@@ -130,6 +134,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
+			row.Priming = h.studyPrimingOffered(option.Language, row.Status)
 			var batchesErr error
 			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, h.services.Store.Study, owner, option.Language, row.Status, now); batchesErr != nil {
 				fail(w, batchesErr)
