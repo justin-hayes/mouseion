@@ -77,7 +77,6 @@ linters:
     - unqueryvet # SELECT * in SQL strings
     - iotamixing # iota mixed with explicit values in one const block
     - tparallel # inconsistent t.Parallel use in tests and subtests
-    - maintidx # per-function maintainability index; at the default threshold
     - mirror # bytes/strings conversions use the matching package's helpers
     # Layering (#1974, #1975). ADR 0091's package groups are gated below in
     # settings, with deny messages that cite the ADR section at stake.
@@ -90,8 +89,8 @@ linters:
   # Each count is total/production (non-test) findings, measured 2026-12-11 at
   # d13a399fe with golangci-lint 2.14.0, each linter alone over the repo with
   # generated files excluded. The revive defaults count was re-measured
-  # 2026-12-12 at d563b5a05, and the cyclop and gocyclo counts 2026-12-14 at
-  # 39b7fa517.
+  # 2026-12-12 at d563b5a05, and the cyclop, gocyclo and maintidx counts
+  # 2026-12-14 at 39b7fa517.
   # - contextcheck: 114/44; false positives on templ-generated code.
   # - wrapcheck: 1179/978; high volume, mostly noise.
   # - err113: 921/629; high volume, mostly noise.
@@ -138,6 +137,12 @@ linters:
   #   a subset of cyclop's findings. It counts the same thing as cyclop, and
   #   with cyclop capped at 20 its limit of 30 could never fire. Retired in
   #   #3847.
+  # - maintidx at 20: 0/0 in the gate (15 test and store-contract findings
+  #   excluded); at 30 it flags 2 production functions, and funlen at 80 lines
+  #   flags both. Its score is a weighted mix of code size (Halstead volume),
+  #   path count and length, all of which gocognit and funlen already limit
+  #   more directly, so "maintainability index 18" only restates "too many
+  #   statements" in harder-to-act-on terms. Retired in #3848.
 
   settings:
     # ADR 0091. Rules are keyed by file glob; each deny cites the ADR section
@@ -473,7 +478,6 @@ linters:
           - gocognit
           - nestif
           - funlen
-          - maintidx
           - containedctx
       # The concrete-store ban covers non-test code under internal/ outside
       # persistence; cmd/ and test files stay allowed. Each forbidigo exclusion
@@ -512,12 +516,10 @@ linters:
           - thelper
         source: 'Run: func\(t \*testing\.T, h Harness\) \{'
       # Store contract scenario builders are data tables: each Run body walks
-      # one fixture scenario, so its length and maintainability track coverage,
-      # not complexity.
+      # one fixture scenario, so its length tracks coverage, not complexity.
       - path: internal/storecontract/
         linters:
           - funlen
-          - maintidx
       # An integration test (and an internal/webapp test) runs in parallel with
       # the others, each with its own database or fixture store, while its
       # subtests often walk one shared harness in order, so they must stay
