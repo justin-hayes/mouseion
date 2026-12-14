@@ -525,7 +525,7 @@
       "sentence": "Αυτός ο θόρυβος μου τη δίνει.",
       "evidence": [
         {
-          "evidence_id": "reviewed:mou ti dinei:1",
+          "evidence_id": "reviewed-idioms/4:μου τη δίνει:1",
           "gloss": "to get on someone's nerves, to irritate"
         }
       ],
@@ -545,12 +545,12 @@
       "sentence": "Αυτός ο θόρυβος σου τη δίνει.",
       "evidence": [
         {
-          "evidence_id": "reviewed:mou ti dinei:1",
+          "evidence_id": "reviewed-idioms/4:μου τη δίνει:1",
           "gloss": "to get on someone's nerves, to irritate"
         }
       ],
       "expected_gloss": "to get on someone's nerves",
-      "notes": "Clitic idiom (ADR 0188 §5): the headword's first-person indirect-object clitic μου matches the second-person σου as a weak-pronoun class, while the object clitic τη stays literal. The reviewed sense is provisional until the reviewed-idioms entry lands."
+      "notes": "Clitic idiom (ADR 0188 §5): the headword's first-person indirect-object clitic μου matches the second-person σου as a weak-pronoun class, while the object clitic τη stays literal. The reviewed sense is the reviewed-idioms entry's own sense."
     },
     {
       "id": "el-tin-patisa",
@@ -564,7 +564,7 @@
       "sentence": "Την πάτησα άσχημα με το ψέμα μου.",
       "evidence": [
         {
-          "evidence_id": "reviewed:tin patisa:1",
+          "evidence_id": "reviewed-idioms/4:την πάτησα:1",
           "gloss": "to get caught out, to be caught in the act"
         }
       ],
@@ -583,7 +583,7 @@
       "sentence": "Μετά τον καβγά, τα έφτιαξαν πάλι.",
       "evidence": [
         {
-          "evidence_id": "reviewed:ta ftiachno:1",
+          "evidence_id": "reviewed-idioms/4:τα φτιάχνω:1",
           "gloss": "to make up, to reconcile"
         }
       ],
@@ -602,7 +602,7 @@
       "sentence": "Τα έφτιαξα μόνος μου.",
       "evidence": [
         {
-          "evidence_id": "reviewed:ta ftiachno:1",
+          "evidence_id": "reviewed-idioms/4:τα φτιάχνω:1",
           "gloss": "to make up, to reconcile"
         }
       ],

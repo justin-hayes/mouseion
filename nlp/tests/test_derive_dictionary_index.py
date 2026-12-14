@@ -3604,12 +3604,64 @@ def test_reviewed_greek_idiom_keeps_its_weak_pronoun_class(tmp_path: Path):
     ]
 
 
+def test_committed_reviewed_greek_clitic_idioms_carry_their_reviewed_sense():
+    module = load_script()
+    reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
+    greek = reviewed.languages["el"]
+    expected = [
+        ("μου τη δίνει", "to get on someone's nerves, to irritate", [0]),
+        ("την πάτησα", "to get caught out, to be caught in the act", []),
+        ("τα φτιάχνω", "to make up, to reconcile", []),
+        ("τα καταφέρνω", "to manage, to succeed", []),
+        ("κάνω πλάκα", "to joke, to kid", []),
+        ("παίρνω τα βουνά", "to take to the hills, to run away", []),
+    ]
+
+    assert reviewed.version == "reviewed-idioms/4"
+    assert [row.headword for row in greek] == [headword for headword, _, _ in expected]
+    for row, (headword, gloss, reflexives) in zip(greek, expected, strict=True):
+        assert row.words == tuple(headword.split())
+        assert [sense.gloss for sense in row.senses] == [gloss]
+        assert [sense.evidence_id for sense in row.senses] == [f"reviewed-idioms/4:{headword}:1"]
+        matching = module.idiom_matching_words("el", list(row.words))
+        assert (
+            module.idiom_reflexive_positions("el", matching, module.REVIEWED_IDIOM_SOURCE)
+            == reflexives
+        )
+
+
+def test_greek_idiom_review_cases_cite_the_minted_reviewed_sense_ids():
+    module = load_script()
+    reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
+    by_headword = {row.headword: row for row in reviewed.languages["el"]}
+    cases_path = (
+        Path(__file__).parents[2] / "cmd" / "glossreview" / "testdata" / "idiom_review_cases.json"
+    )
+    cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+
+    greek = [case for case in cases if case["language"] == "el"]
+    assert greek
+    # ADR 0188 §5 guard: this headword would match the έχω-gap false positive
+    # the idiom-review-v6 control pins, so it stays out of the reviewed list.
+    assert "τι να σου πω" not in by_headword
+    for case in greek:
+        if case["headword"] not in {"μου τη δίνει", "την πάτησα", "τα φτιάχνω"}:
+            continue
+        row = by_headword[case["headword"]]
+        assert [evidence["evidence_id"] for evidence in case["evidence"]] == [
+            sense.evidence_id for sense in row.senses
+        ]
+        assert [evidence["gloss"] for evidence in case["evidence"]] == [
+            sense.gloss for sense in row.senses
+        ]
+
+
 def test_committed_reviewed_idiom_list_loads_every_launch_language():
     module = load_script()
 
     reviewed = module.load_reviewed_idioms(module.default_reviewed_idioms_path())
 
-    assert reviewed.version == "reviewed-idioms/3"
+    assert reviewed.version == "reviewed-idioms/4"
     assert "it" in reviewed.languages
     assert "de" in reviewed.languages
     assert "el" in reviewed.languages
