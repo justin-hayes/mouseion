@@ -27,7 +27,8 @@ const IdiomCountBuilderVersion = 1
 // count built against another value is stale, so a change to any of them
 // rebuilds the counts.
 func IdiomIndexVersion(dictionaryVersion, functionWordsVersion, idiomDigest string) string {
-	return idiom.MatcherVersion + "+" + idiom.GermanMatcherVersion + "+" + idiom.FrenchMatcherVersion + "|" +
+	return idiom.MatcherVersion + "+" + idiom.GermanMatcherVersion + "+" + idiom.FrenchMatcherVersion + "+" +
+		idiom.GreekMatcherVersion + "|" +
 		strings.TrimSpace(dictionaryVersion) + "|" + strings.TrimSpace(functionWordsVersion) + "|" + idiomDigest
 }
 

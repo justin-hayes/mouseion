@@ -72,9 +72,11 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # format 14 adds the german_adjectival_nouns table, linking a German
 # Adjectival noun's weak -e lemma to its masculine -er entry (issue #3575,
 # ADR 0172); format 15 adds each French idiom entry's reflexive word-class
-# positions (spec #3899, ticket #3917, ADR 0187 §2). The LSJ format is not
-# bumped: the Go reader probes the column, not the number.
-INDEX_FORMAT_VERSION = 15
+# positions (spec #3899, ticket #3917, ADR 0187 §2); format 16 adds each Greek
+# idiom entry's weak-pronoun word-class positions (spec #3927, ticket #3953,
+# ADR 0188 §5). The LSJ format is not bumped: the Go reader probes the column,
+# not the number.
+INDEX_FORMAT_VERSION = 16
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
 # the matcher; shorter ones are a single lemma already. French allows a fifth
@@ -109,6 +111,12 @@ GERMAN_IDIOM_PLACEHOLDERS = frozenset(
 # spells the clitic by person (me, te, se, nous, vous, m', t', s'), so matching
 # reads the clitic's surface and its head, never its lemma or relation.
 FRENCH_REFLEXIVE_WORDS = frozenset({"se", "s'"})
+# ADR 0188 §5: in a Greek idiom headword a person-fixed indirect-object clitic
+# is a required weak-pronoun word class, not a literal word, so it matches any
+# person's weak pronoun. Object clitics (τη, τα) stay literal. normalize()
+# casefolds and folds a word-final sigma, so the set stores the normalised
+# spellings (της -> τησ, τους -> τουσ) the derivation records.
+GREEK_WEAK_PRONOUN_WORDS = frozenset({"μου", "σου", "του", "τησ", "μασ", "σασ", "τουσ"})
 # An Italian idiom headword word must expand to the same pair the producer
 # splits, or the ordered matcher never sees the tokens the analyzer produced.
 # The producer and this script share one table (mouseion_nlp.italian_tables).
@@ -1498,10 +1506,13 @@ class IdiomAccumulator:
                     for index, word in enumerate(words)
                     if is_german_placeholder(language, word)
                 ],
-                # ADR 0187 §2: a French se/s' is a required word class, so its
-                # positions are recorded for matching. It is not a placeholder.
+                # ADR 0187 §2, ADR 0188 §5: a French reflexive or Greek weak
+                # pronoun is a required word class, so its positions are
+                # recorded for matching. It is not a placeholder.
                 "reflexives": [
-                    index for index, word in enumerate(words) if is_french_reflexive(language, word)
+                    index
+                    for index, word in enumerate(words)
+                    if is_reflexive_word_class(language, word)
                 ],
                 "senses": [],
                 "version": version,
@@ -1570,9 +1581,27 @@ def is_french_reflexive(language: str, word: str) -> bool:
     return language == FRENCH_LANGUAGE and normalize(language, word) in FRENCH_REFLEXIVE_WORDS
 
 
+def is_greek_weak_pronoun(language: str, word: str) -> bool:
+    """Report whether a headword word is the Greek weak-pronoun word class.
+
+    ADR 0188 §5: a person-fixed indirect-object clitic is required, unlike a
+    German placeholder, and matches any person's weak pronoun.
+    """
+    return language == GREEK_LANGUAGE and normalize(language, word) in GREEK_WEAK_PRONOUN_WORDS
+
+
+def is_reflexive_word_class(language: str, word: str) -> bool:
+    """Report whether a headword word is a French reflexive or Greek weak pronoun."""
+    return is_french_reflexive(language, word) or is_greek_weak_pronoun(language, word)
+
+
 def idiom_reflexive_positions(language: str, words: list[str]) -> list[int]:
-    """Return the positions of a French headword's reflexive word-class words."""
-    return [index for index, word in enumerate(words) if is_french_reflexive(language, word)]
+    """Return the positions of a headword's clitic word-class words.
+
+    ADR 0187 §2 and ADR 0188 §5 share one mechanism: a French reflexive or a
+    Greek weak pronoun is required and matches any person's clitic.
+    """
+    return [index for index, word in enumerate(words) if is_reflexive_word_class(language, word)]
 
 
 def german_matching_words(language: str, words: list[str]) -> list[str]:
