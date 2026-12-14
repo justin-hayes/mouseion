@@ -5,6 +5,11 @@ How to build, test, and change Mouseion. For running an installation, see the
 
 ## Toolchain
 
+- The standalone tool set (uv, Node, protoc, sqlc, golangci-lint, Biome,
+  ShellCheck, Tailwind standalone binary): `make tools` installs them at the
+  versions pinned in `mise.toml` and verified against the committed
+  `mise.lock` ([ADR 0189](adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md)).
+  The per-tool instructions below still work.
 - Go 1.27.5
 - Python 3.13, pinned in `nlp/pyproject.toml`, the NLP image, and CI (3.14 needs
   a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
