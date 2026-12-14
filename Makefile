@@ -229,7 +229,7 @@ calibre-plugin-check:
 
 # The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
 # pinned luacheck and busted (luarocks, on LuaJIT 2.1). koreader-plugin-setup
-# builds that runtime with hererocks 0.25.1 (run by uv) from Git refs, since
+# builds that runtime with the pinned hererocks (run by uv) from Git refs, since
 # LuaJIT has no 2.1 release tags and LuaRocks 3.8.0 fails on LuaJIT. It goes in
 # a per-user cache keyed by the pins, so worktrees share one build (about 20s)
 # and a pin change builds a fresh one; it needs a C compiler and network access
