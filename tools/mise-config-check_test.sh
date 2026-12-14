@@ -364,6 +364,76 @@ EOF
 allowlist "tools/biome.sh biome existing duplicate pin; removed by the cutover spec"
 expect_repo 0 "allowlisted script checksum table passes"
 
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@abc
+        with:
+          node-version: 20
+EOF
+expect_repo 1 "unlisted setup-node input fails" \
+  ".github/workflows/ci.yml:7: node is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up sqlc
+        uses: sqlc-dev/setup-sqlc@abc
+        with:
+          sqlc-version: '1.31.1'
+EOF
+expect_repo 1 "unlisted setup-sqlc input fails" \
+  ".github/workflows/ci.yml:7: sqlc is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@abc
+        with:
+          version: v2.14.0
+EOF
+expect_repo 1 "unlisted golangci-lint action input fails" \
+  ".github/workflows/ci.yml:7: golangci-lint is pinned outside mise.toml"
+
+# Blank lines do not end the action context.
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv
+        uses: astral-sh/setup-uv@abc
+
+        with:
+
+          version: '0.13.0'
+EOF
+expect_repo 1 "blank lines inside a step do not hide the input" \
+  ".github/workflows/ci.yml:9: uv is pinned outside mise.toml"
+
+# The tailwindcss key maps to the `tailwind` token in the CSS build script.
+start_repo
+script_file build-frontend-css.sh <<'EOF'
+tailwind_version=4.1.11
+EOF
+expect_repo 1 "tailwind key maps to the script token" \
+  "tools/build-frontend-css.sh:1: github:tailwindlabs/tailwindcss is pinned outside mise.toml"
+
+start_repo
+script_file build-frontend-css.sh <<'EOF'
+tailwind_version=4.1.11
+EOF
+allowlist "tools/build-frontend-css.sh github:tailwindlabs/tailwindcss existing duplicate pin"
+expect_repo 0 "allowlisted tailwind key passes"
+
 # The allowlist ratchet: an entry with no matching duplicate is stale.
 start_repo
 allowlist "Makefile uv existing duplicate pin"
@@ -380,6 +450,11 @@ expect_repo 1 "allowlist entry without a reason fails" \
 start_repo
 printf 'FROM golang:1.27.5\nRUN uv pip install uv==0.13.0\n' >"$dir/Dockerfile"
 expect_repo 0 "Dockerfile mentions are ignored"
+
+start_repo
+mkdir -p "$dir/nlp"
+printf 'RUN uv pip install uv==0.13.0\n' >"$dir/nlp/Dockerfile"
+expect_repo 0 "nested Dockerfile mentions are ignored"
 
 start_repo
 printf 'Pin uv 0.13.0 and Node 20 in prose.\n' >"$dir/README.md"

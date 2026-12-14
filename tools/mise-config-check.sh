@@ -277,10 +277,14 @@ scan_workflow() {
       return s
     }
     # wordmatch treats - and _ alike and requires a non-name character on both
-    # sides, so "uv" does not match "uvicorn" and "node" matches "node-v20".
+    # sides, so "uv" does not match "uvicorn". A hyphen or underscore after the
+    # name only matches a versioned asset (protoc-29.3), not another tool name
+    # (protoc-gen-go).
     function wordmatch(line, token,   pattern) {
-      pattern = "(^|[^a-z0-9])" token "([^a-z0-9]|$)"
+      pattern = token
       gsub(/-/, "[-_]", pattern)
+      pattern = "(^|[^a-z0-9])" pattern "($|[^a-z0-9_-])|" \
+                "(^|[^a-z0-9])" pattern "[-_][0-9]"
       return line ~ pattern
     }
     BEGIN {
@@ -298,7 +302,7 @@ scan_workflow() {
     {
       line = $0
       sub(/\r$/, "", line)
-      if (line ~ /^[[:space:]]*#/) next
+      if (line ~ /^[[:space:]]*(#.*)?$/) next
       ind = indent(line)
 
       # Another list item, including the next step, ends the action context.
