@@ -6987,7 +6987,7 @@
      "targets": [
       {
        "form": "βρίσκεται",
-       "lemma": "βρίσκω",
+       "lemma": "βρίσκομαι",
        "pos": "VERB",
        "baseline_lemma": "βρίσκω",
        "baseline_pos": "VERB",
@@ -6996,8 +6996,7 @@
         14,
         23
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "βρήκα",
@@ -7344,7 +7343,7 @@
      "targets": [
       {
        "form": "Χαίρομαι",
-       "lemma": "χαίρω",
+       "lemma": "χαίρομαι",
        "pos": "VERB",
        "baseline_lemma": "χαίρω",
        "baseline_pos": "VERB",
@@ -7353,8 +7352,7 @@
         34,
         42
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ήρθες",
@@ -7679,7 +7677,7 @@
      "targets": [
       {
        "form": "Χάθηκα",
-       "lemma": "χάνω",
+       "lemma": "χάνομαι",
        "pos": "VERB",
        "baseline_lemma": "χάνω",
        "baseline_pos": "VERB",
@@ -7688,8 +7686,7 @@
         0,
         6
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "έχασα",
@@ -8150,8 +8147,7 @@
         37,
         48
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "χτίστηκε",
@@ -31676,7 +31672,7 @@
       },
       {
        "form": "δυσκολεύτηκε",
-       "lemma": "δυσκολεύω",
+       "lemma": "δυσκολεύομαι",
        "pos": "VERB",
        "baseline_lemma": "δυσκολεύω",
        "baseline_pos": "VERB",
@@ -31685,8 +31681,7 @@
         10,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τελικά",

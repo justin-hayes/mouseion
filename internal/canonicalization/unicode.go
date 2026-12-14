@@ -22,7 +22,7 @@ const (
 	// fails otherwise. The canonical-lemma normalization is the same in every
 	// version; the versions differ in the producer's analysis only.
 	ModernGreekProfileName    = "modern-greek"
-	ModernGreekProfileVersion = "12"
+	ModernGreekProfileVersion = "14"
 
 	// modernGreekLanguage is the base language tag the Modern Greek profile
 	// serves and the language the display helpers treat as Greek.
@@ -32,7 +32,7 @@ const (
 // modernGreekHistoricalVersions are the earlier Modern Greek profile versions
 // that stay registered so an analysis stamped with one can still be
 // reproduced.
-var modernGreekHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}
+var modernGreekHistoricalVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}
 
 var unicodeCasefold = cases.Fold()
 
