@@ -1,0 +1,6 @@
+# Expected dependencies Renovate does not extract yet, as
+# <manager><TAB><file><TAB><dependency> triples, one per line. Blank lines and
+# lines starting with # are ignored. Every entry is also in
+# tools/renovate-expected.txt; an entry Renovate now extracts fails as stale, so
+# delete it with the ticket that adds its manager or pin. The last ticket
+# deletes this file. ADR 0189 section 7.

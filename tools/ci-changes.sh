@@ -36,24 +36,35 @@ mark_all() {
 
 # classify records which classes one changed path affects.
 classify() {
-  local path=$1
+  local path=$1 reason
   case "$path" in
-    # Documentation and the screenshot-only project are not inputs to any check.
+    # The screenshot project's Compose file is a dependency manifest, so it
+    # runs the browser class (and the Renovate extraction job) rather than the
+    # docs/screenshot class below.
+    e2e/screenshot/compose*.yaml)
+      mark browser
+      echo "screenshot compose manifest: $path" >&2 ;;
+
+    # Documentation and the rest of the screenshot-only project are not inputs
+    # to any check.
     # SECURITY.md precedes *.md deliberately: ShellCheck reports the later arm
     # as unreachable otherwise (SC2221/SC2222), and both match the same paths.
     doc/* | SECURITY.md | *.md | CITATION.cff | LICENSE | e2e/screenshot/*)
       echo "docs/screenshot: $path" >&2 ;;
 
-    # Build tooling and the workflow can change how every check behaves. Only a
-    # tools/ change marks the tools class and only a workflow change marks the
-    # workflows class, so unrelated changes do not run their checks.
-    Makefile | tools/* | .github/workflows/*)
+    # Build tooling, the workflow, and the Renovate config can change how every
+    # check behaves. Only a tools/ change marks the tools class and only a
+    # workflow change marks the workflows class, so unrelated changes do not run
+    # their checks.
+    Makefile | tools/* | .github/workflows/* | renovate.json5)
       mark_all
       case "$path" in
         tools/*) tools_changed=1 ;;
         .github/workflows/*) workflows_changed=1 ;;
       esac
-      echo "build tooling: $path" >&2 ;;
+      reason="build tooling"
+      [[ $path == renovate.json5 ]] && reason="renovate config"
+      echo "$reason: $path" >&2 ;;
 
     # Go tests read these NLP expectations at runtime.
     nlp/tests/testdata/* | nlp/testdata/*)

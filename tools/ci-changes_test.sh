@@ -70,6 +70,8 @@ expect "koreader plugin Go test runs Go only" "build go" \
   koreader/embed_test.go
 expect "screenshot-only change runs no check" "" \
   e2e/screenshot/run.mjs e2e/screenshot/manifest.json e2e/screenshot/known-vocabulary.ts
+expect "screenshot compose manifest runs browser" "browser" \
+  e2e/screenshot/compose.screenshot.yaml
 expect "shared npm dependency runs browser" "browser" \
   e2e/package-lock.json
 expect "shared Playwright config runs browser" "browser" \
@@ -136,6 +138,8 @@ expect "Python dependency declaration runs generated and python checks" "build g
   nlp/pyproject.toml
 expect "build tooling runs every check, but neither gated job check" "$ALL" \
   Makefile
+expect "renovate config runs every check" "$ALL" \
+  renovate.json5
 expect "tools change runs every check and the tools tests" "$ALL tools" \
   tools/ci-changes.sh
 expect "a tools test change runs every check and the tools tests" "$ALL tools" \
@@ -326,12 +330,16 @@ gated integration go yes
 gated govulncheck go yes
 gated browser-fixture browser yes
 gated browser-smoke-shard browser no
+gated renovate-config build yes
+gated renovate-config browser yes
+gated renovate-extract build yes
+gated renovate-extract browser yes
 
 guards=$(grep -c 'Fail when change detection failed' "$workflow" || true)
-if [[ "$guards" -eq 6 ]]; then
-  echo "ok   six guarded jobs fail when change detection failed"
+if [[ "$guards" -eq 8 ]]; then
+  echo "ok   eight guarded jobs fail when change detection failed"
 else
-  echo "FAIL expected 6 change-detection guard steps, found $guards"
+  echo "FAIL expected 8 change-detection guard steps, found $guards"
   failures=$((failures + 1))
 fi
 
