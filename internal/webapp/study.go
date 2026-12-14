@@ -123,8 +123,16 @@ type studyBatchNextStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 	studyLiveMaterialStore
 	studyHoldsStore
+	studyPreScreenedStore
 	studyFrequencyStore
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+}
+
+// studyPreScreenedStore reads the language's Pre-screened words, which a
+// New-word batch never introduces and the new-word counts leave out (ADR 0190
+// §5).
+type studyPreScreenedStore interface {
+	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
 }
 
 // studyLiveMaterialStore keeps ready material to the text the learner has
@@ -139,6 +147,7 @@ type studyLiveMaterialStore interface {
 type studyNewWordCountsStore interface {
 	studyCurrentMaterialStore
 	studyHoldsStore
+	studyPreScreenedStore
 	studyFrequencyStore
 }
 
@@ -294,9 +303,11 @@ type studyPageView struct {
 	// screened in the language.
 	ScreeningWaiting  int
 	ScreeningScreened int
-	// PrimingBook is the source Book's title and PrimerWords the default span's
-	// Primer word count; either being empty leaves the Priming link out
-	// (ADR 0190 §9).
+	// Priming reports that Priming is offered and the language has a source
+	// Book, so the links show even when the default span holds no word. Priming
+	// Book is the source Book's title, which may be empty when its read fails,
+	// and PrimerWords the default span's Primer word count (ADR 0190 §9).
+	Priming     bool
 	PrimingBook string
 	PrimerWords int
 }
@@ -1142,11 +1153,17 @@ func (h *Handler) nextStudyBatch(r *http.Request, store studyBatchNextStore, own
 	}
 	// A word held by a report that left it no Study progress is passed over too,
 	// as is a discarded one; both are few, and their identities are all that is
-	// read.
+	// read. A Pre-screened word is never introduced as new, so it is passed
+	// over as well (ADR 0190 §5).
 	held, err := h.studyUnoffered(r.Context(), store, owner, language)
 	if err != nil {
 		return nil, err
 	}
+	preScreened, err := h.studyPreScreenedIdentities(r.Context(), store, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	held = append(held, preScreened...)
 	// Only a word whose material is ready can be offered, so only those words
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
@@ -1185,6 +1202,28 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 		return nil, err
 	}
 	return append(held, discarded...), nil
+}
+
+// studyPreScreenedIdentities names the language's active Pre-screened words: the
+// raw Already-known Primer answers with no Study progress and no resolved
+// Lookup, through domain.StudyPreScreened (ADR 0190 §5). A New-word batch never
+// introduces one, and the new-word counts leave it out.
+func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
+	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	identities := make([]domain.StudyItem, 0, len(words))
+	for _, word := range words {
+		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true,
+			InStudy:            word.InStudy,
+			HasResolvedLookup:  word.HasResolvedLookup,
+		}) {
+			identities = append(identities, word.StudyItem)
+		}
+	}
+	return identities, nil
 }
 
 // studyHoldsStore names the items a New-word batch passes over without a Study
@@ -1302,9 +1341,10 @@ func studyHoldsIdioms(progress []domain.StudyProgress) bool {
 // newWordMaterialCounts counts the new-word candidates by material state, and
 // the Idioms among them separately so the page can name each kind. A candidate
 // is an item a batch could still introduce (domain.StudyNewWordCandidates): not
-// in study, not held by a Wrong-word report, not discarded, at or above the
-// Study frequency floor, and an Idiom only while the language's idiom switch is
-// on. It reads the current material once, as the page always has. It does not
+// in study, not held by a Wrong-word report, not discarded, not Pre-screened, at
+// or above the Study frequency floor, and an Idiom only while the language's
+// idiom switch is on. It reads the current material once, as the page always
+// has. It does not
 // test ready material against Read text: that read is the costliest on the page
 // and only a batch offer needs it, so material the offer would drop for lying
 // outside Read text is counted until planning replaces it.
@@ -1318,6 +1358,11 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 	if err != nil {
 		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}
+	preScreened, err := h.studyPreScreenedIdentities(ctx, store, owner, language)
+	if err != nil {
+		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
+	}
+	held = append(held, preScreened...)
 	active := h.services.Study != nil && h.services.Study.IdiomsActive(language)
 	candidates := domain.StudyNewWordCandidates(material, progress, held, active)
 	identities := make([]domain.StudyItem, len(candidates))

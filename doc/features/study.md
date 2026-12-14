@@ -365,7 +365,8 @@ does reaches FSRS, the forecast, the finish line or coverage.
 - **Answers.** Again brings the card back later in its session until Got it; the
   answers feed no schedule. **Discard** is offered on both sides with its usual
   undo. **Already known** is offered on the front only, before the Gloss is
-  shown, with an immediate undo that clears it.
+  shown, with an immediate undo that clears it. The server records the turn, so
+  a reload keeps the Gloss shown, and **Already known** is refused once it is.
 - **Already known pre-screens the word.** The word becomes a **Pre-screened
   word**: it claims nothing yet, and leaves Priming and Screening. When the
   learner first meets it in Read text, in any Book of the language, it enters

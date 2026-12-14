@@ -30,6 +30,7 @@ type primerCardStore interface {
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
 	PreScreenStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error
+	RevealStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error
 	ClearStudyPrimerCardFirstAnswer(ctx context.Context, owner, language, cardID string, now time.Time) error
 	StudyPrimerCardUndoable(ctx context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 }
@@ -103,9 +104,10 @@ type primerStore interface {
 type studyPrimerCardView struct {
 	CardID, BatchID string
 	ShowAnswer      bool
-	// OfferAlreadyKnown reports that the card has no first answer yet, so its
-	// front offers Already known. A repeat front (an Again answer) still shows
-	// the word but does not offer the claim again (ADR 0190 §5).
+	// OfferAlreadyKnown reports that the card has no first answer and no
+	// recorded turn, so its front offers Already known. A repeat front (an Again
+	// answer) still shows the word but does not offer the claim again, and a
+	// turned card's back never does (ADR 0190 §5, §10).
 	OfferAlreadyKnown bool
 	Headword          string
 	Gloss             string
@@ -155,8 +157,10 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore
 	discardName, discardPartOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	primer := &studyPrimerCardView{
 		CardID: card.ID, BatchID: card.BatchID,
-		ShowAnswer:        r.URL.Query().Get("answer") == "1",
-		OfferAlreadyKnown: card.FirstAnswer == "",
+		// The server records the turn, so the back stays shown across a reload
+		// and Already known is refused after it (ADR 0190 §5, §10).
+		ShowAnswer:        !card.RevealedAt.IsZero(),
+		OfferAlreadyKnown: card.FirstAnswer == "" && card.RevealedAt.IsZero(),
 		Headword:          headword, Gloss: material.Gloss, Forms: forms,
 		DiscardName: discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
@@ -375,7 +379,8 @@ type primerAnswerStore interface {
 // word (ADR 0190 §5). It touches no Study progress; the stored card decides
 // whether the answer is the first, so no form flag says. Already known is
 // refused once the card has been turned: the form carries the rendered view and
-// must say the front, and the store's write refuses every answered card anyway.
+// must say the front, and the store's write refuses a recorded turn as well as
+// every answered card.
 // A form scoped to a session carries its ID, and a card that is not in that
 // session changes nothing (ADR 0190 §3). Already known is a Priming action, so
 // it takes only a session-scoped form: a form with no session changes nothing.
@@ -420,6 +425,32 @@ func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWrite
 	}
 	grade, _ := answer.Grade()
 	err := store.AnswerStudyPrimerCard(r.Context(), owner, language, cardID, grade, now)
+	primerFormOutcome(w, r, back, err)
+}
+
+// revealStudyPrimerCard records that the learner turned a Primer card's front,
+// so the back stays shown and Already known is refused afterwards (ADR 0190 §5,
+// §10). The server, not the client, observes the turn: the posted card must
+// belong to the learner's session, and the store refuses a completed or
+// pre-screened card. A stale or foreign session goes back to the span choice,
+// and a card that moved on changes nothing more than a stale grade does.
+func (h *Handler) revealStudyPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
+	language, _, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	cardID := strings.TrimSpace(r.FormValue("card"))
+	if cardID == "" {
+		http.Error(w, "invalid reveal", http.StatusBadRequest)
+		return
+	}
+	owner, now := user(r).ID, h.now()
+	back, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r)
+	if !scoped || !sessionOK {
+		redirect(w, r, studyPrimingPath(language))
+		return
+	}
+	err := store.RevealStudyPrimerCard(r.Context(), owner, language, cardID, now)
 	primerFormOutcome(w, r, back, err)
 }
 

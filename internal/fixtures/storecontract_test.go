@@ -332,6 +332,10 @@ func (h *contractHarness) PreScreenStudyPrimerCard(owner, language, cardID strin
 	return h.store.PreScreenStudyPrimerCard(context.Background(), owner, language, cardID, now)
 }
 
+func (h *contractHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
+	return h.store.RevealStudyPrimerCard(context.Background(), owner, language, cardID, now)
+}
+
 func (h *contractHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
 	return h.store.ClearStudyPrimerCardFirstAnswer(context.Background(), owner, language, cardID, now)
 }

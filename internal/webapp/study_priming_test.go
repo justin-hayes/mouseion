@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -139,6 +140,23 @@ func TestStudyPageLinksToPrimingForAcquiringAndMaintainingLanguages(t *testing.T
 	}
 }
 
+// TestStudyPageLinksToPrimingWhenTheDefaultSpanIsEmpty holds that a source Book
+// with no word in the default span still shows the links, with a zero count: a
+// longer span may hold some, and a session says when none is ready (ADR 0190
+// §2-§3, §9).
+func TestStudyPageLinksToPrimingWhenTheDefaultSpanIsEmpty(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, nil)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+
+	require.Contains(t, page, `id="study-priming-link"`, "a source Book keeps the link")
+	require.Contains(t, page, `id="study-priming-words">0 words to prime`)
+	require.Contains(t, page, `id="study-done-priming"`, "a Done Today still links to Priming")
+}
+
 // TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch holds ADR 0190 §1 and §9:
 // Today no longer shows a Primer batch offer, and a Done Today links quietly to
 // Priming.
@@ -216,6 +234,49 @@ func TestStudyPrimingStartReportsAnEnqueueFailure(t *testing.T) {
 	}, cookies)
 
 	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+// TestTodayLeavesAPreScreenedWordOutOfNewWords holds that a word answered
+// Already known on a Primer card is not introduced as new: the batch that
+// selects it drops it, and the new-word count leaves it out (ADR 0190 §5).
+func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+	preScreened := domain.WordItem("de", "tisch", "NOUN", "")
+	ordinary := domain.WordItem("de", "stuhl", "NOUN", "")
+	readyFixtureWord(t, store, preScreened)
+	readyFixtureWord(t, store, ordinary)
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: preScreened})
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: ordinary})
+
+	material, err := store.ListCurrentStudyMaterial(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	var materialID string
+	for _, item := range material {
+		if item.StudyItem == preScreened {
+			materialID = item.ID
+		}
+	}
+	require.NotEmpty(t, materialID)
+	now := time.Now()
+	session, err := store.StartStudyPrimerSession(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault, now,
+		[]domain.StudyBatchItem{{StudyItem: preScreened, MaterialID: materialID}})
+	require.NoError(t, err)
+	cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	require.NoError(t, store.PreScreenStudyPrimerCard(t.Context(), fixtures.OwnerID, "de", cards[0].ID, now))
+
+	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, now)
+	require.NoError(t, err)
+	require.Len(t, batch, 1)
+	assert.Equal(t, ordinary, batch[0].StudyItem, "the Pre-screened word is never introduced as new")
+
+	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts, "the count leaves the Pre-screened word out")
+	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }
 
 // A session says how many more words in its span are still being prepared, so a

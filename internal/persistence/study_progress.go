@@ -151,9 +151,11 @@ func (s *PostgresStore) RecordStudyBatchOffer(ctx context.Context, owner, langua
 // batch in the day's ledger and introduces each word from its ready Study
 // material, with the material's Gloss as the learned meaning, due now. It
 // returns the words introduced. A word already in study, or whose material is
-// no longer ready, is skipped; a batch that introduces nothing is taken by
-// nobody and returns ErrNotFound. domain.ErrStudyBatchLimit means the day's
-// batches are all answered.
+// no longer ready, is skipped; so is a word the learner answered Already known
+// on a Primer card after the batch was chosen, which is Pre-screened and never
+// reaches a New-word batch (ADR 0190 §5). A batch that introduces nothing is
+// taken by nobody and returns ErrNotFound. domain.ErrStudyBatchLimit means the
+// day's batches are all answered.
 func (s *PostgresStore) TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
 	day, err := studyDayDate(studyDay)
 	if err != nil {
@@ -166,8 +168,12 @@ func (s *PostgresStore) TakeStudyBatch(ctx context.Context, owner, language, stu
 		if _, err := q.TakeStudyBatchSlot(ctx, sqlcgen.TakeStudyBatchSlotParams{Owner: owner, Language: language, StudyDay: day, BatchLimit: batchLimit}); err != nil {
 			return mapBatchSlotError(err)
 		}
-		var err error
-		introduced, err = introduceStudyWords(ctx, q, owner, language, now, words)
+		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		kept, err := txStore.studyBatchWithoutPreScreened(ctx, owner, language, words)
+		if err != nil {
+			return err
+		}
+		introduced, err = introduceStudyWords(ctx, q, owner, language, now, kept)
 		if err != nil {
 			return err
 		}
@@ -180,6 +186,30 @@ func (s *PostgresStore) TakeStudyBatch(ctx context.Context, owner, language, stu
 		return nil, err
 	}
 	return introduced, nil
+}
+
+// studyBatchWithoutPreScreened drops the batch's new words that are Pre-screened
+// now, rechecked inside the taking transaction: a word answered Already known
+// after the batch was chosen never reaches a New-word batch (ADR 0190 §5).
+func (s *PostgresStore) studyBatchWithoutPreScreened(ctx context.Context, owner, language string, words []domain.StudyBatchItem) ([]domain.StudyBatchItem, error) {
+	identities := make([]domain.StudyItem, 0, len(words))
+	for _, word := range words {
+		if word.ProgressID == "" {
+			identities = append(identities, word.StudyItem)
+		}
+	}
+	preScreened, err := s.studyPreScreenedAmong(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	kept := words[:0:0]
+	for _, word := range words {
+		if preScreened[word.StudyItem] {
+			continue
+		}
+		kept = append(kept, word)
+	}
+	return kept, nil
 }
 
 // mapBatchSlotError turns the ledger's refusal, an upsert that returns no row,

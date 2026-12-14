@@ -1,0 +1,28 @@
+-- A Primer card's turn is recorded by the server (ADR 0190 §5, §10; spec #4025,
+-- review fix). Already known is the front's recognition claim, so it is refused
+-- once the Gloss has been shown. Recording the first turn on the card keeps the
+-- back shown across a reload and makes the refusal a stored fact rather than a
+-- hidden form field.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one nullable column is added to study_primer_card; no existing row,
+-- constraint or index changes.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs in one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 153 from a
+-- failed 154, read schema_migrations: version 153 with dirty = false means 154
+-- never ran, so restart; version 154 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 153` (the
+-- migration before 154), and restart so the migration runs 154 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape surfaces at startup as a Primer-card query error naming
+-- study_primer_card.revealed_at.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the column, discarding which cards were turned; it is a
+-- development convenience, not a supported production rollback.
+ALTER TABLE public.study_primer_card
+    ADD COLUMN revealed_at timestamptz;

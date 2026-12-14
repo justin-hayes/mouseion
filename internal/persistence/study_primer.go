@@ -328,6 +328,29 @@ func (s *PostgresStore) PreScreenStudyPrimerCard(ctx context.Context, owner, lan
 	return nil
 }
 
+// RevealStudyPrimerCard records that the learner turned a Primer card's front, so
+// its back stays shown and Already known is refused afterwards (ADR 0190 §5,
+// §10). A card answered Again may be turned again when it repeats; one answered
+// Already known or Got it changes no row and is domain.ErrStudyStale, and one
+// that is not the learner's is ErrNotFound. A repeat keeps the turn's first
+// time.
+func (s *PostgresStore) RevealStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error {
+	if !validUUID(cardID) {
+		return ErrNotFound
+	}
+	q := s.queries()
+	rows, err := q.RevealStudyPrimerCard(ctx, sqlcgen.RevealStudyPrimerCardParams{
+		RevealedAt: now.UTC(), Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return fmt.Errorf("reveal study primer card: %w", err)
+	}
+	if rows == 0 {
+		return primerCardWriteOutcome(ctx, q, owner, cardID, "reveal study primer card")
+	}
+	return nil
+}
+
 // ClearStudyPrimerCardFirstAnswer is the immediate Undo of an Already-known
 // answer: it clears the first answer and its time together, so the card is
 // offered again (ADR 0190 §5, §10). Only a card still answered Already known and
@@ -449,6 +472,9 @@ func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard 
 	}
 	if row.GotItAt.Valid {
 		card.GotItAt = row.GotItAt.Time
+	}
+	if row.RevealedAt.Valid {
+		card.RevealedAt = row.RevealedAt.Time
 	}
 	return card
 }

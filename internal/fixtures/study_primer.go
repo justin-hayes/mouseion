@@ -305,6 +305,10 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 	if answer == domain.StudyGradeGotIt {
 		card.GotItAt = now.UTC()
 	}
+	if answer == domain.StudyGradeAgain {
+		// The repeat starts on the front again, so its turn is cleared.
+		card.RevealedAt = time.Time{}
+	}
 	if !first && answer == domain.StudyGradeAgain {
 		// A later Again is not stored as an answer; it only reorders the
 		// batch, so the card moves behind its other repeats.
@@ -326,11 +330,33 @@ func (s *Store) PreScreenStudyPrimerCard(_ context.Context, owner, language, car
 	if card == nil || card.Language != language {
 		return errNotFound
 	}
-	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() {
+	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() || !card.RevealedAt.IsZero() {
 		return domain.ErrStudyStale
 	}
 	card.FirstAnswer = domain.StudyPrimerAnswerAlreadyKnown
 	card.FirstAnsweredAt = now.UTC()
+	return nil
+}
+
+// RevealStudyPrimerCard records that the learner turned a card's front, so the
+// back stays shown and Already known is refused afterwards (ADR 0190 §5, §10).
+// A card answered Again starts its repeat on the front and may be turned again;
+// a card answered Already known or Got it is not turned. A repeat keeps the
+// turn's first time.
+func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return errNotFound
+	}
+	if card.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
+		return domain.ErrStudyStale
+	}
+	if card.RevealedAt.IsZero() {
+		card.RevealedAt = now.UTC()
+	}
 	return nil
 }
 

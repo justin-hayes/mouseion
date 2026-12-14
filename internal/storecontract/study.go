@@ -404,9 +404,11 @@ func studyScenarios() []Scenario {
 			require.ErrorIs(t, err, domain.ErrNotFound, "a review due on a later Study day waits for it")
 		}},
 		{Name: "Primer card records retire a first-showing Got it and return a first Again to a later session", Run: primerCardRecordsScenario},
+		{Name: "a Primer card's turn is stored, refuses Already known, and an Again repeat starts on the front", Run: primerRevealScenario},
 		{Name: "Already known pre-screens a Primer word, leaves Primer and Screening, and its undo restores the card", Run: primerAlreadyKnownScenario},
 		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
+		{Name: "a New-word batch leaves out a word answered Already known after it was chosen", Run: primerPreScreenedBatchRaceScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
@@ -665,6 +667,52 @@ func primerCardRecordsScenario(t *testing.T, h Harness) {
 
 	facts := domain.StudyPrimerCardFactsOf(records)
 	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, facts.Retired, "only the first-showing Got it retires its word")
+}
+
+// primerRevealScenario holds the durable turn (ADR 0190 §5, §7, §10): the store
+// records when a card's front was turned, refuses Already known afterwards, and
+// clears the turn on an Again answer so the repeat starts on the front and can
+// be turned again.
+func primerRevealScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus := studyNoun("haus")
+	material := readyStudyWord(t, store, owner, haus)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
+		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: material}})
+	require.NoError(t, err)
+	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	cardID := cards[0].ID
+
+	require.NoError(t, progressStore.RevealStudyPrimerCard(owner, Language, cardID, now))
+	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	stored := studyPrimerCardByID(cards, cardID)
+	require.NotNil(t, stored)
+	assert.True(t, stored.RevealedAt.Equal(now), "the turn is stored")
+	assert.Empty(t, stored.FirstAnswer)
+	require.ErrorIs(t, progressStore.PreScreenStudyPrimerCard(owner, Language, cardID, now), domain.ErrStudyStale,
+		"a turned card refuses Already known")
+
+	// Again starts the repeat on the front: the turn is cleared, and the repeat
+	// can be turned again. Already known stays refused because the repeat has a
+	// first answer.
+	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cardID, domain.StudyGradeAgain, now))
+	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	stored = studyPrimerCardByID(cards, cardID)
+	require.NotNil(t, stored)
+	assert.True(t, stored.RevealedAt.IsZero(), "an Again answer clears the turn for the repeat")
+	require.NoError(t, progressStore.RevealStudyPrimerCard(owner, Language, cardID, now.Add(time.Minute)))
+	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	stored = studyPrimerCardByID(cards, cardID)
+	require.NotNil(t, stored)
+	assert.True(t, stored.RevealedAt.Equal(now.Add(time.Minute)), "the repeat is turned")
+	require.ErrorIs(t, progressStore.PreScreenStudyPrimerCard(owner, Language, cardID, now), domain.ErrStudyStale)
 }
 
 // primerAlreadyKnownScenario holds Already known on a Primer card (ADR 0190 §5,
@@ -1079,6 +1127,39 @@ func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.
 	require.NoError(t, err)
 	require.Len(t, introduced, 1)
 	return introduced[0]
+}
+
+// primerPreScreenedBatchRaceScenario holds the batch-write recheck: a word the
+// learner answers Already known on a Primer card after the batch was chosen is
+// Pre-screened by the time the batch is taken, so the write never introduces it
+// as new (ADR 0190 §5).
+func primerPreScreenedBatchRaceScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	hausMaterial := readyStudyWord(t, h.Study(), owner, haus)
+	hundMaterial := readyStudyWord(t, h.Study(), owner, hund)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
+		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausMaterial}})
+	require.NoError(t, err)
+	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	require.NoError(t, h.StudyProgress().PreScreenStudyPrimerCard(owner, Language, cards[0].ID, now))
+
+	introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", now, 2,
+		[]domain.StudyBatchItem{
+			{StudyItem: haus, MaterialID: hausMaterial},
+			{StudyItem: hund, MaterialID: hundMaterial},
+		})
+	require.NoError(t, err)
+	require.Len(t, introduced, 1, "the Pre-screened word is skipped")
+	assert.Equal(t, hund, introduced[0].StudyItem)
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	assert.Equal(t, hund, progress[0].StudyItem)
 }
 
 // primerPreScreenLookupAfterEntryScenario holds the settled rule that a Lookup
