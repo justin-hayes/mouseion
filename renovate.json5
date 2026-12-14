@@ -1,0 +1,85 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  // Dependabot's update policy; see doc/development.md, Dependency updates.
+  timezone: "Europe/Berlin",
+  // Weekly on Monday before 07:00 Berlin time. Cron, five fields; Renovate runs
+  // in the 06:00 hour on Monday.
+  schedule: ["* 6 * * 1"],
+  // At most five open version-update PRs, repository-wide (Dependabot's cap).
+  prConcurrentLimit: 5,
+  // Dependabot had no hourly cap; keep the Monday batch from being throttled.
+  prHourlyLimit: 0,
+  // Conventional Commits: build(deps) everywhere, ci(deps) for GitHub Actions.
+  semanticCommits: "enabled",
+  semanticCommitType: "build",
+  semanticCommitScope: "deps",
+  // No update merges automatically; CODEOWNERS requires human review.
+  automerge: false,
+  // No version is proposed until it has been public for three days. Security
+  // updates bypass this automatically.
+  minimumReleaseAge: "3 days",
+  // The Dependency Dashboard issue records held, grouped and pending updates.
+  // Object form: the bare boolean is migrated to this by Renovate.
+  dependencyDashboard: { enabled: true },
+  // Vulnerability PRs are on; they bypass the schedule and the release age.
+  vulnerabilityAlerts: { enabled: true },
+  // TEMPORARY, removed by #3993: until mise.toml supplies uv's version as a
+  // shared constraint, nlp/uv.lock updates use this uv.
+  constraints: { uv: "0.13.0" },
+  enabledManagers: [
+    "gomod",
+    "pep621",
+    "npm",
+    "dockerfile",
+    "docker-compose",
+    "github-actions",
+    // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
+    "pyenv",
+  ],
+  // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
+  // version as a trailing comment. Scoped here so Dockerfiles keep native tags
+  // (ADR 0189 §9).
+  "github-actions": { semanticCommitType: "ci", pinDigests: true },
+  // Run go mod tidy after module updates so go.mod/go.sum stay consistent
+  // (the repo's check-go-mod-tidy gate).
+  postUpdateOptions: ["gomodTidy"],
+  // Empty until #3994–#3998 add one entry per §8 pin; the first of those tickets
+  // also adds "custom.regex" to enabledManagers.
+  customManagers: [],
+  packageRules: [
+    // Per-manager minor+patch groups, using Dependabot's group names.
+    { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
+    { matchManagers: ["gomod"], matchUpdateTypes: ["minor", "patch"], groupName: "go-modules" },
+    { matchManagers: ["dockerfile"], matchUpdateTypes: ["minor", "patch"], groupName: "docker-minor-patch" },
+    { matchManagers: ["docker-compose"], matchUpdateTypes: ["minor", "patch"], groupName: "docker-compose-minor-patch" },
+    { matchManagers: ["pep621"], matchUpdateTypes: ["minor", "patch"], groupName: "python-dependencies" },
+    { matchManagers: ["npm"], matchUpdateTypes: ["minor", "patch"], groupName: "e2e-npm-minor-patch" },
+    // The Go toolchain: go.mod's go directive and the Dockerfile's golang image
+    // move together (tools/check-dockerfile-go.sh fails when the image is older).
+    // minimumGroupSize waits for both updates, so a split PR cannot fail the check.
+    {
+      description: "go.mod's go directive and the Dockerfile's golang image move together; both stay on 1.27 until Go is raised by hand (doc/development.md, Dependency updates; ADR 0189 §9)",
+      matchDatasources: ["golang-version", "docker"],
+      matchDepNames: ["go", "golang"],
+      matchUpdateTypes: ["major", "minor", "patch"],
+      groupName: "go-toolchain",
+      minimumGroupSize: 2,
+    },
+    // Holds last, each with a comment naming doc/development.md, Dependency updates.
+    {
+      // Raising Go is a manual change: the go directive and the golang image are
+      // bumped together by hand (doc/development.md, Dependency updates; ADR 0189 §9).
+      // Lift this hold with that change.
+      matchDatasources: ["golang-version", "docker"],
+      matchDepNames: ["go", "golang"],
+      allowedVersions: "<1.28",
+    },
+    {
+      // Python 3.14 needs the grpcio upgrade first (AGENTS.md); lift this hold
+      // with that upgrade (doc/development.md, Dependency updates).
+      matchManagers: ["dockerfile", "pyenv"],
+      matchDepNames: ["python"],
+      allowedVersions: "<3.14",
+    },
+  ],
+}

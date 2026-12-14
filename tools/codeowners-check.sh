@@ -26,6 +26,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 gate_patterns=(
   '/.golangci.yml'
   '/Makefile'
+  '/renovate.json5'
   '/sonar-project.properties'
   '/sqlc.yaml'
   '/tools/**'

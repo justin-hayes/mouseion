@@ -492,6 +492,26 @@ jobs:
           fi
           echo "Every commit has an allowed author."
 
+  renovate-config:
+    name: Renovate config validation
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build == 'true' || needs.changes.outputs.browser == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    container:
+      # Renovate is updated by Renovate: the github-actions manager extracts this
+      # job container image and proposes version+digest updates.
+      image: renovate/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
+      # The image's default user cannot write the checkout; run the job as root.
+      options: --user root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate the Renovate config
+        run: renovate-config-validator --no-global --strict renovate.json5
+
   golangci:
     name: Go lint
     needs: changes
