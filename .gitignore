@@ -10,7 +10,7 @@ nlp/build
 *.dylib
 *.test
 *.out
-/bin/
+# /bin/ is not ignored: bin/mise is a committed bootstrap script.
 /dist/
 
 # SQLite
