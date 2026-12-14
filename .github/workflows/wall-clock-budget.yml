@@ -33,7 +33,7 @@ permissions:
 jobs:
   budget:
     name: Wall-clock budget tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Well above the two to four minutes the tests take; the tests themselves
     # are bounded by the `-timeout` make test-budget passes.
     timeout-minutes: 30
