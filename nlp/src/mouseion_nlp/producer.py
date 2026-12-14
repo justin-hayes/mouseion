@@ -132,7 +132,13 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # touched. Later Greek producer repairs raise this version, and only this one,
 # so an existing Greek Book is offered an Analysis update without touching
 # another language.
-GREEK_NORMALIZATION_VERSION = "12"
+# Version 15 gives a lexicalised *-μένος* participle its own headword from the
+# closed, dictionary-derived list of ADR 0188 §4: *κουρασμένος* stops being
+# *κουράζω* and an invented *αγαπημένη* lemma becomes *αγαπημένος*. Only the
+# canonical lemma changes, the analyzer's UPOS and raw lemma are kept, a
+# participle the dictionary lists only as a verb form (*μορφωμένο*) stays with
+# its verb, and a noun with its own headword keeps the noun identity.
+GREEK_NORMALIZATION_VERSION = "15"
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Per-version French history: internal/canonicalization/french.go. Version 11
 # folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
@@ -821,6 +827,119 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
 
 
 GREEK_LEMMA_REPAIR = load_greek_lemma_repair()
+
+
+GREEK_PARTICIPLE_HEADWORDS_VERSION = "greek-participle-headwords/1"
+
+
+def _greek_participle_headwords_path() -> Path:
+    """Return the dictionary-derived lexicalised-participle list beside the module."""
+    return Path(__file__).resolve().with_name("greek_participle_headwords.json")
+
+
+@dataclass(frozen=True)
+class GreekParticipleHeadwords:
+    """The committed Greek participle headwords and their inflected-form map."""
+
+    headwords: frozenset[str]
+    forms: dict[str, str]
+
+
+def _greek_participle_sense(sense: object, headword: str) -> None:
+    """Validate one own-sense evidence row."""
+    if (
+        not isinstance(sense, dict)
+        or not isinstance(sense.get("gloss"), str)
+        or not sense["gloss"].strip()
+        or not isinstance(sense.get("tags"), list)
+        or any(not isinstance(tag, str) for tag in sense["tags"])
+    ):
+        raise ValueError(f"malformed Greek participle sense for {headword!r}: {sense!r}")
+
+
+def _greek_participle_senses(record: dict, headword: str) -> None:
+    """Validate one participle record's own-sense evidence."""
+    senses = record.get("senses")
+    if not isinstance(senses, list) or not senses:
+        raise ValueError(f"the Greek participle headword {headword!r} has no senses")
+    for sense in senses:
+        _greek_participle_sense(sense, headword)
+
+
+def _greek_participle_record_key(record: object) -> str:
+    """Validate one record's headword and UPOS and return its key."""
+    if not isinstance(record, dict):
+        raise ValueError(f"malformed Greek participle headword record: {record!r}")
+    headword = record.get("headword")
+    if (
+        not isinstance(headword, str)
+        or not headword
+        or headword != greek_lemma_repair_key(headword)
+    ):
+        raise ValueError(f"malformed Greek participle headword: {headword!r}")
+    if record.get("upos") not in GREEK_LEMMA_REPAIR_UPOS:
+        raise ValueError(f"malformed Greek participle UPOS: {record.get('upos')!r}")
+    _greek_participle_senses(record, headword)
+    return headword
+
+
+def _greek_participle_record_forms(record: dict, headword: str) -> list[str]:
+    """Validate one record's form list and return it."""
+    record_forms = record.get("forms")
+    if not isinstance(record_forms, list) or not record_forms:
+        raise ValueError(f"the Greek participle headword {headword!r} has no forms")
+    seen: set[str] = set()
+    for form in record_forms:
+        if (
+            not isinstance(form, str)
+            or not form
+            or form != greek_lemma_repair_key(form)
+            or form in seen
+        ):
+            raise ValueError(f"malformed Greek participle form: {form!r}")
+        seen.add(form)
+    if headword not in seen:
+        raise ValueError(f"Greek participle headword {headword!r} is not in its forms")
+    return record_forms
+
+
+def load_greek_participle_headwords(path: Path | None = None) -> GreekParticipleHeadwords:
+    """Load and validate the committed Greek lexicalised-participle list.
+
+    ADR 0188 §4: a *-μένος* headword with its own dictionary senses gives its
+    tokens the participle headword as canonical lemma, with the UPOS kept. The
+    artifact maps every inflected form to its headword and records the own-sense
+    evidence; the generator checks that evidence against the Dictionary index.
+    The loader rejects a malformed record, a duplicate headword or form, an
+    ambiguous form and a headword missing from its own forms.
+    """
+    with (path or _greek_participle_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != (
+        GREEK_PARTICIPLE_HEADWORDS_VERSION
+    ):
+        raise ValueError(
+            f"the Greek participle list has no {GREEK_PARTICIPLE_HEADWORDS_VERSION} version"
+        )
+    records = document.get("headwords")
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Greek participle list has no headwords")
+    headwords: set[str] = set()
+    forms: dict[str, str] = {}
+    for record in records:
+        headword = _greek_participle_record_key(record)
+        if headword in headwords:
+            raise ValueError(f"duplicate Greek participle headword {headword!r}")
+        for form in _greek_participle_record_forms(record, headword):
+            existing = forms.get(form)
+            if existing is not None and existing != headword:
+                raise ValueError(f"duplicate Greek participle form {form!r}")
+            forms[form] = headword
+        headwords.add(headword)
+    return GreekParticipleHeadwords(frozenset(headwords), forms)
+
+
+GREEK_PARTICIPLE_HEADWORDS = load_greek_participle_headwords()
 
 
 # The Universal POS tags a Greek lemma-exception key or target may name. The
@@ -3970,6 +4089,7 @@ class Producer:
         self._pipeline_factory = pipeline_factory
         self._last_greek_split_starts: frozenset[int] = frozenset()
         self._last_greek_lemma_repairs: dict[int, tuple[str, str, str, str, str, str]] = {}
+        self._last_greek_participle_repairs: dict[int, tuple[str, str, str, str, str, str]] = {}
 
     def warmup(self, language: str) -> None:
         """Load (and, on first run, download) the Stanza pipeline for a language.
@@ -4004,6 +4124,7 @@ class Producer:
             # A failed run must not leak its split provenance into the next one.
             _GREEK_SPLIT_MARKS.sentences = None
             self._last_greek_lemma_repairs = {}
+            self._last_greek_participle_repairs = {}
         # Stanza's tokenizer post-processor sees token texts only. Carry the
         # source text alongside the call so the French semicolon rule can tell
         # a paragraph break from an in-paragraph cut.
@@ -4131,6 +4252,7 @@ class Producer:
             analyzer_upos = [token.pos for token in tokens]
             self._drop_greek_enclitic_accent(tokens)
             self._apply_greek_lemma_repair(tokens)
+            self._apply_greek_participle_headwords(tokens)
             self._apply_greek_lemma_exceptions(tokens, analyzer_upos)
 
         named_entities = self._named_entities(sentence, words, recovered)
@@ -4499,6 +4621,67 @@ class Producer:
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
+    def _apply_greek_participle_headwords(self, tokens: list[Any]) -> None:
+        """Give a lexicalised *-μένος* participle its own canonical lemma.
+
+        ADR 0188 §4: a token whose surface is a form of a listed participle
+        headword takes that headword as its canonical lemma, while the
+        analyzer's UPOS is kept. The list is closed and dictionary-derived: a
+        participle the dictionary lists only as a verb form (*μορφωμένο*) is
+        absent, so it stays with its verb, and a noun homograph keeps its
+        noun identity. The raw lemma and the source text stay untouched. A
+        reviewed lemma exception runs after this and still supersedes it.
+        """
+        for token in tokens:
+            target = self.greek_participle_headword_target(
+                token.surface, token.canonical_lemma, token.pos
+            )
+            if target is None:
+                continue
+            start = token.location.start_offset
+            self._last_greek_participle_repairs[start] = (
+                token.surface,
+                token.raw_lemma,
+                token.canonical_lemma,
+                token.pos,
+                target,
+                token.pos,
+            )
+            token.canonical_lemma = self._canonical_lemma("el", target)
+
+    def greek_participle_repairs(self) -> dict[int, tuple[str, str, str, str, str, str]]:
+        """Return the participle headword rewrites the last Greek analyze made.
+
+        Measurement tooling reads the analyzer lemma and UPOS beside the
+        repaired headword; serving never reads it.
+        """
+        return dict(self._last_greek_participle_repairs)
+
+    @classmethod
+    def greek_participle_headword_target(cls, surface: str, lemma: str, upos: str) -> str | None:
+        """Return the listed participle headword a Greek token takes, if any.
+
+        The rule is shared by the producer and the precision measurement, so
+        the measured rewrites are exactly the applied ones. Only the canonical
+        lemma changes; the analyzer's UPOS survives whatever it is.
+        """
+        # A proper name is never a common-word headword, and punctuation or a
+        # symbol is no word at all (ADR 0188 §7).
+        if upos in {"PUNCT", "SYM", "X", "PROPN"}:
+            return None
+        headword = GREEK_PARTICIPLE_HEADWORDS.forms.get(cls._canonical_lemma("el", surface))
+        if headword is None:
+            return None
+        analyzer_lemma = cls._canonical_lemma("el", lemma)
+        if analyzer_lemma == headword:
+            return None
+        # A noun with its own dictionary headword (*αγαπημένη*, "sweetheart")
+        # keeps that noun identity; the participle reading is the verbal and
+        # adjectival one. This is the lemma repair's ordinary-sense rule.
+        if upos == "NOUN" and (analyzer_lemma, "NOUN") in GREEK_LEMMA_REPAIR.headwords:
+            return None
+        return headword
+
     def _apply_greek_lemma_exceptions(self, tokens: list[Any], analyzer_upos: list[str]) -> None:
         """Give a reviewed analyzer error its committed canonical lemma and UPOS.
 
@@ -4523,6 +4706,7 @@ class Producer:
             if target is None:
                 continue
             self._last_greek_lemma_repairs.pop(token.location.start_offset, None)
+            self._last_greek_participle_repairs.pop(token.location.start_offset, None)
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
