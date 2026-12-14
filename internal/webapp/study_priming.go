@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -59,13 +60,12 @@ type studyPrimingSpanView struct {
 }
 
 // studyPrimingOffered reports whether the language offers Priming: Study serves
-// it, its card policy is the modern-language one (never Latin or Ancient
-// Greek), and it is Acquiring. #4030 opens it to Maintaining languages too
-// (ADR 0190 §4).
+// it, and it offers Priming under ADR 0190 §4 — an Acquiring or Maintaining
+// language whose card policy is the modern-language one (never Latin or Ancient
+// Greek).
 func (h *Handler) studyPrimingOffered(language string, status domain.StudyStatus) bool {
 	return h.services.StudyAvailable(language) &&
-		studyPrimerLanguageEligible(language) &&
-		status == domain.StudyStatusAcquiring
+		domain.StudyPrimingOffered(status, cardpolicy.For(language).SourceEvidence)
 }
 
 // studyPriming serves /{language}/study/priming: the span choice, computed afresh
