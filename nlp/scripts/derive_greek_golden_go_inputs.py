@@ -71,13 +71,16 @@ def derive(corpus: dict[str, Any]) -> dict[str, Any]:
     for entry in corpus["strings"]:
         for idiom in entry.get("idioms", []):
             words = derivation.idiom_headword_words(idiom["headword"])
+            matching = derivation.idiom_matching_words(LANGUAGE, words)
             idioms.append(
                 {
                     "id": entry["id"],
                     "headword": idiom["headword"],
                     "span": idiom["span"],
-                    "words": derivation.idiom_matching_words(LANGUAGE, words),
-                    "reflexives": derivation.idiom_reflexive_positions(LANGUAGE, words),
+                    "words": matching,
+                    # Positions index the words matching reads, as the index
+                    # derivation records them.
+                    "reflexives": derivation.idiom_reflexive_positions(LANGUAGE, matching),
                 }
             )
         for sentence in entry["sentences"]:
