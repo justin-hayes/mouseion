@@ -47,9 +47,6 @@ func serveFixture(addr string, storeNow time.Time) error {
 // newFixtureHandler seeds the fixture stores and assembles the fixture
 // server's routes. storeNow is the server's start time.
 func newFixtureHandler(storeNow time.Time) http.Handler {
-	authStore := fixtures.NewAuthStore()
-	authService := auth.New(authStore, auth.DefaultSessionLifetime, time.Now)
-	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
 	// The Activity page and its fixtures agree on midday Berlin time on the
 	// server's start day, so their wording does not depend on when the tests
 	// run. Every other page keeps the real clock: sessions, cookies and Study
@@ -57,6 +54,13 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	activityNow := activityReference(storeNow)
 	store := fixtures.NewStoreAt(storeNow)
 	deviceStore := fixtures.NewDeviceStore()
+	seedFixtureStores(store, deviceStore)
+	h := newFixtureWebapp(store, deviceStore, storeNow, activityNow)
+	return fixtureRoutes(store, h)
+}
+
+// seedFixtureStores fills the fixture stores with the pages' seed data.
+func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore) {
 	store.SeedWithdrawnClassicalBooks()
 	// The Books present one German word; Study's browser journey needs a batch
 	// of several, so seed more.
@@ -103,6 +107,13 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
 	seedUnavailableBookIfRequested(store)
+}
+
+// newFixtureWebapp builds the fixture web app on the seeded stores.
+func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, storeNow, activityNow time.Time) http.Handler {
+	authStore := fixtures.NewAuthStore()
+	authService := auth.New(authStore, auth.DefaultSessionLifetime, time.Now)
+	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -143,6 +154,11 @@ func newFixtureHandler(storeNow time.Time) http.Handler {
 	if err != nil {
 		log.Fatalf("initialize fixture webapp: %v", err)
 	}
+	return h
+}
+
+// fixtureRoutes assembles the fixture server's routes around the web app h.
+func fixtureRoutes(store *fixtures.Store, h http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if _, err := fmt.Fprintln(w, "ok"); err != nil {
