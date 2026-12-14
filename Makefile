@@ -265,12 +265,13 @@ koreader-plugin-check: koreader-plugin-setup
 	cd koreader && busted
 
 # Cognitive complexity of the Python sources, at SonarQube Cloud's python:S3776
-# limit of 15 (the Python counterpart of gocognit in .golangci.yml). Ruff's C901
-# counts cyclomatic complexity, which ignores nesting, so a nested function can
-# pass ruff and still fail Sonar. Tests are exempt, as gocognit exempts
-# _test.go. complexipy is pinned and run by uv, outside the NLP environment.
+# limit of 15 (the Python counterpart of gocognit in .golangci.yml). Cognitive
+# complexity charges for nesting, which a path count ignores, so this gate
+# matches Sonar rather than approximating it; there is no separate path-count
+# check. Tests are exempt, as gocognit exempts _test.go. complexipy is pinned
+# and run by uv, outside the NLP environment.
 COMPLEXIPY_VERSION := 9.0.0
-COMPLEXIPY_PATHS := nlp/src nlp/scripts calibre-plugin/mouseion_push
+COMPLEXIPY_PATHS := nlp/src nlp/scripts tools calibre-plugin/mouseion_push
 
 python-complexity:
 	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy

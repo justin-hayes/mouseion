@@ -60,18 +60,20 @@ the type search path, so the gRPC request and response messages are typed;
 third-party libraries without stubs are listed in per-module overrides there.
 Unannotated or partly annotated functions are rejected.
 
-The Python lint also covers security (`S`, flake8-bandit) and complexity
-(`C90`, `PLR0911`, `PLR0912`, `PLR0913`, `PLR0915`). Their thresholds are set
+The Python lint also covers security (`S`, flake8-bandit) and size ceilings
+(`PLR0911`, `PLR0912`, `PLR0913`, `PLR0915`). Their thresholds are set
 explicitly in `nlp/pyproject.toml`; a function that genuinely needs more carries
 a justified `# noqa` rather than a raised limit.
 
-Ruff's `C901` counts cyclomatic complexity, which ignores nesting, while
-SonarQube Cloud's `python:S3776` counts cognitive complexity, which charges for
-it. `make python-complexity` closes that gap: it runs a pinned complexipy over
-`nlp/src`, `nlp/scripts` and the Calibre plugin source at Sonar's limit of 15,
-the Python counterpart of `gocognit` in `.golangci.yml`. Tests are exempt, as
-they are for `gocognit`. `make lint` runs it, and so does CI on Python changes.
-Split a function it flags rather than suppressing it.
+Complexity is measured as cognitive complexity, not path count: nesting is what
+makes a function hard to hold in mind, and SonarQube Cloud's `python:S3776`
+charges for it. `make python-complexity` closes that gap: it runs a pinned
+complexipy over `nlp/src`, `nlp/scripts`, `tools/*.py` and the Calibre plugin
+source at Sonar's limit of 15, the Python counterpart of `gocognit` in
+`.golangci.yml`. Tests are exempt, as they are for `gocognit`. The `PLR0912`
+branch ceiling caps wide branch chains that a cognitive score can under-weight.
+`make lint` runs it, and so does CI on Python changes. Split a function it flags
+rather than suppressing it.
 
 ## Common commands
 
@@ -86,8 +88,8 @@ Split a function it flags rather than suppressing it.
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; lists the uncovered lines behind a failed coverage condition |
 | `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
-| `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `C90`/`PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` complexity rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
-| `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
+| `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` size rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; pinned Biome over the first-party JavaScript sources and their tests, downloaded and checksum-verified by `tools/biome.sh` (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
+| `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts`, `tools/*.py` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
