@@ -507,6 +507,9 @@ jobs:
       # The image's default user cannot write the checkout; run the job as root.
       options: --user root
     steps:
+      - name: Fail when change detection failed
+        if: needs.changes.result != 'success'
+        run: exit 1
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the Renovate config
@@ -524,6 +527,9 @@ jobs:
       image: renovate/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
       options: --user root
     steps:
+      - name: Fail when change detection failed
+        if: needs.changes.result != 'success'
+        run: exit 1
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run extract-only dry run
@@ -549,8 +555,8 @@ jobs:
           ' > .tmp/extracted.tsv
           test -s .tmp/extracted.tsv
           grep -q $'regex\t.github/workflows/ci.yml\tmcr.microsoft.com/playwright' .tmp/extracted.tsv \
-            && echo "Playwright image extracted natively" \
-            || echo "Playwright image not extracted natively; #3998 adds its regex manager"
+            && echo "Playwright image extracted by the regex manager (not natively)" \
+            || echo "Playwright image not extracted"
           tools/renovate-extract-check.sh tools/renovate-expected.txt tools/renovate-extract-allowlist.txt < .tmp/extracted.tsv
 
   golangci:

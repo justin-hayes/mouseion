@@ -328,12 +328,16 @@ gated integration go yes
 gated govulncheck go yes
 gated browser-fixture browser yes
 gated browser-smoke-shard browser no
+gated renovate-config build yes
+gated renovate-config browser yes
+gated renovate-extract build yes
+gated renovate-extract browser yes
 
 guards=$(grep -c 'Fail when change detection failed' "$workflow" || true)
-if [[ "$guards" -eq 6 ]]; then
-  echo "ok   six guarded jobs fail when change detection failed"
+if [[ "$guards" -eq 8 ]]; then
+  echo "ok   eight guarded jobs fail when change detection failed"
 else
-  echo "FAIL expected 6 change-detection guard steps, found $guards"
+  echo "FAIL expected 8 change-detection guard steps, found $guards"
   failures=$((failures + 1))
 fi
 
