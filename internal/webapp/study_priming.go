@@ -120,6 +120,27 @@ func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingSt
 	return view, nil
 }
 
+// studyPrimerPreparing is how many more qualifying words in the session's span
+// are still being prepared: the ranked words at that span whose material is not
+// ready (ADR 0190 §3, story 12).
+func (h *Handler) studyPrimerPreparing(ctx context.Context, store studyPrimingStore, owner, language string, span int) (int, error) {
+	progress, err := store.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return 0, err
+	}
+	_, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language, h.now()).session(), progress, span)
+	if err != nil {
+		return 0, err
+	}
+	preparing := 0
+	for _, word := range words {
+		if !word.Ready {
+			preparing++
+		}
+	}
+	return preparing, nil
+}
+
 // startStudyPrimerSession records the session the learner started: a taken
 // ledger row with the chosen span, and its cards, every ready qualifying word in
 // rank order. A session with no ready word is still recorded; its view says none
@@ -159,6 +180,14 @@ func (h *Handler) startStudyPrimerSession(store studyPrimingStartStore, w http.R
 		fail(w, err)
 		return
 	}
+	// A longer span asks for its unready words now, once per word; a word the
+	// default-span lane already queued coalesces on its live job (ADR 0190 §8).
+	if span > domain.PrimerSpanDefault {
+		if err := h.services.Study.EnqueuePrimerPreparation(r.Context(), owner, language, span); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	redirect(w, r, studyPrimingSessionPath(language, batch.ID))
 }
 
@@ -195,9 +224,15 @@ func (h *Handler) studyPrimingSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	preparing, err := h.studyPrimerPreparing(r.Context(), h.services.Store.Study, owner, language, batch.Span)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	view := studyPageView{
 		Language: language, LanguageLabel: label,
 		PrimerSessionID: batch.ID, PrimerSessionSpan: batch.Span, PrimerSessionTotal: len(cards),
+		PrimerSessionPreparing: preparing,
 	}
 	if err := h.loadDiscardedOffer(r, owner, &view); err != nil {
 		fail(w, err)

@@ -1,7 +1,10 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +14,43 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// recordingPrimerService is the fixture Study service with its
+// Primer-preparation seam recorded, so a handler test asserts what starting a
+// session asks for without a database or River.
+type recordingPrimerService struct {
+	fixtures.Study
+	spans []int
+	err   error
+}
+
+func (s *recordingPrimerService) EnqueuePrimerPreparation(_ context.Context, _, _ string, span int) error {
+	s.spans = append(s.spans, span)
+	return s.err
+}
+
+// newRecordingPrimerService is the fixture Study service with its
+// Primer-preparation seam recorded.
+func newRecordingPrimerService(store *fixtures.Store) *recordingPrimerService {
+	recorder := &recordingPrimerService{}
+	recorder.Store = store
+	return recorder
+}
+
+// startPrimingSessionAs posts a span choice and returns the session ID the start
+// redirect names.
+func startPrimingSessionAs(t *testing.T, h http.Handler, cookies []*http.Cookie, csrf, span string) string {
+	t.Helper()
+	response := readingTestRequest(t, h, "/study/priming/start", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "span": {span},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	parsed, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	sessionID := parsed.Query().Get(studyPrimerSessionParam)
+	require.NotEmpty(t, sessionID)
+	return sessionID
+}
 
 // primingFixtureStore is a German fixture learner with the browser's Priming
 // seed: twelve ready Primer words in a seeded span.
@@ -132,4 +172,56 @@ func TestStudyPageLeavesPrimingOutWhenItCannotBeOffered(t *testing.T) {
 			assert.NotContains(t, page, `id="study-priming-link"`)
 		})
 	}
+}
+
+// Starting a session with a longer span asks Study to prepare the rest of its
+// words; the default span asks for nothing, since the lane keeps it prepared
+// (ADR 0190 §8).
+func TestStudyPrimingStartQueuesOnlyALongerSpan(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	recorder := newRecordingPrimerService(store)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Study = recorder })
+
+	startPrimingSessionAs(t, h, cookies, csrf, "6000")
+	assert.Empty(t, recorder.spans, "the default span is the lane's standing span")
+
+	startPrimingSessionAs(t, h, cookies, csrf, "15000")
+	assert.Equal(t, []int{domain.PrimerSpanLong}, recorder.spans, "the longer span queues its words")
+}
+
+// A failure to queue a longer span's preparation fails the request, as the other
+// Study enqueues do; the session's ledger row stays for a fresh session to
+// replace.
+func TestStudyPrimingStartReportsAnEnqueueFailure(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	recorder := newRecordingPrimerService(store)
+	recorder.err = errors.New("river unavailable")
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Study = recorder })
+
+	response := readingTestRequest(t, h, "/study/priming/start", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "span": {"15000"},
+	}, cookies)
+
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+// A session says how many more words in its span are still being prepared, so a
+// session shorter than the span explains itself (ADR 0190 §3, story 12).
+func TestStudyPrimingSessionSaysHowManyWordsAreStillBeingPrepared(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+	require.NoError(t, err)
+	signals.Words[domain.WordItem("de", "kamin", "NOUN", "")] = domain.StudyPrimerSignal{Count: 2, First: 12}
+	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", signals.Source.BookID, signals.Words)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, nil)
+
+	sessionID := startPrimingSessionAs(t, h, cookies, csrf, "6000")
+	page := getAs(t, h, studyPrimingSessionPath("de", sessionID), cookies).Body.String()
+
+	assert.Contains(t, page, `id="study-priming-preparing"`)
+	assert.Contains(t, page, "1 more word in this span is still being prepared.")
+	assert.Contains(t, page, "Word 1 of 12", "the ready words are the session's cards")
 }

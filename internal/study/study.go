@@ -432,7 +432,7 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// neither lane holds the other's preparation window (ADR 0178 §6). It
 	// reserves its material first, so a word both lanes want is prepared with
 	// the Primer lane's lifted Read-text rule.
-	if err := s.planPrimerWords(ctx, owner, language, 5000 /* legacy preparation span, word tokens */, stream, progress, held, discarded, states, current); err != nil {
+	if err := s.planPrimerWords(ctx, owner, language, stream, progress, held, discarded, states, current); err != nil {
 		return err
 	}
 	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, places, current, pin, readingEvidence); err != nil {
