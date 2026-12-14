@@ -22,6 +22,14 @@
     "rules": {
       // `recommended` is deprecated in 2.6; `preset` selects the same baseline.
       "preset": "recommended",
+      "complexity": {
+        // Match the cognitive-complexity cap of 15 that Go (`gocognit`) and
+        // Python (`complexipy`) use, so every first-party language shares one
+        // limit. `noExcessiveLinesPerFunction` stays off: it flags the large
+        // wrapper functions that make up each script, which is how they are
+        // structured.
+        "noExcessiveCognitiveComplexity": "error"
+      },
       "suspicious": {
         // Biome assumes an ESM source type for `.js` files without a package.json
         // type, but these are classic browser scripts and Node CommonJS tests,

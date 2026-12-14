@@ -146,12 +146,17 @@
       });
     }
 
-    doc.addEventListener('keydown', (evt) => {
-      if (evt.defaultPrevented || evt.repeat || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.isComposing) return;
-      if (typing(evt.target)) return;
-      var key = keyName(evt);
+    // canShortcut reports whether a keydown is a plain, unclaimed key press
+    // outside a typing control, so a shortcut may act on it.
+    function canShortcut(evt) {
+      if (evt.defaultPrevented || evt.repeat || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.isComposing) return false;
+      if (typing(evt.target)) return false;
       // Space already activates a focused button, link or summary.
-      if (key === 'Space' && evt.target?.closest?.('a, button, summary')) return;
+      return !(keyName(evt) === 'Space' && evt.target?.closest?.('a, button, summary'));
+    }
+
+    // shortcutButton finds the enabled, visible button whose key matches.
+    function shortcutButton(key) {
       var button = null;
       shortcutButtons().forEach((candidate) => {
         if (button || candidate.dataset.studyKey !== key || candidate.disabled) return;
@@ -160,24 +165,38 @@
         if (candidate.closest?.('[hidden]')) return;
         button = candidate;
       });
-      if (!button) return;
-      evt.preventDefault();
+      return button;
+    }
+
+    function pressShortcut(button) {
       var form = button.form;
       if (form?.requestSubmit) {
         form.requestSubmit(button);
       } else {
         button.click();
       }
+    }
+
+    doc.addEventListener('keydown', (evt) => {
+      if (!canShortcut(evt)) return;
+      var button = shortcutButton(keyName(evt));
+      if (!button) return;
+      evt.preventDefault();
+      pressShortcut(button);
     });
 
-    doc.addEventListener('submit', (evt) => {
-      var form = evt.target;
-      if (!form) return;
-      if (form.matches?.(REVEAL_FORM_SELECTOR)) {
-        if (!revealAnswer(doc, history, form)) return;
-        evt.preventDefault();
-        return;
-      }
+    // revealSubmit claims a reveal form's submit when the page has the answer
+    // side, so it never navigates; otherwise the form submits normally.
+    function revealSubmit(evt, form) {
+      if (!form.matches?.(REVEAL_FORM_SELECTOR)) return false;
+      if (revealAnswer(doc, history, form)) evt.preventDefault();
+      return true;
+    }
+
+    // beginSubmit marks a Study action pending: a second answer is held back
+    // while one is in flight, and a submission another listener cancelled
+    // never leaves anything pending.
+    function beginSubmit(evt, form) {
       if (evt.defaultPrevented) return;
       if (pending) {
         evt.preventDefault();
@@ -186,6 +205,13 @@
       var scope = form.closest?.(SCOPE_SELECTOR);
       if (!scope) return;
       setPending(evt, scope, submitterOf(evt, form));
+    }
+
+    doc.addEventListener('submit', (evt) => {
+      var form = evt.target;
+      if (!form) return;
+      if (revealSubmit(evt, form)) return;
+      beginSubmit(evt, form);
     });
 
     doc.addEventListener('click', (evt) => {
