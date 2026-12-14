@@ -103,6 +103,12 @@ jobs:
       - name: Check CODEOWNERS coverage
         run: make check-codeowners-only
 
+      # mise.toml holds only min_version and a [tools] table of plain version
+      # strings (ADR 0189 §2). The check is pure shell and awk, so it runs here
+      # without mise, like the CODEOWNERS and ADR checks above.
+      - name: Check mise.toml shape
+        run: make check-mise-config-only
+
       # bin/mise is the only mise the build runs, so a version-only edit must
       # not leave its embedded checksums behind. Regenerating through the
       # committed script bootstraps the pinned mise into ~/.local/share/mise.
