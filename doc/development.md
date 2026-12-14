@@ -198,10 +198,9 @@ build tag is not analysed.
   tests under `internal/webapp/static/test/` with Node's built-in runner (Node
   from `make tools`, no npm packages), using a hand-rolled fake DOM.
   `make coverage` also writes `.tmp/coverage/js.lcov`, which SonarQube Cloud
-  reads. CI's Build and
-  test job runs the same suite through `make coverage-js` whenever a frontend
-  file changes, so the report reaches the pull-request analysis. List a new
-  test file in `JS_TESTS` in the Makefile.
+  reads. CI's Build and test job runs the same suite through `make coverage-js`
+  whenever a frontend file changes, so the report reaches the pull-request
+  analysis. List a new test file in `JS_TESTS` in the Makefile.
 
   First-party JavaScript is also linted and format-checked by a pinned Biome
   binary (`tools/biome.sh`, checksum-verified on download; not an npm

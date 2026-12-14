@@ -668,7 +668,8 @@ browser-smoke: tools
 # Documentation screenshots of My Books and Reading on an isolated stack (not
 # part of browser-smoke or CI). See e2e/screenshot/run.mjs. `screenshot-my-books-clean`
 # removes the screenshot project's containers and volumes.
-# Checked before any install or download so a missing prerequisite fails fast.
+# The Docker checks run before any Playwright install or download so a missing
+# prerequisite fails fast.
 SCREENSHOT_PREFLIGHT = docker info >/dev/null 2>&1 || { printf '%s\n' 'Docker is unavailable. Start the Docker daemon and make sure this user can run docker, then rerun.' >&2; exit 1; }; \
 	docker compose version >/dev/null 2>&1 || { printf '%s\n' 'Docker Compose v2 is unavailable. Install the Docker Compose plugin (v2.24.4 or newer) and rerun.' >&2; exit 1; }
 
