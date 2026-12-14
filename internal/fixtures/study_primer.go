@@ -53,12 +53,25 @@ func (s *Store) IdentityLookupCounts(_ context.Context, owner, language string, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
-	wanted := make(map[domain.StudyItem]bool, len(identities))
+	facts := s.resolvedLookupFactsLocked(owner, language)
+	counts := make(map[domain.StudyItem]int64)
 	for _, identity := range identities {
 		identity.Language = language
-		wanted[identity] = true
+		if count := facts[identity]; count > 0 {
+			counts[identity] = count
+		}
 	}
-	counts := make(map[domain.StudyItem]int64)
+	return counts, nil
+}
+
+// resolvedLookupFactsLocked counts each resolved Lookup word identity of the
+// learner in the language. Primer's Lookup counts and Screening's pre-screen
+// cancel both read this one fact; the rule they decide with stays in domain.
+// The fixture has no Book analysis behind a Lookup, so only a seeded resolution
+// counts. The caller holds s.mu.
+func (s *Store) resolvedLookupFactsLocked(owner, language string) map[domain.StudyItem]int64 {
+	language = canonicalization.NormalizeLanguage(language)
+	facts := make(map[domain.StudyItem]int64)
 	for _, stored := range s.lookups {
 		if stored.owner != owner || !stored.resolution.Resolved {
 			continue
@@ -67,13 +80,10 @@ func (s *Store) IdentityLookupCounts(_ context.Context, owner, language string, 
 			if canonicalization.NormalizeLanguage(identity.Language) != language {
 				continue
 			}
-			item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-			if wanted[item] {
-				counts[item]++
-			}
+			facts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
 		}
 	}
-	return counts, nil
+	return facts
 }
 
 // resolvedLookupIdentities are the word identities a resolved Lookup names: its

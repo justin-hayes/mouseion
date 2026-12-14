@@ -373,22 +373,11 @@ func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity 
 }
 
 // resolvedLookupOfLocked reports a resolved Lookup of the word, which cancels
-// its pre-screen (ADR 0190 §5). The caller holds s.mu.
+// its pre-screen (ADR 0190 §5). It reads the one resolved-Lookup fact the store
+// keeps (resolvedLookupFactsLocked). The caller holds s.mu.
 func (s *Store) resolvedLookupOfLocked(owner, language string, identity domain.StudyItem) bool {
-	for _, stored := range s.lookups {
-		if stored.owner != owner || !stored.resolution.Resolved {
-			continue
-		}
-		for _, resolved := range resolvedLookupIdentities(stored.resolution) {
-			if canonicalization.NormalizeLanguage(resolved.Language) != language {
-				continue
-			}
-			if domain.WordItem(language, resolved.CanonicalLemma, resolved.UPOS, resolved.LexicalDiscriminator) == identity {
-				return true
-			}
-		}
-	}
-	return false
+	identity.Language = canonicalization.NormalizeLanguage(identity.Language)
+	return s.resolvedLookupFactsLocked(owner, language)[identity] > 0
 }
 
 // screenedLocked reports whether the word was answered Already known on a
