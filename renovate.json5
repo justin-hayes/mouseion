@@ -33,6 +33,7 @@
     "mise",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
+    "custom.regex",
   ],
   // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
   // version as a trailing comment. Scoped here so Dockerfiles keep native tags
@@ -41,9 +42,18 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // Empty until #3994–#3998 add one entry per §8 pin; the first of those tickets
-  // also adds "custom.regex" to enabledManagers.
-  customManagers: [],
+  // Pins Renovate does not extract natively (ADR 0189 §8).
+  customManagers: [
+    {
+      customType: "regex",
+      description: "Playwright image in ci.yml (docker); grouped with @playwright/test so the tag and locked version move together",
+      managerFilePatterns: ["/^\\.github\\/workflows\\/ci\\.yml$/"],
+      matchStrings: ["PLAYWRIGHT_IMAGE: mcr\\.microsoft\\.com/playwright:(?<currentValue>v[0-9][0-9A-Za-z.-]*)(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?"],
+      depNameTemplate: "mcr.microsoft.com/playwright",
+      datasourceTemplate: "docker",
+      versioningTemplate: "docker",
+    },
+  ],
   packageRules: [
     // Per-manager minor+patch groups, using Dependabot's group names.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
@@ -57,6 +67,13 @@
     // mise.toml never disagree while regenerating nlp/uv.lock. minimumGroupSize
     // waits for both; the cutover removes the duplicate pin.
     { matchDepNames: ["uv", "astral-sh/uv"], groupName: "uv", minimumGroupSize: 2 },
+    {
+      description: "The Playwright image registry publishes no release timestamp, so the image is treated as stable; minimumGroupSize waits for @playwright/test's 3-day cooldown, keeping the tag and lockfile in step (see e2e/README.md)",
+      matchDepNames: ["@playwright/test", "mcr.microsoft.com/playwright"],
+      groupName: "playwright",
+      minimumGroupSize: 2,
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
     // The Go toolchain: go.mod's go directive and the Dockerfile's golang image
     // move together (tools/check-dockerfile-go.sh fails when the image is older).
     // minimumGroupSize waits for both updates, so a split PR cannot fail the check.

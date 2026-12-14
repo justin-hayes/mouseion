@@ -88,12 +88,16 @@ launch rather than skipping the project. The `Browser smoke` aggregate check
 still requires every shard to pass.
 
 Dependency and update policy: the image tag must equal the locked
-`@playwright/test` version. The `Verify Playwright image matches locked version`
-step fails CI if they differ. Bump `e2e/package.json`, `e2e/package-lock.json`,
-and the image tag and digest in the same change, and confirm the new image
-contains the browser builds that version expects. Image provisioning and pull
-time are part of the CI cost; compare end-to-end shard timings against the
-previous run before claiming a speedup.
+`@playwright/test` version. Renovate opens one `build(deps)` PR covering
+`e2e/package.json`, `e2e/package-lock.json`, and the image tag and digest in
+`.github/workflows/ci.yml` (the image is matched by a regex manager in
+`renovate.json5`), so the two never move separately; the image registry
+publishes no release timestamp, so the group waits for the npm package's
+three-day release age. When reviewing the PR, confirm the new image contains the
+browser builds that version expects. The `Verify Playwright image matches locked
+version` step still fails CI if they differ. Image provisioning and pull time
+are part of the CI cost; compare end-to-end shard timings against the previous
+run before claiming a speedup.
 
 The WebKit journey covers server-rendered sign-in and invalid-credential
 recovery, the authenticated shell and native language/navigation forms,

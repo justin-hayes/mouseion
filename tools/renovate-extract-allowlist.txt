@@ -4,7 +4,6 @@
 # tools/renovate-expected.txt; an entry Renovate now extracts fails as stale, so
 # delete it with the ticket that adds its manager or pin. The last ticket
 # deletes this file. ADR 0189 section 7.
-regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	LuaJIT/LuaJIT
 regex	Makefile	complexipy
 regex	Makefile	github.com/a-h/templ
