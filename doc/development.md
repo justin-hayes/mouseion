@@ -1110,6 +1110,7 @@ naming this section.
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
 | Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version` (once the cutover adds it), and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
 | Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
+| goldmark below 2 | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports `github.com/yuin/goldmark/v2`, which needs its own require, not this replace. |
 
 ### Manual bumps
 
