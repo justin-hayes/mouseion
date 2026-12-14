@@ -3758,6 +3758,7 @@ def test_greek_mediopassive_recovers_the_full_lemma_from_a_passive_form() -> Non
 
     recovered = sentence.tokens[0]
     assert recovered.canonical_lemma == "χάνομαι"
+    assert recovered.pos == "VERB", "the UPOS is not changed"
     assert recovered.raw_lemma == "χάνω", "the raw lemma is preserved"
     assert sentence.text == text, "the source text is never rewritten"
 
@@ -3774,6 +3775,20 @@ def test_greek_mediopassive_recovers_an_active_tagged_second_person_form() -> No
     for surface, active, headword in cases:
         sentence = _greek_stub_sentence(surface, [_greek_verb(surface, active, "Act")])
         assert sentence.tokens[0].canonical_lemma == headword, surface
+
+
+def test_greek_mediopassive_recovers_active_tagged_later_persons_and_imperfects() -> None:
+    """The ending read is not restricted to the second person (D6)."""
+    cases = [
+        ("χάνεται", "χάνω", "χάνομαι"),
+        ("βρίσκονται", "βρίσκω", "βρίσκομαι"),
+        ("χαιρόμουν", "χαίρω", "χαίρομαι"),
+        ("παντρεύονταν", "παντρεύω", "παντρεύομαι"),
+    ]
+    for surface, active, headword in cases:
+        sentence = _greek_stub_sentence(surface, [_greek_verb(surface, active, "Act")])
+        assert sentence.tokens[0].canonical_lemma == headword, surface
+        assert sentence.tokens[0].pos == "VERB", surface
 
 
 def test_greek_mediopassive_records_the_recovery_for_measurement() -> None:
@@ -3885,6 +3900,15 @@ def test_greek_mediopassive_headword_evidence_covers_the_closed_list() -> None:
     )
     rows = evidence_document["headwords"]
 
+    assert producer_module.GREEK_MEDIOPASSIVE_HEADWORDS == {
+        "βρίσκω": "βρίσκομαι",
+        "χάνω": "χάνομαι",
+        "παντρεύω": "παντρεύομαι",
+        "δυσκολεύω": "δυσκολεύομαι",
+        "χαίρω": "χαίρομαι",
+    }, "the closed list is exactly the five ADR 0188 §1 seeds"
+    assert "μεταφράζομαι" not in producer_module.GREEK_MEDIOPASSIVE_HEADWORDS.values()
+    assert "ντύνομαι" not in producer_module.GREEK_MEDIOPASSIVE_HEADWORDS.values()
     assert {row["active"]: row["headword"] for row in rows} == (
         producer_module.GREEK_MEDIOPASSIVE_HEADWORDS
     )

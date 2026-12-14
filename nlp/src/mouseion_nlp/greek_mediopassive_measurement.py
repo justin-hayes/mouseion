@@ -27,6 +27,9 @@ GENERATOR_COMMAND = (
 EXIT_OK = 0
 EXIT_SKIPPED = 3
 SPOT_CHECK_LIMIT = 80
+# The reviewed local copy's SHA-256. The generator writes the measured hash into
+# the report; the verdicts below are bound to this value.
+REVIEWED_CORPUS_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
 VOICE_PASSIVE = "voice-passive"
 MEDIOPASSIVE_ENDING = "mediopassive-ending"
 RULES = (VOICE_PASSIVE, MEDIOPASSIVE_ENDING)
@@ -67,6 +70,7 @@ class Measurement:
     sentence_count: int
     token_count: int
     recovery_count: int
+    lemma_change_count: int
     voice_passive_count: int
     mediopassive_ending_count: int
     headword_counts: tuple[tuple[str, int], ...]
@@ -135,6 +139,7 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
         sentence_count=len(corpus.sentences),
         token_count=tally.token_count,
         recovery_count=len(tally.rows),
+        lemma_change_count=sum(row.canonical_lemma != row.analyzer_lemma for row in tally.rows),
         voice_passive_count=sum(row.rule == VOICE_PASSIVE for row in tally.rows),
         mediopassive_ending_count=sum(row.rule == MEDIOPASSIVE_ENDING for row in tally.rows),
         headword_counts=tuple(sorted(tally.headword_counts.items())),
@@ -223,7 +228,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Sentences | {measurement.sentence_count} |",
         f"| Tokens | {measurement.token_count} |",
         f"| Recovered mediopassives | {measurement.recovery_count} |",
-        f"| … whose Full lemma differs from the analyzer lemma | {len(measurement.lemma_pairs)} |",
+        f"| … whose Full lemma differs from the analyzer lemma | {measurement.lemma_change_count} |",
     ]
     if measurement.reviewed_rows:
         precision = (
@@ -273,9 +278,20 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "rows in document order up to the cap; it is not a token-weighted",
             "estimate. The measured book is a 1922 katharevousa translation, not a",
             "modern prose sample, so the figures describe this text and not a",
-            "population. The verdicts are the committed reviewer judgement, bound to",
-            "the sample SHA-256; a regeneration reproduces the counts but never",
-            "re-judges them.",
+            "population. The reviewed list is deliberately the five seeds ADR 0188 §1",
+            "names; *χαίρω* is the formal active the analyzer wrongly prefers over",
+            "*χαίρομαι*, and the remaining dictionary candidates are compositional",
+            "passives or belong to the doublet table (§3). Every recovery in this",
+            "sample fired on `Voice=Pass`; the sample holds no active-tagged",
+            "mediopassive, so the written-ending rule's precision is unclaimed here.",
+            "A `Voice=Pass` participle of a listed active takes the Full lemma's",
+            "identity here; the lexicalised-participle headword is ADR 0188 §4's",
+            "separate list (#3952). A false positive is a token whose analyzer lemma",
+            "is itself wrong (a participle of another verb, say), so the Full lemma",
+            "follows the listed active although the token's identity cannot be",
+            "recovered from its lemma alone. The verdicts are the committed reviewer",
+            "judgement, bound to the sample SHA-256; a regeneration reproduces the",
+            "counts but never re-judges them.",
             "",
             "## Recovered Full Lemmas",
             "",
@@ -365,8 +381,3 @@ def run(input_path: Path, output_path: Path) -> int:
     output_path.write_text(report, encoding="utf-8")
     print(f"Wrote {output_path}")
     return EXIT_OK
-
-
-# The reviewed local copy's SHA-256. The generator writes the measured hash into
-# the report; set this after the first reviewed run binds the verdicts.
-REVIEWED_CORPUS_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"

@@ -24,7 +24,7 @@ stay untouched (ADR 0188 §1).
 | Sentences | 1680 |
 | Tokens | 38946 |
 | Recovered mediopassives | 14 |
-| … whose Full lemma differs from the analyzer lemma | 3 |
+| … whose Full lemma differs from the analyzer lemma | 14 |
 | Spot-check rows reviewed | 14 |
 | False positives in the reviewed rows | 1 |
 | Precision on the reviewed rows | 92.9% |
@@ -44,9 +44,20 @@ sample is deterministic: one occurrence of every recovered surface, then
 rows in document order up to the cap; it is not a token-weighted
 estimate. The measured book is a 1922 katharevousa translation, not a
 modern prose sample, so the figures describe this text and not a
-population. The verdicts are the committed reviewer judgement, bound to
-the sample SHA-256; a regeneration reproduces the counts but never
-re-judges them.
+population. The reviewed list is deliberately the five seeds ADR 0188 §1
+names; *χαίρω* is the formal active the analyzer wrongly prefers over
+*χαίρομαι*, and the remaining dictionary candidates are compositional
+passives or belong to the doublet table (§3). Every recovery in this
+sample fired on `Voice=Pass`; the sample holds no active-tagged
+mediopassive, so the written-ending rule's precision is unclaimed here.
+A `Voice=Pass` participle of a listed active takes the Full lemma's
+identity here; the lexicalised-participle headword is ADR 0188 §4's
+separate list (#3952). A false positive is a token whose analyzer lemma
+is itself wrong (a participle of another verb, say), so the Full lemma
+follows the listed active although the token's identity cannot be
+recovered from its lemma alone. The verdicts are the committed reviewer
+judgement, bound to the sample SHA-256; a regeneration reproduces the
+counts but never re-judges them.
 
 ## Recovered Full Lemmas
 

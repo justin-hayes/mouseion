@@ -122,6 +122,7 @@ def test_measure_counts_voice_passive_and_ending_recoveries() -> None:
     measurement = measure(corpus, recoveries)
 
     assert measurement.recovery_count == 2
+    assert measurement.lemma_change_count == 2
     assert measurement.voice_passive_count == 1
     assert measurement.mediopassive_ending_count == 1
     assert measurement.headword_counts == (("χάνομαι", 2),)

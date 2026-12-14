@@ -43,7 +43,9 @@ ARTIFACT_VERSION = "greek-mediopassive-headwords/1"
 DEFAULT_INDEX = Path("dictionary/dictionary-index.sqlite")
 DEFAULT_OUTPUT = Path("nlp/src/mouseion_nlp/greek_mediopassive_headwords.json")
 # The reviewed subset of the index's 517 candidates: the five seeds ADR 0188
-# §1 names. λυπάμαι and φοβάμαι are not here; the doublet table (§3) owns them.
+# §1 names. The sourcing pass adds nothing else: the rest are compositional
+# passives, and λυπάμαι/φοβάμαι are owned by the doublet table (§3). χαίρω is
+# the formal active the analyzer wrongly prefers over χαίρομαι's own identity.
 REVIEWED_HEADWORDS = (
     "βρίσκομαι",
     "χάνομαι",
