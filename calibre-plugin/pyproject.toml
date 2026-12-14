@@ -1,14 +1,55 @@
 # Settings for the Calibre plugin's own ruff and pytest; the plugin runs inside
 # Calibre's bundled interpreter, not the NLP environment.
 [tool.ruff]
+# Calibre's bundled interpreter, so the plugin stays on 3.10, and its lines
+# are wider than the NLP service's 100 columns.
 line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S", "PT"]
+# The plugin's existing E, F, I, B, UP, S and PT, plus the NLP service's
+# additions: unused arguments, blind excepts, comprehensions, naming, PIE, the
+# pylint size limits, RUF and SIM. C90 (mccabe complexity) is deliberately
+# absent: cognitive complexity is the only complexity score, and complexipy
+# covers this plugin's sources in `make python-complexity`.
+select = [
+    "E", "F",
+    "ARG",  # unused arguments
+    "B",    # flake8-bugbear
+    "BLE",  # blind except
+    "C4",   # comprehensions
+    "I",    # import sorting
+    "N",    # pep8-naming
+    "PIE",
+    "PLR0911",  # too many return statements
+    "PLR0912",  # too many branches
+    "PLR0913",  # too many arguments
+    "PLR0915",  # too many statements
+    "PT",   # pytest style
+    "RUF",
+    "S",    # flake8-bandit security
+    "SIM",  # simplify
+    "UP",   # pyupgrade
+]
+
+[tool.ruff.lint.pylint]
+# Ruff's defaults for the complexity rules (PLR0911/0912/0913/0915), recorded as
+# in nlp/pyproject.toml so a change is deliberate: a function that genuinely
+# needs more carries a justified noqa instead of a raised limit.
+max-args = 5
+max-branches = 12
+max-returns = 6
+max-statements = 50
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+# Test fakes match production signatures without using every argument, and
+# pytest's bare asserts are the test idiom (S101 would flag every one).
+"tests/**" = ["ARG", "S101"]
+# The Qt fakes must keep Qt's camelCase method names (addRow, setText,
+# setEchoMode, setEnabled) so the plugin can call them as it calls Qt; N802 asks
+# for snake_case. _pyqtSignal likewise mirrors Qt's pyqtSignal, and N801 asks
+# for CapWords.
+"tests/conftest.py" = ["N801", "N802"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

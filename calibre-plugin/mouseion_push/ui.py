@@ -72,7 +72,13 @@ class MouseionPushAction(InterfaceAction):
         info_dialog(self.gui, SEND_LABEL, summarize(job.result), show=True)
 
 
-def _send_job(settings, books, notifications=None, abort=None, log=None):
+def _send_job(
+    settings,
+    books,
+    notifications=None,
+    abort=None,
+    log=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this log
+):
     return run_push(settings, books, notifications=notifications, abort=abort)
 
 

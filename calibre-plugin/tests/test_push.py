@@ -2,6 +2,7 @@ import email
 import io
 import json
 import urllib.error
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,11 @@ def _answering(*steps):
         return _Response(json.dumps(step).encode())
 
     return urlopen, seen
+
+
+def _sender(urlopen, sleep=lambda _: None):
+    """A send_book bound to the test's transport, for run_push."""
+    return partial(send_book, urlopen=urlopen, sleep=sleep)
 
 
 @pytest.mark.parametrize("path", CONTRACT, ids=lambda p: p.stem)
@@ -212,7 +218,7 @@ def test_rejected_credentials_are_an_error_without_retry(tmp_path):
 def test_a_book_with_no_epub_is_skipped_without_a_request(tmp_path):
     urlopen, seen = _answering()
 
-    outcomes = run_push(SETTINGS, [_book(tmp_path, epub=False)], urlopen=urlopen, sleep=lambda _: None)
+    outcomes = run_push(SETTINGS, [_book(tmp_path, epub=False)], send=_sender(urlopen))
 
     assert [o.kind for o in outcomes] == [NO_EPUB]
     assert seen == []
@@ -235,9 +241,7 @@ def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
             return self.calls > 1
 
     books = [_book(tmp_path), _book(tmp_path), _book(tmp_path)]
-    outcomes = run_push(
-        SETTINGS, books, notifications=Notifications(), abort=Abort(), urlopen=urlopen, sleep=lambda _: None
-    )
+    outcomes = run_push(SETTINGS, books, notifications=Notifications(), abort=Abort(), send=_sender(urlopen))
 
     assert [o.kind for o in outcomes] == ["added", "cancelled", "cancelled"]
     assert len(seen) == 1
@@ -247,7 +251,7 @@ def test_the_job_sends_each_book_reports_progress_and_stops_on_abort(tmp_path):
 def test_rejected_credentials_stop_the_remaining_books(tmp_path):
     urlopen, seen = _answering(_http_error(401))
 
-    outcomes = run_push(SETTINGS, [_book(tmp_path), _book(tmp_path)], urlopen=urlopen, sleep=lambda _: None)
+    outcomes = run_push(SETTINGS, [_book(tmp_path), _book(tmp_path)], send=_sender(urlopen))
 
     assert [o.kind for o in outcomes] == ["unauthorized", "cancelled"]
     assert len(seen) == 1

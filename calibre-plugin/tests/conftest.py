@@ -52,13 +52,10 @@ class _Dispatcher:
 
 
 class _ThreadedJob:
-    def __init__(self, name, description, func, args, kwargs, callback, killable=True):
-        self.name = name
-        self.description = description
-        self.func = func
-        self.args = args
-        self.kwargs = kwargs
-        self.callback = callback
+    """Calibre's ThreadedJob: the six job fields, then whether it can be killed."""
+
+    def __init__(self, *spec, killable=True):
+        self.name, self.description, self.func, self.args, self.kwargs, self.callback = spec
         self.killable = killable
 
 

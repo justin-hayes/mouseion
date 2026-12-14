@@ -43,6 +43,6 @@ def check_connection(settings, urlopen=urllib.request.urlopen) -> ConnectionResu
         return ConnectionResult(False, f"Could not reach Mouseion: {error.reason}")
     except (OSError, ValueError, KeyError, TypeError):
         return ConnectionResult(False, "That address did not answer like Mouseion.")
-    if expected > PLUGIN_VERSION:
-        return ConnectionResult(True, f"Connected. {UPDATE_AVAILABLE}.", update_available=True)
-    return ConnectionResult(True, "Connected to Mouseion.")
+    update_available = expected > PLUGIN_VERSION
+    message = f"Connected. {UPDATE_AVAILABLE}." if update_available else "Connected to Mouseion."
+    return ConnectionResult(True, message, update_available=update_available)
