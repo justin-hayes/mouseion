@@ -86,7 +86,9 @@ def derive(entries: dict[str, list[tuple[str, list[dict]]]]) -> dict[str, str]:
         key = greek_lemma_repair_key(lemma)
         if " " in key or not key.isalpha():
             continue
-        value = monotonic_greek(unicodedata.normalize("NFC", lemma)).casefold()
+        value = unicodedata.normalize(
+            "NFC", monotonic_greek(unicodedata.normalize("NFC", lemma)).casefold()
+        )
         if not value.isalpha() or value != value.lower():
             continue
         candidates[_bare_key(value)].add(value)

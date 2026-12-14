@@ -10,7 +10,7 @@ lemma and UPOS are what the tagger made of the normalised input.
 ## Provenance
 
 - Source: [Βέρθερος: Μυθιστόρημα](https://www.gutenberg.org/ebooks/36850) — SHA-256 `8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e`
-- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `a4167123c6050269c47f6087624a09dc733fbdfca34486645174d88a906e0e89`
+- Source: [golden corpus](nlp/tests/testdata/greek_golden_corpus.json) — SHA-256 `6c10a630a66f466d30f260b3794c81e1eb784eb2c2437bc85e7929aa0ad71f44`
 - Stanza version: `stanza-1.15.0-gdt-accurate`
 - Regenerate: `PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_greek_tagging_input.py --input <local Greek prose>`
 - The measured novel is not committed; the SHA-256 above identifies the
@@ -23,16 +23,21 @@ lemma and UPOS are what the tagger made of the normalised input.
 
 | Measure | Count |
 | --- | ---: |
-| Sentences | 1685 |
-| Tokens | 38987 |
+| Sentences | 1684 |
+| Tokens | 38986 |
 | All-caps tokens | 43 |
 | … with a restored accent | 18 |
 | … left unaccented (ambiguous or unknown) | 25 |
 | Polytonic tokens | 9 |
-| Tokens whose surface and offset survived | 52 |
+| Tokens whose surface and offset survived | 51 |
 | Spot-check rows reviewed | 52 |
-| False positives in the reviewed rows | 11 |
-| Precision on the reviewed rows | 78.8% |
+| False positives in the reviewed rows | 10 |
+| Precision on the reviewed rows | 80.8% |
+
+| Kind | Reviewed | False positives | Precision |
+| --- | ---: | ---: | ---: |
+| all-caps | 43 | 9 | 79.1% |
+| polytonic | 9 | 1 | 88.9% |
 
 A row is one token whose written form is all-caps or polytonic. The
 normalised column is the exact text the tagger read at the token's
@@ -47,6 +52,33 @@ headings, not its running text, are what this report measures; the
 polytonic rows come from the reviewed golden corpus. The verdicts are
 the committed reviewer judgement, bound to the sources' SHA-256; a
 regeneration reproduces the counts but never re-judges them.
+
+## Decision
+
+This ticket ships the tagging-input normalisation. Polytonic words get
+the mechanical fold (grave and perispomeni to acute, breathings and iota
+subscript dropped); an atonic word takes the dictionary's unaccented
+spelling instead (καὶ → και, τὸ → το, στὰ → στα) because the tagger
+otherwise loses it. An all-caps word keeps a sentence-initial capital so
+the Greek sentence-boundary merge does not read it as a continuation.
+The fallback (an all-caps sentence without terminal punctuation is not
+vocabulary evidence) was not implemented because it cannot reach the
+punctuated all-caps targets this ticket must repair: or-02 ends with a
+period and or-03 with a question mark and a period. The remaining false
+positives are accepted limits of the pinned tagger rather than of the
+input: an ambiguous key is deliberately left unaccented (ΠΟΥ, ΚΑΝΕΙΣ,
+τὸ), the source has a typographical error, a Katharevousa form is
+outside the index, and Greek has no pinned NER for a name.
+
+Five reviewed golden-corpus targets still do not match their reviewed
+label and stay allowlisted as accepted model limits: the ambiguous
+all-caps keys ΚΑΝΕΙΣ and ΠΟΥ, the contextual pronoun τὸ, the modal ΘΑ
+(AUX against the reviewed PART), and the mediopassive ΒΡΙΣΚΕΤΑΙ, whose
+βρίσκομαι identity is #3951's policy. The ticket decided the input for
+the first three and removed their pending-policy markers; the other
+two remain pending on their own tickets. A decomposed (NFD) source is
+left as it is rather than recomposed, because recomposition would move
+every later source offset.
 
 ## Reviewed Spot Checks
 
@@ -84,23 +116,23 @@ regeneration reproduces the counts but never re-judges them.
 | golden corpus | 2 | `ΒΡΙΣΚΕΤΑΙ` | `βρίσκεται` | VERB `βρίσκω` | `βρίσκω` | ok |
 | sample | 10 | `ΕΓΚΥΚΛΟΠΑΙΔΙΚΗ` | `Εγκυκλοπαιδικη` | VERB `εγκυκλοπαιδίζω` | `εγκυκλοπαιδίζω` | false positive |
 | sample | 10 | `ΒΙΒΙΒΛΙΟΘΗΚΗ` | `βιβιβλιοθηκη` | VERB `βιβιβλιοθηκώ` | `βιβιβλιοθηκώ` | false positive |
-| sample | 12 | `ΓΚΑΙΤΕ` | `γκαιτε` | X `γκαιτε` | `γκαιτε` | ok |
-| sample | 12 | `ΒΕΡΘΕΡΟΣ` | `βερθερος` | ADJ `βερθερος` | `βερθεροσ` | false positive |
-| sample | 13 | `ΜΥΘΙΣΤΟΡΗΜΑ` | `μυθιστόρημα` | NOUN `μυθιστόρημα` | `μυθιστόρημα` | ok |
-| sample | 14 | `ΜΕΤΑΦΡΑΣΙΣ` | `μεταφρασις` | NOUN `μεταφρασις` | `μεταφρασισ` | false positive |
+| sample | 12 | `ΓΚΑΙΤΕ` | `ΓΚΑΙΤΕ` | NOUN `ΓΚΑΙΤΕ` | `γκαιτε` | ok |
+| sample | 12 | `ΒΕΡΘΕΡΟΣ` | `Βερθερος` | PROPN `Βερθερος` | `βερθεροσ` | ok |
+| sample | 13 | `ΜΥΘΙΣΤΟΡΗΜΑ` | `Μυθιστόρημα` | NOUN `μυθιστόρημα` | `μυθιστόρημα` | ok |
+| sample | 14 | `ΜΕΤΑΦΡΑΣΙΣ` | `Μεταφρασις` | PROPN `Μεταφρασις` | `μεταφρασισ` | false positive |
 | sample | 15 | `ΑΡΕΤΑ` | `Αρετα` | X `Αρετα` | `αρετα` | ok |
-| sample | 16 | `ΕΝ` | `εν` | ADP `εν` | `εν` | ok |
+| sample | 16 | `ΕΝ` | `Εν` | ADP `εν` | `εν` | ok |
 | sample | 16 | `ΑΘΗΝΑΙΣ` | `αθήναις` | NOUN `άθηνα` | `άθηνα` | ok |
-| sample | 17 | `ΝΕΑ` | `νέα` | ADJ `νέος` | `νέοσ` | ok |
+| sample | 17 | `ΝΕΑ` | `Νέα` | ADJ `νέος` | `νέοσ` | ok |
 | sample | 17 | `ΕΚΔΟΤΙΚΗ` | `εκδοτικη` | ADJ `εκδοτικός` | `εκδοτικόσ` | ok |
 | sample | 17 | `ΕΤΑΙΡΙΑ` | `εταιρία` | NOUN `εταιρία` | `εταιρεία` | ok |
-| sample | 17 | `ΧΡΗΣΤΟΥ` | `χρηστου` | NOUN `χρήστος` | `χρήστοσ` | ok |
-| sample | 17 | `ΦΕΞΗ` | `φεξη` | PROPN `φεξη` | `φεξη` | ok |
-| sample | 17 | `ΒΑΣ` | `βας` | PROPN `βας` | `βασ` | ok |
-| sample | 18 | `ΚΟΜΠΟΥΓΙΑ` | `Κομπουγια` | PROPN `Κομπουγια` | `κομπουγια` | ok |
-| sample | 20 | `ΒΕΡΘΕΡΟΣ` | `βερθερος` | ADJ `βερθερος` | `βερθεροσ` | false positive |
-| sample | 21 | `ΒΙΒΛΙΟΝ` | `βιβλιον` | NOUN `βιβλιον` | `βιβλιον` | ok |
-| sample | 21 | `ΠΡΩΤΟΝ` | `πρώτον` | ADV `πρώτον` | `πρώτον` | false positive |
-| sample | 848 | `ΒΙΒΛΙΟΝ` | `Βιβλιον` | NOUN `βιβλιον` | `βιβλιον` | ok |
-| sample | 848 | `ΔΕΥΤΕΡΟΝ` | `δεύτερον` | ADV `δεύτερος` | `δεύτεροσ` | false positive |
-| sample | 1672 | `ΤΕΛΟΣ` | `Τέλος` | ADV `τέλος` | `τέλοσ` | false positive |
+| sample | 17 | `ΧΡΗΣΤΟΥ` | `Χρηστου` | X `Χρηστου` | `χρηστου` | ok |
+| sample | 17 | `ΦΕΞΗ` | `φεξη` | X `φεξη` | `φεξη` | ok |
+| sample | 17 | `ΒΑΣ` | `ΒΑΣ.` | NOUN `ΒΑΣ.` | `βασ` | ok |
+| sample | 17 | `ΚΟΜΠΟΥΓΙΑ` | `Κομπουγια` | PROPN `Κομπουγια` | `κομπουγια` | ok |
+| sample | 19 | `ΒΕΡΘΕΡΟΣ` | `Βερθερος` | ADJ `βερθερος` | `βερθεροσ` | false positive |
+| sample | 20 | `ΒΙΒΛΙΟΝ` | `Βιβλιον` | NOUN `βιβλιον` | `βιβλιον` | ok |
+| sample | 20 | `ΠΡΩΤΟΝ` | `πρώτον` | ADV `πρώτον` | `πρώτον` | false positive |
+| sample | 847 | `ΒΙΒΛΙΟΝ` | `Βιβλιον` | NOUN `βιβλιον` | `βιβλιον` | ok |
+| sample | 847 | `ΔΕΥΤΕΡΟΝ` | `δεύτερον` | ADV `δεύτερος` | `δεύτεροσ` | false positive |
+| sample | 1671 | `ΤΕΛΟΣ` | `Τέλος` | ADV `τέλος` | `τέλοσ` | false positive |

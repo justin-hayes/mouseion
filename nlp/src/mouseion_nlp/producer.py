@@ -4161,9 +4161,7 @@ class Producer:
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
-        text = sentence.text
-        if original_text is not None and 0 <= start <= end <= len(original_text):
-            text = original_text[start:end]
+        text = self._original_sentence_text(sentence, original_text) or sentence.text
         return normalized_corpus_pb2.Sentence(
             text=text,
             tokens=tokens,
@@ -4171,6 +4169,34 @@ class Producer:
             multiword_tokens=multiword_tokens,
             named_entities=named_entities,
         )
+
+    @staticmethod
+    def _original_sentence_text(sentence: Any, original_text: str | None) -> str | None:
+        """Return a Greek sentence's text from the original source, by span.
+
+        The span covers every tokenizer token, including one whose word the
+        producer later rejects, so a dropped word cannot shorten the card text.
+        """
+        if original_text is None:
+            return None
+        spans = []
+        for token in sentence.tokens:
+            token_start = getattr(token, "start_char", None)
+            token_end = getattr(token, "end_char", None)
+            if token_start is None or token_end is None:
+                words = getattr(token, "words", None) or []
+                if not words:
+                    continue
+                token_start = getattr(words[0], "start_char", None)
+                token_end = getattr(words[-1], "end_char", None)
+            if token_start is not None and token_end is not None:
+                spans.append((token_start, token_end))
+        if not spans:
+            return None
+        first, last = min(pair[0] for pair in spans), max(pair[1] for pair in spans)
+        if not 0 <= first <= last <= len(original_text):
+            return None
+        return original_text[first:last]
 
     @staticmethod
     def _sentence_words(
@@ -4194,7 +4220,9 @@ class Producer:
                     start = getattr(token, "start_char", 0)
                 if end is None:
                     end = getattr(token, "end_char", start + len(word.text))
-                surface = Producer._written_surface(word, start, end, original_text, tagging_text)
+                surface = Producer._written_surface(
+                    token, word, start, end, original_text, tagging_text
+                )
                 lemma = word.lemma or word.text
                 primary_lemma = _primary_lemma(lemma)
                 if not primary_lemma:
@@ -4207,7 +4235,8 @@ class Producer:
         return words
 
     @staticmethod
-    def _written_surface(
+    def _written_surface(  # noqa: PLR0913 - span, source and tagged text are one lookup
+        token: Any,
         word: Any,
         start: int,
         end: int,
@@ -4228,6 +4257,11 @@ class Producer:
             and tagging_text[start:end] == word.text
         ):
             return _clean_surface(original_text[start:end])
+        if original_text is not None and tagging_text is not None and len(token.words) == 1:
+            logger.warning(
+                "Greek surface span does not slice the tagged text; keeping the analyzer text",
+                extra={"start_char": start, "end_char": end, "surface": word.text},
+            )
         return _clean_surface(word.text)
 
     def _sentence_tokens(

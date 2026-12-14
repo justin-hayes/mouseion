@@ -228,6 +228,6 @@ def test_run_measures_the_sample_and_corpus_entries(
 
     assert calls == ["ΕΙΝΑΙ", "ΧΩΡΑ"]
     report = output.read_text(encoding="utf-8")
-    assert "or-02" not in report
+    assert "| or-02 |" not in report
     assert "golden corpus" in report
     assert "Tokens | 2" in report

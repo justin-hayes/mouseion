@@ -90,6 +90,34 @@ def test_a_sentence_start_after_an_opening_quote_keeps_its_capital() -> None:
     assert normalize_tagging_input("«ΚΑΝΕΙΣ»", {}) == "«Κανεις»"
 
 
+def test_an_all_caps_acronym_inside_mixed_case_prose_stays_as_printed() -> None:
+    source = "Η ΗΠΑ και το ΝΑΤΟ συζητούν."
+
+    assert normalize_tagging_input(source, {}) == source
+
+
+def test_a_run_of_all_caps_words_is_one_heading() -> None:
+    assert normalize_tagging_input("ΗΠΑ ΝΑΤΟ", {}) == "Ηπα νατο"
+
+
+def test_a_single_all_caps_word_after_a_newline_is_a_heading() -> None:
+    assert normalize_tagging_input("κείμενο\nΒΕΡΘΕΡΟΣ", {}) == "κείμενο\nΒερθερος"
+
+
+def test_a_mapping_that_would_shift_an_offset_is_ignored() -> None:
+    assert normalize_tagging_input("καὶ", {"και": "καιι"}) == "καί"
+
+
+def test_a_dictionary_accent_does_not_override_the_mechanical_fold() -> None:
+    # Polytonic grave and perispomeni become acute; only an atonic dictionary
+    # spelling overrides the mechanical fold.
+    assert normalize_tagging_input("ψωμὶ", {"ψωμι": "ψώμι"}) == "ψωμί"
+
+
+def test_a_title_case_polytonic_word_keeps_its_capital() -> None:
+    assert normalize_tagging_input("Τὸ μοίρασε", {"το": "το"}) == "Το μοίρασε"
+
+
 def test_a_polytonic_dictionary_word_restores_its_final_sigma() -> None:
     assert normalize_tagging_input("γειτονιᾶς", {"γειτονιασ": "γειτονιάσ"}) == "γειτονιάς"
 

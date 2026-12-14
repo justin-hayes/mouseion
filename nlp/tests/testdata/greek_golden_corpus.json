@@ -23759,8 +23759,7 @@
         56,
         59
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΞΕΡΕΙ",
@@ -23800,8 +23799,7 @@
         39,
         45
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "ΔΕΝ",
@@ -25315,8 +25313,7 @@
         30,
         32
        ],
-       "vocabulary": false,
-       "pending_policy": true
+       "vocabulary": false
       },
       {
        "form": "μοίρασε",

@@ -93,7 +93,7 @@ def monotonic_greek(value: str) -> str:
 def _restored_word(lowered: str, restorations: Mapping[str, str]) -> str:
     """Return a lowercased all-caps word with its dictionary spelling."""
     restored = restorations.get(_strip_accents(lowered))
-    if restored is None:
+    if restored is None or len(restored) != len(lowered):
         return lowered
     # The dictionary keys its headwords with a folded sigma. A word that ends
     # the lowercased run gets the orthographic final sigma back.
@@ -112,8 +112,11 @@ def _dictionary_word(word: str, restorations: Mapping[str, str]) -> str:
     keeps the mechanical fold, so an accent the source carries is never
     discarded.
     """
-    restored = restorations.get(_strip_accents(word))
-    if restored is None:
+    bare = _strip_accents(word)
+    restored = restorations.get(bare)
+    if restored is None or restored != bare or len(restored) != len(word):
+        # A dictionary-accented form is the mechanical fold's business; only an
+        # atonic dictionary spelling overrides the grave/perispomeni fold.
         return word
     if restored.endswith("\u03c3"):
         return restored[:-1] + "\u03c2"
@@ -123,7 +126,7 @@ def _dictionary_word(word: str, restorations: Mapping[str, str]) -> str:
 def _starts_sentence(text: str, start: int) -> bool:
     """Report whether a word at ``start`` begins a sentence or a new line."""
     index = start - 1
-    while index >= 0 and (text[index].isspace() or text[index] in _OPENERS):
+    while index >= 0 and (text[index] in " \t\r" or text[index] in _OPENERS):
         index -= 1
     return index < 0 or text[index] in _SENTENCE_END
 
@@ -137,25 +140,50 @@ def _fold_polytonic_words(text: str, restorations: Mapping[str, str]) -> str:
         if not has_polytonic(text[start:end]):
             continue
         replacement = _dictionary_word(match.group(), restorations)
-        if text[start].isupper() and _starts_sentence(text, start):
+        if text[start:end].isupper():
+            if _starts_sentence(text, start):
+                replacement = replacement[:1].upper() + replacement[1:]
+        elif text[start].isupper():
             replacement = replacement[:1].upper() + replacement[1:]
         characters[start:end] = replacement
     return "".join(characters)
 
 
+def _all_caps_matches(text: str) -> list[re.Match[str]]:
+    """Return the all-caps Greek words a heading or sentence start introduces.
+
+    A lone all-caps word inside mixed-case prose is an acronym (*ΗΠΑ*,
+    *ΝΑΤΟ*), not a heading, and stays as printed. A word is normalised when it
+    starts a sentence or line, or when it is part of a run of consecutive
+    all-caps words separated only by whitespace.
+    """
+    matches = [
+        match
+        for match in _ALL_CAPS_WORD.finditer(text)
+        if not (match.start() > 0 and _is_greek_letter(text[match.start() - 1]))
+        and not (match.end() < len(text) and _is_greek_letter(text[match.end()]))
+    ]
+    selected = []
+    for ordinal, match in enumerate(matches):
+        before = matches[ordinal - 1].end() if ordinal > 0 else None
+        after = matches[ordinal + 1].start() if ordinal + 1 < len(matches) else None
+        in_run = (before is not None and text[before : match.start()].isspace()) or (
+            after is not None and text[match.end() : after].isspace()
+        )
+        if in_run or _starts_sentence(text, match.start()):
+            selected.append(match)
+    return selected
+
+
 def _fold_all_caps_words(text: str, restorations: Mapping[str, str]) -> str:
-    """Lowercase every all-caps Greek word, restoring its dictionary spelling.
+    """Lowercase a heading's all-caps run, restoring its dictionary spelling.
 
     A word that begins a sentence keeps an initial capital, so the Greek
     sentence-boundary merge does not read it as a lower-case continuation.
     """
     characters = list(text)
-    for match in _ALL_CAPS_WORD.finditer(text):
+    for match in _all_caps_matches(text):
         start, end = match.span()
-        if start > 0 and _is_greek_letter(text[start - 1]):
-            continue
-        if end < len(text) and _is_greek_letter(text[end]):
-            continue
         restored = _restored_word(match.group().lower(), restorations)
         if _starts_sentence(text, start):
             restored = restored[:1].upper() + restored[1:]
