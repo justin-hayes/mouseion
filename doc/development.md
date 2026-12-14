@@ -1083,8 +1083,8 @@ changes its line.
 | `uv` | `uv` in `mise.toml` | `mise.toml` is now uv's only source of truth; keep `nlp/Dockerfile`'s `uv==` pin equal by hand (see "Manual bumps"). The group rule in `renovate.json5` still names the removed `astral-sh/uv` member and will be cleaned up in a follow-up, so no grouped uv update arrives until then. |
 | `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay below 1.28 (see "Holds"). |
 
-Each group waits until all its members have an update (`minimumGroupSize`), so
-a group never arrives half done.
+Each group waits until at least two of its members have an update
+(`minimumGroupSize: 2`), so a group never arrives half done.
 
 ### Pull requests a maintainer finishes
 
