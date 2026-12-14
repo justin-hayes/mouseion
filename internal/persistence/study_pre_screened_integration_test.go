@@ -4,6 +4,7 @@ package persistence
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,21 +59,23 @@ func preScreenReadyMaterial(t *testing.T, ctx context.Context, store *PostgresSt
 
 // preScreenedBook seeds one German sentence in a Book and returns the
 // occurrence of each word in it.
-func preScreenedBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, suffix string) []domain.StudyOccurrenceRef {
+func preScreenedBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, suffix string) (*upcomingBook, []domain.StudyOccurrenceRef) {
 	t.Helper()
-	const text = "Haus Hund"
+	const text = "Haus Hund Tisch"
 	unit := concordanceUnit(0, "chapter", text, 0, uint64(len(text)))
 	book := newUpcomingBook(t, ctx, store, owner, suffix, "reading", []domain.ExtractedUnit{unit}, []concordanceSentence{
 		upcomingSentence("epub-unit-v1:0:chapter", 0, 0, text,
 			concordanceToken{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Start: 0, End: 4},
 			concordanceToken{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Start: 5, End: 9},
+			concordanceToken{Surface: "Tisch", Lemma: "tisch", Upos: "NOUN", Dependency: "root", Start: 10, End: 15},
 		),
 	})
 	unitID, start, end := book.sentenceBounds(t, 0)
 	book.placeReadSpan(t, unitID, start, end, 30, time.Now().UTC().Add(-time.Hour))
-	return []domain.StudyOccurrenceRef{
+	return book, []domain.StudyOccurrenceRef{
 		{BookID: book.book.ID, AnalysisRunID: book.runID, CorpusID: book.corpus, SentenceOrdinal: 0, TokenOrdinal: 0},
 		{BookID: book.book.ID, AnalysisRunID: book.runID, CorpusID: book.corpus, SentenceOrdinal: 0, TokenOrdinal: 1},
+		{BookID: book.book.ID, AnalysisRunID: book.runID, CorpusID: book.corpus, SentenceOrdinal: 0, TokenOrdinal: 2},
 	}
 }
 
@@ -140,7 +143,7 @@ func TestRecordStudyPreScreenedEntrancesWritesScreeningShape(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "pre-screened-entry")
 	require.NoError(t, err)
-	preScreenedBook(t, ctx, store, owner.ID, "entry")
+	_, _ = preScreenedBook(t, ctx, store, owner.ID, "entry")
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	preScreenWord(t, ctx, store, owner.ID, now, haus)
@@ -185,7 +188,7 @@ func TestRecordStudyPreScreenedEntrancesKeepsAReadMaterialAndReplacesAnother(t *
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "pre-screened-material")
 	require.NoError(t, err)
-	occurrences := preScreenedBook(t, ctx, store, owner.ID, "material")
+	_, occurrences := preScreenedBook(t, ctx, store, owner.ID, "material")
 	haus, hund := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", "")
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	read := occurrences[0]
@@ -242,17 +245,22 @@ func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "pre-screened-cancel")
 	require.NoError(t, err)
-	occurrences := preScreenedBook(t, ctx, store, owner.ID, "cancel")
-	haus, hund := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", "")
+	_, occurrences := preScreenedBook(t, ctx, store, owner.ID, "cancel")
+	haus, hund, tisch := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", ""), domain.WordItem("de", "tisch", "NOUN", "")
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	hausMaterial, created, err := store.ReserveStudyMaterial(ctx, owner.ID, haus)
+	require.NoError(t, err)
+	require.True(t, created)
+	tischMaterial, created, err := store.ReserveStudyMaterial(ctx, owner.ID, tisch)
 	require.NoError(t, err)
 	require.True(t, created)
 	hundMaterial := preScreenReadyMaterial(t, ctx, store, owner.ID, hund, occurrences[1])
 	_, err = store.IntroduceStudyWord(ctx, owner.ID, "de", now, domain.StudyBatchItem{StudyItem: hund, MaterialID: hundMaterial})
 	require.NoError(t, err)
 	preScreenWithMaterials(t, ctx, store, owner.ID, now, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: hausMaterial}, {StudyItem: hund, MaterialID: hundMaterial},
+		{StudyItem: haus, MaterialID: hausMaterial},
+		{StudyItem: hund, MaterialID: hundMaterial},
+		{StudyItem: tisch, MaterialID: tischMaterial},
 	})
 
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "pre-screened-cancel-device", "keyhash")
@@ -271,13 +279,15 @@ func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.
 	assert.False(t, domain.StudyPreScreenedEnters(byIdentity[haus]), "a looked-up word lapses")
 	assert.True(t, byIdentity[hund].InStudy, "the introduced word is in study")
 	assert.False(t, domain.StudyPreScreenedEnters(byIdentity[hund]), "a studied word is untouched")
+	assert.True(t, domain.StudyPreScreenedEnters(byIdentity[tisch]), "the Encounter-only control word enters")
 
-	entered, err := store.RecordStudyPreScreenedEntrances(ctx, owner.ID, "de", []domain.StudyItem{haus, hund}, now)
+	entered, err := store.RecordStudyPreScreenedEntrances(ctx, owner.ID, "de", []domain.StudyItem{haus, hund, tisch}, now)
 	require.NoError(t, err)
-	assert.Empty(t, entered, "both words are ineligible")
+	require.Equal(t, []domain.StudyPreScreenedEntrance{{StudyItem: tisch}}, entered,
+		"the Lookup, not a missing Encounter, blocks the looked-up word in the same plan")
 	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Len(t, progress, 1, "only the ordinary introduction remains")
+	assert.Len(t, progress, 2, "only the ordinary introduction and the control word are in study")
 	var placeholders int
 	require.NoError(t, store.Pool().QueryRow(ctx, `
 SELECT count(*) FROM study_material
@@ -315,7 +325,7 @@ func TestRecordStudyPreScreenedEntrancesSharesScreeningFirstReviewDay(t *testing
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "pre-screened-spread")
 	require.NoError(t, err)
-	preScreenedBook(t, ctx, store, owner.ID, "spread")
+	_, _ = preScreenedBook(t, ctx, store, owner.ID, "spread")
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	preScreenWord(t, ctx, store, owner.ID, now, haus)
@@ -353,6 +363,96 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.id, p.m
 	assert.True(t, domain.NextStudyDayStart(firstDay).Equal(due), "the full day moves the entry to the following Study day")
 }
 
+// seedFirstReviewLoad gives a language count words already entered from the
+// given source, all due on day, so a writer reads the shared first-review load.
+func seedFirstReviewLoad(t *testing.T, ctx context.Context, store *PostgresStore, owner string, now, day time.Time, source domain.StudyAlreadyKnownSource, prefix string, count int) {
+	t.Helper()
+	_, err := store.Pool().Exec(ctx, `
+WITH made AS (
+  INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state, omission_reason, superseded_at, created_at, updated_at)
+  SELECT $1, 'de', $5||i, 'NOUN', 'unpreparable', 'screening', $2, $2, $2
+    FROM generate_series(1, $6) i
+  RETURNING id, canonical_lemma
+), inserted AS (
+  INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+  SELECT $1, 'de', canonical_lemma, 'NOUN', id, $2, canonical_lemma, 'review', $3, 21, 5, 21, 1, $2
+    FROM made
+  RETURNING id, canonical_lemma, material_id
+)
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, progress_id, material_id, source, answered_at, study_day)
+SELECT $1, 'word', 'de', canonical_lemma, 'NOUN', id, material_id, $4, $2, $7::date
+  FROM inserted`, owner, now, day, string(source), prefix, count, domain.StudyDay(now))
+	require.NoError(t, err)
+}
+
+// TestRecordStudyPreScreenedEntrancesAndScreeningShareTheDayUnderRace holds
+// ADR 0190 §6 and the lock both writers take: a concurrent Pre-screened entry
+// and Screening page, each with one word, fill the fortieth place on the next
+// Study day and move the other to the following day, whichever runs first.
+func TestRecordStudyPreScreenedEntrancesAndScreeningShareTheDayUnderRace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "de" {
+			return domain.StudyFrequencyTable{"haus": 5.0, "tisch": 5.0}
+		}
+		return nil
+	})
+	owner, err := store.CreateUser(ctx, "pre-screened-race")
+	require.NoError(t, err)
+	book, _ := preScreenedBook(t, ctx, store, owner.ID, "race")
+	buildScreeningCounts(t, ctx, store, owner.ID, book)
+	haus, tisch := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "tisch", "NOUN", "")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	firstDay := domain.NextStudyDayStart(now)
+	preScreenWord(t, ctx, store, owner.ID, now, haus)
+	// Mixed sources fill all but one place of the next Study day.
+	seedFirstReviewLoad(t, ctx, store, owner.ID, now, firstDay, domain.StudyAlreadyKnownScreening, "seed-screened-", 20)
+	seedFirstReviewLoad(t, ctx, store, owner.ID, now, firstDay, domain.StudyAlreadyKnownPriming, "seed-primed-", 19)
+
+	var entryErr, pageErr error
+	var skipped []domain.StudyItem
+	var wait sync.WaitGroup
+	wait.Add(2)
+	go func() {
+		defer wait.Done()
+		_, entryErr = store.RecordStudyPreScreenedEntrances(ctx, owner.ID, "de", []domain.StudyItem{haus}, now)
+	}()
+	go func() {
+		defer wait.Done()
+		skipped, pageErr = store.RecordStudyScreeningPage(ctx, owner.ID, "de", domain.StudyScreeningAnswer{
+			Words: []domain.StudyItem{tisch}, AnsweredAt: now,
+		})
+	}()
+	wait.Wait()
+	require.NoError(t, entryErr)
+	require.NoError(t, pageErr)
+	assert.Empty(t, skipped)
+
+	rows, err := store.Pool().Query(ctx, `
+SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day, count(*)
+  FROM study_progress p
+  JOIN study_already_known_event e ON e.owner_id = p.owner_id AND e.progress_id = p.id
+ WHERE p.owner_id = $1 AND p.language = 'de' AND e.source IN ('screening', 'priming')
+ GROUP BY 1`, owner.ID)
+	require.NoError(t, err)
+	defer rows.Close()
+	days := make(map[string]int)
+	total := 0
+	for rows.Next() {
+		var day string
+		var count int
+		require.NoError(t, rows.Scan(&day, &count))
+		days[day] = count
+		total += count
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, 41, total, "both writers' words are stored")
+	assert.Equal(t, 40, days[domain.StudyDay(firstDay)], "the shared cap holds the first day")
+	assert.Equal(t, 1, days[domain.StudyDay(domain.NextStudyDayStart(firstDay))], "the loser of the race moves to the next day")
+}
+
 // TestRecordStudyPreScreenedEntrancesRollsBackOnAFailedWrite holds the entry's
 // one transaction: a failing event write leaves no placeholder, progress or
 // event behind.
@@ -362,7 +462,7 @@ func TestRecordStudyPreScreenedEntrancesRollsBackOnAFailedWrite(t *testing.T) {
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "pre-screened-rollback")
 	require.NoError(t, err)
-	preScreenedBook(t, ctx, store, owner.ID, "rollback")
+	_, _ = preScreenedBook(t, ctx, store, owner.ID, "rollback")
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	preScreenWord(t, ctx, store, owner.ID, now, haus)
