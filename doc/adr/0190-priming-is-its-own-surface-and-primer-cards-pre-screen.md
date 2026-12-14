@@ -1,6 +1,6 @@
 # ADR 0190: Priming is its own surface, and Primer cards pre-screen
 
-Status: **Proposed** · Date: 2026-12-14 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets** · Date: 2026-12-14 · Author: Justin + OpenCode
 
 Decided in a grilling session on taking priming out of Today. The stored shape
 is settled here, before any SQL is written ([ADR 0038](0038-schema-change-governance.md),
