@@ -23,9 +23,6 @@
   dependencyDashboard: { enabled: true },
   // Vulnerability PRs are on; they bypass the schedule and the release age.
   vulnerabilityAlerts: { enabled: true },
-  // TEMPORARY, removed by #3993: until mise.toml supplies uv's version as a
-  // shared constraint, nlp/uv.lock updates use this uv.
-  constraints: { uv: "0.13.0" },
   enabledManagers: [
     "gomod",
     "pep621",
@@ -33,6 +30,7 @@
     "dockerfile",
     "docker-compose",
     "github-actions",
+    "mise",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
     // Custom regex managers, one per §8 pin outside mise (ADR 0189 §8).
@@ -105,6 +103,11 @@
     { matchManagers: ["docker-compose"], matchUpdateTypes: ["minor", "patch"], groupName: "docker-compose-minor-patch" },
     { matchManagers: ["pep621"], matchUpdateTypes: ["minor", "patch"], groupName: "python-dependencies" },
     { matchManagers: ["npm"], matchUpdateTypes: ["minor", "patch"], groupName: "e2e-npm-minor-patch" },
+    { matchManagers: ["mise"], matchUpdateTypes: ["minor", "patch"], groupName: "mise-minor-patch" },
+    // mise's uv and setup-uv's duplicate version pin move together, so CI and
+    // mise.toml never disagree while regenerating nlp/uv.lock. minimumGroupSize
+    // waits for both; the cutover removes the duplicate pin.
+    { matchDepNames: ["uv", "astral-sh/uv"], groupName: "uv", minimumGroupSize: 2 },
     // The Go toolchain: go.mod's go directive and the Dockerfile's golang image
     // move together (tools/check-dockerfile-go.sh fails when the image is older).
     // minimumGroupSize waits for both updates, so a split PR cannot fail the check.
@@ -137,6 +140,14 @@
       matchManagers: ["dockerfile", "pyenv"],
       matchDepNames: ["python"],
       allowedVersions: "<3.14",
+    },
+    {
+      // Moving off Node 20 is its own decision (doc/development.md, Dependency
+      // updates). Covers both mise's node and setup-node's node-version, whose
+      // package name is actions/node-versions, so matchDepNames is required.
+      // Lift this hold with that decision.
+      matchDepNames: ["node"],
+      allowedVersions: "<21",
     },
   ],
 }

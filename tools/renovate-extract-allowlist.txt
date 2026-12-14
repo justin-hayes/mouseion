@@ -4,14 +4,6 @@
 # tools/renovate-expected.txt; an entry Renovate now extracts fails as stale, so
 # delete it with the ticket that adds its manager or pin. The last ticket
 # deletes this file. ADR 0189 section 7.
-mise	mise.toml	biome
-mise	mise.toml	github:tailwindlabs/tailwindcss
-mise	mise.toml	golangci-lint
-mise	mise.toml	node
-mise	mise.toml	protoc
-mise	mise.toml	shellcheck
-mise	mise.toml	sqlc
-mise	mise.toml	uv
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	complexipy
 regex	Makefile	github.com/a-h/templ
