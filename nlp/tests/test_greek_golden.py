@@ -362,10 +362,50 @@ def test_greek_golden_go_inputs_generator_writes_its_output(tmp_path: Path) -> N
 
     written = json.loads(output.read_text(encoding="utf-8"))
     assert written["idioms"] == [
-        {"id": "x-01", "headword": "κάτω κάτω", "span": [0, 9], "words": ["κάτω", "κάτω"]}
+        {
+            "id": "x-01",
+            "headword": "κάτω κάτω",
+            "span": [0, 9],
+            "words": ["κάτω", "κάτω"],
+            "reflexives": [],
+        }
     ]
     assert written["parity"] == [
         {"id": "x-01", "span": [0, 6], "raw_lemma": "Λιμάνι·", "canonical_lemma": "λιμάνι"}
+    ]
+
+
+def test_greek_golden_go_inputs_emit_the_weak_pronoun_word_class(tmp_path: Path) -> None:
+    """An idiom candidate's class positions reach the Go companion.
+
+    Ticket #3954 adds the real clitic-idiom candidates; this synthetic corpus
+    proves the generator emits the derivation's positions today.
+    """
+    generator = _script_module("derive_greek_golden_go_inputs")
+    output = tmp_path / "inputs.json"
+    corpus = {
+        "strings": [
+            {
+                "id": "x-02",
+                "idioms": [{"headword": "μου τη δίνει", "span": [0, 11]}],
+                "sentences": [],
+            }
+        ]
+    }
+    source = tmp_path / "corpus.json"
+    source.write_text(json.dumps(corpus, ensure_ascii=False), encoding="utf-8")
+
+    assert generator.main(["--corpus", str(source), "--output", str(output)]) == 0
+
+    written = json.loads(output.read_text(encoding="utf-8"))
+    assert written["idioms"] == [
+        {
+            "id": "x-02",
+            "headword": "μου τη δίνει",
+            "span": [0, 11],
+            "words": ["μου", "τη", "δίνει"],
+            "reflexives": [0],
+        }
     ]
 
 

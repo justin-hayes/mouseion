@@ -182,6 +182,11 @@ can fill the required reflexive position — so the report records the precision
 and leaves that cost to the rule, while the *en fait* controls exercise a
 different, adjacent surface pairing.
 
+Greek matches under its own `idiom-matcher/6`: a headword's person-fixed
+indirect-object clitic is a required weak-pronoun class that matches any
+person's clitic attached to the entry's verb, while object clitics stay literal
+(ADR 0188 §5).
+
 ### Usage
 
 Run the case set with the configured provider:
