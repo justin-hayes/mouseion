@@ -19,6 +19,10 @@
 #   tools/*.sh            <tool>_version= and <tool>_sha256= checksum-table
 #                         lines; a script's own `gh release download` line is
 #                         not counted again.
+# The exact-version rule allows MAJOR.MINOR because some tools' exact releases
+# use two segments (protoc 29.3); a two-segment prefix such as uv = "0.13" is
+# caught by `make check-mise-lock`, not here: the lock records the exact
+# patch, so the check fails with `uv@0.13 is not in the lockfile`.
 # The [tools] key is the match token, except "github:tailwindlabs/tailwindcss"
 # matches `tailwind` in build-frontend-css.sh. Dockerfiles, Markdown, mise.toml
 # itself, bin/mise, doc/, e2e/, koreader/, calibre-plugin/, this check and its
