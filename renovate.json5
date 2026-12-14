@@ -203,6 +203,10 @@
       // One pull request for every update type: grpcio-tools minors require
       // new protobuf majors, so a major/minor split leaves both unresolvable.
       separateMajorMinor: false,
+      // A major branch skips go mod tidy unless gomodUpdateImportPaths is on
+      // (Renovate gomod artifacts); the group's Go modules are v1, so this only
+      // keeps go.sum tidy.
+      postUpdateOptions: ["gomodTidy", "gomodUpdateImportPaths"],
     },
     {
       // mise's github: backend reads release tags (v4.3.5); without this,
