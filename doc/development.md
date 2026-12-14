@@ -1080,11 +1080,11 @@ changes its line.
 | `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Changing the `grpcio-tools` version check in the Makefile's `gen` target and the `Set up protoc` version in `ci.yml` to the new versions, then `make setup` and `make gen`, reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
 | `templ` | the `github.com/a-h/templ` module and `TEMPL_VERSION` in the Makefile | Checking the release's minimum Go version against the `go` directive, then `make templ` and committing the regenerated `internal/webapp/*_templ.go`. Until then the build fails on the committed views. |
 | `playwright` | `@playwright/test` and the `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml` | Nothing extra: see [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". |
-| `uv` | `uv` in `mise.toml` | Changing the `uv==` pin in `nlp/Dockerfile` to match (see "Manual bumps"). |
+| `uv` | `uv` in `mise.toml` | `mise.toml` is now uv's only source of truth; keep `nlp/Dockerfile`'s `uv==` pin equal by hand (see "Manual bumps"). The group rule in `renovate.json5` still names the removed `astral-sh/uv` member and will be cleaned up in a follow-up, so no grouped uv update arrives until then. |
 | `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay below 1.28 (see "Holds"). |
 
-Each group waits until both sides have an update (`minimumGroupSize`), so a
-group never arrives half done.
+Each group waits until all its members have an update (`minimumGroupSize`), so
+a group never arrives half done.
 
 ### Pull requests a maintainer finishes
 
