@@ -70,6 +70,8 @@ expect "koreader plugin Go test runs Go only" "build go" \
   koreader/embed_test.go
 expect "screenshot-only change runs no check" "" \
   e2e/screenshot/run.mjs e2e/screenshot/manifest.json e2e/screenshot/known-vocabulary.ts
+expect "screenshot compose manifest runs browser" "browser" \
+  e2e/screenshot/compose.screenshot.yaml
 expect "shared npm dependency runs browser" "browser" \
   e2e/package-lock.json
 expect "shared Playwright config runs browser" "browser" \
