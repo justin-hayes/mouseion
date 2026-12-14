@@ -161,6 +161,17 @@
       groupName: "templ",
       minimumGroupSize: 2,
     },
+    {
+      description: "protoc, the protobuf Go runtime/generator, and the Python protobuf/grpcio trio move together; finish with make gen (gen/go and gen/python are regenerated and committed). If grpcio-tools moved, update the hardcoded grpcio-tools assertion in the Makefile's gen target; CI's separate protoc download is removed by the cutover, so regenerate with the mise protoc pinned here.",
+      matchDepNames: [
+        "protoc",
+        "google.golang.org/protobuf",
+        "protobuf",
+        "grpcio",
+        "grpcio-tools",
+      ],
+      groupName: "protobuf-family",
+    },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.
     {
       // Raising Go is a manual change: the go directive and the golang image are
