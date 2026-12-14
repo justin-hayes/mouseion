@@ -46,14 +46,13 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 }
 
 // studyWorkLeftStore is what telling whether a language has work left reads: the
-// learner's progress and the frequency floor, the New-word batch offer, and the
-// Primer read that can hold Today open. It is the narrow seam the shared
-// studyWorkLeft helper takes, not the handler's composite.
+// learner's progress and the frequency floor, and the New-word batch offer. It
+// is the narrow seam the shared studyWorkLeft helper takes, not the handler's
+// composite.
 type studyWorkLeftStore interface {
 	studyProgressStore
 	studyFrequencyStore
 	studyBatchOfferStore
-	primerReadStore
 }
 
 // studyPlanStore is what the overview's plan reads: the Study status and
@@ -110,9 +109,9 @@ func (h *Handler) studyWorkLeftOf(r *http.Request, store studyWorkLeftStore, own
 }
 
 // studyWorkLeft is whether the language's Today is not done: reviews are due,
-// a Primer batch or its cards are on hand, or a New-word batch is undecided.
-// The offers are read, never recorded; recording happens only when Today shows
-// them. It stops as soon as an earlier rule keeps Today open so /study avoids
+// words taken earlier are not yet introduced, or a New-word batch is undecided.
+// The offer is read, never recorded; recording happens only when Today shows
+// it. It stops as soon as an earlier rule keeps Today open so /study avoids
 // unneeded upcoming-text reads (#3677).
 func (h *Handler) studyWorkLeft(r *http.Request, store studyWorkLeftStore, owner string, l domain.StudyPriorityLanguage, due int, now time.Time) (bool, error) {
 	// Reviews still due keep Today open, and no offer can change that.
@@ -137,15 +136,5 @@ func (h *Handler) studyWorkLeft(r *http.Request, store studyWorkLeftStore, owner
 		return false, err
 	}
 	today := domain.StudyToday{Finished: true}
-	if !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0, domain.StudyPrimerToday{}) {
-		// An undecided New-word batch keeps Today open on its own, and the
-		// Primer read cannot change that, so it is only made once the batch is
-		// answered.
-		return true, nil
-	}
-	primer, err := h.primerToday(r.Context(), store, newPrimerDay(owner, l.Language, now), l.Status, progress)
-	if err != nil {
-		return false, err
-	}
-	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0, primer), nil
+	return !domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
 }

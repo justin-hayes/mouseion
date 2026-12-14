@@ -11,24 +11,24 @@ import (
 )
 
 // TestFixturePrimerSignalsAndLookupCounts holds the fixture store's Primer
-// horizon, placement and Lookup counts (ADR 0178 §3).
+// span, placement and Lookup counts (ADR 0178 §3).
 func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
-	require.NoError(t, store.SeedPrimerScenario(OwnerID))
+	require.NoError(t, store.SeedPrimingScenario(OwnerID))
 
-	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de")
+	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
 	require.Equal(t, BookID, signals.Source.BookID)
 	require.Len(t, signals.Words, len(primerScenarioWords))
 	tisch := primerScenarioWords[0]
 	assert.Equal(t, domain.StudyPrimerSignal{Count: len(primerScenarioWords) + 1, First: 0}, signals.Words[tisch])
 
-	t.Run("a returned horizon is a copy", func(t *testing.T) {
+	t.Run("a returned span is a copy", func(t *testing.T) {
 		signals.Words[tisch] = domain.StudyPrimerSignal{Count: 99}
-		again, err := store.StudyPrimerSignals(ctx, OwnerID, "de")
+		again, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
-		assert.NotEqual(t, 99, again.Words[tisch].Count, "a caller cannot change the seeded horizon")
+		assert.NotEqual(t, 99, again.Words[tisch].Count, "a caller cannot change the seeded span")
 	})
 
 	t.Run("a seeded word is placed in the Current reading", func(t *testing.T) {
@@ -39,7 +39,7 @@ func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 		assert.Equal(t, BookID, placement.BookID)
 	})
 
-	t.Run("a word outside the horizon is placed by the empty signals", func(t *testing.T) {
+	t.Run("a word outside the span is placed by the empty signals", func(t *testing.T) {
 		placement, err := store.StudyPlacement(ctx, OwnerID, domain.WordItem("de", "unbekannt", "NOUN", ""))
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyTierFrequency, placement.Tier)
@@ -68,15 +68,14 @@ func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 	})
 }
 
-// TestFixturePrimerBatchReordersARepeatedAgain holds the fixture store's batch,
-// card and repeated-Again order (ADR 0178 §5, §7).
-func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
+// TestFixturePrimerSessionReordersARepeatedAgain holds the fixture store's
+// session, card and repeated-Again order (ADR 0178 §5, ADR 0190 §3).
+func TestFixturePrimerSessionReordersARepeatedAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := NewStore()
-	require.NoError(t, store.SeedPrimerScenario(OwnerID))
+	require.NoError(t, store.SeedPrimingScenario(OwnerID))
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	const day = "2026-11-25"
 	haus, hund := primerScenarioWords[0], primerScenarioWords[1]
 	material := map[domain.StudyItem]string{}
 	materials, err := store.ListCurrentStudyMaterial(ctx, OwnerID, "de")
@@ -85,16 +84,12 @@ func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
 		material[item.StudyItem] = item.ID
 	}
 
-	batch, err := store.RecordStudyPrimerBatchOffer(ctx, OwnerID, "de", day, now)
-	require.NoError(t, err)
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, batch.ID, nil)
-	require.ErrorIs(t, err, errNotFound, "a batch with no words is not taken")
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, "other-batch", []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}})
-	require.ErrorIs(t, err, errNotFound, "a batch that is not on offer is not taken")
-	_, err = store.TakeStudyPrimerBatch(ctx, OwnerID, "de", now, 2, batch.ID, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: material[haus]}, {StudyItem: hund, MaterialID: material[hund]}})
+	session, err := store.StartStudyPrimerSession(ctx, OwnerID, "de", domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus, MaterialID: material[haus]}, {StudyItem: hund, MaterialID: material[hund]},
+	})
 	require.NoError(t, err)
 
-	cards, err := store.ListStudyPrimerCards(ctx, OwnerID, "de", day)
+	cards, err := store.StudyPrimerSessionCards(ctx, OwnerID, "de", session.ID)
 	require.NoError(t, err)
 	require.Len(t, cards, 2)
 	hausCard, hundCard := cards[0].ID, cards[1].ID
@@ -105,15 +100,13 @@ func TestFixturePrimerBatchReordersARepeatedAgain(t *testing.T) {
 	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, now))
 	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hundCard, domain.StudyGradeAgain, now))
 
-	// A later Again moves the card to the batch's end, so the other repeat is
+	// A later Again moves the card to the session's end, so the other repeat is
 	// shown first.
 	require.NoError(t, store.AnswerStudyPrimerCard(ctx, OwnerID, "de", hausCard, domain.StudyGradeAgain, now.Add(time.Minute)))
-	cards, err = store.ListStudyPrimerCards(ctx, OwnerID, "de", day)
+	cards, err = store.StudyPrimerSessionCards(ctx, OwnerID, "de", session.ID)
 	require.NoError(t, err)
 	assert.Equal(t, hundCard, cards[0].ID, "the repeated Again moved Haus behind Hund")
 	next, ok := domain.NextStudyPrimerCard(cards)
 	require.True(t, ok)
 	assert.Equal(t, hundCard, next.ID)
-
-	require.ErrorIs(t, store.DeclineStudyPrimerBatch(ctx, OwnerID, "de", now, 2, "other-batch"), errNotFound)
 }

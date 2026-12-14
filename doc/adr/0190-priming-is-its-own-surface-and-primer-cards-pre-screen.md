@@ -1,6 +1,6 @@
 # ADR 0190: Priming is its own surface, and Primer cards pre-screen
 
-Status: **Proposed** · Date: 2026-12-14 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets** · Date: 2026-12-14 · Author: Justin + OpenCode
 
 Decided in a grilling session on taking priming out of Today. The stored shape
 is settled here, before any SQL is written ([ADR 0038](0038-schema-change-governance.md),
@@ -135,7 +135,10 @@ now, not to the learner giving the answer now.
       `offered` and `declined` outcomes stay valid for existing rows and are no
       longer written. Nothing counts the ledger for a daily cap.
     - **`study_primer_card.first_answer`** also allows `already-known`, with
-      `first_answered_at` set. Its undo clears the answer. A word is a
+      `first_answered_at` set. Its undo clears the answer. A nullable
+      `revealed_at` records when the card's front was first turned, set by the
+      server when the learner shows the Gloss; the session view keeps the back
+      after a reload, and Already known is refused once it is set. A word is a
       Pre-screened word when one of its rows has `first_answer`
       `already-known` and it has no Study progress and no cancelling Lookup;
       that is computed, never a stored flag.

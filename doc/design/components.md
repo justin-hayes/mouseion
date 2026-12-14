@@ -82,7 +82,7 @@ The handoff's shared blocks, as built:
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
-| Primer card | Show one word from the learner's upcoming reading, without a sentence, and take or decline its batch (ADR 0178) | Front or answer; batch on offer | Today |
+| Primer card | Show one word from the learner's upcoming reading in a Priming session, without a sentence (ADR 0178, ADR 0190) | Front or answer; session in progress | Priming |
 
 ## Corpus page
 
@@ -206,11 +206,11 @@ batch is declined its **Learn these words** stays under Today's finished line.
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
-## Primer card
+## Primer card and Priming
 
 A Primer card reuses the Study session's focus layout but not its
-sentence-bearing card (ADR 0178 §5). Today serves one while a taken Primer batch
-has a card to answer, or a Primer batch is on offer.
+sentence-bearing card (ADR 0178 §5). Priming serves one while its session holds
+a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
 
 - **Front.** The kind pill "Primer word", the citation headword in Literata with
   its article where the language's dictionary gives one (*der Tisch*), and the
@@ -220,17 +220,21 @@ has a card to answer, or a Primer batch is on offer.
   dictionary forms line in the established answer panel. No sentence, sentence
   translation, English target alignment, encounter line, From line or source
   sections: those belong to the sentence-bearing card.
-- **Answers.** Again and Got it only, each a CSRF form, with no Already known
-  and no Report. Again returns the card later in its batch, Got it completes
-  it, and neither touches Study progress. Discard sits under the grades with its
-  usual Undo on the next card.
-- **Progress.** The focus header shows the batch's progress as a New-word
-  batch does, one segment per word.
-- **Primer batch offer.** The "Primer batch" heading with "N words from your
-  upcoming reading are ready to learn." and the New-word offer's **Learn these
-  words** / **Not today** pair. A declined batch uses one of the day's two
-  places, so the next offer follows while any remains; the day ends its Primer
-  offers once both are used.
+- **Answers.** Again and Got it on the back, each a CSRF form, and Already known
+  on the front only, before the Gloss is shown, with its immediate Undo; there
+  is no Report. Again returns the card later in its session, Got it completes
+  it, and Already known pre-screens the word; none touches Study progress. The
+  server records the turn, so the back stays shown after a reload and Already
+  known is refused afterwards. Discard sits under the grades with its usual Undo
+  on the next card.
+- **Progress.** The focus header shows the session's progress, one segment per
+  word, with "N of M" wording.
+- **Entry and session.** Priming stands beside Screening on the language's Study
+  page, named with the source Book and the default span's Primer-word count, and
+  a Done Today links to it quietly. The page offers three spans by approximate
+  pages with the 25-page default chosen; starting a session serves every ready
+  word in it, and the learner may leave at any card. See the Priming page in
+  [`screen-inventory.md`](screen-inventory.md).
 
 ## Screening page
 

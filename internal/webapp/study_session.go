@@ -147,7 +147,7 @@ func studyAnswerBack(back string, progress []domain.StudyProgress, progressID st
 // finished line so it stays takeable.
 func studyFocused(view studyPageView) bool {
 	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil ||
-		view.PrimerCard != nil || view.PrimerOffer != nil || studyOfferOnly(view))
+		view.PrimerCard != nil || studyOfferOnly(view))
 }
 
 // studyOfferOnly reports Today's New-word batch offer with no card to answer:

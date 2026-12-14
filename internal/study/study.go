@@ -428,11 +428,15 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 		Waiting:         domain.StudyWaitingOnReading(material, readingEvidence),
 		OutsideReadText: outsideReadText,
 	}
-	// Primer preparation runs in its own lane with its own target count, so
-	// neither lane holds the other's preparation window (ADR 0178 §6). It
-	// reserves its material first, so a word both lanes want is prepared with
-	// the Primer lane's lifted Read-text rule.
-	if err := s.planPrimerWords(ctx, owner, language, stream, progress, held, discarded, states, current); err != nil {
+	// A Pre-screened word the learner has met in Read text enters study before
+	// either lane reads progress, so neither prepares it as a new or Primer
+	// word, and its first material is prepared from Read text in this plan
+	// (ADR 0190 §5–§6). Primer preparation then runs in its own lane with its
+	// own target count, so neither lane holds the other's preparation window
+	// (ADR 0178 §6). It reserves its material first, so a word both lanes want
+	// is prepared with the Primer lane's lifted Read-text rule.
+	progress, err = s.planPrimerLane(ctx, owner, language, stream, progress, held, discarded, states, current)
+	if err != nil {
 		return err
 	}
 	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, places, current, pin, readingEvidence); err != nil {

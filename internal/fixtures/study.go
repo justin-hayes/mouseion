@@ -139,8 +139,8 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyPlacement places a word by the seeded Primer horizon, so a Primer card's
-// reason can name its Book and count. A word outside the seeded horizon is
+// StudyPlacement places a word by the seeded Primer span, so a Primer card's
+// reason can name its Book and count. A word outside the seeded span is
 // placed by the empty signals StudyReadingSignals gives.
 func (s *Store) StudyPlacement(_ context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
 	return s.primerSignalPlacement(owner, item.Language, item), nil
@@ -865,6 +865,10 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 		SentenceTranslationTargets: []string{identity.CanonicalLemma},
 	}
 }
+
+// EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
+// Priming scenario's materials up front, since it binds no provider or River.
+func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }
 
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.

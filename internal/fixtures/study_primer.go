@@ -1,6 +1,6 @@
 package fixtures
 
-// Contract status: contractual. Primer batches and their cards must match
+// Contract status: contractual. Primer sessions and their cards must match
 // internal/storecontract scenarios shared with PostgreSQL (ADR 0088, ADR 0178).
 
 import (
@@ -14,9 +14,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// SeedStudyPrimerSignals gives the language a Primer horizon, so a browser
-// fixture can offer Primer batches. The zero value, which is what an unseeded
-// language has, offers none.
+// SeedStudyPrimerSignals gives the language a Primer span, so a browser fixture
+// can prime from it. The zero value, which is what an unseeded language has,
+// offers none.
 func (s *Store) SeedStudyPrimerSignals(owner, language, bookID string, words map[domain.StudyItem]domain.StudyPrimerSignal) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -34,10 +34,11 @@ func primerSignalsKey(owner, language string) string {
 	return owner + "\x00" + canonicalization.NormalizeLanguage(language)
 }
 
-// StudyPrimerSignals is the seeded Primer horizon of the language's Primer
-// source Book (ADR 0178 §3). The fixture records no Started Book Reading
-// position, so a language with no seeded horizon has no Primer words.
-func (s *Store) StudyPrimerSignals(_ context.Context, owner, language string) (domain.StudyPrimerSignals, error) {
+// StudyPrimerSignals is the seeded Primer span of the language's Primer source
+// Book (ADR 0178 §3, ADR 0190 §2). The fixture records no Started Book Reading
+// position, so a language with no seeded span has no Primer words; the seeded
+// signals are returned whatever span is asked for.
+func (s *Store) StudyPrimerSignals(_ context.Context, owner, language string, _ int) (domain.StudyPrimerSignals, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	signals := s.studyPrimerSignals[primerSignalsKey(owner, language)]
@@ -52,12 +53,25 @@ func (s *Store) IdentityLookupCounts(_ context.Context, owner, language string, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
-	wanted := make(map[domain.StudyItem]bool, len(identities))
+	facts := s.resolvedLookupFactsLocked(owner, language)
+	counts := make(map[domain.StudyItem]int64)
 	for _, identity := range identities {
 		identity.Language = language
-		wanted[identity] = true
+		if count := facts[identity]; count > 0 {
+			counts[identity] = count
+		}
 	}
-	counts := make(map[domain.StudyItem]int64)
+	return counts, nil
+}
+
+// resolvedLookupFactsLocked counts each resolved Lookup word identity of the
+// learner in the language. Primer's Lookup counts and Screening's pre-screen
+// cancel both read this one fact; the rule they decide with stays in domain.
+// The fixture has no Book analysis behind a Lookup, so only a seeded resolution
+// counts. The caller holds s.mu.
+func (s *Store) resolvedLookupFactsLocked(owner, language string) map[domain.StudyItem]int64 {
+	language = canonicalization.NormalizeLanguage(language)
+	facts := make(map[domain.StudyItem]int64)
 	for _, stored := range s.lookups {
 		if stored.owner != owner || !stored.resolution.Resolved {
 			continue
@@ -66,13 +80,10 @@ func (s *Store) IdentityLookupCounts(_ context.Context, owner, language string, 
 			if canonicalization.NormalizeLanguage(identity.Language) != language {
 				continue
 			}
-			item := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-			if wanted[item] {
-				counts[item]++
-			}
+			facts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
 		}
 	}
-	return counts, nil
+	return facts
 }
 
 // resolvedLookupIdentities are the word identities a resolved Lookup names: its
@@ -92,7 +103,7 @@ func resolvedLookupIdentities(resolution domain.LookupResolution) []domain.Looku
 
 // primerScenarioWords are the words the browser Primer scenario primes: common
 // German nouns the fixture dictionary gives an article and plural, in the order
-// the seeded horizon ranks them.
+// the seeded span ranks them.
 var primerScenarioWords = []domain.StudyItem{
 	domain.WordItem("de", "tisch", "NOUN", ""),
 	domain.WordItem("de", "fenster", "NOUN", ""),
@@ -108,10 +119,11 @@ var primerScenarioWords = []domain.StudyItem{
 	domain.WordItem("de", "stadt", "NOUN", ""),
 }
 
-// SeedPrimerScenario gives German twelve ready Primer words in a seeded Primer
-// horizon, so the browser spec can take two batches (ten words, then two) and
-// answer the first batch's cards.
-func (s *Store) SeedPrimerScenario(owner string) error {
+// SeedPrimingScenario gives German twelve ready Primer words in a seeded Primer
+// span, so the Priming browser spec can choose a span and start a session. The
+// Study page links to Priming with the source Book and the default span's count,
+// and a session serves the words it holds.
+func (s *Store) SeedPrimingScenario(owner string) error {
 	ctx := context.Background()
 	signals := make(map[domain.StudyItem]domain.StudyPrimerSignal, len(primerScenarioWords))
 	for i, item := range primerScenarioWords {
@@ -132,149 +144,79 @@ func (s *Store) SeedPrimerScenario(owner string) error {
 	return nil
 }
 
-// StudyPrimerBatchLedger reports the Primer batches offered, taken and declined
-// on a Study day.
-func (s *Store) StudyPrimerBatchLedger(_ context.Context, owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ledger := domain.StudyPrimerBatchLedger{StudyDay: studyDay}
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID != owner || batch.Language != canonicalization.NormalizeLanguage(language) || batch.StudyDay != studyDay {
-			continue
-		}
-		ledger.Offered++
-		switch batch.Outcome {
-		case domain.StudyPrimerBatchOffered:
-		case domain.StudyPrimerBatchTaken:
-			ledger.Taken++
-		case domain.StudyPrimerBatchDeclined:
-			ledger.Declined++
-		}
-	}
-	return ledger, nil
-}
-
-// RecordStudyPrimerBatchOffer returns the day's open offer, recording one when
-// none is open. Showing the same offer again changes nothing.
-func (s *Store) RecordStudyPrimerBatchOffer(_ context.Context, owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
+// StartStudyPrimerSession records a Primer session and its cards: taken with the
+// span the learner chose, both timestamps its start. The cards are one per ready
+// ranked word, in rank order, with no size cap; a session with no ready word is
+// still recorded (ADR 0190 §3, §10).
+func (s *Store) StartStudyPrimerSession(_ context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay && batch.Outcome == domain.StudyPrimerBatchOffered {
-			return batch, nil
-		}
-	}
 	batch := domain.StudyPrimerBatch{
-		ID:        fmt.Sprintf("fixture-primer-batch-%d", len(s.studyPrimerBatches)+1),
-		OwnerID:   owner,
-		Language:  language,
-		StudyDay:  studyDay,
-		Outcome:   domain.StudyPrimerBatchOffered,
-		OfferedAt: now.UTC(),
+		ID:         fmt.Sprintf("fixture-primer-session-%d", len(s.studyPrimerSessions)+1),
+		OwnerID:    owner,
+		Language:   language,
+		StudyDay:   domain.StudyDay(now),
+		Outcome:    domain.StudyPrimerBatchTaken,
+		Span:       span,
+		OfferedAt:  now.UTC(),
+		AnsweredAt: now.UTC(),
 	}
-	s.studyPrimerBatches = append(s.studyPrimerBatches, batch)
+	s.studyPrimerSessions = append(s.studyPrimerSessions, batch)
+	s.appendPrimerCardsLocked(batch, words)
 	return batch, nil
 }
 
-// TakeStudyPrimerBatch marks the day's offered batch taken and writes one card
-// per word, in the order given.
-func (s *Store) TakeStudyPrimerBatch(_ context.Context, owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	if len(words) == 0 {
-		return domain.StudyPrimerBatch{}, errNotFound
+// StudyPrimerSession reads one named session. A batch that is not the learner's,
+// not in the language, or not started as a session is errNotFound.
+func (s *Store) StudyPrimerSession(_ context.Context, owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, batch := range s.studyPrimerSessions {
+		if batch.OwnerID == owner && batch.Language == canonicalization.NormalizeLanguage(language) && batch.ID == batchID {
+			return batch, nil
+		}
+	}
+	return domain.StudyPrimerBatch{}, errNotFound
+}
+
+// StudyPrimerSessionCards returns one named session's cards in rank order. A
+// batch that is not the learner's, not in the language, or not a session is
+// errNotFound; a session whose words were none ready holds no cards.
+func (s *Store) StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	if _, err := s.StudyPrimerSession(ctx, owner, language, batchID); err != nil {
+		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	batch, err := s.decidePrimerBatchLocked(owner, language, now, batchLimit, batchID, domain.StudyPrimerBatchTaken)
-	if err != nil {
-		return domain.StudyPrimerBatch{}, err
+	var cards []domain.StudyPrimerCard
+	for _, card := range s.studyPrimerCards {
+		if card.OwnerID == owner && card.BatchID == batchID {
+			cards = append(cards, card)
+		}
 	}
+	sort.SliceStable(cards, func(i, j int) bool {
+		if cards[i].Position != cards[j].Position {
+			return cards[i].Position < cards[j].Position
+		}
+		return cards[i].ID < cards[j].ID
+	})
+	return cards, nil
+}
+
+// appendPrimerCardsLocked writes one card per word, in the order given, as its
+// position. The caller holds s.mu.
+func (s *Store) appendPrimerCardsLocked(batch domain.StudyPrimerBatch, words []domain.StudyBatchItem) {
 	for position, word := range words {
 		s.studyPrimerCards = append(s.studyPrimerCards, domain.StudyPrimerCard{
 			ID:         fmt.Sprintf("fixture-primer-card-%d", len(s.studyPrimerCards)+1),
-			OwnerID:    owner,
-			BatchID:    batchID,
+			OwnerID:    batch.OwnerID,
+			BatchID:    batch.ID,
 			StudyItem:  domain.WordItem(batch.Language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator),
 			MaterialID: word.MaterialID,
 			Position:   position,
 		})
 	}
-	return batch, nil
-}
-
-// DeclineStudyPrimerBatch marks the day's offered batch declined. It writes no
-// card.
-func (s *Store) DeclineStudyPrimerBatch(_ context.Context, owner, language string, now time.Time, batchLimit int, batchID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.decidePrimerBatchLocked(owner, language, now, batchLimit, batchID, domain.StudyPrimerBatchDeclined)
-	return err
-}
-
-// decidePrimerBatchLocked marks the day's offered batch with its outcome, under
-// the day's cap on batches taken or declined. The caller holds s.mu.
-func (s *Store) decidePrimerBatchLocked(owner, language string, now time.Time, batchLimit int, batchID string, outcome domain.StudyPrimerBatchOutcome) (domain.StudyPrimerBatch, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	index := s.openPrimerBatchIndexLocked(owner, language, batchID)
-	if index < 0 {
-		return domain.StudyPrimerBatch{}, errNotFound
-	}
-	if s.primerDecidedLocked(owner, language, s.studyPrimerBatches[index].StudyDay) >= batchLimit {
-		return domain.StudyPrimerBatch{}, domain.ErrStudyBatchLimit
-	}
-	batch := &s.studyPrimerBatches[index]
-	batch.Outcome = outcome
-	batch.AnsweredAt = now.UTC()
-	return *batch, nil
-}
-
-// openPrimerBatchIndexLocked is the index of the offered batch, or -1. The
-// caller holds s.mu.
-func (s *Store) openPrimerBatchIndexLocked(owner, language, batchID string) int {
-	for i, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.ID == batchID && batch.Outcome == domain.StudyPrimerBatchOffered {
-			return i
-		}
-	}
-	return -1
-}
-
-// primerDecidedLocked counts the day's taken and declined batches. The caller
-// holds s.mu.
-func (s *Store) primerDecidedLocked(owner, language, studyDay string) int {
-	decided := 0
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID == owner && batch.Language == language && batch.StudyDay == studyDay &&
-			batch.Outcome != domain.StudyPrimerBatchOffered {
-			decided++
-		}
-	}
-	return decided
-}
-
-// ListStudyPrimerCards returns the cards of the language's taken Primer batches
-// on the Study day, oldest batch first and in position order.
-func (s *Store) ListStudyPrimerCards(_ context.Context, owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), studyDay)
-	var cards []domain.StudyPrimerCard
-	for _, card := range s.studyPrimerCards {
-		if card.OwnerID == owner && batches[card.BatchID].ID != "" {
-			cards = append(cards, card)
-		}
-	}
-	sort.SliceStable(cards, func(i, j int) bool {
-		left, right := batches[cards[i].BatchID], batches[cards[j].BatchID]
-		if !left.OfferedAt.Equal(right.OfferedAt) {
-			return left.OfferedAt.Before(right.OfferedAt)
-		}
-		if cards[i].BatchID != cards[j].BatchID {
-			return cards[i].BatchID < cards[j].BatchID
-		}
-		return cards[i].Position < cards[j].Position
-	})
-	return cards, nil
 }
 
 // DiscardStudyPrimerCard records the learner's discard of a word from its
@@ -308,45 +250,36 @@ func (s *Store) DiscardStudyPrimerCard(_ context.Context, owner, language, cardI
 }
 
 // ListStudyPrimerCardRecords returns every Primer card of the language with its
-// batch's Study day and first answer, the inputs Primer selection reads across
-// Study days (ADR 0178 §5). A declined batch has no cards.
+// session's Study day and first answer, the inputs Primer selection reads across
+// Study days (ADR 0178 §5). A first-showing Got it retires the word (ADR 0190
+// §7).
 func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	batches := s.takenPrimerBatchesLocked(owner, canonicalization.NormalizeLanguage(language), "")
+	language = canonicalization.NormalizeLanguage(language)
+	sessions := make(map[string]domain.StudyPrimerBatch, len(s.studyPrimerSessions))
+	for _, session := range s.studyPrimerSessions {
+		if session.OwnerID == owner && session.Language == language {
+			sessions[session.ID] = session
+		}
+	}
 	var records []domain.StudyPrimerCardRecord
 	for _, card := range s.studyPrimerCards {
-		batch, ok := batches[card.BatchID]
+		session, ok := sessions[card.BatchID]
 		if card.OwnerID != owner || !ok {
 			continue
 		}
 		records = append(records, domain.StudyPrimerCardRecord{
-			StudyItem: card.StudyItem, StudyDay: batch.StudyDay, FirstAnswer: card.FirstAnswer,
+			StudyItem: card.StudyItem, StudyDay: session.StudyDay, FirstAnswer: card.FirstAnswer,
 		})
 	}
 	return records, nil
 }
 
-// takenPrimerBatchesLocked is the learner's taken batches in the language,
-// keyed by ID. An empty studyDay takes every day. The caller holds s.mu.
-func (s *Store) takenPrimerBatchesLocked(owner, language, studyDay string) map[string]domain.StudyPrimerBatch {
-	batches := map[string]domain.StudyPrimerBatch{}
-	for _, batch := range s.studyPrimerBatches {
-		if batch.OwnerID != owner || batch.Language != language || batch.Outcome != domain.StudyPrimerBatchTaken {
-			continue
-		}
-		if studyDay != "" && batch.StudyDay != studyDay {
-			continue
-		}
-		batches[batch.ID] = batch
-	}
-	return batches
-}
-
 // AnswerStudyPrimerCard records a card's first answer, or a later one. A later
-// Again is not stored as an answer; it moves the card to its batch's end. A card
-// already completed is domain.ErrStudyStale; another learner's card is
-// errNotFound.
+// Again is not stored as an answer; it moves the card to its session's end. A card
+// already completed, or pre-screened Already known, is domain.ErrStudyStale;
+// another learner's card is errNotFound.
 func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
 	if _, ok := domain.ParseStudyGrade(string(answer)); !ok {
 		return fmt.Errorf("answer study primer card: unknown grade %q", answer)
@@ -366,11 +299,15 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 	}
 	first := card.FirstAnswer == ""
 	if first {
-		card.FirstAnswer = answer
+		card.FirstAnswer = domain.StudyPrimerAnswer(answer)
 		card.FirstAnsweredAt = now.UTC()
 	}
 	if answer == domain.StudyGradeGotIt {
 		card.GotItAt = now.UTC()
+	}
+	if answer == domain.StudyGradeAgain {
+		// The repeat starts on the front again, so its turn is cleared.
+		card.RevealedAt = time.Time{}
 	}
 	if !first && answer == domain.StudyGradeAgain {
 		// A later Again is not stored as an answer; it only reorders the
@@ -378,6 +315,84 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 		card.Position = s.primerNextPositionLocked(owner, card.BatchID)
 	}
 	return nil
+}
+
+// PreScreenStudyPrimerCard records a card's first answer Already known, which
+// pre-screens its word (ADR 0190 §5, §10). Only an untouched card takes it; an
+// answered or completed card is domain.ErrStudyStale, and another learner's or
+// another language's card is errNotFound. GotItAt stays zero: Already known
+// completes the card without it.
+func (s *Store) PreScreenStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return errNotFound
+	}
+	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() || !card.RevealedAt.IsZero() {
+		return domain.ErrStudyStale
+	}
+	card.FirstAnswer = domain.StudyPrimerAnswerAlreadyKnown
+	card.FirstAnsweredAt = now.UTC()
+	return nil
+}
+
+// RevealStudyPrimerCard records that the learner turned a card's front, so the
+// back stays shown and Already known is refused afterwards (ADR 0190 §5, §10).
+// A card answered Again starts its repeat on the front and may be turned again;
+// a card answered Already known or Got it is not turned. A repeat keeps the
+// turn's first time.
+func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return errNotFound
+	}
+	if card.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
+		return domain.ErrStudyStale
+	}
+	if card.RevealedAt.IsZero() {
+		card.RevealedAt = now.UTC()
+	}
+	return nil
+}
+
+// ClearStudyPrimerCardFirstAnswer is the immediate Undo of an Already-known
+// answer: it clears the answer and its time together, so the card is offered
+// again (ADR 0190 §5, §10). A card no longer answered Already known is
+// domain.ErrStudyStale; another learner's or another language's card is
+// errNotFound.
+func (s *Store) ClearStudyPrimerCardFirstAnswer(_ context.Context, owner, language, cardID string, _ time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return errNotFound
+	}
+	if card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
+		return domain.ErrStudyStale
+	}
+	card.FirstAnswer = ""
+	card.FirstAnsweredAt = time.Time{}
+	return nil
+}
+
+// StudyPrimerCardUndoable returns the learner's card while its Already-known
+// Undo is offered: its first answer is Already known and it is not completed.
+// Anything else is not found, so a stale Undo offer simply disappears.
+func (s *Store) StudyPrimerCardUndoable(_ context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != canonicalization.NormalizeLanguage(language) ||
+		card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
+		return domain.StudyPrimerCard{}, false, nil
+	}
+	return *card, true, nil
 }
 
 // primerNextPositionLocked is one past the batch's last card position. The
@@ -403,7 +418,7 @@ func (s *Store) studyPrimerCardLocked(owner, cardID string) *domain.StudyPrimerC
 	return nil
 }
 
-// primerSignalPlacement is where the seeded Primer horizon places a word for a
+// primerSignalPlacement is where the seeded Primer span places a word for a
 // card's reason: tier 2 (upcoming in the Current reading), naming the source
 // Book. A word with no seeded signal is tier 5.
 func (s *Store) primerSignalPlacement(owner, language string, item domain.StudyItem) domain.StudyPlacement {

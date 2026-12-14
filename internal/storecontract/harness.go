@@ -258,11 +258,11 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
-	// StudyPrimerSignals is the Primer horizon of the language's Primer source
-	// Book: each word's count and first position within the next PrimerHorizon
-	// word tokens (ADR 0178 §3). It is empty without a Started Book whose
-	// current analysis has ready upcoming text.
-	StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error)
+	// StudyPrimerSignals is the Primer span of the language's Primer source
+	// Book: each word's count and first position within the next span word
+	// tokens (ADR 0178 §3, ADR 0190 §2). It is empty without a Started Book
+	// whose current analysis has ready upcoming text.
+	StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
 	// CountOfferableStudyMaterial counts, by kind, the ready material of words
@@ -331,24 +331,31 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrReviewContextNotStored.
 	ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
-	// StudyPrimerBatchLedger reports a day's Primer batches by outcome.
-	// RecordStudyPrimerBatchOffer keeps one open offer and returns it. Taking
-	// marks it taken and writes its cards; declining writes none. The take and
-	// decline carry the day's cap, beyond which they are
-	// domain.ErrStudyBatchLimit, and a batch no longer on offer is
-	// domain.ErrNotFound. ListStudyPrimerCards is a day's taken cards, and
 	// ListStudyPrimerCardRecords is every card with its batch's Study day and
 	// first answer, the facts Primer selection reads across Study days.
 	// AnswerStudyPrimerCard records the first answer or a later Got it; a card
 	// answered twice is domain.ErrStudyStale, and another learner's is
 	// domain.ErrNotFound.
-	StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error)
-	RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error)
-	TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
-	DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error
-	ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error)
 	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+	// PreScreenStudyPrimerCard records a card's first answer Already known on
+	// an untouched card; already answered is domain.ErrStudyStale. Its undo,
+	// ClearStudyPrimerCardFirstAnswer, clears the answer and its time, and
+	// StudyPrimerCardUndoable reports the card while that undo is offered
+	// (ADR 0190 §5, §10).
+	PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error
+	// RevealStudyPrimerCard records that a card's front was turned; a card
+	// answered Already known or Got it is domain.ErrStudyStale (ADR 0190 §5,
+	// §10).
+	RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error
+	ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error
+	StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
+	// StartStudyPrimerSession records a Primer session taken with its span and
+	// writes its cards; StudyPrimerSession reads one named session, and
+	// StudyPrimerSessionCards its cards in rank order (ADR 0190 §3, §10).
+	StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
+	StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error)
+	StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error)
 }
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the
@@ -366,6 +373,13 @@ type StudyScreeningStore interface {
 	RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
 	// CountStudyScreenedWords is how many words the learner has screened.
 	CountStudyScreenedWords(owner, language string) (int, error)
+	// ListStudyPreScreenedWords is every word a Primer card first answered
+	// Already known, with Study progress, a cancelling resolved Lookup and the
+	// word's Read-text occurrences (ADR 0190 §5).
+	ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error)
+	// RecordStudyPreScreenedEntrances stores the still-eligible words that
+	// enter study now, sharing Screening's write path and first-review spread.
+	RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error)
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

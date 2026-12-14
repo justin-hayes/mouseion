@@ -1,7 +1,5 @@
 package webapp
 
-import "fmt"
-
 // StudyPrimerCard is a Primer card: the word and its notes, never a sentence. It
 // reuses the focus layout of Today's cards, but not the sentence-bearing card
 // face: the front is the citation headword and the New-word reason, the back the
@@ -44,13 +42,23 @@ templ StudyPrimerCard(csrf string, view studyPageView) {
 				@studyPrimerGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
 			<div class="study-session__more">
-				@studyPrimerDiscardForm(csrf, view)
+				@studyPrimerDiscardForm(csrf, view, "study-primer-discard")
 			</div>
 		</div>
 		if !card.ShowAnswer {
-			@studyRevealForm(view, "") {
-				@studyVisitFields(view)
-			}
+			<div class="study-session__actions study-session__actions--front" data-study-primer-already-known>
+				if card.OfferAlreadyKnown {
+					<form method="post" action="/study/primer/grades">
+						@studyPrimerCardFields(csrf, view)
+						<input type="hidden" name="grade" value="already-known"/>
+						<button id="study-primer-already-known" class="button button--outline" type="submit">Already known</button>
+					</form>
+				}
+				<div class="study-session__more">
+					@studyPrimerDiscardForm(csrf, view, "study-primer-discard-front")
+				</div>
+			</div>
+			@studyPrimerRevealForm(csrf, view)
 		}
 	</section>
 }
@@ -70,54 +78,52 @@ templ studyPrimerGradeForm(csrf string, view studyPageView, grade, key, label, h
 // Undo on the next card (ADR 0146, ADR 0178 §5). A Primer word is never in
 // study, so the discard removes no progress; the word leaves the rest of its
 // batch, and nothing replaces it.
-templ studyPrimerDiscardForm(csrf string, view studyPageView) {
+templ studyPrimerDiscardForm(csrf string, view studyPageView, id string) {
 	<form class="study-card__discard" method="post" action="/study/primer/discards">
 		@studyPrimerCardFields(csrf, view)
-		<button id="study-primer-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
+		<button id={ id } class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
 	</form>
 }
 
 // studyPrimerCardFields are the hidden fields every Primer card form carries:
-// the CSRF token, the language, the card and the page visit.
+// the CSRF token, the language, the card, the rendered side that refuses
+// Already known once the card is turned, and the page visit.
 templ studyPrimerCardFields(csrf string, view studyPageView) {
 	<input type="hidden" name="csrf_token" value={ csrf }/>
 	<input type="hidden" name="language" value={ view.Language }/>
 	<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+	<input type="hidden" name={ studyPrimerTurnedParam } value={ studyPrimerTurned(view.PrimerCard.ShowAnswer) }/>
 	@studyVisitFields(view)
 }
 
-// StudyPrimerBatchOffer is the day's Primer batch offer: take or decline it with
-// one tap. It comes after the reviews and before New-word batches.
-templ StudyPrimerBatchOffer(csrf string, view studyPageView) {
-	<section class="study-batch study-batch--primer" aria-labelledby="study-primer-batch-heading">
-		<h2 id="study-primer-batch-heading">Primer batch</h2>
-		<p id="study-primer-offer">{ primerBatchOfferText(view.PrimerOffer.Words) }</p>
-		<div class="study-batch__actions">
-			<form method="post" action="/study/primer/batches/take">
-				@studyPrimerBatchFields(csrf, view)
-				<button class="button" type="submit">Learn these words</button>
-			</form>
-			<form method="post" action="/study/primer/batches/decline">
-				@studyPrimerBatchFields(csrf, view)
-				<button class="button button--outline" type="submit">Not today</button>
-			</form>
-		</div>
-	</section>
+// studyPrimerRevealForm is a Primer card's Show answer form. Unlike the other
+// cards' reveal form it posts, so the server records the turn: the session view
+// then shows the back across a reload and refuses Already known afterwards
+// (ADR 0190 §5, §10). It deliberately carries no data-study-reveal-form, so the
+// reveal script leaves it to load the session.
+templ studyPrimerRevealForm(csrf string, view studyPageView) {
+	<div class="study-session__actions study-session__actions--reveal">
+		<form method="post" action="/study/primer/reveals">
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+			<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+			@studyVisitFields(view)
+			@studyRevealButton()
+		</form>
+	</div>
 }
 
-// studyPrimerBatchFields are the hidden fields both Primer batch forms carry:
-// the CSRF token, the language, the batch and the page visit.
-templ studyPrimerBatchFields(csrf string, view studyPageView) {
-	<input type="hidden" name="csrf_token" value={ csrf }/>
-	<input type="hidden" name="language" value={ view.Language }/>
-	<input type="hidden" name="batch" value={ view.PrimerOffer.BatchID }/>
-	@studyVisitFields(view)
-}
-
-// primerBatchOfferText says how many words the offer holds.
-func primerBatchOfferText(words int) string {
-	if words == 1 {
-		return "1 word from your upcoming reading is ready to learn."
-	}
-	return fmt.Sprintf("%d words from your upcoming reading are ready to learn.", words)
+// studyPreScreenedUndo is the immediate Undo of an Already-known answer, shown
+// above the next card and on the completion screen after the last card. Undoing
+// clears the answer, so the card is offered again (ADR 0190 §5, §10).
+templ studyPreScreenedUndo(csrf string, view studyPageView) {
+	<form id="study-pre-screened" class="study-status" role="status" method="post" action="/study/primer/already-known/undo">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="card" value={ view.PreScreened.CardID }/>
+		@studyVisitFields(view)
+		<span>Already known: { view.PreScreened.Name }.</span>
+		<button id="study-pre-screened-undo" class="button button--outline" type="submit">Undo</button>
+	</form>
 }

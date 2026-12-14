@@ -19,15 +19,17 @@ import (
 func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	facts := domain.StudyEvidenceFacts{
-		Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{},
-		Forms:     domain.StudyEvidenceForms{},
-		Primed:    domain.StudyEvidencePrimed{},
+		Histories:          map[domain.StudyItem]domain.StudyEvidenceHistory{},
+		Forms:              domain.StudyEvidenceForms{},
+		Primed:             domain.StudyEvidencePrimed{},
+		PrimerAlreadyKnown: domain.StudyEvidencePrimerAlreadyKnown{},
 	}
 	for _, read := range []func(context.Context, *domain.StudyEvidenceFacts, string, string) error{
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
 		s.addStudyEvidenceForms,
 		s.addStudyEvidencePrimed,
+		s.addStudyEvidencePrimerAlreadyKnown,
 		s.addStudyEvidenceWaitingWords,
 	} {
 		if err := read(ctx, &facts, owner, language); err != nil {
@@ -514,6 +516,32 @@ func (s *PostgresStore) addStudyEvidencePrimed(ctx context.Context, facts *domai
 		item := domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)
 		facts.Primed.Add(item, row.FirstAnsweredAt.Time)
 	}
+	return nil
+}
+
+// addStudyEvidencePrimerAlreadyKnown adds the event words whose Primer card
+// first answer is Already known: the raw answer that keeps a word out of both
+// Not-in-study rows (ADR 0190 decision 11), even after a Lookup cancelled its
+// pre-screen. Only event words can reach those rows, so the read is batched
+// over them.
+func (s *PostgresStore) addStudyEvidencePrimerAlreadyKnown(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	identities := make([]domain.StudyItem, 0, len(facts.Events))
+	seen := make(map[domain.StudyItem]bool, len(facts.Events))
+	for _, event := range facts.Events {
+		if seen[event.Identity] {
+			continue
+		}
+		seen[event.Identity] = true
+		identities = append(identities, event.Identity)
+	}
+	if len(identities) == 0 {
+		return nil
+	}
+	alreadyKnown, err := s.studyPrimerAlreadyKnownAmong(ctx, owner, language, identities)
+	if err != nil {
+		return err
+	}
+	facts.PrimerAlreadyKnown = alreadyKnown
 	return nil
 }
 

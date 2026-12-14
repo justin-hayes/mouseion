@@ -320,32 +320,40 @@ func (h *contractHarness) DeclineStudyBatch(owner, language, studyDay string, ba
 	return h.store.DeclineStudyBatch(context.Background(), owner, language, studyDay, batchLimit)
 }
 
-func (h *contractHarness) StudyPrimerBatchLedger(owner, language, studyDay string) (domain.StudyPrimerBatchLedger, error) {
-	return h.store.StudyPrimerBatchLedger(context.Background(), owner, language, studyDay)
-}
-
-func (h *contractHarness) RecordStudyPrimerBatchOffer(owner, language, studyDay string, now time.Time) (domain.StudyPrimerBatch, error) {
-	return h.store.RecordStudyPrimerBatchOffer(context.Background(), owner, language, studyDay, now)
-}
-
-func (h *contractHarness) TakeStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.TakeStudyPrimerBatch(context.Background(), owner, language, now, batchLimit, batchID, words)
-}
-
-func (h *contractHarness) DeclineStudyPrimerBatch(owner, language string, now time.Time, batchLimit int, batchID string) error {
-	return h.store.DeclineStudyPrimerBatch(context.Background(), owner, language, now, batchLimit, batchID)
-}
-
-func (h *contractHarness) ListStudyPrimerCards(owner, language, studyDay string) ([]domain.StudyPrimerCard, error) {
-	return h.store.ListStudyPrimerCards(context.Background(), owner, language, studyDay)
-}
-
 func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
 }
 
 func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
 	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
+}
+
+func (h *contractHarness) PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error {
+	return h.store.PreScreenStudyPrimerCard(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
+	return h.store.RevealStudyPrimerCard(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
+	return h.store.ClearStudyPrimerCardFirstAnswer(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
+	return h.store.StudyPrimerCardUndoable(context.Background(), owner, language, cardID)
+}
+
+func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
+	return h.store.StartStudyPrimerSession(context.Background(), owner, language, span, now, words)
+}
+
+func (h *contractHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
+	return h.store.StudyPrimerSession(context.Background(), owner, language, batchID)
+}
+
+func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
 }
 
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
@@ -388,8 +396,8 @@ func (h *contractHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(context.Background(), owner, language, identities)
 }
 
-func (h *contractHarness) StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error) {
-	return h.store.StudyPrimerSignals(context.Background(), owner, language)
+func (h *contractHarness) StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error) {
+	return h.store.StudyPrimerSignals(context.Background(), owner, language, span)
 }
 
 func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
@@ -414,6 +422,14 @@ func (h *contractHarness) RecordStudyScreeningPage(owner, language string, answe
 
 func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, error) {
 	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
+}
+
+func (h *contractHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
+	return h.store.ListStudyPreScreenedWords(context.Background(), owner, language)
+}
+
+func (h *contractHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
+	return h.store.RecordStudyPreScreenedEntrances(context.Background(), owner, language, identities, now)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

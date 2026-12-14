@@ -63,6 +63,11 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.perLanguage(pageKindStudyScreening, h.studyScreening)
+	h.perLanguage(pageKindStudyPriming, h.studyPriming)
+	h.perLanguage(pageKindStudyPrimingSession, h.studyPrimingSession)
+	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.startStudyPrimerSession(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)
 	})))
@@ -78,14 +83,14 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.declineStudyBatch(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/primer/batches/take", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.takePrimerBatch(h.services.Store.Study, w, r)
-	})))
-	h.mux.Handle("POST /study/primer/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.declinePrimerBatch(h.services.Store.Study, w, r)
-	})))
 	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.answerPrimerCard(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.revealStudyPrimerCard(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.undoPreScreenStudyPrimerCard(h.services.Store.Study, w, r)
 	})))
 	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.discardStudyPrimerCard(h.services.Store.Study, w, r)

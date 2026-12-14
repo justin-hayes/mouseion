@@ -85,42 +85,55 @@ func (s *PostgresStore) screeningCandidatesAmong(ctx context.Context, owner, lan
 // every sentence the learner has read. With no Book in the language nothing is
 // read.
 func (s *PostgresStore) screeningIdentitiesInReadText(ctx context.Context, params sqlcgen.ListStudyScreeningIdentitiesParams) ([]sqlcgen.ListStudyScreeningIdentitiesRow, error) {
-	analyses, err := s.queries().ListStudyReadTextBooks(ctx, sqlcgen.ListStudyReadTextBooksParams{Owner: params.Owner, Language: params.Language})
+	pieceBooks, pieceUnits, pieceStarts, pieceEnds, err := s.studyReadTextPieces(ctx, params.Owner, params.Language)
 	if err != nil {
-		return nil, fmt.Errorf("read the language's current analyses: %w", err)
+		return nil, err
 	}
-	if len(analyses) == 0 {
+	if len(pieceBooks) == 0 {
 		return nil, nil
 	}
-	books := make([]string, 0, len(analyses))
-	for _, analysis := range analyses {
-		books = append(books, analysis.BookID)
-	}
-	pieces, err := s.queries().ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{
-		Owner: params.Owner, Books: books,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the placed Read spans of the language's Books: %w", err)
-	}
-	spans := encounterSpansByBook(pieces)
-	for _, book := range books {
-		for unit, ranges := range domain.StudyReadPieces(spans[book]) {
-			for _, read := range ranges {
-				params.PieceBooks = append(params.PieceBooks, book)
-				params.PieceUnits = append(params.PieceUnits, unit)
-				params.PieceStarts = append(params.PieceStarts, read.Start)
-				params.PieceEnds = append(params.PieceEnds, read.End)
-			}
-		}
-	}
-	if len(params.PieceBooks) == 0 {
-		return nil, nil
-	}
+	params.PieceBooks, params.PieceUnits, params.PieceStarts, params.PieceEnds = pieceBooks, pieceUnits, pieceStarts, pieceEnds
 	rows, err := s.queries().ListStudyScreeningIdentities(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("list Screening identities in Read text: %w", err)
 	}
 	return rows, nil
+}
+
+// studyReadTextPieces reads the language's counting Read span pieces as the
+// parallel arrays the Read-text queries take: each Book's merged ranges per unit
+// (domain.StudyReadPieces). Books without a current analysis contribute no
+// pieces, so a language with none reads nothing.
+func (s *PostgresStore) studyReadTextPieces(ctx context.Context, owner, language string) (books, units []string, starts, ends []int64, err error) {
+	analyses, err := s.queries().ListStudyReadTextBooks(ctx, sqlcgen.ListStudyReadTextBooksParams{Owner: owner, Language: language})
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read the language's current analyses: %w", err)
+	}
+	if len(analyses) == 0 {
+		return nil, nil, nil, nil, nil
+	}
+	bookIDs := make([]string, 0, len(analyses))
+	for _, analysis := range analyses {
+		bookIDs = append(bookIDs, analysis.BookID)
+	}
+	pieces, err := s.queries().ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{
+		Owner: owner, Books: bookIDs,
+	})
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read the placed Read spans of the language's Books: %w", err)
+	}
+	spans := encounterSpansByBook(pieces)
+	for _, book := range bookIDs {
+		for unit, ranges := range domain.StudyReadPieces(spans[book]) {
+			for _, read := range ranges {
+				books = append(books, book)
+				units = append(units, unit)
+				starts = append(starts, read.Start)
+				ends = append(ends, read.End)
+			}
+		}
+	}
+	return books, units, starts, ends, nil
 }
 
 // screeningMetIdentities is the distinct vocabulary identities of the Read-text
@@ -171,7 +184,52 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 			Forms:            forms[candidate.StudyItem], InReadText: true,
 		})
 	}
-	return screening, nil
+	return s.screeningWithoutPreScreened(ctx, owner, language, screening)
+}
+
+// screeningWithoutPreScreened drops the Pre-screened words from the candidates:
+// the full Pre-screened-word definition, applied in the shared candidate read so
+// Screening's listing and its confirmation agree (ADR 0190 §5, §10). A word is
+// pre-screened when a Primer card's first answer is Already known and it has no
+// Study progress and no resolved Lookup; a looked-up word is eligible again, and
+// a word with Study progress is handled by the eligibility rule. The raw answers
+// are read in one query over the candidates, and Lookups through the same
+// resolution read the page uses.
+func (s *PostgresStore) screeningWithoutPreScreened(ctx context.Context, owner, language string, candidates []domain.StudyScreeningCandidate) ([]domain.StudyScreeningCandidate, error) {
+	if len(candidates) == 0 {
+		return candidates, nil
+	}
+	identities := make([]domain.StudyItem, len(candidates))
+	for i, candidate := range candidates {
+		identities[i] = candidate.StudyItem
+	}
+	alreadyKnown, err := s.studyPrimerAlreadyKnownAmong(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	if len(alreadyKnown) == 0 {
+		return candidates, nil
+	}
+	inStudy, err := s.StudyWordsInStudy(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	lookedUp, err := s.IdentityLookupCounts(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]domain.StudyScreeningCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+			AlreadyKnownAnswer: alreadyKnown[candidate.StudyItem],
+			InStudy:            inStudy[candidate.StudyItem],
+			HasResolvedLookup:  lookedUp[candidate.StudyItem] > 0,
+		}) {
+			continue
+		}
+		kept = append(kept, candidate)
+	}
+	return kept, nil
 }
 
 // screeningFormsAndLemmaTotals reads the candidates' frequency forms and their
@@ -263,6 +321,9 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 	day := pgtype.Date{Time: domain.StudyDayStart(answer.AnsweredAt), Valid: true}
 	var skipped []domain.StudyItem
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		if err := lockScreeningFirstReviews(ctx, tx, owner, language); err != nil {
+			return err
+		}
 		q := sqlcgen.New(tx)
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
 		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words)
@@ -359,7 +420,7 @@ func screeningWriteWords(ctx context.Context, q *sqlcgen.Queries, owner, languag
 				return err
 			}
 		default:
-			if err := screeningWriteAlreadyKnown(ctx, q, owner, language, day, item, due[dueAt], answeredAt); err != nil {
+			if err := screeningWriteAlreadyKnown(ctx, q, owner, language, day, item, due[dueAt], answeredAt, domain.StudyAlreadyKnownScreening); err != nil {
 				return err
 			}
 			dueAt++
@@ -395,7 +456,9 @@ func screeningWriteDiscard(ctx context.Context, q *sqlcgen.Queries, owner, langu
 
 // screeningWriteAlreadyKnown stores one word's superseded placeholder, Mature
 // progress at its spread due time, and its Already-known event (ADR 0179 §6-7).
-func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due, answeredAt time.Time) error {
+// It is the write path Screening and a Pre-screened entry share; source says
+// which claim the event records.
+func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due, answeredAt time.Time, source domain.StudyAlreadyKnownSource) error {
 	materialID, err := q.InsertStudyScreeningMaterial(ctx, sqlcgen.InsertStudyScreeningMaterialParams{
 		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
 		LexicalDiscriminator: item.LexicalDiscriminator, AnsweredAt: answeredAt.UTC(),
@@ -416,7 +479,7 @@ func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, 
 		return fmt.Errorf("insert Screening progress: %w", err)
 	}
 	if err := q.InsertStudyAlreadyKnownEvent(ctx, sqlcgen.InsertStudyAlreadyKnownEventParams{
-		Source: string(domain.StudyAlreadyKnownScreening), AnsweredAt: answeredAt.UTC(), StudyDay: day,
+		Source: string(source), AnsweredAt: answeredAt.UTC(), StudyDay: day,
 		Owner: owner, Progress: progressID,
 	}); err != nil {
 		return fmt.Errorf("insert Screening Already-known event: %w", err)

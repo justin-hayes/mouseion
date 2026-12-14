@@ -29,6 +29,13 @@ func (h *Handler) undoStudyDiscard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), h.services.Store.Study, user(r).ID, r.FormValue("language"), r); scoped {
+		if !sessionOK {
+			redirect(w, r, back)
+			return
+		}
+		back = sessionBack
+	}
 	err := h.services.Store.Study.UndoStudyDiscard(r.Context(), user(r).ID, r.PathValue("id"))
 	switch {
 	case err == nil || errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

@@ -31,6 +31,9 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 		} else {
 			if view.Finished {
 				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
+				if view.Priming {
+					<p id="study-done-priming" class="study-status"><a href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Priming</a></p>
+				}
 			} else {
 				<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 			}
@@ -94,6 +97,15 @@ templ studyTodayDetails(view studyPageView) {
 			if view.ScreeningScreened > 0 {
 				<span id="study-screening-screened">{ screeningScreenedText(view.ScreeningScreened) }</span>
 			}
+		</p>
+	}
+	if view.Priming {
+		<p id="study-priming-link">
+			<a href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Prime for upcoming reading</a>
+			if view.PrimingBook != "" {
+				<span id="study-priming-source">From <em lang={ view.Language }>{ view.PrimingBook }</em></span>
+			}
+			<span id="study-priming-words">{ primingWordsText(view.PrimerWords) }</span>
 		</p>
 	}
 	if len(view.WaitingForSentence) > 0 {
@@ -247,10 +259,13 @@ templ studyRevealForm(view studyPageView, focusTarget string) {
 }
 
 // studyRevealAction is the page Show answer loads, with the revealed answer's
-// fragment where the card names one.
+// fragment where the card names one. A Primer session's card reveals within its
+// session, so the session ID survives the request (ADR 0190 §3).
 func studyRevealAction(view studyPageView, focusTarget string) string {
 	action := studyLanguagePath(pageKindStudy, view.Language)
-	if view.KeepGoing {
+	if view.PrimerSessionID != "" {
+		action = studyLanguagePath(pageKindStudyPrimingSession, view.Language)
+	} else if view.KeepGoing {
 		action = studyLanguagePath(pageKindStudyKeepGoing, view.Language)
 	}
 	if focusTarget != "" {
@@ -818,9 +833,13 @@ templ StudyStatusLine(view studyPageView) {
 }
 
 // studyVisitFields keeps the request's Keep going marker through a Study form,
-// so the form's redirect returns to Keep going. Every Study form includes it.
+// so the form's redirect returns to Keep going, and a Primer session's ID so a
+// session-scoped form returns to that session. Every Study form includes it.
 templ studyVisitFields(view studyPageView) {
 	if view.KeepGoing {
 		<input type="hidden" name={ studyKeepGoingParam } value={ studyKeepGoingOn }/>
+	}
+	if view.PrimerSessionID != "" {
+		<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
 	}
 }

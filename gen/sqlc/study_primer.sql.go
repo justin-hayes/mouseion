@@ -17,6 +17,7 @@ UPDATE study_primer_card AS card
    SET first_answer = COALESCE(card.first_answer, $1::text),
        first_answered_at = COALESCE(card.first_answered_at, $2::timestamptz),
        got_it_at = CASE WHEN $1::text = 'got-it' THEN $2::timestamptz ELSE card.got_it_at END,
+       revealed_at = CASE WHEN $1::text = 'again' THEN NULL ELSE card.revealed_at END,
        "position" = CASE WHEN card.first_answer IS NOT NULL AND $1::text = 'again'
                          THEN (SELECT COALESCE(max(existing."position"), 0) + 1
                                  FROM study_primer_card existing
@@ -26,6 +27,7 @@ UPDATE study_primer_card AS card
        updated_at = $2::timestamptz
  WHERE card.owner_id = $3 AND card.id = $4 AND card.language = $5
    AND card.got_it_at IS NULL
+   AND card.first_answer IS DISTINCT FROM 'already-known'
 `
 
 type AnswerStudyPrimerCardParams struct {
@@ -38,8 +40,10 @@ type AnswerStudyPrimerCardParams struct {
 
 // Records a Primer card's answer: the first when it has none, otherwise a later
 // one. A later Again is not stored as an answer: it only reorders the batch,
-// moving the card to its end so the other repeats come first. A card already
-// completed changes no row.
+// moving the card to its end so the other repeats come first, and clears the
+// turn so the repeat starts on the front. A card already completed changes no
+// row, and a card pre-screened Already known is never graded: its answer is
+// cleared by its undo first (ADR 0190 §5, §10).
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
@@ -54,118 +58,38 @@ func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrim
 	return result.RowsAffected(), nil
 }
 
-const decideStudyPrimerBatch = `-- name: DecideStudyPrimerBatch :one
-UPDATE study_primer_batch AS batch
-   SET outcome = $1::text, answered_at = $2::timestamptz, updated_at = $2::timestamptz
- WHERE batch.owner_id = $3 AND batch.id = $4 AND batch.language = $5
-   AND batch.outcome = 'offered'
-   AND (SELECT count(*) FROM study_primer_batch decided
-         WHERE decided.owner_id = batch.owner_id
-           AND decided.language = batch.language
-           AND decided.study_day = batch.study_day
-           AND decided.outcome IN ('taken', 'declined')) < $6::int
-RETURNING batch.id, batch.owner_id, batch.language, batch.study_day, batch.outcome, batch.offered_at, batch.answered_at, batch.created_at, batch.updated_at
+const clearStudyPrimerCardFirstAnswer = `-- name: ClearStudyPrimerCardFirstAnswer :execrows
+UPDATE study_primer_card AS card
+   SET first_answer = NULL, first_answered_at = NULL, updated_at = $1::timestamptz
+ WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
+   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL
 `
 
-type DecideStudyPrimerBatchParams struct {
-	Outcome    string
-	Now        time.Time
-	Owner      string
-	ID         string
-	Language   string
-	BatchLimit int
-}
-
-// Marks the day's offered batch taken or declined, under the day's cap on
-// batches taken or declined. One query serves both decisions. No row means the
-// offer is gone or the cap is reached.
-func (q *Queries) DecideStudyPrimerBatch(ctx context.Context, arg DecideStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, decideStudyPrimerBatch,
-		arg.Outcome,
-		arg.Now,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-		arg.BatchLimit,
-	)
-	var i StudyPrimerBatch
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.StudyDay,
-		&i.Outcome,
-		&i.OfferedAt,
-		&i.AnsweredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getStudyPrimerBatch = `-- name: GetStudyPrimerBatch :one
-SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at FROM study_primer_batch
- WHERE owner_id = $1 AND id = $2 AND language = $3
-`
-
-type GetStudyPrimerBatchParams struct {
+type ClearStudyPrimerCardFirstAnswerParams struct {
+	Now      time.Time
 	Owner    string
 	ID       string
 	Language string
 }
 
-func (q *Queries) GetStudyPrimerBatch(ctx context.Context, arg GetStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, getStudyPrimerBatch, arg.Owner, arg.ID, arg.Language)
-	var i StudyPrimerBatch
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.StudyDay,
-		&i.Outcome,
-		&i.OfferedAt,
-		&i.AnsweredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+// Undo of an Already-known first answer: clears the answer and its time
+// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
+// answered Already known and not completed changes a row.
+func (q *Queries) ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearStudyPrimerCardFirstAnswer,
+		arg.Now,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
 	)
-	return i, err
-}
-
-const getStudyPrimerBatchLedger = `-- name: GetStudyPrimerBatchLedger :one
-
-SELECT count(*)::int AS offered,
-       count(*) FILTER (WHERE outcome = 'taken')::int AS taken,
-       count(*) FILTER (WHERE outcome = 'declined')::int AS declined
-  FROM study_primer_batch
- WHERE owner_id = $1 AND language = $2 AND study_day = $3::date
-`
-
-type GetStudyPrimerBatchLedgerParams struct {
-	Owner    string
-	Language string
-	StudyDay pgtype.Date
-}
-
-type GetStudyPrimerBatchLedgerRow struct {
-	Offered  int
-	Taken    int
-	Declined int
-}
-
-// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
-// #3649). Priming creates no Study progress, review log, forecast or coverage
-// change.
-// The day's Primer batches by outcome. Every row was offered once, so offered
-// counts them all; the day's cap counts only what was taken or declined.
-func (q *Queries) GetStudyPrimerBatchLedger(ctx context.Context, arg GetStudyPrimerBatchLedgerParams) (GetStudyPrimerBatchLedgerRow, error) {
-	row := q.db.QueryRow(ctx, getStudyPrimerBatchLedger, arg.Owner, arg.Language, arg.StudyDay)
-	var i GetStudyPrimerBatchLedgerRow
-	err := row.Scan(&i.Offered, &i.Taken, &i.Declined)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getStudyPrimerCard = `-- name: GetStudyPrimerCard :one
-SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at FROM study_primer_card
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at FROM study_primer_card
  WHERE owner_id = $1 AND id = $2
 `
 
@@ -192,30 +116,27 @@ func (q *Queries) GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCard
 		&i.GotItAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RevealedAt,
 	)
 	return i, err
 }
 
-const insertStudyPrimerBatch = `-- name: InsertStudyPrimerBatch :one
-INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, updated_at)
-VALUES ($1, $2, $3::date, 'offered', $4::timestamptz, $4::timestamptz)
-RETURNING id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at
+const getStudyPrimerSession = `-- name: GetStudyPrimerSession :one
+SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
+ WHERE owner_id = $1 AND id = $2 AND language = $3
+   AND outcome = 'taken' AND span IS NOT NULL
 `
 
-type InsertStudyPrimerBatchParams struct {
+type GetStudyPrimerSessionParams struct {
 	Owner    string
+	ID       string
 	Language string
-	StudyDay pgtype.Date
-	Now      time.Time
 }
 
-func (q *Queries) InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, insertStudyPrimerBatch,
-		arg.Owner,
-		arg.Language,
-		arg.StudyDay,
-		arg.Now,
-	)
+// One named Primer session: taken with a span. A session is always addressed by
+// the ID starting it returned, never as "the latest" (ADR 0190 §3).
+func (q *Queries) GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, getStudyPrimerSession, arg.Owner, arg.ID, arg.Language)
 	var i StudyPrimerBatch
 	err := row.Scan(
 		&i.ID,
@@ -227,6 +148,7 @@ func (q *Queries) InsertStudyPrimerBatch(ctx context.Context, arg InsertStudyPri
 		&i.AnsweredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Span,
 	)
 	return i, err
 }
@@ -235,7 +157,7 @@ const insertStudyPrimerCard = `-- name: InsertStudyPrimerCard :one
 INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position")
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8)
-RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at
+RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at
 `
 
 type InsertStudyPrimerCardParams struct {
@@ -276,8 +198,169 @@ func (q *Queries) InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrim
 		&i.GotItAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RevealedAt,
 	)
 	return i, err
+}
+
+const insertStudyPrimerSession = `-- name: InsertStudyPrimerSession :one
+
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, span, offered_at, answered_at, updated_at)
+VALUES ($1, $2, $3::date, 'taken', $4::int,
+        $5::timestamptz, $5::timestamptz, $5::timestamptz)
+RETURNING id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span
+`
+
+type InsertStudyPrimerSessionParams struct {
+	Owner    string
+	Language string
+	StudyDay pgtype.Date
+	Span     int
+	Now      time.Time
+}
+
+// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
+// #3649). Priming creates no Study progress, review log, forecast or coverage
+// change.
+// Records a Primer session when the learner starts it: taken with the span
+// chosen, in word tokens. The start is the decision to take the session, so
+// offered_at and answered_at are the same moment and the answered check holds
+// (ADR 0190 §3, §10).
+func (q *Queries) InsertStudyPrimerSession(ctx context.Context, arg InsertStudyPrimerSessionParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, insertStudyPrimerSession,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.Span,
+		arg.Now,
+	)
+	var i StudyPrimerBatch
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.Outcome,
+		&i.OfferedAt,
+		&i.AnsweredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Span,
+	)
+	return i, err
+}
+
+const listStudyPrimerAlreadyKnownIdentities = `-- name: ListStudyPrimerAlreadyKnownIdentities :many
+WITH wanted AS MATERIALIZED (
+  SELECT ($3::text[])[i]::text AS canonical_lemma,
+         ($4::text[])[i]::text AS upos,
+         ($5::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($3::text[], 1) AS i
+)
+SELECT DISTINCT c.canonical_lemma, c.upos, c.lexical_discriminator
+  FROM wanted w
+  JOIN study_primer_card c ON c.canonical_lemma = w.canonical_lemma
+   AND c.upos = w.upos AND c.lexical_discriminator = w.lexical_discriminator
+ WHERE c.owner_id = $1 AND c.language = $2
+   AND c.first_answer = 'already-known'
+`
+
+type ListStudyPrimerAlreadyKnownIdentitiesParams struct {
+	Owner          string
+	Language       string
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
+}
+
+type ListStudyPrimerAlreadyKnownIdentitiesRow struct {
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The given words whose Primer card first answer is Already known: the raw
+// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
+// The caller applies the rest of the definition, no Study progress and no
+// cancelling Lookup, through domain.StudyPreScreened. A word appears once
+// however many cards answered it; cards belong to taken batches, since a card
+// is written only when its batch is taken.
+func (q *Queries) ListStudyPrimerAlreadyKnownIdentities(ctx context.Context, arg ListStudyPrimerAlreadyKnownIdentitiesParams) ([]ListStudyPrimerAlreadyKnownIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerAlreadyKnownIdentities,
+		arg.Owner,
+		arg.Language,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPrimerAlreadyKnownIdentitiesRow{}
+	for rows.Next() {
+		var i ListStudyPrimerAlreadyKnownIdentitiesRow
+		if err := rows.Scan(&i.CanonicalLemma, &i.Upos, &i.LexicalDiscriminator); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyPrimerAlreadyKnownWords = `-- name: ListStudyPrimerAlreadyKnownWords :many
+SELECT DISTINCT language, canonical_lemma, upos, lexical_discriminator
+  FROM study_primer_card
+ WHERE owner_id = $1 AND language = $2
+   AND first_answer = 'already-known'
+ ORDER BY canonical_lemma, upos, lexical_discriminator
+`
+
+type ListStudyPrimerAlreadyKnownWordsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyPrimerAlreadyKnownWordsRow struct {
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Every word of the language whose Primer card first answer is Already known:
+// the language-wide seed of the Pre-screened-word definition (ADR 0190 §5,
+// §10). The caller applies the rest of the definition, no Study progress and no
+// cancelling Lookup, through domain.StudyPreScreened, and reads each word's
+// Read-text occurrences. A word appears once however many cards answered it;
+// cards belong to taken batches, since a card is written only when its batch is
+// taken.
+func (q *Queries) ListStudyPrimerAlreadyKnownWords(ctx context.Context, arg ListStudyPrimerAlreadyKnownWordsParams) ([]ListStudyPrimerAlreadyKnownWordsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerAlreadyKnownWords, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPrimerAlreadyKnownWordsRow{}
+	for rows.Next() {
+		var i ListStudyPrimerAlreadyKnownWordsRow
+		if err := rows.Scan(
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStudyPrimerCardRecords = `-- name: ListStudyPrimerCardRecords :many
@@ -335,26 +418,198 @@ func (q *Queries) ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyP
 	return items, nil
 }
 
-const listStudyPrimerCards = `-- name: ListStudyPrimerCards :many
-SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at
-  FROM study_primer_card c
-  JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
- WHERE c.owner_id = $1 AND b.language = $2
-   AND b.study_day = $3::date AND b.outcome = 'taken'
- ORDER BY b.offered_at, b.id, c."position"
+const listStudyPrimerReadTextOccurrences = `-- name: ListStudyPrimerReadTextOccurrences :many
+WITH eligible AS MATERIALIZED (
+  SELECT cai.owner_id, cai.book_id, cai.analysis_run_id, cai.corpus_id, cai.source_material_id, cai.snapshot_id
+    FROM current_analysis_identity cai
+    JOIN books b ON b.owner_id = cai.owner_id AND b.id = cai.book_id
+     AND b.language_tag = $1::text
+   WHERE cai.owner_id = $2
+),
+read_units AS MATERIALIZED (
+  -- Each unit's pieces as one multirange, so a sentence is tested by a binary
+  -- search rather than against every piece of its unit (#3829).
+  SELECT p.book_id, p.unit_id, range_agg(int8range(p.start_offset, p.end_offset)) AS read
+    FROM ROWS FROM (unnest($3::uuid[]), unnest($4::text[]),
+                    unnest($5::bigint[]), unnest($6::bigint[]))
+         AS p(book_id, unit_id, start_offset, end_offset)
+   WHERE p.start_offset < p.end_offset
+   GROUP BY p.book_id, p.unit_id
+),
+wanted AS MATERIALIZED (
+  SELECT ($7::text[])[i]::text AS canonical_lemma,
+         ($8::text[])[i]::text AS upos,
+         ($9::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($7::text[], 1) AS i
+),
+tokens AS (
+  -- A token stored under one of the asked identities.
+  SELECT e.owner_id, e.book_id, e.analysis_run_id, e.corpus_id, e.source_material_id, e.snapshot_id,
+         s.unit_id, s.start_offset AS sentence_start, s.end_offset AS sentence_end,
+         t.sentence_ordinal, t.token_ordinal, t.start_offset, t.end_offset,
+         t.canonical_lemma, t.upos, t.lexical_discriminator, t.dependency
+    FROM wanted w
+    JOIN corpus_tokens t ON t.owner_id = $2::uuid AND t.canonical_lemma = w.canonical_lemma
+     AND t.upos = w.upos AND t.lexical_discriminator = w.lexical_discriminator
+    JOIN eligible e ON e.owner_id = t.owner_id AND e.analysis_run_id = t.analysis_run_id AND e.corpus_id = t.corpus_id
+    JOIN corpus_sentences s ON s.owner_id = t.owner_id AND s.analysis_run_id = t.analysis_run_id
+     AND s.corpus_id = t.corpus_id AND s.sentence_ordinal = t.sentence_ordinal
+  UNION ALL
+  -- The tokens a learner correction reads under one of the asked lemmas.
+  SELECT e.owner_id, e.book_id, e.analysis_run_id, e.corpus_id, e.source_material_id, e.snapshot_id,
+         s.unit_id, s.start_offset AS sentence_start, s.end_offset AS sentence_end,
+         t.sentence_ordinal, t.token_ordinal, t.start_offset, t.end_offset,
+         t.canonical_lemma, t.upos, t.lexical_discriminator, t.dependency
+    FROM wanted w
+    JOIN occurrence_lemma_corrections c ON c.owner_id = $2::uuid AND c.canonical_lemma = w.canonical_lemma
+     AND NOT c.excluded
+    JOIN eligible e ON e.owner_id = c.owner_id AND e.book_id = c.book_id
+     AND e.analysis_run_id = c.analysis_run_id AND e.corpus_id = c.corpus_id
+    JOIN corpus_sentences s ON s.owner_id = c.owner_id AND s.analysis_run_id = c.analysis_run_id
+     AND s.corpus_id = c.corpus_id AND s.unit_id = c.source_document_id
+    JOIN corpus_tokens t ON t.owner_id = s.owner_id AND t.analysis_run_id = s.analysis_run_id
+     AND t.corpus_id = s.corpus_id AND t.sentence_ordinal = s.sentence_ordinal
+     AND t.start_offset = c.start_offset AND t.end_offset = c.end_offset
+     AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+       WHERE dw.owner_id = t.owner_id AND dw.analysis_run_id = t.analysis_run_id AND dw.corpus_id = t.corpus_id
+         AND dw.sentence_ordinal = t.sentence_ordinal
+         AND dw.start_offset = t.start_offset AND dw.end_offset = t.end_offset
+         AND dw.token_ordinal < t.token_ordinal)
+)
+SELECT tk.book_id::text AS book_id,
+       tk.analysis_run_id::text AS analysis_run_id,
+       tk.corpus_id::text AS corpus_id,
+       tk.sentence_ordinal,
+       tk.token_ordinal,
+       COALESCE(d.canonical_lemma, tk.canonical_lemma)::text AS canonical_lemma,
+       tk.upos::text AS upos,
+       CASE WHEN d.canonical_lemma IS NOT NULL AND d.canonical_lemma <> tk.canonical_lemma
+            THEN ''::text ELSE tk.lexical_discriminator::text END AS lexical_discriminator,
+       tk.dependency::text AS dependency
+  FROM tokens tk
+  LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = tk.owner_id AND d.book_id = tk.book_id
+   AND d.analysis_run_id = tk.analysis_run_id AND d.corpus_id = tk.corpus_id
+   AND d.source_document_id = tk.unit_id AND d.start_offset = tk.start_offset AND d.end_offset = tk.end_offset
+   AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
+     WHERE dw.owner_id = tk.owner_id AND dw.analysis_run_id = tk.analysis_run_id AND dw.corpus_id = tk.corpus_id
+       AND dw.sentence_ordinal = tk.sentence_ordinal
+       AND dw.start_offset = tk.start_offset AND dw.end_offset = tk.end_offset
+       AND dw.token_ordinal < tk.token_ordinal)
+  JOIN read_units u ON u.book_id = tk.book_id AND u.unit_id = tk.unit_id
+   AND CASE WHEN tk.sentence_start < tk.sentence_end THEN u.read @> int8range(tk.sentence_start, tk.sentence_end)
+            ELSE u.read @> tk.sentence_start OR u.read @> tk.sentence_start - 1 END
+ WHERE NOT COALESCE(d.excluded, false)
+   AND NOT ((d.canonical_lemma IS NULL OR d.canonical_lemma = tk.canonical_lemma)
+     AND EXISTS (SELECT 1 FROM corpus_named_entities pe
+       WHERE pe.owner_id = tk.owner_id AND pe.analysis_run_id = tk.analysis_run_id
+         AND pe.corpus_id = tk.corpus_id AND pe.sentence_ordinal = tk.sentence_ordinal
+         AND pe.type = 'person'
+         AND pe.first_word_ordinal <= tk.token_ordinal AND pe.last_word_ordinal >= tk.token_ordinal))
+   AND NOT EXISTS (SELECT 1 FROM source_material_unit_role_spans rs
+     WHERE rs.owner_id = tk.owner_id AND rs.source_material_id = tk.source_material_id
+       AND rs.snapshot_id = tk.snapshot_id AND rs.unit_id = tk.unit_id AND rs.role = 'speaker'
+       AND rs.start_offset < tk.end_offset AND rs.end_offset > tk.start_offset)
+ GROUP BY tk.book_id, tk.analysis_run_id, tk.corpus_id, tk.sentence_ordinal, tk.token_ordinal,
+          tk.canonical_lemma, tk.upos, tk.lexical_discriminator, tk.dependency, d.canonical_lemma
 `
 
-type ListStudyPrimerCardsParams struct {
-	Owner    string
-	Language string
-	StudyDay pgtype.Date
+type ListStudyPrimerReadTextOccurrencesParams struct {
+	Language       string
+	Owner          string
+	PieceBooks     []string
+	PieceUnits     []string
+	PieceStarts    []int64
+	PieceEnds      []int64
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
 }
 
-// The cards of the language's taken Primer batches on the Study day, oldest
-// batch first and in position order: what Today still serves and the words a
-// batch today may not offer again.
-func (q *Queries) ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerCardsParams) ([]StudyPrimerCard, error) {
-	rows, err := q.db.Query(ctx, listStudyPrimerCards, arg.Owner, arg.Language, arg.StudyDay)
+type ListStudyPrimerReadTextOccurrencesRow struct {
+	BookID               string
+	AnalysisRunID        string
+	CorpusID             string
+	SentenceOrdinal      int64
+	TokenOrdinal         int64
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Dependency           string
+}
+
+// The asked-for words' occurrences in the language's Read text: each effective
+// identity with an occurrence whose sentence its Book's merged counting Read
+// span pieces cover entirely, and the occurrence's Book, analysis run, corpus,
+// sentence and token needed to match Study material (ADR 0159, ADR 0190 §5).
+// The pieces are domain.StudyReadPieces, the same per-sentence test
+// domain.StudyReadTextOf applies, so a Pre-screened entry and Study material
+// cannot disagree about what the learner has read.
+//
+// The eligible Books are every Book of the study language with a current
+// analysis, whatever its Browse counts say: any Book of the language carries
+// the claim. Unlike a Screening page, no Not yet answer excludes a word, so the
+// caller applies only the effective identity, an Occurrence exclusion, a person
+// entity and a speaker label, as the Encounter rule does.
+func (q *Queries) ListStudyPrimerReadTextOccurrences(ctx context.Context, arg ListStudyPrimerReadTextOccurrencesParams) ([]ListStudyPrimerReadTextOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerReadTextOccurrences,
+		arg.Language,
+		arg.Owner,
+		arg.PieceBooks,
+		arg.PieceUnits,
+		arg.PieceStarts,
+		arg.PieceEnds,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPrimerReadTextOccurrencesRow{}
+	for rows.Next() {
+		var i ListStudyPrimerReadTextOccurrencesRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.SentenceOrdinal,
+			&i.TokenOrdinal,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Dependency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyPrimerSessionCards = `-- name: ListStudyPrimerSessionCards :many
+SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at, c.revealed_at
+  FROM study_primer_card c
+  JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
+ WHERE c.owner_id = $1 AND b.id = $2 AND b.language = $3
+   AND b.outcome = 'taken' AND b.span IS NOT NULL
+ ORDER BY c."position", c.id
+`
+
+type ListStudyPrimerSessionCardsParams struct {
+	Owner    string
+	Batch    string
+	Language string
+}
+
+// The cards of one named Primer session, in rank order. The session must be
+// taken with a span and belong to the learner and language; an empty result is
+// a session whose words were none ready (ADR 0190 §3).
+func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudyPrimerSessionCardsParams) ([]StudyPrimerCard, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerSessionCards, arg.Owner, arg.Batch, arg.Language)
 	if err != nil {
 		return nil, err
 	}
@@ -377,6 +632,7 @@ func (q *Queries) ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerC
 			&i.GotItAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RevealedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -388,35 +644,69 @@ func (q *Queries) ListStudyPrimerCards(ctx context.Context, arg ListStudyPrimerC
 	return items, nil
 }
 
-const lockOpenStudyPrimerBatch = `-- name: LockOpenStudyPrimerBatch :one
-SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at FROM study_primer_batch
- WHERE owner_id = $1 AND language = $2
-   AND study_day = $3::date AND outcome = 'offered'
- ORDER BY offered_at, id
- LIMIT 1
- FOR UPDATE
+const preScreenStudyPrimerCard = `-- name: PreScreenStudyPrimerCard :execrows
+UPDATE study_primer_card AS card
+   SET first_answer = 'already-known',
+       first_answered_at = $1::timestamptz,
+       updated_at = $1::timestamptz
+ WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
+   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
+   AND card.revealed_at IS NULL
 `
 
-type LockOpenStudyPrimerBatchParams struct {
-	Owner    string
-	Language string
-	StudyDay pgtype.Date
+type PreScreenStudyPrimerCardParams struct {
+	AnsweredAt time.Time
+	Owner      string
+	ID         string
+	Language   string
 }
 
-// The day's offered and unanswered batch, locked so one offer is recorded once.
-func (q *Queries) LockOpenStudyPrimerBatch(ctx context.Context, arg LockOpenStudyPrimerBatchParams) (StudyPrimerBatch, error) {
-	row := q.db.QueryRow(ctx, lockOpenStudyPrimerBatch, arg.Owner, arg.Language, arg.StudyDay)
-	var i StudyPrimerBatch
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.StudyDay,
-		&i.Outcome,
-		&i.OfferedAt,
-		&i.AnsweredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+// Records a Primer card's first answer Already known, which pre-screens the
+// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
+// first-answered time, no Got it and no recorded turn, so a card already turned
+// and answered, or answered at all, changes no row. got_it_at stays null:
+// Already known completes the card without it.
+func (q *Queries) PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, preScreenStudyPrimerCard,
+		arg.AnsweredAt,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
 	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revealStudyPrimerCard = `-- name: RevealStudyPrimerCard :execrows
+UPDATE study_primer_card AS card
+   SET revealed_at = COALESCE(card.revealed_at, $1::timestamptz),
+       updated_at = $1::timestamptz
+ WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
+   AND card.got_it_at IS NULL AND card.first_answer IS DISTINCT FROM 'already-known'
+`
+
+type RevealStudyPrimerCardParams struct {
+	RevealedAt time.Time
+	Owner      string
+	ID         string
+	Language   string
+}
+
+// Records that a Primer card's front was turned, so its Gloss stays shown and
+// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
+// starts its repeat on the front and may be turned again; a card answered
+// Already known or Got it is not turned. A repeat keeps the turn's first time.
+func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revealStudyPrimerCard,
+		arg.RevealedAt,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

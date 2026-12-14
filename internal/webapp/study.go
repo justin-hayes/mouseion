@@ -54,7 +54,7 @@ type studyBatchStore interface {
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
-// card's seam, the New-word batch's, the Primer step's, and the report
+// card's seam, the New-word batch's, the Primer surface's, and the report
 // reconciliation the page runs before it loads. Today reads one store value
 // through it (ADR 0088), and the Study store embeds it so wiring still passes
 // one value to every family.
@@ -123,8 +123,16 @@ type studyBatchNextStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 	studyLiveMaterialStore
 	studyHoldsStore
+	studyPreScreenedStore
 	studyFrequencyStore
 	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+}
+
+// studyPreScreenedStore reads the language's Pre-screened words, which a
+// New-word batch never introduces and the new-word counts leave out (ADR 0190
+// §5).
+type studyPreScreenedStore interface {
+	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
 }
 
 // studyLiveMaterialStore keeps ready material to the text the learner has
@@ -139,6 +147,7 @@ type studyLiveMaterialStore interface {
 type studyNewWordCountsStore interface {
 	studyCurrentMaterialStore
 	studyHoldsStore
+	studyPreScreenedStore
 	studyFrequencyStore
 }
 
@@ -207,12 +216,19 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
-	// PrimerCard is the Primer card to answer and PrimerBatch its place in the
-	// taken batch; PrimerOffer is the Primer batch on offer. At most one of
-	// PrimerCard and PrimerOffer is set, and neither with Card.
-	PrimerCard  *studyPrimerCardView
-	PrimerBatch *studyBatchProgressView
-	PrimerOffer *studyPrimerOfferView
+	// PrimerCard is the Priming session's card to answer and PrimerBatch its
+	// place in the session. PrimerSession is the ID of the session the card
+	// belongs to, which every form then carries (ADR 0190 §3).
+	PrimerCard      *studyPrimerCardView
+	PrimerBatch     *studyBatchProgressView
+	PrimerSessionID string
+	// PrimerSessionSpan is the session's span in word tokens and
+	// PrimerSessionTotal its cards after discards, zero when none was ready.
+	// PrimerSessionPreparing is how many more qualifying words in that span are
+	// still being prepared (ADR 0190 §3, story 12).
+	PrimerSessionSpan      int
+	PrimerSessionTotal     int
+	PrimerSessionPreparing int
 	// Production is the Production card to show now, if one is chosen: a Keep
 	// going card for a Mature word (ADR 0166). At most one of Card, Production
 	// and Reported is set.
@@ -258,6 +274,9 @@ type studyPageView struct {
 	// Discarded is the Undo offer of the discard the learner has just made,
 	// shown above the next card.
 	Discarded *studyDiscardedView
+	// PreScreened is the Undo offer of an Already-known Primer answer, shown
+	// above the next card and on the session's completion screen (ADR 0190 §5).
+	PreScreened *studyPreScreenedView
 	// WaitingForSentence names the words a correction left with valid
 	// occurrences but no usable sentence yet, so their replacement material
 	// could not be prepared. They stay out of Today, and return when the
@@ -284,6 +303,13 @@ type studyPageView struct {
 	// screened in the language.
 	ScreeningWaiting  int
 	ScreeningScreened int
+	// Priming reports that Priming is offered and the language has a source
+	// Book, so the links show even when the default span holds no word. Priming
+	// Book is the source Book's title, which may be empty when its read fails,
+	// and PrimerWords the default span's Primer word count (ADR 0190 §9).
+	Priming     bool
+	PrimingBook string
+	PrimerWords int
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -532,6 +558,7 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	// details page, which shows the link, that pays for it.
 	if !studyFocused(*view) {
 		h.loadStudyScreeningLink(r.Context(), owner, view)
+		h.loadStudyPrimingLink(r.Context(), owner, view)
 	}
 	return nil
 }
@@ -682,23 +709,15 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
 	}
+	// New words come only after the due reviews are answered.
 	if !today.Finished {
-		// New words come only after the due reviews are answered.
-		return nil
-	}
-	// Primer batches come after the reviews and before new words (ADR 0178
-	// §4). A card of a taken batch comes first, then a batch on offer; while
-	// either holds the page, Today is not Done.
-	if served, err := h.loadStudyPrimer(r, store, owner, view, progress, now); err != nil {
-		return err
-	} else if served {
 		return nil
 	}
 	return h.loadStudyNewWordOffer(r, store, owner, view, progress, counts, today, now)
 }
 
 // loadStudyNewWordOffer fills Today's New-word batch offer and the day's Done
-// state once the reviews and the Primer step hold nothing more.
+// state once the reviews hold nothing more.
 func (h *Handler) loadStudyNewWordOffer(r *http.Request, store studyBatchStore, owner string, view *studyPageView, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, today domain.StudyToday, now time.Time) error {
 	ctx := r.Context()
 	offer, err := h.studyBatchOffer(r, store, owner, view.Language, view.Status, progress, now)
@@ -715,7 +734,7 @@ func (h *Handler) loadStudyNewWordOffer(r *http.Request, store studyBatchStore, 
 		}
 	}
 	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
-	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0, domain.StudyPrimerToday{})
+	view.TodayDone = domain.TodayDone(today, offer.Ledger, view.Offer > 0)
 	return nil
 }
 
@@ -1134,11 +1153,17 @@ func (h *Handler) nextStudyBatch(r *http.Request, store studyBatchNextStore, own
 	}
 	// A word held by a report that left it no Study progress is passed over too,
 	// as is a discarded one; both are few, and their identities are all that is
-	// read.
+	// read. A Pre-screened word is never introduced as new, so it is passed
+	// over as well (ADR 0190 §5).
 	held, err := h.studyUnoffered(r.Context(), store, owner, language)
 	if err != nil {
 		return nil, err
 	}
+	preScreened, err := h.studyPreScreenedIdentities(r.Context(), store, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	held = append(held, preScreened...)
 	// Only a word whose material is ready can be offered, so only those words
 	// need their place in the stream: the rest of the library's candidates are
 	// never read.
@@ -1177,6 +1202,28 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 		return nil, err
 	}
 	return append(held, discarded...), nil
+}
+
+// studyPreScreenedIdentities names the language's active Pre-screened words: the
+// raw Already-known Primer answers with no Study progress and no resolved
+// Lookup, through domain.StudyPreScreened (ADR 0190 §5). A New-word batch never
+// introduces one, and the new-word counts leave it out.
+func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
+	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	identities := make([]domain.StudyItem, 0, len(words))
+	for _, word := range words {
+		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true,
+			InStudy:            word.InStudy,
+			HasResolvedLookup:  word.HasResolvedLookup,
+		}) {
+			identities = append(identities, word.StudyItem)
+		}
+	}
+	return identities, nil
 }
 
 // studyHoldsStore names the items a New-word batch passes over without a Study
@@ -1294,9 +1341,10 @@ func studyHoldsIdioms(progress []domain.StudyProgress) bool {
 // newWordMaterialCounts counts the new-word candidates by material state, and
 // the Idioms among them separately so the page can name each kind. A candidate
 // is an item a batch could still introduce (domain.StudyNewWordCandidates): not
-// in study, not held by a Wrong-word report, not discarded, at or above the
-// Study frequency floor, and an Idiom only while the language's idiom switch is
-// on. It reads the current material once, as the page always has. It does not
+// in study, not held by a Wrong-word report, not discarded, not Pre-screened, at
+// or above the Study frequency floor, and an Idiom only while the language's
+// idiom switch is on. It reads the current material once, as the page always
+// has. It does not
 // test ready material against Read text: that read is the costliest on the page
 // and only a batch offer needs it, so material the offer would drop for lying
 // outside Read text is counted until planning replaces it.
@@ -1310,6 +1358,11 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 	if err != nil {
 		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}
+	preScreened, err := h.studyPreScreenedIdentities(ctx, store, owner, language)
+	if err != nil {
+		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
+	}
+	held = append(held, preScreened...)
 	active := h.services.Study != nil && h.services.Study.IdiomsActive(language)
 	candidates := domain.StudyNewWordCandidates(material, progress, held, active)
 	identities := make([]domain.StudyItem, len(candidates))

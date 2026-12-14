@@ -210,6 +210,12 @@ func (p StudyEvidencePrimed) Before(identity StudyItem, moment time.Time) bool {
 	return false
 }
 
+// StudyEvidencePrimerAlreadyKnown is the words with a raw Already-known Primer
+// card answer. The evidence page leaves them out of both Not-in-study rows
+// (ADR 0190 decision 11), whatever the word's Study progress or a cancelling
+// Lookup: the answer alone would flatter priming.
+type StudyEvidencePrimerAlreadyKnown map[StudyItem]bool
+
 // StudyEvidenceHistory is everything the stored facts say about one word's
 // Study state over time. It is keyed by the word's Study item and rebuilt on
 // read.
@@ -220,13 +226,14 @@ type StudyEvidenceHistory struct {
 
 // StudyEvidenceFacts is the language-wide evidence the page reads: every
 // Encounter and Lookup, each word's Study history, every form Study showed the
-// learner in the language, and when each Primer card of a word was first
-// answered. It is computed on read and stored nowhere.
+// learner in the language, when each Primer card of a word was first answered,
+// and the raw Already-known answers. It is computed on read and stored nowhere.
 type StudyEvidenceFacts struct {
-	Events    []StudyEvidenceEvent
-	Histories map[StudyItem]StudyEvidenceHistory
-	Forms     StudyEvidenceForms
-	Primed    StudyEvidencePrimed
+	Events             []StudyEvidenceEvent
+	Histories          map[StudyItem]StudyEvidenceHistory
+	Forms              StudyEvidenceForms
+	Primed             StudyEvidencePrimed
+	PrimerAlreadyKnown StudyEvidencePrimerAlreadyKnown
 	// WaitingWords is how many new words wait on the current reading evidence:
 	// every passing sentence lies outside Read text, and the word is not in
 	// study, discarded or held, nor below the Study frequency floor (spec #3349,
@@ -330,7 +337,14 @@ func (e StudyEvidenceFacts) Tallies() map[StudyEvidenceRow]StudyEvidenceTally {
 		tallies[row] = StudyEvidenceTally{}
 	}
 	for _, event := range e.Events {
-		row := e.At(event.Identity, event.At, event.Surface).Row()
+		at := e.At(event.Identity, event.At, event.Surface)
+		// A word answered Already known on a Primer card is left out of both
+		// Not-in-study rows (ADR 0190 decision 11). Its other rows still count
+		// it: the exclusion is about the priming comparison, not the word.
+		if at.State == StudyEvidenceNotInStudy && e.PrimerAlreadyKnown[event.Identity] {
+			continue
+		}
+		row := at.Row()
 		tally := tallies[row]
 		switch event.Kind {
 		case StudyEvidenceEncounter:

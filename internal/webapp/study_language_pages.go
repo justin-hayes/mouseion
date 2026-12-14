@@ -22,6 +22,10 @@ const (
 	pageKindStudyReports   studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
 	pageKindStudyScreening studyLanguagePageKind = "study-screening"
+	pageKindStudyPriming   studyLanguagePageKind = "study-priming"
+	// pageKindStudyPrimingSession is one Primer session's cards, addressed by
+	// the ID starting it returned (ADR 0190 §3).
+	pageKindStudyPrimingSession studyLanguagePageKind = "study-priming-session"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -46,6 +50,10 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindStudyReports:   {Path: "study/reports", Landing: pageKindStudy},
 	pageKindStudyEvidence:  {Path: "study/evidence", Landing: pageKindStudy},
 	pageKindStudyScreening: {Path: "study/screening", Landing: pageKindStudy},
+	pageKindStudyPriming:   {Path: "study/priming", Landing: pageKindStudy},
+	// A session falls back to the span choice: a session's ID does not survive a
+	// change of language.
+	pageKindStudyPrimingSession: {Path: "study/priming/session", Landing: pageKindStudyPriming},
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced

@@ -160,7 +160,10 @@ same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
 reports. **Screening** (`/{language}/study/screening`) is the surface apart from
 Today where a learner answers Already known for many words at a time, most
-common first. **Study evidence** (`/{language}/study/evidence`) shows Lookups
+common first. **Priming** (`/{language}/study/priming`) is the surface apart
+from Today where a learner primes the reading ahead in a Primer session; a
+session's cards are served at `/{language}/study/priming/session?session=…`.
+**Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
 ### Corpus
@@ -242,6 +245,8 @@ Reading (/reading; /{language}/reading redirects)
 Study (/study)
     Today and the Study session (/{language}/study)
     Screening (/{language}/study/screening)
+    Priming (/{language}/study/priming)
+        Primer session (/{language}/study/priming/session?session=…)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)

@@ -2,38 +2,65 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
-// PrimerHorizon is how many word tokens of a Book's upcoming text a Primer word
-// must come up in: the next stretch the learner is about to read (ADR 0178 §3).
-// It counts the occurrences Upcoming text counts, so punctuation, non-vocabulary
-// and excluded tokens do not use it up.
-const PrimerHorizon = 5000
+// The Primer span constants are how many word tokens of a Book's upcoming text
+// a Primer word may come up in: the stretch of reading ahead a Primer session
+// covers (ADR 0190 §2). They count the occurrences Upcoming text counts, so
+// punctuation, non-vocabulary and excluded tokens do not use them up. The page
+// labels assume 250 word tokens a page.
+const (
+	// PrimerSpanShort is about 10 pages of reading ahead.
+	PrimerSpanShort = 2500
+	// PrimerSpanDefault is about 25 pages, and is the span a Primer session
+	// starts with.
+	PrimerSpanDefault = 6000
+	// PrimerSpanLong is about 60 pages: the whole Upcoming text.
+	PrimerSpanLong = 15000
+)
 
-// PrimerBatchSize is how many Primer words one Primer batch holds (ADR 0178 §4).
-const PrimerBatchSize = 10
+// studyPrimerWordsPerPage is how many word tokens a page is taken to hold when
+// a span is labelled by approximate pages (ADR 0190 §2).
+const studyPrimerWordsPerPage = 250
 
-// PrimerBatchesPerDay is how many Primer batches a Study day offers (ADR 0178
-// §4).
-const PrimerBatchesPerDay = 2
+// StudyPrimerSpans are the spans a Primer session may cover, in the order the
+// picker offers them: short, default, long (ADR 0190 §2).
+var StudyPrimerSpans = []int{PrimerSpanShort, PrimerSpanDefault, PrimerSpanLong}
 
-// PrimerPreparationTarget is how many Primer words in stream order Study keeps
-// material prepared for: about one Study day's Primer offer, so preparation
-// stays one day ahead and no further (ADR 0178 §6).
-const PrimerPreparationTarget = PrimerBatchSize * PrimerBatchesPerDay
+// StudyPrimerSpanPages is a span's approximate page count at 250 word tokens a
+// page, rounded to the nearest five so the labels read about 10, 25 and 60
+// (ADR 0190 §2).
+func StudyPrimerSpanPages(span int) int {
+	pages := span / studyPrimerWordsPerPage
+	return max(5, (pages+2)/5*5)
+}
 
-// StudyPrimerSignal is one word's facts within the Primer horizon: how often it
+// ParseStudyPrimerSpan reads the span a Primer form posted. Only the three named
+// spans are offered, so any other value is rejected rather than clamped
+// (ADR 0190 §2).
+func ParseStudyPrimerSpan(text string) (int, bool) {
+	span, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || !slices.Contains(StudyPrimerSpans, span) {
+		return 0, false
+	}
+	return span, true
+}
+
+// StudyPrimerSignal is one word's facts within the Primer span: how often it
 // comes up there and the position of its first occurrence, as the zero-based
-// index of the word token from the start of the horizon. The position orders
+// index of the word token from the start of the span. The position orders
 // words that come up equally often, the soonest first.
 type StudyPrimerSignal struct {
 	Count int
 	First int
 }
 
-// StudyPrimerSignals are the Primer-horizon facts of one language's Primer
+// StudyPrimerSignals are the Primer-span facts of one language's Primer
 // source Book, with the source itself so a caller can tell a word's attempt
 // against them apart from one against other reading. Source.BookID is empty
 // when the language has no Primer source Book, and Words is empty when that
@@ -102,7 +129,7 @@ type StudyPrimerSource struct {
 // state: the caller supplies every fact, and an absent fact excludes nothing.
 // The eligibility rules are ADR 0178 §3.
 type StudyPrimerFacts struct {
-	// Signals is the Primer source Book's horizon of counts and first
+	// Signals is the Primer source Book's span of counts and first
 	// occurrences.
 	Signals StudyPrimerSignals
 	// Occurrences is each word's count across the language's Books, the first
@@ -123,9 +150,11 @@ type StudyPrimerFacts struct {
 	// Retired names the words a Primer card answered Got it at its first
 	// showing (ADR 0178 §5).
 	Retired map[StudyItem]bool
-	// InBatchToday names the words already in a Primer batch on this Study day
-	// (ADR 0178 §4).
-	InBatchToday map[StudyItem]bool
+	// AlreadyKnown names the words a Primer card first answered Already known.
+	// PreScreened is the words among them that are Pre-screened words: no
+	// Study progress and no cancelling Lookup (ADR 0190 §5, §10).
+	AlreadyKnown map[StudyItem]bool
+	PreScreened  map[StudyItem]bool
 	// States is each word's current Study material state. A word whose material
 	// is unpreparable can never be a Primer word; a word whose material is
 	// ready carries that fact to the caller.
@@ -139,43 +168,44 @@ type StudyPrimerFacts struct {
 type StudyPrimerCardRecord struct {
 	StudyItem
 	StudyDay    string
-	FirstAnswer StudyGrade
+	FirstAnswer StudyPrimerAnswer
 }
 
 // StudyPrimerCardFacts are the card-derived inputs Primer selection reads: the
-// words retired from priming by a first-showing Got it, and the words already
-// in a taken batch on the Study day selection is reading for.
+// words retired from priming by a first-showing Got it and the words whose card
+// was first answered Already known, which pre-screen them (ADR 0190 §5).
 type StudyPrimerCardFacts struct {
 	Retired      map[StudyItem]bool
-	InBatchToday map[StudyItem]bool
+	AlreadyKnown map[StudyItem]bool
 }
 
-// StudyPrimerCardFactsOf returns Primer selection's two card-derived inputs
-// from the learner's Primer cards (ADR 0178 §5). A word first answered Again,
-// or left unanswered, is not retired, so once its day has passed it is offered
-// again while it still qualifies; the two sets keep a word out of a second
-// batch on its own day.
-func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord, studyDay string) StudyPrimerCardFacts {
+// StudyPrimerCardFactsOf returns Primer selection's card-derived inputs from the
+// learner's Primer cards (ADR 0178 §5, ADR 0190 §5). A word first answered
+// Again, or left unanswered, is not retired, so a later session offers it again
+// while it still qualifies; the set names the words whose first answer was
+// Already known. Already known is not retirement: it pre-screens the word.
+func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord) StudyPrimerCardFacts {
 	facts := StudyPrimerCardFacts{
 		Retired:      make(map[StudyItem]bool),
-		InBatchToday: make(map[StudyItem]bool),
+		AlreadyKnown: make(map[StudyItem]bool),
 	}
 	for _, card := range cards {
-		if card.FirstAnswer == StudyGradeGotIt {
+		switch card.FirstAnswer {
+		case StudyPrimerAnswerAgain:
+			// Again is neither retirement nor a pre-screen.
+		case StudyPrimerAnswerGotIt:
 			facts.Retired[card.StudyItem] = true
-		}
-		if card.StudyDay == studyDay {
-			facts.InBatchToday[card.StudyItem] = true
+		case StudyPrimerAnswerAlreadyKnown:
+			facts.AlreadyKnown[card.StudyItem] = true
 		}
 	}
 	return facts
 }
 
 // StudyPrimerEvidence is everything Primer selection reads, before it is
-// assembled into the fact sets. The preparation lane and Today's offer build it
-// from the same reads and turn it into facts the same way
-// (StudyPrimerFactsOf), so the two decide from identically built facts.
-// StudyDay is the day the cards are read against.
+// assembled into the fact sets. The preparation lane and Priming build it from
+// the same reads and turn it into facts the same way (StudyPrimerFactsOf), so
+// the two decide from identically built facts.
 type StudyPrimerEvidence struct {
 	Signals    StudyPrimerSignals
 	Stream     StudyStream
@@ -186,27 +216,47 @@ type StudyPrimerEvidence struct {
 	Held       []StudyItem
 	Discarded  []StudyItem
 	Cards      []StudyPrimerCardRecord
-	StudyDay   string
 	States     map[StudyItem]StudyMaterialState
 }
 
 // StudyPrimerFactsOf assembles the fact sets Primer selection reads. An input
 // the caller leaves out is absent, so it excludes nothing.
 func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
-	cards := StudyPrimerCardFactsOf(evidence.Cards, evidence.StudyDay)
+	cards := StudyPrimerCardFactsOf(evidence.Cards)
+	inStudy := studyProgressSet(evidence.Progress)
+	lookedUp := studyLookedUp(evidence.Lookups)
 	return StudyPrimerFacts{
 		Signals:      evidence.Signals,
 		Occurrences:  studyOccurrences(evidence.Stream),
 		Met:          studyMet(evidence.Encounters),
-		LookedUp:     studyLookedUp(evidence.Lookups),
+		LookedUp:     lookedUp,
 		TooRare:      evidence.TooRare,
-		InStudy:      studyProgressSet(evidence.Progress),
+		InStudy:      inStudy,
 		Held:         studyItemSet(evidence.Held),
 		Discarded:    studyItemSet(evidence.Discarded),
 		Retired:      cards.Retired,
-		InBatchToday: cards.InBatchToday,
+		AlreadyKnown: cards.AlreadyKnown,
+		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy, lookedUp),
 		States:       evidence.States,
 	}
+}
+
+// studyPreScreenedSet is the words among the Already-known answers that are
+// Pre-screened words: no Study progress and no resolved Lookup (ADR 0190 §5,
+// §10). The rule is single-sourced in StudyPreScreened; every consumer reads
+// this set.
+func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map[StudyItem]bool {
+	preScreened := make(map[StudyItem]bool, len(alreadyKnown))
+	for item := range alreadyKnown {
+		if StudyPreScreened(StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true,
+			InStudy:            inStudy[item],
+			HasResolvedLookup:  lookedUp[item],
+		}) {
+			preScreened[item] = true
+		}
+	}
+	return preScreened
 }
 
 // studyOccurrences is each candidate's count across the language's Books, the
@@ -270,10 +320,9 @@ func StudyPrimerSourceFingerprint(source StudyPrimerSource) string {
 
 // StudyPrimerTriedWithoutSentence reports whether a word's pending material was
 // tried against exactly this Primer source and found no passing upcoming
-// sentence. The Primer lane then neither counts the word towards
-// PrimerPreparationTarget nor enqueues it until the reading moves. The record is
-// no outcome: the material stays pending, so the word is prepared again once
-// the source changes or Study prepares it from Read text.
+// sentence. The Primer lane then does not enqueue it until the reading moves.
+// The record is no outcome: the material stays pending, so the word is prepared
+// again once the source changes or Study prepares it from Read text.
 func StudyPrimerTriedWithoutSentence(material StudyMaterial, source StudyPrimerSource) bool {
 	return material.State == StudyMaterialPending &&
 		material.ReadingEvidenceFingerprint != "" &&
@@ -281,7 +330,7 @@ func StudyPrimerTriedWithoutSentence(material StudyMaterial, source StudyPrimerS
 }
 
 // StudyPrimerWord is one Primer word with the facts behind its rank. Count is
-// its count within the Primer horizon, First the position of its first
+// its count within the Primer span, First the position of its first
 // occurrence there, and Occurrences its count across the language's Books.
 // Ready reports that its Study material is ready to show.
 type StudyPrimerWord struct {
@@ -294,10 +343,10 @@ type StudyPrimerWord struct {
 
 // StudyPrimerWords returns the ranked Primer words: the words the signals name
 // that are never met or looked up, above the frequency floor, not in study,
-// held, Discarded or retired, not in a batch today, and whose material is not
-// unpreparable. It ranks by count within the Primer horizon, then by the
-// soonest first occurrence, then by ADR 0156's tier-5 order. Words only. The
-// slice is empty when the language has no Primer source Book.
+// held, Discarded or retired, and whose material is not unpreparable. It ranks
+// by count within the Primer span, then by the soonest first occurrence, then
+// by ADR 0156's tier-5 order. Words only. The slice is empty when the language
+// has no Primer source Book.
 func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	words := make([]StudyPrimerWord, 0, len(facts.Signals.Words))
 	for item, signal := range facts.Signals.Words {
@@ -315,10 +364,10 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 }
 
 // studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
-// UpcomingMinCount times in the Primer horizon, is a word and never an Idiom,
+// UpcomingMinCount times in the Primer span, is a word and never an Idiom,
 // was never met or looked up, is not below the frequency floor, is not in
-// study, held, Discarded or retired, is not in a batch today, and its material
-// is not unpreparable.
+// study, held, Discarded, retired or Pre-screened, and its material is not
+// unpreparable (ADR 0190 §5).
 func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
 		return false
@@ -326,7 +375,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
 		return false
 	}
-	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.InBatchToday[item] {
+	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] {
 		return false
 	}
 	return facts.States[item] != StudyMaterialUnpreparable
@@ -350,11 +399,24 @@ func studyPrimerBefore(a, b StudyPrimerWord) bool {
 	)
 }
 
-// StudyPrimerTargets returns the first PrimerPreparationTarget ranked words:
-// the window one Study day's Primer offer sits in.
-func StudyPrimerTargets(words []StudyPrimerWord) []StudyPrimerWord {
-	if len(words) <= PrimerPreparationTarget {
-		return words
+// StudyPrimerSessionItems returns the cards a Primer session holds: every ready
+// ranked Primer word, in rank order, with its material. There is no size cap
+// (ADR 0190 §3); a word whose material is not ready yet is left for a later
+// session. The slice is empty when the span holds no ready word.
+func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) []StudyBatchItem {
+	ready := make(map[StudyItem]string, len(material))
+	for _, item := range material {
+		if item.State == StudyMaterialReady {
+			ready[item.StudyItem] = item.ID
+		}
 	}
-	return words[:PrimerPreparationTarget]
+	items := make([]StudyBatchItem, 0, len(words))
+	for _, word := range words {
+		id, ok := ready[word.StudyItem]
+		if !word.Ready || !ok {
+			continue
+		}
+		items = append(items, StudyBatchItem{StudyItem: word.StudyItem, MaterialID: id})
+	}
+	return items
 }

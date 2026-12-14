@@ -11,7 +11,8 @@
 -- held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 -- discarded (ADR 0146 §5).
 -- screened is true while the word was answered Already known on a Screening
--- page (ADR 0179 §6), so it never counts against the new-word allowance.
+-- page (ADR 0179 §6) or entered study from a pre-screen (ADR 0190 §5), so it
+-- never counts against the new-word allowance.
 -- context_reported_at is when its latest Unsuitable-context report that retires
 -- a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 -- is none.
@@ -19,7 +20,7 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
         OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
        (EXISTS (SELECT 1 FROM study_already_known_event e
-                 WHERE e.owner_id = p.owner_id AND e.progress_id = p.id AND e.source = 'screening'))::boolean AS screened,
+                 WHERE e.owner_id = p.owner_id AND e.progress_id = p.id AND e.source IN ('screening', 'priming')))::boolean AS screened,
        (EXISTS (SELECT 1 FROM study_report r
                  WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
                    AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
@@ -317,11 +318,17 @@ SELECT * FROM study_already_known_event
  ORDER BY answered_at, created_at, id;
 
 -- name: ListStudyPlanningTargets :many
--- Every learner and Study language with progress, so the Study-day rollover
--- plans each one. A language is included whatever its Study status.
+-- Every learner and Study language with progress or a pending claim, so the
+-- Study-day rollover plans each one: a language whose only claim is a
+-- Pre-screened word still reconciles it (ADR 0190 §5). A language is included
+-- whatever its Study status.
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
-  FROM study_progress
- WHERE language <> ''
+  FROM (
+    SELECT owner_id, language FROM study_progress WHERE language <> ''
+    UNION
+    SELECT owner_id, language FROM study_primer_card
+     WHERE language <> '' AND first_answer = 'already-known'
+  ) targets
  ORDER BY owner_id, language;
 
 -- name: GetStudyProgress :one

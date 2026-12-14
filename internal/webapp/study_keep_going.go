@@ -80,7 +80,7 @@ type keepGoingStore interface {
 	studyStatusReadStore
 	StudyEvidenceStore
 	StudyReportEndingStore
-	studyKeepGoingReadyStore
+	studyBatchOfferStore
 	studyProductionRevealStore
 	studyReasonStore
 }
@@ -174,13 +174,6 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	return h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, now)
 }
 
-// studyKeepGoingReadyStore is what deciding whether Keep going may open reads:
-// the New-word batch offer and the Primer read that can hold Today open.
-type studyKeepGoingReadyStore interface {
-	studyBatchOfferStore
-	primerReadStore
-}
-
 // studyKeepGoingReady reports whether the learner may be in Keep going now: the
 // unanswered words of a batch taken in Today are still Today's cards, and an
 // undecided batch is Today's answer, so neither leaves Today Done. A word Keep
@@ -190,7 +183,7 @@ type studyKeepGoingReadyStore interface {
 // Keep going just introduced; that form carries the Keep going marker, so the
 // request is served rather than sent back to Today, while a taken batch's card
 // (whose Today form carries no marker) still is.
-func (h *Handler) studyKeepGoingReady(r *http.Request, store studyKeepGoingReadyStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
+func (h *Handler) studyKeepGoingReady(r *http.Request, store studyBatchOfferStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
 	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now)
 	if err != nil {
 		return offer, false, err
@@ -198,13 +191,7 @@ func (h *Handler) studyKeepGoingReady(r *http.Request, store studyKeepGoingReady
 	if len(domain.StudyUnintroducedBatchWords(progress, offer.Ledger, now)) > 0 && !studyKeepGoingReveals(r) {
 		return offer, false, nil
 	}
-	// A Primer batch on hand, or a taken batch's cards, is Today's work before
-	// Keep going: Keep going never serves a Primer card (ADR 0178 §4).
-	primer, err := h.primerToday(r.Context(), store, newPrimerDay(owner, language, now), status, progress)
-	if err != nil {
-		return offer, false, err
-	}
-	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, primer, now), nil
+	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now), nil
 }
 
 // studyKeepGoingReveals reports whether the request is a Keep going card's Show

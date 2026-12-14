@@ -1,0 +1,30 @@
+-- Priming is its own Study surface, and a Primer session covers a span the
+-- learner chooses (ADR 0190 §2-§3, §10; spec #4025, ticket #4028).
+-- study_primer_batch becomes the Primer session ledger: a session is written
+-- taken with the span it covers, in word tokens, counted from the source Book's
+-- Reading position as Upcoming text counts it. The column is null on older
+-- Today batches and on the offered/declined rows kept for their history; no
+-- daily cap reads the ledger any more.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one nullable column is added to study_primer_batch; no existing row,
+-- constraint or index changes.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs in one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 150 from a
+-- failed 151, read schema_migrations: version 150 with dirty = false means 151
+-- never ran, so restart; version 151 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 150` (the
+-- migration before 151), and restart so the migration runs 151 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape surfaces at startup as a Primer query error naming
+-- study_primer_batch.span.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the column, discarding which span each session covered;
+-- it is a development convenience, not a supported production rollback.
+ALTER TABLE public.study_primer_batch
+    ADD COLUMN span integer;
