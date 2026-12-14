@@ -364,7 +364,7 @@ func (s *PostgresStore) DiscardStudyPrimerCard(ctx context.Context, owner, langu
 	if card.Language != canonicalization.NormalizeLanguage(language) {
 		return domain.StudyDiscard{}, ErrNotFound
 	}
-	if card.GotItAt.Valid {
+	if card.GotItAt.Valid || (card.FirstAnswer.Valid && card.FirstAnswer.String == string(domain.StudyPrimerAnswerAlreadyKnown)) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
 	created, err := q.InsertStudyDiscard(ctx, sqlcgen.InsertStudyDiscardParams{

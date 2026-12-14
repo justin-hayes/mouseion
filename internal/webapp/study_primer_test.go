@@ -267,7 +267,7 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false,
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: true,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
 			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
 			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
@@ -304,16 +304,27 @@ func TestStudyPrimerCardOffersAlreadyKnownOnlyOnTheFront(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: true,
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: true, OfferAlreadyKnown: true,
 			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
 		},
 		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
 	}
 	page := renderStudyPage(t, view)
 
-	assert.NotContains(t, page, `data-study-primer-already-known`, "a turned card does not offer Already known")
-	assert.NotContains(t, page, `id="study-primer-already-known"`)
+	assert.NotContains(t, page, `id="study-primer-already-known"`, "a turned card does not offer Already known")
 	assert.Contains(t, page, `name="turned" value="1"`, "the rendered answer side is carried by the forms")
+
+	repeat := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerCard: &studyPrimerCardView{
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: false,
+			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
+		},
+		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
+	}
+	repeatPage := renderStudyPage(t, repeat)
+	assert.NotContains(t, repeatPage, `id="study-primer-already-known"`, "an Again repeat does not offer the claim again")
+	assert.Contains(t, repeatPage, `id="study-primer-discard-front"`, "the repeat still offers Discard")
 }
 
 // TestStudyPrimerCardLoadsItsOwnGlossOnlyView checks the loader reads the
@@ -341,9 +352,15 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
 	assert.Equal(t, "table", primer.Gloss)
 	assert.Equal(t, "Noun", primer.PartOfSpeech)
+	assert.True(t, primer.OfferAlreadyKnown, "an unanswered card offers Already known")
 	require.NotNil(t, primer.Reason)
 	assert.Equal(t, 12, primer.Reason.Count)
 	assert.NotContains(t, primer.Gloss, "Holz")
+
+	card.FirstAnswer = domain.StudyPrimerAnswerAgain
+	view = &studyPageView{Language: "de"}
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "an Again repeat does not offer Already known")
 }
 
 // TestStudyPrimerOfferIsTheRankedReadyWords checks the offer reads the Primer
@@ -529,9 +546,12 @@ func TestStudyPrimerAlreadyKnownPreScreensTheCard(t *testing.T) {
 	request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(turned.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(primerCSRFCookie())
+	refused := &primerStudyStore{}
 	response = httptest.NewRecorder()
-	h.answerPrimerCard(&primerStudyStore{}, response, request)
+	h.answerPrimerCard(refused, response, request)
 	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, refused.preScreenedID, "a card the form says is turned takes no Already known")
+	assert.Empty(t, refused.answeredID)
 }
 
 // TestStudyPrimerAlreadyKnownUndoTargetsTheCard checks the immediate Undo

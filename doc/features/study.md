@@ -362,9 +362,8 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   answers feed no schedule. **Discard** is offered on both sides with its usual
   undo. **Already known** is offered on the front only, before the Gloss is
   shown, with an immediate undo that clears it. It pre-screens the word: the
-  word leaves Priming and Screening, claims nothing yet, and enters study as
-  Already known when the learner first meets it in Read text. Study reports are
-  not offered.
+  word leaves Priming and Screening and claims nothing yet, and a Lookup of it
+  cancels the pre-screen. Study reports are not offered.
 - **Across days.** Got it at a word's first showing retires it from priming.
   A word first answered Again, or left unanswered in a taken batch, may be
   offered again on a later Study day. Priming a word ends when the learner first

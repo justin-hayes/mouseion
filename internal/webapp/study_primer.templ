@@ -49,11 +49,13 @@ templ StudyPrimerCard(csrf string, view studyPageView) {
 		</div>
 		if !card.ShowAnswer {
 			<div class="study-session__actions study-session__actions--front" data-study-primer-already-known>
-				<form method="post" action="/study/primer/grades">
-					@studyPrimerCardFields(csrf, view)
-					<input type="hidden" name="grade" value="already-known"/>
-					<button id="study-primer-already-known" class="button button--outline" type="submit">Already known</button>
-				</form>
+				if card.OfferAlreadyKnown {
+					<form method="post" action="/study/primer/grades">
+						@studyPrimerCardFields(csrf, view)
+						<input type="hidden" name="grade" value="already-known"/>
+						<button id="study-primer-already-known" class="button button--outline" type="submit">Already known</button>
+					</form>
+				}
 				<div class="study-session__more">
 					@studyPrimerDiscardForm(csrf, view, "study-primer-discard-front")
 				</div>

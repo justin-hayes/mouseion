@@ -320,6 +320,19 @@ func TestStudyPrimingAlreadyKnownPreScreensAndUndoes(t *testing.T) {
 	restored := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
 	assert.NotContains(t, restored, `id="study-pre-screened"`)
 	assert.Contains(t, restored, `id="study-primer-headword"`)
+	// A revealed card refuses the recognition claim: the rendered side says
+	// turned, and the server changes nothing.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"already-known"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range stored {
+		if card.ID == first.ID {
+			assert.Empty(t, card.FirstAnswer, "a turned card records no Already known")
+		}
+	}
 	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
 		"language": {"de"}, "card": {first.ID}, "grade": {"got-it"}, "turned": {"1"},
 		studyPrimerSessionParam: {sessionID},
@@ -373,8 +386,6 @@ func TestStudyPrimingAlreadyKnownUndoOnTheCompletionScreen(t *testing.T) {
 	assert.Contains(t, getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String(), `id="study-priming-done"`)
 }
 
-// Maintaining is not offered until #4030, Latin is never offered, and a language
-// with no source Book says there is nothing to prime (ADR 0190 §4, §9).
 // TestStudyPrimerAlreadyKnownOnTodaysCard holds the other surface: Already
 // known is offered on Today's Primer card too, pre-screens its word, and its
 // undo restores the card (ADR 0190 §5; ticket #4032).

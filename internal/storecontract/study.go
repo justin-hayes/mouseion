@@ -406,6 +406,7 @@ func studyScenarios() []Scenario {
 		{Name: "a Primer batch is offered once, taken with its cards, answered once and declined, under the day's cap", Run: primerBatchScenario},
 		{Name: "Primer card records retire a first-showing Got it and hold the day's batch", Run: primerCardRecordsScenario},
 		{Name: "Already known pre-screens a Primer word, leaves Primer and Screening, and its undo restores the card", Run: primerAlreadyKnownScenario},
+		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word, out of Today's way", Run: primerSessionScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
@@ -844,6 +845,8 @@ func primerAlreadyKnownScenario(t *testing.T, h Harness) {
 	assert.True(t, now.Equal(stored.FirstAnsweredAt))
 	assert.True(t, stored.GotItAt.IsZero(), "Already known completes the card without GotItAt")
 	assert.True(t, stored.Complete())
+	_, err = h.StudyDiscards().DiscardStudyPrimerCard(owner, Language, hausCard, now)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a pre-screened card takes no Discard")
 
 	undoable, ok, err := progressStore.StudyPrimerCardUndoable(owner, Language, hausCard)
 	require.NoError(t, err)
@@ -914,6 +917,61 @@ func primerAlreadyKnownScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Contains(t, screeningByIdentity(restored), haus, "undoing the pre-screen returns the word to Screening")
 	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeGotIt, now.Add(2*time.Minute)))
+}
+
+// primerPreScreenCancelledByLookupScenario holds the cancelling Lookup of the
+// Pre-screened-word definition: a Pre-screened word the learner first meets by
+// looking it up is an ordinary met word again, so Screening's listing and
+// confirmation offer it (ADR 0190 §5, §10).
+func primerPreScreenCancelledByLookupScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+	}})
+	lookupBook := seedBook(t, h, BookSeed{Text: &BookTextSeed{
+		DocumentDigest: kosyncDigest,
+		Units:          []UnitSeed{{SpineIndex: 0}},
+	}})
+	haus := studyNoun("haus")
+	hausID := readyStudyWord(t, h.Study(), owner, haus)
+	const day = "2026-11-25"
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	batch, err := h.StudyProgress().RecordStudyPrimerBatchOffer(owner, Language, day, now)
+	require.NoError(t, err)
+	_, err = h.StudyProgress().TakeStudyPrimerBatch(owner, Language, now, 2, batch.ID,
+		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})
+	require.NoError(t, err)
+	cards, err := h.StudyProgress().ListStudyPrimerCards(owner, Language, day)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	require.NoError(t, h.StudyProgress().PreScreenStudyPrimerCard(owner, Language, cards[0].ID, now))
+
+	// The pre-screen alone leaves the word out of Screening.
+	excluded, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+	require.NoError(t, err)
+	assert.NotContains(t, screeningByIdentity(excluded), haus)
+
+	// The learner's first meeting with it is a resolved Lookup, so the
+	// pre-screen lapses and Screening offers the word again.
+	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+	pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+	recordLookups(t, h, owner, device, lookupOf("item-0", "item-0", "Text of", "", positionEpoch))
+	require.NoError(t, h.Lookups().ResolveBookLookups(owner, lookupBook))
+	h.Seeds().SeedLookupDecision(t, owner, lookupBook, kosyncDigest, "item-0", positionEpoch, domain.LookupResolution{
+		Tried: true, Resolved: true,
+		Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "haus", UPOS: "NOUN"},
+	})
+	offered, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+	require.NoError(t, err)
+	assert.Contains(t, screeningByIdentity(offered), haus, "a cancelling Lookup returns the word to Screening")
+
+	skipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+		Words: []domain.StudyItem{haus}, AnsweredAt: now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	assert.Empty(t, skipped, "Screening's confirmation accepts the looked-up word")
 }
 
 // studyCandidatesAmongScenario holds ListStudyCandidatesAmong to the full

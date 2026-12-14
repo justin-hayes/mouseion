@@ -137,8 +137,12 @@ type studyPrimerOfferView struct {
 type studyPrimerCardView struct {
 	CardID, BatchID string
 	ShowAnswer      bool
-	Headword        string
-	Gloss           string
+	// OfferAlreadyKnown reports that the card has no first answer yet, so its
+	// front offers Already known. A repeat front (an Again answer) still shows
+	// the word but does not offer the claim again (ADR 0190 §5).
+	OfferAlreadyKnown bool
+	Headword          string
+	Gloss             string
 	// PartOfSpeech is the word's part of speech under its headword; Forms is
 	// the dictionary forms line. Both are empty where the language or index
 	// gives none.
@@ -267,8 +271,9 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore
 	discardName, discardPartOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	primer := &studyPrimerCardView{
 		CardID: card.ID, BatchID: card.BatchID,
-		ShowAnswer: r.URL.Query().Get("answer") == "1",
-		Headword:   headword, Gloss: material.Gloss, Forms: forms,
+		ShowAnswer:        r.URL.Query().Get("answer") == "1",
+		OfferAlreadyKnown: card.FirstAnswer == "",
+		Headword:          headword, Gloss: material.Gloss, Forms: forms,
 		DiscardName: discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 	if hasReason {
