@@ -1,8 +1,63 @@
 {
-  "version": "reviewed-idioms/3",
+  "version": "reviewed-idioms/4",
   "languages": {
     "de": [],
-    "el": [],
+    "el": [
+      {
+        "headword": "μου τη δίνει",
+        "words": ["μου", "τη", "δίνει"],
+        "senses": [
+          {
+            "gloss": "to get on someone's nerves, to irritate"
+          }
+        ]
+      },
+      {
+        "headword": "την πάτησα",
+        "words": ["την", "πάτησα"],
+        "senses": [
+          {
+            "gloss": "to get caught out, to be caught in the act"
+          }
+        ]
+      },
+      {
+        "headword": "τα φτιάχνω",
+        "words": ["τα", "φτιάχνω"],
+        "senses": [
+          {
+            "gloss": "to make up, to reconcile"
+          }
+        ]
+      },
+      {
+        "headword": "τα καταφέρνω",
+        "words": ["τα", "καταφέρνω"],
+        "senses": [
+          {
+            "gloss": "to manage, to succeed"
+          }
+        ]
+      },
+      {
+        "headword": "κάνω πλάκα",
+        "words": ["κάνω", "πλάκα"],
+        "senses": [
+          {
+            "gloss": "to joke, to kid"
+          }
+        ]
+      },
+      {
+        "headword": "παίρνω τα βουνά",
+        "words": ["παίρνω", "τα", "βουνά"],
+        "senses": [
+          {
+            "gloss": "to take to the hills, to run away"
+          }
+        ]
+      }
+    ],
     "fr": [
       {
         "headword": "se rendre compte",
