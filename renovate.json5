@@ -43,9 +43,57 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // §8 pins outside mise. Each regex manager reads the bare version the scripts
-  // append to their release tag; the extraction report names the manager "regex".
+  // One manager per §8 pin outside mise (ADR 0189 §8). The custom-manager name
+  // extraction reports is "regex"; enabledManagers lists it as "custom.regex".
   customManagers: [
+    {
+      customType: "regex",
+      description: "KOReader LuaJIT commit: digest updates tracking the LuaJIT v2.1 branch (git-refs has no release timestamp, so minimumReleaseAgeBehaviour: timestamp-optional applies)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // The pin line stays as it is: currentValueTemplate supplies the branch.
+      matchStrings: ["KOREADER_PLUGIN_LUAJIT := (?<currentDigest>[0-9a-f]{40})\\n"],
+      depNameTemplate: "LuaJIT/LuaJIT",
+      packageNameTemplate: "https://github.com/LuaJIT/LuaJIT",
+      currentValueTemplate: "v2.1",
+      datasourceTemplate: "git-refs",
+    },
+    {
+      customType: "regex",
+      description: "KOReader LuaRocks pin",
+      managerFilePatterns: ["/^Makefile$/"],
+      // No extractVersionTemplate: the written value keeps the v the usage needs.
+      matchStrings: ["KOREADER_PLUGIN_LUAROCKS := (?<currentValue>v[0-9][0-9A-Za-z.-]*)\\n"],
+      depNameTemplate: "luarocks/luarocks",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      description: "KOReader hererocks pin",
+      managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["KOREADER_PLUGIN_HEREROCKS := (?<currentValue>[0-9][0-9A-Za-z.-]*)\\n"],
+      depNameTemplate: "hererocks",
+      datasourceTemplate: "pypi",
+    },
+    {
+      customType: "regex",
+      description: "KOReader busted pin (github-tags; the LuaRocks rock revision suffix stays in the file)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // Only the version is captured, so an update leaves the -1 revision suffix.
+      matchStrings: ["KOREADER_PLUGIN_BUSTED := (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)(?<rockRevision>-[0-9]+)\\n"],
+      depNameTemplate: "lunarmodules/busted",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "KOReader luacheck pin (github-tags; the LuaRocks rock revision suffix stays in the file)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // Only the version is captured, so an update leaves the -1 revision suffix.
+      matchStrings: ["KOREADER_PLUGIN_LUACHECK := (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)(?<rockRevision>-[0-9]+)\\n"],
+      depNameTemplate: "lunarmodules/luacheck",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
     {
       customType: "regex",
       description: "daisyUI pin in tools/build-frontend-css.sh (github-releases); a maintainer updates daisyui_sha256 to finish the PR",
@@ -106,6 +154,12 @@
       matchUpdateTypes: ["major", "minor", "patch"],
       groupName: "go-toolchain",
       minimumGroupSize: 2,
+    },
+    {
+      // git-refs has no release timestamp; a branch commit cannot be aged, so
+      // LuaJIT digest updates are not held by minimumReleaseAge.
+      matchDepNames: ["LuaJIT/LuaJIT"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     // The templ module in go.mod and the Makefile's CLI version move together:
     // the Makefile's make templ refuses to run when they differ. minimumGroupSize

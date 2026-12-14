@@ -5,8 +5,3 @@
 # delete it with the ticket that adds its manager or pin. The last ticket
 # deletes this file. ADR 0189 section 7.
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
-regex	Makefile	LuaJIT/LuaJIT
-regex	Makefile	hererocks
-regex	Makefile	luarocks/luarocks
-regex	Makefile	lunarmodules/busted
-regex	Makefile	lunarmodules/luacheck
