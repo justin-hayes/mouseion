@@ -15,7 +15,7 @@ How to build, test, and change Mouseion. For running an installation, see the
   is its own change; see "Holds" under "Dependency updates")
 - Protobuf compiler 37.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
-- templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
+- templ `v0.3.1118` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the

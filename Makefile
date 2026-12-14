@@ -307,7 +307,7 @@ vuln: go-tmp
 # templ is pinned in go.mod (tool directive) and must match TEMPL_VERSION: newer
 # releases require Go >= 1.25.
 TEMPL ?= go tool templ
-TEMPL_VERSION := v0.3.1070
+TEMPL_VERSION := v0.3.1118
 
 templ:
 	mkdir -p $(GOTMPDIR)
