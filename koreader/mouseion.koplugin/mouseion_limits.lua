@@ -11,21 +11,44 @@ Limits.HL_CHAPTER, Limits.HL_STYLE = 1024, 32
 --- A Document digest and a Read span's xpointers.
 Limits.DIGEST, Limits.XPOINTER = 64, 4096
 
+--- The number of continuation bytes a valid UTF-8 lead byte c takes, or nil
+--- when c cannot lead a character.
+local function continuationCount(c)
+    if c < 0x80 then
+        return 0
+    end
+    if c >= 0xC2 and c <= 0xDF then
+        return 1
+    end
+    if c >= 0xE0 and c <= 0xEF then
+        return 2
+    end
+    if c >= 0xF0 and c <= 0xF4 then
+        return 3
+    end
+    return nil
+end
+
+--- Whether the continuation bytes that follow the lead byte at i are all well
+--- formed.
+local function continuationsWellFormed(s, i, extra)
+    for j = i + 1, i + extra do
+        local b = s:byte(j)
+        if not b or b < 0x80 or b > 0xBF then
+            return false
+        end
+    end
+    return true
+end
+
 --- Whether s is well-formed UTF-8 (each lead byte followed by its continuation
 --- bytes), which Mouseion requires of text.
 function Limits.wellFormed(s)
     local i, n = 1, #s
     while i <= n do
-        local c = s:byte(i)
-        local extra = (c < 0x80 and 0) or (c >= 0xC2 and c <= 0xDF and 1) or (c >= 0xE0 and c <= 0xEF and 2) or (c >= 0xF0 and c <= 0xF4 and 3)
-        if not extra then
+        local extra = continuationCount(s:byte(i))
+        if not extra or not continuationsWellFormed(s, i, extra) then
             return false
-        end
-        for j = i + 1, i + extra do
-            local b = s:byte(j)
-            if not b or b < 0x80 or b > 0xBF then
-                return false
-            end
         end
         i = i + extra + 1
     end

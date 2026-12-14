@@ -112,6 +112,59 @@ local function valid(visit)
         and visit.start and visit.start > 0
 end
 
+--- The page_stat_data rows after rowid `after`, at most `limit` rows, as raw
+--- tables.
+local function readRows(conn, after, limit)
+    local results = conn:exec(string.format([[SELECT p.rowid AS rid, b.md5, b.title, b.authors, b.language, b.pages,
+        p.page, p.start_time, p.duration, p.total_pages
+        FROM page_stat_data p JOIN book b ON b.id = p.id_book
+        WHERE p.rowid > %d ORDER BY p.rowid LIMIT %d]], math.floor(after), math.floor(limit)))
+    local out = {}
+    for i = 1, results and #results.rid or 0 do
+        out[i] = {
+            rowid = tonumber(results.rid[i]), md5 = results.md5[i], title = results.title[i], authors = results.authors[i],
+            language = results.language[i], pages = tonumber(results.pages[i]), page = tonumber(results.page[i]),
+            start = tonumber(results.start_time[i]), duration = tonumber(results.duration[i]),
+            total_pages = tonumber(results.total_pages[i]),
+        }
+    end
+    return out
+end
+
+--- The reading history cache, filled on first use.
+local function historyOf(history)
+    if not history.epub then
+        history.epub, history.other = Statistics.readHistory()
+    end
+    return history.epub, history.other
+end
+
+--- Adds one raw row to result: its cursor always, and its visit when the row
+--- passes validation; a row left out is counted in result.skipped.
+local function addVisit(result, row, epub, other)
+    local digest = type(row.md5) == "string" and row.md5 or ""
+    result.last = { rowid = row.rowid, digest = digest, page = row.page, start = row.start }
+    if digest == "" then
+        result.skipped.no_md5 = result.skipped.no_md5 + 1
+        return
+    end
+    if other[digest] and not epub[digest] then
+        result.skipped.not_epub = result.skipped.not_epub + 1
+        return
+    end
+    local visit = {
+        digest = digest, title = text(row.title, Limits.TITLE), authors = text(row.authors, Limits.TITLE),
+        language = text(row.language, Limits.LANGUAGE), pages = row.pages and row.pages >= 0 and row.pages <= Statistics.MAX_PAGES and row.pages or 0,
+        page = row.page, total_pages = row.total_pages, start = row.start, duration = row.duration,
+        cursor = result.last,
+    }
+    if visit.title and visit.authors and visit.language and valid(visit) then
+        table.insert(result.visits, visit)
+    else
+        result.skipped.invalid = result.skipped.invalid + 1
+    end
+end
+
 --- The visits after rowid `after`, at most `limit` rows, as
 --- { visits, last, skipped, scanned } or nil when the database cannot be read.
 --- `last` is the cursor of the last row scanned ({ rowid, digest, page, start }),
@@ -122,20 +175,7 @@ end
 --- optional table that caches the reading history across calls.
 function Statistics.read(path, after, limit, history)
     local rows = withDatabase(path, function(conn)
-        local results = conn:exec(string.format([[SELECT p.rowid AS rid, b.md5, b.title, b.authors, b.language, b.pages,
-            p.page, p.start_time, p.duration, p.total_pages
-            FROM page_stat_data p JOIN book b ON b.id = p.id_book
-            WHERE p.rowid > %d ORDER BY p.rowid LIMIT %d]], math.floor(after), math.floor(limit)))
-        local out = {}
-        for i = 1, results and #results.rid or 0 do
-            out[i] = {
-                rowid = tonumber(results.rid[i]), md5 = results.md5[i], title = results.title[i], authors = results.authors[i],
-                language = results.language[i], pages = tonumber(results.pages[i]), page = tonumber(results.page[i]),
-                start = tonumber(results.start_time[i]), duration = tonumber(results.duration[i]),
-                total_pages = tonumber(results.total_pages[i]),
-            }
-        end
-        return out
+        return readRows(conn, after, limit)
     end)
     if not rows then
         return nil
@@ -144,31 +184,9 @@ function Statistics.read(path, after, limit, history)
     if #rows == 0 then
         return result
     end
-    history = history or {}
-    if not history.epub then
-        history.epub, history.other = Statistics.readHistory()
-    end
-    local epub, other = history.epub, history.other
+    local epub, other = historyOf(history or {})
     for _, row in ipairs(rows) do
-        local digest = type(row.md5) == "string" and row.md5 or ""
-        result.last = { rowid = row.rowid, digest = digest, page = row.page, start = row.start }
-        if digest == "" then
-            result.skipped.no_md5 = result.skipped.no_md5 + 1
-        elseif other[digest] and not epub[digest] then
-            result.skipped.not_epub = result.skipped.not_epub + 1
-        else
-            local visit = {
-                digest = digest, title = text(row.title, Limits.TITLE), authors = text(row.authors, Limits.TITLE),
-                language = text(row.language, Limits.LANGUAGE), pages = row.pages and row.pages >= 0 and row.pages <= Statistics.MAX_PAGES and row.pages or 0,
-                page = row.page, total_pages = row.total_pages, start = row.start, duration = row.duration,
-                cursor = result.last,
-            }
-            if visit.title and visit.authors and visit.language and valid(visit) then
-                table.insert(result.visits, visit)
-            else
-                result.skipped.invalid = result.skipped.invalid + 1
-            end
-        end
+        addVisit(result, row, epub, other)
     end
     return result
 end

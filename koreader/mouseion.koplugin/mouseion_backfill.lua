@@ -51,6 +51,29 @@ function Backfill.readWords(path)
     return nil
 end
 
+--- The book for one reading-history file: { digest, title, authors }, plus the
+--- names it can be looked up by, or nil when it is not an EPUB with a digest.
+local function readBook(DocSettings, file)
+    local ok, settings = pcall(DocSettings.open, DocSettings, file)
+    local digest = ok and settings and settings:readSetting("partial_md5_checksum")
+    if type(digest) ~= "string" or digest == "" then
+        return nil
+    end
+    local props = settings:readSetting("doc_props") or {}
+    local stem = file:match("([^/]+)%.[^./]+$")
+    local book = { digest = digest, title = props.display_title or props.title or stem or "", authors = props.authors or "" }
+    return book, { props.display_title, props.title, stem }
+end
+
+--- Adds book under each of its names that is not taken yet.
+local function recordBook(books, book, names)
+    for _, name in pairs(names) do
+        if type(name) == "string" and name ~= "" and not books[name] then
+            books[name] = book
+        end
+    end
+end
+
 --- The books KOReader remembers, as { [title] = { digest, title, authors } }.
 --- A title is matched by its display title, its title, or its file name without
 --- the extension (what KOReader shows for an untitled book).
@@ -61,17 +84,9 @@ function Backfill.readBooks()
     for _, item in ipairs(ReadHistory.hist or {}) do
         local file = item.file
         if type(file) == "string" and file:lower():match("%.epub$") then
-            local ok, settings = pcall(DocSettings.open, DocSettings, file)
-            local digest = ok and settings and settings:readSetting("partial_md5_checksum")
-            if type(digest) == "string" and digest ~= "" then
-                local props = settings:readSetting("doc_props") or {}
-                local stem = file:match("([^/]+)%.[^./]+$")
-                local book = { digest = digest, title = props.display_title or props.title or stem or "", authors = props.authors or "" }
-                for _, name in pairs({ props.display_title, props.title, stem }) do
-                    if type(name) == "string" and name ~= "" and not books[name] then
-                        books[name] = book
-                    end
-                end
+            local book, names = readBook(DocSettings, file)
+            if book then
+                recordBook(books, book, names)
             end
         end
     end
