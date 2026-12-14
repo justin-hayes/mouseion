@@ -74,7 +74,6 @@ select = [
     "B",    # flake8-bugbear
     "BLE",  # blind except
     "C4",   # comprehensions
-    "C90",  # mccabe complexity
     "I",    # import sorting
     "N",    # pep8-naming
     "PIE",
@@ -90,17 +89,20 @@ select = [
 ]
 # Greek text, IPA and typographic quotes are deliberate in this service.
 ignore = ["RUF001", "RUF002", "RUF003"]
-
-[tool.ruff.lint.mccabe]
-# Cyclomatic complexity ceiling, the analogue of gocognit on the Go side. Keep
-# ruff's default 10 so every function stays small enough to read at a glance;
-# derive() was split into helpers to clear it rather than raising the limit.
-max-complexity = 10
+# Complexity is gated outside ruff by `make python-complexity`, which runs
+# complexipy at SonarQube Cloud's python:S3776 limit of 15 (the Python
+# counterpart of gocognit in .golangci.yml). There is no path-count (mccabe)
+# rule here: cognitive complexity charges for nesting, which is what makes a
+# function hard to hold in mind, while a bare path count treats a flat chain of
+# branches and a deeply nested one alike. Wide branch chains, which a cognitive
+# score can under-weight, stay capped by the PLR0912 ceiling below. complexipy
+# exempts tests, as gocognit exempts _test.go.
 
 [tool.ruff.lint.pylint]
-# Explicit ceilings for the complexity rules (PLR0911/0912/0913/0915), recorded
-# here so a change is deliberate. These are ruff's defaults: five arguments, six
-# returns, twelve branches and fifty statements keep a function readable. A
+# Explicit ceilings for the size and branch rules (PLR0911/0912/0913/0915),
+# recorded here so a change is deliberate. These are ruff's defaults: five
+# arguments, six returns, twelve branches and fifty statements keep a function
+# readable. They play the role funlen and cyclop play in .golangci.yml. A
 # function that genuinely needs more carries a justified noqa instead of a
 # raised limit.
 max-args = 5
