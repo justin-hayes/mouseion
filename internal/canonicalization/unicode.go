@@ -19,8 +19,14 @@ const (
 	// that raises the producer's Greek version raises this constant to match
 	// and keeps the previous version registered in the default registry
 	// (modernGreekHistoricalVersions); TestGreekProfileVersionMatchesProducer
-	// fails otherwise. The canonical-lemma normalization is the same in every
-	// version; the versions differ in the producer's analysis only.
+	// fails otherwise. Each version applies the closed tables it introduced, so
+	// a historical analysis reproduces the canonical lemma it recorded.
+	//
+	// Version 13 folds the reviewed Dictionary alt-of doublet table to the
+	// dictionary's main headword in the canonical lemma only (*μιλώ* ->
+	// *μιλάω*, *λέγω* -> *λέω*, *χτες* -> *χθες*, *φοβούμαι* -> *φοβάμαι*,
+	// *γονιός* -> *γονέας*), from the closed table in greek_doublets.json
+	// (ADR 0188 §3).
 	ModernGreekProfileName    = "modern-greek"
 	ModernGreekProfileVersion = "14"
 
@@ -57,7 +63,11 @@ func (LanguageNeutralProfile) Canonical(value string) string {
 // diaeresis significant, and it strips Unicode punctuation and symbol
 // decoration from the lemma's edges, the same cleaning the producer applies,
 // so an abbreviation's trailing full stop and a glued ano teleia do not become
-// part of the identity. Raw lemmas and source text are never rewritten.
+// part of the identity. In the canonical lemma only, the reviewed doublet
+// table folds a formal or variant headword to the dictionary's main headword
+// (*μιλώ* -> *μιλάω*, *λέγω* -> *λέω*, *χτες* -> *χθες*); a true diglossic
+// pair with its own senses (*ύδωρ*/*νερό*) stays separate. Raw lemmas and
+// source text are never rewritten.
 type ModernGreekProfile struct{ version string }
 
 func ModernGreek() ModernGreekProfile { return ModernGreekProfile{} }
@@ -72,14 +82,20 @@ func (p ModernGreekProfile) Version() string {
 	return p.version
 }
 func (ModernGreekProfile) Language() string { return modernGreekLanguage }
-func (ModernGreekProfile) Canonical(value string) string {
+func (p ModernGreekProfile) Canonical(value string) string {
 	// Clean the edges before and after normalizing, exactly as the producer
 	// does: the analyzer may leave decoration separated by whitespace
 	// (*« S. »*), and the second clean removes what the first exposed.
 	value = cleanLemmaEdges(value)
 	value = unicodeCasefold.String(norm.NFC.String(value))
 	value = strings.Join(strings.Fields(value), " ")
-	return cleanLemmaEdges(value)
+	value = cleanLemmaEdges(value)
+	if modernGreekVersionAtLeast(p.Version(), greekDoubletsVersion) {
+		if main, ok := greekDoubletsPolicyData.Doublets[value]; ok {
+			return main
+		}
+	}
+	return value
 }
 
 // SearchKey normalizes display text for learner-facing search. It applies the
