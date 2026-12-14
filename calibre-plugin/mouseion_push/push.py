@@ -139,7 +139,7 @@ def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> O
     return Outcome(book.title, ERROR, failure)
 
 
-def run_push(settings, books, notifications=None, abort=None, urlopen=urllib.request.urlopen, sleep=_sleep):
+def run_push(settings, books, notifications=None, abort=None, send=send_book):
     """The background job: send each book in turn, reporting progress, stopping on abort or bad credentials."""
     outcomes = []
     stopped = False
@@ -151,7 +151,7 @@ def run_push(settings, books, notifications=None, abort=None, urlopen=urllib.req
         if book.epub_path is None:
             outcomes.append(Outcome(book.title, NO_EPUB))
         else:
-            outcome = send_book(settings, book, urlopen=urlopen, sleep=sleep)
+            outcome = send(settings, book)
             outcomes.append(outcome)
             stopped = outcome.kind == UNAUTHORIZED
         if notifications is not None:

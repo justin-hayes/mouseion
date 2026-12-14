@@ -26,7 +26,7 @@ def test_settings_are_complete_only_with_all_three_fields():
     assert not Settings("http://m", "u", "").complete
 
 
-FILE_COPY = "from the file"  # noqa: S105 - a test value
+FILE_COPY = "from the file"
 
 
 class FakeKeyring:

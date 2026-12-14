@@ -52,7 +52,9 @@ class _Dispatcher:
 
 
 class _ThreadedJob:
-    def __init__(self, name, description, func, args, kwargs, callback, killable=True):
+    def __init__(  # noqa: PLR0913 - mirrors Calibre's ThreadedJob signature
+        self, name, description, func, args, kwargs, callback, killable=True
+    ):
         self.name = name
         self.description = description
         self.func = func
