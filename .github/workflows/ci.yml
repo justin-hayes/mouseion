@@ -282,7 +282,7 @@ jobs:
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.0'
+          version: '0.13.14'
           enable-cache: true
           cache-dependency-glob: nlp/uv.lock
 
@@ -690,7 +690,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.0'
+          version: '0.13.14'
 
       - name: KOReader plugin lint and test
         run: make koreader-plugin-check KOREADER_PLUGIN_LUA_DIR="$RUNNER_TEMP/lua"
