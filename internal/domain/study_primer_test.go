@@ -246,14 +246,8 @@ func TestStudyPrimerWordsIsEmptyWithoutASourceBook(t *testing.T) {
 	assert.Empty(t, StudyPrimerWords(StudyPrimerFacts{}))
 }
 
-func TestStudyPrimerTargetsKeepsOneDaysOffer(t *testing.T) {
-	words := make([]StudyPrimerWord, PrimerPreparationTarget+5)
-	assert.Len(t, StudyPrimerTargets(words), PrimerPreparationTarget)
-	assert.Len(t, StudyPrimerTargets(words[:3]), 3, "a short selection is returned as it is")
-}
-
 // A word's failed Primer attempt is remembered against the source it was tried
-// against, so the lane neither counts nor scans it again until the reading
+// against, so the lane neither enqueues nor scans it again until the reading
 // moves, and the material stays pending rather than unpreparable (ADR 0178 §6).
 func TestStudyPrimerTriedWithoutSentence(t *testing.T) {
 	t.Parallel()

@@ -31,25 +31,77 @@ func primerLaneEligible(status domain.StudyStatus, language string) bool {
 	return status == domain.StudyStatusAcquiring && !cardpolicy.For(language).SourceEvidence
 }
 
-// planPrimerWords prepares Study material for the top Primer words in its own
-// lane, about one Study day's Primer offer ahead (ADR 0178 §6). It reads the
-// language's Primer span and the facts selection needs, ranks the Primer words,
-// and enqueues one Primer preparation job for each of the top
-// PrimerPreparationTarget words whose material is not ready. Neither the target
-// count nor the jobs touch the new-word window. A word whose pending material
-// was already tried against this Primer source and found no passing sentence
-// takes no target place: it is scanned again only once the reading moves.
-func (s *Service) planPrimerWords(ctx context.Context, owner, language string, span int, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
+// planPrimerWords keeps every qualifying word within the default Primer span
+// prepared ahead, in its own lane (ADR 0190 §8). It reads the span and the facts
+// selection needs, ranks the Primer words, and enqueues one Primer preparation
+// job for each of the span's words whose material is not ready. Neither the
+// span's words nor the jobs touch the new-word window. A word whose pending
+// material was already tried against this Primer source and found no passing
+// sentence takes no place: it is scanned again only once the reading moves.
+func (s *Service) planPrimerWords(ctx context.Context, owner, language string, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
 	if !s.primer {
 		return nil
 	}
-	statuses, err := s.planning.StudyLanguageStatuses(ctx, owner)
+	offered, err := s.primerLaneOffered(ctx, owner, language)
+	if err != nil || !offered {
+		return err
+	}
+	return s.enqueuePrimerSpan(ctx, owner, language, domain.PrimerSpanDefault, stream, progress, held, discarded, states, current)
+}
+
+// EnqueuePrimerPreparation asks for Study material for every unready qualifying
+// word within span, once per word: the queueing a session start with a longer
+// span does (ADR 0190 §8). A word the default-span lane already queued coalesces
+// on its live River job, so the two requests prepare it once. A language not
+// offered Primer preparation queues nothing. The lane's normal triggers cover a
+// missed call.
+func (s *Service) EnqueuePrimerPreparation(ctx context.Context, owner, language string, span int) error {
+	if !s.primer {
+		return nil
+	}
+	offered, err := s.primerLaneOffered(ctx, owner, language)
+	if err != nil || !offered {
+		return err
+	}
+	stream, err := s.planning.GetStudyStream(ctx, owner, language)
 	if err != nil {
 		return err
 	}
-	if !primerLaneEligible(domain.StudyStatusOf(statuses, language), language) {
-		return nil
+	progress, err := s.planning.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return err
 	}
+	material, err := s.materialRead.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
+	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
+	for _, item := range material {
+		current[item.StudyItem] = item
+		states[item.StudyItem] = item.State
+	}
+	held, discarded, err := s.studyHolds(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	return s.enqueuePrimerSpan(ctx, owner, language, span, stream, progress, held, discarded, states, current)
+}
+
+// primerLaneOffered reports whether the language gets Primer preparation at all:
+// its status allows the lane and its card policy is the modern-language route.
+func (s *Service) primerLaneOffered(ctx context.Context, owner, language string) (bool, error) {
+	statuses, err := s.planning.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	return primerLaneEligible(domain.StudyStatusOf(statuses, language), language), nil
+}
+
+// enqueuePrimerSpan enqueues a Primer preparation job for every ranked word in
+// span whose material is not ready and whose pending material was not already
+// tried against this Primer source without a passing sentence.
+func (s *Service) enqueuePrimerSpan(ctx context.Context, owner, language string, span int, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
 	signals, err := s.primerRead.StudyPrimerSignals(ctx, owner, language, span)
 	if err != nil || signals.Source.BookID == "" || len(signals.Words) == 0 {
 		return err
@@ -91,12 +143,12 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 		States:     states,
 	})
 	words := primerPreparableWords(domain.StudyPrimerWords(facts), current, signals.Source)
-	for _, target := range domain.StudyPrimerTargets(words) {
-		existing := current[target.StudyItem]
+	for _, word := range words {
+		existing := current[word.StudyItem]
 		if existing.State == domain.StudyMaterialReady {
 			continue
 		}
-		if err := s.enqueuePrimerWord(ctx, owner, target.StudyItem, existing.ID); err != nil {
+		if err := s.enqueuePrimerWord(ctx, owner, word.StudyItem, existing.ID); err != nil {
 			return err
 		}
 	}
@@ -104,9 +156,9 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 }
 
 // primerPreparableWords drops the words whose pending material was already tried
-// against this Primer source and found no passing upcoming sentence: they take
-// no target place, so the window reaches the next Primer words, and they are not
-// scanned again until the reading moves (ADR 0178 §6).
+// against this Primer source and found no passing upcoming sentence: they are not
+// enqueued, and they are not scanned again until the reading moves
+// (ADR 0178 §6).
 func primerPreparableWords(words []domain.StudyPrimerWord, current map[domain.StudyItem]domain.StudyMaterial, source domain.StudyPrimerSource) []domain.StudyPrimerWord {
 	preparable := make([]domain.StudyPrimerWord, 0, len(words))
 	for _, word := range words {

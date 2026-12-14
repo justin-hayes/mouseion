@@ -24,18 +24,28 @@ type planStore struct {
 	ReportStore
 	plannerTriggerStore
 
-	stream    domain.StudyStream
-	statuses  map[string]domain.StudyStatus
-	table     domain.StudyFrequencyTable
-	forms     map[domain.StudyItem][]string
-	progress  []domain.StudyProgress
-	material  []domain.StudyMaterial
-	sentences map[string]persistence.StudyMaterialSentence
-	read      []domain.StudyBookReadText
-	analyses  []domain.StudyAnalysisRef
-	met       map[domain.LookupIdentity]domain.EncounterStats
-	refreshes []domain.StudyRefresh
-	retired   []domain.StudyOccurrenceRef
+	stream      domain.StudyStream
+	statuses    map[string]domain.StudyStatus
+	statusesErr error
+	table       domain.StudyFrequencyTable
+	forms       map[domain.StudyItem][]string
+	progress    []domain.StudyProgress
+	material    []domain.StudyMaterial
+	sentences   map[string]persistence.StudyMaterialSentence
+	read        []domain.StudyBookReadText
+	analyses    []domain.StudyAnalysisRef
+	met         map[domain.LookupIdentity]domain.EncounterStats
+	refreshes   []domain.StudyRefresh
+	retired     []domain.StudyOccurrenceRef
+
+	// primerBySpan is the Primer span each asked-for span names, and primerSpan
+	// the last span asked for. primerSignalsErr fails the read. primerLookups
+	// and primerCards are the Lookup counts and card records selection reads.
+	primerBySpan     map[int]domain.StudyPrimerSignals
+	primerSignalsErr error
+	primerSpan       int
+	primerLookups    map[domain.StudyItem]int64
+	primerCards      []domain.StudyPrimerCardRecord
 
 	// The writes the planner made.
 	superseded        []string
@@ -100,6 +110,25 @@ func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]dom
 	return s.analyses, nil
 }
 
+func (s *planStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
+	s.primerSpan = span
+	return s.primerBySpan[span], s.primerSignalsErr
+}
+
+func (s *planStore) IdentityLookupCounts(_ context.Context, _, _ string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error) {
+	counts := make(map[domain.StudyItem]int64, len(identities))
+	for _, identity := range identities {
+		if count, ok := s.primerLookups[identity]; ok {
+			counts[identity] = count
+		}
+	}
+	return counts, nil
+}
+
+func (s *planStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
+	return s.primerCards, nil
+}
+
 func (s *planStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	met := make(map[domain.LookupIdentity]domain.EncounterStats, len(identities))
 	for _, identity := range identities {
@@ -128,7 +157,7 @@ func (s *planStore) ListStudyDiscards(context.Context, string, string) ([]domain
 }
 
 func (s *planStore) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
-	return s.statuses, nil
+	return s.statuses, s.statusesErr
 }
 
 func (s *planStore) StudyFrequencyTable(string) domain.StudyFrequencyTable { return s.table }
