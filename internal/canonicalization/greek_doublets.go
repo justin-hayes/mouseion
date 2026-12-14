@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed greek_doublets.json
@@ -38,12 +41,27 @@ var greekDoubletsPolicyData = func() greekDoubletsPolicy {
 		panic("canonicalization: Greek doublet policy has no doublets")
 	}
 	for variant, main := range policy.Doublets {
-		if variant == "" || main == "" || variant == main {
+		if !isFoldedGreekWord(variant) || !isFoldedGreekWord(main) || variant == main {
 			panic(fmt.Errorf("canonicalization: malformed Greek doublet %q -> %q", variant, main))
 		}
 	}
 	return policy
 }()
+
+// isFoldedGreekWord reports whether value is one case-folded, NFC-composed
+// alphabetic word, the key form the profile consults after its own folding.
+// The Python loader applies the same check to the same artifact.
+func isFoldedGreekWord(value string) bool {
+	if value == "" || unicodeCasefold.String(norm.NFC.String(value)) != value {
+		return false
+	}
+	for _, character := range value {
+		if !unicode.IsLetter(character) {
+			return false
+		}
+	}
+	return true
+}
 
 // modernGreekVersionAtLeast reports whether a numeric Modern Greek profile
 // version introduced a table. A version this package cannot parse is treated as

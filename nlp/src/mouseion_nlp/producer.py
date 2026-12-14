@@ -4562,7 +4562,7 @@ class Producer:
         table = GREEK_LEMMA_REPAIR
         if (lemma, upos) in table.headwords:
             return None
-        folded_surface = cls._canonical_lemma("el", surface)
+        folded_surface = cls._greek_folded_surface(surface)
         target = table.forms.get((folded_surface, upos))
         if target is not None or lemma in table.headword_lemmas:
             return target
@@ -4833,6 +4833,19 @@ class Producer:
             # folds a formal or variant headword to the dictionary's main one.
             return Producer._canonical_greek_lemma(value, version)
         return value
+
+    @staticmethod
+    def _greek_folded_surface(value: str) -> str:
+        """Return the folded, edge-cleaned Greek key before the doublet table.
+
+        The lemma-repair form table is keyed by the surface's own headword
+        reading, so a variant surface (*λέγω*, *αγαπώ*) still reaches its row
+        before the doublet table folds the lemma to the dictionary's main
+        headword (*λέω*, *αγαπάω*); ADR 0188 §3 changes the lemma, not which
+        dictionary form a surface is.
+        """
+        value = _clean_surface(value)
+        return _clean_surface(" ".join(unicodedata.normalize("NFC", value).casefold().split()))
 
     @staticmethod
     def _canonical_greek_lemma(value: str, version: str | None) -> str:

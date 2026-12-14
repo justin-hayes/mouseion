@@ -67,9 +67,9 @@ MOUSEION_EL_GOLDEN_ONLY=rg-02,#3950 \\
 ```
 
 The selector takes entry IDs and ``#ticket`` tokens; a ticket selects the
-entries that own one of its allowlist records. A later ticket's refresh run
-selects the same way with ``MOUSEION_EL_GOLDEN_REFRESH``, as the French gate's
-refresh does. The unfiltered ``make greek-golden`` remains the final check.
+entries that own one of its allowlist records. ``MOUSEION_EL_GOLDEN_REFRESH``
+selects the same way for a later ticket's refresh run; Greek has no corpus
+rewrite yet, so the refresh mode only narrows the replay.
 
 Run it after provisioning the pinned models into a persistent directory:
 
@@ -109,8 +109,8 @@ STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 #     nlp/tests/test_greek_golden.py
 # A `#ticket` token selects the entries that own one of the ticket's records.
 SELECT_ENV = "MOUSEION_EL_GOLDEN_ONLY"
-# A refresh run selects the same entries; the corpus rewrite itself follows the
-# French gate's refresh convention.
+# A refresh run selects the same entries; the corpus rewrite follows the French
+# gate's refresh convention and is not implemented for Greek yet.
 REFRESH_ENV = "MOUSEION_EL_GOLDEN_REFRESH"
 TESTDATA = Path(__file__).parent / "testdata"
 CORPUS = json.loads((TESTDATA / "greek_golden_corpus.json").read_text(encoding="utf-8"))

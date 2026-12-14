@@ -944,8 +944,6 @@ func TestRaisedFrenchNormalizationVersionOffersAnAnalysisUpdateToFrenchBooksOnly
 // évènement into événement while preserving the raw lemma, and that the
 // learner's Lemma correction and Occurrence exclusion carry over (ADR 0187 §5,
 // ADR 0107, ADR 0126).
-//
-//nolint:dupl // the French and Greek update flows are deliberately parallel; the assertions are the test.
 func TestRaisedFrenchNormalizationVersionFoldsSpellingVariantsOnUpdate(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -1043,8 +1041,6 @@ func TestRaisedFrenchNormalizationVersionFoldsSpellingVariantsOnUpdate(t *testin
 // when the doublet table lands, that the update folds μιλώ into μιλάω while
 // preserving the raw lemma, and that the learner's Lemma correction and
 // Occurrence exclusion carry over (ADR 0188 §3, ADR 0107, ADR 0126).
-//
-//nolint:dupl // the Greek and French update flows are deliberately parallel; the assertions are the test.
 func TestRaisedGreekNormalizationVersionFoldsDoubletsOnUpdate(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -1135,6 +1131,37 @@ func TestRaisedGreekNormalizationVersionFoldsDoubletsOnUpdate(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []carried{{5, "πολύσ", false}, {9, "", true}}, got, "the correction and the exclusion carry over")
+
+	// ADR 0160 / D12: the folded identity has one eligible occurrence, and its
+	// lemma and surface forms clear the Study frequency floor, so planning
+	// reserves its material rather than dropping it as too rare.
+	var occurrences int
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT occurrence_count FROM vocabulary_browse_counts
+		WHERE owner_id=$1 AND book_id=$2 AND analysis_run_id=$3 AND canonical_lemma='μιλάω' AND upos='VERB'`,
+		h.owner, greek.ID, update.RunID).Scan(&occurrences))
+	assert.Equal(t, 1, occurrences, "μιλάω has an eligible occurrence in the new analysis")
+	assert.True(t, domain.OccurrenceEligible("el", "μιλάω", "VERB", "root"))
+	table := domain.StudyFrequencyTableFor("el")
+	require.NotNil(t, table)
+	assert.False(
+		t,
+		domain.StudyFrequencyBelowFloor(
+			domain.WordItem("el", "μιλάω", domain.UPOSVerb, ""),
+			[]string{"Μιλώ"},
+			table,
+		),
+		"μιλάω and its surface μιλώ clear the Study frequency floor",
+	)
+
+	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
+	require.NoError(t, err)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
+	var materialState string
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
+		WHERE owner_id=$1 AND language='el' AND canonical_lemma='μιλάω' AND upos='VERB'`,
+		h.owner).Scan(&materialState))
+	assert.Equal(t, string(domain.StudyMaterialPending), materialState, "planning reserves μιλάω's material above the floor")
 }
 
 // TestRaisedGreekNormalizationVersionOffersAnAnalysisUpdateToGreekBooksOnly

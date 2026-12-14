@@ -55,6 +55,15 @@ func TestGreekProfileDoubletsStartAtVersion13(t *testing.T) {
 	assert.Equal(t, "λέω", table.Canonical("λέγω"))
 }
 
+// TestGreekDoubletWordsAreFoldedAlphabeticKeys holds the artifact validation
+// the embedded policy applies at load, the same check the Python loader runs.
+func TestGreekDoubletWordsAreFoldedAlphabeticKeys(t *testing.T) {
+	assert.True(t, isFoldedGreekWord("μιλώ"))
+	assert.False(t, isFoldedGreekWord(""))
+	assert.False(t, isFoldedGreekWord("Μιλώ"), "a table key is case-folded")
+	assert.False(t, isFoldedGreekWord("μιλώ."), "a table key is one alphabetic word")
+}
+
 // TestGreekProfileIdentityHistory holds that every earlier version stays
 // addressable so an analysis stamped with it can be reproduced.
 func TestGreekProfileIdentityHistory(t *testing.T) {

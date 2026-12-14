@@ -3664,6 +3664,11 @@ def test_greek_doublet_loader_rejects_a_non_word(tmp_path: Path) -> None:
         load_greek_doublets(path)
 
 
+def test_greek_lemma_repair_target_reads_a_doublet_variant_row() -> None:
+    """The form table is keyed by the surface before the doublet fold (§3)."""
+    assert Producer.greek_lemma_repair_target("λέγω", "λάθος", "VERB") == ("λέω", "VERB")
+
+
 def test_greek_doublet_folds_the_canonical_lemma_and_keeps_the_raw_lemma() -> None:
     """*μιλώ* and *μιλάω* are one word, shown as the dictionary's main headword."""
     text = "μιλώ"
