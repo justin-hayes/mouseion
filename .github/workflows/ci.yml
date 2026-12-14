@@ -384,12 +384,6 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: make gen
 
-      - name: Set up sqlc
-        if: needs.changes.outputs.generated == 'true'
-        uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
-        with:
-          sqlc-version: '1.31.1'
-
       - name: Generate sqlc code
         if: needs.changes.outputs.generated == 'true'
         run: make sqlc

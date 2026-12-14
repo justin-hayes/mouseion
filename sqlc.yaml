@@ -4,7 +4,7 @@
 # sqlc/queries and generated Go is committed under gen/sqlc. Regenerate with
 # `make sqlc` and never hand-edit the generated files.
 #
-# sqlc is pinned to v1.31.1 in the Makefile; CI installs the same version and
+# sqlc is pinned in mise.toml and installed from mise.lock by `make tools`; CI
 # asserts `git diff --exit-code` after regeneration.
 version: "2"
 sql:

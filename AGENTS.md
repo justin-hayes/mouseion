@@ -71,7 +71,7 @@ optional fast feedback, not a replacement for the final full-tree run.
 
 ## Generated artifacts
 
-Regenerate rather than hand-edit. `internal/webapp/*_templ.go` (templ), `gen/{go,python}` (protobuf), and `gen/sqlc` (sqlc, pinned to v1.31.1 via `make sqlc`) are committed and CI asserts they're current. After regenerating, review the diff to confirm it matches the source change. Migrations are embedded in the server binary via `migrations/embed.go`. Run `make templ` after any `.templ` change and commit both files; Go-compiling `make` targets also regenerate when the pinned templ resolves through `go tool`. Keep templates split by feature (`internal/webapp/*.templ`) instead of growing one file.
+Regenerate rather than hand-edit. `internal/webapp/*_templ.go` (templ), `gen/{go,python}` (protobuf), and `gen/sqlc` (sqlc, via `make sqlc`) are committed and CI asserts they're current. After regenerating, review the diff to confirm it matches the source change. Migrations are embedded in the server binary via `migrations/embed.go`. Run `make templ` after any `.templ` change and commit both files; Go-compiling `make` targets also regenerate when the pinned templ resolves through `go tool`. Keep templates split by feature (`internal/webapp/*.templ`) instead of growing one file.
 
 Never hand-resolve a merge or rebase conflict in a generated file. Generated templ output records source line and column positions, so it often conflicts when the `.templ` source merges cleanly. Resolve the source (`.templ`, `proto/`, `sqlc/queries/`, migrations), then regenerate (`make templ`, `make gen`, `make sqlc`) and `git add` the result; regeneration overwrites the conflicted file, markers included.
 
