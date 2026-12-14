@@ -1,0 +1,11 @@
+min_version = "2026.12.6"
+
+[tools]
+uv = "0.13.0"
+node = "20.20.2"
+protoc = "29.3"
+sqlc = "1.31.1"
+golangci-lint = "2.14.0"
+biome = "2.6.10"
+shellcheck = "0.11.0"
+"github:tailwindlabs/tailwindcss" = "4.1.11"
