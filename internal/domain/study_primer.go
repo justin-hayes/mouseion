@@ -6,11 +6,20 @@ import (
 	"time"
 )
 
-// PrimerHorizon is how many word tokens of a Book's upcoming text a Primer word
-// must come up in: the next stretch the learner is about to read (ADR 0178 §3).
-// It counts the occurrences Upcoming text counts, so punctuation, non-vocabulary
-// and excluded tokens do not use it up.
-const PrimerHorizon = 5000
+// The Primer span constants are how many word tokens of a Book's upcoming text
+// a Primer word may come up in: the stretch of reading ahead a Primer session
+// covers (ADR 0190 §2). They count the occurrences Upcoming text counts, so
+// punctuation, non-vocabulary and excluded tokens do not use them up. The page
+// labels assume 250 word tokens a page.
+const (
+	// PrimerSpanShort is about 10 pages of reading ahead.
+	PrimerSpanShort = 2500
+	// PrimerSpanDefault is about 25 pages, and is the span a Primer session
+	// starts with.
+	PrimerSpanDefault = 6000
+	// PrimerSpanLong is about 60 pages: the whole Upcoming text.
+	PrimerSpanLong = 15000
+)
 
 // PrimerBatchSize is how many Primer words one Primer batch holds (ADR 0178 §4).
 const PrimerBatchSize = 10
@@ -24,16 +33,16 @@ const PrimerBatchesPerDay = 2
 // stays one day ahead and no further (ADR 0178 §6).
 const PrimerPreparationTarget = PrimerBatchSize * PrimerBatchesPerDay
 
-// StudyPrimerSignal is one word's facts within the Primer horizon: how often it
+// StudyPrimerSignal is one word's facts within the Primer span: how often it
 // comes up there and the position of its first occurrence, as the zero-based
-// index of the word token from the start of the horizon. The position orders
+// index of the word token from the start of the span. The position orders
 // words that come up equally often, the soonest first.
 type StudyPrimerSignal struct {
 	Count int
 	First int
 }
 
-// StudyPrimerSignals are the Primer-horizon facts of one language's Primer
+// StudyPrimerSignals are the Primer-span facts of one language's Primer
 // source Book, with the source itself so a caller can tell a word's attempt
 // against them apart from one against other reading. Source.BookID is empty
 // when the language has no Primer source Book, and Words is empty when that
@@ -102,7 +111,7 @@ type StudyPrimerSource struct {
 // state: the caller supplies every fact, and an absent fact excludes nothing.
 // The eligibility rules are ADR 0178 §3.
 type StudyPrimerFacts struct {
-	// Signals is the Primer source Book's horizon of counts and first
+	// Signals is the Primer source Book's span of counts and first
 	// occurrences.
 	Signals StudyPrimerSignals
 	// Occurrences is each word's count across the language's Books, the first
@@ -281,7 +290,7 @@ func StudyPrimerTriedWithoutSentence(material StudyMaterial, source StudyPrimerS
 }
 
 // StudyPrimerWord is one Primer word with the facts behind its rank. Count is
-// its count within the Primer horizon, First the position of its first
+// its count within the Primer span, First the position of its first
 // occurrence there, and Occurrences its count across the language's Books.
 // Ready reports that its Study material is ready to show.
 type StudyPrimerWord struct {
@@ -295,7 +304,7 @@ type StudyPrimerWord struct {
 // StudyPrimerWords returns the ranked Primer words: the words the signals name
 // that are never met or looked up, above the frequency floor, not in study,
 // held, Discarded or retired, not in a batch today, and whose material is not
-// unpreparable. It ranks by count within the Primer horizon, then by the
+// unpreparable. It ranks by count within the Primer span, then by the
 // soonest first occurrence, then by ADR 0156's tier-5 order. Words only. The
 // slice is empty when the language has no Primer source Book.
 func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
@@ -315,7 +324,7 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 }
 
 // studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
-// UpcomingMinCount times in the Primer horizon, is a word and never an Idiom,
+// UpcomingMinCount times in the Primer span, is a word and never an Idiom,
 // was never met or looked up, is not below the frequency floor, is not in
 // study, held, Discarded or retired, is not in a batch today, and its material
 // is not unpreparable.

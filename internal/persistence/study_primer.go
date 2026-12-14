@@ -47,12 +47,12 @@ func (s *PostgresStore) StudyPrimerSource(ctx context.Context, owner, language s
 	return domain.StudyPrimerSource{BookID: book, StartOffset: start.Offset, StartSentence: start.Sentence}, nil
 }
 
-// StudyPrimerSignals reads the Primer horizon of a language's Primer source
-// Book: each effective vocabulary identity's count within the next PrimerHorizon
-// word tokens and the position of its first occurrence there, counted as
-// Upcoming text counts (ADR 0178 §3). It reuses the Upcoming text's start and
+// StudyPrimerSignals reads the Primer span of a language's Primer source Book:
+// each effective vocabulary identity's count within the next span word tokens
+// and the position of its first occurrence there, counted as Upcoming text
+// counts (ADR 0178 §3, ADR 0190 §2). It reuses the Upcoming text's start and
 // counting rule and stores nothing.
-func (s *PostgresStore) StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error) {
+func (s *PostgresStore) StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error) {
 	source, err := s.StudyPrimerSource(ctx, owner, language)
 	if err != nil || source.BookID == "" {
 		return domain.StudyPrimerSignals{Source: source}, err
@@ -61,24 +61,24 @@ func (s *PostgresStore) StudyPrimerSignals(ctx context.Context, owner, language 
 		Source: source,
 		Words:  map[domain.StudyItem]domain.StudyPrimerSignal{},
 	}
-	if err := s.countPrimerBook(ctx, owner, canonicalization.NormalizeLanguage(language), source, signals.Words); err != nil {
+	if err := s.countPrimerBook(ctx, owner, canonicalization.NormalizeLanguage(language), source, span, signals.Words); err != nil {
 		return domain.StudyPrimerSignals{}, err
 	}
 	return signals, nil
 }
 
-// countPrimerBook counts the source Book's next PrimerHorizon word tokens in
-// keyset pages, recording each identity's count and the position of its first
-// occurrence. It stops as soon as the horizon's tokens are counted, so it never
+// countPrimerBook counts the source Book's next span word tokens in keyset
+// pages, recording each identity's count and the position of its first
+// occurrence. It stops as soon as the span's tokens are counted, so it never
 // reads the rest of the Book.
-func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language string, source domain.StudyPrimerSource, words map[domain.StudyItem]domain.StudyPrimerSignal) error {
+func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language string, source domain.StudyPrimerSource, span int, words map[domain.StudyItem]domain.StudyPrimerSignal) error {
 	start := studyUpcomingStart{Offset: source.StartOffset, Sentence: source.StartSentence}
 	var structure domain.SnapshotStructure
 	loaded := false
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
-	for tokens < domain.PrimerHorizon {
-		pageSize := upcomingPageSize(domain.PrimerHorizon - tokens)
+	for tokens < span {
+		pageSize := upcomingPageSize(span - tokens)
 		rows, err := s.upcomingPage(ctx, owner, language, source.BookID, start, afterSentence, afterToken, pageSize)
 		if err != nil {
 			return err
@@ -92,7 +92,7 @@ func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language str
 			}
 			loaded = true
 		}
-		tokens = countPrimerRows(words, language, structure, rows, tokens)
+		tokens = countPrimerRows(words, language, structure, rows, tokens, span)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
 		if len(rows) < pageSize {
@@ -103,11 +103,11 @@ func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language str
 }
 
 // countPrimerRows counts a page's effective word tokens from the tokens already
-// counted and returns the new count, stopping at the Primer horizon. A counted
-// token whose identity is new records the position it was counted at.
-func countPrimerRows(words map[domain.StudyItem]domain.StudyPrimerSignal, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int) int {
+// counted and returns the new count, stopping at the span. A counted token whose
+// identity is new records the position it was counted at.
+func countPrimerRows(words map[domain.StudyItem]domain.StudyPrimerSignal, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens, span int) int {
 	for _, occurrence := range rows {
-		if tokens >= domain.PrimerHorizon {
+		if tokens >= span {
 			break
 		}
 		item, counted := upcomingOccurrenceIdentity(language, structure, occurrence)

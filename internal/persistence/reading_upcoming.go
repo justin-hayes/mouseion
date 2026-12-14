@@ -75,8 +75,8 @@ const upcomingMinPage = 5000
 // room for the given number of word tokens. Some tokens do not count (a
 // person's name, an exclusion, a stopword), so a page reads a quarter past the
 // room, which usually reaches the horizon in one page. A page never reads a fixed
-// 20,000 tokens: the Primer's 5,000-token horizon needs a quarter of that
-// (#3677).
+// 20,000 tokens: the Primer's span sets the room, so even its longest span
+// reads under 19,000 (#3677, ADR 0190 §2).
 func upcomingPageSize(room int) int {
 	return max(room+room/4, upcomingMinPage)
 }

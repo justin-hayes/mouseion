@@ -14,14 +14,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// primerBatchStore is the day's Primer batches: the horizon an offer is chosen
+// primerBatchStore is the day's Primer batches: the signals an offer is chosen
 // from, the day's ledger, and the writes that record, take and decline a batch
 // (ADR 0178 §3-4).
 type primerBatchStore interface {
-	// StudyPrimerSignals is the Primer horizon of the language's Primer source
-	// Book: each word's count and first position within the next PrimerHorizon
-	// word tokens (ADR 0178 §3).
-	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	// StudyPrimerSignals is the Primer span of the language's Primer source
+	// Book: each word's count and first position within the next span word
+	// tokens (ADR 0178 §3, ADR 0190 §2).
+	StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error)
 	// StudyPrimerBatchLedger is the day's Primer batches by outcome.
 	// RecordStudyPrimerBatchOffer returns the day's open offer, recording one
 	// when none is open, and TakeStudyPrimerBatch marks it taken and writes its
@@ -306,10 +306,10 @@ type primerSelectionStore interface {
 	studyFrequencyStore
 }
 
-// primerOfferStore is what choosing an offer takes: the horizon it ranks and
-// the language's current material, read through the selection facts.
+// primerOfferStore is what choosing an offer takes: the span it ranks and the
+// language's current material, read through the selection facts.
 type primerOfferStore interface {
-	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error)
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 	primerSelectionStore
 }
@@ -319,7 +319,7 @@ type primerOfferStore interface {
 // stored state but the facts the store returns. A language with no Primer source
 // Book, no ready word, or every word filtered out offers nothing.
 func (h *Handler) primerOfferBatch(ctx context.Context, store primerOfferStore, day primerDay, progress []domain.StudyProgress) ([]domain.StudyBatchItem, error) {
-	signals, err := store.StudyPrimerSignals(ctx, day.Owner, day.Language)
+	signals, err := store.StudyPrimerSignals(ctx, day.Owner, day.Language, 5000 /* legacy Today span, word tokens */)
 	if err != nil {
 		return nil, err
 	}

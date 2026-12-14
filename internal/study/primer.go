@@ -13,12 +13,12 @@ import (
 )
 
 // plannerPrimerStore is the Primer-specific evidence planning reads: the
-// language's Primer horizon, the Lookup counts selection ranks by, and the
-// card records that name the words already retired or taken today (ADR 0178
-// §4–5). The stream, status and frequency reads come from plannerStreamStore;
-// the Encounter read comes from plannerMaterialReadStore.
+// language's Primer span, the Lookup counts selection ranks by, and the card
+// records that name the words already retired or taken today (ADR 0178 §4–5).
+// The stream, status and frequency reads come from plannerStreamStore; the
+// Encounter read comes from plannerMaterialReadStore.
 type plannerPrimerStore interface {
-	StudyPrimerSignals(ctx context.Context, owner, language string) (domain.StudyPrimerSignals, error)
+	StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error)
 	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 }
@@ -33,13 +33,13 @@ func primerLaneEligible(status domain.StudyStatus, language string) bool {
 
 // planPrimerWords prepares Study material for the top Primer words in its own
 // lane, about one Study day's Primer offer ahead (ADR 0178 §6). It reads the
-// language's Primer horizon and the facts selection needs, ranks the Primer
-// words, and enqueues one Primer preparation job for each of the top
+// language's Primer span and the facts selection needs, ranks the Primer words,
+// and enqueues one Primer preparation job for each of the top
 // PrimerPreparationTarget words whose material is not ready. Neither the target
 // count nor the jobs touch the new-word window. A word whose pending material
 // was already tried against this Primer source and found no passing sentence
 // takes no target place: it is scanned again only once the reading moves.
-func (s *Service) planPrimerWords(ctx context.Context, owner, language string, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
+func (s *Service) planPrimerWords(ctx context.Context, owner, language string, span int, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) error {
 	if !s.primer {
 		return nil
 	}
@@ -50,7 +50,7 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	if !primerLaneEligible(domain.StudyStatusOf(statuses, language), language) {
 		return nil
 	}
-	signals, err := s.primerRead.StudyPrimerSignals(ctx, owner, language)
+	signals, err := s.primerRead.StudyPrimerSignals(ctx, owner, language, span)
 	if err != nil || signals.Source.BookID == "" || len(signals.Words) == 0 {
 		return err
 	}

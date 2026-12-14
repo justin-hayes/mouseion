@@ -405,13 +405,13 @@ func studyScenarios() []Scenario {
 		}},
 		{Name: "a Primer batch is offered once, taken with its cards, answered once and declined, under the day's cap", Run: primerBatchScenario},
 		{Name: "Primer card records retire a first-showing Got it and hold the day's batch", Run: primerCardRecordsScenario},
-		{Name: "the Primer horizon is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
+		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
 			}})
 
-			signals, err := h.Study().StudyPrimerSignals(owner, Language)
+			signals, err := h.Study().StudyPrimerSignals(owner, Language, domain.PrimerSpanDefault)
 			require.NoError(t, err)
 			assert.Empty(t, signals.Source.BookID, "a To Read Book is no Primer source Book")
 			assert.Empty(t, signals.Words)
