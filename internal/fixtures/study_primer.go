@@ -14,9 +14,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// SeedStudyPrimerSignals gives the language a Primer horizon, so a browser
-// fixture can offer Primer batches. The zero value, which is what an unseeded
-// language has, offers none.
+// SeedStudyPrimerSignals gives the language a Primer span, so a browser fixture
+// can offer Primer batches. The zero value, which is what an unseeded language
+// has, offers none.
 func (s *Store) SeedStudyPrimerSignals(owner, language, bookID string, words map[domain.StudyItem]domain.StudyPrimerSignal) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -34,10 +34,11 @@ func primerSignalsKey(owner, language string) string {
 	return owner + "\x00" + canonicalization.NormalizeLanguage(language)
 }
 
-// StudyPrimerSignals is the seeded Primer horizon of the language's Primer
-// source Book (ADR 0178 §3). The fixture records no Started Book Reading
-// position, so a language with no seeded horizon has no Primer words.
-func (s *Store) StudyPrimerSignals(_ context.Context, owner, language string) (domain.StudyPrimerSignals, error) {
+// StudyPrimerSignals is the seeded Primer span of the language's Primer source
+// Book (ADR 0178 §3, ADR 0190 §2). The fixture records no Started Book Reading
+// position, so a language with no seeded span has no Primer words; the seeded
+// signals are returned whatever span is asked for.
+func (s *Store) StudyPrimerSignals(_ context.Context, owner, language string, _ int) (domain.StudyPrimerSignals, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	signals := s.studyPrimerSignals[primerSignalsKey(owner, language)]
@@ -92,7 +93,7 @@ func resolvedLookupIdentities(resolution domain.LookupResolution) []domain.Looku
 
 // primerScenarioWords are the words the browser Primer scenario primes: common
 // German nouns the fixture dictionary gives an article and plural, in the order
-// the seeded horizon ranks them.
+// the seeded span ranks them.
 var primerScenarioWords = []domain.StudyItem{
 	domain.WordItem("de", "tisch", "NOUN", ""),
 	domain.WordItem("de", "fenster", "NOUN", ""),
@@ -109,7 +110,7 @@ var primerScenarioWords = []domain.StudyItem{
 }
 
 // SeedPrimerScenario gives German twelve ready Primer words in a seeded Primer
-// horizon, so the browser spec can take two batches (ten words, then two) and
+// span, so the browser spec can take two batches (ten words, then two) and
 // answer the first batch's cards.
 func (s *Store) SeedPrimerScenario(owner string) error {
 	ctx := context.Background()
@@ -403,7 +404,7 @@ func (s *Store) studyPrimerCardLocked(owner, cardID string) *domain.StudyPrimerC
 	return nil
 }
 
-// primerSignalPlacement is where the seeded Primer horizon places a word for a
+// primerSignalPlacement is where the seeded Primer span places a word for a
 // card's reason: tier 2 (upcoming in the Current reading), naming the source
 // Book. A word with no seeded signal is tier 5.
 func (s *Store) primerSignalPlacement(owner, language string, item domain.StudyItem) domain.StudyPlacement {

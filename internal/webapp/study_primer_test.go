@@ -37,6 +37,7 @@ type primerStudyStore struct {
 	placement     domain.StudyPlacement
 	placements    int
 	signalsReads  int
+	signalsSpan   int
 	offered       domain.StudyPrimerBatch
 	takenBatch    string
 	takenWords    []domain.StudyBatchItem
@@ -70,8 +71,9 @@ func (s *primerStudyStore) StudyPrimerBatchLedger(context.Context, string, strin
 	return s.ledger, nil
 }
 
-func (s *primerStudyStore) StudyPrimerSignals(context.Context, string, string) (domain.StudyPrimerSignals, error) {
+func (s *primerStudyStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
 	s.signalsReads++
+	s.signalsSpan = span
 	return s.signals, nil
 }
 
@@ -206,7 +208,7 @@ func (s *studyWorkStore) StudyPrimerBatchLedger(context.Context, string, string,
 	return s.ledger, nil
 }
 
-func (s *studyWorkStore) StudyPrimerSignals(context.Context, string, string) (domain.StudyPrimerSignals, error) {
+func (s *studyWorkStore) StudyPrimerSignals(context.Context, string, string, int) (domain.StudyPrimerSignals, error) {
 	s.signalsReads++
 	return s.signals, nil
 }
@@ -302,7 +304,7 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 }
 
 // TestStudyPrimerOfferIsTheRankedReadyWords checks the offer reads the Primer
-// horizon, skips an unmet-but-not-ready word, and ranks count then first
+// span, skips an unmet-but-not-ready word, and ranks count then first
 // occurrence.
 func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 	t.Parallel()
@@ -327,6 +329,7 @@ func TestStudyPrimerOfferIsTheRankedReadyWords(t *testing.T) {
 		{StudyItem: tisch, MaterialID: "m-tisch"},
 		{StudyItem: fenster, MaterialID: "m-fenster"},
 	}, batch, "the count ranks first, then the soonest first occurrence; a pending word is not offered")
+	assert.Equal(t, 5000, store.signalsSpan, "Today keeps its legacy 5,000-token span")
 }
 
 // TestStudyPrimerOfferSkipsRetiredWordsAndTodaysBatch checks the offer's
@@ -372,7 +375,7 @@ func TestStudyPrimerOfferOnlyUnderAcquiring(t *testing.T) {
 }
 
 // TestStudyPrimerIsDeferredForSourceEvidenceLanguages checks a Latin or Ancient
-// Greek page offers no Primer batch, even with a Primer horizon and ready
+// Greek page offers no Primer batch, even with a Primer span and ready
 // material, because their Primer cards are deferred (ADR 0178 §3).
 func TestStudyPrimerIsDeferredForSourceEvidenceLanguages(t *testing.T) {
 	t.Parallel()

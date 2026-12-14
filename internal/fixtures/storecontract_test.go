@@ -388,8 +388,8 @@ func (h *contractHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(context.Background(), owner, language, identities)
 }
 
-func (h *contractHarness) StudyPrimerSignals(owner, language string) (domain.StudyPrimerSignals, error) {
-	return h.store.StudyPrimerSignals(context.Background(), owner, language)
+func (h *contractHarness) StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error) {
+	return h.store.StudyPrimerSignals(context.Background(), owner, language, span)
 }
 
 func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {

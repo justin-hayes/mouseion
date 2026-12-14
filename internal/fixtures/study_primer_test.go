@@ -11,24 +11,24 @@ import (
 )
 
 // TestFixturePrimerSignalsAndLookupCounts holds the fixture store's Primer
-// horizon, placement and Lookup counts (ADR 0178 §3).
+// span, placement and Lookup counts (ADR 0178 §3).
 func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 	require.NoError(t, store.SeedPrimerScenario(OwnerID))
 
-	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de")
+	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
 	require.Equal(t, BookID, signals.Source.BookID)
 	require.Len(t, signals.Words, len(primerScenarioWords))
 	tisch := primerScenarioWords[0]
 	assert.Equal(t, domain.StudyPrimerSignal{Count: len(primerScenarioWords) + 1, First: 0}, signals.Words[tisch])
 
-	t.Run("a returned horizon is a copy", func(t *testing.T) {
+	t.Run("a returned span is a copy", func(t *testing.T) {
 		signals.Words[tisch] = domain.StudyPrimerSignal{Count: 99}
-		again, err := store.StudyPrimerSignals(ctx, OwnerID, "de")
+		again, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
-		assert.NotEqual(t, 99, again.Words[tisch].Count, "a caller cannot change the seeded horizon")
+		assert.NotEqual(t, 99, again.Words[tisch].Count, "a caller cannot change the seeded span")
 	})
 
 	t.Run("a seeded word is placed in the Current reading", func(t *testing.T) {
@@ -39,7 +39,7 @@ func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 		assert.Equal(t, BookID, placement.BookID)
 	})
 
-	t.Run("a word outside the horizon is placed by the empty signals", func(t *testing.T) {
+	t.Run("a word outside the span is placed by the empty signals", func(t *testing.T) {
 		placement, err := store.StudyPlacement(ctx, OwnerID, domain.WordItem("de", "unbekannt", "NOUN", ""))
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyTierFrequency, placement.Tier)

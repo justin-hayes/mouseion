@@ -147,7 +147,7 @@ type Store struct {
 	studyLedger       map[string]domain.StudyBatchLedger
 	// studyPrimerBatches and studyPrimerCards are the Primer batches offered and
 	// the cards of the ones taken (ADR 0178 §7). studyPrimerSignals is the
-	// seeded Primer horizon per owner and language, empty without one.
+	// seeded Primer span per owner and language, empty without one.
 	studyPrimerBatches []domain.StudyPrimerBatch
 	studyPrimerCards   []domain.StudyPrimerCard
 	studyPrimerSignals map[string]domain.StudyPrimerSignals

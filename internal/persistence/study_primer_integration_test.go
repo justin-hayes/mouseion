@@ -14,12 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestStudyPrimerSignalsCountsTheHorizonFromTheReadingPosition holds the Primer
+// TestStudyPrimerSignalsCountsTheSpanFromTheReadingPosition holds the Primer
 // read to the Upcoming text's start and counting rule (ADR 0178 §3): each
 // word's count and first position come from the text after the Reading
 // position, and the count agrees with the Upcoming text when every occurrence
-// lies inside the Primer horizon.
-func TestStudyPrimerSignalsCountsTheHorizonFromTheReadingPosition(t *testing.T) {
+// lies inside the Primer span.
+func TestStudyPrimerSignalsCountsTheSpanFromTheReadingPosition(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -37,7 +37,7 @@ func TestStudyPrimerSignalsCountsTheHorizonFromTheReadingPosition(t *testing.T) 
 		})
 
 	t.Run("no anchor counts from the Book's beginning", func(t *testing.T) {
-		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
+		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
 		require.Equal(t, f.book.ID, signals.Source.BookID)
 		assert.Equal(t, domain.StudyPrimerSignal{Count: 2, First: 0}, signals.Words[f.word("alt")])
@@ -47,24 +47,24 @@ func TestStudyPrimerSignalsCountsTheHorizonFromTheReadingPosition(t *testing.T) 
 	})
 
 	t.Run("the count agrees with the Upcoming text", func(t *testing.T) {
-		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
+		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
 		reading, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 		require.NoError(t, err)
 		for item, signal := range signals.Words {
 			assert.Equal(t, reading.UpcomingCurrent[item], signal.Count,
-				"a word inside the Primer horizon counts as Upcoming text counts it: %s", item.CanonicalLemma)
+				"a word inside the Primer span counts as Upcoming text counts it: %s", item.CanonicalLemma)
 		}
 	})
 
 	t.Run("a sentence anchor starts at the anchored sentence", func(t *testing.T) {
 		f.anchorAt(2, domain.PositionPrecisionExact)
-		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
+		signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
 		assert.Zero(t, signals.Words[f.word("alt")].Count, "read text before the position is not upcoming")
 		assert.Equal(t, domain.StudyPrimerSignal{Count: 3, First: 0}, signals.Words[f.word("neu")],
 			"the anchored sentence and the text after it count")
-		assert.Equal(t, 0, signals.Words[f.word("neu")].First, "the horizon restarts at the Reading position")
+		assert.Equal(t, 0, signals.Words[f.word("neu")].First, "the span restarts at the Reading position")
 	})
 }
 
@@ -84,7 +84,7 @@ func TestStudyPrimerSourceNeedsUpcomingText(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, source.BookID, "a Book with no current analysis has no upcoming text")
 
-	signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
+	signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
 	assert.Empty(t, signals.Source.BookID)
 	assert.Empty(t, signals.Words)
@@ -119,28 +119,38 @@ func TestIdentityLookupCountsCountsResolvedLookupsPerIdentity(t *testing.T) {
 		"the looked-up word counts and an identity with no Lookup is absent")
 }
 
-// TestStudyPrimerSignalsStopsAtThePrimerHorizon holds the Primer horizon to
-// its own 5,000 word tokens, earlier than the 15,000-token Upcoming horizon:
-// a word at 5,000 words on counts once here and twice in Upcoming text, so it
-// is not a Primer word (ADR 0178 §3).
-func TestStudyPrimerSignalsStopsAtThePrimerHorizon(t *testing.T) {
+// TestStudyPrimerSignalsStopsAtThePrimerSpan holds the Primer read to the span
+// it is given, counted from the Reading position as Upcoming text counts it
+// (ADR 0178 §3, ADR 0190 §2). With the short span, a word whose first
+// occurrence is inside the span and second just past it counts once and is not
+// a Primer word, while a word with both occurrences inside counts twice and
+// qualifies (UpcomingMinCount).
+func TestStudyPrimerSignalsStopsAtThePrimerSpan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "primerhorizon")
+	owner, err := store.CreateUser(ctx, "primerspan")
 	require.NoError(t, err)
 	const unit = "epub-unit-v1:0:chapter"
-	text, tokens := primerHorizonText()
-	f := newUpcomingBook(t, ctx, store, owner.ID, "primerhorizon", "reading",
+	span := domain.PrimerSpanShort
+	text, tokens := primerSpanText(span)
+	f := newUpcomingBook(t, ctx, store, owner.ID, "primerspan", "reading",
 		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", text, 0, uint64(len([]rune(text))))},
 		[]concordanceSentence{upcomingSentence(unit, 0, 0, text, tokens...)})
 
-	signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de")
+	signals, err := store.StudyPrimerSignals(ctx, owner.ID, "de", span)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyPrimerSignal{Count: 2, First: 0}, signals.Words[f.word("früh")],
-		"a word at the horizon's start and last position counts twice")
-	assert.Zero(t, signals.Words[f.word("spät")].Count,
-		"a word whose first occurrence is past the horizon does not count")
+		"a word at the span's start and second-to-last position counts twice")
+	assert.Equal(t, domain.StudyPrimerSignal{Count: 1, First: span - 3}, signals.Words[f.word("spät")],
+		"the first occurrence inside the span counts and the second just past it does not")
+
+	selected := map[string]bool{}
+	for _, word := range domain.StudyPrimerWords(domain.StudyPrimerFacts{Signals: signals}) {
+		selected[word.CanonicalLemma] = true
+	}
+	assert.True(t, selected["früh"], "two occurrences inside the span qualify")
+	assert.False(t, selected["spät"], "a second occurrence just past the span leaves the word one short")
 
 	reading, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -148,16 +158,17 @@ func TestStudyPrimerSignalsStopsAtThePrimerHorizon(t *testing.T) {
 		"the Upcoming text's longer horizon counts both occurrences, so the Primer read stops earlier")
 }
 
-// primerHorizonText is one sentence of PrimerHorizon+2 words: "früh" at the
-// horizon's start and last position, "spät" at the first position past it and
-// the one after.
-func primerHorizonText() (string, []concordanceToken) {
-	lemmas := make([]string, 0, domain.PrimerHorizon+2)
+// primerSpanText is one sentence of span+2 words: "früh" at the span's start
+// and second-to-last position, both inside it; "spät" at the third-to-last
+// position and the first position past the span, so only its first occurrence
+// is inside.
+func primerSpanText(span int) (string, []concordanceToken) {
+	lemmas := make([]string, 0, span+2)
 	lemmas = append(lemmas, "früh")
-	for range domain.PrimerHorizon - 2 {
+	for range span - 4 {
 		lemmas = append(lemmas, "füll")
 	}
-	lemmas = append(lemmas, "früh", "spät", "spät")
+	lemmas = append(lemmas, "spät", "früh", "füll", "spät", "füll")
 	var text strings.Builder
 	tokens := make([]concordanceToken, 0, len(lemmas))
 	position := int64(0)

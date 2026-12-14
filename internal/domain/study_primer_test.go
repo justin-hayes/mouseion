@@ -62,7 +62,7 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 		want  bool
 	}{
 		{name: "eligible", apply: func(*StudyPrimerFacts) {}, want: true},
-		{name: "below the horizon count", apply: func(f *StudyPrimerFacts) {
+		{name: "below the span count", apply: func(f *StudyPrimerFacts) {
 			f.Signals.Words[word] = StudyPrimerSignal{Count: UpcomingMinCount - 1}
 		}, want: false},
 		{name: "an Idiom", apply: func(f *StudyPrimerFacts) {
@@ -185,7 +185,7 @@ func TestStudyPrimerWordsCarriesWordsAcrossStudyDays(t *testing.T) {
 
 func TestStudyPrimerWordsRanksByCountThenSoonestThenTierFive(t *testing.T) {
 	// All four words pass every rule. "rare" would lead tier 5 on its own
-	// count, but the horizon count and then the first occurrence decide first.
+	// count, but the span count and then the first occurrence decide first.
 	words := map[StudyItem]StudyPrimerSignal{
 		studyID("often"):      {Count: 4, First: 40},
 		studyID("soon"):       {Count: 3, First: 2},
@@ -237,7 +237,7 @@ func TestStudyPrimerWordsRanksEqualCountAndPositionByOccurrences(t *testing.T) {
 	ranked := StudyPrimerWords(facts)
 
 	assert.Equal(t, []string{"rare", "often"}, primerLemmas(ranked),
-		"the tier-5 occurrence count breaks an equal horizon count and position")
+		"the tier-5 occurrence count breaks an equal span count and position")
 }
 
 func TestStudyPrimerWordsIsEmptyWithoutASourceBook(t *testing.T) {

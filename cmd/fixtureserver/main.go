@@ -468,7 +468,7 @@ func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 }
 
 // seedPrimerIfRequested gives German twelve ready Primer words in a seeded
-// Primer horizon when the Primer browser spec asks for it
+// Primer span when the Primer browser spec asks for it
 // (MOUSEION_FIXTURE_STUDY_PRIMER), so the spec can take two batches and answer
 // the first batch's cards. Every other spec keeps its usual Study state.
 func seedPrimerIfRequested(store *fixtures.Store) {

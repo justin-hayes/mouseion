@@ -239,11 +239,11 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 }
 
 func TestSeedPrimerIfRequested(t *testing.T) {
-	t.Run("seeds a Primer horizon and its ready words", func(t *testing.T) {
+	t.Run("seeds a Primer span and its ready words", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "1")
 		store := fixtures.NewStore()
 		seedPrimerIfRequested(store)
-		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
 		require.Equal(t, fixtures.BookID, signals.Source.BookID)
 		require.Len(t, signals.Words, 12)
@@ -258,7 +258,7 @@ func TestSeedPrimerIfRequested(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRIMER", "")
 		store := fixtures.NewStore()
 		seedPrimerIfRequested(store)
-		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de")
+		signals, err := store.StudyPrimerSignals(context.Background(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
 		require.NoError(t, err)
 		require.Empty(t, signals.Words)
 	})

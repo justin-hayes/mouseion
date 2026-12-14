@@ -35,7 +35,7 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	// A word the learner looked up is never primed (ADR 0178 §3).
 	s.seedWordLookups(t, book, "tisch", 1)
 
-	signals, err := s.store.StudyPrimerSignals(s.ctx, s.owner.ID, "de")
+	signals, err := s.store.StudyPrimerSignals(s.ctx, s.owner.ID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
 	require.Equal(t, book.ID, signals.Source.BookID)
 	require.NotEmpty(t, signals.Words)
