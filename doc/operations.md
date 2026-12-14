@@ -399,10 +399,9 @@ are never compared with live output. The dependency, head and morphology GDEX
 reads are compared only for sentences whose pinned parse no repair changes; a
 sentence that a repair re-tokenises or merges names that ticket in
 `parse_ticket`, and the ticket records the new pinned parse when it lands.
-Targets that depend on the #3927 vocabulary-identity policy are marked
-`pending_policy`: they record today's output where the policy can still choose
-it and the reviewed label where the model is wrong under every policy. The
-marker is metadata, never a waiver.
+No target is marked `pending_policy`: the #3927 identity decisions are recorded
+as their reviewed expectations, and a pinned-model miss is an
+`accepted-model-limit` allowlist record with a reason.
 
 The check's optional `allowlist` has one record per currently failing
 invariant, naming the corpus object (`scope`, `id`, `span`), the check

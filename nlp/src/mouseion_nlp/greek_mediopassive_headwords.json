@@ -1,0 +1,68 @@
+{
+  "version": "greek-mediopassive-headwords/1",
+  "description": "Closing list of opaque Modern Greek mediopassive Full lemmas (ADR 0188 §1). Each record maps the active lemma the producer leaves on the token to the -ομαι headword that is the learner's vocabulary identity, with the dictionary evidence: the headword's own senses and the active's differing senses.",
+  "source": "dictionary/dictionary-index.sqlite (Modern Greek entries)",
+  "headwords": [
+    {
+      "active": "βρίσκω",
+      "headword": "βρίσκομαι",
+      "headword_glosses": [
+        "to be located, to find oneself somewhere",
+        "to be found, to be discovered",
+        "to meet, get together"
+      ],
+      "active_glosses": [
+        "to find, discover, locate",
+        "see: βρίσκομαι (vrískomai)"
+      ]
+    },
+    {
+      "active": "δυσκολεύω",
+      "headword": "δυσκολεύομαι",
+      "headword_glosses": [
+        "to made difficult",
+        "to find it difficult to"
+      ],
+      "active_glosses": [
+        "to hamper, inconvenience",
+        "to complicate, make difficult",
+        "to find difficult"
+      ]
+    },
+    {
+      "active": "παντρεύω",
+      "headword": "παντρεύομαι",
+      "headword_glosses": [
+        "to marry, wed (to take a husband or wife)"
+      ],
+      "active_glosses": [
+        "to marry off, wed (arrange or take part in a marriage)",
+        "to match, combine"
+      ]
+    },
+    {
+      "active": "χάνω",
+      "headword": "χάνομαι",
+      "headword_glosses": [
+        "to vanish, disappear",
+        "to perish"
+      ],
+      "active_glosses": [
+        "to lose",
+        "to miss, not have"
+      ]
+    },
+    {
+      "active": "χαίρω",
+      "headword": "χαίρομαι",
+      "headword_glosses": [
+        "to be happy, to be glad",
+        "to enjoy",
+        "must be proud"
+      ],
+      "active_glosses": [
+        "to be happy, be glad"
+      ]
+    }
+  ]
+}

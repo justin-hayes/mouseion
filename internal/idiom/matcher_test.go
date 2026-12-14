@@ -194,12 +194,12 @@ func TestMatchUnanchoredKeepsTheReviewedRulesForItalianAndGreek(t *testing.T) {
 	}
 	entry := testEntry("in gamba", "in", "gamba")
 
-	for _, language := range []string{"it", "el"} {
+	for language, wantVersion := range map[string]string{"it": MatcherVersion, "el": GreekMatcherVersion} {
 		t.Run(language, func(t *testing.T) {
 			got := MatchUnanchored(ParametersForLanguage(language), tokens, []Entry{entry})
 
 			require.Len(t, got, 1)
-			assert.Equal(t, MatcherVersion, got[0].Provenance.MatcherVersion)
+			assert.Equal(t, wantVersion, got[0].Provenance.MatcherVersion)
 			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
 		})
 	}
@@ -271,6 +271,168 @@ func frenchReflexiveEntry(headword string, reflexives []int, words ...string) En
 
 func frenchClitic(ordinal int, surface string, head uint32, dependency string) Token {
 	return testToken(ordinal, surface, "soi", tokenSyntax{upos: "PRON", dependency: dependency, head: head})
+}
+
+// greekWeakPronounEntry is a Greek headword carrying the weak-pronoun word-class
+// positions the derivation records.
+func greekWeakPronounEntry(headword string, reflexives []int, words ...string) Entry {
+	return Entry{
+		Language:   "el",
+		Headword:   headword,
+		UPOS:       "VERB",
+		Words:      words,
+		Reflexives: reflexives,
+		Source:     "wiktionary",
+		Version:    "fixture-v1",
+	}
+}
+
+func greekClitic(ordinal int, surface string, head uint32, dependency string) Token {
+	return testToken(ordinal, surface, "εγώ", tokenSyntax{upos: "PRON", dependency: dependency, head: head})
+}
+
+func TestMatchUnanchoredMatchesTheGreekWeakPronounWordClass(t *testing.T) {
+	// *μου τη δίνει*: a person-fixed indirect-object clitic fills the headword's
+	// μου word class, so every other person's clitic matches. The object clitic
+	// *τη* stays literal (ADR 0188 §5).
+	entry := greekWeakPronounEntry("μου τη δίνει", []int{0}, "μου", "τη", "δίνει")
+	build := func(clitic string) []Token {
+		return []Token{
+			testToken(0, "αυτός", "αυτός", tokenSyntax{upos: "PRON", dependency: "nsubj", head: 3}),
+			greekClitic(1, clitic, 3, "iobj"),
+			testToken(2, "τη", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+			testToken(3, "δίνει", "δίνω", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+		}
+	}
+
+	for _, clitic := range []string{"μου", "σου", "του", "της", "μας", "σας", "τους"} {
+		t.Run(clitic, func(t *testing.T) {
+			got := MatchUnanchored(ParametersForLanguage("el"), build(clitic), []Entry{entry})
+
+			require.Len(t, got, 1)
+			assert.Equal(t, []int{1, 2, 3}, got[0].MatchedTokenOrdinals)
+			assert.Equal(t, GreekMatcherVersion, got[0].Provenance.MatcherVersion)
+			assert.Equal(t, DefaultGapBound, got[0].Provenance.GapBound)
+		})
+	}
+}
+
+func TestMatchUnanchoredRequiresTheGreekWeakPronounWordClass(t *testing.T) {
+	entry := greekWeakPronounEntry("μου τη δίνει", []int{0}, "μου", "τη", "δίνει")
+
+	// No indirect-object clitic at all: *η σιωπή τη δίνει* must not match.
+	withoutClitic := []Token{
+		testToken(0, "η", "ο", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "σιωπή", "σιωπή", tokenSyntax{upos: "NOUN", dependency: "nsubj", head: 3}),
+		testToken(2, "τη", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+		testToken(3, "δίνει", "δίνω", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
+	// A subject *τους* is not a clitic: the surface alone does not fill the
+	// class (ADR 0187 §2's subject guard carries over).
+	subject := []Token{
+		greekClitic(0, "τους", 2, "nsubj"),
+		testToken(1, "τη", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 2}),
+		testToken(2, "δίνει", "δίνω", tokenSyntax{upos: "VERB", dependency: "root", head: 2}),
+	}
+	// An article *τους* hangs off a noun, not the matched verb, so it cannot
+	// satisfy the required class.
+	article := []Token{
+		testToken(0, "τους", "ο", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "φίλους", "φίλος", tokenSyntax{upos: "NOUN", dependency: "obj", head: 3}),
+		testToken(2, "τη", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 3}),
+		testToken(3, "δίνει", "δίνω", tokenSyntax{upos: "VERB", dependency: "root", head: 3}),
+	}
+
+	for name, tokens := range map[string][]Token{
+		"a sentence without the clitic":     withoutClitic,
+		"a subject pronoun is not a clitic": subject,
+		"an article is not a clitic":        article,
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Empty(t, MatchUnanchored(ParametersForLanguage("el"), tokens, []Entry{entry}))
+		})
+	}
+}
+
+func TestMatchUnanchoredKeepsGreekObjectCliticsLiteral(t *testing.T) {
+	// *τα φτιάχνω* and *την πατάω* carry no weak-pronoun class at all, so the
+	// object clitic matches its own surface only (ADR 0188 §5).
+	ftiachno := Entry{
+		Language: "el", Headword: "τα φτιάχνω", UPOS: "VERB",
+		Words: []string{"τα", "φτιάχνω"}, Source: "wiktionary", Version: "fixture-v1",
+	}
+	patatao := Entry{
+		Language: "el", Headword: "την πατάω", UPOS: "VERB",
+		Words: []string{"την", "πατάω"}, Source: "wiktionary", Version: "fixture-v1",
+	}
+
+	match := func(tokens []Token) []Candidate {
+		return MatchUnanchored(ParametersForLanguage("el"), tokens, []Entry{ftiachno, patatao})
+	}
+	literal := []Token{
+		testToken(0, "τα", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 1}),
+		testToken(1, "φτιάχνω", "φτιάχνω", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+	}
+	otherObject := []Token{
+		testToken(0, "τη", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 1}),
+		testToken(1, "φτιάχνω", "φτιάχνω", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+	}
+	literalPatatao := []Token{
+		testToken(0, "την", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 1}),
+		testToken(1, "πατάω", "πατάω", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+	}
+	otherPatatao := []Token{
+		testToken(0, "τον", "ο", tokenSyntax{upos: "PRON", dependency: "obj", head: 1}),
+		testToken(1, "πατάω", "πατάω", tokenSyntax{upos: "VERB", dependency: "root", head: 1}),
+	}
+
+	got := match(literal)
+	require.Len(t, got, 1)
+	assert.Equal(t, "τα φτιάχνω", got[0].Entry.Headword)
+	assert.Empty(t, match(otherObject))
+
+	got = match(literalPatatao)
+	require.Len(t, got, 1)
+	assert.Equal(t, "την πατάω", got[0].Entry.Headword)
+	assert.Empty(t, match(otherPatatao))
+}
+
+func TestMatchUnanchoredKeepsADictionaryGreekArticleLiteral(t *testing.T) {
+	// ADR 0188 §5: clitic idioms come from the reviewed-idioms source. A
+	// dictionary headword's του may be an article, so the derivation records no
+	// class position and the word matches its own surface.
+	entry := Entry{
+		Language: "el", Headword: "του χρόνου", UPOS: "ADV",
+		Words: []string{"του", "χρόνου"}, Source: "wiktionary", Version: "fixture-v1",
+	}
+	tokens := []Token{
+		testToken(0, "του", "ο", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "χρόνου", "χρόνος", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+	}
+
+	got := MatchUnanchored(ParametersForLanguage("el"), tokens, []Entry{entry})
+
+	require.Len(t, got, 1)
+	assert.Equal(t, []int{0, 1}, got[0].MatchedTokenOrdinals)
+}
+
+func TestGreekMatcherVersionNamesTheWeakPronounRule(t *testing.T) {
+	parameters := ParametersForLanguage("el")
+
+	assert.Equal(t, "idiom-matcher/6", GreekMatcherVersion)
+	assert.Equal(t, GreekMatcherVersion, parameters.Version)
+	assert.Equal(t, DefaultGapBound, parameters.GapBound)
+	// The other languages keep their reviewed rules.
+	assert.Equal(t, FrenchMatcherVersion, ParametersForLanguage("fr").Version)
+	assert.Equal(t, GermanMatcherVersion, ParametersForLanguage("de").Version)
+	assert.Equal(t, MatcherVersion, ParametersForLanguage("it").Version)
+}
+
+func TestMatchingWordsLeavesOutGreekWeakPronounsForTheSentenceLookup(t *testing.T) {
+	entry := greekWeakPronounEntry("μου τη δίνει", []int{0}, "μου", "τη", "δίνει")
+
+	assert.Equal(t, []string{"μου", "τη", "δίνει"}, entry.matchingWords())
+	assert.Equal(t, []string{"τη", "δίνει"}, entry.MatchingWords())
 }
 
 func TestMatchUnanchoredMatchesTheFrenchReflexiveWordClass(t *testing.T) {

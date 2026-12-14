@@ -1,5 +1,6 @@
 import json
 import logging
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,10 +15,12 @@ from stanza.pipeline.core import DownloadMethod
 
 from mouseion_nlp import Producer, SourceDocument
 from mouseion_nlp import producer as producer_module
+from mouseion_nlp.greek_doublets import load_greek_doublets
 from mouseion_nlp.model_config import LanguageModelConfig, model_config_for_language
 from mouseion_nlp.producer import (
     FRENCH_IMPERATIVE_HOST_LEMMAS,
     GREEK_ANO_TELEIA,
+    GREEK_MEDIOPASSIVE_HEADWORDS,
     FrenchLemmaException,
     ItalianClitic,
     TokenizerToken,
@@ -30,6 +33,8 @@ from mouseion_nlp.producer import (
     load_french_lemma_exceptions,
     load_greek_lemma_exceptions,
     load_greek_lemma_repair,
+    load_greek_mediopassive_headwords,
+    load_greek_participle_headwords,
     load_italian_lemma_exceptions,
     merge_french_dialogue_sentences,
     merge_german_ordinal_sentences,
@@ -1220,7 +1225,7 @@ def test_modern_greek_canonicalization_matches_identity_contract() -> None:
         ".",
     ]
     assert artifact.normalization_profile.name == "modern-greek"
-    assert artifact.normalization_profile.version == "12"
+    assert artifact.normalization_profile.version == "16"
 
 
 def _greek_parity_rows() -> list[dict]:
@@ -1236,14 +1241,31 @@ def test_modern_greek_canonical_lemma_matches_the_shared_parity_fixture() -> Non
     rows = _greek_parity_rows()
     assert rows, "the parity fixture must not be empty"
     for row in rows:
-        assert Producer._canonical_lemma("el", row["raw"]) == row["canonical"], row
-    canonical = {row["raw"]: row["canonical"] for row in rows}
+        assert (
+            Producer._canonical_lemma("el", row["raw"], version=row.get("version"))
+            == row["canonical"]
+        ), row
+    canonical = {row["raw"]: row["canonical"] for row in rows if "version" not in row}
     assert canonical["ΟΔΟΣ"] == canonical["οδοσ"], "final and medial sigma share one identity"
     assert canonical["πού"] != canonical["που"], "tonos is significant"
     assert canonical["προϊόν"] != canonical["προιον"], "diaeresis is significant"
     assert canonical["κ."] == "κ", "the abbreviation full stop is edge decoration"
     assert canonical["δίνει·"] == "δίνει", "a glued ano teleia is edge decoration"
     assert canonical["« S. »"] == "s", "decoration separated by whitespace is cleaned"
+    assert canonical["ύδωρ"] == "ύδωρ", "a true diglossic pair with its own senses stays separate"
+
+
+def test_modern_greek_parity_fixture_covers_the_doublet_table() -> None:
+    """Every reviewed doublet row is pinned in the shared fixture (ADR 0188 §3)."""
+    doublets = load_greek_doublets()
+    assert doublets, "the Greek doublet table must not be empty"
+    canonical = {
+        row["raw"]: row["canonical"] for row in _greek_parity_rows() if "version" not in row
+    }
+    missing = {
+        variant: main for variant, main in doublets.items() if canonical.get(variant) != main
+    }
+    assert not missing, f"doublets absent from the parity fixture: {missing}"
 
 
 def test_greek_retags_analyzer_marked_abbreviations_as_x() -> None:
@@ -1311,7 +1333,7 @@ def test_greek_leaves_words_without_their_full_stop_unchanged() -> None:
     sentence = _greek_stub_sentence(text, tokens)
 
     assert [token.pos for token in sentence.tokens] == ["AUX", "VERB", "NOUN", "ADJ", "NOUN"]
-    assert sentence.tokens[1].canonical_lemma == "λέγω"
+    assert sentence.tokens[1].canonical_lemma == "λέω"
     assert sentence.tokens[4].pos == "NOUN", (
         "the all-capital Abbr=Yes marker is not an abbreviation"
     )
@@ -3578,6 +3600,98 @@ def test_greek_lemma_repair_loader_rejects_a_non_headword_target(tmp_path: Path)
         load_greek_lemma_repair(path)
 
 
+def _greek_doublet_document() -> dict:
+    return {"version": "greek-doublets/1", "doublets": {"μιλώ": "μιλάω"}}
+
+
+def _write_greek_doublets(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_doublet_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", _greek_doublet_document())
+
+    assert load_greek_doublets(path) == {"μιλώ": "μιλάω"}
+
+
+def test_greek_doublet_loader_accepts_the_committed_table() -> None:
+    doublets = load_greek_doublets()
+
+    assert doublets["μιλώ"] == "μιλάω"
+    assert doublets["λέγω"] == "λέω"
+    assert "ύδωρ" not in doublets, "a true diglossic pair with its own senses stays separate"
+
+
+def test_greek_doublet_loader_rejects_an_unknown_version(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["version"] = "greek-doublets/2"
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="unknown version"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_an_empty_table(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="no doublets"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_a_self_mapping(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"μιλώ": "μιλώ"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_an_unfolded_key(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"Μιλώ": "μιλάω"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_doublet_loader_rejects_a_non_word(tmp_path: Path) -> None:
+    document = _greek_doublet_document()
+    document["doublets"] = {"μιλώ.": "μιλάω"}
+    path = _write_greek_doublets(tmp_path / "greek_doublets.json", document)
+
+    with pytest.raises(ValueError, match="malformed Greek doublet"):
+        load_greek_doublets(path)
+
+
+def test_greek_lemma_repair_target_reads_a_doublet_variant_row() -> None:
+    """The form table is keyed by the surface before the doublet fold (§3)."""
+    assert Producer.greek_lemma_repair_target("λέγω", "λάθος", "VERB") == ("λέω", "VERB")
+
+
+def test_greek_doublet_folds_the_canonical_lemma_and_keeps_the_raw_lemma() -> None:
+    """*μιλώ* and *μιλάω* are one word, shown as the dictionary's main headword."""
+    text = "μιλώ"
+    sentence = _greek_stub_sentence(text, [token("μιλώ", word("μιλώ", "μιλώ", "VERB", None, 0, 4))])
+
+    folded = sentence.tokens[0]
+    assert folded.canonical_lemma == "μιλάω"
+    assert folded.raw_lemma == "μιλώ", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_doublet_leaves_a_diglossic_pair_distinct() -> None:
+    """*ύδωρ* and *νερό* are two words with their own glosses (ADR 0188 §3)."""
+    text = "ύδωρ"
+    sentence = _greek_stub_sentence(text, [token("ύδωρ", word("ύδωρ", "ύδωρ", "NOUN", None, 0, 4))])
+
+    assert sentence.tokens[0].canonical_lemma == "ύδωρ"
+
+
 def test_greek_lemma_repair_gives_an_invented_lemma_its_surface_headword() -> None:
     """*είδα* is lemmatised *έδω*; the table gives it *βλέπω*."""
     text = "είδα"
@@ -3742,6 +3856,482 @@ def test_greek_lemma_repair_never_rewrites_a_proper_name() -> None:
 
     assert sentence.tokens[0].canonical_lemma == "νίκησ"
     assert sentence.tokens[0].pos == "PROPN"
+
+
+def _greek_verb(surface: str, lemma: str, voice: str | None, start: int = 0):
+    feats = f"Voice={voice}" if voice else None
+    return token(surface, word(surface, lemma, "VERB", feats, start, start + len(surface)))
+
+
+def test_greek_mediopassive_recovers_the_full_lemma_from_a_passive_form() -> None:
+    """ADR 0188 §1: *Χάθηκα* is studied as *χάνομαι*, not its active *χάνω*."""
+    text = "Χάθηκα"
+    sentence = _greek_stub_sentence(text, [_greek_verb("Χάθηκα", "χάνω", "Pass")])
+
+    recovered = sentence.tokens[0]
+    assert recovered.canonical_lemma == "χάνομαι"
+    assert recovered.pos == "VERB", "the UPOS is not changed"
+    assert recovered.raw_lemma == "χάνω", "the raw lemma is preserved"
+    assert sentence.text == text, "the source text is never rewritten"
+
+
+def test_greek_mediopassive_recovers_an_active_tagged_second_person_form() -> None:
+    """A second-person *-εσαι* form is tagged active but has mediopassive morphology."""
+    cases = [
+        ("βρίσκεσαι", "βρίσκω", "βρίσκομαι"),
+        ("χάνεσαι", "χάνω", "χάνομαι"),
+        ("παντρεύεσαι", "παντρεύω", "παντρεύομαι"),
+        ("δυσκολεύεσαι", "δυσκολεύω", "δυσκολεύομαι"),
+        ("χαίρεσαι", "χαίρω", "χαίρομαι"),
+    ]
+    for surface, active, headword in cases:
+        sentence = _greek_stub_sentence(surface, [_greek_verb(surface, active, "Act")])
+        assert sentence.tokens[0].canonical_lemma == headword, surface
+
+
+def test_greek_mediopassive_recovers_active_tagged_later_persons_and_imperfects() -> None:
+    """The ending read is not restricted to the second person (D6)."""
+    cases = [
+        ("χάνεται", "χάνω", "χάνομαι"),
+        ("βρίσκονται", "βρίσκω", "βρίσκομαι"),
+        ("χαιρόμουν", "χαίρω", "χαίρομαι"),
+        ("παντρεύονταν", "παντρεύω", "παντρεύομαι"),
+    ]
+    for surface, active, headword in cases:
+        sentence = _greek_stub_sentence(surface, [_greek_verb(surface, active, "Act")])
+        assert sentence.tokens[0].canonical_lemma == headword, surface
+        assert sentence.tokens[0].pos == "VERB", surface
+
+
+def test_greek_mediopassive_records_the_recovery_for_measurement() -> None:
+    sentence = SimpleNamespace(
+        text="Χάθηκα", tokens=[_greek_verb("Χάθηκα", "χάνω", "Pass")], ents=[]
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    producer.analyze("Χάθηκα", "el")
+
+    assert producer.greek_mediopassive_repairs() == {
+        0: ("Χάθηκα", "χάνω", "χάνω", "VERB", "χάνομαι", "VERB", "voice-passive")
+    }
+
+
+def test_greek_mediopassive_keeps_an_active_use() -> None:
+    """*έχασε* is the active verb, so it keeps the active lemma."""
+    for surface in ("έχασε", "έχασες"):
+        sentence = _greek_stub_sentence(surface, [_greek_verb(surface, "χάνω", "Act")])
+        assert sentence.tokens[0].canonical_lemma == "χάνω", surface
+
+
+def test_greek_mediopassive_keeps_a_compositional_passive() -> None:
+    """ADR 0188 §1 excludes *μεταφράζομαι* and *ντύνομαι* as compositional."""
+    translated = _greek_stub_sentence(
+        "μεταφράστηκε", [_greek_verb("μεταφράστηκε", "μεταφράζω", "Pass")]
+    )
+    dressed = _greek_stub_sentence("ντύθηκα", [_greek_verb("ντύθηκα", "ντύω", "Pass")])
+
+    assert translated.tokens[0].canonical_lemma == "μεταφράζω"
+    assert dressed.tokens[0].canonical_lemma == "ντύνω"
+
+
+def test_greek_mediopassive_keeps_a_deponents_headword() -> None:
+    """*βρίσκεται* is already *βρίσκομαι*; the list is keyed by the active."""
+    sentence = _greek_stub_sentence("βρίσκεται", [_greek_verb("βρίσκεται", "βρίσκομαι", "Pass")])
+
+    assert sentence.tokens[0].canonical_lemma == "βρίσκομαι"
+
+
+def test_greek_mediopassive_is_a_no_op_when_the_form_table_already_recovered_it() -> None:
+    """*παντρεύτηκε* reaches *παντρεύομαι* from the form table first."""
+    sentence = SimpleNamespace(
+        text="παντρεύτηκε",
+        tokens=[_greek_verb("παντρεύτηκε", "παντρέπω", "Pass")],
+        ents=[],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    produced = producer.analyze("παντρεύτηκε", "el")
+
+    assert produced.sentences[0].tokens[0].canonical_lemma == "παντρεύομαι"
+    assert producer.greek_mediopassive_repairs() == {}
+
+
+def test_greek_mediopassive_never_rewrites_a_proper_name_or_unknown_token() -> None:
+    proper = _greek_stub_sentence(
+        "Χάνω", [token("Χάνω", word("Χάνω", "χάνω", "PROPN", "Voice=Pass", 0, 4))]
+    )
+    unknown = _greek_stub_sentence(
+        "χάνεσαι", [token("χάνεσαι", word("χάνεσαι", "χάνω", "X", "Voice=Pass", 0, 7))]
+    )
+
+    assert proper.tokens[0].canonical_lemma == "χάνω"
+    assert unknown.tokens[0].canonical_lemma == "χάνω"
+
+
+def _greek_mediopassive_document() -> dict:
+    return {
+        "version": "greek-mediopassive-headwords/1",
+        "description": "closing list",
+        "source": "dictionary index",
+        "headwords": [
+            {
+                "active": "χάνω",
+                "headword": "χάνομαι",
+                "headword_glosses": ["to vanish"],
+                "active_glosses": ["to lose"],
+            }
+        ],
+    }
+
+
+def _write_greek_mediopassive_headwords(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_mediopassive_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_mediopassive_headwords(
+        tmp_path / "greek_mediopassive_headwords.json", _greek_mediopassive_document()
+    )
+
+    assert load_greek_mediopassive_headwords(path) == {"χάνω": "χάνομαι"}
+
+
+def test_greek_mediopassive_loader_accepts_the_committed_list() -> None:
+    assert load_greek_mediopassive_headwords() == GREEK_MEDIOPASSIVE_HEADWORDS
+
+
+def test_greek_mediopassive_headword_evidence_covers_the_closed_list() -> None:
+    """Every closed-list entry carries its committed dictionary evidence."""
+    evidence_document = json.loads(
+        Path(producer_module.__file__)
+        .with_name("greek_mediopassive_headwords.json")
+        .read_text(encoding="utf-8")
+    )
+    rows = evidence_document["headwords"]
+
+    assert producer_module.GREEK_MEDIOPASSIVE_HEADWORDS == {
+        "βρίσκω": "βρίσκομαι",
+        "χάνω": "χάνομαι",
+        "παντρεύω": "παντρεύομαι",
+        "δυσκολεύω": "δυσκολεύομαι",
+        "χαίρω": "χαίρομαι",
+    }, "the closed list is exactly the five ADR 0188 §1 seeds"
+    assert "μεταφράζομαι" not in producer_module.GREEK_MEDIOPASSIVE_HEADWORDS.values()
+    assert "ντύνομαι" not in producer_module.GREEK_MEDIOPASSIVE_HEADWORDS.values()
+    assert {row["active"]: row["headword"] for row in rows} == (
+        producer_module.GREEK_MEDIOPASSIVE_HEADWORDS
+    )
+    assert evidence_document["source"]
+    assert evidence_document["description"]
+    for row in rows:
+        assert row["headword_glosses"], row["headword"]
+        assert row["active_glosses"], row["headword"]
+        assert row["headword_glosses"] != row["active_glosses"], row["headword"]
+
+
+def test_greek_mediopassive_loader_rejects_a_malformed_document(tmp_path: Path) -> None:
+    document = _greek_mediopassive_document()
+    cases = [
+        ({**document, "version": "greek-mediopassive-headwords/2"}, "version"),
+        ({**document, "headwords": []}, "no headwords"),
+        (
+            {
+                **document,
+                "headwords": [
+                    document["headwords"][0],
+                    document["headwords"][0],
+                ],
+            },
+            "duplicate",
+        ),
+        (
+            {
+                **document,
+                "headwords": [
+                    {**document["headwords"][0], "headword": "χάνω"},
+                ],
+            },
+            "headword",
+        ),
+        (
+            {
+                **document,
+                "headwords": [
+                    {**document["headwords"][0], "headword_glosses": []},
+                ],
+            },
+            "glosses",
+        ),
+        (
+            {
+                **document,
+                "headwords": [
+                    {
+                        **document["headwords"][0],
+                        "active_glosses": ["to vanish"],
+                    },
+                ],
+            },
+            "differing",
+        ),
+        (
+            {
+                **document,
+                "headwords": [
+                    {**document["headwords"][0], "active": "Χάνω"},
+                ],
+            },
+            "malformed",
+        ),
+    ]
+    for index, (malformed, message) in enumerate(cases):
+        path = _write_greek_mediopassive_headwords(tmp_path / f"{index}.json", malformed)
+        with pytest.raises(ValueError, match=message):
+            load_greek_mediopassive_headwords(path)
+
+
+def _greek_participle_document() -> dict:
+    return {
+        "version": "greek-participle-headwords/1",
+        "headwords": [
+            {
+                "headword": "κουρασμένοσ",
+                "upos": "VERB",
+                "senses": [{"gloss": "tired, worn out", "tags": ["masculine", "participle"]}],
+                "forms": ["κουρασμένη", "κουρασμένοσ"],
+            },
+            {
+                "headword": "αγαπημένοσ",
+                "upos": "VERB",
+                "senses": [{"gloss": "dear, loved, beloved", "tags": ["masculine", "participle"]}],
+                "forms": ["αγαπημένη", "αγαπημένοσ"],
+            },
+        ],
+    }
+
+
+def _write_greek_participle_headwords(path: Path, document: dict) -> Path:
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_greek_participle_loader_accepts_the_committed_shape(tmp_path: Path) -> None:
+    path = _write_greek_participle_headwords(
+        tmp_path / "greek_participle_headwords.json", _greek_participle_document()
+    )
+
+    participles = load_greek_participle_headwords(path)
+
+    assert participles.headwords == frozenset({"κουρασμένοσ", "αγαπημένοσ"})
+    assert participles.forms["κουρασμένη"] == "κουρασμένοσ"
+    assert participles.forms["κουρασμένοσ"] == "κουρασμένοσ"
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda document: document.update(version="wrong"), "version"),
+        (lambda document: document.update(headwords=[]), "no headwords"),
+        (lambda document: document["headwords"].append("κουρασμένοσ"), "malformed"),
+        (
+            lambda document: document["headwords"][0].update(headword="Κουρασμένοσ"),
+            "malformed",
+        ),
+        (lambda document: document["headwords"][0].update(upos="verb"), "malformed"),
+        (lambda document: document["headwords"][0].update(senses=[]), "no senses"),
+        (
+            lambda document: document["headwords"][0]["senses"][0].update(gloss=""),
+            "malformed",
+        ),
+        (lambda document: document["headwords"][0].update(forms=[]), "no forms"),
+        (
+            lambda document: document["headwords"][0].update(forms=["κουρασμένη"]),
+            "headword",
+        ),
+        (
+            lambda document: document["headwords"][0].update(forms=["κουρασμένη", "Κουρασμένη"]),
+            "malformed",
+        ),
+        (
+            lambda document: document["headwords"][1].update(forms=["κουρασμένη", "αγαπημένοσ"]),
+            "duplicate",
+        ),
+    ],
+)
+def test_greek_participle_loader_rejects_a_malformed_list(
+    tmp_path: Path, mutation, message: str
+) -> None:
+    document = _greek_participle_document()
+    mutation(document)
+    path = _write_greek_participle_headwords(tmp_path / "greek_participle_headwords.json", document)
+
+    with pytest.raises(ValueError, match=message):
+        load_greek_participle_headwords(path)
+
+
+def _unaccented(value: str) -> str:
+    """Return a value without combining marks, for the suffix check."""
+    decomposed = unicodedata.normalize("NFD", value)
+    return "".join(character for character in decomposed if unicodedata.category(character) != "Mn")
+
+
+def test_greek_participle_headword_evidence_covers_the_closed_list() -> None:
+    """Every committed participle headword carries its dictionary evidence."""
+    document = json.loads(
+        Path(producer_module.__file__)
+        .with_name("greek_participle_headwords.json")
+        .read_text(encoding="utf-8")
+    )
+    records = {row["headword"]: row for row in document["headwords"]}
+
+    assert document["version"] == "greek-participle-headwords/1"
+    assert document["source"]
+    assert document["dump_date"]
+    assert document["wiktextract_commit"]
+    assert set(records) == set(producer_module.GREEK_PARTICIPLE_HEADWORDS.headwords)
+    assert {form for row in records.values() for form in row["forms"]} == set(
+        producer_module.GREEK_PARTICIPLE_HEADWORDS.forms
+    )
+    for row in records.values():
+        assert row["upos"] in producer_module.GREEK_LEMMA_REPAIR_UPOS
+        assert row["senses"], row["headword"]
+        assert _unaccented(row["headword"]).endswith("μενοσ"), row["headword"]
+        assert row["headword"] in row["forms"], row["headword"]
+        assert any(
+            "participle" in {tag.casefold() for tag in sense["tags"]} for sense in row["senses"]
+        ), row["headword"]
+        for sense in row["senses"]:
+            assert sense["gloss"], row["headword"]
+            assert not ({"form-of", "alt-of"} & {tag.casefold() for tag in sense["tags"]})
+
+
+def test_greek_participle_recovery_gives_a_lexicalised_participle_its_headword() -> None:
+    """*κουρασμένος* is lemmatised *κουράζω*; ADR 0188 §4 gives it its headword."""
+    text = "κουρασμένος"
+    sentence = SimpleNamespace(
+        text=text,
+        tokens=[
+            token(
+                "κουρασμένος",
+                word(
+                    "κουρασμένος",
+                    "κουράζω",
+                    "VERB",
+                    _greek_feats(
+                        {
+                            "Aspect": "Perf",
+                            "Case": "Nom",
+                            "Gender": "Masc",
+                            "Number": "Sing",
+                            "VerbForm": "Part",
+                            "Voice": "Pass",
+                        }
+                    ),
+                    0,
+                    11,
+                ),
+            )
+        ],
+        ents=[],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+
+    artifact = producer.analyze(text, "el")
+
+    repaired = artifact.sentences[0].tokens[0]
+    assert repaired.canonical_lemma == "κουρασμένοσ"
+    assert repaired.pos == "VERB", "the analyzer's UPOS is kept"
+    assert repaired.raw_lemma == "κουράζω", "the raw lemma is preserved"
+    assert artifact.sentences[0].text == text, "the source text is never rewritten"
+    assert producer.greek_participle_repairs() == {
+        0: ("κουρασμένος", "κουράζω", "κουράζω", "VERB", "κουρασμένοσ", "VERB")
+    }
+
+
+def test_greek_participle_recovery_joins_an_inflected_form_to_its_headword() -> None:
+    """*αγαπημένη* and *παντρεμένη* reach the masculine headword as the dictionary does."""
+    for surface, lemma, expected in (
+        ("αγαπημένη", "αγαπημένομαι", "αγαπημένοσ"),
+        ("παντρεμένη", "παντρέω", "παντρεμένοσ"),
+    ):
+        sentence = _greek_stub_sentence(
+            surface, [token(surface, word(surface, lemma, "VERB", None, 0, len(surface)))]
+        )
+
+        assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (expected, "VERB")
+
+
+def test_greek_participle_recovery_keeps_the_upos_of_an_adjective_tag() -> None:
+    """The analyzer's ADJ survives; the list only rewrites the canonical lemma."""
+    sentence = _greek_stub_sentence(
+        "κουρασμένος",
+        [token("κουρασμένος", word("κουρασμένος", "κουράζω", "ADJ", None, 0, 11))],
+    )
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (
+        "κουρασμένοσ",
+        "ADJ",
+    )
+
+
+def test_greek_participle_recovery_keeps_a_form_of_participle_with_its_verb() -> None:
+    """*μορφωμένο* is only a verb form in the dictionary, so it stays *μορφώνω*."""
+    sentence = _greek_stub_sentence(
+        "μορφωμένο", [token("μορφωμένο", word("μορφωμένο", "μορφώνω", "VERB", None, 0, 8))]
+    )
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == ("μορφώνω", "VERB")
+
+
+def test_greek_participle_recovery_keeps_a_noun_homograph() -> None:
+    """A noun with its own dictionary headword keeps that noun identity."""
+    sentence = _greek_stub_sentence(
+        "αγαπημένη", [token("αγαπημένη", word("αγαπημένη", "αγαπημένη", "NOUN", None, 0, 9))]
+    )
+
+    assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (
+        "αγαπημένη",
+        "NOUN",
+    )
+
+
+def test_greek_participle_recovery_never_rewrites_a_proper_name() -> None:
+    sentence = _greek_stub_sentence(
+        "Κουρασμένος",
+        [token("Κουρασμένος", word("Κουρασμένος", "κουράζω", "PROPN", None, 0, 11))],
+    )
+
+    assert sentence.tokens[0].canonical_lemma == "κουράζω"
+
+
+def test_greek_lemma_exception_supersedes_a_participle_recovery(monkeypatch) -> None:
+    """A reviewed lemma exception still wins, and the superseded row is dropped."""
+    text = "κουρασμένος"
+    sentence = SimpleNamespace(
+        text=text,
+        tokens=[
+            token("κουρασμένος", word("κουρασμένος", "κουράζω", "VERB", None, 0, 11)),
+        ],
+        ents=[],
+    )
+    producer = Producer(
+        pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[sentence])
+    )
+    monkeypatch.setitem(
+        producer_module.GREEK_LEMMA_EXCEPTIONS,
+        ("κουρασμένοσ", "VERB", ()),
+        ("κουράζω", "VERB"),
+    )
+
+    artifact = producer.analyze(text, "el")
+
+    assert artifact.sentences[0].tokens[0].canonical_lemma == "κουράζω"
+    assert producer.greek_participle_repairs() == {}
 
 
 def _greek_feats(morphology: dict[str, str]) -> str | None:
@@ -4867,6 +5457,205 @@ def test_greek_linguistic_regression_fixture() -> None:
     assert config.model_version == "stanza-1.15.0-gdt-accurate"
     expected = _load_regression_fixture("greek_stanza_expected.json")
     assert MessageToDict(artifact, preserving_proto_field_name=True) == expected
+
+
+def test_greek_tagging_input_is_normalised_before_the_pipeline() -> None:
+    """The tagger reads lowercased, accented input; the emission keeps the source."""
+    original = "Η ΕΛΛΑΔΑ ΕΙΝΑΙ ΜΙΑ ΧΩΡΑ."
+    normalized = "Η ελλάδα είναι μια χώρα."
+    calls = []
+
+    def factory(_language):
+        def pipeline(text):
+            calls.append(text)
+            return SimpleNamespace(
+                sentences=[
+                    SimpleNamespace(
+                        text=normalized,
+                        tokens=[
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "Η",
+                                        "ο",
+                                        "DET",
+                                        "Case=Nom",
+                                        0,
+                                        1,
+                                        id=1,
+                                        head=5,
+                                        deprel="det",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "ελλάδα",
+                                        "ελλάδα",
+                                        "PROPN",
+                                        "Case=Nom",
+                                        2,
+                                        8,
+                                        id=2,
+                                        head=5,
+                                        deprel="nsubj",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "είναι",
+                                        "είμαι",
+                                        "AUX",
+                                        None,
+                                        9,
+                                        14,
+                                        id=3,
+                                        head=5,
+                                        deprel="cop",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        "μια",
+                                        "ένας",
+                                        "DET",
+                                        "Case=Acc",
+                                        15,
+                                        18,
+                                        id=4,
+                                        head=5,
+                                        deprel="det",
+                                    )
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word("χώρα", "χώρα", "NOUN", "Case=Acc", 19, 23, id=5, head=5)
+                                ]
+                            ),
+                            SimpleNamespace(
+                                words=[
+                                    word(
+                                        ".",
+                                        ".",
+                                        "PUNCT",
+                                        None,
+                                        23,
+                                        24,
+                                        id=6,
+                                        head=5,
+                                        deprel="punct",
+                                    )
+                                ]
+                            ),
+                        ],
+                    )
+                ]
+            )
+
+        return pipeline
+
+    artifact = Producer(pipeline_factory=factory).analyze(original, "el")
+    sentence = artifact.sentences[0]
+
+    assert calls == [normalized]
+    assert sentence.text == original
+    assert [token.surface for token in sentence.tokens] == [
+        "Η",
+        "ΕΛΛΑΔΑ",
+        "ΕΙΝΑΙ",
+        "ΜΙΑ",
+        "ΧΩΡΑ",
+        ".",
+    ]
+    assert sentence.tokens[1].canonical_lemma == "ελλάδα"
+    assert sentence.tokens[1].location.start_offset == 2
+
+
+def test_greek_all_caps_third_person_mediopassive_recovers_the_full_lemma() -> None:
+    """A normalised all-caps *ΒΡΙΣΚΕΤΑΙ* still reaches the mediopassive list."""
+    original = "ΒΡΙΣΚΕΤΑΙ."
+    normalized = "Βρίσκεται."
+
+    def factory(_language):
+        return lambda _text: SimpleNamespace(
+            sentences=[
+                SimpleNamespace(
+                    text=normalized,
+                    tokens=[
+                        SimpleNamespace(
+                            words=[
+                                word(
+                                    "Βρίσκεται",
+                                    "βρίσκω",
+                                    "VERB",
+                                    "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin|Voice=Act",
+                                    0,
+                                    9,
+                                    id=1,
+                                    head=0,
+                                )
+                            ]
+                        ),
+                        SimpleNamespace(
+                            words=[
+                                word(".", ".", "PUNCT", None, 9, 10, id=2, head=1, deprel="punct")
+                            ]
+                        ),
+                    ],
+                )
+            ]
+        )
+
+    token = Producer(pipeline_factory=factory).analyze(original, "el").sentences[0].tokens[0]
+
+    assert token.surface == "ΒΡΙΣΚΕΤΑΙ"
+    assert token.raw_lemma == "βρίσκω"
+    assert token.canonical_lemma == "βρίσκομαι"
+
+
+def test_greek_surface_and_multiword_written_form_come_from_the_original() -> None:
+    """Polytonic surfaces and a multiword token show the source, not the tagger's input."""
+    original = "ΣΤΟ ψωμὶ."
+    normalized = "στο ψωμί."
+
+    def factory(_language):
+        return lambda _text: SimpleNamespace(
+            sentences=[
+                SimpleNamespace(
+                    text=normalized,
+                    tokens=[
+                        token(
+                            "ΣΤΟ",
+                            word("σε", "σε", "ADP", None, 0, 3, id=1, head=3, deprel="case"),
+                            word("το", "ο", "DET", "Case=Acc", 0, 3, id=2, head=3, deprel="det"),
+                        ),
+                        SimpleNamespace(
+                            words=[word("ψωμί", "ψωμί", "NOUN", "Case=Acc", 4, 8, id=3, head=3)]
+                        ),
+                        SimpleNamespace(
+                            words=[
+                                word(".", ".", "PUNCT", None, 8, 9, id=4, head=3, deprel="punct")
+                            ]
+                        ),
+                    ],
+                )
+            ]
+        )
+
+    artifact = Producer(pipeline_factory=factory).analyze(original, "el")
+    sentence = artifact.sentences[0]
+
+    assert sentence.text == original
+    assert [token.surface for token in sentence.tokens] == ["σε", "το", "ψωμὶ", "."]
+    assert sentence.multiword_tokens[0].written_form == "ΣΤΟ"
+    assert sentence.multiword_tokens[0].location.start_offset == 0
+    assert sentence.multiword_tokens[0].location.end_offset == 3
 
 
 def test_french_model_configuration_uses_the_combined_package() -> None:
@@ -8220,7 +9009,7 @@ def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
     assert producer.normalization_identity("de")[1] == "16"
-    assert producer.normalization_identity("el")[1] == "12"
+    assert producer.normalization_identity("el")[1] == "16"
     assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "14")
     assert producer.normalization_identity("es") == ("unicode-casefold", "1.2.0")

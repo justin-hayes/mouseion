@@ -25,6 +25,11 @@ const (
 	// matches any person's reflexive clitic attached to the entry's verb
 	// (ADR 0187 §2).
 	FrenchMatcherVersion = "idiom-matcher/5"
+	// GreekMatcherVersion identifies the Greek rules: a headword needs two to
+	// four words, and a weak-pronoun headword word matches any person's
+	// indirect-object clitic attached to the entry's verb; object clitics stay
+	// literal (ADR 0188 §5).
+	GreekMatcherVersion = "idiom-matcher/6"
 	// DefaultGapBound is the initial bounded number of other tokens allowed
 	// between consecutive words of a headword.
 	DefaultGapBound = 2
@@ -57,16 +62,19 @@ func DefaultParameters() Parameters {
 	return Parameters{Version: MatcherVersion, GapBound: DefaultGapBound}
 }
 
-// ParametersForLanguage returns the matching rules for language. Italian and
-// Greek share the reviewed defaults; French matches under a version for its
-// two-to-five-word headword bound, and German anchors verb entries on the verb
-// under its own matcher version.
+// ParametersForLanguage returns the matching rules for language. Italian shares
+// the reviewed defaults; French matches under a version for its
+// two-to-five-word headword bound, Greek under a version for its weak-pronoun
+// word class, and German anchors verb entries on the verb under its own matcher
+// version.
 func ParametersForLanguage(language string) Parameters {
 	switch language {
 	case "de":
 		return Parameters{Version: GermanMatcherVersion, GapBound: DefaultGapBound, VerbAnchored: true}
 	case "fr":
 		return Parameters{Version: FrenchMatcherVersion, GapBound: DefaultGapBound}
+	case "el":
+		return Parameters{Version: GreekMatcherVersion, GapBound: DefaultGapBound}
 	}
 	return DefaultParameters()
 }
@@ -75,10 +83,10 @@ func ParametersForLanguage(language string) Parameters {
 // idiom. Words are the language-normalized component words; a German entry's
 // Idiom placeholders stay in the list (they are part of the headword) but
 // Placeholders names their positions so MatchingWords leaves them out of
-// matching. Reflexives names a French headword's reflexive word-class positions
-// (ADR 0187 §2): such a word is required and matches any reflexive clitic
-// attached to the entry's verb, so it is a matched word, not a placeholder.
-// Headword keeps the source's display form.
+// matching. Reflexives names a French reflexive or Greek weak-pronoun
+// word-class position (ADR 0187 §2, ADR 0188 §5): such a word is required and
+// matches a clitic of that class attached to the entry's verb, so it is a
+// matched word, not a placeholder. Headword keeps the source's display form.
 type Entry struct {
 	Language     string
 	Headword     string
@@ -93,8 +101,9 @@ type Entry struct {
 
 // matchingWords returns the headword words the matcher reads. A German entry's
 // Idiom placeholders, named by their positions in Placeholders, are left out. A
-// French entry's reflexive word-class positions stay in: matching fills them
-// with a clitic and checks its attachment to the verb (ADR 0187 §2).
+// French or Greek entry's clitic word-class positions stay in: matching fills
+// them with a clitic and checks its attachment to the verb (ADR 0187 §2,
+// ADR 0188 §5).
 func (e Entry) matchingWords() []string {
 	if len(e.Placeholders) == 0 {
 		return e.Words
@@ -110,20 +119,20 @@ func (e Entry) matchingWords() []string {
 
 // MatchingWords returns the headword words Study's candidate-sentence lookup
 // reads. A German entry's Idiom placeholders are left out, so a sentence may
-// fill one with any word or leave it out (ADR 0158 §3). A French entry's
-// reflexive word-class positions are left out too, so a first-person clitic
-// (*je m'en prends*) is not required to appear as the headword's *s'*: the
-// lookup needs the other words, and Study re-runs the matcher on each candidate
-// sentence, which still requires the clitic (ADR 0187 §2). The headword keeps
-// both for display. The derivation records the positions in the index, so no
-// language word list is duplicated here.
+// fill one with any word or leave it out (ADR 0158 §3). A French reflexive or
+// Greek weak-pronoun word-class position is left out too, so a first-person
+// clitic (*je m'en prends*) is not required to appear as the headword's *s'*:
+// the lookup needs the other words, and Study re-runs the matcher on each
+// candidate sentence, which still requires the clitic (ADR 0187 §2,
+// ADR 0188 §5). The headword keeps both for display. The derivation records the
+// positions in the index, so no language word list is duplicated here.
 func (e Entry) MatchingWords() []string {
-	if len(e.Placeholders) == 0 && !e.hasFrenchReflexives() {
+	if len(e.Placeholders) == 0 && !e.hasReflexives() {
 		return e.Words
 	}
 	matching := make([]string, 0, len(e.Words))
 	for index, word := range e.Words {
-		if slices.Contains(e.Placeholders, index) || e.isFrenchReflexive(index) {
+		if slices.Contains(e.Placeholders, index) || e.isReflexive(index) {
 			continue
 		}
 		matching = append(matching, word)
@@ -131,16 +140,16 @@ func (e Entry) MatchingWords() []string {
 	return matching
 }
 
-// hasFrenchReflexives reports whether the entry carries the French reflexive
-// word class. The positions are recorded for French only.
-func (e Entry) hasFrenchReflexives() bool {
-	return e.Language == "fr" && len(e.Reflexives) > 0
+// hasReflexives reports whether the entry carries a clitic word class. The
+// derivation records the positions for French and Greek only.
+func (e Entry) hasReflexives() bool {
+	return (e.Language == "fr" || e.Language == "el") && len(e.Reflexives) > 0
 }
 
-// isFrenchReflexive reports whether index is a French reflexive word-class
-// position.
-func (e Entry) isFrenchReflexive(index int) bool {
-	return e.hasFrenchReflexives() && slices.Contains(e.Reflexives, index)
+// isReflexive reports whether index is a French reflexive or Greek weak-pronoun
+// word-class position.
+func (e Entry) isReflexive(index int) bool {
+	return e.hasReflexives() && slices.Contains(e.Reflexives, index)
 }
 
 // Token is one analyzed sentence token. Ordinal is its position in the
@@ -181,7 +190,9 @@ type Candidate struct {
 // headword, a German entry's Idiom placeholders do not count, and French counts
 // analyzed words for its minimum and written words for its maximum, five). A
 // French headword's reflexive word class must match a reflexive clitic attached
-// to the entry's verb (ADR 0187 §2). When parameters anchor verb entries and the
+// to the entry's verb (ADR 0187 §2), and a Greek headword's weak-pronoun word
+// class must match an indirect-object clitic of any person attached to the
+// entry's verb (ADR 0188 §5). When parameters anchor verb entries and the
 // entry is a VERB headword, its last word is the verb and matches a verb or
 // auxiliary token in any position while the entry's other words match tokens
 // that reach it through their heads. Entries that share a headword and source
@@ -280,11 +291,11 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	if parameters.VerbAnchored && verbEntry(entry.UPOS) {
 		ordinals = matchVerbDependents(tokens, words)
 	} else {
-		reflexives := entry.Reflexives
-		if entry.Language != "fr" {
-			reflexives = nil
+		var reflexives []int
+		if entry.hasReflexives() {
+			reflexives = entry.Reflexives
 		}
-		if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe, reflexives); found {
+		if positions, found := searchWords(parameters.GapBound, tokens, words, 0, 0, -1, nil, foldApostrophe, reflexives, entry.Language); found {
 			ordinals = make([]int, len(positions))
 			for index, position := range positions {
 				ordinals[index] = tokens[position].Ordinal
@@ -422,9 +433,9 @@ func verbEntry(upos domain.UPOS) bool {
 }
 
 // searchWords finds the earliest token sequence that matches every headword
-// word, backtracking over candidate positions. A French reflexive position
-// matches a reflexive clitic surface, and every reflexive must hang off the
-// matched verb; a sequence whose reflexives do not is not a match.
+// word, backtracking over candidate positions. A clitic word-class position
+// matches that language's clitic surface, and every class word must hang off
+// the matched verb; a sequence whose class words do not is not a match.
 func searchWords(
 	gapBound int,
 	tokens []Token,
@@ -433,6 +444,7 @@ func searchWords(
 	matched []int,
 	foldApostrophe bool,
 	reflexives []int,
+	language string,
 ) ([]int, bool) {
 	if wordIndex == len(words) {
 		if !reflexivesAttached(tokens, matched, reflexives) {
@@ -444,41 +456,51 @@ func searchWords(
 		if lastPosition >= 0 && position-lastPosition-1 > gapBound {
 			break
 		}
-		if !headwordWordMatches(wordIndex, words[wordIndex], tokens[position], foldApostrophe, reflexives) {
+		if !headwordWordMatches(wordIndex, words[wordIndex], tokens[position], foldApostrophe, reflexives, language) {
 			continue
 		}
 		next := append(clonePositions(matched), position)
-		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe, reflexives); found {
+		if sequence, found := searchWords(gapBound, tokens, words, wordIndex+1, position+1, position, next, foldApostrophe, reflexives, language); found {
 			return sequence, true
 		}
 	}
 	return nil, false
 }
 
-// headwordWordMatches reports whether a token fills one headword word: a
-// reflexive position accepts a reflexive clitic surface, every other position
-// compares the surface or lemma.
-func headwordWordMatches(wordIndex int, word string, token Token, foldApostrophe bool, reflexives []int) bool {
+// headwordWordMatches reports whether a token fills one headword word: a clitic
+// word-class position accepts that language's clitic surface, every other
+// position compares the surface or lemma.
+func headwordWordMatches(wordIndex int, word string, token Token, foldApostrophe bool, reflexives []int, language string) bool {
 	if slices.Contains(reflexives, wordIndex) {
-		return isFrenchReflexiveClitic(token)
+		return isWordClassClitic(language, token)
 	}
 	return tokenMatches(word, token, foldApostrophe)
 }
 
-// isFrenchReflexiveClitic reports whether a token is a reflexive clitic
-// surface. ADR 0187 §2 matches the clitic's surface, not its lemma or one
-// dependency relation: the probe saw expl:pv, expl:pass, obj and iobj. A
-// subject is not a clitic even when its surface is nous/vous, so a subject
-// relation cannot fill the class.
-func isFrenchReflexiveClitic(token Token) bool {
+// isWordClassClitic reports whether a token is a clitic surface of the
+// language's word class. ADR 0187 §2 matches the clitic's surface, not its
+// lemma or one dependency relation: the probe saw expl:pv, expl:pass, obj and
+// iobj. A subject is not a clitic even when its surface is nous/vous or
+// μας/σας/τους, so a subject relation cannot fill the class.
+func isWordClassClitic(language string, token Token) bool {
 	if isSubjectRelation(token.Dependency) {
 		return false
 	}
 	surface := strings.ToLower(strings.ReplaceAll(
 		strings.TrimSpace(norm.NFC.String(token.Surface)), "\u2019", "'"))
-	switch surface {
-	case "me", "te", "se", "nous", "vous", "m'", "t'", "s'":
-		return true
+	switch language {
+	case "fr":
+		switch surface {
+		case "me", "te", "se", "nous", "vous", "m'", "t'", "s'":
+			return true
+		}
+	case "el":
+		// ADR 0188 §5: the person-fixed indirect-object clitic matches any
+		// person's weak pronoun. Object clitics (τη, τα) stay literal.
+		switch surface {
+		case "μου", "σου", "του", "της", "μας", "σας", "τους":
+			return true
+		}
 	}
 	return false
 }
@@ -489,9 +511,9 @@ func isSubjectRelation(dependency string) bool {
 	return base == "nsubj" || base == "csubj"
 }
 
-// reflexivesAttached reports whether every French reflexive word matched a
-// clitic whose head is the entry's matched verb. A headword with no reflexive
-// word has nothing to check.
+// reflexivesAttached reports whether every clitic word-class word matched a
+// clitic whose head is the entry's matched verb. A headword with no class word
+// has nothing to check.
 func reflexivesAttached(tokens []Token, matched, reflexives []int) bool {
 	if len(reflexives) == 0 {
 		return true

@@ -109,13 +109,15 @@ type greekGoldenParity struct {
 	CanonicalLemma string    `json:"canonical_lemma"`
 }
 
-// greekGoldenIdiomWords is one idiom candidate's matching words, as the
-// dictionary derivation writes them into the index entry.
+// greekGoldenIdiomWords is one idiom candidate's matching words and clitic
+// word-class positions, as the dictionary derivation writes them into the index
+// entry.
 type greekGoldenIdiomWords struct {
-	ID       string    `json:"id"`
-	Headword string    `json:"headword"`
-	Span     [2]uint64 `json:"span"`
-	Words    []string  `json:"words"`
+	ID         string    `json:"id"`
+	Headword   string    `json:"headword"`
+	Span       [2]uint64 `json:"span"`
+	Words      []string  `json:"words"`
+	Reflexives []int     `json:"reflexives"`
 }
 
 type greekGoldenInputs struct {
@@ -362,10 +364,11 @@ func checkIdioms(t *testing.T, replay *greekGoldenReplay, entry greekGoldenEntry
 			}
 		}
 		entries := []idiom.Entry{{
-			Language: "el",
-			Headword: candidate.Headword,
-			Words:    derived.Words,
-			Source:   "reviewed-idioms",
+			Language:   "el",
+			Headword:   candidate.Headword,
+			Words:      derived.Words,
+			Reflexives: derived.Reflexives,
+			Source:     "reviewed-idioms",
 		}}
 		matched := false
 		for _, match := range idiom.MatchUnanchored(idiom.ParametersForLanguage("el"), tokens, entries) {
@@ -417,8 +420,10 @@ var greekGoldenQualityControls = []greekGoldenQualityControl{
 		Accepted: true, Deictic: true,
 	},
 	{
+		// Normalised tagging input (ADR 0188 §6) turns this all-caps heading into
+		// an analyzable sentence, so the overlay now accepts it as quality evidence.
 		ID: "or-02", Text: "Η ΕΛΛΑΔΑ ΕΙΝΑΙ ΜΙΑ ΜΙΚΡΗ ΧΩΡΑ ΜΕ ΜΕΓΑΛΗ ΙΣΤΟΡΙΑ.", Target: "ΧΩΡΑ",
-		Accepted: false, Deictic: false,
+		Accepted: true, Deictic: false,
 	},
 }
 

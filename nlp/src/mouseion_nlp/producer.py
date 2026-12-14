@@ -23,6 +23,8 @@ from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
 from .french_spelling_variants import load_french_spelling_variants
+from .greek_doublets import greek_doublets
+from .greek_normalization import normalize_tagging_input
 from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
@@ -132,7 +134,36 @@ GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # touched. Later Greek producer repairs raise this version, and only this one,
 # so an existing Greek Book is offered an Analysis update without touching
 # another language.
-GREEK_NORMALIZATION_VERSION = "12"
+# Version 13 folds the reviewed dictionary alt-of doublet table to the
+# dictionary's main headword in the canonical lemma only (*μιλώ* -> *μιλάω*,
+# *λέγω* -> *λέω*, *χτες* -> *χθες*, *φοβούμαι* -> *φοβάμαι*, *γονιός* ->
+# *γονέας*), from the closed table in internal/canonicalization/
+# greek_doublets.json; a true diglossic pair with its own senses (*ύδωρ*/*νερό*)
+# stays separate. Version 16 normalises the tagger's input code point for code
+# point: polytonic characters fold to monotonic, and an all-caps word
+# lowercases with its accent restored only when the committed,
+# dictionary-derived table maps its bare key to exactly one headword form
+# (ADR 0188 §6). Surfaces, sentence text and every source offset stay the
+# original text's. Later Greek producer repairs raise this version, and only
+# this one, so an existing Greek Book is offered an Analysis update without
+# touching another language.
+# Version 14 recovers an opaque mediopassive's Full lemma from the closed,
+# reviewed list (ADR 0188 §1): *Χάθηκα* is studied as *χάνομαι*, not *χάνω*,
+# when the surface has mediopassive morphology (Voice=Pass or a written
+# mediopassive ending, including an active-tagged second-person form). The raw
+# lemma is never touched, a compositional passive keeps its active verb, and a
+# token the form table already moved to the mediopassive is unchanged.
+# Version 15 gives a lexicalised *-μένος* participle its own headword from the
+# closed, dictionary-derived list of ADR 0188 §4: *κουρασμένος* stops being
+# *κουράζω* and an invented *αγαπημένη* lemma becomes *αγαπημένος*. Only the
+# canonical lemma changes, the analyzer's UPOS and raw lemma are kept, a
+# participle the dictionary lists only as a verb form (*μορφωμένο*) stays with
+# its verb, and a noun with its own headword keeps the noun identity.
+GREEK_NORMALIZATION_VERSION = "16"
+# The Greek normalization version that introduced the closed doublet table
+# (ADR 0188 §3). An analysis stamped with an earlier version keeps the canonical
+# lemma it recorded; only a new analysis applies the table.
+GREEK_DOUBLETS_VERSION = 13
 FRENCH_NORMALIZATION_PROFILE = "french"
 # Per-version French history: internal/canonicalization/french.go. Version 11
 # folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
@@ -823,6 +854,119 @@ def load_greek_lemma_repair(path: Path | None = None) -> GreekLemmaRepair:
 GREEK_LEMMA_REPAIR = load_greek_lemma_repair()
 
 
+GREEK_PARTICIPLE_HEADWORDS_VERSION = "greek-participle-headwords/1"
+
+
+def _greek_participle_headwords_path() -> Path:
+    """Return the dictionary-derived lexicalised-participle list beside the module."""
+    return Path(__file__).resolve().with_name("greek_participle_headwords.json")
+
+
+@dataclass(frozen=True)
+class GreekParticipleHeadwords:
+    """The committed Greek participle headwords and their inflected-form map."""
+
+    headwords: frozenset[str]
+    forms: dict[str, str]
+
+
+def _greek_participle_sense(sense: object, headword: str) -> None:
+    """Validate one own-sense evidence row."""
+    if (
+        not isinstance(sense, dict)
+        or not isinstance(sense.get("gloss"), str)
+        or not sense["gloss"].strip()
+        or not isinstance(sense.get("tags"), list)
+        or any(not isinstance(tag, str) for tag in sense["tags"])
+    ):
+        raise ValueError(f"malformed Greek participle sense for {headword!r}: {sense!r}")
+
+
+def _greek_participle_senses(record: dict, headword: str) -> None:
+    """Validate one participle record's own-sense evidence."""
+    senses = record.get("senses")
+    if not isinstance(senses, list) or not senses:
+        raise ValueError(f"the Greek participle headword {headword!r} has no senses")
+    for sense in senses:
+        _greek_participle_sense(sense, headword)
+
+
+def _greek_participle_record_key(record: object) -> str:
+    """Validate one record's headword and UPOS and return its key."""
+    if not isinstance(record, dict):
+        raise ValueError(f"malformed Greek participle headword record: {record!r}")
+    headword = record.get("headword")
+    if (
+        not isinstance(headword, str)
+        or not headword
+        or headword != greek_lemma_repair_key(headword)
+    ):
+        raise ValueError(f"malformed Greek participle headword: {headword!r}")
+    if record.get("upos") not in GREEK_LEMMA_REPAIR_UPOS:
+        raise ValueError(f"malformed Greek participle UPOS: {record.get('upos')!r}")
+    _greek_participle_senses(record, headword)
+    return headword
+
+
+def _greek_participle_record_forms(record: dict, headword: str) -> list[str]:
+    """Validate one record's form list and return it."""
+    record_forms = record.get("forms")
+    if not isinstance(record_forms, list) or not record_forms:
+        raise ValueError(f"the Greek participle headword {headword!r} has no forms")
+    seen: set[str] = set()
+    for form in record_forms:
+        if (
+            not isinstance(form, str)
+            or not form
+            or form != greek_lemma_repair_key(form)
+            or form in seen
+        ):
+            raise ValueError(f"malformed Greek participle form: {form!r}")
+        seen.add(form)
+    if headword not in seen:
+        raise ValueError(f"Greek participle headword {headword!r} is not in its forms")
+    return record_forms
+
+
+def load_greek_participle_headwords(path: Path | None = None) -> GreekParticipleHeadwords:
+    """Load and validate the committed Greek lexicalised-participle list.
+
+    ADR 0188 §4: a *-μένος* headword with its own dictionary senses gives its
+    tokens the participle headword as canonical lemma, with the UPOS kept. The
+    artifact maps every inflected form to its headword and records the own-sense
+    evidence; the generator checks that evidence against the Dictionary index.
+    The loader rejects a malformed record, a duplicate headword or form, an
+    ambiguous form and a headword missing from its own forms.
+    """
+    with (path or _greek_participle_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != (
+        GREEK_PARTICIPLE_HEADWORDS_VERSION
+    ):
+        raise ValueError(
+            f"the Greek participle list has no {GREEK_PARTICIPLE_HEADWORDS_VERSION} version"
+        )
+    records = document.get("headwords")
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Greek participle list has no headwords")
+    headwords: set[str] = set()
+    forms: dict[str, str] = {}
+    for record in records:
+        headword = _greek_participle_record_key(record)
+        if headword in headwords:
+            raise ValueError(f"duplicate Greek participle headword {headword!r}")
+        for form in _greek_participle_record_forms(record, headword):
+            existing = forms.get(form)
+            if existing is not None and existing != headword:
+                raise ValueError(f"duplicate Greek participle form {form!r}")
+            forms[form] = headword
+        headwords.add(headword)
+    return GreekParticipleHeadwords(frozenset(headwords), forms)
+
+
+GREEK_PARTICIPLE_HEADWORDS = load_greek_participle_headwords()
+
+
 # The Universal POS tags a Greek lemma-exception key or target may name. The
 # producer compares UPOS verbatim, so a value outside this closed set is
 # malformed; it is the same set the lemma-repair table uses.
@@ -893,6 +1037,132 @@ def load_greek_lemma_exceptions(
 
 
 GREEK_LEMMA_EXCEPTIONS = load_greek_lemma_exceptions()
+
+
+def _greek_mediopassive_headwords_path() -> Path:
+    """Return the reviewed mediopassive Full-lemma list beside the package."""
+    return Path(__file__).resolve().with_name("greek_mediopassive_headwords.json")
+
+
+GREEK_MEDIOPASSIVE_HEADWORDS_VERSION = "greek-mediopassive-headwords/1"
+
+
+def _greek_mediopassive_record(record: dict, headwords: dict[str, str]) -> None:
+    """Validate one mediopassive record and add it to the closed list."""
+    active = record.get("active")
+    headword = record.get("headword")
+    for value in (active, headword):
+        if (
+            not isinstance(value, str)
+            or not value
+            or value != value.strip()
+            or value != greek_lemma_repair_key(value)
+        ):
+            raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+    if not isinstance(active, str) or not isinstance(headword, str):
+        raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+    if active == headword:
+        raise ValueError(f"Greek mediopassive headword {headword!r} duplicates its active")
+    if active in headwords:
+        raise ValueError(f"duplicate Greek mediopassive active {active!r}")
+    for field in ("headword_glosses", "active_glosses"):
+        glosses = record.get(field)
+        if (
+            not isinstance(glosses, list)
+            or not glosses
+            or not all(isinstance(gloss, str) and gloss.strip() for gloss in glosses)
+        ):
+            raise ValueError(f"Greek mediopassive record {headword!r} has no {field}")
+    if set(record["headword_glosses"]) == set(record["active_glosses"]):
+        raise ValueError(f"Greek mediopassive record {headword!r} has no differing senses")
+    headwords[active] = headword
+
+
+def load_greek_mediopassive_headwords(path: Path | None = None) -> dict[str, str]:
+    """Load and validate the closed, reviewed Greek mediopassive Full lemmas.
+
+    ADR 0188 §1: the list maps the active lemma the producer leaves on a token
+    to the opaque ``-ομαι`` headword that is the learner's identity. Each record
+    carries its dictionary evidence — the headword's own senses and the active's
+    differing senses — so the closed list is generated, evidenced and reviewed,
+    not a bare allowlist. The loader rejects a malformed record, a duplicate
+    active, a headword that equals its active, missing evidence and a record
+    whose two sense lists do not differ.
+    """
+    with (path or _greek_mediopassive_headwords_path()).open(encoding="utf-8") as source:
+        document = json.load(source)
+    if not isinstance(document, dict) or document.get("version") != (
+        GREEK_MEDIOPASSIVE_HEADWORDS_VERSION
+    ):
+        raise ValueError(
+            f"the Greek mediopassive headwords have no version {GREEK_MEDIOPASSIVE_HEADWORDS_VERSION}"
+        )
+    records = document.get("headwords")
+    if not isinstance(records, list) or not records:
+        raise ValueError("the Greek mediopassive headwords have no headwords")
+    headwords: dict[str, str] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError(f"malformed Greek mediopassive record: {record!r}")
+        _greek_mediopassive_record(record, headwords)
+    return headwords
+
+
+GREEK_MEDIOPASSIVE_HEADWORDS = load_greek_mediopassive_headwords()
+
+
+# The surface endings that mark a mediopassive form. The analyzer tags a
+# second-person singular *-εσαι* form Voice=Act, so recovery reads the written
+# ending as well as Voice=Pass; the same read applies to every person (ADR 0188
+# §1). The list is keyed by the active lemma, so a non-mediopassive surface of a
+# listed active cannot match here.
+GREEK_MEDIOPASSIVE_ENDINGS = (
+    "ομαι",
+    "εσαι",
+    "εται",
+    "ομαστε",
+    "εστε",
+    "ονται",
+    "άμαι",
+    "άσαι",
+    "άται",
+    "όμαστε",
+    "άστε",
+    "ούνται",
+    "ιέμαι",
+    "ιέσαι",
+    "ιέται",
+    "ιόμαστε",
+    "ιέστε",
+    "ιούνται",
+    "ούμαι",
+    "ούσαι",
+    "ούται",
+    "ούμαστε",
+    "ούστε",
+    "ομουν",
+    "όμουν",
+    "οσουν",
+    "όσουν",
+    "οταν",
+    "όταν",
+    "ομασταν",
+    "όμασταν",
+    "οσασταν",
+    "όσασταν",
+    "ονταν",
+    "ιόμουν",
+    "ιόσουν",
+    "ιόταν",
+    "ιόμασταν",
+    "ιόσασταν",
+    "ιόνταν",
+    "ούμουν",
+    "ούσουν",
+    "ούταν",
+    "ούμασταν",
+    "ούσασταν",
+)
 
 
 def _french_compound_headwords_path() -> Path:
@@ -3970,6 +4240,10 @@ class Producer:
         self._pipeline_factory = pipeline_factory
         self._last_greek_split_starts: frozenset[int] = frozenset()
         self._last_greek_lemma_repairs: dict[int, tuple[str, str, str, str, str, str]] = {}
+        self._last_greek_mediopassive_repairs: dict[
+            int, tuple[str, str, str, str, str, str, str]
+        ] = {}
+        self._last_greek_participle_repairs: dict[int, tuple[str, str, str, str, str, str]] = {}
 
     def warmup(self, language: str) -> None:
         """Load (and, on first run, download) the Stanza pipeline for a language.
@@ -4004,12 +4278,18 @@ class Producer:
             # A failed run must not leak its split provenance into the next one.
             _GREEK_SPLIT_MARKS.sentences = None
             self._last_greek_lemma_repairs = {}
+            self._last_greek_mediopassive_repairs = {}
+            self._last_greek_participle_repairs = {}
         # Stanza's tokenizer post-processor sees token texts only. Carry the
         # source text alongside the call so the French semicolon rule can tell
         # a paragraph break from an in-paragraph cut.
+        # The tagger only knows monotonic accented lower case. Greek hands it a
+        # code-point-for-code-point normalised text; the offsets still name the
+        # same characters in the original, which every surface is read from.
+        tagging_text = normalize_tagging_input(text) if self._is_greek(language) else text
         french_source = _french_source_text.set(text) if self._is_french(language) else None
         try:
-            stanza_document = pipeline(text)
+            stanza_document = pipeline(tagging_text)
         finally:
             if french_source is not None:
                 _french_source_text.reset(french_source)
@@ -4021,6 +4301,8 @@ class Producer:
                 source,
                 language,
                 split_marks[ordinal] if ordinal < len(split_marks) else frozenset(),
+                original_text=text if self._is_greek(language) else None,
+                tagging_text=tagging_text if self._is_greek(language) else None,
             )
             for ordinal, stanza_sentence in enumerate(stanza_document.sentences)
         ]
@@ -4082,12 +4364,14 @@ class Producer:
             return []
         return sorted(set(ner.get_known_tags()))
 
-    def _map_sentence(
+    def _map_sentence(  # noqa: PLR0913 - the sentence, language and source views are one mapping
         self,
         sentence: Any,
         source: SourceDocument,
         language: str,
         split_marks: frozenset[int] = frozenset(),
+        original_text: str | None = None,
+        tagging_text: str | None = None,
     ) -> Any:
         # A language without a declared Native tag scheme emits no tag, even when
         # its pipeline supplies a language-specific POS.
@@ -4097,11 +4381,11 @@ class Producer:
             sentence_tokens = repair_french_clitic_tokens(sentence_tokens)
         if self._is_italian(language):
             sentence_tokens = repair_italian_multiword_tokens(sentence_tokens)
-        words = self._sentence_words(sentence_tokens)
+        words = self._sentence_words(sentence_tokens, original_text, tagging_text)
         tokens = self._sentence_tokens(
             sentence, source, language, words, bool(self.native_tag_scheme(language))
         )
-        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words)
+        multiword_tokens = self._multiword_tokens(source, sentence_tokens, words, original_text)
         recovered: set[int] = set()
         if self._is_german(language):
             self._reattach_separable_verbs(tokens)
@@ -4131,14 +4415,17 @@ class Producer:
             analyzer_upos = [token.pos for token in tokens]
             self._drop_greek_enclitic_accent(tokens)
             self._apply_greek_lemma_repair(tokens)
+            self._apply_greek_participle_headwords(tokens)
             self._apply_greek_lemma_exceptions(tokens, analyzer_upos)
+            self._rewrite_greek_mediopassive_headwords(tokens)
 
         named_entities = self._named_entities(sentence, words, recovered)
 
         start = tokens[0].location.start_offset if tokens else 0
         end = tokens[-1].location.end_offset if tokens else start
+        text = self._original_sentence_text(sentence, original_text) or sentence.text
         return normalized_corpus_pb2.Sentence(
-            text=sentence.text,
+            text=text,
             tokens=tokens,
             location=self._location(source, start, end),
             multiword_tokens=multiword_tokens,
@@ -4146,8 +4433,46 @@ class Producer:
         )
 
     @staticmethod
-    def _sentence_words(sentence_tokens: list[Any]) -> list[Any]:
-        """Flatten each token's words, resolving offsets a word may omit."""
+    def _original_sentence_text(sentence: Any, original_text: str | None) -> str | None:
+        """Return a Greek sentence's text from the original source, by span.
+
+        The span covers every tokenizer token, including one whose word the
+        producer later rejects, so a dropped word cannot shorten the card text.
+        """
+        if original_text is None:
+            return None
+        spans = []
+        for token in sentence.tokens:
+            token_start = getattr(token, "start_char", None)
+            token_end = getattr(token, "end_char", None)
+            if token_start is None or token_end is None:
+                words = getattr(token, "words", None) or []
+                if not words:
+                    continue
+                token_start = getattr(words[0], "start_char", None)
+                token_end = getattr(words[-1], "end_char", None)
+            if token_start is not None and token_end is not None:
+                spans.append((token_start, token_end))
+        if not spans:
+            return None
+        first, last = min(pair[0] for pair in spans), max(pair[1] for pair in spans)
+        if not 0 <= first <= last <= len(original_text):
+            return None
+        return original_text[first:last]
+
+    @staticmethod
+    def _sentence_words(
+        sentence_tokens: list[Any],
+        original_text: str | None = None,
+        tagging_text: str | None = None,
+    ) -> list[Any]:
+        """Flatten each token's words, resolving offsets a word may omit.
+
+        A Greek document is tagged on normalised input, so a single-word token's
+        written surface is read back from the original source by its span. A
+        Multiword token keeps its expanded words' own text (the original is its
+        ``written_form``), and every other language keeps the analyzer's text.
+        """
         words = []
         for token in sentence_tokens:
             for word in token.words:
@@ -4157,6 +4482,9 @@ class Producer:
                     start = getattr(token, "start_char", 0)
                 if end is None:
                     end = getattr(token, "end_char", start + len(word.text))
+                surface = Producer._written_surface(
+                    token, word, start, end, original_text, tagging_text
+                )
                 lemma = word.lemma or word.text
                 primary_lemma = _primary_lemma(lemma)
                 if not primary_lemma:
@@ -4165,10 +4493,38 @@ class Producer:
                         extra={"raw_lemma": lemma},
                     )
                     continue
-                words.append(
-                    (word, token, start, end, _clean_surface(word.text), lemma, primary_lemma)
-                )
+                words.append((word, token, start, end, surface, lemma, primary_lemma))
         return words
+
+    @staticmethod
+    def _written_surface(  # noqa: PLR0913 - span, source and tagged text are one lookup
+        token: Any,
+        word: Any,
+        start: int,
+        end: int,
+        original_text: str | None,
+        tagging_text: str | None,
+    ) -> str:
+        """Return a word's written surface, reading Greek back from the source.
+
+        The tagger saw normalised Greek text, so a single-word token's span
+        identifies its original written surface. A word whose span does not
+        slice the normalised text it was tagged from (a Multiword expansion, or
+        a caller's synthetic fixture) keeps the analyzer's own text.
+        """
+        if (
+            original_text is not None
+            and tagging_text is not None
+            and 0 <= start <= end <= len(original_text)
+            and tagging_text[start:end] == word.text
+        ):
+            return _clean_surface(original_text[start:end])
+        if original_text is not None and tagging_text is not None and len(token.words) == 1:
+            logger.warning(
+                "Greek surface span does not slice the tagged text; keeping the analyzer text",
+                extra={"start_char": start, "end_char": end, "surface": word.text},
+            )
+        return _clean_surface(word.text)
 
     def _sentence_tokens(
         self,
@@ -4275,7 +4631,11 @@ class Producer:
         return entities
 
     def _multiword_tokens(
-        self, source: SourceDocument, sentence_tokens: list[Any], words: list[Any]
+        self,
+        source: SourceDocument,
+        sentence_tokens: list[Any],
+        words: list[Any],
+        original_text: str | None = None,
     ) -> list[Any]:
         """Map the sentence's tokens that expanded to more than one word.
 
@@ -4285,13 +4645,18 @@ class Producer:
         for ordinal, (_word, token, *_rest) in enumerate(words):
             emitted.setdefault(id(token), []).append(ordinal)
         return [
-            self._multiword_token(source, token, emitted[id(token)], words)
+            self._multiword_token(source, token, emitted[id(token)], words, original_text)
             for token in sentence_tokens
             if len(token.words) > 1 and id(token) in emitted and bool(getattr(token, "text", None))
         ]
 
     def _multiword_token(
-        self, source: SourceDocument, token: Any, emitted: list[int], words: list[Any]
+        self,
+        source: SourceDocument,
+        token: Any,
+        emitted: list[int],
+        words: list[Any],
+        original_text: str | None = None,
     ) -> Any:
         """Map a Stanza token that expanded to several words.
 
@@ -4304,10 +4669,13 @@ class Producer:
             start = words[min(emitted)][2]
         if end is None:
             end = words[max(emitted)][3]
+        written_form = token.text
+        if original_text is not None and 0 <= start <= end <= len(original_text):
+            written_form = original_text[start:end]
         return normalized_corpus_pb2.MultiwordToken(
             first_word_ordinal=min(emitted),
             last_word_ordinal=max(emitted),
-            written_form=token.text,
+            written_form=written_form,
             location=self._location(source, start, end),
         )
 
@@ -4499,6 +4867,67 @@ class Producer:
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
 
+    def _apply_greek_participle_headwords(self, tokens: list[Any]) -> None:
+        """Give a lexicalised *-μένος* participle its own canonical lemma.
+
+        ADR 0188 §4: a token whose surface is a form of a listed participle
+        headword takes that headword as its canonical lemma, while the
+        analyzer's UPOS is kept. The list is closed and dictionary-derived: a
+        participle the dictionary lists only as a verb form (*μορφωμένο*) is
+        absent, so it stays with its verb, and a noun homograph keeps its
+        noun identity. The raw lemma and the source text stay untouched. A
+        reviewed lemma exception runs after this and still supersedes it.
+        """
+        for token in tokens:
+            target = self.greek_participle_headword_target(
+                token.surface, token.canonical_lemma, token.pos
+            )
+            if target is None:
+                continue
+            start = token.location.start_offset
+            self._last_greek_participle_repairs[start] = (
+                token.surface,
+                token.raw_lemma,
+                token.canonical_lemma,
+                token.pos,
+                target,
+                token.pos,
+            )
+            token.canonical_lemma = self._canonical_lemma("el", target)
+
+    def greek_participle_repairs(self) -> dict[int, tuple[str, str, str, str, str, str]]:
+        """Return the participle headword rewrites the last Greek analyze made.
+
+        Measurement tooling reads the analyzer lemma and UPOS beside the
+        repaired headword; serving never reads it.
+        """
+        return dict(self._last_greek_participle_repairs)
+
+    @classmethod
+    def greek_participle_headword_target(cls, surface: str, lemma: str, upos: str) -> str | None:
+        """Return the listed participle headword a Greek token takes, if any.
+
+        The rule is shared by the producer and the precision measurement, so
+        the measured rewrites are exactly the applied ones. Only the canonical
+        lemma changes; the analyzer's UPOS survives whatever it is.
+        """
+        # A proper name is never a common-word headword, and punctuation or a
+        # symbol is no word at all (ADR 0188 §7).
+        if upos in {"PUNCT", "SYM", "X", "PROPN"}:
+            return None
+        headword = GREEK_PARTICIPLE_HEADWORDS.forms.get(cls._canonical_lemma("el", surface))
+        if headword is None:
+            return None
+        analyzer_lemma = cls._canonical_lemma("el", lemma)
+        if analyzer_lemma == headword:
+            return None
+        # A noun with its own dictionary headword (*αγαπημένη*, "sweetheart")
+        # keeps that noun identity; the participle reading is the verbal and
+        # adjectival one. This is the lemma repair's ordinary-sense rule.
+        if upos == "NOUN" and (analyzer_lemma, "NOUN") in GREEK_LEMMA_REPAIR.headwords:
+            return None
+        return headword
+
     def _apply_greek_lemma_exceptions(self, tokens: list[Any], analyzer_upos: list[str]) -> None:
         """Give a reviewed analyzer error its committed canonical lemma and UPOS.
 
@@ -4523,8 +4952,56 @@ class Producer:
             if target is None:
                 continue
             self._last_greek_lemma_repairs.pop(token.location.start_offset, None)
+            self._last_greek_participle_repairs.pop(token.location.start_offset, None)
             token.canonical_lemma = self._canonical_lemma("el", target[0])
             token.pos = target[1]
+
+    def _rewrite_greek_mediopassive_headwords(self, tokens: list[Any]) -> None:
+        """Give an opaque mediopassive its Full lemma (ADR 0188 §1).
+
+        The recovery runs after the form and exception tables and before
+        canonicalization. A token qualifies when the canonical lemma the tables
+        left is a listed active and the surface has mediopassive morphology —
+        Voice=Pass or a written mediopassive ending, whatever the person — so an
+        active-tagged second-person form still recovers. Only the canonical
+        lemma changes; the raw lemma and the source text stay untouched. When
+        the form table already produced the mediopassive headword the lookup is
+        a no-op. A proper name, punctuation, symbol or unknown token is never
+        rewritten.
+        """
+        for token in tokens:
+            headword = GREEK_MEDIOPASSIVE_HEADWORDS.get(token.canonical_lemma)
+            if headword is None or token.pos in {"PUNCT", "SYM", "X", "PROPN"}:
+                continue
+            if not self._greek_surface_is_mediopassive(token):
+                continue
+            self._last_greek_mediopassive_repairs[token.location.start_offset] = (
+                token.surface,
+                token.raw_lemma,
+                token.canonical_lemma,
+                token.pos,
+                headword,
+                token.pos,
+                "voice-passive"
+                if token.morphology.get("Voice") == "Pass"
+                else "mediopassive-ending",
+            )
+            token.canonical_lemma = self._canonical_lemma("el", headword)
+
+    @staticmethod
+    def _greek_surface_is_mediopassive(token: Any) -> bool:
+        """Whether a Greek token's surface carries mediopassive morphology."""
+        if token.morphology.get("Voice") == "Pass":
+            return True
+        return token.surface.casefold().endswith(GREEK_MEDIOPASSIVE_ENDINGS)
+
+    def greek_mediopassive_repairs(self) -> dict[int, tuple[str, str, str, str, str, str, str]]:
+        """Return the mediopassive recoveries the last Greek analyze made, by offset.
+
+        Measurement tooling reads the analyzer lemma and UPOS beside the Full
+        lemma and the rule that fired; serving never reads it.
+        """
+        return dict(self._last_greek_mediopassive_repairs)
 
     def greek_lemma_repairs(self) -> dict[int, tuple[str, str, str, str, str, str]]:
         """Return the lemma repairs the last Greek analyze made, by start offset.
@@ -4552,7 +5029,7 @@ class Producer:
         table = GREEK_LEMMA_REPAIR
         if (lemma, upos) in table.headwords:
             return None
-        folded_surface = cls._canonical_lemma("el", surface)
+        folded_surface = cls._greek_folded_surface(surface)
         target = table.forms.get((folded_surface, upos))
         if target is not None or lemma in table.headword_lemmas:
             return target
@@ -4819,8 +5296,38 @@ class Producer:
             return Producer._canonical_italian_lemma(value, version)
         if Producer._is_greek(language):
             # The second clean removes what the first exposed after NFC and
-            # case folding, mirroring the Go profile.
-            value = _clean_surface(value)
+            # case folding, mirroring the Go profile, and the doublet table
+            # folds a formal or variant headword to the dictionary's main one.
+            return Producer._canonical_greek_lemma(value, version)
+        return value
+
+    @staticmethod
+    def _greek_folded_surface(value: str) -> str:
+        """Return the folded, edge-cleaned Greek key before the doublet table.
+
+        The lemma-repair form table is keyed by the surface's own headword
+        reading, so a variant surface (*λέγω*, *αγαπώ*) still reaches its row
+        before the doublet table folds the lemma to the dictionary's main
+        headword (*λέω*, *αγαπάω*); ADR 0188 §3 changes the lemma, not which
+        dictionary form a surface is.
+        """
+        value = _clean_surface(value)
+        return _clean_surface(" ".join(unicodedata.normalize("NFC", value).casefold().split()))
+
+    @staticmethod
+    def _canonical_greek_lemma(value: str, version: str | None) -> str:
+        """Apply the Greek rules to an NFC-composed, case-folded value.
+
+        NFC plus case folding keeps accents and diaeresis significant, so
+        πού≠που and προϊόν≠προιον. Only the canonical lemma strips edge
+        decoration; the raw lemma and source text are untouched. The closed
+        doublet table applies from its introducing version, so a historical
+        analysis reproduces the canonical lemma it recorded (ADR 0188 §3, §8).
+        """
+        value = _clean_surface(value)
+        greek_version = version if version is not None else GREEK_NORMALIZATION_VERSION
+        if _version_at_least(greek_version, GREEK_DOUBLETS_VERSION):
+            value = greek_doublets().get(value, value)
         return value
 
     @staticmethod

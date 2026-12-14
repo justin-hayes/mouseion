@@ -35,15 +35,12 @@ The convention every Greek repair ticket follows:
   below fails when that file is stale, so a canonicalization or derivation
   change regenerates it and retires its own Go records.
 
-A ``pending_policy`` target depends on the #3927 identity policy. It records
-today's output where that output is an identity the policy can still choose,
-and the reviewed label where the pinned model is wrong under every candidate
-policy (an all-caps or polytonic mis-tag, an invented lemma). Where a
-ticket-owned defect hides the model's lemma (a glued ano teleia), it records the
-identity the model gives once that repair lands, and the ticket owns the
-record. The marker is metadata, never a waiver. A written ordinal that is never vocabulary records
-its reviewed lemma as a measurement label without asserting it: no ticket in
-this spec repairs an ineligible numeral's canonical rewrite.
+No target is marked ``pending_policy``: every #3927 identity decision records
+its reviewed expectation, and an invariant the pinned model still misses is an
+``accepted-model-limit`` allowlist record with a reason. A written ordinal that
+is never vocabulary records its reviewed lemma as a measurement label without
+asserting it: no ticket in this spec repairs an ineligible numeral's canonical
+rewrite.
 
 The optional allowlist has one record per currently failing invariant:
 
@@ -58,6 +55,18 @@ parity, display or match). Each record is owned by the ticket that repairs it,
 so later tickets delete only their own records. An ``accepted-model-limit``
 record carries a ``reason`` instead of a ticket and is the only kind that
 survives #3948. The whole ``allowlist`` key may be absent once it is empty.
+
+To iterate on one ticket's entries without replaying all 90:
+
+```sh
+MOUSEION_EL_GOLDEN_ONLY=rg-02,#3950 \\
+  PYTHONPATH=nlp/src:gen/python .venv/bin/pytest -q nlp/tests/test_greek_golden.py
+```
+
+The selector takes entry IDs and ``#ticket`` tokens; a ticket selects the
+entries that own one of its allowlist records. ``MOUSEION_EL_GOLDEN_REFRESH``
+selects the same way for a later ticket's refresh run; Greek has no corpus
+rewrite yet, so the refresh mode only narrows the replay.
 
 Run it after provisioning the pinned models into a persistent directory:
 
@@ -92,13 +101,21 @@ from mouseion_nlp import Producer
 from mouseion_nlp.model_config import model_config_for_language
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
+# Select a ticket's entries without the whole 90-entry replay:
+#   MOUSEION_EL_GOLDEN_ONLY=rg-02,wp-01,#3950 pytest -q \
+#     nlp/tests/test_greek_golden.py
+# A `#ticket` token selects the entries that own one of the ticket's records.
+SELECT_ENV = "MOUSEION_EL_GOLDEN_ONLY"
+# A refresh run selects the same entries; the corpus rewrite follows the French
+# gate's refresh convention and is not implemented for Greek yet.
+REFRESH_ENV = "MOUSEION_EL_GOLDEN_REFRESH"
 TESTDATA = Path(__file__).parent / "testdata"
 CORPUS = json.loads((TESTDATA / "greek_golden_corpus.json").read_text(encoding="utf-8"))
 GO_INPUTS_PATH = TESTDATA / "greek_golden_go_inputs.json"
 EXPECTED_STRINGS = 90
 EXPECTED_CATEGORIES = 12
-EXPECTED_SENTENCES = 114
-EXPECTED_TOKENS = 1448
+EXPECTED_SENTENCES = 115
+EXPECTED_TOKENS = 1454
 EXPECTED_MULTIWORD_TOKENS = 44
 EXPECTED_TARGETS = 711
 
@@ -164,6 +181,60 @@ def _clean_lexical_surface(surface: str) -> str:
 def _allowlist() -> list[dict]:
     """Return the optional allowlist, accepting an absent key."""
     return CORPUS.get("allowlist") or []
+
+
+def _selection(raw: str | None, records: list[dict] | None = None) -> set[str] | None:
+    """Return the selected entry IDs from an entry-ID/ticket list.
+
+    ``raw`` is a comma-separated list of entry IDs and ``#ticket`` owners; a
+    ticket selects every entry that owns one of its allowlist records. None
+    means the whole corpus. An unknown ticket fails instead of selecting
+    nothing, so a typo cannot silently skip a ticket's cases.
+    """
+    if not raw:
+        return None
+    if records is None:
+        records = _allowlist()
+    requested = {part.strip() for part in raw.split(",") if part.strip()}
+    ids = {part for part in requested if not part.startswith("#")}
+    tickets = {part for part in requested if part.startswith("#")}
+    owned = {item["id"] for item in records if item.get("ticket") in tickets}
+    missing = tickets - {item.get("ticket") for item in records}
+    if missing:
+        raise ValueError(f"no allowlist records own {', '.join(sorted(missing))}")
+    return ids | owned
+
+
+SELECTED_ENTRY_IDS = _selection(os.environ.get(SELECT_ENV) or os.environ.get(REFRESH_ENV))
+SELECTED_STRINGS = [
+    entry
+    for entry in CORPUS["strings"]
+    if SELECTED_ENTRY_IDS is None or entry["id"] in SELECTED_ENTRY_IDS
+]
+
+
+def test_greek_golden_entry_selection_reads_ids_and_tickets() -> None:
+    """The selector takes entry IDs and ticket owners, and rejects a typo."""
+    records = [
+        {"id": "rg-02", "ticket": "#3950"},
+        {"id": "rg-06", "ticket": "#3954"},
+        {"id": "wp-01", "defect": "accepted-model-limit", "reason": "model limit"},
+    ]
+    assert _selection(None, records) is None
+    assert _selection("rg-02, wp-01", records) == {"rg-02", "wp-01"}
+    assert _selection("#3950", records) == {"rg-02"}
+    assert _selection("wp-01,#3954", records) == {"wp-01", "rg-06"}
+    with pytest.raises(ValueError, match="#3999"):
+        _selection("#3999", records)
+
+
+def test_greek_golden_selection_restricts_only_the_replayed_entries() -> None:
+    """A selected run replays the selected entries; the self-check stays whole."""
+    selected = {entry["id"] for entry in SELECTED_STRINGS}
+    assert selected
+    if SELECTED_ENTRY_IDS is not None:
+        assert selected <= SELECTED_ENTRY_IDS
+    assert len(CORPUS["strings"]) == EXPECTED_STRINGS
 
 
 def _exception_key(item: dict, span: list[int] | None) -> tuple:
@@ -362,10 +433,50 @@ def test_greek_golden_go_inputs_generator_writes_its_output(tmp_path: Path) -> N
 
     written = json.loads(output.read_text(encoding="utf-8"))
     assert written["idioms"] == [
-        {"id": "x-01", "headword": "κάτω κάτω", "span": [0, 9], "words": ["κάτω", "κάτω"]}
+        {
+            "id": "x-01",
+            "headword": "κάτω κάτω",
+            "span": [0, 9],
+            "words": ["κάτω", "κάτω"],
+            "reflexives": [],
+        }
     ]
     assert written["parity"] == [
         {"id": "x-01", "span": [0, 6], "raw_lemma": "Λιμάνι·", "canonical_lemma": "λιμάνι"}
+    ]
+
+
+def test_greek_golden_go_inputs_emit_the_weak_pronoun_word_class(tmp_path: Path) -> None:
+    """An idiom candidate's class positions reach the Go companion.
+
+    Ticket #3954 adds the real clitic-idiom candidates; this synthetic corpus
+    proves the generator emits the derivation's positions today.
+    """
+    generator = _script_module("derive_greek_golden_go_inputs")
+    output = tmp_path / "inputs.json"
+    corpus = {
+        "strings": [
+            {
+                "id": "x-02",
+                "idioms": [{"headword": "μου τη δίνει", "span": [0, 11]}],
+                "sentences": [],
+            }
+        ]
+    }
+    source = tmp_path / "corpus.json"
+    source.write_text(json.dumps(corpus, ensure_ascii=False), encoding="utf-8")
+
+    assert generator.main(["--corpus", str(source), "--output", str(output)]) == 0
+
+    written = json.loads(output.read_text(encoding="utf-8"))
+    assert written["idioms"] == [
+        {
+            "id": "x-02",
+            "headword": "μου τη δίνει",
+            "span": [0, 11],
+            "words": ["μου", "τη", "δίνει"],
+            "reflexives": [0],
+        }
     ]
 
 
@@ -694,9 +805,10 @@ def test_greek_golden_corpus_matches_the_pinned_models(greek_producer: Producer)
         _exception_key(item, item.get("span")): item
         for item in _allowlist()
         if item["check"] == "python"
+        and (SELECTED_ENTRY_IDS is None or item["id"] in SELECTED_ENTRY_IDS)
     }
     replay = _Replay(allowlisted)
-    for entry in CORPUS["strings"]:
+    for entry in SELECTED_STRINGS:
         artifact = greek_producer.analyze(entry["text"], "el")
         assert artifact.normalization_profile.name == "modern-greek", entry["id"]
         _replay_entry(entry, artifact, replay)

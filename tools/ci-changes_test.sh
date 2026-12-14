@@ -96,6 +96,8 @@ expect "shared Go package used by fixture server runs browser and Go" "browser b
   internal/domain/books.go
 expect "embedded Go data runs browser and Go" "browser build go" \
   internal/canonicalization/german_post1996.json
+expect "embedded Greek doublet table runs browser, Go, and python" "browser build go python" \
+  internal/canonicalization/greek_doublets.json
 expect "embedded Study frequency data runs browser, Go, and regeneration" "browser build generated go" \
   internal/domain/studyfrequency/de.txt
 expect "the Study frequency notice runs browser, Go, and regeneration" "browser build generated go" \
