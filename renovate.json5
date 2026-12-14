@@ -31,10 +31,10 @@
     "docker-compose",
     "github-actions",
     "mise",
+    // Custom managers must be enabled with the "custom." prefix.
+    "custom.regex",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
-    // The pins outside mise (ADR 0189 §8), extracted by customManagers below.
-    "custom.regex",
   ],
   // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
   // version as a trailing comment. Scoped here so Dockerfiles keep native tags
@@ -43,9 +43,27 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // One per §8 pin outside mise (ADR 0189 §8). The extracted manager name is
-  // "regex"; enabledManagers lists it as "custom.regex".
+  // §8 pins outside mise. Each regex manager reads the bare version the scripts
+  // append to their release tag; the extraction report names the manager "regex".
   customManagers: [
+    {
+      customType: "regex",
+      description: "daisyUI pin in tools/build-frontend-css.sh (github-releases); a maintainer updates daisyui_sha256 to finish the PR",
+      managerFilePatterns: ["/^tools\\/build-frontend-css\\.sh$/"],
+      matchStrings: ["daisyui_version=(?<currentValue>[0-9][0-9a-zA-Z.-]*)"],
+      depNameTemplate: "saadeghi/daisyui",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "EPUBCheck pin in tools/epubcheck.sh (github-releases); a maintainer updates epubcheck_sha256 to finish the PR",
+      managerFilePatterns: ["/^tools\\/epubcheck\\.sh$/"],
+      matchStrings: ["epubcheck_version=(?<currentValue>[0-9][0-9a-zA-Z.-]*)"],
+      depNameTemplate: "w3c/epubcheck",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
     {
       customType: "regex",
       description: "templ CLI version in the Makefile (go datasource); finished by regenerating the views",

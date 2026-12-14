@@ -9,6 +9,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cache="$root/.tmp/epubcheck"
 mkdir -p "$cache"
 
+# Renovate proposes the EPUBCheck version; update epubcheck_sha256 from the
+# release asset before merging (ADR 0189 §8).
 epubcheck_version=5.3.0
 epubcheck_sha256=6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5
 epubcheck_zip="$cache/epubcheck-$epubcheck_version.zip"
