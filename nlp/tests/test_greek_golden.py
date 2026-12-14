@@ -35,15 +35,12 @@ The convention every Greek repair ticket follows:
   below fails when that file is stale, so a canonicalization or derivation
   change regenerates it and retires its own Go records.
 
-A ``pending_policy`` target depends on the #3927 identity policy. It records
-today's output where that output is an identity the policy can still choose,
-and the reviewed label where the pinned model is wrong under every candidate
-policy (an all-caps or polytonic mis-tag, an invented lemma). Where a
-ticket-owned defect hides the model's lemma (a glued ano teleia), it records the
-identity the model gives once that repair lands, and the ticket owns the
-record. The marker is metadata, never a waiver. A written ordinal that is never vocabulary records
-its reviewed lemma as a measurement label without asserting it: no ticket in
-this spec repairs an ineligible numeral's canonical rewrite.
+No target is marked ``pending_policy``: every #3927 identity decision records
+its reviewed expectation, and an invariant the pinned model still misses is an
+``accepted-model-limit`` allowlist record with a reason. A written ordinal that
+is never vocabulary records its reviewed lemma as a measurement label without
+asserting it: no ticket in this spec repairs an ineligible numeral's canonical
+rewrite.
 
 The optional allowlist has one record per currently failing invariant:
 
