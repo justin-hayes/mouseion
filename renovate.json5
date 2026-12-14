@@ -240,5 +240,14 @@
       matchDepNames: ["node"],
       allowedVersions: "<21",
     },
+    {
+      // The goldmark replace in go.mod pins x/tools' and actionlint's v1 import
+      // path to a CVE-fixed release; v2 is a different module path that nothing
+      // here imports (doc/development.md, Dependency updates). Lift this hold
+      // when the replace is dropped or a dependency moves to goldmark/v2.
+      matchManagers: ["gomod"],
+      matchDepNames: ["github.com/yuin/goldmark"],
+      allowedVersions: "<2",
+    },
   ],
 }
