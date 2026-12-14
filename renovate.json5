@@ -197,6 +197,7 @@
         "grpcio-tools",
       ],
       groupName: "protobuf-family",
+      minimumGroupSize: 2,
     },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.
     {
