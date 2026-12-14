@@ -7,12 +7,13 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-# As in nlp/pyproject.toml: Ruff's defaults (E4, E7, E9, F) plus bug, style and
-# modernisation rules. C90 (mccabe complexity) is deliberately absent: cognitive
-# complexity is the only complexity score, and complexipy covers this plugin's
-# sources in `make python-complexity`.
+# The plugin's existing E, F, I, B, UP, S and PT, plus the NLP service's
+# additions: unused arguments, blind excepts, comprehensions, naming, PIE, the
+# pylint size limits, RUF and SIM. C90 (mccabe complexity) is deliberately
+# absent: cognitive complexity is the only complexity score, and complexipy
+# covers this plugin's sources in `make python-complexity`.
 select = [
-    "E4", "E7", "E9", "F",
+    "E", "F",
     "ARG",  # unused arguments
     "B",    # flake8-bugbear
     "BLE",  # blind except
