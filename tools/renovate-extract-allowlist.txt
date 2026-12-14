@@ -7,12 +7,9 @@
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	LuaJIT/LuaJIT
 regex	Makefile	complexipy
-regex	Makefile	github.com/a-h/templ
 regex	Makefile	hererocks
 regex	Makefile	luarocks/luarocks
 regex	Makefile	lunarmodules/busted
 regex	Makefile	lunarmodules/luacheck
 regex	Makefile	pytest
 regex	Makefile	ruff
-regex	tools/build-frontend-css.sh	saadeghi/daisyui
-regex	tools/epubcheck.sh	w3c/epubcheck
