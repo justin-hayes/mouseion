@@ -79,8 +79,10 @@ def derive(corpus: dict[str, Any]) -> dict[str, Any]:
                     "span": idiom["span"],
                     "words": matching,
                     # Positions index the words matching reads, as the index
-                    # derivation records them.
-                    "reflexives": derivation.idiom_reflexive_positions(LANGUAGE, matching),
+                    # derivation records them for a reviewed idiom.
+                    "reflexives": derivation.idiom_reflexive_positions(
+                        LANGUAGE, matching, derivation.REVIEWED_IDIOM_SOURCE
+                    ),
                 }
             )
         for sentence in entry["sentences"]:

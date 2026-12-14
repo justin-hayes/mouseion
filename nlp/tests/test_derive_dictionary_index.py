@@ -3113,28 +3113,37 @@ def test_french_reflexive_word_class_positions():
 
 def test_greek_weak_pronoun_word_class_positions():
     module = load_script()
+    reviewed = module.REVIEWED_IDIOM_SOURCE
 
-    # ADR 0188 §5: a person-fixed indirect-object clitic is a required word
-    # class, so its position is recorded and it matches any person's clitic.
-    assert module.idiom_reflexive_positions("el", ["μου", "τη", "δίνει"]) == [0]
+    # ADR 0188 §5: a reviewed row's person-fixed indirect-object clitic is a
+    # required word class, so its position is recorded and it matches any
+    # person's clitic.
+    assert module.idiom_reflexive_positions("el", ["μου", "τη", "δίνει"], reviewed) == [0]
     for person in ["σου", "του", "της", "μας", "σας", "τους"]:
-        assert module.idiom_reflexive_positions("el", [person, "τη", "δίνει"]) == [0]
+        assert module.idiom_reflexive_positions("el", [person, "τη", "δίνει"], reviewed) == [0]
+    # A dictionary-derived Greek headword may use του/της as an article or a
+    # possessive, so it records no class and keeps literal matching.
+    assert module.idiom_reflexive_positions("el", ["μου", "τη", "δίνει"]) == []
+    assert module.idiom_reflexive_positions("el", ["τησ", "προκοπήσ"]) == []
+    assert module.idiom_reflexive_positions("el", ["κιβωτόσ", "του", "νώε"]) == []
     # Object clitics stay literal, not part of the class.
-    assert module.idiom_reflexive_positions("el", ["τα", "φτιάχνω"]) == []
-    assert module.idiom_reflexive_positions("el", ["την", "πατάω"]) == []
-    # The French reflexive class is unchanged.
+    assert module.idiom_reflexive_positions("el", ["τα", "φτιάχνω"], reviewed) == []
+    assert module.idiom_reflexive_positions("el", ["την", "πατάω"], reviewed) == []
+    # The French reflexive class is unchanged, whatever the source.
     assert module.idiom_reflexive_positions("fr", ["se", "rendre", "compte"]) == [0]
+    assert module.idiom_reflexive_positions("fr", ["se", "rendre", "compte"], reviewed) == [0]
 
 
-def test_greek_weak_pronoun_positions_are_recorded_per_entry(tmp_path: Path):
+def test_dictionary_greek_idioms_keep_weak_pronouns_literal(tmp_path: Path):
     module = load_script()
 
     derive_idiom_rows(
         module,
         tmp_path,
         [
-            # ADR 0188 §5: the indirect-object clitic is required, so its
-            # position is recorded for matching; the object clitic τη is not.
+            # ADR 0188 §5: clitic idioms come from the reviewed-idioms source.
+            # A dictionary headword's μου/της/του stays a literal word, so it
+            # matches its own surface and does not become a required class.
             {
                 "word": "μου τη δίνει",
                 "lang_code": "el",
@@ -3142,10 +3151,16 @@ def test_greek_weak_pronoun_positions_are_recorded_per_entry(tmp_path: Path):
                 "senses": [{"glosses": ["to drive someone up the wall"]}],
             },
             {
-                "word": "τα φτιάχνω",
+                "word": "της προκοπής",
                 "lang_code": "el",
-                "pos": "verb",
-                "senses": [{"glosses": ["to fix something"]}],
+                "pos": "phrase",
+                "senses": [{"glosses": ["worthwhile"]}],
+            },
+            {
+                "word": "Κιβωτός του Νώε",
+                "lang_code": "el",
+                "pos": "phrase",
+                "senses": [{"glosses": ["Noah's ark"]}],
             },
         ],
     )
@@ -3157,8 +3172,9 @@ def test_greek_weak_pronoun_positions_are_recorded_per_entry(tmp_path: Path):
     ).fetchall()
     connection.close()
     assert rows == [
-        ("el", "μου τη δίνει", '["μου","τη","δίνει"]', "[0]"),
-        ("el", "τα φτιάχνω", '["τα","φτιάχνω"]', "[]"),
+        ("el", "Κιβωτός του Νώε", '["κιβωτόσ","του","νώε"]', "[]"),
+        ("el", "μου τη δίνει", '["μου","τη","δίνει"]', "[]"),
+        ("el", "της προκοπής", '["τησ","προκοπήσ"]', "[]"),
     ]
 
 

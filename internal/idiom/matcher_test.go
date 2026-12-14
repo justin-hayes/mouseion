@@ -397,6 +397,25 @@ func TestMatchUnanchoredKeepsGreekObjectCliticsLiteral(t *testing.T) {
 	assert.Empty(t, match(otherPatatao))
 }
 
+func TestMatchUnanchoredKeepsADictionaryGreekArticleLiteral(t *testing.T) {
+	// ADR 0188 §5: clitic idioms come from the reviewed-idioms source. A
+	// dictionary headword's του may be an article, so the derivation records no
+	// class position and the word matches its own surface.
+	entry := Entry{
+		Language: "el", Headword: "του χρόνου", UPOS: "ADV",
+		Words: []string{"του", "χρόνου"}, Source: "wiktionary", Version: "fixture-v1",
+	}
+	tokens := []Token{
+		testToken(0, "του", "ο", tokenSyntax{upos: "DET", dependency: "det", head: 1}),
+		testToken(1, "χρόνου", "χρόνος", tokenSyntax{upos: "NOUN", dependency: "root", head: 1}),
+	}
+
+	got := MatchUnanchored(ParametersForLanguage("el"), tokens, []Entry{entry})
+
+	require.Len(t, got, 1)
+	assert.Equal(t, []int{0, 1}, got[0].MatchedTokenOrdinals)
+}
+
 func TestGreekMatcherVersionNamesTheWeakPronounRule(t *testing.T) {
 	parameters := ParametersForLanguage("el")
 

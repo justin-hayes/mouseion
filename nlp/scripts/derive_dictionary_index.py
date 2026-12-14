@@ -72,10 +72,10 @@ XENOPHON_URN_PREFIX = "urn:cts:greekLit:tlg0032"
 # format 14 adds the german_adjectival_nouns table, linking a German
 # Adjectival noun's weak -e lemma to its masculine -er entry (issue #3575,
 # ADR 0172); format 15 adds each French idiom entry's reflexive word-class
-# positions (spec #3899, ticket #3917, ADR 0187 §2); format 16 adds each Greek
-# idiom entry's weak-pronoun word-class positions (spec #3927, ticket #3953,
-# ADR 0188 §5). The LSJ format is not bumped: the Go reader probes the column,
-# not the number.
+# positions (spec #3899, ticket #3917, ADR 0187 §2); format 16 adds each
+# reviewed Greek idiom entry's weak-pronoun word-class positions (spec #3927,
+# ticket #3953, ADR 0188 §5). The LSJ format is not bumped: the Go reader probes
+# the column, not the number.
 INDEX_FORMAT_VERSION = 16
 LSJ_INDEX_FORMAT_VERSION = 14
 # Idiom candidates are two to four words. Longer expressions are not idioms for
@@ -111,9 +111,11 @@ GERMAN_IDIOM_PLACEHOLDERS = frozenset(
 # spells the clitic by person (me, te, se, nous, vous, m', t', s'), so matching
 # reads the clitic's surface and its head, never its lemma or relation.
 FRENCH_REFLEXIVE_WORDS = frozenset({"se", "s'"})
-# ADR 0188 §5: in a Greek idiom headword a person-fixed indirect-object clitic
-# is a required weak-pronoun word class, not a literal word, so it matches any
-# person's weak pronoun. Object clitics (τη, τα) stay literal. normalize()
+# ADR 0188 §5: in a reviewed Greek idiom headword a person-fixed
+# indirect-object clitic is a required weak-pronoun word class, not a literal
+# word, so it matches any person's weak pronoun. A dictionary-derived Greek row
+# keeps its του/της/τους literal: they may be articles or possessives. Object
+# clitics (τη, τα) stay literal. normalize()
 # casefolds and folds a word-final sigma, so the set stores the normalised
 # spellings (της -> τησ, τους -> τουσ) the derivation records.
 GREEK_WEAK_PRONOUN_WORDS = frozenset({"μου", "σου", "του", "τησ", "μασ", "σασ", "τουσ"})
@@ -1506,13 +1508,13 @@ class IdiomAccumulator:
                     for index, word in enumerate(words)
                     if is_german_placeholder(language, word)
                 ],
-                # ADR 0187 §2, ADR 0188 §5: a French reflexive or Greek weak
-                # pronoun is a required word class, so its positions are
-                # recorded for matching. It is not a placeholder.
+                # ADR 0187 §2, ADR 0188 §5: a French reflexive or reviewed
+                # Greek weak pronoun is a required word class, so its positions
+                # are recorded for matching. It is not a placeholder.
                 "reflexives": [
                     index
                     for index, word in enumerate(words)
-                    if is_reflexive_word_class(language, word)
+                    if is_reflexive_word_class(language, word, source)
                 ],
                 "senses": [],
                 "version": version,
@@ -1590,18 +1592,31 @@ def is_greek_weak_pronoun(language: str, word: str) -> bool:
     return language == GREEK_LANGUAGE and normalize(language, word) in GREEK_WEAK_PRONOUN_WORDS
 
 
-def is_reflexive_word_class(language: str, word: str) -> bool:
-    """Report whether a headword word is a French reflexive or Greek weak pronoun."""
-    return is_french_reflexive(language, word) or is_greek_weak_pronoun(language, word)
+def is_reflexive_word_class(language: str, word: str, source: str | None = None) -> bool:
+    """Report whether a headword word is a clitic word class for ``source``.
+
+    ADR 0187 §2: every French se/s' is the reflexive word class. ADR 0188 §5:
+    Greek clitic idioms come from the reviewed-idioms source, and a
+    dictionary-derived Greek headword may contain του/της/τους as an article or
+    a possessive, so only a reviewed Greek row records the weak-pronoun class.
+    """
+    if is_french_reflexive(language, word):
+        return True
+    return source == REVIEWED_IDIOM_SOURCE and is_greek_weak_pronoun(language, word)
 
 
-def idiom_reflexive_positions(language: str, words: list[str]) -> list[int]:
+def idiom_reflexive_positions(
+    language: str, words: list[str], source: str | None = None
+) -> list[int]:
     """Return the positions of a headword's clitic word-class words.
 
-    ADR 0187 §2 and ADR 0188 §5 share one mechanism: a French reflexive or a
-    Greek weak pronoun is required and matches any person's clitic.
+    ADR 0187 §2 and ADR 0188 §5 share one mechanism: a required class word
+    matches any person's clitic. The Greek class is recorded for a reviewed row
+    only, because a dictionary headword's του/της may be an article.
     """
-    return [index for index, word in enumerate(words) if is_reflexive_word_class(language, word)]
+    return [
+        index for index, word in enumerate(words) if is_reflexive_word_class(language, word, source)
+    ]
 
 
 def german_matching_words(language: str, words: list[str]) -> list[str]:
