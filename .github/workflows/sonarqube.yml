@@ -52,6 +52,9 @@ jobs:
         run: |
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
+          # sonarqube sets up no Node of its own; keep the runner's Node ahead of
+          # mise's (the last path written is prepended first for later steps).
+          echo "$(dirname "$(command -v node)")" >> "$GITHUB_PATH"
 
       - name: Test coverage filter behavior
         run: tools/coverage-filter_test.sh

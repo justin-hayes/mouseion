@@ -209,6 +209,47 @@ expect 1 "multi-line array tool value" "mise.toml:3: [tools] uv is an array" \
   '  "0.13.0",' \
   ']'
 
+# A [tools] value must be an exact version, not a tag, a range, a wildcard or
+# a template (ADR 0189 §2).
+expect 1 "latest is not an exact version" "[tools] uv is not an exact version" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'uv = "latest"'
+
+expect 1 "lts is not an exact version" "[tools] node is not an exact version" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'node = "lts"'
+
+expect 1 "a version range is not an exact version" "[tools] uv is not an exact version" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'uv = ">=0.13.0"'
+
+expect 1 "a wildcard version is not an exact version" "[tools] uv is not an exact version" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'uv = "0.13.*"'
+
+expect 1 "a template is not an exact version" "[tools] uv is not an exact version" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'uv = "{{ env.UV_VERSION }}"'
+
+expect 0 "two-segment, date and pre-release versions are exact" "" \
+  'min_version = "2026.12.6"' \
+  '' \
+  '[tools]' \
+  'protoc = "29.3"' \
+  'node = "20.20.2"' \
+  'biome = "1.0.0-rc.1"' \
+  '"github:tailwindlabs/tailwindcss" = "4.1.11"'
+
 expect 1 "non-string min_version" "mise.toml:1: min_version must be a plain string" \
   'min_version = 2026.12.6' \
   '[tools]' \
@@ -290,6 +331,20 @@ expect_repo 1 "unlisted Makefile version variable fails" \
   "Makefile:1: uv is pinned outside mise.toml" \
   "tools/mise-config-allowlist.txt"
 
+# Every assignment form a pin can use is a duplicate, not only :=.
+start_repo
+printf 'UV_VERSION = 0.13.0\nSQLC_VERSION ?= v1.31.1\nGOLANGCI_LINT_VERSION += 2.14.0\n' >"$dir/Makefile"
+expect_repo 1 "every Makefile assignment form is a duplicate pin" \
+  "Makefile:1: uv is pinned outside mise.toml" \
+  "Makefile:2: sqlc is pinned outside mise.toml" \
+  "Makefile:3: golangci-lint is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+printf 'UV_VERSION = 0.13.0\nGOLANGCI_LINT_VERSION ::= 2.14.0\n' >"$dir/Makefile"
+allowlist "Makefile uv = assignment" "Makefile golangci-lint ::= assignment"
+expect_repo 0 "allowlisted = and ::= Makefile assignments pass"
+
 start_repo
 printf 'SQLC_VERSION := v1.31.1\n' >"$dir/Makefile"
 allowlist "Makefile sqlc existing duplicate pin; removed by the cutover spec"
@@ -346,6 +401,45 @@ jobs:
 EOF
 allowlist ".github/workflows/ci.yml protoc existing duplicate pin; removed by the cutover spec"
 expect_repo 0 "allowlisted workflow release download passes"
+
+# A curl or wget of a /releases/download/ URL is a release download too.
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up protoc
+        run: |
+          curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip -o protoc.zip
+EOF
+expect_repo 1 "unlisted curl release download fails" \
+  ".github/workflows/ci.yml:6: protoc is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up protoc
+        run: |
+          curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip -o protoc.zip
+EOF
+allowlist ".github/workflows/ci.yml protoc existing curl duplicate pin; removed by the cutover spec"
+expect_repo 0 "allowlisted curl release download passes"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up ShellCheck
+        run: |
+          wget -q https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+EOF
+expect_repo 1 "unlisted wget release download fails" \
+  ".github/workflows/ci.yml:6: shellcheck is pinned outside mise.toml" \
+  "tools/mise-config-allowlist.txt"
 
 start_repo
 script_file biome.sh <<'EOF'

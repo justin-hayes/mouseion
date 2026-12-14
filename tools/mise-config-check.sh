@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mise.toml holds only min_version and a [tools] table of plain version strings
+# mise.toml holds only min_version and a [tools] table of exact version strings
 # (ADR 0189 §2), and no tool in that table is pinned again outside mise (ADR
 # 0189 §10). Each offending key or duplicate pin is named on stderr: exit 1 for
 # a shape or duplicate violation, 2 for a config that cannot be parsed, 0 when
@@ -9,15 +9,20 @@
 #
 # Duplicate matchers (ADR 0189 §10), name-based and never version-equality
 # (node 20 vs 20.20.2, sqlc v1.31.1 vs 1.31.1):
-#   Makefile              <TOOL>_VERSION := assignment lines.
+#   Makefile              <TOOL>_VERSION assignment lines (=, :=, ?=, +=, ::=).
 #   .github/workflows     the version input of the tool's setup action
 #                         (astral-sh/setup-uv version, actions/setup-node
 #                         node-version, sqlc-dev/setup-sqlc sqlc-version,
-#                         golangci/golangci-lint-action version), and
-#                         `gh release download` lines naming the tool.
+#                         golangci/golangci-lint-action version), and a release
+#                         download naming the tool (`gh release download`, or a
+#                         curl/wget of a /releases/download/ URL).
 #   tools/*.sh            <tool>_version= and <tool>_sha256= checksum-table
 #                         lines; a script's own `gh release download` line is
 #                         not counted again.
+# The exact-version rule allows MAJOR.MINOR because some tools' exact releases
+# use two segments (protoc 29.3); a two-segment prefix such as uv = "0.13" is
+# caught by `make check-mise-lock`, not here: the lock records the exact
+# patch, so the check fails with `uv@0.13 is not in the lockfile`.
 # The [tools] key is the match token, except "github:tailwindlabs/tailwindcss"
 # matches `tailwind` in build-frontend-css.sh. Dockerfiles, Markdown, mise.toml
 # itself, bin/mise, doc/, e2e/, koreader/, calibre-plugin/, this check and its
@@ -72,6 +77,13 @@ check_shape() {
       inner = substr(v, 2, length(v) - 2)
       if (q == "\"") return index(inner, "\"") == 0
       return index(inner, "'"'"'") == 0
+    }
+    # exact_version is true for a plain string holding a complete version and
+    # nothing else: it rejects latest, lts, a range or a template such as
+    # {{ env.UV_VERSION }} (ADR 0189 §2).
+    function exact_version(v,   inner) {
+      inner = substr(v, 2, length(v) - 2)
+      return inner ~ /^[0-9]+(\.[0-9]+)+([-+][0-9A-Za-z][0-9A-Za-z.-]*)?$/
     }
     # uncomment drops a trailing # comment, ignoring # inside a quoted value.
     function uncomment(line,   i, n, q, c) {
@@ -190,6 +202,10 @@ check_shape() {
           if (skip < 0) skip = 0
           next
         }
+        if (!exact_version(value)) {
+          report(NR, "[tools] " key " is not an exact version; use a complete version such as 0.13.0, not latest, a range or a template (ADR 0189 §2)")
+          next
+        }
         next
       }
 
@@ -226,8 +242,9 @@ check_shape() {
 }
 
 # scan_makefile <Makefile> <repo-relative path> records a duplicate for every
-# <TOOL>_VERSION := assignment whose variable names a [tools] key. Recipes that
-# use $(TOOL_VERSION) are not assignments and never match.
+# <TOOL>_VERSION assignment whose variable names a [tools] key, in any
+# assignment form a pin can use (=, :=, ?=, +=, ::=). Recipes that use
+# $(TOOL_VERSION) are not assignments and never match.
 scan_makefile() {
   local file=$1 rel=$2
   awk -v file="$rel" -v tools_file="$tmp/tools" '
@@ -243,10 +260,10 @@ scan_makefile() {
     /^[[:space:]]*#/ { next }
     {
       line = $0
-      if (!match(line, /^[[:space:]]*[A-Za-z0-9_]+[[:space:]]*:=/)) next
+      if (!match(line, /^[[:space:]]*[A-Za-z0-9_]+[[:space:]]*[?+:]*=/)) next
       name = line
       sub(/^[[:space:]]*/, "", name)
-      sub(/[[:space:]]*:=.*$/, "", name)
+      sub(/[[:space:]]*[?+:]*=.*$/, "", name)
       if (name !~ /_VERSION$/) next
       prefix = name
       sub(/_VERSION$/, "", prefix)
@@ -261,9 +278,10 @@ scan_makefile() {
 }
 
 # scan_workflow <workflow> <repo-relative path> records a duplicate for the
-# version input of a known setup action and for a `gh release download` line
-# naming a [tools] key. Only those action inputs count: a `version:` key under
-# any other step is not a pin this check knows how to own.
+# version input of a known setup action and for a release download naming a
+# [tools] key: a `gh release download` line, or a curl/wget line fetching a
+# /releases/download/ URL. Only those action inputs count: a `version:` key
+# under any other step is not a pin this check knows how to own.
 scan_workflow() {
   local file=$1 rel=$2
   awk -v file="$rel" -v tools_file="$tmp/tools" '
@@ -357,7 +375,9 @@ scan_workflow() {
         }
       }
 
-      if (line ~ /gh[[:space:]]+release[[:space:]]+download/) {
+      if (line ~ /gh[[:space:]]+release[[:space:]]+download/ || \
+          (line ~ /(^|[^A-Za-z0-9])(curl|wget)([^A-Za-z0-9]|$)/ && index(line, "/releases/download/") > 0)) {
+        gh_download = (line ~ /gh[[:space:]]+release[[:space:]]+download/)
         lower = tolower(line)
         for (i = 1; i <= count; i++) {
           name = key[i]
@@ -373,7 +393,8 @@ scan_workflow() {
           else if (name == "shellcheck") alias = "koalaman/shellcheck"
           else if (name == "github:tailwindlabs/tailwindcss") alias = "tailwindlabs/tailwindcss"
           if ((alias != "" && index(lower, alias) > 0) || wordmatch(lower, t)) {
-            printf "%s\t%s\t%d\tgh release download names %s\n", file, name, NR, token[name]
+            kind = gh_download ? "gh release download" : "release download URL"
+            printf "%s\t%s\t%d\t%s names %s\n", file, name, NR, kind, token[name]
           }
         }
       }
