@@ -59,9 +59,14 @@ templ StudyPrimingSessionPage(user domain.User, csrf string, view studyPageView)
 		@studyPrimingSessionHeader(view)
 		<main id="main-content" class="study-session" tabindex="-1">
 			<h1 class="sr-only">Priming · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
-			if view.Discarded != nil {
+			if view.Discarded != nil || view.PreScreened != nil {
 				<div class="study-session__notices">
-					@StudyDiscardedOffer(csrf, view)
+					if view.Discarded != nil {
+						@StudyDiscardedOffer(csrf, view)
+					}
+					if view.PreScreened != nil {
+						@studyPreScreenedUndo(csrf, view)
+					}
 				</div>
 			}
 			if view.PrimerCard != nil {

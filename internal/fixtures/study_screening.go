@@ -113,7 +113,7 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
 			identity, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, language, occurrence)
-			if !counts || s.studyScreeningNotYetLocked(owner, identity) {
+			if !counts || s.studyScreeningNotYetLocked(owner, identity) || s.preScreenedLocked(owner, language, identity) {
 				continue
 			}
 			candidate := tallies[identity]
@@ -343,6 +343,49 @@ func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyIt
 	for _, answer := range s.studyScreeningNotYet {
 		if answer.OwnerID == owner && answer.StudyItem == identity {
 			return true
+		}
+	}
+	return false
+}
+
+// preScreenedLocked reports whether a word is a Pre-screened word (ADR 0190 §5,
+// §10): a Primer card first answer Already known, no Study progress and no
+// resolved Lookup that cancels the pre-screen. It is computed, never stored, and
+// the rule itself is domain.StudyPreScreened. The caller holds s.mu.
+func (s *Store) preScreenedLocked(owner, language string, identity domain.StudyItem) bool {
+	return domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+		AlreadyKnownAnswer: s.alreadyKnownPrimerAnswerLocked(owner, language, identity),
+		InStudy:            s.progressIndexLocked(owner, identity) >= 0,
+		HasResolvedLookup:  s.resolvedLookupOfLocked(owner, language, identity),
+	})
+}
+
+// alreadyKnownPrimerAnswerLocked reports a Primer card first answer Already
+// known for the word. The caller holds s.mu.
+func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity domain.StudyItem) bool {
+	for _, card := range s.studyPrimerCards {
+		if card.OwnerID == owner && card.Language == language && card.StudyItem == identity &&
+			card.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown {
+			return true
+		}
+	}
+	return false
+}
+
+// resolvedLookupOfLocked reports a resolved Lookup of the word, which cancels
+// its pre-screen (ADR 0190 §5). The caller holds s.mu.
+func (s *Store) resolvedLookupOfLocked(owner, language string, identity domain.StudyItem) bool {
+	for _, stored := range s.lookups {
+		if stored.owner != owner || !stored.resolution.Resolved {
+			continue
+		}
+		for _, resolved := range resolvedLookupIdentities(stored.resolution) {
+			if canonicalization.NormalizeLanguage(resolved.Language) != language {
+				continue
+			}
+			if domain.WordItem(language, resolved.CanonicalLemma, resolved.UPOS, resolved.LexicalDiscriminator) == identity {
+				return true
+			}
 		}
 	}
 	return false

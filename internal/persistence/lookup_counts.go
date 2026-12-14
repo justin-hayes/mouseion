@@ -77,7 +77,7 @@ func (s *PostgresStore) IdentityLookupCounts(ctx context.Context, owner, languag
 			UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
 		})
 	}
-	counted, err := identityLookupCounts(ctx, s.pool, owner, language, asked)
+	counted, err := identityLookupCounts(ctx, s.dbtx(), owner, language, asked)
 	if err != nil {
 		return nil, err
 	}

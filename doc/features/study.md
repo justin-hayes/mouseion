@@ -354,13 +354,17 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   day is Done once its Primer and New-word batches are taken or declined;
   Primer cards never appear in Keep going.
 - **The card.** The front shows the citation headword, with its article for a
-  noun where the language has one (*der Hund*), and the New-word reason. The
-  back shows the Gloss of the word's Study material, the part-of-speech line and
-  the forms line. There is no sentence, translation, "Met N×" line or source
-  Book.
+  noun where the language has one (*der Hund*), and the New-word reason. It
+  also offers **Already known** beside **Discard**; the back shows the Gloss of
+  the word's Study material, the part-of-speech line and the forms line. There
+  is no sentence, translation, "Met N×" line or source Book.
 - **Answers.** Again brings the card back later in its batch until Got it; the
-  answers feed no schedule. **Discard** is offered with its usual undo.
-  Already known and Study reports are not.
+  answers feed no schedule. **Discard** is offered on both sides with its usual
+  undo. **Already known** is offered on the front only, before the Gloss is
+  shown, with an immediate undo that clears it. It pre-screens the word: the
+  word leaves Priming and Screening, claims nothing yet, and enters study as
+  Already known when the learner first meets it in Read text. Study reports are
+  not offered.
 - **Across days.** Got it at a word's first showing retires it from priming.
   A word first answered Again, or left unanswered in a taken batch, may be
   offered again on a later Study day. Priming a word ends when the learner first

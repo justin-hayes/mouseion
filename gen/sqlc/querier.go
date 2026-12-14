@@ -53,7 +53,8 @@ type Querier interface {
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first. A card already
-	// completed changes no row.
+	// completed changes no row, and a card pre-screened Already known is never
+	// graded: its answer is cleared by its undo first (ADR 0190 §5).
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
@@ -137,6 +138,10 @@ type Querier interface {
 	// Removes a span's placements, so a placement pass stores exactly what it
 	// places and a span that is no longer placed keeps no stale piece.
 	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
+	// Undo of an Already-known first answer: clears the answer and its time
+	// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
+	// answered Already known and not completed changes a row.
+	ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error)
 	CompleteAnalysisJob(ctx context.Context, arg CompleteAnalysisJobParams) error
 	// Completes the attempt that published the run.
 	CompleteAnalysisPublicationAttempt(ctx context.Context, arg CompleteAnalysisPublicationAttemptParams) error
@@ -1343,6 +1348,13 @@ type Querier interface {
 	// Every learner and Study language with progress, so the Study-day rollover
 	// plans each one. A language is included whatever its Study status.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// The given words whose Primer card first answer is Already known: the raw
+	// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
+	// The caller applies the rest of the definition, no Study progress and no
+	// cancelling Lookup, through domain.StudyPreScreened. A word appears once
+	// however many cards answered it; cards belong to taken batches, since a card
+	// is written only when its batch is taken.
+	ListStudyPrimerAlreadyKnownIdentities(ctx context.Context, arg ListStudyPrimerAlreadyKnownIdentitiesParams) ([]ListStudyPrimerAlreadyKnownIdentitiesRow, error)
 	// Every Primer card of the language with its batch's Study day and first
 	// answer: the inputs Primer selection reads from the card rows across Study
 	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
@@ -1707,6 +1719,12 @@ type Querier interface {
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
+	// Records a Primer card's first answer Already known, which pre-screens the
+	// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
+	// first-answered time and no Got it, so a card already turned and answered, or
+	// answered at all, changes no row. got_it_at stays null: Already known completes
+	// the card without it.
+	PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error)
 	// Promotes the run to the Book's current analysis, changing nothing when it is
 	// already current.
 	PromoteBookCurrentAnalysis(ctx context.Context, arg PromoteBookCurrentAnalysisParams) error

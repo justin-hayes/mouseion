@@ -48,16 +48,16 @@ func TestStudyPrimerBatchesLeft(t *testing.T) {
 
 func TestNextStudyPrimerCardShowsUnseenWordsBeforeAnAgain(t *testing.T) {
 	t.Parallel()
-	again := StudyPrimerCard{ID: "a", Position: 0, FirstAnswer: StudyGradeAgain}
+	again := StudyPrimerCard{ID: "a", Position: 0, FirstAnswer: StudyPrimerAnswerAgain}
 	unseen := StudyPrimerCard{ID: "b", Position: 1}
-	gotIt := StudyPrimerCard{ID: "c", Position: 2, FirstAnswer: StudyGradeGotIt, GotItAt: primerTestTime}
+	gotIt := StudyPrimerCard{ID: "c", Position: 2, FirstAnswer: StudyPrimerAnswerGotIt, GotItAt: primerTestTime}
 	cards := []StudyPrimerCard{again, unseen, gotIt}
 
 	next, ok := NextStudyPrimerCard(cards)
 	require.True(t, ok)
 	assert.Equal(t, "b", next.ID, "the word the learner has not seen comes before the Again")
 
-	cards[1].FirstAnswer = StudyGradeGotIt
+	cards[1].FirstAnswer = StudyPrimerAnswerGotIt
 	cards[1].GotItAt = primerTestTime
 	next, ok = NextStudyPrimerCard(cards)
 	require.True(t, ok)
@@ -73,8 +73,8 @@ func TestNextStudyPrimerCardRotatesRepeatedAgains(t *testing.T) {
 	// A later Again moves a card to the batch's end, behind its other repeats;
 	// the store returns the cards in that position order.
 	cards := []StudyPrimerCard{
-		{ID: "b", Position: 1, FirstAnswer: StudyGradeAgain},
-		{ID: "a", Position: 2, FirstAnswer: StudyGradeAgain},
+		{ID: "b", Position: 1, FirstAnswer: StudyPrimerAnswerAgain},
+		{ID: "a", Position: 2, FirstAnswer: StudyPrimerAnswerAgain},
 	}
 	next, ok := NextStudyPrimerCard(cards)
 	require.True(t, ok)
@@ -87,6 +87,24 @@ func TestNextStudyPrimerCardShowsTheFirstUnanswered(t *testing.T) {
 	next, ok := NextStudyPrimerCard(cards)
 	require.True(t, ok)
 	assert.Equal(t, "a", next.ID)
+}
+
+// TestStudyPrimerCardAlreadyKnownCompletesWithoutGotIt holds ADR 0190 §5-§10:
+// Already known is a card's first answer, completes the card for selection and
+// progress without setting GotItAt, and never comes back as a repeat.
+func TestStudyPrimerCardAlreadyKnownCompletesWithoutGotIt(t *testing.T) {
+	t.Parallel()
+	alreadyKnown := StudyPrimerCard{ID: "a", Position: 0, FirstAnswer: StudyPrimerAnswerAlreadyKnown}
+	unseen := StudyPrimerCard{ID: "b", Position: 1}
+
+	assert.True(t, alreadyKnown.Complete(), "Already known completes the card without GotItAt")
+	assert.True(t, alreadyKnown.GotItAt.IsZero())
+	next, ok := NextStudyPrimerCard([]StudyPrimerCard{alreadyKnown, unseen})
+	require.True(t, ok)
+	assert.Equal(t, "b", next.ID, "a pre-screened card is never shown as a repeat")
+
+	_, ok = NextStudyPrimerCard([]StudyPrimerCard{alreadyKnown})
+	assert.False(t, ok, "a pre-screened card leaves no card to answer")
 }
 
 func TestStudyPrimerCardsWithoutDiscards(t *testing.T) {

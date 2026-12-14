@@ -114,11 +114,32 @@ SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
 SELECT * FROM study_primer_card
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
+-- name: ListStudyPrimerAlreadyKnownIdentities :many
+-- The given words whose Primer card first answer is Already known: the raw
+-- answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
+-- The caller applies the rest of the definition, no Study progress and no
+-- cancelling Lookup, through domain.StudyPreScreened. A word appears once
+-- however many cards answered it; cards belong to taken batches, since a card
+-- is written only when its batch is taken.
+WITH wanted AS MATERIALIZED (
+  SELECT (sqlc.arg('lemmas')::text[])[i]::text AS canonical_lemma,
+         (sqlc.arg('uposes')::text[])[i]::text AS upos,
+         (sqlc.arg('discriminators')::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts(sqlc.arg('lemmas')::text[], 1) AS i
+)
+SELECT DISTINCT c.canonical_lemma, c.upos, c.lexical_discriminator
+  FROM wanted w
+  JOIN study_primer_card c ON c.canonical_lemma = w.canonical_lemma
+   AND c.upos = w.upos AND c.lexical_discriminator = w.lexical_discriminator
+ WHERE c.owner_id = sqlc.arg('owner') AND c.language = sqlc.arg('language')
+   AND c.first_answer = 'already-known';
+
 -- name: AnswerStudyPrimerCard :execrows
 -- Records a Primer card's answer: the first when it has none, otherwise a later
 -- one. A later Again is not stored as an answer: it only reorders the batch,
 -- moving the card to its end so the other repeats come first. A card already
--- completed changes no row.
+-- completed changes no row, and a card pre-screened Already known is never
+-- graded: its answer is cleared by its undo first (ADR 0190 §5).
 UPDATE study_primer_card AS card
    SET first_answer = COALESCE(card.first_answer, sqlc.arg('answer')::text),
        first_answered_at = COALESCE(card.first_answered_at, sqlc.arg('answered_at')::timestamptz),
@@ -131,4 +152,28 @@ UPDATE study_primer_card AS card
                          ELSE card."position" END,
        updated_at = sqlc.arg('answered_at')::timestamptz
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
-   AND card.got_it_at IS NULL;
+   AND card.got_it_at IS NULL
+   AND card.first_answer IS DISTINCT FROM 'already-known';
+
+-- name: PreScreenStudyPrimerCard :execrows
+-- Records a Primer card's first answer Already known, which pre-screens the
+-- word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
+-- first-answered time and no Got it, so a card already turned and answered, or
+-- answered at all, changes no row. got_it_at stays null: Already known completes
+-- the card without it.
+UPDATE study_primer_card AS card
+   SET first_answer = 'already-known',
+       first_answered_at = sqlc.arg('answered_at')::timestamptz,
+       updated_at = sqlc.arg('answered_at')::timestamptz
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
+   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL;
+
+-- name: ClearStudyPrimerCardFirstAnswer :execrows
+-- Undo of an Already-known first answer: clears the answer and its time
+-- together, so the card is offered again (ADR 0190 §5, §10). Only a card still
+-- answered Already known and not completed changes a row.
+UPDATE study_primer_card AS card
+   SET first_answer = NULL, first_answered_at = NULL, updated_at = sqlc.arg('now')::timestamptz
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
+   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL;
+
