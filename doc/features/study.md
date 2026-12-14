@@ -50,7 +50,9 @@ surface, in three phases each Study day:
 
 1. **Today's reviews**, graded.
 2. **Primer batches**, optional: words coming up in the Current reading that
-   the learner has never met, without a sentence (ADR 0178).
+   the learner has never met, without a sentence (ADR 0178). ADR 0190
+   (proposed; not yet implemented) moves them out of Today onto **Priming**,
+   below.
 3. **New-word batches**, optional.
 
 Today finishes once the reviews are answered and the day's batches are taken
@@ -365,6 +367,41 @@ nothing it does reaches FSRS, the forecast, the finish line or coverage.
   meets it in Read text, it enters study, it is Discarded, or it stops
   qualifying. A primed word that is then met is introduced through the usual
   new-word order, with no extra boost.
+
+### Priming
+
+Proposed in
+[ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md);
+not yet implemented. Until it is, Primer batches work as above. It keeps ADR
+0178's Primer words and Primer card, and changes where and how much the learner
+primes.
+
+- **Its own surface.** **Priming** stands beside Screening, linked from the
+  language's Study page with the source Book and the number of Primer words in
+  the default span, and from a Done Today. Today offers no Primer batches, and
+  Done no longer waits for them. There is no daily cap.
+- **Which languages.** Acquiring and Maintaining languages whose card policy is
+  the modern-language provider route. Latin and Ancient Greek stay deferred.
+- **A Primer session.** The learner picks how far ahead to prime: about 10, 25
+  (the default) or 60 pages, that is 2,500, 6,000 or 15,000 word tokens from the
+  Reading position. These replace the Primer horizon; the other rules for which
+  words qualify are unchanged, including at least 2 occurrences within the span.
+  The session holds every qualifying word whose Study material is ready, with
+  "N of M" progress and how many more are being prepared.
+- **Leaving early.** The learner may leave at any card. Answers given are kept,
+  and the next session starts afresh from the Reading position then; a session
+  is never resumed.
+- **Already known.** The front of a Primer card offers **Already known**, before
+  the card is turned, with an undo. The word becomes a **Pre-screened word**: it
+  claims nothing yet, and leaves Priming and Screening. When the learner first
+  meets it in Read text it enters study as Already known, its first review
+  spread with Screening's and sharing their 40-a-day limit, and confirmed from
+  that text. If the learner first meets it by looking it up, the claim lapses and
+  the word is introduced in the ordinary way.
+- **Got it and Again** keep their meanings; "a later Study day" becomes "a later
+  Primer session".
+- **Preparation.** Material is prepared ahead for every word in the default
+  span; opening a longer span queues the rest.
 
 ### New-word batches
 
@@ -875,7 +912,8 @@ word at the moment the learner met it:
 
 - not in study, where a Discarded word counts. It splits into words **primed**
   before that moment (a Primer card of theirs was answered) and words **not
-  primed** (ADR 0178, #3646).
+  primed** (ADR 0178, #3646). Under ADR 0190 (proposed), words answered
+  Already known on a Primer card are left out of both rows.
   Primer words are chosen for being frequent in the coming text, so the two rows
   are not matched groups and the comparison is indicative only;
 - in study, not Mature;
