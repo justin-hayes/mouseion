@@ -420,6 +420,14 @@ func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, 
 	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
 }
 
+func (h *contractHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
+	return h.store.ListStudyPreScreenedWords(context.Background(), owner, language)
+}
+
+func (h *contractHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
+	return h.store.RecordStudyPreScreenedEntrances(context.Background(), owner, language, identities, now)
+}
+
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(context.Background(), owner, language)
 }

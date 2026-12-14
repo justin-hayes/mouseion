@@ -195,6 +195,9 @@ const (
 	// StudyAlreadyKnownScreening is the learner's answer on a Screening page
 	// (ADR 0179 §6).
 	StudyAlreadyKnownScreening StudyAlreadyKnownSource = "screening"
+	// StudyAlreadyKnownPriming is a Pre-screened word entering study because the
+	// learner met it in Read text (ADR 0190 §5).
+	StudyAlreadyKnownPriming StudyAlreadyKnownSource = "priming"
 )
 
 // StudyAlreadyKnownEvent is one stored Already-known event. It is never a

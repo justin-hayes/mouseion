@@ -181,7 +181,13 @@ func (s *PostgresStore) studyStream(ctx context.Context, owner, language string,
 // ListCurrentStudyMaterial returns every word's current Study material in the
 // study language.
 func (s *PostgresStore) ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error) {
-	rows, err := sqlcgen.New(s.pool).ListCurrentStudyMaterial(ctx, sqlcgen.ListCurrentStudyMaterialParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	return listCurrentStudyMaterial(ctx, s.queries(), owner, language)
+}
+
+// listCurrentStudyMaterial is ListCurrentStudyMaterial on the caller's query
+// layer, so a transaction reads the material it is about to change.
+func listCurrentStudyMaterial(ctx context.Context, q *sqlcgen.Queries, owner, language string) ([]domain.StudyMaterial, error) {
+	rows, err := q.ListCurrentStudyMaterial(ctx, sqlcgen.ListCurrentStudyMaterialParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {
 		return nil, fmt.Errorf("list study material: %w", err)
 	}

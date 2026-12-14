@@ -41,11 +41,18 @@ type planStore struct {
 	// primerBySpan is the Primer span each asked-for span names, and primerSpan
 	// the last span asked for. primerSignalsErr fails the read. primerLookups
 	// and primerCards are the Lookup counts and card records selection reads.
+	// preScreened is the language's Pre-screened words, keptMaterial the words
+	// whose entry keeps their material, and entered what the entry stored.
 	primerBySpan     map[int]domain.StudyPrimerSignals
 	primerSignalsErr error
 	primerSpan       int
 	primerLookups    map[domain.StudyItem]int64
 	primerCards      []domain.StudyPrimerCardRecord
+	preScreened      []domain.StudyPreScreenedWord
+	preScreenedErr   error
+	keptMaterial     map[domain.StudyItem]bool
+	entered          []domain.StudyItem
+	enteredErr       error
 
 	// The writes the planner made.
 	superseded        []string
@@ -127,6 +134,47 @@ func (s *planStore) IdentityLookupCounts(_ context.Context, _, _ string, identit
 
 func (s *planStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
 	return s.primerCards, nil
+}
+
+func (s *planStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {
+	inStudy := make(map[domain.StudyItem]bool, len(s.progress))
+	for _, word := range s.progress {
+		inStudy[word.StudyItem] = true
+	}
+	words := make([]domain.StudyPreScreenedWord, 0, len(s.preScreened))
+	for _, word := range s.preScreened {
+		if inStudy[word.StudyItem] {
+			word.InStudy = true
+		}
+		words = append(words, word)
+	}
+	return words, s.preScreenedErr
+}
+
+func (s *planStore) RecordStudyPreScreenedEntrances(_ context.Context, _, _ string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
+	if s.enteredErr != nil {
+		return nil, s.enteredErr
+	}
+	entrances := make([]domain.StudyPreScreenedEntrance, 0, len(identities))
+	due := domain.NextStudyDayStart(now)
+	for _, identity := range identities {
+		kept := s.keptMaterial[identity]
+		if !kept {
+			for _, material := range s.material {
+				if material.StudyItem == identity && !slices.Contains(s.superseded, material.ID) {
+					s.superseded = append(s.superseded, material.ID)
+					break
+				}
+			}
+		}
+		s.entered = append(s.entered, identity)
+		entrances = append(entrances, domain.StudyPreScreenedEntrance{StudyItem: identity, MaterialKept: kept})
+		s.progress = append(s.progress, domain.StudyProgress{
+			StudyItem: identity, AwaitingFirstMaterial: true,
+			Memory: domain.StudyMemory{State: domain.StudyStateReview, Due: due},
+		})
+	}
+	return entrances, nil
 }
 
 func (s *planStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
