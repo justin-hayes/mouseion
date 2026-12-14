@@ -269,7 +269,7 @@
       },
       {
        "form": "μίλησε",
-       "lemma": "μιλώ",
+       "lemma": "μιλάω",
        "pos": "VERB",
        "baseline_lemma": "μιλώ",
        "baseline_pos": "VERB",
@@ -278,8 +278,7 @@
         39,
         45
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "αγορά",
@@ -4598,7 +4597,7 @@
       },
       {
        "form": "πω",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -4607,8 +4606,7 @@
         43,
         45
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "έχω",
@@ -5334,7 +5332,7 @@
       },
       {
        "form": "αγαπά",
-       "lemma": "αγαπώ",
+       "lemma": "αγαπάω",
        "pos": "VERB",
        "baseline_lemma": "αγαπώ",
        "baseline_pos": "VERB",
@@ -5343,12 +5341,11 @@
         51,
         56
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ρώτησε",
-       "lemma": "ρωτώ",
+       "lemma": "ρωτάω",
        "pos": "VERB",
        "baseline_lemma": "ρωτώ",
        "baseline_pos": "VERB",
@@ -5357,8 +5354,7 @@
         32,
         38
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Τον",
@@ -6007,7 +6003,7 @@
       },
       {
        "form": "φοβάμαι",
-       "lemma": "φοβούμαι",
+       "lemma": "φοβάμαι",
        "pos": "VERB",
        "baseline_lemma": "φοβούμαι",
        "baseline_pos": "VERB",
@@ -6016,8 +6012,7 @@
         29,
         36
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "σκέφτομαι",
@@ -7706,7 +7701,7 @@
       },
       {
        "form": "λυπάμαι",
-       "lemma": "λυπούμαι",
+       "lemma": "λυπάμαι",
        "pos": "VERB",
        "baseline_lemma": "λυπούμαι",
        "baseline_pos": "VERB",
@@ -7715,8 +7710,7 @@
         52,
         59
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "άργησα",
@@ -9447,7 +9441,7 @@
      "targets": [
       {
        "form": "Περπατώντας",
-       "lemma": "περπατώ",
+       "lemma": "περπατάω",
        "pos": "VERB",
        "baseline_lemma": "περπατώ",
        "baseline_pos": "VERB",
@@ -9456,12 +9450,11 @@
         0,
         11
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τραγουδώντας",
-       "lemma": "τραγουδώ",
+       "lemma": "τραγουδάω",
        "pos": "VERB",
        "baseline_lemma": "τραγουδώ",
        "baseline_pos": "VERB",
@@ -9470,8 +9463,7 @@
         51,
         63
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "σκεφτόταν",
@@ -10630,7 +10622,7 @@
       },
       {
        "form": "μιλούν",
-       "lemma": "μιλώ",
+       "lemma": "μιλάω",
        "pos": "VERB",
        "baseline_lemma": "μιλώ",
        "baseline_pos": "VERB",
@@ -10639,8 +10631,7 @@
         22,
         28
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ζωή",
@@ -11373,7 +11364,7 @@
       },
       {
        "form": "μίλησε",
-       "lemma": "μιλώ",
+       "lemma": "μιλάω",
        "pos": "VERB",
        "baseline_lemma": "μιλώ",
        "baseline_pos": "VERB",
@@ -11382,8 +11373,7 @@
         22,
         28
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       }
      ]
     }
@@ -15336,7 +15326,7 @@
       },
       {
        "form": "αυτιά",
-       "lemma": "αυτί",
+       "lemma": "αφτί",
        "pos": "NOUN",
        "baseline_lemma": "αυτί",
        "baseline_pos": "NOUN",
@@ -15362,7 +15352,7 @@
       },
       {
        "form": "πονούσαν",
-       "lemma": "πονώ",
+       "lemma": "πονάω",
        "pos": "VERB",
        "baseline_lemma": "πονώ",
        "baseline_pos": "VERB",
@@ -15371,8 +15361,7 @@
         21,
         29
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "παιδιού",
@@ -16076,7 +16065,7 @@
       },
       {
        "form": "μην",
-       "lemma": "μην",
+       "lemma": "μη",
        "pos": "PART",
        "baseline_lemma": "μην",
        "baseline_pos": "PART",
@@ -16406,7 +16395,7 @@
       },
       {
        "form": "βοηθήσει",
-       "lemma": "βοηθώ",
+       "lemma": "βοηθάω",
        "pos": "VERB",
        "baseline_lemma": "βοηθώ",
        "baseline_pos": "VERB",
@@ -16415,8 +16404,7 @@
         41,
         49
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "θα",
@@ -17578,7 +17566,7 @@
       },
       {
        "form": "συζητήσουμε",
-       "lemma": "συζητώ",
+       "lemma": "συζητάω",
        "pos": "VERB",
        "baseline_lemma": "συζητώ",
        "baseline_pos": "VERB",
@@ -17587,8 +17575,7 @@
         20,
         31
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       }
      ]
     },
@@ -18038,7 +18025,7 @@
       },
       {
        "form": "χαιρετήσει",
-       "lemma": "χαιρετώ",
+       "lemma": "χαιρετάω",
        "pos": "VERB",
        "baseline_lemma": "χαιρετώ",
        "baseline_pos": "VERB",
@@ -18047,8 +18034,7 @@
         25,
         35
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "περιμέναμε",
@@ -18244,7 +18230,7 @@
      "targets": [
       {
        "form": "Μη",
-       "lemma": "μην",
+       "lemma": "μη",
        "pos": "PART",
        "baseline_lemma": "μην",
        "baseline_pos": "PART",
@@ -18775,7 +18761,7 @@
       {
        "surface": "χάλασε",
        "raw_lemma": "χαλώ",
-       "canonical_lemma": "χαλώ",
+       "canonical_lemma": "χαλάω",
        "pos": "VERB",
        "span": [
         9,
@@ -18896,7 +18882,7 @@
      "targets": [
       {
        "form": "χάλασε",
-       "lemma": "χαλώ",
+       "lemma": "χαλάω",
        "pos": "VERB",
        "baseline_lemma": "χάλω",
        "baseline_pos": "VERB",
@@ -19135,7 +19121,7 @@
       },
       {
        "form": "κολύμπησε",
-       "lemma": "κολυμπώ",
+       "lemma": "κολυμπάω",
        "pos": "VERB",
        "baseline_lemma": "κολυμπώ",
        "baseline_pos": "VERB",
@@ -19144,8 +19130,7 @@
         78,
         87
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       }
      ]
     }
@@ -19338,7 +19323,7 @@
       },
       {
        "form": "ρώτησε",
-       "lemma": "ρωτώ",
+       "lemma": "ρωτάω",
        "pos": "VERB",
        "baseline_lemma": "ρωτώ",
        "baseline_pos": "VERB",
@@ -19347,8 +19332,7 @@
         22,
         28
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Ελένη",
@@ -19536,7 +19520,7 @@
      "targets": [
       {
        "form": "είπε",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -19545,8 +19529,7 @@
         45,
         49
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Όχι",
@@ -19815,7 +19798,7 @@
      "targets": [
       {
        "form": "είπε",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -19824,8 +19807,7 @@
         88,
         92
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ανησυχείς",
@@ -19842,7 +19824,7 @@
       },
       {
        "form": "πούμε",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -19851,8 +19833,7 @@
         116,
         121
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τα",
@@ -21476,7 +21457,7 @@
       },
       {
        "form": "μιλάμε",
-       "lemma": "μιλώ",
+       "lemma": "μιλάω",
        "pos": "VERB",
        "baseline_lemma": "μιλώ",
        "baseline_pos": "VERB",
@@ -21485,8 +21466,7 @@
         16,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "αφορά",
@@ -25798,7 +25778,7 @@
       },
       {
        "form": "άλλως",
-       "lemma": "άλλωσ",
+       "lemma": "αλλιώσ",
        "pos": "ADV",
        "baseline_lemma": "άλλωσ",
        "baseline_pos": "ADV",
@@ -28317,7 +28297,7 @@
       },
       {
        "form": "γεννήθηκε",
-       "lemma": "γεννώ",
+       "lemma": "γεννάω",
        "pos": "VERB",
        "baseline_lemma": "γεννώ",
        "baseline_pos": "VERB",
@@ -28326,8 +28306,7 @@
         37,
         46
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ονόμασαν",
@@ -28370,7 +28349,7 @@
       },
       {
        "form": "μέρα",
-       "lemma": "μέρα",
+       "lemma": "ημέρα",
        "pos": "NOUN",
        "baseline_lemma": "μέρα",
        "baseline_pos": "NOUN",
@@ -28768,7 +28747,7 @@
       },
       {
        "form": "λένε",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -28777,8 +28756,7 @@
         38,
         42
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "χιονίσει",
@@ -29179,7 +29157,7 @@
       },
       {
        "form": "συνάντησε",
-       "lemma": "συναντώ",
+       "lemma": "συναντάω",
        "pos": "VERB",
        "baseline_lemma": "συναντώ",
        "baseline_pos": "VERB",
@@ -29188,8 +29166,7 @@
         18,
         27
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       }
      ]
     }
@@ -34090,7 +34067,7 @@
       },
       {
        "form": "βοηθήσω",
-       "lemma": "βοηθώ",
+       "lemma": "βοηθάω",
        "pos": "VERB",
        "baseline_lemma": "βοηθώ",
        "baseline_pos": "VERB",
@@ -34099,8 +34076,7 @@
         18,
         25
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "δικαστή",
@@ -34744,7 +34720,7 @@
      "targets": [
       {
        "form": "πω",
-       "lemma": "λέγω",
+       "lemma": "λέω",
        "pos": "VERB",
        "baseline_lemma": "λέγω",
        "baseline_pos": "VERB",
@@ -34753,8 +34729,7 @@
         10,
         12
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "παιδί",
@@ -36110,18 +36085,6 @@
    "scope": "target",
    "id": "sb-04",
    "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    73,
-    75
-   ],
-   "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "sb-04",
-   "check": "python",
    "invariant": "upos",
    "defect": "accepted-model-limit",
    "span": [
@@ -36825,18 +36788,6 @@
     6
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "rg-02",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    13,
-    17
-   ],
-   "reason": "πάμε is pending the #3927 doublet policy (ADR 0188 §3, #3950): the form table repairs the pinned model's invented lemma to the dictionary's alt-of headword πάω, and the doublet table maps πάω to the main headword πηγαίνω, the reviewed label. No #3926 ticket owns that identity, so the difference is accepted here until #3950 lands and deletes this record."
   },
   {
    "scope": "target",
