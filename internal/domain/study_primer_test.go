@@ -78,7 +78,6 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 		{name: "held", apply: func(f *StudyPrimerFacts) { f.Held = map[StudyItem]bool{word: true} }, want: false},
 		{name: "Discarded", apply: func(f *StudyPrimerFacts) { f.Discarded = map[StudyItem]bool{word: true} }, want: false},
 		{name: "retired", apply: func(f *StudyPrimerFacts) { f.Retired = map[StudyItem]bool{word: true} }, want: false},
-		{name: "in a batch today", apply: func(f *StudyPrimerFacts) { f.InBatchToday = map[StudyItem]bool{word: true} }, want: false},
 		{name: "material unpreparable", apply: func(f *StudyPrimerFacts) {
 			f.States = map[StudyItem]StudyMaterialState{word: StudyMaterialUnpreparable}
 		}, want: false},
@@ -104,65 +103,47 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 	}
 }
 
-// TestStudyPrimerWordsCarriesWordsAcrossStudyDays holds ADR 0178 §5's
-// card-derived inputs: a first-showing Got it retires a word from priming
-// wherever its card is from; a first Again or an unanswered card holds the word
-// out of the rest of that day's batches but returns it on a later day, while it
-// still qualifies.
-func TestStudyPrimerWordsCarriesWordsAcrossStudyDays(t *testing.T) {
+// TestStudyPrimerWordsCarriesWordsAcrossSessions holds ADR 0178 §5's
+// card-derived input: a first-showing Got it retires a word from priming
+// wherever its card is from; a first Again or an unanswered card does not, so a
+// later session offers the word again while it still qualifies (ADR 0190 §7).
+func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 	t.Parallel()
 	word := studyID("haus")
-	const day, nextDay = "2026-11-25", "2026-11-26"
+	const day = "2026-11-25"
 	tests := []struct {
-		name     string
-		cards    []StudyPrimerCardRecord
-		studyDay string
-		apply    func(*StudyPrimerFacts)
-		want     bool
+		name  string
+		cards []StudyPrimerCardRecord
+		apply func(*StudyPrimerFacts)
+		want  bool
 	}{
 		{
-			name:     "a first-showing Got it retires the word",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeGotIt}},
-			studyDay: nextDay,
+			name:  "a first-showing Got it retires the word",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeGotIt}},
 		},
 		{
-			name:     "a first-showing Again holds the word out of the same day",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
-			studyDay: day,
+			name:  "a first-showing Again returns the word to a later session",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			want:  true,
 		},
 		{
-			name:     "a first-showing Again returns the word on a later day",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
-			studyDay: nextDay,
-			want:     true,
+			name:  "an unanswered card returns the word to a later session",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day}},
+			want:  true,
 		},
 		{
-			name:     "an unanswered card holds the word out of the same day",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day}},
-			studyDay: day,
+			name:  "a returned word is dropped once met",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			apply: func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} },
 		},
 		{
-			name:     "an unanswered card returns the word on a later day",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day}},
-			studyDay: nextDay,
-			want:     true,
+			name:  "a returned word is dropped once in study",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			apply: func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} },
 		},
 		{
-			name:     "a returned word is dropped once met",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
-			studyDay: nextDay,
-			apply:    func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} },
-		},
-		{
-			name:     "a returned word is dropped once in study",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
-			studyDay: nextDay,
-			apply:    func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} },
-		},
-		{
-			name:     "a returned word is dropped once it stops qualifying",
-			cards:    []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
-			studyDay: nextDay,
+			name:  "a returned word is dropped once it stops qualifying",
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
 			apply: func(f *StudyPrimerFacts) {
 				f.States = map[StudyItem]StudyMaterialState{word: StudyMaterialUnpreparable}
 			},
@@ -171,9 +152,9 @@ func TestStudyPrimerWordsCarriesWordsAcrossStudyDays(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			cards := StudyPrimerCardFactsOf(test.cards, test.studyDay)
+			cards := StudyPrimerCardFactsOf(test.cards)
 			facts := primerFacts("haus")
-			facts.Retired, facts.InBatchToday = cards.Retired, cards.InBatchToday
+			facts.Retired = cards.Retired
 			if test.apply != nil {
 				test.apply(&facts)
 			}
@@ -314,8 +295,8 @@ func TestStudyPrimerSessionReportsASpanSession(t *testing.T) {
 // leaves a word whose material is not ready for a later session (ADR 0190 §3).
 func TestStudyPrimerSessionItemsHoldsEveryReadyWord(t *testing.T) {
 	t.Parallel()
-	many := make([]StudyPrimerWord, 0, PrimerBatchSize*3)
-	for i := range PrimerBatchSize * 3 {
+	many := make([]StudyPrimerWord, 0, 30)
+	for i := range 30 {
 		many = append(many, StudyPrimerWord{StudyItem: WordItem("de", "wort", "NOUN", strconv.Itoa(i)), Ready: true})
 	}
 	material := make([]StudyMaterial, 0, len(many))

@@ -8,8 +8,8 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// Priming stands beside Today's Primer batches (ADR 0190 §2-§3, §9; ticket
-// #4028): the Study page links to the span choice with its source Book, a
+// Priming is its own Study surface beside Today (ADR 0190 §1-§3, §9; ticket
+// #4028): Today offers no Primer batch and a Done Today links to Priming, a
 // session serves every ready word in rank order with "N of M" progress, and the
 // learner may leave at any card.
 test.describe('Study Priming', () => {
@@ -17,13 +17,15 @@ test.describe('Study Priming', () => {
     await signIn(page);
     await page.goto('/de/study');
 
-    // Today's own Primer offers still work; declining the day's offers shows
-    // Today's details, where the Priming link is.
-    await expect(page.locator('#study-primer-batch-heading')).toBeVisible();
+    // Today offers no Primer batch. Its New-word batch, if one is on offer,
+    // takes the focus layout; declining it reaches the Done Today.
+    await expect(page.locator('#study-primer-batch-heading')).toHaveCount(0);
     const decline = page.getByRole('button', { name: 'Not today' });
-    for (let i = 0; i < 5 && (await decline.count()) > 0; i++) {
+    if ((await decline.count()) > 0) {
       await decline.first().click();
     }
+    await expect(page.locator('#study-finished')).toBeVisible();
+    await expect(page.locator('#study-done-priming').getByRole('link', { name: 'Priming' })).toBeVisible();
 
     const link = page.locator('#study-priming-link');
     await expect(link).toBeVisible();

@@ -145,12 +145,9 @@ type Store struct {
 	// studyAlreadyKnown is the Already-known events, never grades.
 	studyAlreadyKnown []domain.StudyAlreadyKnownEvent
 	studyLedger       map[string]domain.StudyBatchLedger
-	// studyPrimerBatches and studyPrimerCards are the Today Primer batches
-	// offered and the cards of the ones taken (ADR 0178 §7).
-	// studyPrimerSessions is the Primer sessions started (ADR 0190 §10), whose
-	// cards share studyPrimerCards. studyPrimerSignals is the seeded Primer span
+	// studyPrimerSessions is the Primer sessions started (ADR 0190 §10), and
+	// studyPrimerCards their cards. studyPrimerSignals is the seeded Primer span
 	// per owner and language, empty without one.
-	studyPrimerBatches  []domain.StudyPrimerBatch
 	studyPrimerSessions []domain.StudyPrimerBatch
 	studyPrimerCards    []domain.StudyPrimerCard
 	studyPrimerSignals  map[string]domain.StudyPrimerSignals

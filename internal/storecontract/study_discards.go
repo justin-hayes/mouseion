@@ -82,14 +82,11 @@ func studyDiscardScenarios() []Scenario {
 			haus, hund := studyNoun("haus"), studyNoun("hund")
 			hausMaterial, hundMaterial := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
 			now := studyReportDay
-			const day = "2026-11-25"
-			batch, err := progress.RecordStudyPrimerBatchOffer(owner, Language, day, now)
-			require.NoError(t, err)
-			_, err = progress.TakeStudyPrimerBatch(owner, Language, now, 2, batch.ID, []domain.StudyBatchItem{
+			session, err := progress.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
 				{StudyItem: haus, MaterialID: hausMaterial}, {StudyItem: hund, MaterialID: hundMaterial},
 			})
 			require.NoError(t, err)
-			cards, err := progress.ListStudyPrimerCards(owner, Language, day)
+			cards, err := progress.StudyPrimerSessionCards(owner, Language, session.ID)
 			require.NoError(t, err)
 			require.Len(t, cards, 2)
 
@@ -107,7 +104,7 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
 			stored, err := discards.ListStudyDiscards(owner, Language)
 			require.NoError(t, err)
-			assert.Empty(t, stored, "Undo lifts the discard, so the card returns to its batch")
+			assert.Empty(t, stored, "Undo lifts the discard, so the card returns to its session")
 			listed, err := progress.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, listed, "priming creates no Study progress")

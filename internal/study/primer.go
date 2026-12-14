@@ -140,7 +140,6 @@ func (s *Service) enqueuePrimerSpan(ctx context.Context, owner, language string,
 		Held:       held,
 		Discarded:  discarded,
 		Cards:      records,
-		StudyDay:   domain.StudyDay(s.now()),
 		States:     states,
 	})
 	words := primerPreparableWords(domain.StudyPrimerWords(facts), current, signals.Source)

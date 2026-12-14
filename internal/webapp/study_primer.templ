@@ -1,7 +1,5 @@
 package webapp
 
-import "fmt"
-
 // StudyPrimerCard is a Primer card: the word and its notes, never a sentence. It
 // reuses the focus layout of Today's cards, but not the sentence-bearing card
 // face: the front is the citation headword and the New-word reason, the back the
@@ -86,38 +84,3 @@ templ studyPrimerCardFields(csrf string, view studyPageView) {
 	@studyVisitFields(view)
 }
 
-// StudyPrimerBatchOffer is the day's Primer batch offer: take or decline it with
-// one tap. It comes after the reviews and before New-word batches.
-templ StudyPrimerBatchOffer(csrf string, view studyPageView) {
-	<section class="study-batch study-batch--primer" aria-labelledby="study-primer-batch-heading">
-		<h2 id="study-primer-batch-heading">Primer batch</h2>
-		<p id="study-primer-offer">{ primerBatchOfferText(view.PrimerOffer.Words) }</p>
-		<div class="study-batch__actions">
-			<form method="post" action="/study/primer/batches/take">
-				@studyPrimerBatchFields(csrf, view)
-				<button class="button" type="submit">Learn these words</button>
-			</form>
-			<form method="post" action="/study/primer/batches/decline">
-				@studyPrimerBatchFields(csrf, view)
-				<button class="button button--outline" type="submit">Not today</button>
-			</form>
-		</div>
-	</section>
-}
-
-// studyPrimerBatchFields are the hidden fields both Primer batch forms carry:
-// the CSRF token, the language, the batch and the page visit.
-templ studyPrimerBatchFields(csrf string, view studyPageView) {
-	<input type="hidden" name="csrf_token" value={ csrf }/>
-	<input type="hidden" name="language" value={ view.Language }/>
-	<input type="hidden" name="batch" value={ view.PrimerOffer.BatchID }/>
-	@studyVisitFields(view)
-}
-
-// primerBatchOfferText says how many words the offer holds.
-func primerBatchOfferText(words int) string {
-	if words == 1 {
-		return "1 word from your upcoming reading is ready to learn."
-	}
-	return fmt.Sprintf("%d words from your upcoming reading are ready to learn.", words)
-}
