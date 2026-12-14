@@ -218,7 +218,7 @@ lint-go: go-tmp
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the
 # same target when plugin files change.
-CALIBRE_PLUGIN_RUFF := 0.17.5
+CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
 CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
