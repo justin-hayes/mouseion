@@ -195,6 +195,10 @@ type StudyReportEvidenceStore interface {
 // provider (ADR 0134 §8).
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
+	// EnqueuePrimerPreparation asks for Study material for every unready
+	// qualifying Primer word within span, once per word: the queueing a Primer
+	// session start with a longer span does (ADR 0190 §8).
+	EnqueuePrimerPreparation(ctx context.Context, owner, language string, span int) error
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error

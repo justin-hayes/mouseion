@@ -123,13 +123,6 @@ type primerStore interface {
 	primerSessionStore
 }
 
-// studyPrimerLanguageEligible reports whether a language gets Primer batches:
-// the modern-language provider route only, never a source-evidence language,
-// whose Primer cards are deferred (ADR 0178 §3).
-func studyPrimerLanguageEligible(language string) bool {
-	return !cardpolicy.For(language).SourceEvidence
-}
-
 // studyPrimerOfferView is a Primer batch Today offers: its recorded batch and
 // how many words it holds. The learner takes or declines it with one tap.
 type studyPrimerOfferView struct {
@@ -184,7 +177,7 @@ func (d primerDay) session() primerDay {
 // batch's cards are served whatever the language's Study status is now: the
 // learner started them while Acquiring (ADR 0178 §4, §5).
 func (h *Handler) loadStudyPrimer(r *http.Request, store primerStore, owner string, view *studyPageView, progress []domain.StudyProgress, now time.Time) (bool, error) {
-	if !studyPrimerLanguageEligible(view.Language) {
+	if cardpolicy.For(view.Language).SourceEvidence {
 		// Source-evidence languages' Primer cards are deferred (ADR 0178 §3).
 		return false, nil
 	}
@@ -486,7 +479,7 @@ type primerReadStore interface {
 // recording an offer, so the Study overview's work-left rule can include it. A
 // day at its cap, or a language with no ready Primer word left, holds nothing.
 func (h *Handler) primerToday(ctx context.Context, store primerReadStore, day primerDay, status domain.StudyStatus, progress []domain.StudyProgress) (domain.StudyPrimerToday, error) {
-	if !studyPrimerLanguageEligible(day.Language) {
+	if cardpolicy.For(day.Language).SourceEvidence {
 		return domain.StudyPrimerToday{}, nil
 	}
 	cards, err := h.loadStudyPrimerCards(ctx, store, day)

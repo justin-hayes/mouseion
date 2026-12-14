@@ -866,6 +866,10 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 	}
 }
 
+// EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
+// Priming scenario's materials up front, since it binds no provider or River.
+func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }
+
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.
 func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }

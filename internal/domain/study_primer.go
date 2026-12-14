@@ -58,11 +58,6 @@ const PrimerBatchSize = 10
 // §4).
 const PrimerBatchesPerDay = 2
 
-// PrimerPreparationTarget is how many Primer words in stream order Study keeps
-// material prepared for: about one Study day's Primer offer, so preparation
-// stays one day ahead and no further (ADR 0178 §6).
-const PrimerPreparationTarget = PrimerBatchSize * PrimerBatchesPerDay
-
 // StudyPrimerSignal is one word's facts within the Primer span: how often it
 // comes up there and the position of its first occurrence, as the zero-based
 // index of the word token from the start of the span. The position orders
@@ -345,10 +340,9 @@ func StudyPrimerSourceFingerprint(source StudyPrimerSource) string {
 
 // StudyPrimerTriedWithoutSentence reports whether a word's pending material was
 // tried against exactly this Primer source and found no passing upcoming
-// sentence. The Primer lane then neither counts the word towards
-// PrimerPreparationTarget nor enqueues it until the reading moves. The record is
-// no outcome: the material stays pending, so the word is prepared again once
-// the source changes or Study prepares it from Read text.
+// sentence. The Primer lane then does not enqueue it until the reading moves.
+// The record is no outcome: the material stays pending, so the word is prepared
+// again once the source changes or Study prepares it from Read text.
 func StudyPrimerTriedWithoutSentence(material StudyMaterial, source StudyPrimerSource) bool {
 	return material.State == StudyMaterialPending &&
 		material.ReadingEvidenceFingerprint != "" &&
@@ -445,13 +439,4 @@ func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) 
 		items = append(items, StudyBatchItem{StudyItem: word.StudyItem, MaterialID: id})
 	}
 	return items
-}
-
-// StudyPrimerTargets returns the first PrimerPreparationTarget ranked words:
-// the window one Study day's Primer offer sits in.
-func StudyPrimerTargets(words []StudyPrimerWord) []StudyPrimerWord {
-	if len(words) <= PrimerPreparationTarget {
-		return words
-	}
-	return words[:PrimerPreparationTarget]
 }
