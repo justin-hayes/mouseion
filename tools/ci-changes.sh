@@ -38,7 +38,15 @@ mark_all() {
 classify() {
   local path=$1 reason
   case "$path" in
-    # Documentation and the screenshot-only project are not inputs to any check.
+    # The screenshot project's Compose file is a dependency manifest, so it
+    # runs the browser class (and the Renovate extraction job) rather than the
+    # docs/screenshot class below.
+    e2e/screenshot/compose*.yaml)
+      mark browser
+      echo "screenshot compose manifest: $path" >&2 ;;
+
+    # Documentation and the rest of the screenshot-only project are not inputs
+    # to any check.
     # SECURITY.md precedes *.md deliberately: ShellCheck reports the later arm
     # as unreachable otherwise (SC2221/SC2222), and both match the same paths.
     doc/* | SECURITY.md | *.md | CITATION.cff | LICENSE | e2e/screenshot/*)

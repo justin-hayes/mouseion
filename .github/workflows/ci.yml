@@ -512,6 +512,47 @@ jobs:
       - name: Validate the Renovate config
         run: renovate-config-validator --no-global --strict renovate.json5
 
+  renovate-extract:
+    name: Renovate extraction check
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build == 'true' || needs.changes.outputs.browser == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      image: renovate/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
+      options: --user root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run extract-only dry run
+        env:
+          LOG_FORMAT: json
+          LOG_LEVEL: info
+        run: |
+          mkdir -p .tmp
+          renovate --platform=local --dry-run=extract > .tmp/renovate-extract.json 2>&1
+      - name: Extract dependencies and compare
+        run: |
+          node -e '
+            const lines = require("fs").readFileSync(".tmp/renovate-extract.json", "utf8").split("\n");
+            const line = lines.reverse().find(l => l.includes("\"msg\":\"Extracted dependencies\""));
+            if (!line) { console.error("no \"Extracted dependencies\" log line — extraction failed or Renovate ignored dryRun"); process.exit(1); }
+            const { packageFiles } = JSON.parse(line);
+            for (const [manager, files] of Object.entries(packageFiles || {}))
+              for (const f of files)
+                for (const dep of f.deps || []) {
+                  if (dep.currentValue == null && dep.currentDigest == null) continue;
+                  console.log([manager, f.packageFile, dep.depName ?? dep.packageName].join("\t"));
+                }
+          ' > .tmp/extracted.tsv
+          test -s .tmp/extracted.tsv
+          grep -q $'regex\t.github/workflows/ci.yml\tmcr.microsoft.com/playwright' .tmp/extracted.tsv \
+            && echo "Playwright image extracted natively" \
+            || echo "Playwright image not extracted natively; #3998 adds its regex manager"
+          tools/renovate-extract-check.sh tools/renovate-expected.txt tools/renovate-extract-allowlist.txt < .tmp/extracted.tsv
+
   golangci:
     name: Go lint
     needs: changes
