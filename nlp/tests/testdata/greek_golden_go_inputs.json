@@ -64,7 +64,7 @@
     45
    ],
    "raw_lemma": "μιλώ",
-   "canonical_lemma": "μιλώ"
+   "canonical_lemma": "μιλάω"
   },
   {
    "id": "wp-01",
@@ -937,7 +937,7 @@
     45
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "vi-06",
@@ -1054,7 +1054,7 @@
     56
    ],
    "raw_lemma": "αγαπώ",
-   "canonical_lemma": "αγαπώ"
+   "canonical_lemma": "αγαπάω"
   },
   {
    "id": "vi-08",
@@ -1063,7 +1063,7 @@
     38
    ],
    "raw_lemma": "ρωτώ",
-   "canonical_lemma": "ρωτώ"
+   "canonical_lemma": "ρωτάω"
   },
   {
    "id": "vi-08",
@@ -1180,7 +1180,7 @@
     36
    ],
    "raw_lemma": "φοβούμαι",
-   "canonical_lemma": "φοβούμαι"
+   "canonical_lemma": "φοβάμαι"
   },
   {
    "id": "mp-02",
@@ -1504,7 +1504,7 @@
     59
    ],
    "raw_lemma": "λυπούμαι",
-   "canonical_lemma": "λυπούμαι"
+   "canonical_lemma": "λυπάμαι"
   },
   {
    "id": "mp-07",
@@ -1792,7 +1792,7 @@
     11
    ],
    "raw_lemma": "περπατώ",
-   "canonical_lemma": "περπατώ"
+   "canonical_lemma": "περπατάω"
   },
   {
    "id": "pt-04",
@@ -1801,7 +1801,7 @@
     63
    ],
    "raw_lemma": "τραγουδώ",
-   "canonical_lemma": "τραγουδώ"
+   "canonical_lemma": "τραγουδάω"
   },
   {
    "id": "pt-04",
@@ -2026,7 +2026,7 @@
     28
    ],
    "raw_lemma": "μιλώ",
-   "canonical_lemma": "μιλώ"
+   "canonical_lemma": "μιλάω"
   },
   {
    "id": "na-01",
@@ -2188,7 +2188,7 @@
     28
    ],
    "raw_lemma": "μιλώ",
-   "canonical_lemma": "μιλώ"
+   "canonical_lemma": "μιλάω"
   },
   {
    "id": "na-04",
@@ -2872,7 +2872,7 @@
     8
    ],
    "raw_lemma": "αυτί",
-   "canonical_lemma": "αυτί"
+   "canonical_lemma": "αφτί"
   },
   {
    "id": "ct-06",
@@ -2890,7 +2890,7 @@
     29
    ],
    "raw_lemma": "πονώ",
-   "canonical_lemma": "πονώ"
+   "canonical_lemma": "πονάω"
   },
   {
    "id": "ct-06",
@@ -3016,7 +3016,7 @@
     23
    ],
    "raw_lemma": "μην",
-   "canonical_lemma": "μην"
+   "canonical_lemma": "μη"
   },
   {
    "id": "fw-01",
@@ -3106,7 +3106,7 @@
     49
    ],
    "raw_lemma": "βοηθώ",
-   "canonical_lemma": "βοηθώ"
+   "canonical_lemma": "βοηθάω"
   },
   {
    "id": "fw-02",
@@ -3313,7 +3313,7 @@
     31
    ],
    "raw_lemma": "συζητώ",
-   "canonical_lemma": "συζητώ"
+   "canonical_lemma": "συζητάω"
   },
   {
    "id": "fw-05",
@@ -3376,7 +3376,7 @@
     35
    ],
    "raw_lemma": "χαιρετώ",
-   "canonical_lemma": "χαιρετώ"
+   "canonical_lemma": "χαιρετάω"
   },
   {
    "id": "fw-06",
@@ -3412,7 +3412,7 @@
     2
    ],
    "raw_lemma": "μην",
-   "canonical_lemma": "μην"
+   "canonical_lemma": "μη"
   },
   {
    "id": "fw-07",
@@ -3466,7 +3466,7 @@
     7
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "sb-01",
@@ -3583,7 +3583,7 @@
     87
    ],
    "raw_lemma": "κολυμπώ",
-   "canonical_lemma": "κολυμπώ"
+   "canonical_lemma": "κολυμπάω"
   },
   {
    "id": "sb-03",
@@ -3601,7 +3601,7 @@
     28
    ],
    "raw_lemma": "ρωτώ",
-   "canonical_lemma": "ρωτώ"
+   "canonical_lemma": "ρωτάω"
   },
   {
    "id": "sb-03",
@@ -3619,7 +3619,7 @@
     49
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "sb-03",
@@ -3655,7 +3655,7 @@
     92
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "sb-03",
@@ -3673,7 +3673,7 @@
     121
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "sb-03",
@@ -3754,7 +3754,7 @@
     75
    ],
    "raw_lemma": "κα",
-   "canonical_lemma": "κα"
+   "canonical_lemma": "κυρία"
   },
   {
    "id": "sb-04",
@@ -3988,7 +3988,7 @@
     22
    ],
    "raw_lemma": "μιλώ",
-   "canonical_lemma": "μιλώ"
+   "canonical_lemma": "μιλάω"
   },
   {
    "id": "sb-06",
@@ -4807,7 +4807,7 @@
     73
    ],
    "raw_lemma": "άλλως",
-   "canonical_lemma": "άλλωσ"
+   "canonical_lemma": "αλλιώσ"
   },
   {
    "id": "or-08",
@@ -5203,7 +5203,7 @@
     46
    ],
    "raw_lemma": "γεννώ",
-   "canonical_lemma": "γεννώ"
+   "canonical_lemma": "γεννάω"
   },
   {
    "id": "pn-05",
@@ -5239,7 +5239,7 @@
     61
    ],
    "raw_lemma": "μέρα",
-   "canonical_lemma": "μέρα"
+   "canonical_lemma": "ημέρα"
   },
   {
    "id": "pn-06",
@@ -5302,7 +5302,7 @@
     42
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "pn-06",
@@ -5392,7 +5392,7 @@
     27
    ],
    "raw_lemma": "συναντώ",
-   "canonical_lemma": "συναντώ"
+   "canonical_lemma": "συναντάω"
   },
   {
    "id": "mw-01",
@@ -6157,7 +6157,7 @@
     25
    ],
    "raw_lemma": "βοηθώ",
-   "canonical_lemma": "βοηθώ"
+   "canonical_lemma": "βοηθάω"
   },
   {
    "id": "rg-04",
@@ -6292,7 +6292,7 @@
     12
    ],
    "raw_lemma": "λέγω",
-   "canonical_lemma": "λέγω"
+   "canonical_lemma": "λέω"
   },
   {
    "id": "rg-06",
