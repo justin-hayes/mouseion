@@ -31,8 +31,9 @@ How to build, test, and change Mouseion. For running an installation, see the
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
-([ADR 0089](adr/0089-nlp-python-dependency-locking.md)). `make setup` needs uv
-`0.13.14` on PATH; CI and the NLP image pin the same version.
+([ADR 0089](adr/0089-nlp-python-dependency-locking.md)). `make setup` installs
+the uv that mise pins through `make tools`; CI and the NLP image use the same
+uv version.
 
 ```sh
 GO_BIN_DIR="$(go env GOBIN 2>/dev/null)"
@@ -866,7 +867,7 @@ a digest-pinned Playwright image that already contains the browsers and their
 system libraries, so they do not install APT packages or download browsers
 ([e2e/README.md](../e2e/README.md) describes the pin and its coupling to the
 locked `@playwright/test` version). Each job
-starts from a clean machine and restores Go, uv, npm, and golangci-lint
+starts from a clean machine and restores Go, npm, and golangci-lint
 dependencies from GitHub Actions caches keyed on the corresponding lock files.
 A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
@@ -1079,7 +1080,7 @@ changes its line.
 | `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Changing the `grpcio-tools` version check in the Makefile's `gen` target and the `Set up protoc` version in `ci.yml` to the new versions, then `make setup` and `make gen`, reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
 | `templ` | the `github.com/a-h/templ` module and `TEMPL_VERSION` in the Makefile | Checking the release's minimum Go version against the `go` directive, then `make templ` and committing the regenerated `internal/webapp/*_templ.go`. Until then the build fails on the committed views. |
 | `playwright` | `@playwright/test` and the `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml` | Nothing extra: see [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". |
-| `uv` | `uv` in `mise.toml` and the `version` of each `astral-sh/setup-uv` step | Changing `UV_VERSION` in the Makefile and the `uv==` pin in `nlp/Dockerfile` to match (see "Manual bumps"). |
+| `uv` | `uv` in `mise.toml` | Changing the `uv==` pin in `nlp/Dockerfile` to match (see "Manual bumps"). |
 | `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay below 1.28 (see "Holds"). |
 
 Each group waits until both sides have an update (`minimumGroupSize`), so a
@@ -1132,11 +1133,12 @@ as listed.
   a newer Go release, in the standard library or toolchain, is cleared the same
   way. A patch raise inside 1.27 arrives as a normal `go-toolchain` pull
   request.
+- **NLP image uv** (the `uv==` pin in `nlp/Dockerfile`): the image installs uv
+  before syncing the lock, so the pin stays; keep it equal to `uv` in
+  `mise.toml`.
 - **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
   of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
   mise update lands:
-  - `UV_VERSION` in the Makefile (checked by `make setup`) and the `uv==` pin
-    in `nlp/Dockerfile`, for `uv`;
   - `SQLC_VERSION` in the Makefile and `sqlc-version` in `ci.yml`, for `sqlc`
     (then `make sqlc` and review the `gen/sqlc` diff);
   - `GOLANGCI_LINT_VERSION` in the Makefile, for `golangci-lint` (then

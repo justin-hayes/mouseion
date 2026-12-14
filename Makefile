@@ -56,17 +56,10 @@ GOLANGCI_LINT_ARGS ?=
 go-tmp: templ-if-installed
 	mkdir -p $(GOTMPDIR)
 
-# uv is pinned because its lock output is part of the reproducible install. CI and
-# the NLP image pin the same version (ADR 0089).
-UV_VERSION := 0.13.14
-
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
-setup:
-	@test "$$($(UV) --version 2>/dev/null | cut -d' ' -f2)" = "$(UV_VERSION)" || { \
-		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update $(UV_VERSION) or pip install uv==$(UV_VERSION)).\n' >&2; \
-		exit 1; \
-	}
+setup: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+setup: tools
 	UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python 3.13 --locked --no-build --group dev
 
 build: go-tmp
@@ -222,7 +215,8 @@ CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
 CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
-calibre-plugin-check:
+calibre-plugin-check: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+calibre-plugin-check: tools
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
 	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
@@ -245,7 +239,8 @@ KOREADER_PLUGIN_LUACHECK := 1.2.0-1
 KOREADER_PLUGIN_DKJSON := 2.8-1
 KOREADER_PLUGIN_LUA_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/mouseion/koreader-lua-$(KOREADER_PLUGIN_LUAJIT)-$(KOREADER_PLUGIN_LUAROCKS)-$(KOREADER_PLUGIN_BUSTED)-$(KOREADER_PLUGIN_LUACHECK)-$(KOREADER_PLUGIN_DKJSON)
 
-koreader-plugin-setup:
+koreader-plugin-setup: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+koreader-plugin-setup: tools
 	@test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
 		set -e; \
 		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
@@ -275,7 +270,8 @@ koreader-plugin-check: koreader-plugin-setup
 COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
-python-complexity:
+python-complexity: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+python-complexity: tools
 	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 # First-party JavaScript is linted and format-checked by the pinned Biome
@@ -524,8 +520,8 @@ check-mise-bootstrap:
 
 # Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
 # golangci-lint, Biome, ShellCheck and Tailwind, from the committed mise.lock.
-# A no-op once installed. No existing target depends on it yet; the cutover
-# spec's targets adopt the PATH prefix below.
+# A no-op once installed. Targets that run a mise tool depend on it and adopt
+# the PATH prefix below.
 #
 # MISE_LOCKED_SCOPES=project keeps the completeness proof to this project's
 # tools. mise otherwise installs the contributor's global config too, whose
@@ -539,11 +535,20 @@ tools:
 	MISE_LOCKED_SCOPES=project MISE_LOCKED_VERIFY_PROVENANCE=1 bin/mise install --locked
 
 # Bin directories of the tools mise installs, colon-separated with one trailing
-# colon, ready to prepend to PATH. A target that adopts it declares
-# `PATH := $(MISE_BIN_PATHS)$(PATH)`. Deferred (`=`), so the shell call runs
-# only when a target that uses it is built — never at parse time — and `make
-# adrs` and every mise-free target work with mise absent from PATH.
+# colon, ready to prepend to PATH. A target that needs mise tools depends on
+# `tools` and declares:
+#   target: tools
+#   target: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+# `private` keeps the path off prerequisites (they keep the original PATH and
+# may stay mise-free), while the target's recipes, scripts and sub-makes still
+# receive it. Deferred (`=`), so the shell call runs only when a target that
+# needs it is built — never at parse time — and `make adrs` and every mise-free
+# target work with mise absent from PATH.
 MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
+
+# The environment's PATH captured once, so a target-specific recursive PATH
+# can prepend mise's tool directories without referring to itself.
+ORIGINAL_PATH := $(PATH)
 
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
@@ -594,7 +599,8 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	uv lock --project nlp --check
 	git diff --exit-code
 
@@ -625,12 +631,14 @@ verify-classical-manifest: go-tmp
 STUDY_FREQUENCY_WORDFREQ := 3.1.1
 STUDY_FREQUENCY_UV := $(UV) run --no-project --python 3.13 --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
 
-study-frequency-tables:
+study-frequency-tables: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+study-frequency-tables: tools
 	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
 
 # Fails when the committed tables differ from the generator's output for the
 # pinned version. Run it after changing the script or its cutoff.
-verify-study-frequency-tables:
+verify-study-frequency-tables: private export PATH = $(MISE_BIN_PATHS)$(ORIGINAL_PATH)
+verify-study-frequency-tables: tools
 	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py --check
 
 # Construction release check (ADR 0123): fetches and verifies the pinned OGA

@@ -14,8 +14,6 @@ github-actions	.github/workflows/ci.yml	actions/download-artifact
 github-actions	.github/workflows/ci.yml	actions/setup-go
 github-actions	.github/workflows/ci.yml	actions/setup-node
 github-actions	.github/workflows/ci.yml	actions/upload-artifact
-github-actions	.github/workflows/ci.yml	astral-sh/setup-uv
-github-actions	.github/workflows/ci.yml	astral-sh/uv
 github-actions	.github/workflows/ci.yml	node
 github-actions	.github/workflows/ci.yml	renovate/renovate
 github-actions	.github/workflows/ci.yml	sqlc-dev/setup-sqlc
@@ -26,8 +24,6 @@ github-actions	.github/workflows/sonarqube.yml	SonarSource/sonarqube-scan-action
 github-actions	.github/workflows/sonarqube.yml	actions/cache
 github-actions	.github/workflows/sonarqube.yml	actions/checkout
 github-actions	.github/workflows/sonarqube.yml	actions/setup-go
-github-actions	.github/workflows/sonarqube.yml	astral-sh/setup-uv
-github-actions	.github/workflows/sonarqube.yml	astral-sh/uv
 github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint
 github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint-action
 github-actions	.github/workflows/sonarqube.yml	ubuntu
