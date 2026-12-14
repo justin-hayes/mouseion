@@ -169,7 +169,7 @@ func TestExecuteIdiomCommandSamplesAReadyBookAndWritesNothing(t *testing.T) {
 		return idiomStubAnswer{translation: "capable", gloss: "capable"}
 	})
 	environment := reviewEnvironment{Client: client, ProviderClient: client, Provider: idiomTestProviderMetadata()}
-	open := func() (reviewEnvironment, error) { return environment, nil } //nolint:unparam // the opener seam returns an error.
+	open := func() (reviewEnvironment, error) { return environment, nil }
 
 	path := filepath.Join(t.TempDir(), "idiom-review.md")
 	parse := func() reviewCommandOptions {

@@ -8,7 +8,7 @@ ENV HF_HOME=/opt/huggingface
 # is read the same way everywhere, and it is removed once the environment exists.
 ENV UV_PYTHON_DOWNLOADS=never
 COPY nlp/pyproject.toml nlp/uv.lock ./nlp/
-RUN python -m pip install --no-cache-dir --only-binary :all: uv==0.13.0 && \
+RUN python -m pip install --no-cache-dir --only-binary :all: uv==0.13.14 && \
     UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --project /src/nlp --locked --no-build --no-dev && \
     python -m pip uninstall -y uv
 ENV PATH=/opt/venv/bin:$PATH
