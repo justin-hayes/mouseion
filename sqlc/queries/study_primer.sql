@@ -176,4 +176,3 @@ UPDATE study_primer_card AS card
    SET first_answer = NULL, first_answered_at = NULL, updated_at = sqlc.arg('now')::timestamptz
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
    AND card.first_answer = 'already-known' AND card.got_it_at IS NULL;
-
