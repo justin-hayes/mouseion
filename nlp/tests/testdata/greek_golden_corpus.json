@@ -9858,8 +9858,7 @@
         3,
         17
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τρέχοντος",
@@ -35759,7 +35758,7 @@
     3,
     17
    ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
+   "reason": "ενδιαφερόμενος is absent from the pinned Dictionary index, so the closed participle list of ADR 0188 §4 cannot give the token its reviewed headword; the reviewed label stands as an accepted dictionary limit."
   },
   {
    "scope": "target",

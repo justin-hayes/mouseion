@@ -216,7 +216,7 @@ def test_render_reports_a_per_row_verdict() -> None:
     ) in report
 
 
-def test_committed_report_measures_the_real_book() -> None:
+def test_committed_report_exists_with_provenance() -> None:
     """The script's default output is the committed evidence report."""
     report = Path("doc/evidence/greek-participle-recovery-precision.md")
     if not report.is_file():

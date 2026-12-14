@@ -1,5 +1,6 @@
 import json
 import logging
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -3824,6 +3825,12 @@ def test_greek_participle_loader_rejects_a_malformed_list(
         load_greek_participle_headwords(path)
 
 
+def _unaccented(value: str) -> str:
+    """Return a value without combining marks, for the suffix check."""
+    decomposed = unicodedata.normalize("NFD", value)
+    return "".join(character for character in decomposed if unicodedata.category(character) != "Mn")
+
+
 def test_greek_participle_headword_evidence_covers_the_closed_list() -> None:
     """Every committed participle headword carries its dictionary evidence."""
     document = json.loads(
@@ -3844,7 +3851,11 @@ def test_greek_participle_headword_evidence_covers_the_closed_list() -> None:
     for row in records.values():
         assert row["upos"] in producer_module.GREEK_LEMMA_REPAIR_UPOS
         assert row["senses"], row["headword"]
+        assert _unaccented(row["headword"]).endswith("μενοσ"), row["headword"]
         assert row["headword"] in row["forms"], row["headword"]
+        assert any(
+            "participle" in {tag.casefold() for tag in sense["tags"]} for sense in row["senses"]
+        ), row["headword"]
         for sense in row["senses"]:
             assert sense["gloss"], row["headword"]
             assert not ({"form-of", "alt-of"} & {tag.casefold() for tag in sense["tags"]})
@@ -3912,7 +3923,7 @@ def test_greek_participle_recovery_keeps_the_upos_of_an_adjective_tag() -> None:
     """The analyzer's ADJ survives; the list only rewrites the canonical lemma."""
     sentence = _greek_stub_sentence(
         "κουρασμένος",
-        [token("κουρασμένος", word("κουρασμένος", "κουρασμένοσ", "ADJ", None, 0, 11))],
+        [token("κουρασμένος", word("κουρασμένος", "κουράζω", "ADJ", None, 0, 11))],
     )
 
     assert (sentence.tokens[0].canonical_lemma, sentence.tokens[0].pos) == (

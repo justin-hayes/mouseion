@@ -102,7 +102,7 @@ def records_by_headword(records: list[dict]) -> dict[str, dict]:
     return {record["headword"]: record for record in records}
 
 
-def test_a_participle_headword_with_its_own_sense_is_listed(monkeypatch, tmp_path: Path) -> None:
+def test_a_participle_headword_with_its_own_sense_is_listed(tmp_path: Path) -> None:
     module = load_script()
 
     records = records_by_headword(derive(module, tmp_path))
@@ -115,7 +115,7 @@ def test_a_participle_headword_with_its_own_sense_is_listed(monkeypatch, tmp_pat
     ]
 
 
-def test_a_form_of_only_participle_stays_with_its_verb(monkeypatch, tmp_path: Path) -> None:
+def test_a_form_of_only_participle_stays_with_its_verb(tmp_path: Path) -> None:
     module = load_script()
 
     records = records_by_headword(derive(module, tmp_path))
@@ -124,7 +124,7 @@ def test_a_form_of_only_participle_stays_with_its_verb(monkeypatch, tmp_path: Pa
     assert "γραμμένοσ" not in records, "a participle tag is required, not any adjective"
 
 
-def test_an_alt_of_only_participle_is_not_an_own_sense(monkeypatch, tmp_path: Path) -> None:
+def test_an_alt_of_only_participle_is_not_an_own_sense(tmp_path: Path) -> None:
     module = load_script()
 
     records = records_by_headword(derive(module, tmp_path))
@@ -132,7 +132,7 @@ def test_an_alt_of_only_participle_is_not_an_own_sense(monkeypatch, tmp_path: Pa
     assert "αγγισμένοσ" not in records
 
 
-def test_the_headword_covers_its_inflected_forms(monkeypatch, tmp_path: Path) -> None:
+def test_the_headword_covers_its_inflected_forms(tmp_path: Path) -> None:
     module = load_script()
 
     records = records_by_headword(derive(module, tmp_path))
@@ -141,7 +141,7 @@ def test_the_headword_covers_its_inflected_forms(monkeypatch, tmp_path: Path) ->
     assert records["αγαπημένοσ"]["forms"] == ["αγαπημένη", "αγαπημένοσ"]
 
 
-def test_a_form_naming_two_headwords_is_not_mapped(monkeypatch, tmp_path: Path) -> None:
+def test_a_form_naming_two_headwords_is_not_mapped(tmp_path: Path) -> None:
     module = load_script()
     index = tmp_path / "index.sqlite"
     build_index(index)

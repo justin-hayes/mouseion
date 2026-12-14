@@ -33,6 +33,9 @@ COUNT_TABLE_RULE = "| --- | ---: |"
 # analyzer canonical lemma). The verdicts are part of the committed evidence,
 # bound to the reviewed sample's hash; a regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[int, str, str]] = frozenset()
+# The reviewed local copy's SHA-256. The generator writes the measured hash into
+# the report; a different input is measured but never claims a verdict.
+REVIEWED_CORPUS_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,7 @@ class _Tally:
     """Running counts and rows accumulated while measuring one corpus."""
 
     form_counts: Counter[str] = field(default_factory=Counter)
+    form_displays: dict[str, str] = field(default_factory=dict)
     headword_counts: Counter[str] = field(default_factory=Counter)
     lemma_pairs: Counter[tuple[str, str]] = field(default_factory=Counter)
     rows: list[Recovery] = field(default_factory=list)
@@ -118,6 +122,7 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
             )
             tally.rows.append(row)
             tally.form_counts[surface.casefold()] += 1
+            tally.form_displays.setdefault(surface.casefold(), surface)
             tally.headword_counts[headword] += 1
             if headword != analyzer_lemma:
                 tally.lemma_pairs[(analyzer_lemma, headword)] += 1
@@ -134,7 +139,9 @@ def measure(  # noqa: PLR0913 - the corpus, recovery rows and review inputs are 
         citation_count=sum(row.rule == "citation" for row in tally.rows),
         inflected_form_count=sum(row.rule == "inflected-form" for row in tally.rows),
         headword_counts=tuple(sorted(tally.headword_counts.items())),
-        form_counts=tuple(sorted(tally.form_counts.items())),
+        form_counts=tuple(
+            (tally.form_displays[form], count) for form, count in sorted(tally.form_counts.items())
+        ),
         lemma_pairs=tuple(
             (analyzer, headword, count)
             for (analyzer, headword), count in sorted(tally.lemma_pairs.items())
@@ -357,8 +364,3 @@ def run(input_path: Path, output_path: Path) -> int:
     output_path.write_text(report, encoding="utf-8")
     print(f"Wrote {output_path}")
     return EXIT_OK
-
-
-# The reviewed local copy's SHA-256. The generator writes the measured hash into
-# the report; set this after the first reviewed run binds the verdicts.
-REVIEWED_CORPUS_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
