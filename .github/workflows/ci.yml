@@ -365,21 +365,6 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: make check-templ-fmt
 
-      # GitHub's release-download redirect has intermittently returned 504 on
-      # shared runners. The API asset download used by gh stays healthy, so this
-      # step resolves the pinned upstream archive there instead of through the
-      # release redirect. The extracted binary is the same pinned release.
-      - name: Set up protoc
-        if: needs.changes.outputs.generated == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download v29.3 --repo protocolbuffers/protobuf \
-            --pattern protoc-29.3-linux-x86_64.zip --dir "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/protoc-29.3-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
-          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/protoc/bin/protoc" --version
-
       - name: Generate protobuf code
         if: needs.changes.outputs.generated == 'true'
         run: make gen
