@@ -271,12 +271,7 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 	// splits one written word into two (*d'accord* is *d'* *accord*), and the
 	// written headword's words for its maximum, because a contraction expands
 	// without lengthening it (*au* is *à* *le*).
-	writtenWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
-	if entry.Language == "fr" {
-		if len(entry.matchingWords()) < minWords || writtenWords > frenchMaxWords {
-			return Candidate{}, false
-		}
-	} else if writtenWords < minWords || writtenWords > maxWords {
+	if !withinWordBounds(entry) {
 		return Candidate{}, false
 	}
 	words := entry.matchingWords()
@@ -315,6 +310,16 @@ func matchEntry(parameters Parameters, tokens []Token, entry Entry) (Candidate, 
 			Version:        entry.Version,
 		},
 	}, true
+}
+
+// withinWordBounds reports whether the entry's word count is inside the bounds
+// matching reads it with (see matchEntry).
+func withinWordBounds(entry Entry) bool {
+	writtenWords := len(strings.Fields(entry.Headword)) - len(entry.Placeholders)
+	if entry.Language == "fr" {
+		return len(entry.matchingWords()) >= minWords && writtenWords <= frenchMaxWords
+	}
+	return writtenWords >= minWords && writtenWords <= maxWords
 }
 
 // matchVerbDependents matches a verb-anchored German headword. The last word is
