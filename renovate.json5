@@ -112,6 +112,14 @@
       datasourceTemplate: "github-releases",
       extractVersionTemplate: "^v(?<version>.+)$",
     },
+    {
+      customType: "regex",
+      description: "templ CLI version in the Makefile (go datasource); finished by regenerating the views",
+      managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["TEMPL_VERSION := (?<currentValue>v[0-9][0-9A-Za-z.-]*)\\n"],
+      depNameTemplate: "github.com/a-h/templ",
+      datasourceTemplate: "go",
+    },
   ],
   packageRules: [
     // Per-manager minor+patch groups, using Dependabot's group names.
@@ -142,6 +150,16 @@
       // LuaJIT digest updates are not held by minimumReleaseAge.
       matchDepNames: ["LuaJIT/LuaJIT"],
       minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
+    // The templ module in go.mod and the Makefile's CLI version move together:
+    // the Makefile's make templ refuses to run when they differ. minimumGroupSize
+    // waits for both updates, so the pair cannot split. A maintainer finishes the
+    // PR by running make templ (regenerating the committed internal/webapp/*_templ.go).
+    {
+      description: "templ module + Makefile CLI move together; finish with make templ (the committed internal/webapp/*_templ.go is regenerated)",
+      matchDepNames: ["github.com/a-h/templ"],
+      groupName: "templ",
+      minimumGroupSize: 2,
     },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.
     {

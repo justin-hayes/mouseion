@@ -6,6 +6,5 @@
 # deletes this file. ADR 0189 section 7.
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	complexipy
-regex	Makefile	github.com/a-h/templ
 regex	Makefile	pytest
 regex	Makefile	ruff
