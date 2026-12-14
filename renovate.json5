@@ -192,12 +192,24 @@
       matchDepNames: [
         "protoc",
         "google.golang.org/protobuf",
+        // The gRPC Go generator also changes gen/go, so it needs make gen too.
+        "google.golang.org/grpc/cmd/protoc-gen-go-grpc",
         "protobuf",
         "grpcio",
         "grpcio-tools",
       ],
       groupName: "protobuf-family",
       minimumGroupSize: 2,
+      // One pull request for every update type: grpcio-tools minors require
+      // new protobuf majors, so a major/minor split leaves both unresolvable.
+      separateMajorMinor: false,
+    },
+    {
+      // mise's github: backend reads release tags (v4.3.5); without this,
+      // Renovate writes the tag into mise.toml, which needs an exact version.
+      matchManagers: ["mise"],
+      matchDepNames: ["github:tailwindlabs/tailwindcss"],
+      extractVersion: "^v(?<version>.+)$",
     },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.
     {
