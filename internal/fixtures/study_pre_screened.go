@@ -175,13 +175,6 @@ func (s *Store) currentStudyMaterialLocked(owner string, identity domain.StudyIt
 // their due times in.
 func sortPreScreenedWords(words []domain.StudyPreScreenedWord) {
 	sort.SliceStable(words, func(i, j int) bool {
-		a, b := words[i].StudyItem, words[j].StudyItem
-		if a.CanonicalLemma != b.CanonicalLemma {
-			return a.CanonicalLemma < b.CanonicalLemma
-		}
-		if a.UPOS != b.UPOS {
-			return a.UPOS < b.UPOS
-		}
-		return a.LexicalDiscriminator < b.LexicalDiscriminator
+		return domain.StudyItemBefore(words[i].StudyItem, words[j].StudyItem)
 	})
 }

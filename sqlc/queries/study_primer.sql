@@ -53,6 +53,16 @@ SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
 SELECT * FROM study_primer_card
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
+-- name: RevealStudyPrimerCard :execrows
+-- Records that a Primer card's front was turned, so its Gloss stays shown and
+-- Already known is refused afterwards (ADR 0190 §5, §10). Only an unanswered
+-- card is turned; a repeat keeps the first turn's time.
+UPDATE study_primer_card AS card
+   SET revealed_at = COALESCE(card.revealed_at, sqlc.arg('revealed_at')::timestamptz),
+       updated_at = sqlc.arg('revealed_at')::timestamptz
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
+   AND card.first_answer IS NULL AND card.got_it_at IS NULL;
+
 -- name: ListStudyPrimerAlreadyKnownIdentities :many
 -- The given words whose Primer card first answer is Already known: the raw
 -- answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
@@ -218,15 +228,16 @@ UPDATE study_primer_card AS card
 -- name: PreScreenStudyPrimerCard :execrows
 -- Records a Primer card's first answer Already known, which pre-screens the
 -- word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
--- first-answered time and no Got it, so a card already turned and answered, or
--- answered at all, changes no row. got_it_at stays null: Already known completes
--- the card without it.
+-- first-answered time, no Got it and no recorded turn, so a card already turned
+-- and answered, or answered at all, changes no row. got_it_at stays null:
+-- Already known completes the card without it.
 UPDATE study_primer_card AS card
    SET first_answer = 'already-known',
        first_answered_at = sqlc.arg('answered_at')::timestamptz,
        updated_at = sqlc.arg('answered_at')::timestamptz
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
-   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL;
+   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
+   AND card.revealed_at IS NULL;
 
 -- name: ClearStudyPrimerCardFirstAnswer :execrows
 -- Undo of an Already-known first answer: clears the answer and its time

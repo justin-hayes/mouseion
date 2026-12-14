@@ -326,11 +326,31 @@ func (s *Store) PreScreenStudyPrimerCard(_ context.Context, owner, language, car
 	if card == nil || card.Language != language {
 		return errNotFound
 	}
-	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() {
+	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() || !card.RevealedAt.IsZero() {
 		return domain.ErrStudyStale
 	}
 	card.FirstAnswer = domain.StudyPrimerAnswerAlreadyKnown
 	card.FirstAnsweredAt = now.UTC()
+	return nil
+}
+
+// RevealStudyPrimerCard records that the learner turned a card's front, so the
+// back stays shown and Already known is refused afterwards (ADR 0190 §5, §10).
+// Only an unanswered card is turned; a repeat keeps the first turn's time.
+func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return errNotFound
+	}
+	if card.FirstAnswer != "" || !card.GotItAt.IsZero() {
+		return domain.ErrStudyStale
+	}
+	if card.RevealedAt.IsZero() {
+		card.RevealedAt = now.UTC()
+	}
 	return nil
 }
 

@@ -1727,9 +1727,9 @@ type Querier interface {
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
 	// Records a Primer card's first answer Already known, which pre-screens the
 	// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
-	// first-answered time and no Got it, so a card already turned and answered, or
-	// answered at all, changes no row. got_it_at stays null: Already known completes
-	// the card without it.
+	// first-answered time, no Got it and no recorded turn, so a card already turned
+	// and answered, or answered at all, changes no row. got_it_at stays null:
+	// Already known completes the card without it.
 	PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error)
 	// Promotes the run to the Book's current analysis, changing nothing when it is
 	// already current.
@@ -1835,6 +1835,10 @@ type Querier interface {
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
+	// Records that a Primer card's front was turned, so its Gloss stays shown and
+	// Already known is refused afterwards (ADR 0190 §5, §10). Only an unanswered
+	// card is turned; a repeat keeps the first turn's time.
+	RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error)
 	// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
 	// The row is kept: its Books and Library files are unchanged.
 	RevokeCalibreLibrary(ctx context.Context, arg RevokeCalibreLibraryParams) (int64, error)

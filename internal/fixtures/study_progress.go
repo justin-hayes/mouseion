@@ -264,6 +264,11 @@ func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay stri
 	}
 	var introduced []domain.StudyProgress
 	for _, word := range words {
+		// A word answered Already known after the batch was chosen is
+		// Pre-screened and never reaches a New-word batch (ADR 0190 §5).
+		if word.ProgressID == "" && s.preScreenedLocked(owner, language, word.StudyItem) {
+			continue
+		}
 		introduced = append(introduced, s.introduceStudyWordLocked(owner, language, now, word)...)
 	}
 	if len(introduced) == 0 {

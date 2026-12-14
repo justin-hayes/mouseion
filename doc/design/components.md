@@ -220,10 +220,13 @@ a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
   dictionary forms line in the established answer panel. No sentence, sentence
   translation, English target alignment, encounter line, From line or source
   sections: those belong to the sentence-bearing card.
-- **Answers.** Again and Got it only, each a CSRF form, with no Already known
-  and no Report. Again returns the card later in its session, Got it completes
-  it, and neither touches Study progress. Discard sits under the grades with its
-  usual Undo on the next card.
+- **Answers.** Again and Got it on the back, each a CSRF form, and Already known
+  on the front only, before the Gloss is shown, with its immediate Undo; there
+  is no Report. Again returns the card later in its session, Got it completes
+  it, and Already known pre-screens the word; none touches Study progress. The
+  server records the turn, so the back stays shown after a reload and Already
+  known is refused afterwards. Discard sits under the grades with its usual Undo
+  on the next card.
 - **Progress.** The focus header shows the session's progress, one segment per
   word, with "N of M" wording.
 - **Entry and session.** Priming stands beside Screening on the language's Study

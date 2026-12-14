@@ -32,6 +32,20 @@ func StudyPreScreenedEnters(word StudyPreScreenedWord) bool {
 	}) && len(word.Occurrences) > 0
 }
 
+// StudyItemBefore orders two Study items by their vocabulary identity: lemma,
+// then part of speech, then lexical discriminator. A Pre-screened read and the
+// fixture store both return their words in this order, so one comparator keeps
+// the two in agreement.
+func StudyItemBefore(a, b StudyItem) bool {
+	if a.CanonicalLemma != b.CanonicalLemma {
+		return a.CanonicalLemma < b.CanonicalLemma
+	}
+	if a.UPOS != b.UPOS {
+		return a.UPOS < b.UPOS
+	}
+	return a.LexicalDiscriminator < b.LexicalDiscriminator
+}
+
 // StudyPreScreenedEntrance is one Pre-screened word that entered study. Material
 // Kept reports that its current Study material already quotes Read text, so it
 // serves the first review and needs no replacement (ADR 0179 §8).

@@ -58,9 +58,7 @@ templ StudyPrimerCard(csrf string, view studyPageView) {
 					@studyPrimerDiscardForm(csrf, view, "study-primer-discard-front")
 				</div>
 			</div>
-			@studyRevealForm(view, "") {
-				@studyVisitFields(view)
-			}
+			@studyPrimerRevealForm(csrf, view)
 		}
 	</section>
 }
@@ -96,6 +94,24 @@ templ studyPrimerCardFields(csrf string, view studyPageView) {
 	<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
 	<input type="hidden" name={ studyPrimerTurnedParam } value={ studyPrimerTurned(view.PrimerCard.ShowAnswer) }/>
 	@studyVisitFields(view)
+}
+
+// studyPrimerRevealForm is a Primer card's Show answer form. Unlike the other
+// cards' reveal form it posts, so the server records the turn: the session view
+// then shows the back across a reload and refuses Already known afterwards
+// (ADR 0190 §5, §10). It deliberately carries no data-study-reveal-form, so the
+// reveal script leaves it to load the session.
+templ studyPrimerRevealForm(csrf string, view studyPageView) {
+	<div class="study-session__actions study-session__actions--reveal">
+		<form method="post" action="/study/primer/reveals">
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+			<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+			@studyVisitFields(view)
+			@studyRevealButton()
+		</form>
+	</div>
 }
 
 // studyPreScreenedUndo is the immediate Undo of an Already-known answer, shown

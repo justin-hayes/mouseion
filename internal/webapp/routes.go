@@ -86,6 +86,9 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.answerPrimerCard(h.services.Store.Study, w, r)
 	})))
+	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.revealStudyPrimerCard(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.undoPreScreenStudyPrimerCard(h.services.Store.Study, w, r)
 	})))

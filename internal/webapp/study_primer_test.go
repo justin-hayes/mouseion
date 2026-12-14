@@ -36,11 +36,14 @@ type primerStudyStore struct {
 	placement     domain.StudyPlacement
 	placements    int
 	signalsReads  int
+	signalsSpan   int
 	answered      domain.StudyGrade
 	answeredID    string
 	answerErr     error
 	preScreenedID string
 	preScreenErr  error
+	revealedID    string
+	revealErr     error
 	clearedID     string
 	clearErr      error
 	undoableCard  domain.StudyPrimerCard
@@ -72,8 +75,9 @@ func (s *primerStudyStore) ListStudyPrimerCardRecords(context.Context, string, s
 	return s.records, nil
 }
 
-func (s *primerStudyStore) StudyPrimerSignals(_ context.Context, _, _ string, _ int) (domain.StudyPrimerSignals, error) {
+func (s *primerStudyStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
 	s.signalsReads++
+	s.signalsSpan = span
 	return s.signals, nil
 }
 
@@ -134,6 +138,11 @@ func (s *primerStudyStore) PreScreenStudyPrimerCard(_ context.Context, _, _, car
 	return s.preScreenErr
 }
 
+func (s *primerStudyStore) RevealStudyPrimerCard(_ context.Context, _, _, cardID string, _ time.Time) error {
+	s.revealedID = cardID
+	return s.revealErr
+}
+
 func (s *primerStudyStore) ClearStudyPrimerCardFirstAnswer(_ context.Context, _, _, cardID string, _ time.Time) error {
 	s.clearedID = cardID
 	return s.clearErr
@@ -191,6 +200,10 @@ func (s *studyWorkStore) ListOpenStudyReports(context.Context, string, string, d
 }
 
 func (s *studyWorkStore) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
+	return nil, nil
+}
+
+func (s *studyWorkStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {
 	return nil, nil
 }
 
@@ -307,6 +320,83 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	view = &studyPageView{Language: "de"}
 	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
 	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "an Again repeat does not offer Already known")
+
+	// The server records the turn, so the loader shows the back even on a plain
+	// page load and stops offering the recognition claim (ADR 0190 §5, §10).
+	card = domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: tisch, MaterialID: "material-1", RevealedAt: primerTestNow}
+	view = &studyPageView{Language: "de"}
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	assert.True(t, view.PrimerCard.ShowAnswer, "a revealed card keeps its back")
+	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "a revealed card does not offer Already known")
+}
+
+// TestStudyPrimerRevealRecordsTheTurn checks the Show answer action posts to the
+// server, which records the turn for a card its session holds (ADR 0190 §5,
+// §10). A form with no session changes nothing.
+func TestStudyPrimerRevealRecordsTheTurn(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{
+		session: domain.StudyPrimerBatch{ID: "session-1"},
+		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
+	}
+	h := newPrimerTestHandler(nil)
+	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/reveals", strings.NewReader(values.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(primerCSRFCookie())
+		response := httptest.NewRecorder()
+		h.revealStudyPrimerCard(store, response, request)
+		return response
+	}
+
+	response := post(store, url.Values{
+		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
+		"csrf_token": {strings.Repeat("x", 32)},
+	})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.revealedID)
+
+	refused := &primerStudyStore{}
+	response = post(refused, url.Values{
+		"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)},
+	})
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, refused.revealedID, "a form with no Priming session reveals nothing")
+}
+
+// TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying checks the session's
+// count of the words still being prepared: it drops the words whose pending
+// material was already tried against this Primer source without a passing
+// sentence, and it counts the session ledger's span (ADR 0190 §3, §8).
+func TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying(t *testing.T) {
+	t.Parallel()
+	source := domain.StudyPrimerSource{BookID: "book-1"}
+	ready := primerWord("bereit")
+	pending := primerWord("wartend")
+	stopped := primerWord("aufgegeben")
+	store := &primerStudyStore{
+		signals: domain.StudyPrimerSignals{
+			Source: source,
+			Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+				ready: {Count: 2, First: 0}, pending: {Count: 2, First: 1}, stopped: {Count: 2, First: 2},
+			},
+		},
+		todayMaterial: []domain.StudyMaterial{
+			{ID: "material-ready", StudyItem: ready, State: domain.StudyMaterialReady},
+			{ID: "material-pending", StudyItem: pending, State: domain.StudyMaterialPending},
+			{
+				ID: "material-stopped", StudyItem: stopped, State: domain.StudyMaterialPending,
+				ReadingEvidenceFingerprint: domain.StudyPrimerSourceFingerprint(source),
+			},
+		},
+	}
+	h := newPrimerTestHandler(nil)
+
+	preparing, err := h.studyPrimerPreparing(t.Context(), store, "owner", "de", domain.PrimerSpanLong)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, preparing, "only the word the lane can still prepare counts")
+	assert.Equal(t, domain.PrimerSpanLong, store.signalsSpan, "the session ledger's span is counted")
 }
 
 // TestStudyPrimerAnswerRecordsTheAnswer checks Again and Got it reach the store

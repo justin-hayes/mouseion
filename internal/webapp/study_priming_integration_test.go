@@ -76,17 +76,23 @@ func TestStudyPrimingChoosesASpanAndServesEveryReadyWord(t *testing.T) {
 	studyPage := getAs(t, s.h, "/de/study/priming", s.cookies)
 	require.Equal(t, http.StatusOK, studyPage.Code)
 	picker := studyPage.Body.String()
-	assert.Contains(t, picker, `id="study-priming-heading"`)
-	assert.Contains(t, picker, `id="study-priming-source"`)
-	assert.Contains(t, picker, "Study priming", "the source Book is named")
-	assert.Contains(t, picker, `id="study-priming-words">3 Primer words in the default span.`)
-	assert.Equal(t, 3, strings.Count(picker, `name="span"`))
-	assert.Contains(t, picker, `value="2500"`)
-	assert.Contains(t, picker, "About 10 pages")
-	assert.Regexp(t, `value="6000"[^>]*checked`, picker, "the default span is preselected")
-	assert.Contains(t, picker, `value="15000"`)
-	assert.Contains(t, picker, "About 60 pages")
-	assert.Contains(t, picker, `action="/study/priming/start"`)
+	t.Run("the source Book and the default span's count are named", func(t *testing.T) {
+		require.Contains(t, picker, `id="study-priming-heading"`)
+		require.Contains(t, picker, `id="study-priming-source"`)
+		require.Contains(t, picker, "Study priming", "the source Book is named")
+		require.Contains(t, picker, `id="study-priming-words">3 Primer words in the default span.`)
+	})
+	t.Run("three spans are offered with the 25-page default preselected", func(t *testing.T) {
+		require.Equal(t, 3, strings.Count(picker, `name="span"`))
+		require.Contains(t, picker, `value="2500"`)
+		require.Contains(t, picker, "About 10 pages")
+		require.Regexp(t, `value="6000"[^>]*checked`, picker, "the default span is preselected")
+		require.Contains(t, picker, `value="15000"`)
+		require.Contains(t, picker, "About 60 pages")
+	})
+	t.Run("the picker starts a session", func(t *testing.T) {
+		require.Contains(t, picker, `action="/study/priming/start"`)
+	})
 
 	sessionID := s.startPrimingSession(t, "6000")
 	var outcome string
@@ -124,11 +130,11 @@ func TestStudyPrimingSaysHowManyWordsAreStillBeingPrepared(t *testing.T) {
 	s.markStarted(t, book)
 	s.seedCurrentReadingPosition(t, book, 0)
 
-	// Nothing is prepared yet: the session is empty and says why.
+	// Nothing is prepared yet: the session is empty and says why. The
+	// preparing count's wording is a handler/render test; this path holds that
+	// an empty session is served and a later one holds the prepared words.
 	sessionID := s.startPrimingSession(t, "6000")
 	page := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
-	assert.Contains(t, page, `id="study-priming-preparing"`)
-	assert.Contains(t, page, "3 more words in this span are still being prepared.")
 	assert.Contains(t, page, "No words are ready")
 
 	// Once the lane has prepared them, a fresh session holds all three.
@@ -344,6 +350,76 @@ func TestStudyPrimingAlreadyKnownPreScreensAndUndoes(t *testing.T) {
 		byID[card.ID] = card
 	}
 	assert.Equal(t, domain.StudyPrimerAnswerGotIt, byID[first.ID].FirstAnswer)
+}
+
+// TestStudyPrimingRecordsTheTurnAndRefusesAlreadyKnownAfterIt is the durable
+// turn's essential path (ADR 0190 §5, §10): Show answer posts to the server, a
+// reload keeps the back, a stale front form that still says turned=0 can no
+// longer pre-screen the word, and a fresh front card still can.
+func TestStudyPrimingRecordsTheTurnAndRefusesAlreadyKnownAfterIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startPrimingSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	first, second := cards[0], cards[1]
+
+	reveal := s.post("/study/primer/reveals", url.Values{
+		"language": {"de"}, "card": {first.ID}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, reveal.Code)
+	require.Contains(t, reveal.Header().Get("Location"), studyPrimerSessionParam+"="+sessionID)
+
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID := map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	require.False(t, byID[first.ID].RevealedAt.IsZero(), "the server records the turn")
+
+	// A reload keeps the back shown and does not offer the front's claim.
+	page := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, page, `data-study-answer hidden`, "the revealed back stays shown")
+	assert.Contains(t, page, `id="study-primer-gloss"`)
+	assert.NotContains(t, page, `id="study-primer-already-known"`)
+
+	// A front form rendered before the turn still says turned=0; the stored turn
+	// refuses its claim.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID = map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	assert.Empty(t, byID[first.ID].FirstAnswer, "a turned card records no Already known")
+	assert.False(t, byID[first.ID].RevealedAt.IsZero())
+
+	// The revealed card is still graded, and the next card's fresh front accepts
+	// the claim.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"got-it"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	front := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, front, `id="study-primer-already-known"`, "the next card is a fresh front")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {second.ID}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range stored {
+		if card.ID == second.ID {
+			assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, card.FirstAnswer)
+		}
+	}
 }
 
 // TestStudyPrimingAlreadyKnownUndoOnTheCompletionScreen holds the undo after

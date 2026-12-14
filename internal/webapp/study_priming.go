@@ -121,22 +121,29 @@ func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingSt
 }
 
 // studyPrimerPreparing is how many more qualifying words in the session's span
-// are still being prepared: the ranked words at that span whose material is not
-// ready (ADR 0190 §3, story 12).
+// are still being prepared: the ranked words at the session ledger's span whose
+// material is not ready, leaving out the words the lane has stopped trying
+// against this source, which will never be prepared until the reading moves
+// (ADR 0190 §3, §8, story 12).
 func (h *Handler) studyPrimerPreparing(ctx context.Context, store studyPrimingStore, owner, language string, span int) (int, error) {
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return 0, err
 	}
-	_, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, span)
+	signals, words, material, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, span)
 	if err != nil {
 		return 0, err
 	}
+	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
+	for _, item := range material {
+		current[item.StudyItem] = item
+	}
 	preparing := 0
 	for _, word := range words {
-		if !word.Ready {
-			preparing++
+		if word.Ready || domain.StudyPrimerTriedWithoutSentence(current[word.StudyItem], signals.Source) {
+			continue
 		}
+		preparing++
 	}
 	return preparing, nil
 }
@@ -329,9 +336,11 @@ func (h *Handler) studySessionFormBack(ctx context.Context, store primerSessionS
 }
 
 // loadStudyPrimingLink fills the Study page's link to Priming: the source Book
-// and the default span's Primer word count. A failed read is a degraded
-// capability, not a failed page: the link is left out and the error logged
-// (ADR 0190 §9).
+// and the default span's Primer word count. A source Book with no word in the
+// default span still shows the link, with a zero count, since a longer span may
+// hold some and the session says when none is ready; only a language with no
+// source Book hides it (ADR 0190 §9). A failed read is a degraded capability,
+// not a failed page: the link is left out and the error logged.
 func (h *Handler) loadStudyPrimingLink(ctx context.Context, owner string, view *studyPageView) {
 	if !h.studyPrimingOffered(view.Language, view.Status) {
 		return
@@ -347,9 +356,10 @@ func (h *Handler) loadStudyPrimingLink(ctx context.Context, owner string, view *
 		log.Printf("mouseion: select Primer words for the Study link: %v", err)
 		return
 	}
-	if signals.Source.BookID == "" || len(words) == 0 {
+	if signals.Source.BookID == "" {
 		return
 	}
+	view.Priming = true
 	view.PrimingBook = h.studyBookTitle(ctx, owner, signals.Source.BookID)
 	view.PrimerWords = len(words)
 }

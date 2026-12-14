@@ -407,6 +407,7 @@ func studyScenarios() []Scenario {
 		{Name: "Already known pre-screens a Primer word, leaves Primer and Screening, and its undo restores the card", Run: primerAlreadyKnownScenario},
 		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
+		{Name: "a New-word batch leaves out a word answered Already known after it was chosen", Run: primerPreScreenedBatchRaceScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
@@ -1079,6 +1080,39 @@ func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.
 	require.NoError(t, err)
 	require.Len(t, introduced, 1)
 	return introduced[0]
+}
+
+// primerPreScreenedBatchRaceScenario holds the batch-write recheck: a word the
+// learner answers Already known on a Primer card after the batch was chosen is
+// Pre-screened by the time the batch is taken, so the write never introduces it
+// as new (ADR 0190 §5).
+func primerPreScreenedBatchRaceScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	hausMaterial := readyStudyWord(t, h.Study(), owner, haus)
+	hundMaterial := readyStudyWord(t, h.Study(), owner, hund)
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
+		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausMaterial}})
+	require.NoError(t, err)
+	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	require.NoError(t, h.StudyProgress().PreScreenStudyPrimerCard(owner, Language, cards[0].ID, now))
+
+	introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", now, 2,
+		[]domain.StudyBatchItem{
+			{StudyItem: haus, MaterialID: hausMaterial},
+			{StudyItem: hund, MaterialID: hundMaterial},
+		})
+	require.NoError(t, err)
+	require.Len(t, introduced, 1, "the Pre-screened word is skipped")
+	assert.Equal(t, hund, introduced[0].StudyItem)
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	assert.Equal(t, hund, progress[0].StudyItem)
 }
 
 // primerPreScreenLookupAfterEntryScenario holds the settled rule that a Lookup
