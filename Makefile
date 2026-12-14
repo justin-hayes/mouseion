@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -471,6 +471,13 @@ check-mise-config:
 check-mise-config-only:
 	tools/mise-config-check.sh
 
+# mise.lock records, for linux-x64, linux-arm64, macos-x64 and macos-arm64,
+# every tool's version, URL and checksum (ADR 0189 §3). CI installs only
+# linux-x64, so a lock that lost a macOS entry would never fail a job: this
+# check reads the lock itself and names the tool and platform that are missing.
+check-mise-lock:
+	bin/mise lock --check
+
 # The committed bin/mise is the only mise the Makefile and CI run: it pins mise
 # 2026.12.6 and checks the download against the checksums it embeds. A
 # version-only edit would leave those checksums behind, so this check fails when
@@ -521,13 +528,19 @@ check-mise-bootstrap:
 # tools. mise otherwise installs the contributor's global config too, whose
 # pins are not in mise.lock and would make --locked fail (ADR 0189 §3, §5).
 # CI has no global config, so it behaves the same either way.
+# MISE_LOCKED_VERIFY_PROVENANCE=1 makes the install re-verify the GitHub
+# attestations, cosign signatures and SLSA provenance mise.lock records, rather
+# than trusting which check the lock names; mise defaults it to false (ADR 0189
+# §3). The check fails the install instead of trusting the checksum alone.
 tools:
-	MISE_LOCKED_SCOPES=project bin/mise install --locked
+	MISE_LOCKED_SCOPES=project MISE_LOCKED_VERIFY_PROVENANCE=1 bin/mise install --locked
 
-# Bin directories of the tools mise installs. Deferred (`=`), so the shell call
-# runs only when a target that uses it is built — never at parse time — and
-# `make adrs` and every mise-free target work with mise absent from PATH.
-MISE_BIN_PATHS = $(shell bin/mise bin-paths)
+# Bin directories of the tools mise installs, colon-separated with one trailing
+# colon, ready to prepend to PATH. A target that adopts it declares
+# `PATH := $(MISE_BIN_PATHS)$(PATH)`. Deferred (`=`), so the shell call runs
+# only when a target that uses it is built — never at parse time — and `make
+# adrs` and every mise-free target work with mise absent from PATH.
+MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
 
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
@@ -578,7 +591,7 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	uv lock --project nlp --check
 	git diff --exit-code
 

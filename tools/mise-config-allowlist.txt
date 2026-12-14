@@ -18,6 +18,7 @@ Makefile golangci-lint existing duplicate pin; removed by the cutover spec (#400
 .github/workflows/ci.yml sqlc Build-and-test setup-sqlc sqlc-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/ci.yml golangci-lint Golangci release download; removed by the cutover spec (#4004-#4012)
 .github/workflows/sonarqube.yml uv Sonarqube Set up uv version input; removed by the cutover spec (#4004-#4012)
+.github/workflows/sonarqube.yml node Sonarqube Set up Node node-version input; removed by the cutover spec (#4004-#4012)
 .github/workflows/sonarqube.yml golangci-lint Sonarqube golangci-lint-action version input; removed by the cutover spec (#4004-#4012)
 tools/biome.sh biome Biome checksum table; removed by the cutover spec (#4004-#4012)
 tools/shellcheck.sh shellcheck ShellCheck checksum table; removed by the cutover spec (#4004-#4012)
