@@ -29,6 +29,26 @@
     return evt.key === ' ' ? 'Space' : evt.key;
   }
 
+  // canShortcut reports whether a keydown is a plain, unclaimed key press
+  // outside a typing control, so a shortcut may act on it.
+  function canShortcut(evt) {
+    if (evt.defaultPrevented || evt.repeat || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.isComposing) return false;
+    if (typing(evt.target)) return false;
+    // Space already activates a focused button, link or summary.
+    return !(keyName(evt) === 'Space' && evt.target?.closest?.('a, button, summary'));
+  }
+
+  // pressShortcut submits through the button's form where the browser supports
+  // it, so the submit event carries the button as its submitter.
+  function pressShortcut(button) {
+    var form = button.form;
+    if (form?.requestSubmit) {
+      form.requestSubmit(button);
+    } else {
+      button.click();
+    }
+  }
+
   // formAddress is the address the reveal form would have loaded: its action
   // with its fields appended in order. Repeated fields stay repeated, so a
   // Study form's own parameters survive a reload of the revealed card.
@@ -146,15 +166,6 @@
       });
     }
 
-    // canShortcut reports whether a keydown is a plain, unclaimed key press
-    // outside a typing control, so a shortcut may act on it.
-    function canShortcut(evt) {
-      if (evt.defaultPrevented || evt.repeat || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.isComposing) return false;
-      if (typing(evt.target)) return false;
-      // Space already activates a focused button, link or summary.
-      return !(keyName(evt) === 'Space' && evt.target?.closest?.('a, button, summary'));
-    }
-
     // shortcutButton finds the enabled, visible button whose key matches.
     function shortcutButton(key) {
       var button = null;
@@ -166,15 +177,6 @@
         button = candidate;
       });
       return button;
-    }
-
-    function pressShortcut(button) {
-      var form = button.form;
-      if (form?.requestSubmit) {
-        form.requestSubmit(button);
-      } else {
-        button.click();
-      }
     }
 
     doc.addEventListener('keydown', (evt) => {
