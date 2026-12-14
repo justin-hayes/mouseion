@@ -484,7 +484,7 @@ SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day,
   FROM study_progress p
   JOIN study_already_known_event e ON e.owner_id = p.owner_id AND e.progress_id = p.id
  WHERE p.owner_id = $1 AND p.language = $2
-   AND e.source = 'screening'
+   AND e.source IN ('screening', 'priming')
  GROUP BY 1
  ORDER BY 1
 `
@@ -501,11 +501,12 @@ type ListStudyScreeningReviewLoadRow struct {
 }
 
 // The screened first reviews already scheduled on each Study day, and how many
-// of them have had that review, so a confirmed page keeps every day under
-// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
-// Already-known event has source 'screening'; it has had its first review when
-// its review log has a row. The day is the Berlin date of the due time, which
-// Screening always sets to a Study-day start.
+// of them have had that review, so a confirmed page and a pre-screened entry
+// keep every day under ScreeningFirstReviewsPerDay together (ADR 0179 §7,
+// ADR 0190 §6). A word is screened when its Already-known event has source
+// 'screening' or 'priming'; it has had its first review when its review log has
+// a row. The day is the Berlin date of the due time, which both writers always
+// set to a Study-day start.
 func (q *Queries) ListStudyScreeningReviewLoad(ctx context.Context, arg ListStudyScreeningReviewLoadParams) ([]ListStudyScreeningReviewLoadRow, error) {
 	rows, err := q.db.Query(ctx, listStudyScreeningReviewLoad, arg.Owner, arg.Language)
 	if err != nil {

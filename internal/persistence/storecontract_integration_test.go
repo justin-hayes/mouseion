@@ -454,6 +454,14 @@ func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, 
 	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
 }
 
+func (h *postgresHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
+	return h.store.ListStudyPreScreenedWords(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
+	return h.store.RecordStudyPreScreenedEntrances(h.ctx, owner, language, identities, now)
+}
+
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(h.ctx, owner, language)
 }

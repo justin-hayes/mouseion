@@ -300,7 +300,8 @@ func (s *Store) writeScreeningWordsLocked(owner, language string, words []domain
 func (s *Store) screeningReviewLoadLocked(owner, language string) []domain.StudyScreeningReviewDay {
 	byDay := map[string]*domain.StudyScreeningReviewDay{}
 	for _, event := range s.studyAlreadyKnown {
-		if event.OwnerID != owner || event.Language != language || event.Source != domain.StudyAlreadyKnownScreening {
+		if event.OwnerID != owner || event.Language != language ||
+			(event.Source != domain.StudyAlreadyKnownScreening && event.Source != domain.StudyAlreadyKnownPriming) {
 			continue
 		}
 		progress := s.progressByIDLocked(owner, event.ProgressID)
@@ -381,10 +382,11 @@ func (s *Store) resolvedLookupOfLocked(owner, language string, identity domain.S
 }
 
 // screenedLocked reports whether the word was answered Already known on a
-// Screening page. The caller holds s.mu.
+// Screening page or entered study from a pre-screen. The caller holds s.mu.
 func (s *Store) screenedLocked(owner, progressID string) bool {
 	for _, event := range s.studyAlreadyKnown {
-		if event.OwnerID == owner && event.ProgressID == progressID && event.Source == domain.StudyAlreadyKnownScreening {
+		if event.OwnerID == owner && event.ProgressID == progressID &&
+			(event.Source == domain.StudyAlreadyKnownScreening || event.Source == domain.StudyAlreadyKnownPriming) {
 			return true
 		}
 	}

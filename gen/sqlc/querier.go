@@ -1343,11 +1343,33 @@ type Querier interface {
 	// however many cards answered it; cards belong to taken batches, since a card
 	// is written only when its batch is taken.
 	ListStudyPrimerAlreadyKnownIdentities(ctx context.Context, arg ListStudyPrimerAlreadyKnownIdentitiesParams) ([]ListStudyPrimerAlreadyKnownIdentitiesRow, error)
+	// Every word of the language whose Primer card first answer is Already known:
+	// the language-wide seed of the Pre-screened-word definition (ADR 0190 §5,
+	// §10). The caller applies the rest of the definition, no Study progress and no
+	// cancelling Lookup, through domain.StudyPreScreened, and reads each word's
+	// Read-text occurrences. A word appears once however many cards answered it;
+	// cards belong to taken batches, since a card is written only when its batch is
+	// taken.
+	ListStudyPrimerAlreadyKnownWords(ctx context.Context, arg ListStudyPrimerAlreadyKnownWordsParams) ([]ListStudyPrimerAlreadyKnownWordsRow, error)
 	// Every Primer card of the language with its batch's Study day and first
 	// answer: the inputs Primer selection reads from the card rows across Study
 	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
 	// contributes none.
 	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
+	// The asked-for words' occurrences in the language's Read text: each effective
+	// identity with an occurrence whose sentence its Book's merged counting Read
+	// span pieces cover entirely, and the occurrence's Book, analysis run, corpus,
+	// sentence and token needed to match Study material (ADR 0159, ADR 0190 §5).
+	// The pieces are domain.StudyReadPieces, the same per-sentence test
+	// domain.StudyReadTextOf applies, so a Pre-screened entry and Study material
+	// cannot disagree about what the learner has read.
+	//
+	// The eligible Books are every Book of the study language with a current
+	// analysis, whatever its Browse counts say: any Book of the language carries
+	// the claim. Unlike a Screening page, no Not yet answer excludes a word, so the
+	// caller applies only the effective identity, an Occurrence exclusion, a person
+	// entity and a speaker label, as the Encounter rule does.
+	ListStudyPrimerReadTextOccurrences(ctx context.Context, arg ListStudyPrimerReadTextOccurrencesParams) ([]ListStudyPrimerReadTextOccurrencesRow, error)
 	// The cards of one named Primer session, in rank order. The session must be
 	// taken with a span and belong to the learner and language; an empty result is
 	// a session whose words were none ready (ADR 0190 §3).
@@ -1375,7 +1397,8 @@ type Querier interface {
 	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 	// discarded (ADR 0146 §5).
 	// screened is true while the word was answered Already known on a Screening
-	// page (ADR 0179 §6), so it never counts against the new-word allowance.
+	// page (ADR 0179 §6) or entered study from a pre-screen (ADR 0190 §5), so it
+	// never counts against the new-word allowance.
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
@@ -1486,11 +1509,12 @@ type Querier interface {
 	// instead of 0.1 s for 3,456 lemmas over a 293,000-token library (#3829).
 	ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error)
 	// The screened first reviews already scheduled on each Study day, and how many
-	// of them have had that review, so a confirmed page keeps every day under
-	// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
-	// Already-known event has source 'screening'; it has had its first review when
-	// its review log has a row. The day is the Berlin date of the due time, which
-	// Screening always sets to a Study-day start.
+	// of them have had that review, so a confirmed page and a pre-screened entry
+	// keep every day under ScreeningFirstReviewsPerDay together (ADR 0179 §7,
+	// ADR 0190 §6). A word is screened when its Already-known event has source
+	// 'screening' or 'priming'; it has had its first review when its review log has
+	// a row. The day is the Berlin date of the due time, which both writers always
+	// set to a Study-day start.
 	ListStudyScreeningReviewLoad(ctx context.Context, arg ListStudyScreeningReviewLoadParams) ([]ListStudyScreeningReviewLoadRow, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
