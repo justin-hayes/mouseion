@@ -221,9 +221,9 @@ func TestStudyPrimingKeepsAnswersWhenTheLearnerLeavesAndStartsAfresh(t *testing.
 	for _, card := range stored {
 		byID[card.ID] = card
 	}
-	assert.Equal(t, domain.StudyGradeGotIt, byID[cards[0].ID].FirstAnswer)
+	assert.Equal(t, domain.StudyPrimerAnswerGotIt, byID[cards[0].ID].FirstAnswer)
 	assert.True(t, byID[cards[0].ID].Complete())
-	assert.Equal(t, domain.StudyGradeAgain, byID[cards[1].ID].FirstAnswer)
+	assert.Equal(t, domain.StudyPrimerAnswerAgain, byID[cards[1].ID].FirstAnswer)
 	assert.False(t, byID[cards[1].ID].Complete(), "Again brings the card back later in the session")
 
 	// Leaving at any card records nothing extra: the span choice is a plain GET.
@@ -253,6 +253,137 @@ SELECT count(*) FROM study_primer_batch
 	var reviews int
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_review_log WHERE owner_id=$1`, s.owner.ID).Scan(&reviews))
 	assert.Zero(t, reviews, "priming writes no review-log row")
+}
+
+// TestStudyPrimingAlreadyKnownPreScreensAndUndoes is the front-only answer's
+// essential path (ADR 0190 §5, §10; ticket #4032): Already known is offered on
+// the front, records the first answer, refuses a grade until its undo, and the
+// undo returns the card so it can be answered again.
+func TestStudyPrimingAlreadyKnownPreScreensAndUndoes(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startPrimingSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	first := cards[0]
+
+	front := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, front, `data-study-primer-already-known`)
+	assert.Contains(t, front, `value="already-known"`)
+	assert.Contains(t, front, `name="turned" value="0"`)
+
+	response := s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	parsed, err := url.Parse(location)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, parsed.Query().Get(studyPreScreenedParam), "the undo is offered for the answered card")
+	assert.Equal(t, sessionID, parsed.Query().Get(studyPrimerSessionParam), "the undo stays in the session")
+
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID := map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, byID[first.ID].FirstAnswer)
+	assert.True(t, byID[first.ID].GotItAt.IsZero())
+	assert.True(t, byID[first.ID].Complete())
+
+	// The next card is shown with the undo, and the pre-screened card is never
+	// graded.
+	next := getAs(t, s.h, location, s.cookies).Body.String()
+	assert.Contains(t, next, `id="study-pre-screened"`)
+	assert.Contains(t, next, `id="study-pre-screened-undo"`)
+	refused := s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"got-it"}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, refused.Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID = map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	assert.True(t, byID[first.ID].GotItAt.IsZero(), "a pre-screened card is not graded until its undo")
+
+	// Undo returns the restored front, and the card can be answered again.
+	undo := s.post("/study/primer/already-known/undo", url.Values{
+		"language": {"de"}, "card": {first.ID}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	restored := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, restored, `id="study-pre-screened"`)
+	assert.Contains(t, restored, `id="study-primer-headword"`)
+	// A revealed card refuses the recognition claim: the rendered side says
+	// turned, and the server changes nothing.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"already-known"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range stored {
+		if card.ID == first.ID {
+			assert.Empty(t, card.FirstAnswer, "a turned card records no Already known")
+		}
+	}
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {first.ID}, "grade": {"got-it"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID = map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	assert.Equal(t, domain.StudyPrimerAnswerGotIt, byID[first.ID].FirstAnswer)
+}
+
+// TestStudyPrimingAlreadyKnownUndoOnTheCompletionScreen holds the undo after
+// the last card: the completion screen offers it, and undoing returns the
+// restored front rather than an empty session.
+func TestStudyPrimingAlreadyKnownUndoOnTheCompletionScreen(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startPrimingSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	for _, card := range cards[:2] {
+		require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+			"language": {"de"}, "card": {card.ID}, "grade": {"got-it"}, "turned": {"1"},
+			studyPrimerSessionParam: {sessionID},
+		}).Code)
+	}
+	last := cards[2]
+	response := s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {last.ID}, "grade": {"already-known"}, "turned": {"0"},
+		studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	done := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, done, `id="study-priming-done"`)
+	assert.Contains(t, done, `id="study-pre-screened-undo"`, "the completion screen still offers the undo")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/already-known/undo", url.Values{
+		"language": {"de"}, "card": {last.ID}, studyPrimerSessionParam: {sessionID},
+	}).Code)
+	restored := getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, restored, `id="study-priming-done"`)
+	assert.Contains(t, restored, `id="study-primer-headword"`, "undo returns the last card's front")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/primer/grades", url.Values{
+		"language": {"de"}, "card": {last.ID}, "grade": {"got-it"}, "turned": {"1"},
+		studyPrimerSessionParam: {sessionID},
+	}).Code)
+	assert.Contains(t, getAs(t, s.h, studyPrimingSessionPath("de", sessionID), s.cookies).Body.String(), `id="study-priming-done"`)
 }
 
 // TestStudyPrimingLeavesOutALanguageThatCannotPrime holds the gates #4030 keeps:

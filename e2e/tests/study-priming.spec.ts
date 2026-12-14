@@ -8,10 +8,11 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// Priming is its own Study surface beside Today (ADR 0190 §1-§3, §9; ticket
-// #4028): Today offers no Primer batch and a Done Today links to Priming, a
-// session serves every ready word in rank order with "N of M" progress, and the
-// learner may leave at any card.
+// Priming is its own Study surface beside Today (ADR 0190 §1-§3, §9; tickets
+// #4028, #4032): Today offers no Primer batch and a Done Today links to Priming,
+// a session serves every ready word in rank order with "N of M" progress, and the
+// learner may leave at any card or pre-screen a front answer of Already known
+// until its immediate undo restores it.
 test.describe('Study Priming', () => {
   test('the Study page links to Priming, a span is chosen, a card is answered and the session left', async ({ page }) => {
     await signIn(page);
@@ -65,5 +66,36 @@ test.describe('Study Priming', () => {
     // Leaving returns to the span choice; a session is never resumed.
     await expect(page).toHaveURL(/\/de\/study\/priming$/);
     await expect(page.locator('#study-priming-heading')).toHaveText('Prime for upcoming reading');
+  });
+
+  test('Already known on a card front pre-screens the word, and its undo restores the card', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study/priming');
+    await page.getByRole('button', { name: 'Start priming' }).click();
+
+    // Already known is a front-only answer, beside Discard (ADR 0190 §5). The
+    // file's first test may already have retired a word, so the first card is
+    // read rather than assumed.
+    const headword = page.locator('#study-primer-headword');
+    const first = await headword.textContent();
+    const name = (first ?? '').replace(/^(der|die|das)\s+/, '');
+    await expect(page.locator('#study-primer-already-known')).toBeVisible();
+    await expect(page.getByRole('button', { name: `Never study ${name}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Already known', exact: true }).click();
+
+    // The next card is shown, with the immediate undo of the pre-screen.
+    await expect(headword).not.toHaveText(first ?? '');
+    await expect(page.locator('#study-pre-screened')).toContainText(`Already known: ${name} (noun).`);
+
+    // Undo clears it, and the card front is restored and answerable again.
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('#study-pre-screened')).toHaveCount(0);
+    await expect(headword).toHaveText(first ?? '');
+    await expect(page.locator('#study-primer-already-known')).toBeVisible();
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
+    await expect(page.locator('#study-primer-gloss')).toHaveText(`the meaning of ${name.toLowerCase()}`);
+    await page.getByRole('button', { name: 'Got it' }).click();
+    await expect(headword).not.toHaveText(first ?? '');
   });
 });

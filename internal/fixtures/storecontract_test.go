@@ -328,6 +328,18 @@ func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, 
 	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
 }
 
+func (h *contractHarness) PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error {
+	return h.store.PreScreenStudyPrimerCard(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
+	return h.store.ClearStudyPrimerCardFirstAnswer(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
+	return h.store.StudyPrimerCardUndoable(context.Background(), owner, language, cardID)
+}
+
 func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	return h.store.StartStudyPrimerSession(context.Background(), owner, language, span, now, words)
 }

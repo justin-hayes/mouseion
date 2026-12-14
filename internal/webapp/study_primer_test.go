@@ -38,6 +38,13 @@ type primerStudyStore struct {
 	answered      domain.StudyGrade
 	answeredID    string
 	answerErr     error
+	preScreenedID string
+	preScreenErr  error
+	clearedID     string
+	clearErr      error
+	undoableCard  domain.StudyPrimerCard
+	undoable      bool
+	undoableErr   error
 	cardsErr      error
 	discards      []domain.StudyDiscard
 	discardsErr   error
@@ -115,6 +122,20 @@ func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _, _, cardID
 	return s.answerErr
 }
 
+func (s *primerStudyStore) PreScreenStudyPrimerCard(_ context.Context, _, _, cardID string, _ time.Time) error {
+	s.preScreenedID = cardID
+	return s.preScreenErr
+}
+
+func (s *primerStudyStore) ClearStudyPrimerCardFirstAnswer(_ context.Context, _, _, cardID string, _ time.Time) error {
+	s.clearedID = cardID
+	return s.clearErr
+}
+
+func (s *primerStudyStore) StudyPrimerCardUndoable(context.Context, string, string, string) (domain.StudyPrimerCard, bool, error) {
+	return s.undoableCard, s.undoable, s.undoableErr
+}
+
 func newPrimerTestHandler(dictionary enrichment.LexicalProvider) *Handler {
 	return &Handler{services: Services{
 		Store:      StoreDependencies{MyBooks: newWordReasonLibrary},
@@ -185,7 +206,7 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false,
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: true,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
 			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
 			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
@@ -201,15 +222,48 @@ func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
 		`action="/study/primer/discards"`, `id="study-primer-discard"`,
 		`Never study <strong lang="de">Tisch</strong> (noun)<span class="sr-only"> everywhere</span>`,
 		`<div class="study-card__back" data-study-answer hidden>`, `Show answer`,
+		`data-study-primer-already-known`, `id="study-primer-already-known"`, `value="already-known"`,
+		`name="turned" value="0"`,
 	} {
 		assert.Contains(t, page, shown)
 	}
 	for _, hidden := range []string{
 		"study-card__sentence", "study-card__translation", "data-study-encounters", ">From <",
-		"Already known", "Something wrong with this card?",
+		"Something wrong with this card?",
 	} {
 		assert.NotContains(t, page, hidden, "a Primer card carries %q", hidden)
 	}
+}
+
+// TestStudyPrimerCardOffersAlreadyKnownOnlyOnTheFront holds ADR 0190 §5: the
+// recognition claim is offered before the Gloss is shown and never after, and
+// the forms carry the rendered side so the handler refuses a turned one.
+func TestStudyPrimerCardOffersAlreadyKnownOnlyOnTheFront(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerCard: &studyPrimerCardView{
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: true, OfferAlreadyKnown: true,
+			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
+		},
+		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
+	}
+	page := renderStudyPage(t, view)
+
+	assert.NotContains(t, page, `id="study-primer-already-known"`, "a turned card does not offer Already known")
+	assert.Contains(t, page, `name="turned" value="1"`, "the rendered answer side is carried by the forms")
+
+	repeat := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerCard: &studyPrimerCardView{
+			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: false,
+			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
+		},
+		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
+	}
+	repeatPage := renderStudyPage(t, repeat)
+	assert.NotContains(t, repeatPage, `id="study-primer-already-known"`, "an Again repeat does not offer the claim again")
+	assert.Contains(t, repeatPage, `id="study-primer-discard-front"`, "the repeat still offers Discard")
 }
 
 // TestStudyPrimerCardLoadsItsOwnGlossOnlyView checks the loader reads the
@@ -237,9 +291,15 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
 	assert.Equal(t, "table", primer.Gloss)
 	assert.Equal(t, "Noun", primer.PartOfSpeech)
+	assert.True(t, primer.OfferAlreadyKnown, "an unanswered card offers Already known")
 	require.NotNil(t, primer.Reason)
 	assert.Equal(t, 12, primer.Reason.Count)
 	assert.NotContains(t, primer.Gloss, "Holz")
+
+	card.FirstAnswer = domain.StudyPrimerAnswerAgain
+	view = &studyPageView{Language: "de"}
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "an Again repeat does not offer Already known")
 }
 
 // TestStudyPrimerAnswerRecordsTheAnswer checks Again and Got it reach the store
@@ -257,6 +317,105 @@ func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "card-1", store.answeredID)
 	assert.Equal(t, domain.StudyGradeAgain, store.answered)
+}
+
+// TestStudyPrimerAlreadyKnownPreScreensTheCard checks the front-only answer
+// reaches the pre-screen write and returns with its Undo offered, while a card
+// the form says is turned is refused without a write (ADR 0190 §5).
+func TestStudyPrimerAlreadyKnownPreScreensTheCard(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(nil)
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	h.answerPrimerCard(store, response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.preScreenedID)
+	assert.Empty(t, store.answeredID, "Already known is not a grade")
+	assert.Contains(t, response.Header().Get("Location"), studyPreScreenedParam+"=card-1")
+
+	turned := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(turned.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	refused := &primerStudyStore{}
+	response = httptest.NewRecorder()
+	h.answerPrimerCard(refused, response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, refused.preScreenedID, "a card the form says is turned takes no Already known")
+	assert.Empty(t, refused.answeredID)
+}
+
+// TestStudyPrimerAlreadyKnownUndoTargetsTheCard checks the immediate Undo
+// reaches its own write and keeps the learner on the page.
+func TestStudyPrimerAlreadyKnownUndoTargetsTheCard(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(nil)
+	form := url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	h.undoPreScreenStudyPrimerCard(store, response, request)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.clearedID)
+}
+
+// TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard checks the page's Undo offer
+// is read from the query and shown only while the card is still answered
+// Already known and not completed.
+func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
+	t.Parallel()
+	store := &primerStudyStore{
+		undoable:     true,
+		undoableCard: domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: primerWord("tisch")},
+	}
+	h := newPrimerTestHandler(nil)
+	view := &studyPageView{Language: "de"}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study?pre_screened=card-1", nil)
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
+	require.NotNil(t, view.PreScreened)
+	assert.Equal(t, "card-1", view.PreScreened.CardID)
+	assert.Equal(t, "Tisch (noun)", view.PreScreened.Name)
+
+	otherSession := &studyPageView{Language: "de", PrimerSessionID: "session-2"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", otherSession))
+	assert.Nil(t, otherSession.PreScreened, "the Undo belongs to the session that shows it")
+	sameSession := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", sameSession))
+	require.NotNil(t, sameSession.PreScreened)
+
+	store.undoable = false
+	view = &studyPageView{Language: "de"}
+	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
+	assert.Nil(t, view.PreScreened, "a card that moved on offers no Undo")
+
+	view = &studyPageView{Language: "de"}
+	require.NoError(t, h.loadPreScreenedUndo(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, "owner", view))
+	assert.Nil(t, view.PreScreened)
+}
+
+// TestStudyPrimerCardRendersThePreScreenedUndo checks the Undo of an
+// Already-known answer names the word and posts to its own route, so it shows
+// on the next card and on the completion screen (ADR 0190 §5).
+func TestStudyPrimerCardRendersThePreScreenedUndo(t *testing.T) {
+	t.Parallel()
+	view := studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true,
+		PreScreened: &studyPreScreenedView{CardID: "card-1", Name: "Tisch (noun)"},
+	}
+	page := renderStudyPage(t, view)
+
+	for _, shown := range []string{
+		`id="study-pre-screened"`, `action="/study/primer/already-known/undo"`,
+		`name="card" value="card-1"`, `Already known: Tisch (noun).`, `id="study-pre-screened-undo"`,
+	} {
+		assert.Contains(t, page, shown)
+	}
 }
 
 // TestStudyPrimerCardTakesTheFocusLayout checks a Primer card is the focus

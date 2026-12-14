@@ -294,8 +294,8 @@ func TestStudyPrimerCardRecordsReadTheRetirement(t *testing.T) {
 	records, err := store.ListStudyPrimerCardRecords(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []domain.StudyPrimerCardRecord{
-		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyGradeGotIt},
-		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyGradeAgain},
+		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyPrimerAnswerGotIt},
+		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyPrimerAnswerAgain},
 		{StudyItem: tisch, StudyDay: nextDay},
 	}, records, "each card carries its session's Study day and first answer; other learners and languages are out")
 

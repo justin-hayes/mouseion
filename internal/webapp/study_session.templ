@@ -32,6 +32,9 @@ templ StudySession(csrf string, view studyPageView) {
 				if view.Discarded != nil {
 					@StudyDiscardedOffer(csrf, view)
 				}
+				if view.PreScreened != nil {
+					@studyPreScreenedUndo(csrf, view)
+				}
 			</div>
 		}
 		if view.Summary != nil {
@@ -54,7 +57,7 @@ templ StudySession(csrf string, view studyPageView) {
 
 func studySessionHasNotices(view studyPageView) bool {
 	return (studySessionProgress(view) != nil && view.Remaining > 0) || view.TakeRefused ||
-		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil
+		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil || view.PreScreened != nil
 }
 
 // studyEndSessionLink is the Study session's way out: End session, a plain link

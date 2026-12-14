@@ -238,6 +238,10 @@ func (h *Handler) studyPrimingSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if err := h.loadPreScreenedUndo(r, h.services.Store.Study, owner, &view); err != nil {
+		fail(w, err)
+		return
+	}
 	if card, ok := domain.NextStudyPrimerCard(cards); ok {
 		if err := h.loadStudyPrimerCard(r, h.services.Store.Study, owner, &view, card); err != nil {
 			fail(w, err)

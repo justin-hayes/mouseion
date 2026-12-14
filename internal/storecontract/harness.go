@@ -338,6 +338,14 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrNotFound.
 	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+	// PreScreenStudyPrimerCard records a card's first answer Already known on
+	// an untouched card; already answered is domain.ErrStudyStale. Its undo,
+	// ClearStudyPrimerCardFirstAnswer, clears the answer and its time, and
+	// StudyPrimerCardUndoable reports the card while that undo is offered
+	// (ADR 0190 §5, §10).
+	PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error
+	ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error
+	StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 	// StartStudyPrimerSession records a Primer session taken with its span and
 	// writes its cards; StudyPrimerSession reads one named session, and
 	// StudyPrimerSessionCards its cards in rank order (ADR 0190 §3, §10).

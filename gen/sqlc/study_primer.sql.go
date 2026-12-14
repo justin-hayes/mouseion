@@ -26,6 +26,7 @@ UPDATE study_primer_card AS card
        updated_at = $2::timestamptz
  WHERE card.owner_id = $3 AND card.id = $4 AND card.language = $5
    AND card.got_it_at IS NULL
+   AND card.first_answer IS DISTINCT FROM 'already-known'
 `
 
 type AnswerStudyPrimerCardParams struct {
@@ -39,11 +40,42 @@ type AnswerStudyPrimerCardParams struct {
 // Records a Primer card's answer: the first when it has none, otherwise a later
 // one. A later Again is not stored as an answer: it only reorders the batch,
 // moving the card to its end so the other repeats come first. A card already
-// completed changes no row.
+// completed changes no row, and a card pre-screened Already known is never
+// graded: its answer is cleared by its undo first (ADR 0190 §5).
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
 		arg.AnsweredAt,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearStudyPrimerCardFirstAnswer = `-- name: ClearStudyPrimerCardFirstAnswer :execrows
+UPDATE study_primer_card AS card
+   SET first_answer = NULL, first_answered_at = NULL, updated_at = $1::timestamptz
+ WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
+   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL
+`
+
+type ClearStudyPrimerCardFirstAnswerParams struct {
+	Now      time.Time
+	Owner    string
+	ID       string
+	Language string
+}
+
+// Undo of an Already-known first answer: clears the answer and its time
+// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
+// answered Already known and not completed changes a row.
+func (q *Queries) ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearStudyPrimerCardFirstAnswer,
+		arg.Now,
 		arg.Owner,
 		arg.ID,
 		arg.Language,
@@ -214,6 +246,67 @@ func (q *Queries) InsertStudyPrimerSession(ctx context.Context, arg InsertStudyP
 	return i, err
 }
 
+const listStudyPrimerAlreadyKnownIdentities = `-- name: ListStudyPrimerAlreadyKnownIdentities :many
+WITH wanted AS MATERIALIZED (
+  SELECT ($3::text[])[i]::text AS canonical_lemma,
+         ($4::text[])[i]::text AS upos,
+         ($5::text[])[i]::text AS lexical_discriminator
+    FROM generate_subscripts($3::text[], 1) AS i
+)
+SELECT DISTINCT c.canonical_lemma, c.upos, c.lexical_discriminator
+  FROM wanted w
+  JOIN study_primer_card c ON c.canonical_lemma = w.canonical_lemma
+   AND c.upos = w.upos AND c.lexical_discriminator = w.lexical_discriminator
+ WHERE c.owner_id = $1 AND c.language = $2
+   AND c.first_answer = 'already-known'
+`
+
+type ListStudyPrimerAlreadyKnownIdentitiesParams struct {
+	Owner          string
+	Language       string
+	Lemmas         []string
+	Uposes         []string
+	Discriminators []string
+}
+
+type ListStudyPrimerAlreadyKnownIdentitiesRow struct {
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The given words whose Primer card first answer is Already known: the raw
+// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
+// The caller applies the rest of the definition, no Study progress and no
+// cancelling Lookup, through domain.StudyPreScreened. A word appears once
+// however many cards answered it; cards belong to taken batches, since a card
+// is written only when its batch is taken.
+func (q *Queries) ListStudyPrimerAlreadyKnownIdentities(ctx context.Context, arg ListStudyPrimerAlreadyKnownIdentitiesParams) ([]ListStudyPrimerAlreadyKnownIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyPrimerAlreadyKnownIdentities,
+		arg.Owner,
+		arg.Language,
+		arg.Lemmas,
+		arg.Uposes,
+		arg.Discriminators,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyPrimerAlreadyKnownIdentitiesRow{}
+	for rows.Next() {
+		var i ListStudyPrimerAlreadyKnownIdentitiesRow
+		if err := rows.Scan(&i.CanonicalLemma, &i.Upos, &i.LexicalDiscriminator); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyPrimerCardRecords = `-- name: ListStudyPrimerCardRecords :many
 SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
        b.study_day, c.first_answer
@@ -320,4 +413,38 @@ func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudy
 		return nil, err
 	}
 	return items, nil
+}
+
+const preScreenStudyPrimerCard = `-- name: PreScreenStudyPrimerCard :execrows
+UPDATE study_primer_card AS card
+   SET first_answer = 'already-known',
+       first_answered_at = $1::timestamptz,
+       updated_at = $1::timestamptz
+ WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
+   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
+`
+
+type PreScreenStudyPrimerCardParams struct {
+	AnsweredAt time.Time
+	Owner      string
+	ID         string
+	Language   string
+}
+
+// Records a Primer card's first answer Already known, which pre-screens the
+// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
+// first-answered time and no Got it, so a card already turned and answered, or
+// answered at all, changes no row. got_it_at stays null: Already known completes
+// the card without it.
+func (q *Queries) PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, preScreenStudyPrimerCard,
+		arg.AnsweredAt,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

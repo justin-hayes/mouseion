@@ -48,19 +48,24 @@ func (b StudyPrimerBatch) Session() bool {
 // StudyPrimerCard is one word of a taken Primer batch, and the word's first
 // answer in it (ADR 0178 §5, §7). FirstAnswer is empty until the first showing
 // is answered; a later Got it sets GotItAt and keeps the first answer. A later
-// Again moves the card to the batch's end, which is its Position.
+// Again moves the card to the batch's end, which is its Position. Already known
+// is a first answer only, and pre-screens the word (ADR 0190 §5).
 type StudyPrimerCard struct {
 	ID, OwnerID, BatchID string
 	StudyItem
 	MaterialID               string
 	Position                 int
-	FirstAnswer              StudyGrade
+	FirstAnswer              StudyPrimerAnswer
 	FirstAnsweredAt, GotItAt time.Time
 }
 
 // Complete reports whether the card is done: the learner answered it Got it,
-// on its first showing or on a repeat.
-func (c StudyPrimerCard) Complete() bool { return !c.GotItAt.IsZero() }
+// on its first showing or on a repeat, or answered it Already known, which
+// completes it for selection and progress without setting GotItAt. Its undo
+// clears the answer and the card is offered again.
+func (c StudyPrimerCard) Complete() bool {
+	return !c.GotItAt.IsZero() || c.FirstAnswer == StudyPrimerAnswerAlreadyKnown
+}
 
 // NextStudyPrimerCard returns the card a taken batch shows next, in the batch's
 // order: the first word not yet answered, then a word answered Again that is

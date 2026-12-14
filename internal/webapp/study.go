@@ -265,6 +265,9 @@ type studyPageView struct {
 	// Discarded is the Undo offer of the discard the learner has just made,
 	// shown above the next card.
 	Discarded *studyDiscardedView
+	// PreScreened is the Undo offer of an Already-known Primer answer, shown
+	// above the next card and on the session's completion screen (ADR 0190 §5).
+	PreScreened *studyPreScreenedView
 	// WaitingForSentence names the words a correction left with valid
 	// occurrences but no usable sentence yet, so their replacement material
 	// could not be prepared. They stay out of Today, and return when the
@@ -534,6 +537,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 		return err
 	}
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadPreScreenedUndo(r, store, owner, view); err != nil {
 		return err
 	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {

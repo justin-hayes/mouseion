@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,15 +15,23 @@ import (
 )
 
 // primerCardStore is a Primer card's history and answers: every card record
-// across sessions and recording an answer (ADR 0178 §5).
+// across sessions, recording an answer, and the Already-known answer with its
+// undo (ADR 0178 §5, ADR 0190 §5).
 type primerCardStore interface {
 	// ListStudyPrimerCardRecords is every card of the language with its
-	// batch's Study day and first answer, the facts Primer selection takes
+	// session's Study day and first answer, the facts Primer selection takes
 	// from the card rows across Study days (ADR 0178 §5).
 	// AnswerStudyPrimerCard records one card's first answer, or a later one; a
 	// completed card is domain.ErrStudyStale.
+	// PreScreenStudyPrimerCard records Already known on an untouched card, and
+	// ClearStudyPrimerCardFirstAnswer is its immediate undo;
+	// StudyPrimerCardUndoable reports the card while that undo is offered
+	// (ADR 0190 §5, §10).
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+	PreScreenStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error
+	ClearStudyPrimerCardFirstAnswer(ctx context.Context, owner, language, cardID string, now time.Time) error
+	StudyPrimerCardUndoable(ctx context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 }
 
 // primerReadingStore is the reading evidence Primer selection reads: the
@@ -94,8 +103,12 @@ type primerStore interface {
 type studyPrimerCardView struct {
 	CardID, BatchID string
 	ShowAnswer      bool
-	Headword        string
-	Gloss           string
+	// OfferAlreadyKnown reports that the card has no first answer yet, so its
+	// front offers Already known. A repeat front (an Again answer) still shows
+	// the word but does not offer the claim again (ADR 0190 §5).
+	OfferAlreadyKnown bool
+	Headword          string
+	Gloss             string
 	// PartOfSpeech is the word's part of speech under its headword; Forms is
 	// the dictionary forms line. Both are empty where the language or index
 	// gives none.
@@ -142,8 +155,9 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore
 	discardName, discardPartOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	primer := &studyPrimerCardView{
 		CardID: card.ID, BatchID: card.BatchID,
-		ShowAnswer: r.URL.Query().Get("answer") == "1",
-		Headword:   headword, Gloss: material.Gloss, Forms: forms,
+		ShowAnswer:        r.URL.Query().Get("answer") == "1",
+		OfferAlreadyKnown: card.FirstAnswer == "",
+		Headword:          headword, Gloss: material.Gloss, Forms: forms,
 		DiscardName: discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 	if hasReason {
@@ -348,24 +362,28 @@ func (h *Handler) discardStudyPrimerCard(store primerDiscardStore, w http.Respon
 	}
 }
 
-// primerAnswerStore is the one write answering a Primer card makes, and the
-// session read that checks the card belongs to the session a form names.
+// primerAnswerStore is the writes answering a Primer card makes, the read that
+// offers the Already-known undo, and the session read that checks the card
+// belongs to the session a form names.
 type primerAnswerStore interface {
-	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
+	primerCardStore
 	primerSessionStore
 }
 
 // answerPrimerCard records the learner's answer to a Primer card: Again shows
-// it later in its session, Got it completes it. It touches no Study progress;
-// the stored card decides whether the answer is the first, so no form flag
-// says. A form scoped to a session carries its ID, and a card that is not in
-// that session changes nothing (ADR 0190 §3).
+// it later in its session, Got it completes it, and Already known pre-screens the
+// word (ADR 0190 §5). It touches no Study progress; the stored card decides
+// whether the answer is the first, so no form flag says. Already known is
+// refused once the card has been turned: the form carries the rendered view and
+// must say the front, and the store's write refuses every answered card anyway.
+// A form scoped to a session carries its ID, and a card that is not in that
+// session changes nothing (ADR 0190 §3).
 func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
 		return
 	}
-	answer, answerOK := domain.ParseStudyGrade(r.FormValue("grade"))
+	answer, answerOK := domain.ParseStudyPrimerAnswer(r.FormValue("grade"))
 	cardID := strings.TrimSpace(r.FormValue("card"))
 	if !answerOK || cardID == "" {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
@@ -379,7 +397,49 @@ func (h *Handler) answerPrimerCard(store primerAnswerStore, w http.ResponseWrite
 		}
 		back = sessionBack
 	}
-	err := store.AnswerStudyPrimerCard(r.Context(), owner, language, cardID, answer, now)
+	if answer == domain.StudyPrimerAnswerAlreadyKnown {
+		if r.FormValue(studyPrimerTurnedParam) != studyPrimerFrontValue {
+			// A turned card shows the Gloss, so Already known is no recognition
+			// claim any more (ADR 0190 §5).
+			redirect(w, r, back)
+			return
+		}
+		err := store.PreScreenStudyPrimerCard(r.Context(), owner, language, cardID, now)
+		if err == nil {
+			redirect(w, r, studyBackWith(back, url.Values{studyPreScreenedParam: {cardID}}.Encode()))
+			return
+		}
+		primerFormOutcome(w, r, back, err)
+		return
+	}
+	grade, _ := answer.Grade()
+	err := store.AnswerStudyPrimerCard(r.Context(), owner, language, cardID, grade, now)
+	primerFormOutcome(w, r, back, err)
+}
+
+// undoPreScreenStudyPrimerCard reverses an Already-known answer while its Undo
+// is offered: it clears the first answer and its time, so the card is offered
+// again (ADR 0190 §5, §10). Like a stale grade, a refused Undo changes nothing:
+// the learner is sent back to the page, and a second tap changes nothing.
+func (h *Handler) undoPreScreenStudyPrimerCard(store primerAnswerStore, w http.ResponseWriter, r *http.Request) {
+	language, back, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	cardID := strings.TrimSpace(r.FormValue("card"))
+	if cardID == "" {
+		http.Error(w, "invalid undo", http.StatusBadRequest)
+		return
+	}
+	owner, now := user(r).ID, h.now()
+	if sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), store, owner, language, r); scoped {
+		if !sessionOK {
+			redirect(w, r, studyPrimingPath(language))
+			return
+		}
+		back = sessionBack
+	}
+	err := store.ClearStudyPrimerCardFirstAnswer(r.Context(), owner, language, cardID, now)
 	primerFormOutcome(w, r, back, err)
 }
 

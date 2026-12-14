@@ -235,7 +235,7 @@ func (s *PostgresStore) DiscardStudyPrimerCard(ctx context.Context, owner, langu
 	if card.Language != canonicalization.NormalizeLanguage(language) {
 		return domain.StudyDiscard{}, ErrNotFound
 	}
-	if card.GotItAt.Valid {
+	if card.GotItAt.Valid || (card.FirstAnswer.Valid && card.FirstAnswer.String == string(domain.StudyPrimerAnswerAlreadyKnown)) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
 	created, err := q.InsertStudyDiscard(ctx, sqlcgen.InsertStudyDiscardParams{
@@ -268,7 +268,7 @@ func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, l
 			StudyDay:  row.StudyDay.Time.Format(time.DateOnly),
 		}
 		if row.FirstAnswer.Valid {
-			record.FirstAnswer, _ = domain.ParseStudyGrade(row.FirstAnswer.String)
+			record.FirstAnswer, _ = domain.ParseStudyPrimerAnswer(row.FirstAnswer.String)
 		}
 		records = append(records, record)
 	}
@@ -279,8 +279,11 @@ func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, l
 // none, otherwise a later one. A later Again is not stored as an answer; it
 // moves the card to its batch's end, which is the whole of the reorder. The
 // stored card decides which answer it is, so the form trusts no state the caller
-// rendered; a completed card, or one that is not the learner's or not in the
-// language, changes no row and is domain.ErrStudyStale or ErrNotFound.
+// rendered; a completed card, a pre-screened card, or one that is not the
+// learner's or not in the language, changes no row and is domain.ErrStudyStale
+// or ErrNotFound. Already known is a first answer of its own
+// (PreScreenStudyPrimerCard), and a pre-screened card is never graded until its
+// undo clears the answer (ADR 0190 §5).
 func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
 	if !validUUID(cardID) {
 		return ErrNotFound
@@ -288,7 +291,7 @@ func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, langua
 	if _, ok := domain.ParseStudyGrade(string(answer)); !ok {
 		return fmt.Errorf("answer study primer card: unknown grade %q", answer)
 	}
-	q := sqlcgen.New(s.pool)
+	q := s.queries()
 	rows, err := q.AnswerStudyPrimerCard(ctx, sqlcgen.AnswerStudyPrimerCardParams{
 		Answer: string(answer), AnsweredAt: now.UTC(),
 		Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language),
@@ -297,14 +300,122 @@ func (s *PostgresStore) AnswerStudyPrimerCard(ctx context.Context, owner, langua
 		return fmt.Errorf("answer study primer card: %w", err)
 	}
 	if rows == 0 {
-		if _, err := q.GetStudyPrimerCard(ctx, sqlcgen.GetStudyPrimerCardParams{Owner: owner, ID: cardID}); errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("get study primer card: %w", err)
-		}
-		return domain.ErrStudyStale
+		return primerCardWriteOutcome(ctx, q, owner, cardID, "answer study primer card")
 	}
 	return nil
+}
+
+// PreScreenStudyPrimerCard records a card's first answer Already known, which
+// pre-screens its word (ADR 0190 §5, §10). It claims nothing: no Study progress,
+// review-log row or coverage changes. Only an untouched card takes it, so a card
+// already turned and answered, or answered at all, is domain.ErrStudyStale; one
+// that is not the learner's is ErrNotFound. It leaves GotItAt null: Already
+// known completes the card without it.
+func (s *PostgresStore) PreScreenStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error {
+	if !validUUID(cardID) {
+		return ErrNotFound
+	}
+	q := s.queries()
+	rows, err := q.PreScreenStudyPrimerCard(ctx, sqlcgen.PreScreenStudyPrimerCardParams{
+		AnsweredAt: now.UTC(), Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return fmt.Errorf("pre-screen study primer card: %w", err)
+	}
+	if rows == 0 {
+		return primerCardWriteOutcome(ctx, q, owner, cardID, "pre-screen study primer card")
+	}
+	return nil
+}
+
+// ClearStudyPrimerCardFirstAnswer is the immediate Undo of an Already-known
+// answer: it clears the first answer and its time together, so the card is
+// offered again (ADR 0190 §5, §10). Only a card still answered Already known and
+// not completed changes a row; anything else is domain.ErrStudyStale, and a card
+// that is not the learner's is ErrNotFound.
+func (s *PostgresStore) ClearStudyPrimerCardFirstAnswer(ctx context.Context, owner, language, cardID string, now time.Time) error {
+	if !validUUID(cardID) {
+		return ErrNotFound
+	}
+	q := s.queries()
+	rows, err := q.ClearStudyPrimerCardFirstAnswer(ctx, sqlcgen.ClearStudyPrimerCardFirstAnswerParams{
+		Now: now.UTC(), Owner: owner, ID: cardID, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if err != nil {
+		return fmt.Errorf("clear study primer card first answer: %w", err)
+	}
+	if rows == 0 {
+		return primerCardWriteOutcome(ctx, q, owner, cardID, "clear study primer card first answer")
+	}
+	return nil
+}
+
+// primerCardWriteOutcome turns a Primer card write's zero rows into its cause: a
+// card that is not the learner's is ErrNotFound, anything else is
+// domain.ErrStudyStale. write names the failed write for the wrapped error.
+func primerCardWriteOutcome(ctx context.Context, q *sqlcgen.Queries, owner, cardID, write string) error {
+	if _, err := q.GetStudyPrimerCard(ctx, sqlcgen.GetStudyPrimerCardParams{Owner: owner, ID: cardID}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("%s: %w", write, err)
+	}
+	return domain.ErrStudyStale
+}
+
+// StudyPrimerCardUndoable returns the learner's card while its Already-known
+// Undo is offered: its first answer is Already known and it is not completed, so
+// the undo won't change a card that moved on. A card that is not the learner's,
+// not in the language or no longer undoable is not found here, so a stale Undo
+// offer simply disappears.
+func (s *PostgresStore) StudyPrimerCardUndoable(ctx context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
+	if !validUUID(cardID) {
+		return domain.StudyPrimerCard{}, false, nil
+	}
+	row, err := s.queries().GetStudyPrimerCard(ctx, sqlcgen.GetStudyPrimerCardParams{Owner: owner, ID: cardID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyPrimerCard{}, false, nil
+	}
+	if err != nil {
+		return domain.StudyPrimerCard{}, false, fmt.Errorf("get study primer card: %w", err)
+	}
+	card := studyPrimerCardFromRow(row)
+	if card.Language != canonicalization.NormalizeLanguage(language) ||
+		card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
+		return domain.StudyPrimerCard{}, false, nil
+	}
+	return card, true, nil
+}
+
+// studyPrimerAlreadyKnownAmong is the raw Already-known answer among the given
+// words: the first input of the Pre-screened-word definition (ADR 0190 §5, §10).
+// It reads every asked word in one query, batched over the candidates.
+func (s *PostgresStore) studyPrimerAlreadyKnownAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	alreadyKnown := make(map[domain.StudyItem]bool, len(identities))
+	lemmas := make([]string, 0, len(identities))
+	uposes := make([]string, 0, len(identities))
+	discriminators := make([]string, 0, len(identities))
+	for _, identity := range identities {
+		if identity.IsIdiom() {
+			continue
+		}
+		lemmas = append(lemmas, identity.CanonicalLemma)
+		uposes = append(uposes, string(identity.UPOS))
+		discriminators = append(discriminators, identity.LexicalDiscriminator)
+	}
+	if len(lemmas) == 0 {
+		return alreadyKnown, nil
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	rows, err := s.queries().ListStudyPrimerAlreadyKnownIdentities(ctx, sqlcgen.ListStudyPrimerAlreadyKnownIdentitiesParams{
+		Owner: owner, Language: language, Lemmas: lemmas, Uposes: uposes, Discriminators: discriminators,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study primer already-known identities: %w", err)
+	}
+	for _, row := range rows {
+		alreadyKnown[domain.WordItem(language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)] = true
+	}
+	return alreadyKnown, nil
 }
 
 // studyPrimerBatchFromRow reads a stored Primer batch.
@@ -331,7 +442,7 @@ func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard 
 		MaterialID: row.MaterialID, Position: row.Position,
 	}
 	if row.FirstAnswer.Valid {
-		card.FirstAnswer, _ = domain.ParseStudyGrade(row.FirstAnswer.String)
+		card.FirstAnswer, _ = domain.ParseStudyPrimerAnswer(row.FirstAnswer.String)
 	}
 	if row.FirstAnsweredAt.Valid {
 		card.FirstAnsweredAt = row.FirstAnsweredAt.Time

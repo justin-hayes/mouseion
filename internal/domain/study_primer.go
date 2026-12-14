@@ -150,6 +150,11 @@ type StudyPrimerFacts struct {
 	// Retired names the words a Primer card answered Got it at its first
 	// showing (ADR 0178 §5).
 	Retired map[StudyItem]bool
+	// AlreadyKnown names the words a Primer card first answered Already known.
+	// PreScreened is the words among them that are Pre-screened words: no
+	// Study progress and no cancelling Lookup (ADR 0190 §5, §10).
+	AlreadyKnown map[StudyItem]bool
+	PreScreened  map[StudyItem]bool
 	// States is each word's current Study material state. A word whose material
 	// is unpreparable can never be a Primer word; a word whose material is
 	// ready carries that fact to the caller.
@@ -163,24 +168,35 @@ type StudyPrimerFacts struct {
 type StudyPrimerCardRecord struct {
 	StudyItem
 	StudyDay    string
-	FirstAnswer StudyGrade
+	FirstAnswer StudyPrimerAnswer
 }
 
 // StudyPrimerCardFacts are the card-derived inputs Primer selection reads: the
-// words retired from priming by a first-showing Got it.
+// words retired from priming by a first-showing Got it and the words whose card
+// was first answered Already known, which pre-screen them (ADR 0190 §5).
 type StudyPrimerCardFacts struct {
-	Retired map[StudyItem]bool
+	Retired      map[StudyItem]bool
+	AlreadyKnown map[StudyItem]bool
 }
 
-// StudyPrimerCardFactsOf returns Primer selection's card-derived input from the
-// learner's Primer cards (ADR 0178 §5). A word first answered Again, or left
-// unanswered, is not retired, so a later session offers it again while it still
-// qualifies.
+// StudyPrimerCardFactsOf returns Primer selection's card-derived inputs from the
+// learner's Primer cards (ADR 0178 §5, ADR 0190 §5). A word first answered
+// Again, or left unanswered, is not retired, so a later session offers it again
+// while it still qualifies; the set names the words whose first answer was
+// Already known. Already known is not retirement: it pre-screens the word.
 func StudyPrimerCardFactsOf(cards []StudyPrimerCardRecord) StudyPrimerCardFacts {
-	facts := StudyPrimerCardFacts{Retired: make(map[StudyItem]bool)}
+	facts := StudyPrimerCardFacts{
+		Retired:      make(map[StudyItem]bool),
+		AlreadyKnown: make(map[StudyItem]bool),
+	}
 	for _, card := range cards {
-		if card.FirstAnswer == StudyGradeGotIt {
+		switch card.FirstAnswer {
+		case StudyPrimerAnswerAgain:
+			// Again is neither retirement nor a pre-screen.
+		case StudyPrimerAnswerGotIt:
 			facts.Retired[card.StudyItem] = true
+		case StudyPrimerAnswerAlreadyKnown:
+			facts.AlreadyKnown[card.StudyItem] = true
 		}
 	}
 	return facts
@@ -207,18 +223,40 @@ type StudyPrimerEvidence struct {
 // the caller leaves out is absent, so it excludes nothing.
 func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 	cards := StudyPrimerCardFactsOf(evidence.Cards)
+	inStudy := studyProgressSet(evidence.Progress)
+	lookedUp := studyLookedUp(evidence.Lookups)
 	return StudyPrimerFacts{
-		Signals:     evidence.Signals,
-		Occurrences: studyOccurrences(evidence.Stream),
-		Met:         studyMet(evidence.Encounters),
-		LookedUp:    studyLookedUp(evidence.Lookups),
-		TooRare:     evidence.TooRare,
-		InStudy:     studyProgressSet(evidence.Progress),
-		Held:        studyItemSet(evidence.Held),
-		Discarded:   studyItemSet(evidence.Discarded),
-		Retired:     cards.Retired,
-		States:      evidence.States,
+		Signals:      evidence.Signals,
+		Occurrences:  studyOccurrences(evidence.Stream),
+		Met:          studyMet(evidence.Encounters),
+		LookedUp:     lookedUp,
+		TooRare:      evidence.TooRare,
+		InStudy:      inStudy,
+		Held:         studyItemSet(evidence.Held),
+		Discarded:    studyItemSet(evidence.Discarded),
+		Retired:      cards.Retired,
+		AlreadyKnown: cards.AlreadyKnown,
+		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy, lookedUp),
+		States:       evidence.States,
 	}
+}
+
+// studyPreScreenedSet is the words among the Already-known answers that are
+// Pre-screened words: no Study progress and no resolved Lookup (ADR 0190 §5,
+// §10). The rule is single-sourced in StudyPreScreened; every consumer reads
+// this set.
+func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map[StudyItem]bool {
+	preScreened := make(map[StudyItem]bool, len(alreadyKnown))
+	for item := range alreadyKnown {
+		if StudyPreScreened(StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true,
+			InStudy:            inStudy[item],
+			HasResolvedLookup:  lookedUp[item],
+		}) {
+			preScreened[item] = true
+		}
+	}
+	return preScreened
 }
 
 // studyOccurrences is each candidate's count across the language's Books, the
@@ -328,7 +366,8 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 // studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
 // UpcomingMinCount times in the Primer span, is a word and never an Idiom,
 // was never met or looked up, is not below the frequency floor, is not in
-// study, held, Discarded or retired, and its material is not unpreparable.
+// study, held, Discarded, retired or Pre-screened, and its material is not
+// unpreparable (ADR 0190 §5).
 func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
 		return false
@@ -336,7 +375,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
 		return false
 	}
-	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] {
+	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] {
 		return false
 	}
 	return facts.States[item] != StudyMaterialUnpreparable

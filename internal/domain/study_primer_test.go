@@ -78,6 +78,7 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 		{name: "held", apply: func(f *StudyPrimerFacts) { f.Held = map[StudyItem]bool{word: true} }, want: false},
 		{name: "Discarded", apply: func(f *StudyPrimerFacts) { f.Discarded = map[StudyItem]bool{word: true} }, want: false},
 		{name: "retired", apply: func(f *StudyPrimerFacts) { f.Retired = map[StudyItem]bool{word: true} }, want: false},
+		{name: "pre-screened", apply: func(f *StudyPrimerFacts) { f.PreScreened = map[StudyItem]bool{word: true} }, want: false},
 		{name: "material unpreparable", apply: func(f *StudyPrimerFacts) {
 			f.States = map[StudyItem]StudyMaterialState{word: StudyMaterialUnpreparable}
 		}, want: false},
@@ -119,11 +120,11 @@ func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 	}{
 		{
 			name:  "a first-showing Got it retires the word",
-			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeGotIt}},
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyPrimerAnswerGotIt}},
 		},
 		{
 			name:  "a first-showing Again returns the word to a later session",
-			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyPrimerAnswerAgain}},
 			want:  true,
 		},
 		{
@@ -133,17 +134,17 @@ func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 		},
 		{
 			name:  "a returned word is dropped once met",
-			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyPrimerAnswerAgain}},
 			apply: func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} },
 		},
 		{
 			name:  "a returned word is dropped once in study",
-			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyPrimerAnswerAgain}},
 			apply: func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} },
 		},
 		{
 			name:  "a returned word is dropped once it stops qualifying",
-			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyGradeAgain}},
+			cards: []StudyPrimerCardRecord{{StudyItem: word, StudyDay: day, FirstAnswer: StudyPrimerAnswerAgain}},
 			apply: func(f *StudyPrimerFacts) {
 				f.States = map[StudyItem]StudyMaterialState{word: StudyMaterialUnpreparable}
 			},
@@ -162,6 +163,68 @@ func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 			words := StudyPrimerWords(facts)
 
 			assert.Equal(t, test.want, len(words) == 1, "selected words: %v", primerLemmas(words))
+		})
+	}
+}
+
+func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		facts StudyPreScreenedFacts
+		want  bool
+	}{
+		{"an already-known answer alone pre-screens", StudyPreScreenedFacts{AlreadyKnownAnswer: true}, true},
+		{"no answer is not pre-screened", StudyPreScreenedFacts{}, false},
+		{"Study progress defeats the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true}, false},
+		{"a resolved Lookup cancels the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, HasResolvedLookup: true}, false},
+		{"progress and a Lookup both defeat it", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true, HasResolvedLookup: true}, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, StudyPreScreened(test.facts))
+		})
+	}
+}
+
+// TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer holds the Pre-screened-word
+// definition: a card first answered Already known leaves the word out of
+// Priming, does not retire it, and stops pre-screening it once the word has
+// Study progress or a cancelling Lookup (ADR 0190 §5, §10).
+func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
+	t.Parallel()
+	word := studyID("haus")
+	evidence := func() StudyPrimerEvidence {
+		return StudyPrimerEvidence{
+			Signals: primerFacts("haus").Signals,
+			Cards:   []StudyPrimerCardRecord{{StudyItem: word, StudyDay: "2026-11-25", FirstAnswer: StudyPrimerAnswerAlreadyKnown}},
+		}
+	}
+	tests := []struct {
+		name string
+		edit func(*StudyPrimerEvidence)
+		want bool
+	}{
+		{name: "an already-known first answer pre-screens the word", want: true},
+		{name: "Study progress stops the pre-screen", edit: func(e *StudyPrimerEvidence) {
+			e.Progress = []StudyProgress{{StudyItem: word}}
+		}},
+		{name: "a resolved Lookup cancels the pre-screen", edit: func(e *StudyPrimerEvidence) {
+			e.Lookups = map[StudyItem]int64{word: 1}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			facts := evidence()
+			if test.edit != nil {
+				test.edit(&facts)
+			}
+			selection := StudyPrimerFactsOf(facts)
+			assert.Equal(t, test.want, selection.PreScreened[word])
+			assert.False(t, selection.Retired[word], "Already known never retires a word")
+			assert.Empty(t, StudyPrimerWords(selection), "a pre-screened word is never a Primer word")
 		})
 	}
 }
