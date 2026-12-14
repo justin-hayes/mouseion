@@ -168,55 +168,64 @@ func integrationServerURL(t *testing.T, ctx context.Context) string {
 
 	databaseURL, explicit := externalDatabaseURL()
 	if !explicit {
-		// The named server is shared across package processes; leave it alive
-		// for the next process instead of letting Ryuk reap it at process exit.
-		// os.Setenv, not t.Setenv: the first caller may be a parallel test, and
-		// the setting must outlive it anyway.
-		require.NoError(t, os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")) //nolint:usetesting // t.Setenv panics in a parallel test and would end with the test
-		// Keep the image major version in step with postgres in compose.yaml, and the
-		// reuse name below carries it: reuse matches by name and ignores the image.
-		container, err := postgres.Run(ctx, "postgres:19-alpine",
-			postgres.WithDatabase("mouseion_test"),
-			postgres.WithUsername("postgres"),
-			postgres.WithPassword("postgres"),
-			postgres.BasicWaitStrategies(),
-			// Concurrent package processes each hold pools and River clients.
-			// pg_stat_statements must be preloaded, and track=all includes
-			// statements nested in functions, which database-work tests measure.
-			// A generous max keeps every parallel test database's statements
-			// from evicting another's; an evicted statement would under-count.
-			// The server is disposable, so durability is off: cloning a test
-			// database per test writes a great deal of WAL, and the suite ran about twice
-			// as slowly in CI on PostgreSQL 19 as on 16.
-			testcontainers.WithCmdArgs(
-				"-c", "max_connections=300",
-				"-c", "fsync=off",
-				"-c", "synchronous_commit=off",
-				"-c", "full_page_writes=off",
-				"-c", "shared_preload_libraries=pg_stat_statements",
-				"-c", "pg_stat_statements.track=all",
-				"-c", "pg_stat_statements.max=100000",
-				"-c", "compute_query_id=on",
-			),
-			// Parallel queries allocate dynamic shared memory in /dev/shm,
-			// which Docker caps at 64 MB by default; the parallel suite's many
-			// databases exhausted it ("could not resize shared memory
-			// segment", #3435). A 1 GB tmpfs replaces Docker's default mount.
-			// A reused container keeps the size it was created with.
-			testcontainers.WithTmpfs(map[string]string{"/dev/shm": "rw,nosuid,nodev,size=1g"}),
-			testcontainers.WithReuseByName("mouseion-test-postgres-19"),
-		)
-		if err != nil {
-			t.Logf("Testcontainers unavailable; using external PostgreSQL fallback %s: %v", databaseURL, err)
-		} else {
-			databaseURL, err = container.ConnectionString(ctx, "sslmode=disable")
-			if err != nil {
-				t.Fatalf("get PostgreSQL container connection string: %v", err)
-			}
-			serverURL.containerOwned = true
-		}
+		databaseURL = startSharedTestContainer(t, ctx, databaseURL)
 	}
 	serverURL.url = databaseURL
+	return databaseURL
+}
+
+// startSharedTestContainer starts or reuses the named Testcontainers server and
+// returns its connection URL, falling back to fallback when Testcontainers is
+// unavailable. Callers hold serverURL's lock.
+func startSharedTestContainer(t *testing.T, ctx context.Context, fallback string) string {
+	t.Helper()
+	// The named server is shared across package processes; leave it alive
+	// for the next process instead of letting Ryuk reap it at process exit.
+	// os.Setenv, not t.Setenv: the first caller may be a parallel test, and
+	// the setting must outlive it anyway.
+	require.NoError(t, os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")) //nolint:usetesting // t.Setenv panics in a parallel test and would end with the test
+	// Keep the image major version in step with postgres in compose.yaml, and the
+	// reuse name below carries it: reuse matches by name and ignores the image.
+	container, err := postgres.Run(ctx, "postgres:19-alpine",
+		postgres.WithDatabase("mouseion_test"),
+		postgres.WithUsername("postgres"),
+		postgres.WithPassword("postgres"),
+		postgres.BasicWaitStrategies(),
+		// Concurrent package processes each hold pools and River clients.
+		// pg_stat_statements must be preloaded, and track=all includes
+		// statements nested in functions, which database-work tests measure.
+		// A generous max keeps every parallel test database's statements
+		// from evicting another's; an evicted statement would under-count.
+		// The server is disposable, so durability is off: cloning a test
+		// database per test writes a great deal of WAL, and the suite ran about twice
+		// as slowly in CI on PostgreSQL 19 as on 16.
+		testcontainers.WithCmdArgs(
+			"-c", "max_connections=300",
+			"-c", "fsync=off",
+			"-c", "synchronous_commit=off",
+			"-c", "full_page_writes=off",
+			"-c", "shared_preload_libraries=pg_stat_statements",
+			"-c", "pg_stat_statements.track=all",
+			"-c", "pg_stat_statements.max=100000",
+			"-c", "compute_query_id=on",
+		),
+		// Parallel queries allocate dynamic shared memory in /dev/shm,
+		// which Docker caps at 64 MB by default; the parallel suite's many
+		// databases exhausted it ("could not resize shared memory
+		// segment", #3435). A 1 GB tmpfs replaces Docker's default mount.
+		// A reused container keeps the size it was created with.
+		testcontainers.WithTmpfs(map[string]string{"/dev/shm": "rw,nosuid,nodev,size=1g"}),
+		testcontainers.WithReuseByName("mouseion-test-postgres-19"),
+	)
+	if err != nil {
+		t.Logf("Testcontainers unavailable; using external PostgreSQL fallback %s: %v", fallback, err)
+		return fallback
+	}
+	databaseURL, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("get PostgreSQL container connection string: %v", err)
+	}
+	serverURL.containerOwned = true
 	return databaseURL
 }
 

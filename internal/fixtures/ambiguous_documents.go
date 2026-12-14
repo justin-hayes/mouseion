@@ -92,11 +92,10 @@ func (s *Store) ResolveAmbiguousDocument(_ context.Context, owner, digest, bookI
 		return domain.ErrDocumentAlreadyLinked
 	}
 	carrying := s.booksCarryingDigestLocked(owner, digest)
-	if len(carrying) >= 2 {
-		if !slices.Contains(carrying, bookID) {
-			return domain.ErrNotFound
-		}
-	} else {
+	if len(carrying) >= 2 && !slices.Contains(carrying, bookID) {
+		return domain.ErrNotFound
+	}
+	if len(carrying) < 2 {
 		titleAmbiguous := s.titleAmbiguous(owner, digest)
 		inReading, err := s.inReadingLocked(owner, bookID)
 		if err != nil {

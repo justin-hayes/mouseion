@@ -41,7 +41,7 @@ linters:
     - gosec # security issues
     # Complexity and maintainability.
     - gocognit # cognitive complexity cap, the only complexity score; threshold below
-    - nestif # deeply nested if blocks; at the default threshold
+    - nestif # deeply nested if blocks; threshold below
     - funlen # functions over 120 lines or 70 statements; thresholds below
     - nakedret # naked returns in long functions
     - dupl # duplicated blocks
@@ -377,6 +377,11 @@ linters:
       # complexity score: a wide dispatch switch that a path count would flag
       # stays bounded by funlen's statement limit (#3847).
       min-complexity: 15
+    nestif:
+      # One level below the default (5), so a branch guarded inside two others
+      # is flattened before it grows. These functions stay under gocognit's 15,
+      # so the depth is what cognitive complexity misses (#3850).
+      min-complexity: 4
     funlen:
       # A constructor or handler that outgrows these limits is doing too much,
       # so it gets split into named steps instead of growing further.

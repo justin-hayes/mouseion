@@ -1009,7 +1009,8 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
 	id := existingID
-	if id == "" {
+	switch {
+	case id == "":
 		reserved, created, err := s.material.ReserveStudyMaterialTx(ctx, tx, owner, identity)
 		if err != nil {
 			return err
@@ -1018,7 +1019,7 @@ func (s *Service) enqueueWord(ctx context.Context, owner string, identity domain
 			return nil
 		}
 		id = reserved
-	} else if clearReadingEvidence {
+	case clearReadingEvidence:
 		// The retry is in progress now: until its job records a new outcome it
 		// counts in the preparation window, even if the reading evidence returns
 		// to what it was when the item first waited (issue #3315).
