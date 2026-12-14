@@ -46,17 +46,14 @@ cards open in a focus layout: the main navigation gives way to a header with
 **End session** (back to the overview) and the batch's progress, so one card is
 on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
-surface, in three phases each Study day:
+surface, in two phases each Study day:
 
 1. **Today's reviews**, graded.
-2. **Primer batches**, optional: words coming up in the Current reading that
-   the learner has never met, without a sentence (ADR 0178). ADR 0190
-   (proposed; not yet implemented) moves them out of Today onto **Priming**,
-   below.
-3. **New-word batches**, optional.
+2. **New-word batches**, optional.
 
-Today finishes once the reviews are answered and the day's batches are taken
-or declined.
+Today finishes once the reviews are answered and the day's New-word batches are
+taken or declined. **Priming** stands beside Today, opened whenever the learner
+chooses (below).
 
 The work was built in two milestones. Milestone 1 is Today: reviews and
 New-word batches. Milestone 2, Fluency, followed during the pilot's first
@@ -320,95 +317,74 @@ Today shows how many due reviews remain. It is finished once every review due
 at the start of the Study day is answered Got it, including the same-day
 repeats those reviews cause: a repeat waits behind the reviews still due and is
 served at once when none is, so a session ends only on a Got it. It stays
-finished until the next Study day, even if more material becomes ready. Primer
-cards, New-word introductions and their repeats come after the finish line and
-are never part of it.
+finished until the next Study day, even if more material becomes ready. New-word
+introductions and their repeats come after the finish line and are never part of
+it.
 
-### Primer batches
+### Priming
 
 Decided in
-[ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md)
-and implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646)
-and its tickets. A **Primer word** is a word coming up in the Current
-reading that the learner has never met. Study offers it on a **Primer card**,
-without any sentence, so the next stretch of reading is easier. Priming creates
-no Study progress and claims no knowledge: a Primer word is not in study, and
-nothing it does reaches FSRS, the forecast, the finish line or coverage.
+[ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md),
+which amends
+[ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md),
+and implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025)
+and its tickets. A **Primer word** is a word coming up in the reading ahead that
+the learner has never met. Priming offers it on a **Primer card**, without any
+sentence, so the next stretch of reading is easier. Priming creates no Study
+progress and claims no knowledge: a Primer word is not in study, and nothing it
+does reaches FSRS, the forecast, the finish line or coverage.
 
+- **Its own surface.** **Priming** stands beside Screening. The language's Study
+  page links to it with the source Book and the number of Primer words in the
+  default span, as does a Done Today, while that span holds a word. Today no
+  longer has a priming phase, and Done no longer waits for it. There is no daily
+  cap, and Primer cards never appear in Keep going.
+- **Which languages.** Acquiring and Maintaining languages whose card policy is
+  the modern-language provider route. Latin and Ancient Greek stay deferred.
 - **Which words.** A word occurs at least `UpcomingMinCount` (2) times in the
-  **Primer horizon**, the next 5,000 word tokens of the Current reading's
-  Upcoming text, counted as Upcoming text counts them. When the Current reading
-  is in another language, the language's most recently read Started Book takes
-  its place. The learner has no Encounter and no resolved Lookup of the word in
-  any Book of the language. It passes the Study frequency floor, is not in
-  study, Discarded or held, and is a word, never an Idiom. Primer words rank by
-  their count in the Primer horizon, then by the soonest first occurrence, then
-  by tier 5's order.
-- **Which languages.** Only an Acquiring language whose card policy is the
-  modern-language provider route. Latin and Ancient Greek are deferred.
-- **Offer.** After the reviews and before New-word batches, Today offers up to
-  2 Primer batches of 10 words a Study day, each taken or declined with one tap.
-  The backlog brake does not apply, because priming adds no reviews, and they
-  do not count against the New-word cap. A batch contains only words whose
-  Study material is ready, and a word is in at most one batch a Study day. The
-  day is Done once its Primer and New-word batches are taken or declined;
-  Primer cards never appear in Keep going.
+  chosen span of the Current reading's Upcoming text, counted as Upcoming text
+  counts them. When the Current reading is in another language, the language's
+  most recently read Started Book takes its place. The learner has no
+  Encounter and no resolved Lookup of the word in any Book of the language. It
+  passes the Study frequency floor, is not in study, Discarded or held, and is a
+  word, never an Idiom. A **Pre-screened word** is not a Primer word. Primer
+  words rank by their count in the span, then by the soonest first occurrence,
+  then by tier 5's order.
+- **A Primer session.** The learner picks how far ahead to prime: about 10, 25
+  (the default) or 60 pages, that is 2,500, 6,000 or 15,000 word tokens from the
+  Reading position. A longer span holds more words, not rarer ones. The session
+  holds every qualifying word whose Study material is ready, with "N of M"
+  progress and how many more are being prepared. There is no offer step:
+  starting the session takes one tap.
 - **The card.** The front shows the citation headword, with its article for a
   noun where the language has one (*der Hund*), and the New-word reason. It
   also offers **Already known** beside **Discard**; the back shows the Gloss of
   the word's Study material, the part-of-speech line and the forms line. There
-  is no sentence, translation, "Met N×" line or source Book.
-- **Answers.** Again brings the card back later in its batch until Got it; the
+  is no sentence, translation, "Met N×" line or source Book. Study reports are
+  not offered.
+- **Answers.** Again brings the card back later in its session until Got it; the
   answers feed no schedule. **Discard** is offered on both sides with its usual
   undo. **Already known** is offered on the front only, before the Gloss is
-  shown, with an immediate undo that clears it. It pre-screens the word: the
-  word leaves Priming and Screening and claims nothing yet, and a Lookup of it
-  cancels the pre-screen. Study reports are not offered.
-- **Across days.** Got it at a word's first showing retires it from priming.
-  A word first answered Again, or left unanswered in a taken batch, may be
-  offered again on a later Study day. Priming a word ends when the learner first
-  meets it in Read text, it enters study, it is Discarded, or it stops
-  qualifying. A primed word that is then met is introduced through the usual
-  new-word order, with no extra boost.
-
-### Priming
-
-Priming is available beside Today's Primer batches (#4028): the span choice, a
-Primer session's span and cards, and leaving early are implemented. The rest of
-this section follows as its tickets land.
-
-Proposed in
-[ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md);
-not yet fully implemented. Until it is, Primer batches work as above. It keeps
-ADR 0178's Primer words and Primer card, and changes where and how much the
-learner primes.
-
-- **Its own surface.** **Priming** stands beside Screening, linked from the
-  language's Study page with the source Book and the number of Primer words in
-  the default span, and from a Done Today. Today offers no Primer batches, and
-  Done no longer waits for them. There is no daily cap.
-- **Which languages.** Acquiring and Maintaining languages whose card policy is
-  the modern-language provider route. Latin and Ancient Greek stay deferred.
-- **A Primer session.** The learner picks how far ahead to prime: about 10, 25
-  (the default) or 60 pages, that is 2,500, 6,000 or 15,000 word tokens from the
-  Reading position. These replace the Primer horizon; the other rules for which
-  words qualify are unchanged, including at least 2 occurrences within the span.
-  The session holds every qualifying word whose Study material is ready, with
-  "N of M" progress and how many more are being prepared.
+  shown, with an immediate undo that clears it.
+- **Already known pre-screens the word.** The word becomes a **Pre-screened
+  word**: it claims nothing yet, and leaves Priming and Screening. When the
+  learner first meets it in Read text, in any Book of the language, it enters
+  study as Already known with source `priming`, its first review spread with
+  Screening's and sharing their 40-a-day limit, and confirmed from that text. If
+  the learner first meets it by looking it up, the claim lapses and the word is
+  introduced in the ordinary way. A Pre-screened word the learner never meets
+  claims nothing indefinitely.
 - **Leaving early.** The learner may leave at any card. Answers given are kept,
   and the next session starts afresh from the Reading position then; a session
   is never resumed.
-- **Already known.** The front of a Primer card offers **Already known**, before
-  the card is turned, with an undo. The word becomes a **Pre-screened word**: it
-  claims nothing yet, and leaves Priming and Screening. When the learner first
-  meets it in Read text it enters study as Already known, its first review
-  spread with Screening's and sharing their 40-a-day limit, and confirmed from
-  that text. If the learner first meets it by looking it up, the claim lapses and
-  the word is introduced in the ordinary way.
-- **Got it and Again** keep their meanings; "a later Study day" becomes "a later
-  Primer session".
+- **Across sessions.** Got it at a word's first showing retires it from priming.
+  A word first answered Again, or left unanswered in a session, may be offered
+  again in a later session. Priming a word ends when the learner first meets it
+  in Read text, it enters study, it is Discarded, or it stops qualifying. A
+  primed word that is then met is introduced through the usual new-word order,
+  with no extra boost.
 - **Preparation.** Material is prepared ahead for every word in the default
-  span; opening a longer span queues the rest.
+  span. Opening a longer span queues preparation for the rest of its words.
 
 ### New-word batches
 
@@ -683,10 +659,12 @@ when one is ready.
   that sentence is Read text. A learner reading in order meets the word first
   at that sentence, so the material usually serves the introduction too; a word
   met first elsewhere is prepared again before it is offered, as above. Primer
-  material has its own lane, about one day's Primer offer (20 words) ahead,
-  queued by the same triggers in an Acquiring language, and neither lane holds
-  the other's window. A word with no passing upcoming sentence is not primed
-  and is not marked unpreparable for it.
+  material has its own lane, every qualifying word within the default span
+  (6,000 word tokens) prepared ahead, queued by the same triggers in an
+  Acquiring or Maintaining language, and neither lane holds the other's window.
+  Opening a session with a longer span queues the rest of its words. A word with
+  no passing upcoming sentence is not primed and is not marked unpreparable for
+  it.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,
@@ -699,8 +677,9 @@ when one is ready.
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared; re-introduction still is. Every trigger
-  still queues planning, and planning
+  no new-word material is prepared; re-introduction still is. Primer material
+  follows its own lane, which an Acquiring or Maintaining language keeps. Every
+  trigger still queues planning, and planning
   decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
@@ -919,8 +898,8 @@ word at the moment the learner met it:
 
 - not in study, where a Discarded word counts. It splits into words **primed**
   before that moment (a Primer card of theirs was answered) and words **not
-  primed** (ADR 0178, #3646). Under ADR 0190 (proposed), words answered
-  Already known on a Primer card are left out of both rows.
+  primed** (ADR 0178, #3646). Words answered Already known on a Primer card are
+  left out of both rows.
   Primer words are chosen for being frequent in the coming text, so the two rows
   are not matched groups and the comparison is indicative only;
 - in study, not Mature;
