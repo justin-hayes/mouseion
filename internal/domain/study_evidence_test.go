@@ -174,6 +174,34 @@ func TestStudyEvidenceTalliesSplitNotInStudyByPrimingAtTheMoment(t *testing.T) {
 		"a first answer at the event's moment is not before it")
 }
 
+// TestStudyEvidenceTalliesLeaveAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows
+// holds ADR 0190 decision 11: a word answered Already known on a Primer card
+// counts in neither Not-in-study row, whether the event came before or after
+// the answer. Another word still counts as before.
+func TestStudyEvidenceTalliesLeaveAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows(t *testing.T) {
+	t.Parallel()
+	haus := WordItem("de", "haus", "NOUN", "")
+	hund := WordItem("de", "hund", "NOUN", "")
+	evidence := StudyEvidenceFacts{
+		Events: []StudyEvidenceEvent{
+			// Before the answer, so the primed split alone would count it as
+			// not primed.
+			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
+			// After it, so the primed split alone would count it as primed.
+			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Haus"},
+			{Identity: hund, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Hund"},
+		},
+		Primed:             StudyEvidencePrimed{haus: {evidenceDay(20)}},
+		PrimerAlreadyKnown: StudyEvidencePrimerAlreadyKnown{haus: true},
+	}
+
+	got := evidence.Tallies()
+	require.Equal(t, StudyEvidenceTally{Encounters: 1}, got[StudyEvidenceRowNotInStudyNotPrimed],
+		"the other word still counts and the answered word counts in neither row")
+	require.Equal(t, StudyEvidenceTally{}, got[StudyEvidenceRowNotInStudyPrimed],
+		"an answered word is not primed evidence")
+}
+
 func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, []StudyEvidenceRow{

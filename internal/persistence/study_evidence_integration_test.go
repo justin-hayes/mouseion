@@ -409,6 +409,84 @@ VALUES ($1, $2, 'de', 'haus', 'NOUN', '', $3, 0, 'again', $4)`, owner.ID, batchI
 		"the Encounter and Lookup after the first answer are primed")
 }
 
+// TestStudyEvidenceLeavesAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows holds
+// ADR 0190 decision 11: a word whose Primer card was answered Already known
+// counts in neither Not-in-study row, even after a Lookup cancelled its
+// pre-screen and even for a meeting before the answer. Another not-in-study
+// word still counts as before.
+func TestStudyEvidenceLeavesAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-evidence-prescreened")
+	require.NoError(t, err)
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-prescreened-palma", "keyhash")
+	require.NoError(t, err)
+
+	lookedUpAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	answeredAt := lookedUpAt.Add(30 * time.Minute)
+	const sentence = "Haus Hund"
+	tokens := []concordanceToken{
+		{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "sb", Head: 1, Start: 0, End: 4},
+		{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Head: 1, Start: 5, End: 9},
+	}
+	_, _, runID := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Später", "later", "studyevevidenceprescreened",
+		sentence, tokens, answeredAt.Add(30*time.Minute))
+
+	// The Lookup is the word's first meeting, so it cancels the pre-screen
+	// (ADR 0190 decision 5); the raw answer alone still keeps the word out of
+	// both rows.
+	var lookupID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO lookups (owner_id, document_digest, device_id, word, selection, looked_up_at)
+VALUES ($1, 'studyevevidenceprescreened', $2, 'Haus', 'Haus', $3)
+RETURNING id::text`, owner.ID, device.ID, lookedUpAt).Scan(&lookupID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
+VALUES ($1, $2, $3, 0, 4, 0, 0)`, lookupID, runID, evidenceUnit)
+	require.NoError(t, err)
+
+	// Its Primer card was first answered Already known after the Lookup and
+	// before the Encounter, so the primed split alone would count the Lookup as
+	// not primed and the Encounter as primed.
+	materialID, created, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "haus", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, created)
+	var batchID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
+VALUES ($1, 'de', CURRENT_DATE, 'taken', $2, $2)
+RETURNING id::text`, owner.ID, answeredAt).Scan(&batchID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position", first_answer, first_answered_at)
+VALUES ($1, $2, 'de', 'haus', 'NOUN', '', $3, 0, 'already-known', $4)`, owner.ID, batchID, materialID, answeredAt)
+	require.NoError(t, err)
+
+	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	tallies := facts.Tallies()
+	require.Equal(t, domain.StudyEvidenceTally{Encounters: 1}, tallies[domain.StudyEvidenceRowNotInStudyNotPrimed],
+		"the other word still counts, and the answered word counts in neither row")
+	require.Equal(t, domain.StudyEvidenceTally{}, tallies[domain.StudyEvidenceRowNotInStudyPrimed],
+		"an answered word is not primed evidence")
+}
+
+// TestStudyEvidencePrimerAlreadyKnownReadReportsAFailedQuery holds the read's
+// error path: a query that cannot run surfaces with what could not be read.
+func TestStudyEvidencePrimerAlreadyKnownReadReportsAFailedQuery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	facts := &domain.StudyEvidenceFacts{Events: []domain.StudyEvidenceEvent{
+		{Identity: domain.WordItem("de", "haus", "NOUN", "")},
+	}}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	err := store.addStudyEvidencePrimerAlreadyKnown(canceled, facts, "owner", "de")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "list study primer already-known identities")
+}
+
 // TestStudyEvidencePrimedReadReportsAFailedQuery holds the read's error path:
 // a query that cannot run surfaces with what could not be read.
 func TestStudyEvidencePrimedReadReportsAFailedQuery(t *testing.T) {
