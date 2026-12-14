@@ -677,8 +677,9 @@ when one is ready.
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared; re-introduction still is. Every trigger
-  still queues planning, and planning
+  no new-word material is prepared; re-introduction still is. Primer material
+  follows its own lane, which an Acquiring or Maintaining language keeps. Every
+  trigger still queues planning, and planning
   decides. Choosing Acquiring queues planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
