@@ -194,3 +194,69 @@ func TestPlanningFailsWhenThePreScreenedEntryFails(t *testing.T) {
 
 	require.ErrorIs(t, service.PlanPreparation(t.Context(), "owner", "de"), writeErr)
 }
+
+// A word whose first meeting is a resolved Lookup never enters study through
+// priming: it is an ordinary met word, so the new-word lane introduces it in
+// the usual order (ADR 0190 §5, spec #4025 "Lookup cancels").
+func TestPlanningPreparesALookedUpPreScreenedWordAsAnOrdinaryNewWord(t *testing.T) {
+	t.Parallel()
+	haus := germanNoun("haus")
+	store := &planStore{
+		statuses: acquiring(),
+		stream:   domain.StudyStream{Candidates: candidates("haus")},
+		preScreened: []domain.StudyPreScreenedWord{
+			{StudyItem: haus, HasResolvedLookup: true, Occurrences: []domain.StudyOccurrenceRef{preScreenedOccurrence(1)}},
+		},
+	}
+	service, _ := newPrimerPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Empty(t, store.entered, "a cancelling Lookup keeps the word out of study")
+	assert.Empty(t, store.progress, "the lapsed pre-screen records no Study progress")
+	assert.Equal(t, []string{"haus"}, store.lemmas(), "the looked-up word is an ordinary new-word candidate")
+}
+
+// An Encounter and a resolved Lookup in one planning pass: the Lookup wins, so
+// the word is not entered, while an Encounter-only control word enters
+// (ADR 0190 §5, spec #4025 "Lookup cancels").
+func TestPlanningLetsALookupWinOverAnEncounterInTheSamePass(t *testing.T) {
+	t.Parallel()
+	haus, hund := germanNoun("haus"), germanNoun("hund")
+	store := &planStore{
+		statuses: acquiring(),
+		preScreened: []domain.StudyPreScreenedWord{
+			{StudyItem: haus, HasResolvedLookup: true, Occurrences: []domain.StudyOccurrenceRef{preScreenedOccurrence(1)}},
+			preScreenedWord(hund, preScreenedOccurrence(2)),
+		},
+	}
+	service, _ := newPrimerPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Equal(t, []domain.StudyItem{hund}, store.entered, "the Lookup, not a missing Encounter, blocks its word")
+	require.Len(t, store.progress, 1)
+	assert.Equal(t, hund, store.progress[0].StudyItem, "only the Encounter-only control enters study")
+}
+
+// A Lookup after the word has entered study changes nothing: the word already
+// has Study progress, so it is not pre-screened and the entered claim stays
+// (spec #4025, settled: no lapse of an entered claim).
+func TestPlanningLeavesAnEnteredWordAloneWhenItsLookupResolvesLater(t *testing.T) {
+	t.Parallel()
+	haus := germanNoun("haus")
+	store := &planStore{
+		statuses: acquiring(),
+		progress: []domain.StudyProgress{{StudyItem: haus}},
+		preScreened: []domain.StudyPreScreenedWord{
+			{StudyItem: haus, HasResolvedLookup: true, Occurrences: []domain.StudyOccurrenceRef{preScreenedOccurrence(1)}},
+		},
+	}
+	service, _ := newPrimerPlanner(t, store)
+	before := append([]domain.StudyProgress(nil), store.progress...)
+
+	plan(t, service)
+
+	assert.Empty(t, store.entered, "the entered claim is not entered again")
+	assert.Equal(t, before, store.progress, "the later Lookup leaves the claim and its progress untouched")
+}

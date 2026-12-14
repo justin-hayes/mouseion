@@ -288,6 +288,13 @@ func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.
 	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	assert.Len(t, progress, 2, "only the ordinary introduction and the control word are in study")
+	for _, word := range progress {
+		assert.NotEqual(t, haus, word.StudyItem, "the looked-up word gains no Study progress")
+	}
+	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 1, "the looked-up word records no Already-known event")
+	assert.Equal(t, tisch, events[0].StudyItem, "only the Encounter-only control word enters as Already known")
 	var placeholders int
 	require.NoError(t, store.Pool().QueryRow(ctx, `
 SELECT count(*) FROM study_material
