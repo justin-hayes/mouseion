@@ -35,6 +35,8 @@
     "github-actions",
     // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
     "pyenv",
+    // Custom regex managers, one per §8 pin outside mise (ADR 0189 §8).
+    "custom.regex",
   ],
   // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
   // version as a trailing comment. Scoped here so Dockerfiles keep native tags
@@ -43,9 +45,58 @@
   // Run go mod tidy after module updates so go.mod/go.sum stay consistent
   // (the repo's check-go-mod-tidy gate).
   postUpdateOptions: ["gomodTidy"],
-  // Empty until #3994–#3998 add one entry per §8 pin; the first of those tickets
-  // also adds "custom.regex" to enabledManagers.
-  customManagers: [],
+  // One manager per §8 pin outside mise (ADR 0189 §8). The custom-manager name
+  // extraction reports is "regex"; enabledManagers lists it as "custom.regex".
+  customManagers: [
+    {
+      customType: "regex",
+      description: "KOReader LuaJIT commit: digest updates tracking the LuaJIT v2.1 branch (git-refs has no release timestamp, so minimumReleaseAgeBehaviour: timestamp-optional applies)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // The pin line stays as it is: currentValueTemplate supplies the branch.
+      matchStrings: ["KOREADER_PLUGIN_LUAJIT := (?<currentDigest>[0-9a-f]{40})\\n"],
+      depNameTemplate: "LuaJIT/LuaJIT",
+      packageNameTemplate: "https://github.com/LuaJIT/LuaJIT",
+      currentValueTemplate: "v2.1",
+      datasourceTemplate: "git-refs",
+    },
+    {
+      customType: "regex",
+      description: "KOReader LuaRocks pin",
+      managerFilePatterns: ["/^Makefile$/"],
+      // No extractVersionTemplate: the written value keeps the v the usage needs.
+      matchStrings: ["KOREADER_PLUGIN_LUAROCKS := (?<currentValue>v[0-9][0-9A-Za-z.-]*)\\n"],
+      depNameTemplate: "luarocks/luarocks",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      description: "KOReader hererocks pin",
+      managerFilePatterns: ["/^Makefile$/"],
+      matchStrings: ["KOREADER_PLUGIN_HEREROCKS := (?<currentValue>[0-9][0-9A-Za-z.-]*)\\n"],
+      depNameTemplate: "hererocks",
+      datasourceTemplate: "pypi",
+    },
+    {
+      customType: "regex",
+      description: "KOReader busted pin (github-tags; the LuaRocks rock revision suffix stays in the file)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // Only the version is captured, so an update leaves the -1 revision suffix.
+      matchStrings: ["KOREADER_PLUGIN_BUSTED := (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)(?<rockRevision>-[0-9]+)\\n"],
+      depNameTemplate: "lunarmodules/busted",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "KOReader luacheck pin (github-tags; the LuaRocks rock revision suffix stays in the file)",
+      managerFilePatterns: ["/^Makefile$/"],
+      // Only the version is captured, so an update leaves the -1 revision suffix.
+      matchStrings: ["KOREADER_PLUGIN_LUACHECK := (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)(?<rockRevision>-[0-9]+)\\n"],
+      depNameTemplate: "lunarmodules/luacheck",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
   packageRules: [
     // Per-manager minor+patch groups, using Dependabot's group names.
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "github-actions-minor-patch" },
@@ -64,6 +115,12 @@
       matchUpdateTypes: ["major", "minor", "patch"],
       groupName: "go-toolchain",
       minimumGroupSize: 2,
+    },
+    {
+      // git-refs has no release timestamp; a branch commit cannot be aged, so
+      // LuaJIT digest updates are not held by minimumReleaseAge.
+      matchDepNames: ["LuaJIT/LuaJIT"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.
     {
