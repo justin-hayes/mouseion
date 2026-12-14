@@ -53,8 +53,7 @@ end
 
 --- The book for one reading-history file: { digest, title, authors }, plus the
 --- names it can be looked up by, or nil when it is not an EPUB with a digest.
-local function readBook(file)
-    local DocSettings = require("docsettings")
+local function readBook(DocSettings, file)
     local ok, settings = pcall(DocSettings.open, DocSettings, file)
     local digest = ok and settings and settings:readSetting("partial_md5_checksum")
     if type(digest) ~= "string" or digest == "" then
@@ -80,11 +79,12 @@ end
 --- the extension (what KOReader shows for an untitled book).
 function Backfill.readBooks()
     local ReadHistory = require("readhistory")
+    local DocSettings = require("docsettings")
     local books = {}
     for _, item in ipairs(ReadHistory.hist or {}) do
         local file = item.file
         if type(file) == "string" and file:lower():match("%.epub$") then
-            local book, names = readBook(file)
+            local book, names = readBook(DocSettings, file)
             if book then
                 recordBook(books, book, names)
             end
