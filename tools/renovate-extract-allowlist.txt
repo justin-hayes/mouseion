@@ -7,7 +7,6 @@
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	LuaJIT/LuaJIT
 regex	Makefile	complexipy
-regex	Makefile	github.com/a-h/templ
 regex	Makefile	hererocks
 regex	Makefile	luarocks/luarocks
 regex	Makefile	lunarmodules/busted
