@@ -225,8 +225,8 @@
       allowedVersions: "<1.28",
     },
     {
-      // Python 3.14 needs the grpcio upgrade first (AGENTS.md); lift this hold
-      // with that upgrade (doc/development.md, Dependency updates). pep621
+      // Moving to Python 3.14 is its own change (grpcio 1.86.0 has 3.14 wheels);
+      // lift this hold with it (doc/development.md, Dependency updates). pep621
       // covers nlp/pyproject.toml's requires-python.
       matchManagers: ["dockerfile", "pyenv", "pep621"],
       matchDepNames: ["python"],
