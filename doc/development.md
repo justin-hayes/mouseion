@@ -109,7 +109,7 @@ rather than suppressing it.
 | `make check-tools` | Run every `tools/*_test.sh`, failing if any fails. CI's `changes` job runs it when `tools/` changes, so a new tool test runs with no workflow edit |
 | `make check-migrations` | Fail when a shipped migration was edited, deleted or renamed, the baseline included, and name each offending file; add a new migration instead. Compares with `main` locally, or with the pull request's base commit in CI, which runs it on Go changes |
 | `make actionlint` | Lint every workflow in `.github/workflows/` with the pinned actionlint. CI's `changes` job runs it when a workflow changes, so a workflow change cannot break a gate on an expression or syntax error |
-| `make check-shellcheck` | Run the pinned ShellCheck 0.11.0 over every `tools/*.sh`; the release is downloaded and checksum-verified under `.tmp/shellcheck/`. CI's "Build and test" job runs it on build changes, which includes every tools change |
+| `make check-shellcheck` | Run the mise-installed ShellCheck over every `tools/*.sh`. CI's "Build and test" job runs it on build changes, which includes every tools change |
 | `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
