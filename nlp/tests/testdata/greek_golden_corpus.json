@@ -6982,7 +6982,7 @@
      "targets": [
       {
        "form": "βρίσκεται",
-       "lemma": "βρίσκω",
+       "lemma": "βρίσκομαι",
        "pos": "VERB",
        "baseline_lemma": "βρίσκω",
        "baseline_pos": "VERB",
@@ -6991,8 +6991,7 @@
         14,
         23
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "βρήκα",
@@ -7018,8 +7017,7 @@
         60,
         66
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ξενοδοχείο",
@@ -7236,7 +7234,7 @@
       },
       {
        "form": "κουρασμένος",
-       "lemma": "κουράζω",
+       "lemma": "κουρασμένοσ",
        "pos": "VERB",
        "baseline_lemma": "κουράζω",
        "baseline_pos": "VERB",
@@ -7245,8 +7243,7 @@
         9,
         20
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "κάτι",
@@ -7339,7 +7336,7 @@
      "targets": [
       {
        "form": "Χαίρομαι",
-       "lemma": "χαίρω",
+       "lemma": "χαίρομαι",
        "pos": "VERB",
        "baseline_lemma": "χαίρω",
        "baseline_pos": "VERB",
@@ -7348,8 +7345,7 @@
         34,
         42
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ήρθες",
@@ -7674,7 +7670,7 @@
      "targets": [
       {
        "form": "Χάθηκα",
-       "lemma": "χάνω",
+       "lemma": "χάνομαι",
        "pos": "VERB",
        "baseline_lemma": "χάνω",
        "baseline_pos": "VERB",
@@ -7683,8 +7679,7 @@
         0,
         6
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "έχασα",
@@ -8144,8 +8139,7 @@
         37,
         48
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "χτίστηκε",
@@ -8843,7 +8837,7 @@
      "targets": [
       {
        "form": "κουρασμένος",
-       "lemma": "κουράζω",
+       "lemma": "κουρασμένοσ",
        "pos": "VERB",
        "baseline_lemma": "κουράζω",
        "baseline_pos": "VERB",
@@ -8852,8 +8846,7 @@
         11,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "γραμμένο",
@@ -8866,8 +8859,7 @@
         48,
         56
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "Ήμουν",
@@ -9125,7 +9117,7 @@
       {
        "form": "αγαπημένη",
        "lemma": "αγαπημένοσ",
-       "pos": "ADJ",
+       "pos": "VERB",
        "baseline_lemma": "αγαπημένομαι",
        "baseline_pos": "VERB",
        "baseline_raw_lemma": "αγαπημένομαι",
@@ -9133,13 +9125,12 @@
         2,
         11
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "παντρεμένη",
        "lemma": "παντρεμένοσ",
-       "pos": "ADJ",
+       "pos": "VERB",
        "baseline_lemma": "παντρέω",
        "baseline_pos": "VERB",
        "baseline_raw_lemma": "παντρέω",
@@ -9147,8 +9138,7 @@
         27,
         37
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "μορφωμένο",
@@ -9858,8 +9848,7 @@
         3,
         17
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τρέχοντος",
@@ -19559,7 +19548,7 @@
       },
       {
        "form": "κουρασμένος",
-       "lemma": "κουράζω",
+       "lemma": "κουρασμένοσ",
        "pos": "VERB",
        "baseline_lemma": "κουράζω",
        "baseline_pos": "VERB",
@@ -19568,8 +19557,7 @@
         66,
         77
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       }
      ]
     },
@@ -23785,8 +23773,7 @@
         63,
         72
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "ΚΑΝΕΙΣ",
@@ -31713,7 +31700,7 @@
       },
       {
        "form": "δυσκολεύτηκε",
-       "lemma": "δυσκολεύω",
+       "lemma": "δυσκολεύομαι",
        "pos": "VERB",
        "baseline_lemma": "δυσκολεύω",
        "baseline_pos": "VERB",
@@ -31722,8 +31709,7 @@
         10,
         22
        ],
-       "vocabulary": true,
-       "pending_policy": true
+       "vocabulary": true
       },
       {
        "form": "τελικά",
@@ -35797,58 +35783,10 @@
    "invariant": "lemma",
    "defect": "accepted-model-limit",
    "span": [
-    2,
-    11
-   ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
-  },
-  {
-   "scope": "target",
-   "id": "pt-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    2,
-    11
-   ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
-  },
-  {
-   "scope": "target",
-   "id": "pt-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
     12,
     15
    ],
    "reason": "the pinned model's lemma or UPOS differs from the reviewed label on a non-vocabulary token; the vocabulary decision is unchanged, so this is measurement only"
-  },
-  {
-   "scope": "target",
-   "id": "pt-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    27,
-    37
-   ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
-  },
-  {
-   "scope": "target",
-   "id": "pt-03",
-   "check": "python",
-   "invariant": "upos",
-   "defect": "accepted-model-limit",
-   "span": [
-    27,
-    37
-   ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
   },
   {
    "scope": "target",
@@ -35860,7 +35798,7 @@
     3,
     17
    ],
-   "reason": "the pinned model's analysis is wrong under every identity the #3927 policy can choose (an invented or mis-accented lemma, or a wrong part of speech) and the lemma repair table cannot reach it; the reviewed label is the probe's"
+   "reason": "ενδιαφερόμενος is absent from the pinned Dictionary index, so the closed participle list of ADR 0188 §4 cannot give the token its reviewed headword; the reviewed label stands as an accepted dictionary limit."
   },
   {
    "scope": "target",
@@ -36281,18 +36219,6 @@
     45
    ],
    "reason": "the all-caps key ΚΑΝΕΙΣ is ambiguous (κάνεις/κανείς), so it is lowercased without a guessed accent; the tagger tags the verb κάνω and the reviewed PRON label stands as an accepted model limit"
-  },
-  {
-   "scope": "target",
-   "id": "or-03",
-   "check": "python",
-   "invariant": "lemma",
-   "defect": "accepted-model-limit",
-   "span": [
-    63,
-    72
-   ],
-   "reason": "the mediopassive Full lemma βρίσκομαι is the #3951 identity policy; #3955 repairs the all-caps input only, so the tagger's βρίσκω stands here until #3951 lands"
   },
   {
    "scope": "target",

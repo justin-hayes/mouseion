@@ -357,15 +357,15 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "τὸ), the source has a typographical error, a Katharevousa form is",
             "outside the index, and Greek has no pinned NER for a name.",
             "",
-            "Five reviewed golden-corpus targets still do not match their reviewed",
+            "Four reviewed golden-corpus targets still do not match their reviewed",
             "label and stay allowlisted as accepted model limits: the ambiguous",
-            "all-caps keys ΚΑΝΕΙΣ and ΠΟΥ, the contextual pronoun τὸ, the modal ΘΑ",
-            "(AUX against the reviewed PART), and the mediopassive ΒΡΙΣΚΕΤΑΙ, whose",
-            "βρίσκομαι identity is #3951's policy. The ticket decided the input for",
-            "the first three and removed their pending-policy markers; the other",
-            "two remain pending on their own tickets. A decomposed (NFD) source is",
-            "left as it is rather than recomposed, because recomposition would move",
-            "every later source offset.",
+            "all-caps keys ΚΑΝΕΙΣ and ΠΟΥ, the contextual pronoun τὸ, and the modal",
+            "ΘΑ (AUX against the reviewed PART). The ticket decided the input for",
+            "the first three and removed their pending-policy markers; ΘΑ stays a",
+            "reviewed model limit. The all-caps mediopassive ΒΡΙΣΚΕΤΑΙ now reaches",
+            "#3951's βρίσκομαι recovery and its allowlist record is gone. A",
+            "decomposed (NFD) source is left as it is rather than recomposed,",
+            "because recomposition would move every later source offset.",
             "",
             "## Reviewed Spot Checks",
             "",
@@ -449,7 +449,7 @@ def run(input_path: Path, corpus_path: Path, output_path: Path) -> int:
 # The reviewed sources' SHA-256 values. The generator writes the hashes into the
 # report; set these after the first reviewed run binds the verdicts.
 REVIEWED_SAMPLE_SHA256 = "8b6f28d9345d2ee6fe53eeceb6dc0fa3195b2086644051c87abcec3f6997a24e"
-REVIEWED_CORPUS_SHA256 = "6c10a630a66f466d30f260b3794c81e1eb784eb2c2437bc85e7929aa0ad71f44"
+REVIEWED_CORPUS_SHA256 = "0ae7270e9fed751ffcd795c66258fddd29aa5db2ee5931609a5c4fac249026cf"
 # Rows a reviewer judged a false analysis, keyed by (source, sentence number,
 # surface). A regeneration never re-judges them.
 REVIEWED_FALSE_POSITIVES: frozenset[tuple[str, int, str]] = frozenset(
