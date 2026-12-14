@@ -221,9 +221,9 @@ func TestStudyPrimingKeepsAnswersWhenTheLearnerLeavesAndStartsAfresh(t *testing.
 	for _, card := range stored {
 		byID[card.ID] = card
 	}
-	assert.Equal(t, domain.StudyGradeGotIt, byID[cards[0].ID].FirstAnswer)
+	assert.Equal(t, domain.StudyPrimerAnswerGotIt, byID[cards[0].ID].FirstAnswer)
 	assert.True(t, byID[cards[0].ID].Complete())
-	assert.Equal(t, domain.StudyGradeAgain, byID[cards[1].ID].FirstAnswer)
+	assert.Equal(t, domain.StudyPrimerAnswerAgain, byID[cards[1].ID].FirstAnswer)
 	assert.False(t, byID[cards[1].ID].Complete(), "Again brings the card back later in the session")
 
 	// Leaving at any card records nothing extra: the span choice is a plain GET.
