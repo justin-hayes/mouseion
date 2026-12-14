@@ -44,7 +44,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
@@ -460,6 +460,89 @@ check-codeowners:
 check-codeowners-only:
 	tools/codeowners-check.sh
 
+# mise.toml holds only min_version and a [tools] table of plain version strings,
+# so the narrow-adoption rule cannot erode and the config never needs `mise
+# trust` (ADR 0189 §2). CI's changes job runs this on every pull request,
+# documentation-only ones included. The -only target is the check without
+# tools/mise-config-check_test.sh, which `make check-tools` runs.
+check-mise-config:
+	tools/mise-config-check_test.sh
+	tools/mise-config-check.sh
+
+check-mise-config-only:
+	tools/mise-config-check.sh
+
+# mise.lock records, for linux-x64, linux-arm64, macos-x64 and macos-arm64,
+# every tool's version, URL and checksum (ADR 0189 §3). CI installs only
+# linux-x64, so a lock that lost a macOS entry would never fail a job: this
+# check reads the lock itself and names the tool and platform that are missing.
+check-mise-lock:
+	bin/mise lock --check
+
+# The committed bin/mise is the only mise the Makefile and CI run: it pins mise
+# 2026.12.6 and checks the download against the checksums it embeds. A
+# version-only edit would leave those checksums behind, so this check fails when
+# the committed script differs from the one its own pin generates, and when the
+# Makefile or a workflow assigns MISE_VERSION, which would override the pin and
+# verify against the release's published SHASUMS256.txt instead. Regenerate
+# with `mise generate install-script --version <pinned> --write ./bin/mise`.
+check-mise-bootstrap:
+	@set -eu; \
+	status=0; \
+	for file in Makefile .github/workflows/*.yml .github/workflows/*.yaml; do \
+		[ -f "$$file" ] || continue; \
+		hits=$$(grep -nE '^[[:space:]]*MISE_VERSION[[:space:]]*(:=|\?=|\+=|=)|(^|[[:space:]])MISE_VERSION[[:space:]]*=|^[[:space:]]*"?MISE_VERSION"?[[:space:]]*:' "$$file" | grep -vE '^[0-9]+:[[:space:]]*#' || true); \
+		if [ -n "$$hits" ]; then \
+			printf '%s\n' "$$hits" >&2; \
+			printf 'check-mise-bootstrap: %s assigns MISE_VERSION; bin/mise supplies its own pin, so nothing may override it\n' "$$file" >&2; \
+			status=1; \
+		fi; \
+	done; \
+	if [ "$$status" -ne 0 ]; then exit 1; fi; \
+	pin=$$(sed -nE 's/^[[:space:]]*local[[:space:]]+mise_version=".*MISE_VERSION:-([0-9][0-9A-Za-z._-]*).*$$/\1/p' bin/mise); \
+	if [ "$$(printf '%s\n' "$$pin" | grep -c .)" -ne 1 ]; then \
+		printf 'check-mise-bootstrap: expected exactly one pinned mise version in bin/mise; found "%s"\n' "$$pin" >&2; \
+		exit 1; \
+	fi; \
+	versions=$$(sed -nE 's/^[[:space:]]*checksum_[A-Za-z0-9_]+="[0-9a-f]+[[:space:]]+\.\/mise-v([^-]+)-.*/\1/p' bin/mise | sort -u); \
+	if [ "$$(printf '%s\n' "$$versions" | grep -c .)" -ne 1 ] || [ "$$versions" != "$$pin" ]; then \
+		printf 'check-mise-bootstrap: bin/mise pins mise %s but its embedded checksums are for %s; regenerate with:\n  mise generate install-script --version %s --write ./bin/mise\n' "$$pin" "$$versions" "$$pin" >&2; \
+		exit 1; \
+	fi; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	if ! env -u MISE_VERSION -u MISE_INSTALL_PATH ./bin/mise generate install-script --version "$$pin" --write "$$tmp/mise" 1>&2; then \
+		printf 'check-mise-bootstrap: ./bin/mise could not generate the script at mise %s; regenerate with:\n  mise generate install-script --version %s --write ./bin/mise\n' "$$pin" "$$pin" >&2; \
+		exit 1; \
+	fi; \
+	if ! cmp -s "$$tmp/mise" bin/mise; then \
+		printf 'check-mise-bootstrap: bin/mise differs from the script mise %s generates; regenerate with:\n  mise generate install-script --version %s --write ./bin/mise\n' "$$pin" "$$pin" >&2; \
+		exit 1; \
+	fi; \
+	printf 'check-mise-bootstrap: bin/mise is the script mise %s generates\n' "$$pin"
+
+# Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
+# golangci-lint, Biome, ShellCheck and Tailwind, from the committed mise.lock.
+# A no-op once installed. No existing target depends on it yet; the cutover
+# spec's targets adopt the PATH prefix below.
+#
+# MISE_LOCKED_SCOPES=project keeps the completeness proof to this project's
+# tools. mise otherwise installs the contributor's global config too, whose
+# pins are not in mise.lock and would make --locked fail (ADR 0189 §3, §5).
+# CI has no global config, so it behaves the same either way.
+# MISE_LOCKED_VERIFY_PROVENANCE=1 makes the install re-verify the GitHub
+# attestations, cosign signatures and SLSA provenance mise.lock records, rather
+# than trusting which check the lock names; mise defaults it to false (ADR 0189
+# §3). The check fails the install instead of trusting the checksum alone.
+tools:
+	MISE_LOCKED_SCOPES=project MISE_LOCKED_VERIFY_PROVENANCE=1 bin/mise install --locked
+
+# Bin directories of the tools mise installs, colon-separated with one trailing
+# colon, ready to prepend to PATH. A target that adopts it declares
+# `PATH := $(MISE_BIN_PATHS)$(PATH)`. Deferred (`=`), so the shell call runs
+# only when a target that uses it is built — never at parse time — and `make
+# adrs` and every mise-free target work with mise absent from PATH.
+MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
+
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
 # the pull request's base commit, because migrations change the Go class. The
@@ -509,7 +592,7 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr-only actionlint check-codeowners-only check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	uv lock --project nlp --check
 	git diff --exit-code
 
@@ -607,4 +690,4 @@ dev: go-tmp
 	go run ./cmd/server
 
 clean:
-	rm -rf bin .pytest_cache .ruff_cache
+	rm -rf .pytest_cache .ruff_cache

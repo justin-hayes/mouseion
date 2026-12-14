@@ -18,6 +18,7 @@ Go 1.27, Python 3.13 (pin `3.13`; 3.14 needs a grpcio upgrade, since the pinned 
 
 ```sh
 make setup            # .venv from nlp/uv.lock (uv 0.13.0, locked, binary-only, CPU torch)
+make tools            # install the standalone tools through bin/mise (ADR 0189)
 make gen              # protobuf -> gen/go, gen/python (source of truth: proto/)
 make templ            # templ generate -> internal/webapp/*_templ.go (committed)
 make build            # go build ./... + python compileall

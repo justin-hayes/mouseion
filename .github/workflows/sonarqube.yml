@@ -31,6 +31,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs in the first step after checkout because $GITHUB_PATH
+      # prepends and later writes land ahead of earlier ones: Set up uv and the
+      # golangci-lint action below therefore stay ahead of mise's directories.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+          # sonarqube sets up no Node of its own; keep the runner's Node ahead of
+          # mise's (the last path written is prepended first for later steps).
+          echo "$(dirname "$(command -v node)")" >> "$GITHUB_PATH"
+
       - name: Test coverage filter behavior
         run: tools/coverage-filter_test.sh
 
