@@ -6,7 +6,7 @@ pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
 migration 139 dropped the three Fluency tables and the Review-context seed
 reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
 0159; §8 and §15 amended 2026-12-06; decision 4 amended by ADR
-0165; §10 amended 2026-12-09** · Date: 2026-12-04 ·
+0165; §10 amended 2026-12-09; §11 amended 2026-12-14** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),
@@ -170,6 +170,32 @@ beside it.
     the same "From *Title*" line, whether it is a New word, a review with the
     introducing sentence, a Review context or a Fluency card. A card whose
     Book cannot be named shows no line.
+
+    **Amendment (2026-12-14, [#4073](https://github.com/justin-hayes/mouseion/issues/4073)):**
+    a Mature review with a Review context shows the word's Learned meaning as
+    its Gloss, the same Gloss its reviews with the introducing sentence show,
+    not the context's own Gloss. The sentence translation, the highlighted
+    words, the citation headword and the "From *Title*" line are unchanged and
+    still come from the Review context. The context's Gloss is still prepared
+    and stored: the agreement check (§6) returns it, and §13 requires it on an
+    agreeing row. It is kept as agreement evidence and is no longer shown on
+    the card.
+
+    A Review context is shown only after the agreement check rules that its
+    sentence uses the Learned meaning, so the Learned meaning is the right
+    answer. The context's Gloss is a second, differently worded cue for the
+    same sense. It comes from the learned-meaning agreement prompt, which has
+    no citation-form rule, so it often reads as shaped by its sentence rather
+    than as a dictionary entry, and it varies from one rotation to the next.
+    Showing the Learned meaning makes the Gloss consistent by construction. It
+    applies at once to every prepared context, Fluency-seeded ones included,
+    and needs no backfill, new column or provider call. §10 already removes
+    unused contexts when the Learned meaning changes, so the meaning shown is
+    always the one the context was checked against.
+
+    Adding citation-form rules to the agreement prompt was considered and not
+    chosen: it narrows the drift but does not remove it, and it reaches only
+    newly prepared contexts.
 
 12. **Study reports keep their meaning on a rotating card.** Unsuitable context
     retires that sentence for the word across Study material, Fluency context
