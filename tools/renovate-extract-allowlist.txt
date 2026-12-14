@@ -9,5 +9,3 @@ regex	Makefile	complexipy
 regex	Makefile	github.com/a-h/templ
 regex	Makefile	pytest
 regex	Makefile	ruff
-regex	tools/build-frontend-css.sh	saadeghi/daisyui
-regex	tools/epubcheck.sh	w3c/epubcheck
