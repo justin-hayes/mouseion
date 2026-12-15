@@ -159,6 +159,11 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 		// The reported card is shown with Undo; it is not a new card or offer.
 		return true, nil
 	}
+	// The reported card and Undo offer are read, so the page's frequency reads
+	// can share one read of each word's Corpus forms for the Study frequency
+	// floor and the Production band (ADR 0192).
+	r = r.WithContext(withStudyFormsRead(r.Context(), owner, view.Language))
+	ctx = r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
 		return false, err

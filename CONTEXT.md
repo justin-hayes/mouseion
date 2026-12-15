@@ -1404,11 +1404,20 @@ _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
 **Production card**:
-A Keep going card that asks the learner to produce a Mature word from a
-sentence Study has shown for it, with the word blanked and the sentence's
-translation as the cue (ADR 0166).
+A Keep going card that asks the learner to produce a word that practises
+production from a sentence Study has shown for it, with the word blanked and
+the sentence's translation as the cue (ADR 0166, ADR 0192).
 _Avoid_: cloze card (names its current shape, not the concept), reverse card,
 recall card (recognition recalls too).
+
+**Production band**:
+The language-frequency range in which a Mature word practises production by
+default (ADR 0192 §2): its language frequency — ADR 0160's summed wordfreq
+evidence for its canonical lemma and its distinct Corpus forms — is at least
+`ProductionBandLow` (Zipf 3.5) and below `ProductionBandHigh` (Zipf 5.0). A
+language without frequency data (Latin, Ancient Greek) has no band. A word
+outside the band keeps its Production progress but gets no Production cards.
+_Avoid_: frequency band, intermediate band, production range.
 
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse

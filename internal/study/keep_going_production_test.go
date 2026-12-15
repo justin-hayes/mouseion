@@ -2,6 +2,7 @@ package study
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -35,13 +36,15 @@ func matureProductionWord(lemma string) domain.StudyProgress {
 	return word
 }
 
-// productionCandidate is a word Keep going may serve a Production card for. A
-// zero production is a first attempt.
+// productionCandidate is a word Keep going may serve a Production card for: a
+// Mature word whose language frequency puts it in the Production band. A zero
+// production is a first attempt.
 func productionCandidate(lemma string, production domain.ProductionProgress) domain.StudyProductionCandidate {
 	material := productionSentence()
 	return domain.StudyProductionCandidate{
 		Progress: matureProductionWord(lemma), Production: production,
-		Sentences: domain.StudyProductionSentences(material, domain.StudyMaterialPosition{BookID: "book"}, nil, productionReadText()),
+		Eligibility: domain.StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0)},
+		Sentences:   domain.StudyProductionSentences(material, domain.StudyMaterialPosition{BookID: "book"}, nil, productionReadText()),
 	}
 }
 
@@ -113,6 +116,27 @@ func TestNextStudyKeepGoingSkipsAProductionSentenceWithoutTranslation(t *testing
 
 	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
 	assert.False(t, ok, "a word with no usable sentence never cues a Production card")
+}
+
+func TestNextStudyKeepGoingExcludesAWordOutsideTheProductionBand(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		eligibility domain.StudyProductionEligibility
+	}{
+		{"below the band", domain.StudyProductionEligibility{FrequencyMass: math.Pow(10, domain.ProductionBandLow) - 1}},
+		{"at the high edge", domain.StudyProductionEligibility{FrequencyMass: math.Pow(10, domain.ProductionBandHigh)}},
+		{"no frequency data", domain.StudyProductionEligibility{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			candidate := productionCandidate("haus", domain.ProductionProgress{})
+			candidate.Eligibility = tc.eligibility
+			_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+			assert.False(t, ok, "the word gets no Production card")
+		})
+	}
 }
 
 func TestNextStudyKeepGoingExcludesAProductionReviewAboveTheRecallFloor(t *testing.T) {

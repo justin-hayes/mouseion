@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -235,6 +236,27 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 		due, err := store.CountStudyReviewsDue(context.Background(), fixtures.OwnerID, "de", now)
 		require.NoError(t, err)
 		assert.Zero(t, due)
+	})
+}
+
+func TestSeedProductionIfRequested(t *testing.T) {
+	t.Run("seeds haus in the Production band with a stated German table", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "1")
+		store := fixtures.NewStore()
+		seedProductionIfRequested(store)
+		table := store.StudyFrequencyTable("de")
+		require.InDelta(t, 4.2, table["haus"], 1e-9)
+		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "haus", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "haus clears the band's low edge")
+		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "haus stays below the band's high edge")
+		require.InDelta(t, domain.StudyFrequencyTableFor("de")["buch"], table["buch"], 1e-9, "the rest of the German table is kept")
+		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "")
+		store := fixtures.NewStore()
+		seedProductionIfRequested(store)
+		require.Equal(t, domain.StudyFrequencyTableFor("de"), store.StudyFrequencyTable("de"))
 	})
 }
 
