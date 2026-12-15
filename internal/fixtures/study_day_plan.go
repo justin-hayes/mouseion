@@ -31,8 +31,7 @@ func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, no
 	dayStart := domain.StudyDayStart(now)
 	reviews := domain.PlanStudyDayReviews(progress, dayStart)
 	production := s.planStudyDayProductionLocked(owner, language, status, progress, dayStart)
-	nonReviews := append(append([]domain.StudyDayPlanItem{}, production.ProductionReviews...), production.FirstProductions...)
-	planned := domain.SpreadStudyDayPlanItems(reviews, domain.CombineStudyDayPlanNonReviews(nonReviews))
+	planned := domain.SpreadStudyDayPlanItems(reviews, nil, production.ProductionReviews, production.FirstProductions)
 	s.planSeq++
 	plan := domain.StudyDayPlan{
 		ID:        fmt.Sprintf("fixture-study-day-plan-%d", s.planSeq),

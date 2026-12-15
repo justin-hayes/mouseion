@@ -283,7 +283,7 @@ func studyDayPlanMakeScenario(t *testing.T, h Harness) {
 	}
 	require.Len(t, first.Items, 2)
 	assert.Equal(t, []string{"buch", "haus"}, []string{first.Items[0].Item.CanonicalLemma, first.Items[1].Item.CanonicalLemma}, "due order; ties break on identity")
-	assert.Equal(t, []int64{0, 1}, []int64{first.Items[0].Position, first.Items[1].Position})
+	assert.Equal(t, []int64{0, int64(1) << 32}, []int64{first.Items[0].Position, first.Items[1].Position}, "positions are sparse from creation")
 	for _, item := range first.Items {
 		assert.Equal(t, first.ID, item.PlanID)
 		assert.Equal(t, domain.StudyDayPlanReview, item.Kind)

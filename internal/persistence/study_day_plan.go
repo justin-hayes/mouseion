@@ -62,8 +62,7 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		if err != nil {
 			return err
 		}
-		nonReviews := append(append([]domain.StudyDayPlanItem{}, production.ProductionReviews...), production.FirstProductions...)
-		planned := domain.SpreadStudyDayPlanItems(reviews, domain.CombineStudyDayPlanNonReviews(nonReviews))
+		planned := domain.SpreadStudyDayPlanItems(reviews, nil, production.ProductionReviews, production.FirstProductions)
 		plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
 		for _, item := range planned {
 			inserted, err := q.InsertStudyDayPlanItem(ctx, sqlcgen.InsertStudyDayPlanItemParams{

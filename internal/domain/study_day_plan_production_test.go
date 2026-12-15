@@ -155,21 +155,20 @@ func TestPlanStudyDayProductionOmitsFirstAttemptsWithoutUsableSentence(t *testin
 	assert.Empty(t, plan.ProductionReviews)
 }
 
-func TestCombineStudyDayPlanNonReviewsRoundRobinsByKind(t *testing.T) {
+func TestSpreadStudyDayPlanItemsRoundRobinsKinds(t *testing.T) {
 	t.Parallel()
 	makeItem := func(kind StudyDayPlanItemKind, lemma string) StudyDayPlanItem {
 		return StudyDayPlanItem{Kind: kind, Item: WordItem("de", lemma, "NOUN", "")}
 	}
-	entries := []StudyDayPlanItem{
-		makeItem(StudyDayPlanNewWord, "n0"), makeItem(StudyDayPlanFirstProduction, "f0"),
-		makeItem(StudyDayPlanProductionReview, "p0"), makeItem(StudyDayPlanNewWord, "n1"),
-		makeItem(StudyDayPlanFirstProduction, "f1"),
-	}
-	combined := CombineStudyDayPlanNonReviews(entries)
+	newWords := []StudyDayPlanItem{makeItem(StudyDayPlanNewWord, "n0"), makeItem(StudyDayPlanNewWord, "n1")}
+	productionReviews := []StudyDayPlanItem{makeItem(StudyDayPlanProductionReview, "p0")}
+	firstProductions := []StudyDayPlanItem{makeItem(StudyDayPlanFirstProduction, "f0"), makeItem(StudyDayPlanFirstProduction, "f1")}
+	spread := SpreadStudyDayPlanItems(nil, newWords, productionReviews, firstProductions)
 	want := []string{"n0", "p0", "f0", "n1", "f1"}
-	got := make([]string, len(combined))
-	for i, item := range combined {
+	got := make([]string, len(spread))
+	for i, item := range spread {
 		got[i] = item.Item.CanonicalLemma
+		assert.Equal(t, int64(i)<<32, item.Position, "initial positions are sparse")
 	}
 	assert.Equal(t, want, got, "new-word, production-review, first-production round-robin")
 }
@@ -183,18 +182,19 @@ func TestSpreadStudyDayPlanItemsPlacesEntriesAfterReviewsByFormula(t *testing.T)
 		makeItem(StudyDayPlanReview, "r0"), makeItem(StudyDayPlanReview, "r1"), makeItem(StudyDayPlanReview, "r2"),
 		makeItem(StudyDayPlanReview, "r3"), makeItem(StudyDayPlanReview, "r4"),
 	}
-	entries := []StudyDayPlanItem{makeItem(StudyDayPlanProductionReview, "e0"), makeItem(StudyDayPlanFirstProduction, "e1")}
-	spread := SpreadStudyDayPlanItems(reviews, entries)
+	productionReviews := []StudyDayPlanItem{makeItem(StudyDayPlanProductionReview, "e0")}
+	firstProductions := []StudyDayPlanItem{makeItem(StudyDayPlanFirstProduction, "e1")}
+	spread := SpreadStudyDayPlanItems(reviews, nil, productionReviews, firstProductions)
 	want := []string{"r0", "r1", "e0", "r2", "r3", "e1", "r4"}
 	got := make([]string, len(spread))
 	for i, item := range spread {
 		got[i] = item.Item.CanonicalLemma
-		assert.Equal(t, int64(i), item.Position, "initial positions are contiguous")
+		assert.Equal(t, int64(i)<<32, item.Position, "initial positions are sparse")
 	}
 	assert.Equal(t, want, got, "ceil((j+1)*R/(K+1)) reviews precede entry j")
 
 	// Coinciding gaps keep the combined order.
-	spread = SpreadStudyDayPlanItems(reviews[:1], []StudyDayPlanItem{
+	spread = SpreadStudyDayPlanItems(reviews[:1], nil, nil, []StudyDayPlanItem{
 		makeItem(StudyDayPlanFirstProduction, "f0"), makeItem(StudyDayPlanFirstProduction, "f1"),
 	})
 	got = got[:0]
@@ -204,11 +204,15 @@ func TestSpreadStudyDayPlanItemsPlacesEntriesAfterReviewsByFormula(t *testing.T)
 	assert.Equal(t, []string{"r0", "f0", "f1"}, got)
 
 	// No reviews emits the entries in order; no entries emits the reviews.
-	entriesOnly := SpreadStudyDayPlanItems(nil, entries)
+	entriesOnly := SpreadStudyDayPlanItems(nil, nil, productionReviews, firstProductions)
 	assert.Equal(t, []string{"e0", "e1"}, []string{entriesOnly[0].Item.CanonicalLemma, entriesOnly[1].Item.CanonicalLemma})
-	reviewsOnly := SpreadStudyDayPlanItems(reviews, nil)
+	assert.Equal(t, int64(0), entriesOnly[0].Position)
+	assert.Equal(t, int64(1)<<32, entriesOnly[1].Position)
+	reviewsOnly := SpreadStudyDayPlanItems(reviews, nil, nil, nil)
 	assert.Len(t, reviewsOnly, len(reviews))
 	assert.Equal(t, "r0", reviewsOnly[0].Item.CanonicalLemma)
+	assert.Equal(t, int64(0), reviewsOnly[0].Position)
+	assert.Equal(t, int64(1)<<32, reviewsOnly[1].Position)
 }
 
 func TestNextStudyDayPlanItemKeepsRecognitionAndProductionEntriesApart(t *testing.T) {
