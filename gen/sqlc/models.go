@@ -1086,6 +1086,19 @@ type StudyPrimerCard struct {
 	RevealedAt           pgtype.Timestamptz
 }
 
+type StudyProductionChoice struct {
+	ID                   string
+	OwnerID              string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Choice               string
+	ChosenAt             time.Time
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type StudyProductionProgress struct {
 	ID             string
 	OwnerID        string

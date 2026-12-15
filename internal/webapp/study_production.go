@@ -75,8 +75,12 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, store studyKeepG
 	if err != nil {
 		return nil, nil, err
 	}
+	choices, err := h.studyProductionChoices(ctx, store, owner, language)
+	if err != nil {
+		return nil, nil, err
+	}
 	table := h.studyFrequencyTable(store, language)
-	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText, table)
+	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText, table, choices)
 	identities, usable := inputs.prospectiveSentences(progress)
 	inputs.usable = usable
 	if table != nil && len(identities) > 0 {
@@ -117,6 +121,7 @@ type studyKeepGoingProductionStore interface {
 	studyCurrentMaterialStore
 	StudyMaterialPlacementStore
 	studyFrequencyStore
+	studyProductionChoiceReadStore
 }
 
 // studyProductionCardStore is what one Production card reads: the Corpus
@@ -163,11 +168,12 @@ type studyProductionInputs struct {
 	readText   []domain.StudyBookReadText
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
+	choices    map[domain.StudyItem]domain.StudyProductionChoice
 	usable     map[string][]domain.StudyProductionSentence
 }
 
 // newStudyProductionInputs indexes the reads by word.
-func newStudyProductionInputs(material []domain.StudyMaterial, positions map[string]domain.StudyMaterialPosition, contexts []domain.ReviewContext, production []domain.ProductionProgress, uses map[string][]domain.StudyProductionSentenceUse, readText []domain.StudyBookReadText, table domain.StudyFrequencyTable) studyProductionInputs {
+func newStudyProductionInputs(material []domain.StudyMaterial, positions map[string]domain.StudyMaterialPosition, contexts []domain.ReviewContext, production []domain.ProductionProgress, uses map[string][]domain.StudyProductionSentenceUse, readText []domain.StudyBookReadText, table domain.StudyFrequencyTable, choices map[domain.StudyItem]domain.StudyProductionChoice) studyProductionInputs {
 	inputs := studyProductionInputs{
 		material:   make(map[string]domain.StudyMaterial, len(material)),
 		positions:  positions,
@@ -176,6 +182,7 @@ func newStudyProductionInputs(material []domain.StudyMaterial, positions map[str
 		uses:       uses,
 		readText:   readText,
 		table:      table,
+		choices:    choices,
 	}
 	for _, item := range material {
 		inputs.material[item.ID] = item
@@ -234,6 +241,7 @@ func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.Stu
 	}
 	eligibility := domain.StudyProductionEligibility{
 		FrequencyMass: domain.StudyFrequencyTotal(item.StudyItem, in.forms[item.StudyItem], in.table),
+		Choice:        in.choices[item.StudyItem],
 	}
 	if !domain.StudyProductionEligible(item, eligibility) {
 		return domain.StudyProductionCandidate{}, false
@@ -466,11 +474,28 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// studyProductionEligibilityStore is what the grade path's eligibility read
+// takes: the language's frequency table and forms, and its Production choices.
+type studyProductionEligibilityStore interface {
+	studyFrequencyStore
+	studyProductionChoiceReadStore
+}
+
 // studyProductionEligibility is the word's Production eligibility from its
-// language frequency: the language's table and the identity's Corpus forms,
-// read in one singleton call. A language without frequency data reads no forms
-// and has zero mass, outside the Production band (ADR 0192 §2).
-func (h *Handler) studyProductionEligibility(ctx context.Context, store studyFrequencyStore, owner, language string, identity domain.StudyItem) (domain.StudyProductionEligibility, error) {
+// latest Production choice and, when it has none, its language frequency: the
+// language's table and the identity's Corpus forms, read in one singleton call.
+// A choice decides without reading frequency; a language without frequency
+// data reads no forms and has zero mass, outside the Production band (ADR 0192
+// §2, §3).
+func (h *Handler) studyProductionEligibility(ctx context.Context, store studyProductionEligibilityStore, owner, language string, identity domain.StudyItem) (domain.StudyProductionEligibility, error) {
+	choices, err := h.studyProductionChoices(ctx, store, owner, language)
+	if err != nil {
+		return domain.StudyProductionEligibility{}, err
+	}
+	choice := choices[identity]
+	if choice != "" {
+		return domain.StudyProductionEligibility{Choice: choice}, nil
+	}
 	table := h.studyFrequencyTable(store, language)
 	if table == nil {
 		return domain.StudyProductionEligibility{}, nil

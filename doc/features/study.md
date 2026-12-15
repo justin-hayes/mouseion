@@ -527,7 +527,7 @@ Boost keeps its Study progress and is ordered like any other.
   part of the finish line. It is per language.
 - **What it serves.** Each pull serves the highest-scoring item: an Early
   review of a word in study that is not yet due, a Production card for a
-  Mature word in the Production band (below), or, under Acquiring, a new word
+  Mature word that practises production (below), or, under Acquiring, a new word
   whose Study material is ready. Same-day repeats of words it introduced or that were answered
   Again in it come first. A same-day repeat that is not due yet waits behind
   every scored card; once nothing worth the time is left, it is served before
@@ -603,16 +603,31 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   shown in the word's latest recognition review when another is equally recent.
   A sentence without a translation is never used.
 - **Which words.** A word practises production when it is Mature, is a word
-  not an Idiom, is not held, withdrawn, re-introducing or Discarded, and, by
-  default, is in the **Production band** (ADR 0192 §2): its language frequency
-  — wordfreq's Zipf evidence for its canonical lemma and its distinct Corpus
+  not an Idiom, is not held, withdrawn, re-introducing or Discarded, and
+  either its latest **Production choice** is *include* or it has no choice and
+  is in the **Production band** (ADR 0192 §2, §3): its language frequency —
+  wordfreq's Zipf evidence for its canonical lemma and its distinct Corpus
   forms summed, worked out from current evidence as the Study frequency floor
   is (ADR 0160) — is at least `ProductionBandLow` (Zipf 3.5) and below
   `ProductionBandHigh` (Zipf 5.0). Languages without frequency data (Latin and
-  Ancient Greek) have no band, so none of their words gets Production cards.
-  A word outside the band keeps its Production progress but gets no
-  Production cards, first attempts or reviews. The learner's Production
-  choice (ADR 0192 §3) will override the band.
+  Ancient Greek) have no band, so their words practise production only when
+  included. A word outside the band keeps its Production progress but gets no
+  Production cards, first attempts or reviews unless included. An *exclude*
+  choice never practises production, even in the band or after an earlier
+  include. The latest choice wins; a choice belongs to the word's vocabulary
+  identity in one study language, so another part of speech of the same lemma
+  stays separate.
+- **Practise producing.** A word item's recognition card — an introduction or
+  a review — offers **Practise producing** *word* (part of speech) in its
+  secondary actions whenever the word does not practise production. It is
+  never offered for an Idiom. Choosing it records *include* and returns the
+  learner to the card they came from; it works without JavaScript. Include
+  makes a word practise production whatever its frequency, Latin and Ancient
+  Greek included, once it meets the conditions above: a word added before it
+  is Mature starts once it is Mature.
+- **Unchanged by a choice.** Choosing to practise (or not) changes no Study
+  progress, coverage or evidence page, and never removes Production progress:
+  a word that stops practising resumes with its progress when included again.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
   the word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,

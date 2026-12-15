@@ -74,5 +74,25 @@ test.describe('Production cards', () => {
     await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
     await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
     await expect(page.locator('#study-production-heading')).toHaveCount(0);
+
+    // The next pull serves the out-of-band recognition word; its answer side
+    // offers Practise producing, which returns to the same revealed card.
+    await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
+    await expect(page.locator('.study-card__target')).toHaveText('Wald');
+    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
+    const practise = page.locator('#study-practise-producing');
+    await expect(practise).toBeVisible();
+    await expect(practise).toContainText('Practise producing Wald (noun)');
+    await practise.click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && url.searchParams.get('keep-going') === '1');
+    await expect(page.locator('.study-card__back')).toBeVisible();
+    await expect(page.locator('#study-practise-producing')).toHaveCount(0);
+
+    // Grading the recognition card leaves its Production card in Keep going.
+    await page.getByRole('button', { name: 'Got it' }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
+    await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+    await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');
   });
 });

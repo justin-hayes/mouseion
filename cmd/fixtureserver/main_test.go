@@ -243,14 +243,35 @@ func TestSeedProductionIfRequested(t *testing.T) {
 	t.Run("seeds haus in the Production band with a stated German table", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "1")
 		store := fixtures.NewStore()
+		now := time.Now()
 		seedProductionIfRequested(store)
 		table := store.StudyFrequencyTable("de")
 		require.InDelta(t, 4.2, table["haus"], 1e-9)
 		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "haus", "NOUN", ""), nil, table)
 		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "haus clears the band's low edge")
 		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "haus stays below the band's high edge")
+		require.InDelta(t, 3.2, table["wald"], 1e-9)
+		waldMass := domain.StudyFrequencyTotal(domain.WordItem("de", "wald", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, waldMass, math.Pow(10, domain.StudyFrequencyFloor), "wald clears the Study frequency floor")
+		assert.Less(t, waldMass, math.Pow(10, domain.ProductionBandLow), "wald stays below the Production band")
 		require.InDelta(t, domain.StudyFrequencyTableFor("de")["buch"], table["buch"], 1e-9, "the rest of the German table is kept")
 		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
+
+		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		var wald *domain.StudyProgress
+		for i := range progress {
+			if progress[i].CanonicalLemma == "wald" {
+				wald = &progress[i]
+			}
+		}
+		require.NotNil(t, wald, "the out-of-band recognition word is in study")
+		assert.True(t, domain.IsStudyMature(*wald), "the recognition word is Mature")
+		assert.True(t, wald.Memory.Due.After(now), "the recognition word is not due in Today")
+		contexts, err := store.ListStudyReviewContexts(context.Background(), fixtures.OwnerID, "de", wald.ID)
+		require.NoError(t, err)
+		require.Len(t, contexts, 1, "the Mature recognition word has a ready Review context")
+		assert.Equal(t, "Der Wald ist ruhig.", contexts[0].Sentence)
 	})
 	t.Run("seeds nothing otherwise", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "")

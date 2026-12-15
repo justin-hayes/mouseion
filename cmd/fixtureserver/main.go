@@ -401,20 +401,23 @@ func seedKeepGoingIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedProductionIfRequested gives German one Mature word whose Study material
-// carries a translated sentence when the Production browser spec asks for it
-// (MOUSEION_FIXTURE_STUDY_PRODUCTION), so the spec can see its blank, reveal it
-// and grade it in Keep going. The embedded German table puts haus above the
-// Production band, so it states haus at Zipf 4.2, in band (ADR 0192 §2). Every
-// other spec keeps its usual Study state.
+// seedProductionIfRequested gives German one in-band Mature word whose Study
+// material carries a translated sentence, and one out-of-band Mature word with
+// a ready Review context, when the Production browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_PRODUCTION), so the spec can see a Production card
+// and a recognition card offering Practise producing. The embedded German table
+// puts haus above the Production band, so it states haus at Zipf 4.2, in band,
+// and wald at Zipf 3.2, below the band but above the Study frequency floor
+// (ADR 0192 §2). Every other spec keeps its usual Study state.
 func seedProductionIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION") != "1" {
 		return
 	}
 	german := domain.StudyFrequencyTableFor("de")
-	table := make(domain.StudyFrequencyTable, len(german)+1)
+	table := make(domain.StudyFrequencyTable, len(german)+2)
 	maps.Copy(table, german)
 	table["haus"] = 4.2
+	table["wald"] = 3.2
 	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if canonicalization.NormalizeLanguage(language) != "de" {
 			return domain.StudyFrequencyTableFor(language)
@@ -431,6 +434,16 @@ func seedProductionIfRequested(store *fixtures.Store) {
 	// A review of the word outranks the fixture's ready new words, so the spec
 	// sees the Production card rather than an introduction.
 	store.SeedProductionProgress(fixtures.OwnerID, progressID, 2, now)
+	waldID := store.SeedMatureEarlyReviewWord(fixtures.OwnerID, domain.WordItem("de", "wald", "NOUN", ""), domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 2, TokenOrdinal: 2, Sentence: "Der Wald ist ruhig.", TargetWord: "Wald",
+		Gloss: "forest", SentenceTranslation: "The forest is quiet.",
+		SentenceTranslationTargets: []string{"forest"},
+	}, now)
+	// Keep Production progress on the out-of-band word: exclude and include
+	// never delete it, and once included its production review outranks the
+	// fixture's ready new words.
+	store.SeedProductionProgress(fixtures.OwnerID, waldID, 2, now)
 }
 
 // seedStudyCandidate gives the language one new word, ranked by its position in

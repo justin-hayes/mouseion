@@ -40,6 +40,10 @@ func (s *productionRevealStore) ListStudyProductionSentenceUses(context.Context,
 	return map[string][]domain.StudyProductionSentenceUse{}, nil
 }
 
+func (s *productionRevealStore) ListStudyProductionChoices(context.Context, string, string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return map[domain.StudyItem]domain.StudyProductionChoice{}, nil
+}
+
 func (s *productionRevealStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	return map[domain.StudyItem][]string{}, nil
 }

@@ -185,16 +185,22 @@ templ StudyCard(csrf string, view studyPageView) {
 					@studyAlreadyKnownForm(csrf, view)
 				}
 			</div>
-			if view.Card.DiscardLabel != "" || !view.Card.NoReport {
+			if view.Card.DiscardLabel != "" || !view.Card.NoReport || view.Card.ProductionChoice != nil {
 				<div class="study-session__more">
 					if view.Card.DiscardLabel != "" {
 						@studyDiscardForm(csrf, view)
 					}
-					if view.Card.DiscardLabel != "" && !view.Card.NoReport {
+					if view.Card.DiscardLabel != "" && (!view.Card.NoReport || view.Card.ProductionChoice != nil) {
 						<span class="study-session__separator" aria-hidden="true">·</span>
 					}
 					if !view.Card.NoReport {
 						@studyReportForm(csrf, view)
+					}
+					if !view.Card.NoReport && view.Card.ProductionChoice != nil {
+						<span class="study-session__separator" aria-hidden="true">·</span>
+					}
+					if view.Card.ProductionChoice != nil {
+						@studyProductionChoiceForm(csrf, view, *view.Card.ProductionChoice)
 					}
 				</div>
 			}

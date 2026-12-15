@@ -117,6 +117,18 @@ func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
 
+func (h *postgresHarness) StudyProductionChoices() storecontract.StudyProductionChoiceStore {
+	return h
+}
+
+func (h *postgresHarness) ListStudyProductionChoices(owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return h.store.ListStudyProductionChoices(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) SetStudyProductionChoice(owner, language, progressID string, choice domain.StudyProductionChoice, chosenAt time.Time) (domain.StudyProductionChoiceChange, error) {
+	return h.store.SetStudyProductionChoice(h.ctx, owner, language, progressID, choice, chosenAt)
+}
+
 func (h *postgresHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
 	return h.store.ListStudyProduction(h.ctx, owner, language)
 }
