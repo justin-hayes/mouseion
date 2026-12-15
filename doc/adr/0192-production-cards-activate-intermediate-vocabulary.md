@@ -102,7 +102,7 @@ measure can say which Mature words are intermediate.
 - Language frequency sums the lemma and its Corpus forms, so a word's value
   sits above any single surface form's Zipf. The band edges should be checked
   against real Study words in the first week and moved if the band holds mostly
-  words the learner finds trivial or too rare; moving them is a one-line change.
+  words the learner finds trivial or too rare.
 
 ## Alternatives considered
 
