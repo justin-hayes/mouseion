@@ -171,6 +171,9 @@ func (s *studyHarness) prepareErr(language string) error {
 	if report := s.pendingStudyJobs(); report != "" {
 		return fmt.Errorf("preparation did not settle: %s", report)
 	}
+	// Tests that prepare after a page open expect the next page to plan from the
+	// freshly prepared material, so clear the day's plan for that language.
+	s.clearTodayPlanFor(language)
 	return nil
 }
 

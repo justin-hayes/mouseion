@@ -42,6 +42,7 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 // anything would change the snapshot.
 func (s *studyHarness) retiredStudySeedState(t *testing.T) (string, []string) {
 	t.Helper()
+	require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 0, s.clock.Now()))
 	s.seedChecklistLinkSources()
 	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)

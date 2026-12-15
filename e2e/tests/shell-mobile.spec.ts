@@ -284,23 +284,13 @@ test('the Classical work contents fit the card on compact screens', async ({ pag
   }
 });
 
-// Last: it takes the fixture's one New-word batch.
+// Last: the Study session keeps its focus layout without the tab bar.
 test('the Study session keeps its focus layout without the tab bar', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  // The New-word offer is part of the focus layout: no tab bar.
+  // The planned card is the focus layout: no main navigation or tab bar.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
-  const offer = page.locator('.study-batch__actions');
-  const take = offer.getByRole('button', { name: 'Learn these words' });
-  const decline = offer.getByRole('button', { name: 'Not today' });
-  const [a, b] = [(await take.boundingBox())!, (await decline.boundingBox())!];
-  // The paired actions sit side by side; on compact screens at equal width.
-  expect(Math.abs(a.y - b.y)).toBeLessThan(1);
-  if (isCompact()) expect(Math.abs(a.width - b.width)).toBeLessThan(1);
-
-  await take.click();
   await expect(page.locator('.study-card__target')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
   await expect(page.locator('.site-header__navigation')).toHaveCount(0);
   await expectNoPageOverflow(page, 'Study session');
 });

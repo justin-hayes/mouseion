@@ -17,3 +17,11 @@ func (s *Service) EnsureStudyDayPlan(ctx context.Context, owner, language string
 	language = canonicalization.NormalizeLanguage(language)
 	return s.dayPlan.EnsureStudyDayPlan(ctx, owner, language, now)
 }
+
+// PresentStudyDayPlanNewWord serves a planned new-word entry as Today's current
+// card, marking the entry shown and its plan started in the same transaction.
+// It creates or rebinds only an untouched progress row; a later presentation
+// (an Again repeat or reveal) serves the bound progress and material.
+func (s *Service) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	return s.dayPlan.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
+}

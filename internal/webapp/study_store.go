@@ -213,6 +213,10 @@ type Study interface {
 	// EnsureStudyDayPlan makes or reads the learner's daily plan for the
 	// language and Study day containing now (ADR 0193 §2, §11).
 	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
+	// PresentStudyDayPlanNewWord serves a planned new-word entry as Today's
+	// card, binding its progress and material and marking it shown (ADR 0193
+	// §4, §5).
+	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool

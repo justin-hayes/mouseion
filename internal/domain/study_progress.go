@@ -5,9 +5,6 @@ import (
 	"time"
 )
 
-// StudyBatchSize is how many new words a New-word batch offers (spec #2691).
-const StudyBatchSize = 10
-
 // StudyGrade is the learner's answer to a Study card. Study has exactly two
 // grades; they map to FSRS Again and Good, never Hard or Easy (ADR 0134 §5).
 type StudyGrade string
@@ -160,6 +157,14 @@ const StudyAlreadyKnownDays = MatureDays
 // hard it is.
 const studyAlreadyKnownDifficulty = 5.0
 
+// StudyNotYetIntroduced reports whether the word is an untouched legacy
+// introduced row whose card still has to be shown: not withdrawn, held or
+// graded, and still new. The webapp's frequency-floor guard drops such rows
+// below the floor from Today's legacy views.
+func StudyNotYetIntroduced(p StudyProgress) bool {
+	return !p.Withdrawn && !p.Held && !p.Graded() && p.Memory.State == StudyStateNew
+}
+
 // StudyAlreadyKnownOffered reports whether the word's card offers the Already
 // known answer: only the review that introduces a word, never a later one. An
 // introduction is a word or Idiom nobody has answered yet.
@@ -223,6 +228,11 @@ type StudyAlreadyKnownRecord struct {
 	AnsweredAt   time.Time
 	StudyDay     string
 	After        StudyMemory
+	// PlanID, PlanItemID and PlanItemKind name the daily plan entry this answer
+	// completes, empty for an answer outside the day's plan.
+	PlanID       string
+	PlanItemID   string
+	PlanItemKind StudyDayPlanItemKind
 }
 
 // StudyCard is a due word with the Study material it is shown in, and the
@@ -282,132 +292,27 @@ type StudyRecaller interface {
 	Recall(memory StudyMemory, now time.Time) (float64, error)
 }
 
-// StudyBatchItem is one word of a New-word batch with the Study material it
-// is introduced in.
+// StudyBatchItem is one item a Primer session takes with the Study material it
+// is shown in. The Primer is the only remaining user of the shape.
 type StudyBatchItem struct {
 	StudyItem
 	MaterialID string
-	// ProgressID is set for a word carried over from an earlier Study day: it
-	// is already in study and is taken again rather than introduced.
-	ProgressID string
-}
-
-// StudyBatchLedger is what Today has offered on one Study day: the batches
-// offered, taken and declined.
-type StudyBatchLedger struct {
-	StudyDay                 string
-	Offered, Taken, Declined int
-}
-
-// Decided is how many distinct batches the learner has answered on the day: a
-// batch that was declined and then taken counts once, as taken.
-func (l StudyBatchLedger) Decided() int { return l.Taken + l.Declined }
-
-// OfferNumber is the ordinal among the day's batches of the batch on offer. A
-// declined batch is still the one on offer, so it keeps its number.
-func (l StudyBatchLedger) OfferNumber() int {
-	if l.Declined > 0 {
-		return l.Decided()
-	}
-	return l.Decided() + 1
-}
-
-// Take records one batch taken under the day's limit on distinct batches
-// offered. A batch the learner declined earlier is taken in place of the
-// declined one and consumes no other batch. ErrStudyBatchLimit means none is
-// left to take.
-func (l StudyBatchLedger) Take(limit int) (StudyBatchLedger, error) {
-	if !StudyBatchTakeable(l, limit) {
-		return l, ErrStudyBatchLimit
-	}
-	if l.Declined > 0 {
-		l.Declined--
-	}
-	l.Taken++
-	l.Offered = max(l.Offered, l.Decided())
-	return l, nil
-}
-
-// Decline records one batch declined under the day's limit. ErrStudyBatchLimit
-// means none is left to answer.
-func (l StudyBatchLedger) Decline(limit int) (StudyBatchLedger, error) {
-	if l.Decided() >= limit {
-		return l, ErrStudyBatchLimit
-	}
-	l.Declined++
-	l.Offered = max(l.Offered, l.Decided())
-	return l, nil
 }
 
 // Errors of the Study progress store.
 var (
-	// ErrStudyBatchLimit rejects a batch answer beyond the day's batches.
-	ErrStudyBatchLimit = errors.New("study: no batch left to answer today")
 	// ErrStudyStale rejects a grade for a card that was already graded or is
 	// no longer the learner's.
 	ErrStudyStale = errors.New("study: the card was already graded")
 )
 
-// NextStudyBatch returns the words a New-word batch introduces. The words
-// carried over from earlier Study days lead it, oldest first, and count
-// towards its size; the first candidates in stream order that are not in study
-// and whose current Study material is ready fill the rest, up to
-// StudyBatchSize. A word whose material is still being prepared or is
-// unpreparable is passed over, so a batch never holds a card with missing
-// material. A held word (an open Wrong-word report, ADR 0135 §2) is passed
-// over too: held names the identities held by a report that left no Study
-// progress, and a held word in progress is never carried over. ordered must
-// already be in stream order.
-func NextStudyBatch(ordered []StudyCandidate, material []StudyMaterial, progress []StudyProgress, held []StudyItem, now time.Time) []StudyBatchItem {
-	ready := make(map[StudyItem]string, len(material))
-	for _, item := range material {
-		if item.State == StudyMaterialReady {
-			ready[item.StudyItem] = item.ID
-		}
-	}
-	inStudy := studyIdentitySet(progress, held)
-	batch := make([]StudyBatchItem, 0, StudyBatchSize)
-	for _, item := range StudyCarryOver(progress, now) {
-		if len(batch) == StudyBatchSize {
-			return batch
-		}
-		batch = append(batch, StudyBatchItem{StudyItem: item.StudyItem, MaterialID: item.MaterialID, ProgressID: item.ID})
-	}
-	for _, candidate := range ordered {
-		if len(batch) == StudyBatchSize {
-			break
-		}
-		id, ok := ready[candidate.StudyItem]
-		if !ok || inStudy[candidate.StudyItem] {
-			continue
-		}
-		batch = append(batch, StudyBatchItem{StudyItem: candidate.StudyItem, MaterialID: id})
-	}
-	return batch
-}
-
-// StudyBatchLookup returns the identities NextStudyBatch can fill a batch
-// with from the stream: words whose material is ready and that are not in
-// study or held. Only these need their place in the stream, so a store need not
-// read the other candidates.
-func StudyBatchLookup(material []StudyMaterial, progress []StudyProgress, held []StudyItem) []StudyItem {
-	inStudy := studyIdentitySet(progress, held)
-	var identities []StudyItem
-	for _, item := range material {
-		if item.State == StudyMaterialReady && !inStudy[item.StudyItem] {
-			identities = append(identities, item.StudyItem)
-		}
-	}
-	return identities
-}
-
-// StudyNewWordCandidates is the current material of the items a New-word batch
-// could still introduce: not in study, not held by a Wrong-word report and not
-// discarded (held, from StudyUnofferedIdentities). Idioms are candidates only
-// while the language's idiom switch is on. It is the one rule behind the
-// "new words" figures on Today, and the batch's own lookup agrees with it for
-// ready material. The Study frequency floor needs forms and is applied by the
-// caller.
+// StudyNewWordCandidates is the current material of the items the new-word
+// stream could still introduce: not in study, not held by a Wrong-word report
+// and not discarded (held, from StudyUnofferedIdentities), with an untouched
+// legacy batch row still eligible (ADR 0193 §10). Idioms are candidates only
+// while the language's idiom switch is on. It is the one rule behind the "new
+// words" figures on Today. The Study frequency floor needs forms and is applied
+// by the caller.
 func StudyNewWordCandidates(material []StudyMaterial, progress []StudyProgress, held []StudyItem, idiomsActive bool) []StudyMaterial {
 	inStudy := studyIdentitySet(progress, held)
 	var candidates []StudyMaterial
@@ -442,17 +347,9 @@ func CountStudyNewWords(candidates []StudyMaterial) (all, idioms StudyMaterialCo
 	return all, idioms
 }
 
-// StudyBatchNeedsStream is whether the stream's order can change the next
-// batch: only when the lookup names a word and the carried-over words leave
-// room for it. Otherwise NextStudyBatch gives the same batch with no ordered
-// candidates, so the stream and its reading signals need not be read.
-func StudyBatchNeedsStream(lookup []StudyItem, progress []StudyProgress, now time.Time) bool {
-	return len(lookup) > 0 && len(StudyCarryOver(progress, now)) < StudyBatchSize
-}
-
 // WithoutStudyProgress drops the candidates already in study or held by a
-// report, so preparation and batches only look ahead at new words that can be
-// introduced.
+// report, so preparation only looks ahead at new words that can be offered. An
+// untouched legacy batch row does not count as in study (ADR 0193 §10).
 func WithoutStudyProgress(candidates []StudyCandidate, progress []StudyProgress, held []StudyItem) []StudyCandidate {
 	inStudy := studyIdentitySet(progress, held)
 	remaining := make([]StudyCandidate, 0, len(candidates))
@@ -464,11 +361,14 @@ func WithoutStudyProgress(candidates []StudyCandidate, progress []StudyProgress,
 	return remaining
 }
 
-// studyIdentitySet is the words a batch cannot introduce: those in study and
-// those held by a report.
+// studyIdentitySet is the words the stream cannot offer: those in study and
+// those held by a report or discarded.
 func studyIdentitySet(progress []StudyProgress, held []StudyItem) map[StudyItem]bool {
 	set := make(map[StudyItem]bool, len(progress)+len(held))
 	for _, item := range progress {
+		if !StudyNewWordProgressBlocks(item) {
+			continue
+		}
 		set[item.StudyItem] = true
 	}
 	for _, identity := range held {

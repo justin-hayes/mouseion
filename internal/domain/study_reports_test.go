@@ -140,7 +140,6 @@ func TestAWordWhoseContextWasReportedWaitsForTheNextStudyDay(t *testing.T) {
 			assert.False(t, StudyAwaitsMaterial(reported, now))
 			_, ok := NextStudyReview([]StudyProgress{reported}, now)
 			assert.False(t, ok)
-			assert.Empty(t, StudyUnintroduced([]StudyProgress{reported}, now), "a batch is not held back by it")
 		})
 	}
 }

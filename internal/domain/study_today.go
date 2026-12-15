@@ -120,10 +120,10 @@ func StudyRepeatWaiting(p StudyProgress, now time.Time) bool {
 }
 
 // studyCardExcluded reports the words StudyCardIsDue never shows whatever
-// their due time: held, withdrawn, re-introducing, carried over, or with a
-// context reported today.
+// their due time: held, withdrawn, re-introducing, or with a context reported
+// today.
 func studyCardExcluded(p StudyProgress, now time.Time) bool {
-	return p.Withdrawn || p.Held || p.StudyContextReplaced(now) || p.Reintroducing || studyCarriedOver(p, now)
+	return p.Withdrawn || p.Held || p.StudyContextReplaced(now) || p.Reintroducing
 }
 
 // NextStudyReview picks the word to show at now: the earliest due, ties

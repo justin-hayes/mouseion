@@ -42,14 +42,14 @@ func TestPlanStudyDayReviewsAdmitsTheStudyDaysDueSetInDueOrder(t *testing.T) {
 		tomorrow, laterToday, held, older, withdrawn, newWord, exactStart, reintroducing, learning, relearning, answeredToday, replaced,
 	}, dayStart)
 
-	require.Len(t, items, 4)
+	require.Len(t, items, 5)
 	lemmas := make([]string, len(items))
 	for i, item := range items {
 		lemmas[i] = item.Item.CanonicalLemma
 		assert.Equal(t, StudyDayPlanReview, item.Kind)
 		assert.Equal(t, int64(i), item.Position)
 	}
-	assert.Equal(t, []string{"older", "repeat", "start", "later"}, lemmas, "due time decides, then identity breaks the tie")
+	assert.Equal(t, []string{"older", "repeat", "start", "later", "learning"}, lemmas, "due time decides, then identity breaks the tie; a prior-day learning card is admitted at the boundary")
 }
 
 func TestPlanStudyDayReviewsBreaksDueTiesByIntroductionThenIdentity(t *testing.T) {

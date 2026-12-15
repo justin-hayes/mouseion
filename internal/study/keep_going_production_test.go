@@ -78,7 +78,6 @@ func TestNextStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, choice.Production, "a first production attempt at an eligible Mature word is offered")
 	assert.Empty(t, choice.Progress.ID)
-	assert.Nil(t, choice.NewWord)
 	assert.Equal(t, candidate.Progress.ID, choice.Production.Progress.ID)
 	assert.Equal(t, candidate.Sentences[0], choice.Production.Sentences[0])
 }
@@ -261,21 +260,17 @@ func TestNextStudyKeepGoingServesTheSoonestPendingRepeatOfEitherKind(t *testing.
 	require.NotNil(t, choice.Production, "a production repeat comes before a recognition one at the same due time")
 }
 
-func TestNextStudyKeepGoingScoresAFirstProductionAttemptBetweenAStopAndANewWord(t *testing.T) {
+func TestNextStudyKeepGoingScoresAFirstProductionAttemptAboveTheStopScore(t *testing.T) {
 	t.Parallel()
 	first := productionCandidate("haus", domain.ProductionProgress{})
 
 	// The unweighted first attempt's score is KeepGoingFirstProductionGain over
 	// its full cost: about 0.0123, above the stop score.
 	assert.InDelta(t, domain.KeepGoingFirstProductionGain/domain.KeepGoingFirstProductionCost, 0.0123, 0.0001)
-	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{first}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	choice, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{first}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
 	require.True(t, ok, "an unweighted first attempt is above the stop score")
-
-	// A new word scores about 0.0193 at equal weight, so it is served first.
-	choice, ok := keepGoingChoiceWithProduction(t, nil, []domain.StudyBatchItem{newWord("neu")}, []domain.StudyProductionCandidate{first}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
-	require.True(t, ok)
-	assert.NotNil(t, choice.NewWord, "an unweighted first attempt ranks below an unweighted new word")
-	assert.Nil(t, choice.Production)
+	require.NotNil(t, choice.Production)
+	assert.Equal(t, first.Progress.ID, choice.Production.Progress.ID)
 }
 
 func TestNextStudyKeepGoingLiftsAProductionCandidateByItsReading(t *testing.T) {
@@ -297,7 +292,7 @@ func TestNextStudyKeepGoingLiftsAProductionCandidateByItsReading(t *testing.T) {
 // cap counts.
 func keepGoingChoiceWithProductionProgress(t *testing.T, production []domain.StudyProductionCandidate, productionProgress []domain.ProductionProgress) (domain.StudyKeepGoingChoice, bool) {
 	t.Helper()
-	choice, ok, err := domain.NextStudyKeepGoing(nil, nil, production, productionProgress, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
+	choice, ok, err := domain.NextStudyKeepGoing(nil, production, productionProgress, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{}, keepGoingNow, NewScheduler(), NewScheduler())
 	require.NoError(t, err)
 	return choice, ok
 }

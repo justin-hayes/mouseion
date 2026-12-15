@@ -2,6 +2,8 @@ package webapp
 
 import (
 	"net/http"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // The Study run is retired, but its addresses still work for a learner's old
@@ -45,4 +47,27 @@ func (h *Handler) retiredStudyComingUpPostRedirect(w http.ResponseWriter, r *htt
 		return
 	}
 	redirect(w, r, studyChecklistComingUpPath(language))
+}
+
+// retiredStudyBatchPostRedirect retires the old New-word batch take and decline
+// form posts: they check CSRF and the language, ignore the form's keep-going
+// marker and visit query, and send the learner to that language's session. They
+// record nothing (ADR 0193 §10).
+func (h *Handler) retiredStudyBatchPostRedirect(w http.ResponseWriter, r *http.Request) {
+	language, _, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	redirect(w, r, studyLanguagePath(pageKindStudy, language))
+}
+
+// retiredStudyBatchPageRedirect retires the old GET addresses of the batch take
+// and decline pages, sending a learner to their session in the valid language
+// the old bookmark named or else the normal active Study language.
+func (h *Handler) retiredStudyBatchPageRedirect(w http.ResponseWriter, r *http.Request) {
+	language := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	if language == "" || !h.services.StudyAvailable(language) {
+		language, _ = activeStudyLanguageForContext(r.Context())
+	}
+	http.Redirect(w, r, studyLanguagePath(pageKindStudy, language), http.StatusMovedPermanently) //nolint:gosec // language is a canonical study language and the path is fixed.
 }

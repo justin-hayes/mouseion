@@ -12,10 +12,10 @@ import (
 var errKeepGoingNoScheduling = errors.New("study: keep going needs a scheduler")
 
 // Keep going is the optional stream after Today is Done (ADR 0164, spec #3489).
-// It serves the item most worth the learner's time next: a due same-day repeat,
-// an Early review of a word not yet due, or under Acquiring a new word. The
-// constants are provisional and tuned in the specification; they sit here so
-// tuning them is a one-line change.
+// Until it retires it serves Early reviews and Production cards (ADR 0193
+// §10): a due same-day repeat, an Early review of a word not yet due, or a
+// Production card. The constants are provisional and tuned in the
+// specification; they sit here so tuning them is a one-line change.
 const (
 	// KeepGoingRecallFloor is the predicted recall above which Keep going never
 	// offers a review: reviewing a word the learner is almost sure to recall
@@ -24,21 +24,10 @@ const (
 	// KeepGoingReviewSeconds is the expected time one review takes, the time
 	// cost the Early-review score divides by.
 	KeepGoingReviewSeconds = 8
-	// KeepGoingIntroductionSeconds is the expected time one introduction takes.
-	KeepGoingIntroductionSeconds = 20
-	// KeepGoingNewWordReviews is how many reviews a new word is expected to
-	// need over its first 30 days, at the default FSRS parameters and 0.9
-	// target recall (spec #3489, Further Notes).
-	KeepGoingNewWordReviews = 3.9
-	// KeepGoingNewWordSeconds is a new word's full time cost: its introduction
-	// and the reviews it will need.
-	KeepGoingNewWordSeconds = KeepGoingIntroductionSeconds + KeepGoingNewWordReviews*KeepGoingReviewSeconds
-	// KeepGoingNewWordGain is the memory a new word gains when introduced:
-	// ln(1 + 1.7).
-	KeepGoingNewWordGain = 0.99
 	// KeepGoingStopScore is the expected memory gain per second below which
-	// Keep going stops rather than offer a card: half an unweighted new word's
-	// score. In practice the recall floor ends most sessions; it is a backstop.
+	// Keep going stops rather than offer a card: half an unweighted Early
+	// review's score. In practice the recall floor ends most sessions; it is a
+	// backstop.
 	KeepGoingStopScore = 0.0097
 	// KeepGoingContextPlanLimit bounds how many Mature candidates Keep going
 	// prepares a Review context for when it is opened (ADR 0164 decision 4).
@@ -290,7 +279,7 @@ func studyKeepGoingEligible(p StudyProgress, now time.Time) bool {
 	if p.Memory.State != StudyStateReview {
 		return false
 	}
-	if p.Withdrawn || p.Held || p.Reintroducing || p.StudyContextReplaced(now) || studyCarriedOver(p, now) {
+	if p.Withdrawn || p.Held || p.Reintroducing || p.StudyContextReplaced(now) {
 		return false
 	}
 	return !studyReviewInToday(p, now)
@@ -318,57 +307,36 @@ func StudyKeepGoingReadyContexts(progress []StudyProgress, contexts []ReviewCont
 	return ready
 }
 
-// StudyKeepGoingChoice is what Keep going serves next: a review, a Production
-// card, or a new word to introduce. Exactly one of Progress, Production and
-// NewWord is set.
+// StudyKeepGoingChoice is what Keep going serves next: a review or a Production
+// card. Exactly one of Progress and Production is set.
 type StudyKeepGoingChoice struct {
 	Progress StudyProgress
-	// NewWord is the word to introduce, in stream order. The page introduces it
-	// and serves it at once on Today's introduction card.
-	NewWord *StudyBatchItem
 	// Production is the Production card to serve: a Mature word's second
 	// memory, with the sentences it may show and each one's last production use.
 	Production *StudyProductionCandidate
 }
 
-// StudyKeepGoingNewWordsAllowed reports whether Keep going may introduce a new
-// word at now: the language is Acquiring, and the day's new-word count is below
-// the allowance its Study status and forecast review load give. It is the one
-// rule behind Keep going's new-word rail and the same cap Today's New-word
-// batches share (ADR 0164 decision 3).
-func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus, now time.Time) bool {
-	if status != StudyStatusAcquiring {
-		return false
-	}
-	forecast := StudyForecast(progress, now)
-	return StudyNewWordCount(progress, now) < StudyNewWordAllowance(status, forecast)
-}
-
 // NextStudyKeepGoing picks what Keep going serves next at now: a due same-day
 // repeat first, as in Today, then the highest-scoring candidate above the stop
-// score. newWords are the ready new words at the front of the stream, carried
-// over words first, as a New-word batch would take them; they are offered only
-// under Acquiring and only below the day's new-word allowance. production are
-// the words a Production card may be served for, with their eligibility and
-// usable sentences; they are scored beside Early reviews and new words and
-// offered under Acquiring and Maintaining. productionProgress is every
+// score. production are the words a Production card may be served for, with
+// their eligibility and usable sentences; they are scored beside Early reviews
+// and offered under Acquiring and Maintaining. productionProgress is every
 // Production progress row Keep going reads, which the day's first-attempt cap
 // counts: once KeepGoingFirstProductionsPerDay first attempts were made in the
 // current Study day, only words that already have Production progress are
 // offered, so production reviews stay uncapped. The caller has already checked
 // each Production sentence against Read text; this function still drops a word
 // that is no longer eligible (StudyProductionEligible) or has no usable
-// sentence. It
-// is a pure function of the progress, the candidates, the Production progress,
-// the language's Study status, each Mature word's ready Review context, the
-// reading evidence, the time and the scheduler, and it writes nothing. When no
-// candidate is worth the time, it serves the soonest same-day repeat that is
-// still to come rather than stopping, so an Again in Keep going is never left
-// unanswered. ok is false when not even a repeat is pending: no candidate
-// remains or the best score is below KeepGoingStopScore, and no same-day repeat
-// waits later in the current Study day. A language that is Paused offers
-// nothing (ADR 0164 decision 7).
-func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, production []StudyProductionCandidate, productionProgress []ProductionProgress, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
+// sentence. It is a pure function of the progress, the Production candidates
+// and progress, the language's Study status, each Mature word's ready Review
+// context, the reading evidence, the time and the scheduler, and it writes
+// nothing. When no candidate is worth the time, it serves the soonest
+// same-day repeat that is still to come rather than stopping, so an Again in
+// Keep going is never left unanswered. ok is false when not even a repeat is
+// pending: no candidate remains or the best score is below KeepGoingStopScore,
+// and no same-day repeat waits later in the current Study day. A language that
+// is Paused offers nothing (ADR 0164 decision 7).
+func NextStudyKeepGoing(progress []StudyProgress, production []StudyProductionCandidate, productionProgress []ProductionProgress, status StudyStatus, readyContexts map[string]ReviewContext, reading KeepGoingReading, now time.Time, scheduler StudyScheduler, recaller StudyRecaller) (choice StudyKeepGoingChoice, ok bool, err error) {
 	if status == StudyStatusPaused {
 		return StudyKeepGoingChoice{}, false, nil
 	}
@@ -390,7 +358,7 @@ func NextStudyKeepGoing(progress []StudyProgress, newWords []StudyBatchItem, pro
 	if err != nil {
 		return StudyKeepGoingChoice{}, false, err
 	}
-	chosen, chosenScore, hasChoice := keepGoingScoredChoice(progress, scored, productionScored, newWords, status, reading, now)
+	chosen, chosenScore, hasChoice := keepGoingScoredChoice(scored, productionScored, now)
 	if hasChoice && chosenScore >= KeepGoingStopScore {
 		return chosen, true, nil
 	}
@@ -461,15 +429,12 @@ func pendingRepeatBefore(a, b StudyProgress, now time.Time) bool {
 	return studyReviewBefore(a, b, now)
 }
 
-// keepGoingScoredChoice is the highest-scoring of an Early review, a Production
-// card and a new word. A tie keeps the order Early review, production, new
-// word: an Early review never gives way to an equally good candidate, as it has
-// never given way to an equal new word.
-func keepGoingScoredChoice(progress []StudyProgress, scored []StudyKeepGoingScored, production []StudyKeepGoingProduction, newWords []StudyBatchItem, status StudyStatus, reading KeepGoingReading, now time.Time) (StudyKeepGoingChoice, float64, bool) {
+// keepGoingScoredChoice is the highest-scoring of an Early review and a
+// Production card. A tie keeps the Early review: it never gives way to an
+// equally good Production card.
+func keepGoingScoredChoice(scored []StudyKeepGoingScored, production []StudyKeepGoingProduction, now time.Time) (StudyKeepGoingChoice, float64, bool) {
 	best, bestScore, found := keepGoingBestEarlyReview(scored, now)
 	productionWord, productionScore, hasProduction := keepGoingBestProduction(production)
-	newWord, newWordScore, hasNewWord := keepGoingBestNewWord(newWords, reading)
-	hasNewWord = hasNewWord && StudyKeepGoingNewWordsAllowed(progress, status, now)
 	var chosen StudyKeepGoingChoice
 	chosenScore := 0.0
 	hasChoice := false
@@ -479,10 +444,6 @@ func keepGoingScoredChoice(progress []StudyProgress, scored []StudyKeepGoingScor
 	if hasProduction && (!hasChoice || productionScore > chosenScore) {
 		word := productionWord
 		chosen, chosenScore, hasChoice = StudyKeepGoingChoice{Production: &word}, productionScore, true
-	}
-	if hasNewWord && (!hasChoice || newWordScore > chosenScore) {
-		word := newWord
-		chosen, chosenScore, hasChoice = StudyKeepGoingChoice{NewWord: &word}, newWordScore, true
 	}
 	return chosen, chosenScore, hasChoice
 }
@@ -512,22 +473,6 @@ func keepGoingProductionReviews(candidates []StudyProductionCandidate) []StudyPr
 		}
 	}
 	return reviews
-}
-
-// keepGoingBestNewWord is the highest-scoring new word, or none. They all gain
-// the same memory for the same time, so their reading weight decides; equal
-// scores keep stream order.
-func keepGoingBestNewWord(newWords []StudyBatchItem, reading KeepGoingReading) (StudyBatchItem, float64, bool) {
-	best := StudyBatchItem{}
-	bestScore := 0.0
-	found := false
-	for _, word := range newWords {
-		score := reading.weight(word.StudyItem) * KeepGoingNewWordGain / KeepGoingNewWordSeconds
-		if !found || score > bestScore {
-			best, bestScore, found = word, score, true
-		}
-	}
-	return best, bestScore, found
 }
 
 // StudyKeepGoingScored is one Early-review candidate with its score.
@@ -688,29 +633,20 @@ func keepGoingBestProduction(scored []StudyKeepGoingProduction) (StudyProduction
 	return best, bestScore, found
 }
 
-// StudyKeepGoingDueRepeat reports whether Keep going serves a due same-day
-// repeat before any scored candidate. It lets the page skip reading new-word
-// candidates for a pull that will serve the repeat.
-func StudyKeepGoingDueRepeat(progress []StudyProgress, now time.Time) bool {
-	for _, item := range progress {
-		if studyDueRepeat(item, now) {
-			return true
-		}
-	}
-	return false
-}
-
-// studyDueRepeat reports whether the word is a due same-day repeat: a new,
-// learning or relearning word whose card is due now. A Review-state word due now
-// is part of Today's due set and stays there, so it is not one.
+// studyDueRepeat reports whether the word is a due same-day repeat: a learning
+// or relearning word whose card is due now. A Review-state word due now is part
+// of Today's due set and stays there, so it is not one, and a new word is never
+// introduced by Keep going (ADR 0193 §10).
 func studyDueRepeat(item StudyProgress, now time.Time) bool {
-	return item.Memory.State != StudyStateReview && StudyCardIsDue(item, now)
+	if item.Memory.State != StudyStateLearning && item.Memory.State != StudyStateRelearning {
+		return false
+	}
+	return StudyCardIsDue(item, now)
 }
 
 // keepGoingRepeats are the due cards Keep going serves before an Early review:
-// the same-day repeats of words it introduced or reviewed, which Today has
-// already handed over. Only a new, learning or relearning word can be one; a
-// Review-state word due now is part of Today's due set and stays there.
+// the same-day repeats of lapsed reviews, which Today has already handed over.
+// A Review-state word due now is part of Today's due set and stays there.
 func keepGoingRepeats(progress []StudyProgress, now time.Time) []StudyProgress {
 	var repeats []StudyProgress
 	for _, item := range progress {

@@ -53,38 +53,6 @@ func TestParseStudyGradeAcceptsOnlyTwoGrades(t *testing.T) {
 	}
 }
 
-func TestNextStudyBatchTakesReadyWordsInStreamOrder(t *testing.T) {
-	word := func(lemma string) StudyItem {
-		return StudyItem{Language: "de", CanonicalLemma: lemma, UPOS: "NOUN"}
-	}
-	var ordered []StudyCandidate
-	var material []StudyMaterial
-	for _, lemma := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"} {
-		ordered = append(ordered, StudyCandidate{StudyItem: word(lemma)})
-		material = append(material, StudyMaterial{ID: "m-" + lemma, StudyItem: word(lemma), State: StudyMaterialReady})
-	}
-	material[1].State = StudyMaterialPending            // b is still being prepared
-	material[2].State = StudyMaterialUnpreparable       // c has no usable sentence
-	progress := []StudyProgress{{StudyItem: word("a")}} // a is already in study
-
-	batch := NextStudyBatch(ordered, material, progress, nil, time.Now())
-
-	var lemmas []string
-	for _, item := range batch {
-		lemmas = append(lemmas, item.CanonicalLemma)
-	}
-	assert.Equal(t, []string{"d", "e", "f", "g", "h", "i", "j", "k", "l"}, lemmas,
-		"words in study, still preparing or unpreparable are passed over")
-	assert.Equal(t, "m-d", batch[0].MaterialID)
-
-	more := append([]StudyCandidate{}, ordered...)
-	for _, lemma := range []string{"m", "n"} {
-		more = append(more, StudyCandidate{StudyItem: word(lemma)})
-		material = append(material, StudyMaterial{ID: "m-" + lemma, StudyItem: word(lemma), State: StudyMaterialReady})
-	}
-	assert.Len(t, NextStudyBatch(more, material, progress, nil, time.Now()), StudyBatchSize, "a batch holds at most ten words")
-}
-
 func TestWithoutStudyProgressDropsWordsInStudy(t *testing.T) {
 	a := StudyItem{Language: "de", CanonicalLemma: "a", UPOS: "NOUN"}
 	b := StudyItem{Language: "de", CanonicalLemma: "b", UPOS: "NOUN"}

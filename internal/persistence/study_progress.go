@@ -117,189 +117,6 @@ func (s *PostgresStore) CountStudyReviewsDueByLanguage(ctx context.Context, owne
 	return due, nil
 }
 
-// StudyBatchLedger reports the New-word batches taken and declined on a Study
-// day. A day with none is the zero ledger.
-func (s *PostgresStore) StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error) {
-	day, err := studyDayDate(studyDay)
-	if err != nil {
-		return domain.StudyBatchLedger{}, err
-	}
-	row, err := sqlcgen.New(s.pool).GetStudyBatchLedger(ctx, sqlcgen.GetStudyBatchLedgerParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.StudyBatchLedger{StudyDay: studyDay}, nil
-	}
-	if err != nil {
-		return domain.StudyBatchLedger{}, fmt.Errorf("get study batch ledger: %w", err)
-	}
-	return domain.StudyBatchLedger{StudyDay: studyDay, Offered: row.BatchesOffered, Taken: row.BatchesTaken, Declined: row.BatchesDeclined}, nil
-}
-
-// RecordStudyBatchOffer records that Today has offered this many batches on the
-// Study day. The count only grows.
-func (s *PostgresStore) RecordStudyBatchOffer(ctx context.Context, owner, language, studyDay string, offered int) error {
-	day, err := studyDayDate(studyDay)
-	if err != nil {
-		return err
-	}
-	if err := sqlcgen.New(s.pool).RecordStudyBatchOffer(ctx, sqlcgen.RecordStudyBatchOfferParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day, Offered: offered}); err != nil {
-		return fmt.Errorf("record study batch offer: %w", err)
-	}
-	return nil
-}
-
-// TakeStudyBatch takes one New-word batch on the Study day: it records the
-// batch in the day's ledger and introduces each word from its ready Study
-// material, with the material's Gloss as the learned meaning, due now. It
-// returns the words introduced. A word already in study, or whose material is
-// no longer ready, is skipped; so is a word the learner answered Already known
-// on a Primer card after the batch was chosen, which is Pre-screened and never
-// reaches a New-word batch (ADR 0190 §5). A batch that introduces nothing is
-// taken by nobody and returns ErrNotFound. domain.ErrStudyBatchLimit means the
-// day's batches are all answered.
-func (s *PostgresStore) TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	day, err := studyDayDate(studyDay)
-	if err != nil {
-		return nil, err
-	}
-	language = canonicalization.NormalizeLanguage(language)
-	var introduced []domain.StudyProgress
-	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if _, err := q.TakeStudyBatchSlot(ctx, sqlcgen.TakeStudyBatchSlotParams{Owner: owner, Language: language, StudyDay: day, BatchLimit: batchLimit}); err != nil {
-			return mapBatchSlotError(err)
-		}
-		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		kept, err := txStore.studyBatchWithoutPreScreened(ctx, owner, language, words)
-		if err != nil {
-			return err
-		}
-		introduced, err = introduceStudyWords(ctx, q, owner, language, now, kept)
-		if err != nil {
-			return err
-		}
-		if len(introduced) == 0 {
-			return ErrNotFound
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return introduced, nil
-}
-
-// studyBatchWithoutPreScreened drops the batch's new words that are Pre-screened
-// now, rechecked inside the taking transaction: a word answered Already known
-// after the batch was chosen never reaches a New-word batch (ADR 0190 §5).
-func (s *PostgresStore) studyBatchWithoutPreScreened(ctx context.Context, owner, language string, words []domain.StudyBatchItem) ([]domain.StudyBatchItem, error) {
-	identities := make([]domain.StudyItem, 0, len(words))
-	for _, word := range words {
-		if word.ProgressID == "" {
-			identities = append(identities, word.StudyItem)
-		}
-	}
-	preScreened, err := s.studyPreScreenedAmong(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
-	kept := words[:0:0]
-	for _, word := range words {
-		if preScreened[word.StudyItem] {
-			continue
-		}
-		kept = append(kept, word)
-	}
-	return kept, nil
-}
-
-// mapBatchSlotError turns the ledger's refusal, an upsert that returns no row,
-// into domain.ErrStudyBatchLimit.
-func mapBatchSlotError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrStudyBatchLimit
-	}
-	return fmt.Errorf("study batch ledger: %w", err)
-}
-
-func introduceStudyWords(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	var introduced []domain.StudyProgress
-	for _, word := range words {
-		introducedWord, err := introduceStudyWord(ctx, q, owner, language, now, word)
-		if err != nil {
-			return nil, err
-		}
-		introduced = append(introduced, introducedWord...)
-	}
-	return introduced, nil
-}
-
-// introduceStudyWord introduces one word from its ready material, or takes a
-// carried-over word again. It returns nothing when the word cannot be introduced,
-// which a batch passes over.
-func introduceStudyWord(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, word domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	if word.ProgressID != "" {
-		return takeCarriedStudyWord(ctx, q, owner, language, now, word.ProgressID)
-	}
-	if !validUUID(word.MaterialID) {
-		return nil, nil
-	}
-	row, err := q.IntroduceStudyWord(ctx, sqlcgen.IntroduceStudyWordParams{Now: now.UTC(), Owner: owner, Material: word.MaterialID, Language: language})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("introduce study word: %w", err)
-	}
-	return []domain.StudyProgress{studyProgressFromRow(row)}, nil
-}
-
-// IntroduceStudyWord introduces one word from its ready Study material, new and
-// due now, without taking a batch slot: a Keep going introduction. A
-// carried-over word is taken again rather than introduced. A word whose
-// material is no longer ready, or that is already in study, held or discarded,
-// is ErrNotFound.
-func (s *PostgresStore) IntroduceStudyWord(ctx context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	introduced, err := introduceStudyWord(ctx, sqlcgen.New(s.pool), owner, language, now, word)
-	if err != nil {
-		return domain.StudyProgress{}, err
-	}
-	if len(introduced) == 0 {
-		return domain.StudyProgress{}, ErrNotFound
-	}
-	return introduced[0], nil
-}
-
-// takeCarriedStudyWord takes a word of an earlier Study day's batch again in
-// today's. A word no longer waiting is skipped.
-func takeCarriedStudyWord(ctx context.Context, q *sqlcgen.Queries, owner, language string, now time.Time, progressID string) ([]domain.StudyProgress, error) {
-	if !validUUID(progressID) {
-		return nil, nil
-	}
-	row, err := q.TakeCarriedStudyWord(ctx, sqlcgen.TakeCarriedStudyWordParams{Now: now.UTC(), Owner: owner, ID: progressID, Language: language, DayStart: domain.StudyDayStart(now).UTC()})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("take carried study word: %w", err)
-	}
-	return []domain.StudyProgress{studyProgressFromRow(row)}, nil
-}
-
-// DeclineStudyBatch declines one New-word batch on the Study day. It
-// introduces no word. domain.ErrStudyBatchLimit means the day's batches are
-// all answered.
-func (s *PostgresStore) DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error {
-	day, err := studyDayDate(studyDay)
-	if err != nil {
-		return err
-	}
-	if _, err = sqlcgen.New(s.pool).DeclineStudyBatchSlot(ctx, sqlcgen.DeclineStudyBatchSlotParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day, BatchLimit: batchLimit}); err != nil {
-		return mapBatchSlotError(err)
-	}
-	return nil
-}
-
 // NextStudyCard returns the word to show next, with the Study material it is
 // reviewed in. What is due is decided by the domain (Today's due set and the
 // same-day repeats), so both adapters agree. ErrNotFound means nothing is due
@@ -383,7 +200,11 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 			return fmt.Errorf("update study progress: %w", err)
 		}
 		if record.PlanID != "" {
-			return answerStudyDayPlanItemTx(ctx, q, owner, before, record, day)
+			return answerStudyDayPlanItemTx(ctx, q, owner, before, studyPlanAnswer{
+				PlanID: record.PlanID, PlanItemID: record.PlanItemID, Kind: record.PlanItemKind,
+				StudyDay: record.StudyDay, AnsweredAt: record.ReviewedAt,
+				Complete: record.Grade == domain.StudyGradeGotIt,
+			}, day)
 		}
 		return nil
 	})
@@ -395,6 +216,8 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 // twice is answered once: the second answer returns domain.ErrStudyStale, as
 // does an answer to a card that is no longer an introduction. ErrNotFound means
 // the word is not the learner's.
+//
+//nolint:gocognit // the already-known event, state update and plan completion commit together.
 func (s *PostgresStore) RecordStudyAlreadyKnown(ctx context.Context, owner string, record domain.StudyAlreadyKnownRecord) error {
 	if !validUUID(record.ProgressID) {
 		return ErrNotFound
@@ -432,6 +255,12 @@ func (s *PostgresStore) RecordStudyAlreadyKnown(ctx context.Context, owner strin
 			Owner:      owner, ID: record.ProgressID,
 		}); err != nil {
 			return fmt.Errorf("update study progress: %w", err)
+		}
+		if record.PlanID != "" {
+			return answerStudyDayPlanItemTx(ctx, q, owner, before, studyPlanAnswer{
+				PlanID: record.PlanID, PlanItemID: record.PlanItemID, Kind: record.PlanItemKind,
+				StudyDay: record.StudyDay, AnsweredAt: record.AnsweredAt, Complete: true,
+			}, day)
 		}
 		return nil
 	})

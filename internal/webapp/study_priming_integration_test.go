@@ -662,7 +662,6 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		require.Equal(t, http.StatusSeeOther, oldPicker.Code)
 		assert.Equal(t, studyChecklistComingUpPath("de"), oldPicker.Header().Get("Location"), "the old Priming address redirects to Coming up")
 
-		s.declineNewWordBatch()
 		studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 		assert.Contains(t, studyPage, `id="study-checklist-link"`)
 		assert.Contains(t, studyPage, `id="study-checklist-link-coming-up"`)
@@ -851,6 +850,7 @@ func TestStudyChecklistComingUpPreScreenLapsesOnLookup(t *testing.T) {
 	assert.Empty(t, s.progress(), "the lapsed pre-screen enters no Mature claim")
 
 	// The word is an ordinary new word and is introduced with its Gloss.
+	s.clearTodayPlan()
 	s.page()
 	s.take()
 	var introduced *domain.StudyProgress

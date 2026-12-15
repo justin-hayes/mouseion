@@ -243,30 +243,6 @@ type StudyMaterialPosition struct {
 	BookStartOffset int64
 }
 
-// StudyReadTextRestrictsBook reports whether a listed Book's Read text leaves
-// text outside it. A Book absent from the Read text restricts all of it: the
-// store lists every Book it can quote, and a Book it does not list has no Read
-// text, so Study may quote nothing from it (spec #3349).
-func StudyReadTextRestrictsBook(readText []StudyBookReadText, bookID string) bool {
-	for _, book := range readText {
-		if book.BookID == bookID {
-			return !readTextCoversWholeBook(book)
-		}
-	}
-	return true
-}
-
-// readTextCoversWholeBook reports whether one Book's Read text is the whole
-// Book.
-func readTextCoversWholeBook(book StudyBookReadText) bool {
-	for _, read := range book.Ranges {
-		if read.Start <= 0 && read.End >= StudyReadToEnd {
-			return true
-		}
-	}
-	return false
-}
-
 // InStudyReadText reports whether an offset in a Book lies in the Book's Read
 // text. A Book with no range covering the offset, including a Book absent from
 // the Read text, is not Read text: Study must not quote it (spec #3349).

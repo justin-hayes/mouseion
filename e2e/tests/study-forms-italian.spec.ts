@@ -6,7 +6,6 @@ import { expect, signIn, test } from '../support/test';
 test('Italian verb card shows its principal parts and auxiliary on the answer side', async ({ page }) => {
   await signIn(page);
   await page.goto('/it/study');
-  await page.getByRole('button', { name: 'Learn these words' }).click();
 
   await expect(page.locator('[data-study-forms]')).not.toBeVisible();
   await page.getByRole('button', { name: 'Show answer' }).click();

@@ -317,7 +317,6 @@ func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentenc
 		ProgressID: candidate.Progress.ID, Choice: string(domain.StudyProductionExclude),
 		Source: studyProductionChoiceSourceProduction, Headword: headword, PartOfSpeech: partOfSpeech,
 	}
-	view.Batch = nil
 	return true, nil
 }
 
@@ -362,7 +361,7 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProducti
 		if !ok {
 			return false, nil
 		}
-		reading, err := h.loadStudyKeepGoingReading(r.Context(), store, owner, view.Language, progress, nil, readyContexts, selection.Shown, now)
+		reading, err := h.loadStudyKeepGoingReading(r.Context(), store, owner, view.Language, progress, readyContexts, selection.Shown, now)
 		if err != nil {
 			return false, err
 		}

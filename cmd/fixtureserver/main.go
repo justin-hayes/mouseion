@@ -551,7 +551,7 @@ func seedAncientGreekVerbIfRequested(store *fixtures.Store) {
 // state.
 func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_WAITING") == "1" {
-		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 4*domain.StudyBatchSize); err != nil {
+		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 40); err != nil {
 			log.Fatalf("seed ready Study material: %v", err)
 		}
 	}

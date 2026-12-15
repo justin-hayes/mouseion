@@ -46,10 +46,12 @@ func TestStudyRetiredOccurrenceFollowsItsTokenToTheAnalysisUpdate(t *testing.T) 
 		Sentence: sentence.Text, TargetWord: "Weg", Gloss: "a way", SentenceTranslation: "A way.",
 		SentenceTranslationTargets: []string{"way"},
 	}))
-	introduced, err := h.StudyProgress().TakeStudyBatch(owner, "de", "2026-11-25", time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC), 3, []domain.StudyBatchItem{{StudyItem: identity, MaterialID: materialID}})
-	require.NoError(t, err)
-	require.Len(t, introduced, 1)
-	word := introduced[0]
+	type introducedSeeder interface {
+		SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress
+	}
+	seeder, ok := h.Seeds().(introducedSeeder)
+	require.True(t, ok, "the harness can seed an introduced Study word")
+	word := seeder.SeedIntroducedStudyWord(t, owner, identity, materialID, time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
 	report, err := h.StudyReports().CreateStudyReport(owner, domain.StudyReportRecord{
 		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps,
 		Kind: domain.StudyReportUnsuitableContext, CreatedAt: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC),

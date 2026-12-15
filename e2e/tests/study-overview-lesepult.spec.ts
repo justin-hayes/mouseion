@@ -39,7 +39,7 @@ test('a card names the Study status control and describes each status in the glo
   await expect(group.getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'false');
   await expect(de.getByText('Study status for German')).toBeVisible();
   await expect(page.getByText(/\bmode\b/i)).toHaveCount(0);
-  await expect(de.getByText('Today offers New-word batches after the reviews.')).toBeVisible();
+  await expect(de.getByText('Today plans new words up to New words a day, blended into the reviews.')).toBeVisible();
   const maintaining = de.getByText('Today offers its reviews and finishes; no new words.');
   const paused = de.getByText('Its reviews still fall due.');
   if (isCompact(test.info().project.name)) {
@@ -52,7 +52,7 @@ test('a card names the Study status control and describes each status in the glo
   }
   await expect(de.getByRole('link', { name: 'Reported words in German' })).toHaveAttribute('href', '/de/study/reports');
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
-  await expect(de.locator('.study-overview__batches')).toHaveText(/^\d+ batches? left$/);
+  await expect(de.locator('.study-overview__new-words')).toHaveText(/^(none|\d+ words?)$/);
 });
 
 test('choosing a Study status posts the form and the card shows it', async ({ page }) => {
@@ -63,7 +63,7 @@ test('choosing a Study status posts the form and the card shows it', async ({ pa
   await expect(page.locator('#study-status-notice')).toHaveText('German is now Maintaining.');
   await expect(card(page, 'de').getByRole('group', { name: 'German Study status: Maintaining' })).toBeVisible();
   await expect(card(page, 'de').getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(card(page, 'de').locator('.study-overview__batches')).toHaveText('No new words (Maintaining)');
+  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText('none');
   await expectNoPageOverflow(page);
 });
 
@@ -120,7 +120,7 @@ test('the overview keeps readable contrast in this colour scheme', async ({ page
     de.locator('.study-overview__language'),
     de.locator('.study-overview__figures dt').first(),
     de.locator('.study-overview__due'),
-    de.locator('.study-overview__batches'),
+    de.locator('.study-overview__new-words'),
     de.locator('.study-overview__status-label'),
     de.getByRole('button', { name: 'Acquiring' }),
     de.getByRole('button', { name: 'Maintaining' }),

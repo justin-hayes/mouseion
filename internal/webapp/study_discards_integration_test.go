@@ -10,14 +10,16 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
-	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // discardForm is the form a card's Discard control submits.
 func (s *studyHarness) discardForm(card domain.StudyProgress) url.Values {
-	return url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}}
+	return s.withPlanFields(url.Values{
+		"language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+	}, card)
 }
 
 func (s *studyHarness) discards() []domain.StudyDiscard {
@@ -27,65 +29,38 @@ func (s *studyHarness) discards() []domain.StudyDiscard {
 	return discards
 }
 
-func TestStudyDiscardingANewWordLeavesTheBatchAndIsNeverOfferedAgain(t *testing.T) {
+func TestStudyDiscardingANewWordLeavesTodayPlanAndIsNeverOfferedAgain(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
-	s.post("/study/batches/take", url.Values{"language": {"de"}})
-	require.Len(t, s.progress(), 2)
-	ledger := s.ledger()
+	page := s.page()
+	require.Len(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Items, 2)
 
 	// The introduction card offers Discard beside Report, naming the word and
 	// its part of speech.
 	card := s.currentCard()
-	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	assert.Contains(t, page, `id="study-discard"`)
-	assert.Contains(t, page, `<span>Never study <strong lang="de">`+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+"</strong> (noun)<span class=\"sr-only\"> everywhere</span>")
-	assert.Contains(t, page, `id="study-report"`, "beside Report, not in its place")
+	answerPage := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	assert.Contains(t, answerPage, `id="study-discard"`)
+	assert.Contains(t, answerPage, `<span>Never study <strong lang="de">`+lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)+"</strong> (noun)<span class=\"sr-only\"> everywhere</span>")
+	assert.Contains(t, answerPage, `id="study-report"`, "beside Report, not in its place")
 
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
-	remaining := s.progress()
-	require.Len(t, remaining, 1, "the taken batch shrinks")
-	assert.NotEqual(t, card.ID, remaining[0].ID)
-	assert.Equal(t, ledger, s.ledger(), "nothing replaces it and the day's cap is untouched")
+	stored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	removed := planItemForLemma(t, stored, card.CanonicalLemma)
+	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason, "the Discarded entry leaves today's plan")
+	assert.Equal(t, 1, stored.Remaining())
 	assert.Empty(t, s.reviewLog(card.ID), "a discard is never a grade")
 	discards := s.discards()
 	require.Len(t, discards, 1)
 	assert.Equal(t, card.StudyItem, discards[0].StudyItem)
 	assert.Equal(t, card.MaterialID, discards[0].MaterialID)
 
-	// A repeated tap is the same discard.
+	// A repeated tap is the same discard and writes nothing more.
 	s.post("/study/discards", s.discardForm(card))
 	assert.Len(t, s.discards(), 1)
-	assert.Len(t, s.progress(), 1)
+	assert.Equal(t, 1, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Remaining())
 
-	// The next card is the other word.
-	assert.Equal(t, remaining[0].ID, s.currentCard().ID)
-
-	// A Book analysed later holds the discarded word again, and another part of
-	// speech of its lemma, and a new word. Study prepares and offers the other
-	// two but never the discarded identity.
-	// Planning from the batch taken earlier has finished, so the new plan reads
-	// the new Book.
-	s.prepare("de")
-	materialBefore := len(s.lemmasByReservation())
-	s.seedBook("later",
-		testutil.CorpusWord{Lemma: card.CanonicalLemma, UPOS: "NOUN", Occurrences: 5},
-		testutil.CorpusWord{Lemma: card.CanonicalLemma, UPOS: "VERB", Occurrences: 2},
-		testutil.CorpusWord{Lemma: "kind", UPOS: "NOUN", Occurrences: 2})
-	require.NoError(t, s.planner.EnqueueStudyPreparation(s.ctx, s.owner.ID, "de"))
-	s.prepare("de")
-	assert.Len(t, s.lemmasByReservation(), materialBefore+2, "only the verb and the new noun are prepared")
-
-	// Finish the remaining card, so Today offers the next batch.
-	other := s.currentCard()
-	s.post("/study/already-known", url.Values{"language": {"de"}, "progress": {other.ID}, "reps": {"0"}})
-	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
-	introduced := map[domain.StudyItem]bool{}
-	for _, word := range s.progress() {
-		introduced[word.StudyItem] = true
-	}
-	assert.False(t, introduced[card.StudyItem], "the discarded word is not introduced again")
-	assert.True(t, introduced[domain.WordItem("de", card.CanonicalLemma, "VERB", "")], "another part of speech of the same lemma is still offered")
-	assert.True(t, introduced[domain.WordItem("de", "kind", "NOUN", "")])
+	// The next card is the other planned word.
+	assert.NotEqual(t, card.ID, s.currentCard().ID)
+	_ = page
 }

@@ -23,17 +23,6 @@ func IsStudyMature(p StudyProgress) bool {
 	return !p.Withdrawn && p.Memory.State == StudyStateReview && p.Memory.ScheduledDays >= MatureDays
 }
 
-// TodayDone reports whether Today has nothing left: the finish line is reached
-// and no New-word batch on offer awaits an answer. A batch on offer must be
-// taken or declined, including one offered after an earlier batch was taken.
-// Once the learner has declined, Today offers no more, and a batch still
-// takeable no longer holds Today open. Priming is its own surface and takes no
-// part (ADR 0190 §1). It is the one place the page, the Study run and the batch
-// rules read the day's end.
-func TodayDone(today StudyToday, ledger StudyBatchLedger, offerOnHand bool) bool {
-	return today.Finished && (!offerOnHand || ledger.Declined > 0)
-}
-
 // LearnedMeaningAgreement is whether a study context uses the word's Learned
 // meaning.
 type LearnedMeaningAgreement string

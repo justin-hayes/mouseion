@@ -380,7 +380,7 @@ func (h *Handler) loadStudyChecklistComingUpNextCard(r *http.Request, store prim
 		return err
 	}
 	total, answered, current := domain.StudyPrimerBatchProgress(queue.Cohort, card.ID)
-	view.PrimerBatch = &studyBatchProgressView{Total: total, Answered: answered, Current: current}
+	view.PrimerBatch = &studyProgressView{Total: total, Answered: answered, Current: current}
 	return nil
 }
 

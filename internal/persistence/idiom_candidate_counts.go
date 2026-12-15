@@ -40,13 +40,17 @@ func IdiomIndexVersion(dictionaryVersion, functionWordsVersion, idiomDigest stri
 // headword with no candidates from one whose Books are still being counted.
 func (s *PostgresStore) ListCorpusIdiomCandidateCounts(ctx context.Context, owner, language, indexVersion string) (result domain.CorpusIdiomCounts, err error) {
 	// One snapshot: a rebuild committing between the two reads must not leave a
-	// Book missing from the sum and also absent from the pending count.
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return domain.CorpusIdiomCounts{}, fmt.Errorf("begin Idiom count read: %w", err)
+	// Book missing from the sum and also absent from the pending count. Inside
+	// an existing transaction the caller's snapshot is one already.
+	q := s.queries()
+	if s.tx == nil {
+		tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return domain.CorpusIdiomCounts{}, fmt.Errorf("begin Idiom count read: %w", err)
+		}
+		defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
+		q = sqlcgen.New(tx)
 	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
 	rows, err := q.ListCorpusIdiomCandidateCounts(ctx, sqlcgen.ListCorpusIdiomCandidateCountsParams{
 		BuilderVersion: IdiomCountBuilderVersion, IndexVersion: indexVersion, OwnerID: owner, Language: language,
 	})

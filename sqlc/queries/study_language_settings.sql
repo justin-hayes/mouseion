@@ -26,3 +26,18 @@ INSERT INTO study_language_setting (owner_id, language, status, priority_positio
 VALUES (sqlc.arg('owner'), sqlc.arg('language')::text, 'acquiring', sqlc.arg('position')::int, sqlc.arg('updated_at'))
 ON CONFLICT (owner_id, language)
 DO UPDATE SET priority_position = EXCLUDED.priority_position, updated_at = EXCLUDED.updated_at;
+
+-- name: GetStudyNewWordsPerDay :one
+-- The language's New words a day setting; NULL reads as the default 10. No row
+-- means the caller uses the default too.
+SELECT COALESCE(new_words_per_day, 10)::int AS new_words_per_day
+  FROM study_language_setting
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')::text;
+
+-- name: UpsertStudyNewWordsPerDay :exec
+-- Records the language's New words a day setting. A language with no row gets
+-- one with the Acquiring status; an existing row keeps its status and priority.
+INSERT INTO study_language_setting (owner_id, language, status, new_words_per_day, updated_at)
+VALUES (sqlc.arg('owner'), sqlc.arg('language')::text, 'acquiring', sqlc.arg('new_words_per_day')::int, sqlc.arg('updated_at'))
+ON CONFLICT (owner_id, language)
+DO UPDATE SET new_words_per_day = EXCLUDED.new_words_per_day, updated_at = EXCLUDED.updated_at;

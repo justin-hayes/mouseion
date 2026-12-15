@@ -1,4 +1,5 @@
 import { expect, signIn, test } from '../support/test';
+import { finishToday } from '../support/study';
 
 // Without JavaScript Show answer is an ordinary GET whose address names the
 // revealed answer. The server renders the single-face Production card and the
@@ -7,8 +8,7 @@ test.use({ javaScriptEnabled: false });
 
 test('Show answer renders the single-face Production card and focuses its answer', async ({ page }) => {
   await signIn(page);
-  await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Not today' }).click();
+  await finishToday(page);
   await page.getByRole('link', { name: 'Keep going' }).click();
   await page.getByRole('button', { name: 'Show answer' }).click();
 

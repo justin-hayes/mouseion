@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -40,6 +41,39 @@ func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, langu
 	err := sqlcgen.New(s.pool).UpsertStudyLanguageStatus(ctx, sqlcgen.UpsertStudyLanguageStatusParams{Owner: owner, Language: language, Status: string(status), UpdatedAt: now})
 	if err != nil {
 		return fmt.Errorf("set Study status: %w", err)
+	}
+	return nil
+}
+
+// StudyNewWordsPerDay returns the language's New words a day setting (ADR 0193
+// §3, §9). A NULL column and a language with no setting row both read as the
+// default 10; an explicit 0 is preserved.
+func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error) {
+	value, err := s.queries().GetStudyNewWordsPerDay(ctx, sqlcgen.GetStudyNewWordsPerDayParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.DefaultStudyNewWordsPerDay, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("get Study new words per day: %w", err)
+	}
+	return domain.StudyNewWordsPerDay(value), nil
+}
+
+// SetStudyNewWordsPerDay records the language's New words a day setting. It
+// changes only the setting and updated_at: a language with no setting row gets
+// one with the Acquiring status, and an existing row keeps its status and
+// priority.
+func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	if !value.Valid() {
+		return fmt.Errorf("set Study new words per day: invalid value %d", value)
+	}
+	err := s.queries().UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language), NewWordsPerDay: int(value), UpdatedAt: now,
+	})
+	if err != nil {
+		return fmt.Errorf("set Study new words per day: %w", err)
 	}
 	return nil
 }

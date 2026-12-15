@@ -95,6 +95,14 @@ func (s *PostgresStore) WithStudyFrequencies(source domain.StudyFrequencySource)
 	return s
 }
 
+// WithStudyIdioms configures whether a language's idiom switch is on for
+// planning new words and the index version its candidate counts carry (ADR
+// 0193 §3). The Study service calls it from WithIdioms.
+func (s *PostgresStore) WithStudyIdioms(active func(language string) bool, indexVersion string) {
+	s.studyIdiomsActive = active
+	s.studyIdiomIndexVersion = indexVersion
+}
+
 // ListStudyFrequencyForms returns the distinct Corpus surface forms of each
 // given effective vocabulary identity, so the Study frequency floor can sum
 // them with the canonical lemma (ADR 0160). It reads only the identities asked
@@ -216,7 +224,7 @@ func (s *PostgresStore) GetStudyMaterial(ctx context.Context, owner, id string) 
 	if !validUUID(id) {
 		return domain.StudyMaterial{}, ErrNotFound
 	}
-	row, err := sqlcgen.New(s.pool).GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: id})
+	row, err := s.queries().GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudyMaterial{}, ErrNotFound
 	}
@@ -268,26 +276,6 @@ func (s *PostgresStore) CountStudyMaterial(ctx context.Context, owner, language 
 			counts.Preparing = int(row.Total)
 		case domain.StudyMaterialUnpreparable:
 			counts.Unpreparable = int(row.Total)
-		}
-	}
-	return counts, nil
-}
-
-// CountOfferableStudyMaterial reports, by kind, the words and Idioms whose
-// current material is ready and that a future batch could still offer: none in
-// study, held by an open Wrong-word report or Discarded. Idioms count only when
-// idioms is true. It is one aggregate read.
-func (s *PostgresStore) CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
-	rows, err := sqlcgen.New(s.pool).CountOfferableStudyMaterial(ctx, sqlcgen.CountOfferableStudyMaterialParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), Idioms: idioms})
-	if err != nil {
-		return domain.StudyWaitingCounts{}, fmt.Errorf("count offerable study material: %w", err)
-	}
-	var counts domain.StudyWaitingCounts
-	for _, row := range rows {
-		if studyItemKind(row.ItemKind) == domain.StudyItemIdiom {
-			counts.Idioms = int(row.Total)
-		} else {
-			counts.Words = int(row.Total)
 		}
 	}
 	return counts, nil

@@ -126,8 +126,8 @@ func TestDueChipCountsIncompleteEntriesOfTodaysPlans(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 4, count, "three incomplete German entries and one Italian")
 	_, rows := overviewRowsFromPage(t, getAs(t, s.h, "/study", s.cookies).Body.String())
-	assert.Contains(t, rows["de"], "3 reviews due", "the overview row uses the plan's incomplete entries")
-	assert.Contains(t, rows["it"], "1 review due")
+	assert.Contains(t, rows["de"], "3 cards left", "the overview row uses the plan's incomplete entries")
+	assert.Contains(t, rows["it"], "1 card left")
 }
 
 // Reading outside Study creates a missing plan when the due chip reads it, but
@@ -199,7 +199,7 @@ func TestDueChipMakesAPausedLanguagesPlanAndLeavesItOut(t *testing.T) {
 		assert.Len(t, plan.Items, 1, "%s plan holds its due review", language)
 	}
 	_, rows := overviewRowsFromPage(t, getAs(t, s.h, "/study", s.cookies).Body.String())
-	assert.Contains(t, rows["it"], "1 review due", "the Paused row keeps its plan count")
+	assert.Contains(t, rows["it"], "1 card left", "the Paused row keeps its plan count")
 }
 
 // A Paused language's Today still serves its due reviews, and the due chip
@@ -223,5 +223,5 @@ func TestPausedLanguageTodayStillServesReviewsAndLeavesTheChip(t *testing.T) {
 	assert.False(t, ok, "its own chip is absent while only Paused languages have reviews due")
 	_, ok = dueChip(t, getAs(t, s.h, "/reading", s.cookies).Body.String())
 	assert.False(t, ok)
-	assert.Contains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "2 reviews due", "the overview row keeps its count")
+	assert.Contains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "2 cards left", "the overview row keeps its count")
 }

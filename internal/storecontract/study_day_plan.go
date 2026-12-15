@@ -15,15 +15,11 @@ import (
 // hour ago, last answered two days ago, so PlanStudyDayReviews admits them.
 func dueReviewProgress(t *testing.T, h Harness, owner string, now time.Time, lemmas ...string) []domain.StudyProgress {
 	t.Helper()
-	items := make([]domain.StudyBatchItem, 0, len(lemmas))
 	for _, lemma := range lemmas {
 		identity := studyNoun(lemma)
-		items = append(items, domain.StudyBatchItem{
-			StudyItem: identity, MaterialID: readyStudyWord(t, h.Study(), owner, identity),
-		})
+		materialID := readyStudyWord(t, h.Study(), owner, identity)
+		seedIntroducedStudyWord(t, h, owner, identity, materialID, now)
 	}
-	_, err := h.StudyProgress().TakeStudyBatch(owner, Language, domain.StudyDay(now), now, 1, items)
-	require.NoError(t, err)
 	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	for _, word := range progress {
@@ -48,6 +44,9 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
 		{Name: "an Unsuitable-context report on a Review context leaves the plan entry", Run: studyDayPlanReviewContextReportScenario},
+		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
+		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Again, Got it and Already known", Run: studyDayPlanNewWordAnswerScenario},
+		{Name: "active planned new words reserve their word from a Primer session start and Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
 	}
 }
 
@@ -283,7 +282,7 @@ func studyDayPlanMakeScenario(t *testing.T, h Harness) {
 	}
 	require.Len(t, first.Items, 2)
 	assert.Equal(t, []string{"buch", "haus"}, []string{first.Items[0].Item.CanonicalLemma, first.Items[1].Item.CanonicalLemma}, "due order; ties break on identity")
-	assert.Equal(t, []int64{0, 1}, []int64{first.Items[0].Position, first.Items[1].Position})
+	assert.Equal(t, []int64{0, 1 << 32}, []int64{first.Items[0].Position, first.Items[1].Position}, "initial sparse positions leave room for a later re-spread")
 	for _, item := range first.Items {
 		assert.Equal(t, first.ID, item.PlanID)
 		assert.Equal(t, domain.StudyDayPlanReview, item.Kind)
@@ -444,4 +443,270 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	counts, err = planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Empty(t, counts, "a finished plan is absent from the grouped count")
+}
+
+// readyNewWordCandidate seeds an analyzed Book with one occurrence of identity,
+// its Read text, and ready Study material from that occurrence, so the new-word
+// planner can choose it.
+func readyNewWordCandidate(t *testing.T, h Harness, owner string, identity domain.StudyItem) {
+	t.Helper()
+	h.Seeds().SeedBook(t, owner, BookSeed{
+		Language: identity.Language,
+		Occurrences: []OccurrenceSeed{{
+			Surface: identity.CanonicalLemma, Lemma: identity.CanonicalLemma, UPOS: identity.UPOS,
+			LexicalDiscriminator: identity.LexicalDiscriminator,
+		}},
+	})
+	refs, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
+	require.NoError(t, err)
+	require.NotEmpty(t, refs, "the seeded Book has the candidate's occurrence")
+	ref := refs[0]
+	sentence, err := h.StudyCorrections().StudyOccurrenceSentence(owner, ref)
+	require.NoError(t, err)
+	materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, materialID, domain.StudyMaterialReadyContent{
+		BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: identity.CanonicalLemma,
+		Gloss: "the " + identity.CanonicalLemma, SentenceTranslation: "Here stands the word.",
+		SentenceTranslationTargets: []string{"word"},
+	}))
+}
+
+func studyDayPlanNewWordsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	haus, buch := studyNoun("haus"), studyNoun("buch")
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+	}})
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Buch", Lemma: "buch", UPOS: "NOUN"}}})
+	dueReviewProgress(t, h, owner, now, "weg")
+	for _, identity := range []domain.StudyItem{haus, buch} {
+		refs, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
+		require.NoError(t, err)
+		require.NotEmpty(t, refs)
+		ref := refs[0]
+		sentence, err := h.StudyCorrections().StudyOccurrenceSentence(owner, ref)
+		require.NoError(t, err)
+		materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
+		require.NoError(t, err)
+		require.True(t, created)
+		require.NoError(t, h.Study().RecordStudyMaterialReady(owner, materialID, domain.StudyMaterialReadyContent{
+			BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
+			SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+			Sentence: sentence.Text, TargetWord: identity.CanonicalLemma,
+			Gloss: "the " + identity.CanonicalLemma, SentenceTranslation: "Here stands the word.",
+			SentenceTranslationTargets: []string{"word"},
+		}))
+	}
+
+	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 3, "one review and the two ready new words")
+	kinds := map[domain.StudyDayPlanItemKind]int{}
+	positions := make([]int64, len(plan.Items))
+	for i, item := range plan.Items {
+		kinds[item.Kind]++
+		positions[i] = item.Position
+	}
+	assert.Equal(t, 1, kinds[domain.StudyDayPlanReview])
+	assert.Equal(t, 2, kinds[domain.StudyDayPlanNewWord])
+	for i, position := range positions {
+		assert.Equal(t, int64(i)<<32, position, "plan creation stores sparse positions")
+	}
+
+	// Zero plans no new words.
+	otherHund := studyWord("de", "hund", "NOUN")
+	h.Seeds().SeedBook(t, other, BookSeed{Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}}})
+	refs, err := h.StudyCorrections().ListStudyOccurrences(other, otherHund)
+	require.NoError(t, err)
+	require.NotEmpty(t, refs)
+	ref := refs[0]
+	sentence, err := h.StudyCorrections().StudyOccurrenceSentence(other, ref)
+	require.NoError(t, err)
+	materialID, created, err := h.Study().ReserveStudyMaterial(other, otherHund)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(other, materialID, domain.StudyMaterialReadyContent{
+		BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: otherHund.CanonicalLemma, Gloss: "dog",
+		SentenceTranslation: "Here stands the dog.", SentenceTranslationTargets: []string{"dog"},
+	}))
+	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(other, Language, 0, now))
+	zeroPlan, err := h.StudyDayPlan().EnsureStudyDayPlan(other, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, zeroPlan.Items, "setting zero plans no new words")
+
+	// A fresh Paused plan holds none even with ready material.
+	casa := studyWord("it", "casa", "NOUN")
+	h.Seeds().SeedBook(t, other, BookSeed{Language: "it", Occurrences: []OccurrenceSeed{{Surface: "Casa", Lemma: "casa", UPOS: "NOUN"}}})
+	refs, err = h.StudyCorrections().ListStudyOccurrences(other, casa)
+	require.NoError(t, err)
+	require.NotEmpty(t, refs)
+	ref = refs[0]
+	sentence, err = h.StudyCorrections().StudyOccurrenceSentence(other, ref)
+	require.NoError(t, err)
+	materialID, created, err = h.Study().ReserveStudyMaterial(other, casa)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(other, materialID, domain.StudyMaterialReadyContent{
+		BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
+		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: "casa", Gloss: "house",
+		SentenceTranslation: "Here stands the house.", SentenceTranslationTargets: []string{"house"},
+	}))
+	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(other, "it", domain.StudyStatusPaused, now))
+	pausedPlan, err := h.StudyDayPlan().EnsureStudyDayPlan(other, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, pausedPlan.Items, "a fresh Paused plan holds no new words")
+}
+
+func studyDayPlanNewWordAnswerScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	haus, buch := studyNoun("haus"), studyNoun("buch")
+	readyNewWordCandidate(t, h, owner, haus)
+	readyNewWordCandidate(t, h, owner, buch)
+	planStore := h.StudyDayPlan()
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 2)
+
+	first := plan.Items[0]
+	card, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, first.ID, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStateNew, card.Progress.Memory.State)
+	assert.Equal(t, first.Item, card.Progress.StudyItem)
+	assert.NotEmpty(t, card.Material.ID)
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.True(t, now.Add(time.Minute).Equal(stored.StartedAt), "presentation starts the plan")
+	assert.True(t, now.Add(time.Minute).Equal(stored.Items[0].ShownAt), "presentation marks the entry shown")
+
+	// A repeat or reveal serves the same bound progress and material without
+	// moving either mark.
+	repeat, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, first.ID, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, card.Progress.ID, repeat.Progress.ID)
+	assert.Equal(t, card.Material.ID, repeat.Material.ID)
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.True(t, now.Add(time.Minute).Equal(stored.StartedAt), "a repeat moves no start mark")
+	assert.True(t, now.Add(time.Minute).Equal(stored.Items[0].ShownAt), "a repeat moves no shown mark")
+
+	// Again leaves the entry active with its return threshold and counts one
+	// plan answer.
+	learning := domain.StudyMemory{State: domain.StudyStateLearning, Due: now.Add(5 * time.Minute), Stability: 1, Difficulty: 5, Reps: 1, LastReview: now.Add(2 * time.Minute)}
+	require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: card.Progress.ID, ExpectedReps: 0, Grade: domain.StudyGradeAgain,
+		ReviewedAt: now.Add(2 * time.Minute), StudyDay: "2026-11-25", After: learning,
+		PlanID: plan.ID, PlanItemID: first.ID, PlanItemKind: domain.StudyDayPlanNewWord,
+	}))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 1, stored.AnswerCount)
+	assert.True(t, stored.Items[0].Active())
+	require.NotNil(t, stored.Items[0].ReturnsAfter)
+	again, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, first.ID, now.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, card.Material.ID, again.Material.ID, "an Again repeat keeps the bound material")
+
+	// Got it completes the entry.
+	review := domain.StudyMemory{State: domain.StudyStateReview, Due: domain.NextStudyDayStart(now), Stability: 2, Difficulty: 5, ScheduledDays: 1, Reps: 2, LastReview: now.Add(3 * time.Minute)}
+	require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: card.Progress.ID, ExpectedReps: 1, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: now.Add(3 * time.Minute), StudyDay: "2026-11-25", After: review,
+		PlanID: plan.ID, PlanItemID: first.ID, PlanItemKind: domain.StudyDayPlanNewWord,
+	}))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 2, stored.AnswerCount)
+	assert.False(t, stored.Items[0].Active(), "Got it completes the new-word entry")
+	assert.True(t, now.Add(3*time.Minute).Equal(stored.Items[0].CompletedAt))
+
+	// Already known on the second new word completes it without a grade log or
+	// review row and counts one plan answer.
+	second := stored.Items[1]
+	secondCard, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, second.ID, now.Add(4*time.Minute))
+	require.NoError(t, err)
+	memory := domain.StudyMemory{State: domain.StudyStateReview, Due: now.AddDate(0, 0, domain.MatureDays), Stability: 21, Difficulty: 5, ScheduledDays: domain.MatureDays, Reps: 1, LastReview: now.Add(4 * time.Minute)}
+	require.NoError(t, h.StudyProgress().RecordStudyAlreadyKnown(owner, domain.StudyAlreadyKnownRecord{
+		ProgressID: secondCard.Progress.ID, ExpectedReps: 0, AnsweredAt: now.Add(4 * time.Minute), StudyDay: "2026-11-25", After: memory,
+		PlanID: plan.ID, PlanItemID: second.ID, PlanItemKind: domain.StudyDayPlanNewWord,
+	}))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 3, stored.AnswerCount, "Already known counts one plan answer")
+	assert.True(t, stored.Finished())
+	logs, err := h.StudyProgress().ListStudyReviewLog(owner, secondCard.Progress.ID)
+	require.NoError(t, err)
+	assert.Empty(t, logs, "Already known is never a grade")
+	events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, secondCard.Progress.ID, events[0].ProgressID)
+
+	// A stale or missing entry fails closed.
+	_, err = planStore.PresentStudyDayPlanNewWord(owner, plan.ID, first.ID, now.Add(5*time.Minute))
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = planStore.PresentStudyDayPlanNewWord(owner, plan.ID, "00000000-0000-4000-8000-000000000001", now.Add(5*time.Minute))
+	require.ErrorIs(t, err, domain.ErrNotFound)
+}
+
+func studyDayPlanNewWordReservationScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	readyNewWordCandidate(t, h, owner, haus)
+	readyNewWordCandidate(t, h, owner, hund)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
+	})
+
+	// Start a Checklist session before the plan exists, so its cards predate the
+	// reservation and the confirmation has to recheck it.
+	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus}, {StudyItem: hund},
+	})
+	require.NoError(t, err)
+	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+
+	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 2, "both ready words are planned as new words")
+
+	// A write started while the words are active leaves their cards untouched.
+	skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{cards[0].ID}, AnsweredAt: now,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, skipped, "the reserved planned new word is skipped at the write check")
+	cards, err = h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.True(t, cards[0].CheckedAt.IsZero())
+	assert.Empty(t, cards[0].FirstAnswer)
+
+	// A new session started while the words are active writes no card for them.
+	reservedSession, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now.Add(time.Minute), []domain.StudyBatchItem{
+		{StudyItem: haus}, {StudyItem: hund},
+	})
+	require.NoError(t, err)
+	reservedCards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, reservedSession.ID)
+	require.NoError(t, err)
+	assert.Empty(t, reservedCards, "active planned new words are reserved from a new Checklist session")
+
+	// A Pre-screened entrance also records nothing for a reserved word.
+	entries, err := h.StudyScreening().RecordStudyPreScreenedEntrances(owner, Language, []domain.StudyItem{haus}, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, entries, "the reserved word does not enter from a Pre-screen")
 }

@@ -349,29 +349,6 @@ func (s *Store) CountStudyMaterial(_ context.Context, owner, language string) (d
 	return counts, nil
 }
 
-// CountOfferableStudyMaterial reports the ready words and Idioms a future batch
-// could still offer: not in study, not held by an open Wrong-word report and
-// not Discarded. Idioms count only when idioms is true.
-func (s *Store) CountOfferableStudyMaterial(_ context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var counts domain.StudyWaitingCounts
-	for _, item := range s.studyMaterial {
-		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || item.State != domain.StudyMaterialReady {
-			continue
-		}
-		if (item.IsIdiom() && !idioms) || s.progressIndexLocked(owner, item.StudyItem) >= 0 || s.studyHeldLocked(owner, item.StudyItem) {
-			continue
-		}
-		if item.IsIdiom() {
-			counts.Idioms++
-		} else {
-			counts.Words++
-		}
-	}
-	return counts, nil
-}
-
 // ReserveStudyMaterial starts a word's material as pending, reporting false
 // when the word already has current material.
 func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity domain.StudyItem) (string, bool, error) {
@@ -875,6 +852,12 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 // and Study day, through the fixture store's own idempotent operation.
 func (s Study) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	return s.Store.EnsureStudyDayPlan(ctx, owner, language, now)
+}
+
+// PresentStudyDayPlanNewWord serves a planned new-word entry through the
+// fixture store.
+func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
 
 // EnqueuePrimerPreparation prepares nothing: the fixture server seeds the

@@ -193,6 +193,34 @@ func (q *Queries) GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams
 	return i, err
 }
 
+const getStudyDayPlanByID = `-- name: GetStudyDayPlanByID :one
+SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+ WHERE owner_id = $1 AND id = $2::uuid
+`
+
+type GetStudyDayPlanByIDParams struct {
+	Owner string
+	ID    string
+}
+
+// One learner's plan by its ID, so a presentation can find the entry's
+// identity before locking the word's progress row.
+func (q *Queries) GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error) {
+	row := q.db.QueryRow(ctx, getStudyDayPlanByID, arg.Owner, arg.ID)
+	var i StudyDayPlan
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.NoNewWordsToday,
+		&i.AnswerCount,
+		&i.CreatedAt,
+		&i.StartedAt,
+	)
+	return i, err
+}
+
 const incrementStudyDayPlanAnswers = `-- name: IncrementStudyDayPlanAnswers :exec
 UPDATE study_day_plan
    SET answer_count = answer_count + 1
@@ -258,6 +286,57 @@ func (q *Queries) InsertStudyDayPlanItem(ctx context.Context, arg InsertStudyDay
 		&i.ReturnsAfter,
 	)
 	return i, err
+}
+
+const listActiveStudyDayPlanNewWords = `-- name: ListActiveStudyDayPlanNewWords :many
+SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
+  FROM study_day_plan p
+  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
+ WHERE p.owner_id = $1 AND p.language = $2::text
+   AND p.study_day = $3::date
+   AND i.kind = 'new-word'
+   AND i.completed_at IS NULL AND i.removed_at IS NULL
+`
+
+type ListActiveStudyDayPlanNewWordsParams struct {
+	Owner    string
+	Language string
+	StudyDay pgtype.Date
+}
+
+type ListActiveStudyDayPlanNewWordsRow struct {
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The word identities holding an active new-word entry in a language's plan for
+// one Study day, so a competing Checklist or Pre-screen entrance reserves them
+// while their entry is active (ADR 0193 §3, §10).
+func (q *Queries) ListActiveStudyDayPlanNewWords(ctx context.Context, arg ListActiveStudyDayPlanNewWordsParams) ([]ListActiveStudyDayPlanNewWordsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveStudyDayPlanNewWords, arg.Owner, arg.Language, arg.StudyDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveStudyDayPlanNewWordsRow{}
+	for rows.Next() {
+		var i ListActiveStudyDayPlanNewWordsRow
+		if err := rows.Scan(
+			&i.ItemKind,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStudyDayPlanItems = `-- name: ListStudyDayPlanItems :many

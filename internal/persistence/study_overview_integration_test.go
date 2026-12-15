@@ -94,27 +94,3 @@ func TestCountStudyReviewsDueByLanguageCountsEachLanguageByTodaysRule(t *testing
 	require.NoError(t, err)
 	assert.Zero(t, french, "a language with nothing due is absent from the grouped read and counts zero")
 }
-
-// The batch ledger is the queried Study day's own: yesterday's batches never
-// count against today's, and another language's ledger is not this one's.
-func TestStudyBatchLedgerCountsOnlyTheQueriedStudyDay(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-overview-ledger")
-	require.NoError(t, err)
-
-	require.NoError(t, store.RecordStudyBatchOffer(ctx, owner.ID, "de", "2026-11-25", 2))
-
-	today, err := store.StudyBatchLedger(ctx, owner.ID, "de", "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-25", Offered: 2}, today)
-
-	yesterday, err := store.StudyBatchLedger(ctx, owner.ID, "de", "2026-11-24")
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-24"}, yesterday, "yesterday's batches do not count against today")
-
-	anotherLanguage, err := store.StudyBatchLedger(ctx, owner.ID, "it", "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-25"}, anotherLanguage, "another language's ledger is not this one's")
-}

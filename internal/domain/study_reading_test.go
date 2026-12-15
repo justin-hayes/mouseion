@@ -556,15 +556,6 @@ func TestInStudyReadTextCoversAWholeBook(t *testing.T) {
 		require.True(t, InStudyReadText(readText, "read", 0))
 		require.True(t, InStudyReadText(readText, "read", 1_000_000))
 	})
-	t.Run("a whole Book restricts nothing", func(t *testing.T) {
-		require.False(t, StudyReadTextRestrictsBook(readText, "read"))
-	})
-	t.Run("a Book absent from the Read text restricts it", func(t *testing.T) {
-		require.True(t, StudyReadTextRestrictsBook(readText, "missing"))
-	})
-	t.Run("a partial Book restricts what lies outside it", func(t *testing.T) {
-		require.True(t, StudyReadTextRestrictsBook(readText, "part"))
-	})
 }
 
 func TestStudyReadingEvidenceFingerprintTracksReadTextAndAnalyses(t *testing.T) {

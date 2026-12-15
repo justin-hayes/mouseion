@@ -1,0 +1,387 @@
+//go:build integration
+
+package webapp
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// seedReadyWords prepares count German new words above the floor and clears
+// today's plan, so the next plan is made from ready material.
+func (s *studyHarness) seedReadyWords(count int) {
+	s.t.Helper()
+	words := studyWindowWords[:count]
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
+	corpus := make([]testutil.CorpusWord, 0, len(words))
+	for i, lemma := range words {
+		corpus = append(corpus, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(words) - i})
+	}
+	s.seedBook("reading", corpus...)
+	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
+	s.clearTodayPlan()
+}
+
+// seedReviewedWords prepares count further ready words and puts them in study
+// as day-scale reviews due an hour ago, last answered two days ago.
+func (s *studyHarness) seedReviewedWords(count int) {
+	s.t.Helper()
+	words := studyWindowWords[30 : 30+count]
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
+	corpus := make([]testutil.CorpusWord, 0, len(words))
+	for _, lemma := range words {
+		corpus = append(corpus, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+	}
+	s.seedBook("reviews", corpus...)
+	s.prepare("de")
+	now := s.clock.Now()
+	for _, lemma := range words {
+		var materialID string
+		require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+SELECT id::text FROM study_material
+ WHERE owner_id=$1 AND language='de' AND canonical_lemma=$2 AND state='ready' AND superseded_at IS NULL AND refresh_of_id IS NULL
+ ORDER BY created_at LIMIT 1`, s.owner.ID, lemma).Scan(&materialID))
+		_, err := s.store.Pool().Exec(s.ctx, `
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+VALUES ($1, 'de', $2, 'NOUN', $3, $4, $2, 'review', $5, 5, 5, 1, 1, $6)`,
+			s.owner.ID, lemma, materialID, now.Add(-72*time.Hour), now.Add(-time.Hour), now.Add(-48*time.Hour))
+		require.NoError(s.t, err)
+	}
+}
+
+func TestStudyNewWordsPerDaySettingShapesTodayPlanWithReviews(t *testing.T) {
+	t.Parallel()
+	for _, setting := range []domain.StudyNewWordsPerDay{0, 10, 30} {
+		t.Run(fmt.Sprintf("setting_%d", setting), func(t *testing.T) {
+			t.Parallel()
+			s := newStudyHarness(t)
+			s.seedReadyWords(30)
+			now := s.clock.Now()
+			s.seedReviews(3, now.Add(-time.Hour))
+			require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", setting, now))
+
+			plan, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", now)
+			require.NoError(t, err)
+			var newWords []domain.StudyDayPlanItem
+			for _, item := range plan.Items {
+				if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
+					newWords = append(newWords, item)
+				}
+			}
+			require.Len(t, newWords, int(setting), "the plan holds the setting's ready new words")
+			for i, item := range plan.Items {
+				assert.Equal(t, int64(i)<<32, item.Position, "creation stores sparse positions")
+			}
+			if setting > 0 {
+				// The new words sit among the reviews, not all before or after.
+				var firstNew, lastNew, reviewsBefore, reviewsAfter int
+				for i, item := range plan.Items {
+					if item.Kind == domain.StudyDayPlanNewWord {
+						if firstNew == 0 {
+							firstNew = i + 1
+						}
+						lastNew = i
+					}
+				}
+				for _, item := range plan.Items[:firstNew-1] {
+					if item.Kind == domain.StudyDayPlanReview {
+						reviewsBefore++
+					}
+				}
+				for _, item := range plan.Items[lastNew+1:] {
+					if item.Kind == domain.StudyDayPlanReview {
+						reviewsAfter++
+					}
+				}
+				assert.GreaterOrEqual(t, reviewsBefore+reviewsAfter, 1, "new words are spread among the reviews")
+			}
+		})
+	}
+
+	t.Run("fresh Maintaining and Paused plans hold no new words", func(t *testing.T) {
+		t.Parallel()
+		for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+			t.Run(string(status), func(t *testing.T) {
+				t.Parallel()
+				s := newStudyHarness(t)
+				s.seedReadyWords(30)
+				now := s.clock.Now()
+				require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", status, now))
+				plan, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", now)
+				require.NoError(t, err)
+				for _, item := range plan.Items {
+					assert.NotEqual(t, domain.StudyDayPlanNewWord, item.Kind)
+				}
+			})
+		}
+	})
+}
+
+// TestStudyTodayServesNewWordsInStoredBlendOrder grades a review and checks
+// the next served card is the planned new word placed beside it.
+func TestStudyTodayServesNewWordsInStoredBlendOrder(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedReadyWords(10)
+	s.seedReviewedWords(3)
+	now := s.clock.Now()
+	require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 10, now))
+	_, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", now)
+	require.NoError(t, err)
+
+	page := s.page()
+	require.Contains(t, page, `study-card__kind--review`, "the first spread card is a review")
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCard(page).Code)
+	next := s.page()
+	assert.Contains(t, next, `study-card__kind--new`, "the planned new word placed next is served")
+}
+
+func TestStudyNewWordsPerDayFormPersistsAndChangesOnlyTheNextPlan(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedReadyWords(30)
+	now := s.clock.Now()
+
+	page := s.page()
+	require.Contains(t, page, `action="/study/new-words-per-day"`, "the plain setting form is on Today")
+	require.Contains(t, page, `name="new_words_per_day"`)
+	require.Contains(t, page, `<option value="10" selected>10</option>`)
+	require.Contains(t, page, `type="submit">Save</button>`)
+
+	// The default Acquiring plan holds ten ready new words.
+	planBefore := s.dayPlan("de", domain.StudyDay(now))
+	countNewWords := func(plan domain.StudyDayPlan) int {
+		count := 0
+		for _, item := range plan.Items {
+			if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
+				count++
+			}
+		}
+		return count
+	}
+	require.Equal(t, 10, countNewWords(planBefore))
+
+	// Save 20: it persists and today's plan keeps its ten cards.
+	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
+	assert.Equal(t, 10, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan keeps its cards")
+	assert.Contains(t, s.page(), `<option value="20" selected>20</option>`)
+
+	// Invalid, foreign and unsupported input is refused.
+	for _, bad := range []string{"", "7", "-5", "31", "ten"} {
+		resp := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {bad}})
+		assert.Equal(t, http.StatusBadRequest, resp.Code, bad)
+	}
+	assert.Equal(t, http.StatusNotFound, s.post("/study/new-words-per-day", url.Values{"language": {"la"}, "new_words_per_day": {"20"}}).Code)
+
+	// The next Study day's plan takes the setting.
+	s.clock.Set(now.Add(24 * time.Hour))
+	s.clearTodayPlan()
+	next, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 20, countNewWords(next), "the next day's plan takes the new setting")
+}
+
+func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
+	t.Parallel()
+	t.Run("Again and Already known keep the plan's entries and answer rules", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared() // two ready words; today's plan holds both
+		page := s.page()
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		require.Len(t, plan.Items, 2)
+		first := s.currentCard()
+		require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "again").Code)
+		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		require.Equal(t, 1, plan.AnswerCount)
+		require.True(t, plan.Items[0].Active(), "Again leaves the entry incomplete")
+		require.NotNil(t, plan.Items[0].ReturnsAfter)
+		assert.Equal(t, domain.StudyStateLearning, s.progressByID(first.ID).Memory.State)
+
+		secondCard := s.currentCard()
+		require.NotEqual(t, first.ID, secondCard.ID, "the unanswered planned word comes first")
+		assert.Equal(t, "/de/study", s.answer("/study/already-known", secondCard, url.Values{}))
+		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		assert.Equal(t, 2, plan.AnswerCount)
+		assert.False(t, plan.Items[1].CompletedAt.IsZero(), "Already known completes its entry")
+		assert.Empty(t, s.reviewLog(secondCard.ID), "Already known is never a grade")
+
+		// When no fresh card remains, the pending Again repeat is served.
+		repeat := s.currentCard()
+		assert.Equal(t, first.ID, repeat.ID, "Keep going/Today serves the pending repeat")
+		assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
+		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		assert.Equal(t, 3, plan.AnswerCount)
+		assert.True(t, plan.Finished())
+		assert.Len(t, s.reviewLog(first.ID), 2)
+	})
+
+	t.Run("Discarding a planned new word leaves the plan and undo restores its place", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared()
+		s.page()
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		require.Len(t, plan.Items, 2)
+		card := s.currentCard()
+		require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+		stored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		removed := planItemForLemma(t, stored, card.CanonicalLemma)
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
+		assert.Equal(t, 1, stored.Remaining())
+		discards := s.discards()
+		require.Len(t, discards, 1)
+
+		undo := s.post("/study/discards/"+discards[0].ID+"/undo", url.Values{"language": {"de"}})
+		require.Equal(t, http.StatusSeeOther, undo.Code)
+		restored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		entry := planItemForLemma(t, restored, card.CanonicalLemma)
+		assert.True(t, entry.Active(), "same-day undo restores the same entry")
+		assert.Equal(t, plan.Items[0].Position, entry.Position)
+		assert.Equal(t, 2, restored.Remaining())
+	})
+}
+
+func TestStudyNewWordAgainJustBeforeFiveStartsTheNextDayAsRecognition(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
+	s.clearTodayPlan()
+	page := s.page()
+	require.Contains(t, page, `study-card__kind--new`)
+	word := s.currentCard()
+
+	// 04:55 Europe/Berlin on 26 November is still the 25 November Study day.
+	s.clock.Set(time.Date(2026, 11, 26, 3, 55, 0, 0, time.UTC))
+	page = s.page()
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "again").Code)
+	assert.Equal(t, domain.StudyStateLearning, s.progressByID(word.ID).Memory.State)
+
+	// 05:05 Europe/Berlin starts 26 November: the prior-day graded learning
+	// card is admitted as a recognition review entry.
+	s.clock.Set(time.Date(2026, 11, 26, 4, 5, 0, 0, time.UTC))
+	next := s.page()
+	plan := s.dayPlan("de", "2026-11-26")
+	require.Len(t, plan.Items, 1)
+	assert.Equal(t, domain.StudyDayPlanReview, plan.Items[0].Kind)
+	assert.Equal(t, "haus", plan.Items[0].Item.CanonicalLemma)
+	assert.Contains(t, next, `name="plan_kind" value="review"`)
+}
+
+func TestStudyRetiredBatchAddressesRedirectAndRecordNothingOverPostgres(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.page()
+	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	progressBefore := s.progress()
+
+	for _, path := range []string{"/study/batches/take", "/study/batches/decline"} {
+		get := getAs(t, s.h, path, s.cookies)
+		assert.Equal(t, http.StatusMovedPermanently, get.Code, path)
+		assert.Equal(t, "/de/study", get.Header().Get("Location"), path)
+		post := s.post(path, url.Values{"language": {"de"}, "offer": {"1"}, "keep-going": {"1"}})
+		assert.Equal(t, http.StatusSeeOther, post.Code, path)
+		assert.Equal(t, "/de/study", post.Header().Get("Location"), path)
+	}
+	assert.Equal(t, planBefore, s.dayPlan("de", domain.StudyDay(s.clock.Now())))
+	assert.Equal(t, progressBefore, s.progress())
+}
+
+func TestStudyOverviewCountsNewWordsLeftAndDueChipUnchanged(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	s.seedBook("fresh",
+		testutil.CorpusWord{Lemma: "licht", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "mond", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+	s.clearTodayPlan()
+	overview := getAs(t, s.h, "/study", s.cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	body := overview.Body.String()
+	_, rows := overviewRowsFromPage(t, body)
+	assert.Contains(t, rows["de"], "New words left in today's plan")
+	assert.Contains(t, rows["de"], `study-overview__new-words">2 words`)
+	assert.Contains(t, rows["de"], "4 cards left")
+	assert.NotContains(t, body, "more new word", "the waiting line is retired")
+	assert.NotContains(t, body, "batches left")
+
+	reading := getAs(t, s.h, "/reading", s.cookies).Body.String()
+	assert.Contains(t, reading, `aria-label="Study, 4 reviews due"`, "the due chip still counts every incomplete plan entry")
+}
+
+func TestStudyChecklistReservesActivePlannedNewWords(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus", "buch", "wiese")}))
+	s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1},
+	)
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
+	s.clearTodayPlan()
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, plan.Items, 3, "all three ready words are planned as new words")
+
+	most := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, most.Code)
+	assert.Contains(t, most.Body.String(), "No words left to check", "active planned new words are reserved from the Checklist")
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
+	assert.Contains(t, landing, "No common words are waiting to check.")
+
+	// The write check rechecks the reservation: a word posted from a stale page
+	// while its planned entry is active is skipped and writes nothing.
+	var unrevealed domain.StudyItem
+	for _, item := range plan.Items {
+		existing, found := studyProgressForPlanItem(s.progress(), item)
+		if !found || domain.StudyUntouchedNewWord(existing) && existing.MaterialID == "" {
+			unrevealed = item.Item
+			break
+		}
+		if item.Kind == domain.StudyDayPlanNewWord && item.Item.CanonicalLemma != "" {
+			// Prefer a word not presented yet.
+			presented := false
+			for _, word := range s.progress() {
+				if word.CanonicalLemma == item.Item.CanonicalLemma {
+					presented = true
+				}
+			}
+			if !presented {
+				unrevealed = item.Item
+				break
+			}
+		}
+	}
+	if unrevealed.CanonicalLemma == "" {
+		unrevealed = plan.Items[len(plan.Items)-1].Item
+	}
+	skipped, err := s.store.RecordStudyScreeningPage(s.ctx, s.owner.ID, "de", domain.StudyScreeningAnswer{
+		Words: []domain.StudyItem{unrevealed}, AnsweredAt: s.clock.Now(),
+	})
+	require.NoError(t, err)
+	assert.Contains(t, skipped, unrevealed, "the reserved planned new word is skipped at the write check")
+	for _, word := range s.progress() {
+		assert.NotEqual(t, unrevealed, word.StudyItem, "the skipped word gains no progress")
+	}
+}

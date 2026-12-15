@@ -82,13 +82,20 @@ type StudyDayPlanItem struct {
 // belonging to the Study day's due set at dayStart, in due order. A day-scale
 // review due anywhere in the Study day or earlier, and not answered that Study
 // day, belongs to it, as does a prior-day relearning repeat due by the day's
-// start. Held, withdrawn, re-introducing, context-replaced, new and learning
-// words are left out, and a review coming due after dayStart is not added. Only
-// review entries are planned in this release.
+// start and a prior-day graded learning card whose repeat the boundary caps
+// (ADR 0193 §3, §8). Held, withdrawn, re-introducing, context-replaced, new
+// words and learning cards graded today are left out, and a review coming due
+// after dayStart is not added.
 func PlanStudyDayReviews(progress []StudyProgress, dayStart time.Time) []StudyDayPlanItem {
 	candidates := make([]StudyProgress, 0, len(progress))
 	for _, word := range progress {
-		if word.Memory.State != StudyStateReview && word.Memory.State != StudyStateRelearning {
+		switch word.Memory.State {
+		case StudyStateReview, StudyStateRelearning:
+		case StudyStateLearning:
+			if word.Memory.LastReview.IsZero() || !word.Memory.LastReview.Before(dayStart) {
+				continue
+			}
+		case StudyStateNew:
 			continue
 		}
 		if !StudyCardIsDue(word, dayStart) {
@@ -116,16 +123,35 @@ func (i StudyDayPlanItem) Active() bool {
 	return i.CompletedAt.IsZero() && i.RemovedAt.IsZero()
 }
 
+// ActiveNewWordIdentities is the set of word identities that hold an active
+// new-word entry in the plan, normalized to the plan's language (ADR 0193 §3,
+// §10). It is used to reserve planned new words against a competing Checklist or
+// Pre-screen entrance while their entry is active, without counting as Study
+// progress.
+func (p StudyDayPlan) ActiveNewWordIdentities() map[StudyItem]bool {
+	reserved := make(map[StudyItem]bool)
+	for _, item := range p.Items {
+		if item.Kind != StudyDayPlanNewWord || !item.Active() {
+			continue
+		}
+		reserved[planItemIdentity(item.Item, p.Language)] = true
+	}
+	return reserved
+}
+
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
 // incomplete entries only. An entry answered Again returns once the plan's
 // answer count reaches its ReturnsAfter, before fresh entries; eligible returns
 // come in threshold order, then plan position and ID. Otherwise the next fresh
-// entry is chosen by Today's due, learn-ahead and answerability rules over the
-// plan's fresh members. When no fresh card can serve, the earliest pending
-// return is taken at once (ADR 0193 §4). A review outside the plan is never
-// served, and an active entry whose word is currently unanswerable (held,
-// withdrawn, discarded, re-introducing or context-replaced) is skipped so no
-// unservable card is shown. A plan from another Study day is history and serves
+// entry is chosen from the plan's stored blend: recognition reviews by Today's
+// due and learn-ahead rules (in due order, which is their plan order), new
+// words in plan position order, and the earlier plan position between them.
+// When no fresh card can serve, the earliest pending return is taken at once
+// (ADR 0193 §4). A review outside the plan is never served, and an active
+// entry whose word is currently unanswerable (held, withdrawn, discarded,
+// re-introducing or context-replaced) is skipped so no unservable card is
+// shown. A new-word entry is served while it has no progress row yet or keeps
+// only an untouched one. A plan from another Study day is history and serves
 // nothing.
 func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.Time) (StudyDayPlanItem, bool) {
 	if plan.StudyDay != "" && plan.StudyDay != StudyDay(now) {
@@ -147,58 +173,131 @@ func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.
 	return StudyDayPlanItem{}, false
 }
 
-// nextFreshPlanItem picks the fresh entries' next card by Today's due and
-// learn-ahead rules.
+// nextFreshPlanItem picks the next fresh entry from the stored blend: today's
+// due and learn-ahead rules choose the recognition review, new words come in
+// plan order, and the earlier plan position wins between them.
+//
+//nolint:gocognit // choosing between the plan's review and new-word streams reads best in one pass.
 func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
-	fresh := make([]StudyProgress, 0, len(members))
+	freshReviews := make([]StudyProgress, 0, len(members))
+	reviewByKey := make(map[StudyItem]planMember, len(members))
+	var freshNewWords []planMember
 	for _, member := range members {
-		if member.item.ReturnsAfter == nil {
-			fresh = append(fresh, member.word)
+		if member.item.ReturnsAfter != nil {
+			continue
+		}
+		switch member.item.Kind {
+		case StudyDayPlanReview:
+			if !member.hasWord {
+				continue
+			}
+			key := planItemIdentity(member.word.StudyItem, planMemberLanguage(member))
+			freshReviews = append(freshReviews, member.word)
+			reviewByKey[key] = member
+		case StudyDayPlanNewWord:
+			freshNewWords = append(freshNewWords, member)
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
 		}
 	}
-	if len(fresh) == 0 {
-		return StudyDayPlanItem{}, false
-	}
-	selected, ok := NextStudyReview(fresh, now)
-	if !ok {
-		return StudyDayPlanItem{}, false
-	}
-	for _, member := range members {
-		if member.word.StudyItem == selected.StudyItem {
-			return member.item, true
+	var best planMember
+	hasBest := false
+	if len(freshReviews) > 0 {
+		if selected, ok := NextStudyReview(freshReviews, now); ok {
+			if member, found := reviewByKey[planItemIdentity(selected.StudyItem, selected.Language)]; found {
+				best, hasBest = member, true
+			}
 		}
 	}
-	return StudyDayPlanItem{}, false
+	if len(freshNewWords) > 0 {
+		newWord, ok := earliestPlanMember(freshNewWords)
+		if ok && (!hasBest || planMemberBefore(newWord, best)) {
+			best, hasBest = newWord, true
+		}
+	}
+	if !hasBest {
+		return StudyDayPlanItem{}, false
+	}
+	return best.item, true
+}
+
+func earliestPlanMember(members []planMember) (planMember, bool) {
+	if len(members) == 0 {
+		return planMember{}, false
+	}
+	best := members[0]
+	for _, member := range members[1:] {
+		if planMemberBefore(member, best) {
+			best = member
+		}
+	}
+	return best, true
+}
+
+func planMemberBefore(a, b planMember) bool {
+	if a.item.Position != b.item.Position {
+		return a.item.Position < b.item.Position
+	}
+	return a.index < b.index
+}
+
+// planItemIdentity fills the plan's language on an identity that omits it.
+func planItemIdentity(item StudyItem, language string) StudyItem {
+	if item.Language == "" {
+		item.Language = language
+	}
+	return item
 }
 
 // planMember is one active answerable entry of the plan with its word's
-// progress.
+// progress when one exists.
 type planMember struct {
-	word StudyProgress
-	item StudyDayPlanItem
+	word     StudyProgress
+	hasWord  bool
+	item     StudyDayPlanItem
+	language string
+	index    int
 }
 
-// planMembers returns the plan's active, answerable entries with their
-// progress.
+// planMemberLanguage is the plan language a member was built under.
+func planMemberLanguage(member planMember) string {
+	return member.language
+}
+
+// planMembers returns the plan's active, answerable entries, keyed by kind and
+// identity.
+//
+//nolint:gocognit // membership applies each entry kind's serving rule in one place.
 func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []planMember {
-	byIdentity := make(map[StudyItem]StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[word.StudyItem] = word
-	}
 	members := make([]planMember, 0, len(plan.Items))
-	for _, entry := range plan.Items {
+	for index, entry := range plan.Items {
 		if !entry.Active() {
 			continue
 		}
-		identity := entry.Item
-		if identity.Language == "" {
-			identity.Language = plan.Language
+		identity := planItemIdentity(entry.Item, plan.Language)
+		word, found := progressForPlanItem(progress, identity)
+		switch entry.Kind {
+		case StudyDayPlanReview:
+			if !found || studyCardExcluded(word, now) {
+				continue
+			}
+			members = append(members, planMember{word: word, hasWord: true, item: entry, language: plan.Language, index: index})
+		case StudyDayPlanNewWord:
+			if found {
+				// A new-word entry is served fresh only while it has no progress
+				// or keeps an untouched one. After its first answer it is a
+				// returning entry (an Again repeat): it stays a member while its
+				// plan entry is active so the return can be served, unless the
+				// word is excluded.
+				if word.Held || word.Withdrawn || word.Reintroducing || word.StudyContextReplaced(now) {
+					continue
+				}
+				if !StudyUntouchedNewWord(word) && entry.ReturnsAfter == nil {
+					continue
+				}
+			}
+			members = append(members, planMember{word: word, hasWord: found, item: entry, language: plan.Language, index: index})
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
 		}
-		word, ok := progressForPlanItem(byIdentity, identity)
-		if !ok || studyCardExcluded(word, now) {
-			continue
-		}
-		members = append(members, planMember{word: word, item: entry})
 	}
 	return members
 }
@@ -243,17 +342,13 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 
 // progressForPlanItem finds the progress of a plan entry's identity. The plan
 // owns the language, so the language is not compared when one side omits it.
-func progressForPlanItem(byIdentity map[StudyItem]StudyProgress, identity StudyItem) (StudyProgress, bool) {
-	if word, ok := byIdentity[identity]; ok {
-		return word, true
-	}
-	if identity.Language == "" {
-		return StudyProgress{}, false
-	}
-	for wordID, word := range byIdentity {
-		if wordID.ItemKind == identity.ItemKind && wordID.CanonicalLemma == identity.CanonicalLemma &&
-			wordID.UPOS == identity.UPOS && wordID.LexicalDiscriminator == identity.LexicalDiscriminator {
-			return word, true
+func progressForPlanItem(progress []StudyProgress, identity StudyItem) (StudyProgress, bool) {
+	for _, word := range progress {
+		if word.ItemKind == identity.ItemKind && word.CanonicalLemma == identity.CanonicalLemma &&
+			word.UPOS == identity.UPOS && word.LexicalDiscriminator == identity.LexicalDiscriminator {
+			if identity.Language == "" || word.Language == identity.Language {
+				return word, true
+			}
 		}
 	}
 	return StudyProgress{}, false
@@ -266,6 +361,19 @@ func (p StudyDayPlan) Remaining() int {
 	remaining := 0
 	for _, item := range p.Items {
 		if item.Active() {
+			remaining++
+		}
+	}
+	return remaining
+}
+
+// RemainingNewWords is how many active incomplete new-word entries the plan
+// holds (ADR 0193 §5, §9). An entry answered Again stays incomplete and is
+// counted once.
+func (p StudyDayPlan) RemainingNewWords() int {
+	remaining := 0
+	for _, item := range p.Items {
+		if item.Kind == StudyDayPlanNewWord && item.Active() {
 			remaining++
 		}
 	}

@@ -34,7 +34,7 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	}
 	// Tier 4 needs no Started Book: a Lookup in a Read or To Read Book still
 	// counts.
-	lookups, err := languageLookupCounts(ctx, s.pool, owner, language)
+	lookups, err := languageLookupCounts(ctx, s.dbtx(), owner, language)
 	if err != nil {
 		return domain.StudyReadingSignals{}, err
 	}
@@ -244,7 +244,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 			return read, nil
 		}
 		if !loaded {
-			if structure, err = bookLookupStructure(ctx, s.pool, owner, bookID); err != nil {
+			if structure, err = bookLookupStructure(ctx, s.dbtx(), owner, bookID); err != nil {
 				return nil, err
 			}
 			loaded = true

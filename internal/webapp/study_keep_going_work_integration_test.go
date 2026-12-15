@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,12 +18,9 @@ func TestStudyKeepGoingWorkOnTheScaleLibrary(t *testing.T) {
 	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
-	// Make Today Done: take and answer the first batch, then decline the
-	// second so no offer holds it open, and leave one Early review to score and
-	// explain.
-	s.take()
+	// Make Today Done: answer its planned entries, and leave one Early review
+	// to score and explain.
 	s.gradeAll()
-	s.post("/study/batches/decline", url.Values{"language": {"de"}, "offer": {"2"}})
 	s.seedEarlyReview("frueh", 5)
 	s.prepare("de")
 

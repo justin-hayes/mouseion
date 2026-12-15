@@ -211,7 +211,7 @@ func TestScreeningEligibleAmongReportsStorageFailures(t *testing.T) {
 		ctx, store, owner := newScreeningFailureStore(t)
 		_, err := store.Pool().Exec(ctx, `DROP TABLE study_progress CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords, time.Now().UTC())
 		require.Error(t, err)
 	})
 	t.Run("the open-report read fails", func(t *testing.T) {
@@ -223,7 +223,7 @@ func TestScreeningEligibleAmongReportsStorageFailures(t *testing.T) {
 		// only that query fail.
 		_, err := store.Pool().Exec(ctx, `ALTER TABLE study_report DROP COLUMN id CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords, time.Now().UTC())
 		require.Error(t, err)
 	})
 	t.Run("the discard read fails", func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestScreeningEligibleAmongReportsStorageFailures(t *testing.T) {
 		// query fail.
 		_, err := store.Pool().Exec(ctx, `ALTER TABLE study_discard DROP COLUMN id CASCADE`)
 		require.NoError(t, err)
-		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
+		_, err = store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords, time.Now().UTC())
 		require.Error(t, err)
 	})
 	t.Run("a held word is read", func(t *testing.T) {
@@ -241,7 +241,7 @@ func TestScreeningEligibleAmongReportsStorageFailures(t *testing.T) {
 		ctx, store, owner := newScreeningFailureStore(t)
 		held, heldMaterial := overviewWord(t, ctx, store, owner, "de", "haus", string(domain.StudyStateReview), time.Now().UTC(), nil)
 		overviewReport(t, ctx, store, owner, held, heldMaterial, domain.StudyReportWrongWord, time.Now().UTC())
-		candidates, err := store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords)
+		candidates, err := store.screeningEligibleAmong(ctx, owner, "de", screeningFailureWords, time.Now().UTC())
 		require.NoError(t, err)
 		eligible := make([]domain.StudyItem, 0, len(candidates))
 		for _, candidate := range candidates {

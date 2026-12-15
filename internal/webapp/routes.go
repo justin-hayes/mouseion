@@ -89,12 +89,13 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyPriority(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.takeStudyBatch(h.services.Store.Study, w, r)
+	h.mux.Handle("POST /study/new-words-per-day", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.setStudyNewWordsPerDay(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.declineStudyBatch(h.services.Store.Study, w, r)
-	})))
+	h.mux.Handle("GET /study/batches/take", h.user(http.HandlerFunc(h.retiredStudyBatchPageRedirect)))
+	h.mux.Handle("GET /study/batches/decline", h.user(http.HandlerFunc(h.retiredStudyBatchPageRedirect)))
+	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.retiredStudyBatchPostRedirect)))
+	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.retiredStudyBatchPostRedirect)))
 	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))

@@ -43,9 +43,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Held > 0 {
 				<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 			}
-			if view.TakeRefused {
-				<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
-			}
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
@@ -53,10 +50,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
 			@StudyStatusLine(view)
-			if view.Offer > 0 {
-				@StudyBatchOffer(csrf, view)
-			}
-			if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
+			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-idle">Nothing to study right now.</p>
@@ -65,7 +59,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if studyKeepGoingLink(view) {
 				<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
 			}
-			@studyTodayDetails(view)
+			@studyTodayDetails(csrf, view)
 		}
 		@studyShortcutsScript()
 	}
@@ -75,7 +69,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 // being prepared, Reported words, the words a correction or report took out of
 // Today, and the source notices. The Study session keeps them at its foot,
 // under the card.
-templ studyTodayDetails(view studyPageView) {
+templ studyTodayDetails(csrf string, view studyPageView) {
 	<section class="study-preparation" aria-labelledby="study-preparation-heading">
 		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
 		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
@@ -130,7 +124,29 @@ templ studyTodayDetails(view studyPageView) {
 			</ul>
 		</section>
 	}
+	@studyNewWordsPerDayForm(csrf, view)
 	@studySourceNotices(view.SourceNotices)
+}
+
+// studyNewWordsPerDayForm is the language's New words a day setting: a plain
+// form that saves the next daily plan's intake (ADR 0193 §3, §9). It changes
+// only the next plan made, never today's existing plan.
+templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
+	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
+		<h2 id="study-new-words-per-day-heading">New words a day</h2>
+		<p>Changes the next daily plan; today's plan keeps its cards.</p>
+		<form method="post" action="/study/new-words-per-day">
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<label for="study-new-words-per-day">New words a day</label>
+			<select id="study-new-words-per-day" name="new_words_per_day">
+				for _, option := range domain.StudyNewWordsPerDayOptions() {
+					<option value={ fmt.Sprint(option) } selected?={ option == view.NewWordsPerDay }>{ fmt.Sprint(option) }</option>
+				}
+			</select>
+			<button class="button button--outline" type="submit">Save</button>
+		</form>
+	</section>
 }
 
 // studySourceNotices are the imported-source notices at the foot of Today,
@@ -502,6 +518,7 @@ templ studyReportForm(csrf string, view studyPageView) {
 			if view.Card.ContextID != "" {
 				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 			}
+			@studyPlanFields(view)
 			@studyVisitFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
@@ -548,10 +565,7 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		if view.Card.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
-		if view.Card.PlanItemID != "" {
-			<input type="hidden" name="plan_item" value={ view.Card.PlanItemID }/>
-			<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
-		}
+		@studyPlanFields(view)
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
@@ -565,44 +579,14 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		@studyPlanFields(view)
 		@studyVisitFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
 
-templ StudyBatchOffer(csrf string, view studyPageView) {
-	<section class="study-batch" aria-labelledby="study-batch-heading">
-		<h2 id="study-batch-heading">New-word batch</h2>
-		<p id="study-offer">{ studyOfferText(view.Offer-view.OfferIdioms, view.OfferIdioms) }</p>
-		if view.ShortBatch {
-			<p id="study-short-batch">This batch is short: more are still being prepared.</p>
-		}
-		<div class="study-batch__actions">
-			<form method="post" action="/study/batches/take">
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="language" value={ view.Language }/>
-				@studyVisitFields(view)
-				<button class="button" type="submit">Learn these words</button>
-			</form>
-			if !view.OfferDeclined {
-				<form method="post" action="/study/batches/decline">
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<input type="hidden" name="language" value={ view.Language }/>
-					<input type="hidden" name="offer" value={ fmt.Sprint(view.OfferNumber) }/>
-					@studyVisitFields(view)
-					<button class="button button--outline" type="submit">Not today</button>
-				</form>
-			}
-		</div>
-	</section>
-}
-
 func studyPageDescription(view studyPageView) string {
 	return "Review vocabulary from your reading."
-}
-
-func studyOfferText(words, idioms int) string {
-	return studyKindsText(words, idioms, "new ", "", "is ready to learn.", "are ready to learn.")
 }
 
 func studyRemainingText(count int) string {
@@ -824,13 +808,22 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 	</section>
 }
 
-// StudyStatusLine says why Today offers no New-word batch when the language is
+// StudyStatusLine says why Today's plan holds no new words when the language is
 // Maintaining or Paused, with a link to the overview to change it.
 templ StudyStatusLine(view studyPageView) {
 	if view.Status != domain.StudyStatusAcquiring {
 		<p id="study-status-line" class="study-status" role="status">
-			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
+			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
+	}
+}
+
+// studyPlanFields carries the daily plan entry's identity on every answer form
+// of a card served from the plan (ADR 0193 §5; ticket #4105).
+templ studyPlanFields(view studyPageView) {
+	if view.Card != nil && view.Card.PlanItemID != "" {
+		<input type="hidden" name="plan_item" value={ view.Card.PlanItemID }/>
+		<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
 	}
 }
 
