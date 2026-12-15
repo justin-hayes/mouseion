@@ -118,7 +118,7 @@ func TestNextStudyDayPlanItemSkipsUnanswerableAndCompletedEntries(t *testing.T) 
 	assert.False(t, ok)
 }
 
-func TestNextStudyDayPlanItemKeepsTheSameDayRepeatRule(t *testing.T) {
+func TestNextStudyDayPlanItemServesTheNextFreshEntry(t *testing.T) {
 	t.Parallel()
 	now := berlin(11, 25, 9, 0)
 	repeated := planProgress("haus", StudyStateRelearning, berlin(11, 25, 9, 10), berlin(11, 25, 9, 0))
@@ -127,7 +127,114 @@ func TestNextStudyDayPlanItemKeepsTheSameDayRepeatRule(t *testing.T) {
 
 	item, ok := NextStudyDayPlanItem(plan, []StudyProgress{repeated, other}, now)
 	require.True(t, ok)
-	assert.Equal(t, "haus", item.Item.CanonicalLemma, "the waiting finish-line repeat is learned ahead when nothing is due")
+	assert.Equal(t, "haus", item.Item.CanonicalLemma, "a fresh waiting repeat is learned ahead when nothing is due")
+}
+
+func planPositionedItem(position int64, id, lemma string, returnsAfter *int) StudyDayPlanItem {
+	return StudyDayPlanItem{
+		ID: id, Position: position, Kind: StudyDayPlanReview,
+		Item: WordItem("de", lemma, "NOUN", ""), ReturnsAfter: returnsAfter,
+	}
+}
+
+func TestNextStudyDayPlanItemReturnsOnlyAfterFiveFurtherAnswers(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	due := berlin(11, 24, 9, 0)
+	returning := planProgress("again", StudyStateRelearning, now.Add(10*time.Minute), now)
+	progress := []StudyProgress{returning}
+	plan := StudyDayPlan{
+		Language: "de", AnswerCount: 1, // the answer that marked it Again
+		Items: []StudyDayPlanItem{
+			// One Again answer so far plus five further answers.
+			planPositionedItem(0, "again", "again", new(6)),
+		},
+	}
+	for i := 1; i <= 6; i++ {
+		lemma := "fresh" + string(rune('a'+i-1))
+		progress = append(progress, planProgress(lemma, StudyStateReview, due, berlin(11, 20, 9, 0)))
+		plan.Items = append(plan.Items, planPositionedItem(int64(i), lemma, lemma, nil))
+	}
+
+	further := 0
+	for range 5 {
+		item, ok := NextStudyDayPlanItem(plan, progress, now)
+		require.True(t, ok)
+		assert.NotEqual(t, "again", item.Item.CanonicalLemma, "an answer before the fifth further answer does not return the Again card")
+		for i := range plan.Items {
+			if plan.Items[i].ID == item.ID {
+				plan.Items[i].CompletedAt = now
+			}
+		}
+		further++
+		plan.AnswerCount = 1 + further
+	}
+
+	item, ok := NextStudyDayPlanItem(plan, progress, now)
+	require.True(t, ok)
+	assert.Equal(t, "again", item.Item.CanonicalLemma, "returns once five further answers reach its threshold, before the next fresh plan entry")
+}
+
+func TestNextStudyDayPlanItemReturnsAtOnceWhenNothingElseIsLeft(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	due := berlin(11, 24, 9, 0)
+	returning := planProgress("again", StudyStateRelearning, now.Add(10*time.Minute), now)
+	held := planProgress("held", StudyStateReview, due, berlin(11, 20, 9, 0))
+	held.Held = true
+	plan := StudyDayPlan{
+		Language: "de", AnswerCount: 1,
+		Items: []StudyDayPlanItem{
+			planPositionedItem(0, "again", "again", new(6)),
+			planPositionedItem(1, "held", "held", nil),
+		},
+	}
+
+	item, ok := NextStudyDayPlanItem(plan, []StudyProgress{returning, held}, now)
+	require.True(t, ok)
+	assert.Equal(t, "again", item.Item.CanonicalLemma, "no other card can serve, so the pending return is taken at once")
+}
+
+func TestNextStudyDayPlanItemServesTwoPendingReturnsInOrder(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	first := planProgress("zeta", StudyStateRelearning, now.Add(10*time.Minute), now)
+	second := planProgress("alpha", StudyStateRelearning, now.Add(10*time.Minute), now)
+	plan := StudyDayPlan{
+		Language: "de", AnswerCount: 5,
+		Items: []StudyDayPlanItem{
+			planPositionedItem(0, "zeta", "zeta", new(7)),
+			planPositionedItem(1, "alpha", "alpha", new(8)),
+		},
+	}
+
+	item, ok := NextStudyDayPlanItem(plan, []StudyProgress{first, second}, now)
+	require.True(t, ok)
+	assert.Equal(t, "zeta", item.Item.CanonicalLemma, "with nothing else left, the earliest pending return comes first")
+
+	plan.AnswerCount = 8
+	item, ok = NextStudyDayPlanItem(plan, []StudyProgress{first, second}, now)
+	require.True(t, ok)
+	assert.Equal(t, "zeta", item.Item.CanonicalLemma, "eligible returns come in threshold order, not identity order")
+
+	plan.Items[0].CompletedAt = now
+	item, ok = NextStudyDayPlanItem(plan, []StudyProgress{first, second}, now)
+	require.True(t, ok)
+	assert.Equal(t, "alpha", item.Item.CanonicalLemma)
+
+	// Equal thresholds keep stable plan order, even against identity order.
+	tied := StudyDayPlan{
+		Language: "de", AnswerCount: 6,
+		Items: []StudyDayPlanItem{
+			planPositionedItem(0, "zwei", "zwei", new(6)),
+			planPositionedItem(1, "eins", "eins", new(6)),
+		},
+	}
+	zwei := planProgress("zwei", StudyStateRelearning, now.Add(10*time.Minute), now)
+	eins := planProgress("eins", StudyStateRelearning, now.Add(10*time.Minute), now)
+	item, ok = NextStudyDayPlanItem(tied, []StudyProgress{zwei, eins}, now)
+	require.True(t, ok)
+	assert.Equal(t, "zwei", item.Item.CanonicalLemma, "equal thresholds use plan position")
 }
 
 func TestStudyDayPlanRemainingAndFinished(t *testing.T) {

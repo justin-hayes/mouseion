@@ -38,7 +38,14 @@ func pageProgressID(t *testing.T, page string) string {
 // fields it rendered (including its daily-plan markers), and returns the response.
 func (s *studyHarness) gradePlanCard(page string) *httptest.ResponseRecorder {
 	s.t.Helper()
-	form := url.Values{"grade": {"got-it"}}
+	return s.gradePlanCardAs(page, "got-it")
+}
+
+// gradePlanCardAs grades the card the Today page shows with the given grade,
+// using the form fields it rendered (including its daily-plan markers).
+func (s *studyHarness) gradePlanCardAs(page, grade string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	form := url.Values{"grade": {grade}}
 	hidden := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(page, -1)
 	for _, match := range hidden {
 		if _, set := form[match[1]]; !set && match[1] != "grade" {
@@ -274,4 +281,98 @@ func (s *studyHarness) progressByLemma(lemma string) domain.StudyProgress {
 	}
 	s.t.Fatalf("no study progress for %s", lemma)
 	return domain.StudyProgress{}
+}
+
+// sevenReviewsDue seeds seven German words, introduces all of them Got it and
+// moves to the next Study day, when all seven reviews are due in one plan.
+func (s *studyHarness) sevenReviewsDue() {
+	s.t.Helper()
+	words := []testutil.CorpusWord{
+		{Lemma: "baum", UPOS: "NOUN", Occurrences: 7},
+		{Lemma: "blume", UPOS: "NOUN", Occurrences: 6},
+		{Lemma: "brot", UPOS: "NOUN", Occurrences: 5},
+		{Lemma: "fisch", UPOS: "NOUN", Occurrences: 4},
+		{Lemma: "garten", UPOS: "NOUN", Occurrences: 3},
+		{Lemma: "kind", UPOS: "NOUN", Occurrences: 2},
+		{Lemma: "katze", UPOS: "NOUN", Occurrences: 1},
+	}
+	s.preparedBook(words...)
+	s.clock.Set(berlinTime(s.t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(s.t, 26, 9))
+}
+
+func TestStudyAgainCardReturnsAfterFiveFurtherAnswersBeforeTheNextPlanEntry(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.sevenReviewsDue()
+	studyDay := "2026-11-26"
+	page := s.page()
+	plan := s.dayPlan("de", studyDay)
+	require.Len(t, plan.Items, 7)
+	assert.Contains(t, page, "7 reviews left today.")
+	firstLemma := plan.Items[0].Item.CanonicalLemma
+	require.Equal(t, s.progressByLemma(firstLemma).ID, pageProgressID(t, page))
+
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "again").Code)
+	plan = s.dayPlan("de", studyDay)
+	assert.Equal(t, 1, plan.AnswerCount)
+	require.NotNil(t, plan.Items[0].ReturnsAfter)
+	assert.Equal(t, 6, *plan.Items[0].ReturnsAfter, "answer count 1 plus AgainGap 5")
+	assert.True(t, plan.Items[0].CompletedAt.IsZero())
+	assert.Equal(t, 7, plan.Remaining())
+	assert.Contains(t, s.page(), "7 reviews left today.", "N left does not grow on Again")
+
+	for i := 1; i <= 5; i++ {
+		page = s.page()
+		require.Equal(t, s.progressByLemma(plan.Items[i].Item.CanonicalLemma).ID, pageProgressID(t, page), "fresh plan entry %d", i)
+		require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+	}
+	plan = s.dayPlan("de", studyDay)
+	require.Equal(t, 6, plan.AnswerCount)
+	require.Equal(t, 2, plan.Remaining())
+
+	page = s.page()
+	assert.Equal(t, s.progressByLemma(firstLemma).ID, pageProgressID(t, page), "the Again card returns after exactly five further answers, before the last fresh entry")
+	assert.Contains(t, page, "2 reviews left today.")
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+	plan = s.dayPlan("de", studyDay)
+	assert.False(t, plan.Items[0].CompletedAt.IsZero())
+	assert.Nil(t, plan.Items[0].ReturnsAfter, "completing the returning entry clears its threshold")
+	assert.Equal(t, 7, plan.AnswerCount)
+	assert.Len(t, plan.Items, 7, "Again never adds a plan entry")
+	assert.Equal(t, 1, plan.Remaining())
+
+	page = s.page()
+	assert.Equal(t, s.progressByLemma(plan.Items[6].Item.CanonicalLemma).ID, pageProgressID(t, page))
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+	assert.True(t, s.dayPlan("de", studyDay).Finished())
+	assert.Contains(t, s.page(), "Today is finished.")
+}
+
+func TestStudyAgainCardReturnsAtOnceWhenNothingElseIsLeft(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.clock.Set(berlinTime(t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
+	studyDay := "2026-11-26"
+	page := s.page()
+	plan := s.dayPlan("de", studyDay)
+	require.Len(t, plan.Items, 2)
+	firstLemma := plan.Items[0].Item.CanonicalLemma
+	require.Equal(t, s.progressByLemma(firstLemma).ID, pageProgressID(t, page))
+
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "again").Code)
+	assert.Contains(t, s.page(), "2 reviews left today.")
+	page = s.page()
+	require.Equal(t, s.progressByLemma(plan.Items[1].Item.CanonicalLemma).ID, pageProgressID(t, page), "the other fresh entry comes first")
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+
+	plan = s.dayPlan("de", studyDay)
+	assert.Equal(t, 1, plan.Remaining())
+	page = s.page()
+	assert.Equal(t, s.progressByLemma(firstLemma).ID, pageProgressID(t, page), "with nothing else left the Again card returns at once")
+	assert.Contains(t, page, "1 review left today.")
 }
