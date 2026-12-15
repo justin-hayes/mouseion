@@ -29,9 +29,9 @@ func TestStudyChecklistLandingShowsMostCommonCountsAndComingUpLink(t *testing.T)
 	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
 	assert.Contains(t, page, `id="study-checklist-most-common-start"`)
 	assert.Contains(t, page, `href="/de/study/checklist/most-common"`)
-	assert.Contains(t, page, `id="study-checklist-coming-up-link"`)
-	assert.Contains(t, page, `href="/de/study/priming"`)
 	assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-empty"`, "no source Book says so")
+	assert.NotContains(t, page, `id="study-checklist-coming-up-start"`, "no source Book offers no start")
 }
 
 func TestStudyChecklistLandingShowsHowManyMostCommonWordsAreChecked(t *testing.T) {
@@ -146,7 +146,7 @@ func TestStudyChecklistLandingShowsComingUpOnlyWhenMostCommonIsNotOffered(t *tes
 
 			require.Equal(t, http.StatusOK, response.Code)
 			page := response.Body.String()
-			assert.Contains(t, page, `id="study-checklist-coming-up-link"`)
+			assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
 			assert.NotContains(t, page, `id="study-checklist-most-common"`)
 		})
 	}

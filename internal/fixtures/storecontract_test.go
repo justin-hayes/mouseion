@@ -356,6 +356,10 @@ func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID strin
 	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
 }
 
+func (h *contractHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	return h.store.RecordStudyPrimerChecklistPage(context.Background(), owner, language, sessionID, answer)
+}
+
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
 	return h.store.IntroduceStudyWord(context.Background(), owner, language, now, word)
 }

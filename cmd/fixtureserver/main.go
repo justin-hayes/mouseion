@@ -103,6 +103,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedWaitingStudyMaterialIfRequested(store)
 	seedPrimingIfRequested(store)
 	seedScreeningIfRequested(store)
+	seedChecklistIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
@@ -505,6 +506,20 @@ func seedScreeningIfRequested(store *fixtures.Store) {
 		return
 	}
 	store.SeedScreeningScenario(fixtures.OwnerID)
+}
+
+// seedChecklistIfRequested gives German both Checklist sources at once when the
+// Checklist browser spec asks for it (MOUSEION_FIXTURE_STUDY_CHECKLIST), so its
+// Most-common and Coming-up journeys use disjoint words and one frequency table
+// and stay independent of each other. Every other spec keeps its usual Study
+// state.
+func seedChecklistIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" {
+		return
+	}
+	if err := store.SeedChecklistScenario(fixtures.OwnerID); err != nil {
+		log.Fatalf("seed Checklist scenario: %v", err)
+	}
 }
 
 // seedUnlinkedDocuments gives the Devices page three Unlinked documents: one a

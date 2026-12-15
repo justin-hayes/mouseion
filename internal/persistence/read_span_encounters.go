@@ -36,7 +36,7 @@ func (s *PostgresStore) BookEncounters(ctx context.Context, owner, language, boo
 // of an identity, so it is ignored when the two are compared. Identities with no
 // Encounter are absent. It never changes Study.
 func (s *PostgresStore) IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
-	return identityEncounterStats(ctx, s.pool, owner, identities)
+	return identityEncounterStats(ctx, s.dbtx(), owner, identities)
 }
 
 // LemmaEncounters is what the learner's reading gave every effective vocabulary

@@ -19,6 +19,14 @@ SELECT * FROM study_primer_batch
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND language = sqlc.arg('language')
    AND outcome = 'taken' AND span IS NOT NULL;
 
+-- name: LockStudyPrimerSession :one
+-- One named Primer session locked for a Checklist page confirmation, so its
+-- cards are confirmed against one state (ADR 0191 §3, §8).
+SELECT * FROM study_primer_batch
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND language = sqlc.arg('language')
+   AND outcome = 'taken' AND span IS NOT NULL
+ FOR UPDATE;
+
 -- name: InsertStudyPrimerCard :one
 INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position")
 VALUES (sqlc.arg('owner'), sqlc.arg('batch'), sqlc.arg('language'), sqlc.arg('canonical_lemma'), sqlc.arg('upos'),
@@ -63,6 +71,21 @@ UPDATE study_primer_card AS card
        updated_at = sqlc.arg('revealed_at')::timestamptz
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
    AND card.got_it_at IS NULL AND card.first_answer IS DISTINCT FROM 'already-known';
+
+-- name: RecordStudyPrimerChecklistCard :execrows
+-- Confirms one card on a Coming-up Checklist page (ADR 0191 §3, §8): marks it
+-- checked and, when the learner left it Already known, writes the pre-screen
+-- first answer and its time. A card already checked changes no row. already_known
+-- is false for Not yet and Discard; Discard wins over Not yet at the caller.
+UPDATE study_primer_card AS card
+   SET checked_at = sqlc.arg('checked_at')::timestamptz,
+       first_answer = CASE WHEN sqlc.arg('already_known')::boolean THEN 'already-known' ELSE card.first_answer END,
+       first_answered_at = CASE WHEN sqlc.arg('already_known')::boolean
+                                THEN COALESCE(card.first_answered_at, sqlc.arg('checked_at')::timestamptz)
+                                ELSE card.first_answered_at END,
+       updated_at = sqlc.arg('checked_at')::timestamptz
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.batch_id = sqlc.arg('batch')
+   AND card.language = sqlc.arg('language') AND card.checked_at IS NULL;
 
 -- name: ListStudyPrimerAlreadyKnownIdentities :many
 -- The given words whose Primer card first answer is Already known: the raw

@@ -268,6 +268,33 @@ func TestSeedScreeningIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedChecklistIfRequested(t *testing.T) {
+	t.Run("seeds both Checklist sources with disjoint words", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "1")
+		store := fixtures.NewStore()
+		seedChecklistIfRequested(store)
+		candidates, err := store.ListStudyScreeningCandidates(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		lemmas := make([]string, 0, len(candidates))
+		for _, candidate := range candidates {
+			lemmas = append(lemmas, candidate.CanonicalLemma)
+		}
+		require.Subset(t, lemmas, []string{"tisch", "fenster"})
+		signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+		require.NoError(t, err)
+		require.NotEmpty(t, signals.Words)
+		assert.InDelta(t, 3.4, store.StudyFrequencyTable("de")["garten"], 1e-9, "one table covers both sets")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "")
+		store := fixtures.NewStore()
+		seedChecklistIfRequested(store)
+		signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+		require.NoError(t, err)
+		assert.Empty(t, signals.Words)
+	})
+}
+
 func TestSeedStudyEvidence(t *testing.T) {
 	store := fixtures.NewStore()
 	seedStudyEvidence(store)

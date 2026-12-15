@@ -1699,6 +1699,9 @@ type Querier interface {
 	// Takes the planner's transaction-scoped advisory lock on the caller's
 	// transaction. The lock releases when the transaction ends.
 	LockStudyPlannerTrigger(ctx context.Context, lockKey string) error
+	// One named Primer session locked for a Checklist page confirmation, so its
+	// cards are confirmed against one state (ADR 0191 §3, §8).
+	LockStudyPrimerSession(ctx context.Context, arg LockStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
@@ -1794,6 +1797,11 @@ type Querier interface {
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
 	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
+	// Confirms one card on a Coming-up Checklist page (ADR 0191 §3, §8): marks it
+	// checked and, when the learner left it Already known, writes the pre-screen
+	// first answer and its time. A card already checked changes no row. already_known
+	// is false for Not yet and Discard; Discard wins over Not yet at the caller.
+	RecordStudyPrimerChecklistCard(ctx context.Context, arg RecordStudyPrimerChecklistCardParams) (int64, error)
 	RefreshAnalysisCorpusStatistics(ctx context.Context) error
 	// Registers a document the KOReader plugin saw, without a push. A new row holds
 	// the plugin's title and authors and the registering Device; an existing row

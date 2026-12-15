@@ -226,10 +226,104 @@ VALUES ($1, $2, 'de', 'hund', 'NOUN', $3, 0, $4, $5, $6)`, owner.ID, batch.ID, m
 	var cards int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
 	require.Equal(t, 1, cards)
+
+	// checked_at is nullable and maps to a zero time, and a stored checked_at
+	// reads back (ADR 0191 §3, §8).
+	read, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", batch.ID)
+	require.NoError(t, err)
+	require.Len(t, read, 1)
+	assert.True(t, read[0].CheckedAt.IsZero(), "a pre-migration row has a null checked_at")
+	checked := now.Truncate(time.Microsecond).Add(time.Minute)
+	_, err = store.Pool().Exec(ctx, `UPDATE study_primer_card SET checked_at=$3 WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID, checked)
+	require.NoError(t, err)
+	read, err = store.StudyPrimerSessionCards(ctx, owner.ID, "de", batch.ID)
+	require.NoError(t, err)
+	require.Len(t, read, 1)
+	assert.True(t, checked.Equal(read[0].CheckedAt), "a set checked_at is read back")
+
 	_, err = store.Pool().Exec(ctx, `DELETE FROM study_primer_batch WHERE owner_id=$1 AND id=$2`, owner.ID, batch.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
 	assert.Zero(t, cards, "a session's cards leave with it")
+}
+
+// TestStudyPrimerChecklistConfirmRejectsBadInput holds the confirmation's
+// transaction boundaries and errors (ADR 0191 §3, §8): an empty page writes
+// nothing, a missing/foreign/wrong-language session and a card outside the
+// session are ErrNotFound with no writes, a repeated card ID or an already
+// checked card is ErrStudyStale, and a valid page confirms.
+func TestStudyPrimerChecklistConfirmRejectsBadInput(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	store.WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+	owner, err := store.CreateUser(ctx, "primer-checklist-confirm")
+	require.NoError(t, err)
+	other, err := store.CreateUser(ctx, "primer-checklist-other")
+	require.NoError(t, err)
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	hund := domain.WordItem("de", "hund", "NOUN", "")
+	ready := func(item domain.StudyItem) string {
+		id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, item)
+		require.NoError(t, err)
+		require.True(t, created)
+		require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, id, domain.StudyMaterialReadyContent{
+			BookID: uuid.NewString(), AnalysisRunID: uuid.NewString(), CorpusID: uuid.NewString(),
+			Sentence: "Das Haus steht.", TargetWord: "Haus", Gloss: "house", SentenceTranslation: "The house stands.",
+		}))
+		return id
+	}
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	session, err := store.StartStudyPrimerSession(ctx, owner.ID, "de", domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus, MaterialID: ready(haus)}, {StudyItem: hund, MaterialID: ready(hund)},
+	})
+	require.NoError(t, err)
+	cards, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	checked := func() []domain.StudyPrimerCard {
+		t.Helper()
+		stored, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+		require.NoError(t, err)
+		return stored
+	}
+
+	skipped, err := store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, domain.StudyPrimerChecklistAnswer{})
+	require.NoError(t, err)
+	assert.Zero(t, skipped, "an empty page writes nothing")
+
+	page := domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now}
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", "not-a-uuid", page)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "it", session.ID, page)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its language")
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, other.ID, "de", session.ID, page)
+	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its learner")
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{cards[0].ID, uuid.NewString()}, AnsweredAt: now,
+	})
+	require.ErrorIs(t, err, domain.ErrNotFound, "a card outside the session rejects the page")
+	for _, card := range checked() {
+		assert.True(t, card.CheckedAt.IsZero(), "a rejected page rolls back every write")
+	}
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{cards[0].ID, cards[0].ID}, AnsweredAt: now,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a repeated card ID rejects the page")
+	for _, card := range checked() {
+		assert.True(t, card.CheckedAt.IsZero())
+	}
+
+	skipped, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{cards[0].ID}, AnsweredAt: now,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, skipped)
+	stored := checked()
+	assert.True(t, now.Equal(stored[0].CheckedAt))
+	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, stored[0].FirstAnswer)
+	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, page)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an already-checked card rejects the page")
 }
 
 // TestStudyPrimerCardRecordsReadTheRetirement holds the card read Primer

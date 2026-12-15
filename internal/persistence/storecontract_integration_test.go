@@ -538,6 +538,10 @@ func (h *postgresHarness) StudyPrimerSessionCards(owner, language, batchID strin
 	return h.store.StudyPrimerSessionCards(h.ctx, owner, language, batchID)
 }
 
+func (h *postgresHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	return h.store.RecordStudyPrimerChecklistPage(h.ctx, owner, language, sessionID, answer)
+}
+
 func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {
 	return h.store.DeclineStudyBatch(h.ctx, owner, language, studyDay, batchLimit)
 }

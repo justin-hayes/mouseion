@@ -356,6 +356,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error)
 	StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error)
+	// RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page in
+	// one transaction: checked_at on every posted word, the pre-screen first
+	// answer for Already known, the identity-keyed discard for Discard, and
+	// Not yet left unanswered; stale posted words are skipped and counted.
+	RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error)
 }
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the

@@ -1084,6 +1084,7 @@ type StudyPrimerCard struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	RevealedAt           pgtype.Timestamptz
+	CheckedAt            pgtype.Timestamptz
 }
 
 type StudyProductionProgress struct {

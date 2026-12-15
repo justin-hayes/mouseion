@@ -64,9 +64,9 @@ and [ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-scree
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
 | **Primer word** | A word coming up in the Current reading that the learner has never met, offered before it is read. A Primer word is not in study and priming writes no Study progress. | Pre-taught word, upcoming word (as a kind of card), warm-up word |
-| **Primer card** | The card for a Primer word: the headword and its New-word reason on the front, the Meaning, part-of-speech and forms line on the back, and never a sentence. Again and Got it answer it. | Preview card, pre-reading card |
-| **Priming** | The Study surface, apart from Today, where the learner meets Primer words in the reading ahead whenever they choose. It has no daily cap and is never part of Today's finish line or Keep going. | Primer batch (retired), pre-reading round, warm-up |
-| **Primer session** | One run of Priming: every Primer word in the span of upcoming reading the learner chose, from their current Reading position. Leaving at any card keeps what was answered; the next session starts afresh from wherever they are then. | Primer batch (retired), batch (a New-word batch), round |
+| **Primer card** | The card for a Primer word in a Primer session's card step: the headword and its New-word reason on the front, the Meaning, part-of-speech and forms line on the back, and never a sentence. Again and Got it answer it; Already known is on the Checklist page. | Preview card, pre-reading card |
+| **Priming** | The former Study surface; the Checklist's Coming up source replaces it, while the old picker still starts the same flow until its redirect arrives. | Primer batch (retired), pre-reading round, warm-up |
+| **Primer session** | One run of Coming up on the Checklist: every Primer word in the span of upcoming reading the learner chose, from their current Reading position, checked on Checklist pages then served as Primer cards. Leaving keeps what was answered; the next session starts afresh from wherever they are then. | Primer batch (retired), batch (a New-word batch), round |
 
 ## Books and acquisition
 
@@ -144,13 +144,14 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 | **Mature** | A word in study whose review interval is at least 21 days. The one claim of knowledge; coverage counts Mature words. | Known, mastered |
 | **In study** | A word Study has introduced and that is not yet Mature. | Learning, enrolled |
 | **Not yet introduced** | A word in a Book that Study has not introduced. | Unknown, new |
-| **Already known** | The answer a learner can give when Study introduces a word, or for a word on a **Checklist page** or **Screening page**. It enters study Mature, and from then on is ordinary. An answer, not a status. | Known, skip, mark as known |
-| **Checklist** | The Study surface, apart from Today, where a learner answers Already known for words from their reading; its landing page is `/{language}/study/checklist` and its Most-common source is live. | Placement test, vocabulary test, bulk import |
+| **Already known** | The answer a learner can give when Study introduces a word, or for a word on a **Checklist page** or **Screening page**. On Most common it enters study Mature; on Coming up it pre-screens the word until it is met in Read text. An answer, not a status. | Known, skip, mark as known |
+| **Checklist** | The Study surface, apart from Today, where a learner answers Already known for words from their reading; its landing page is `/{language}/study/checklist` and its Most-common and Coming-up sources are live. | Placement test, vocabulary test, bulk import |
 | **Checklist page** | Up to 40 words on the Checklist, each starting as Already known, with Not yet and Discard and one Confirm. A page is computed when shown, records the whole page at once and has no undo once confirmed. | Batch, screen, sheet |
 | **Most common** | The Checklist source keeping Screening's rules: the language's most common words met in Read text, most common first, in an Acquiring language with External frequency evidence. Already known makes a word Mature at once. | Common words, frequency deck |
+| **Coming up** | The Checklist source keeping Priming's rules: the Primer words of the reading ahead in the source Book, over a span of about 10, 25 or 60 pages, counted ready or not; a session checks them on Checklist pages then serves Not-yet words as Primer cards with "N of M" progress. | Pre-reading round, warm-up |
 | **Screening** | The Study surface, apart from Today, where a learner answers Already known for many words at a time, most common first, each shown only as its citation headword and part of speech. Only words met in Read text appear. | Placement test, bulk mark as known, vocabulary import, triage |
 | **Screening page** | Up to 40 words on Screening, each starting as Already known. A page is computed when shown and has no undo once confirmed. | Batch, screen, sheet |
-| **Not yet** | The answer on a Checklist page or Screening page for a word the learner does not know or is not sure of. From Most common it claims nothing and removes the word from that source. | Unknown, don't know, skip |
+| **Not yet** | The answer on a Checklist page or Screening page for a word the learner does not know or is not sure of. From Most common it claims nothing and removes the word from that source; from Coming up it goes to the session's card step and stores nothing. | Unknown, don't know, skip |
 | **Corpus** | The analysed Books in Reading in one study language. Study and Concordance draw on all of it. | Library, collection |
 | **Target coverage** | Retired by ADR 0141: the fixed 98% coverage up to which the Current reading's words used to come first among new words. It orders nothing and no screen shows it. | Goal, readiness |
 

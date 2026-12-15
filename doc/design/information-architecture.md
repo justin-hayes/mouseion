@@ -160,15 +160,21 @@ same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
 reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
 apart from Today that merges Screening and Priming; its landing page lists the
-sources the language offers, and **Most common**
+sources the language offers. **Most common**
 (`/{language}/study/checklist/most-common`, confirm
 `POST /study/checklist/most-common/confirm`) checks the most common words met in
-Read text a page at a time. **Screening** (`/{language}/study/screening`) is the
-old surface apart from Today where a learner answers Already known for many
-words at a time, most common first; it and its links keep working until their
-redirects arrive. **Priming** (`/{language}/study/priming`) is the surface apart
-from Today where a learner primes the reading ahead in a Primer session; a
-session's cards are served at `/{language}/study/priming/session?session=…`.
+Read text a page at a time. **Coming up**
+(`/{language}/study/checklist/coming-up`, started by
+`POST /study/checklist/coming-up/start`) checks the reading ahead's Primer words
+on Checklist pages, confirmed at `POST /study/checklist/coming-up/confirm`, then
+serves their Primer cards at
+`/{language}/study/checklist/coming-up/session?session=…` (card actions under
+`POST /study/checklist/coming-up/cards/…`). **Screening**
+(`/{language}/study/screening`) is the old surface apart from Today where a
+learner answers Already known for many words at a time, most common first; it
+and its links keep working until their redirects arrive. **Priming**
+(`/{language}/study/priming`) is the old picker; starting it runs the Coming-up
+flow and its session address goes to the Coming-up picker.
 It is entered from the language's Study page or its card on the Study overview.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
@@ -253,9 +259,11 @@ Study (/study)
     Today and the Study session (/{language}/study)
     Checklist (/{language}/study/checklist)
         Checklist Most common (/{language}/study/checklist/most-common)
+        Checklist Coming up (/{language}/study/checklist/coming-up)
+            Coming-up session (/{language}/study/checklist/coming-up/session?session=…)
     Screening (/{language}/study/screening)
     Priming (/{language}/study/priming)
-        Primer session (/{language}/study/priming/session?session=…)
+        Primer session (/{language}/study/priming/session?session=… redirects to the Coming-up picker)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)

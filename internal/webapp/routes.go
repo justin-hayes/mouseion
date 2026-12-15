@@ -64,11 +64,26 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.perLanguage(pageKindStudyChecklist, h.studyChecklist)
 	h.perLanguage(pageKindStudyChecklistMostCommon, h.studyChecklistMostCommon)
+	h.perLanguage(pageKindStudyChecklistComingUp, h.studyChecklistComingUp)
+	h.perLanguage(pageKindStudyChecklistComingUpSession, h.studyChecklistComingUpSession)
 	h.perLanguage(pageKindStudyScreening, h.studyScreening)
 	h.perLanguage(pageKindStudyPriming, h.studyPriming)
 	h.perLanguage(pageKindStudyPrimingSession, h.studyPrimingSession)
+	h.mux.Handle("POST /study/checklist/coming-up/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.startStudyChecklistComingUp(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/checklist/coming-up/confirm", h.user(http.HandlerFunc(h.confirmStudyChecklistComingUp)))
+	h.mux.Handle("POST /study/checklist/coming-up/cards/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.answerStudyChecklistComingUpCard(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/checklist/coming-up/cards/reveals", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.revealStudyChecklistComingUpCard(h.services.Store.Study, w, r)
+	})))
+	h.mux.Handle("POST /study/checklist/coming-up/cards/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.discardStudyChecklistComingUpCard(h.services.Store.Study, w, r)
+	})))
 	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.startStudyPrimerSession(h.services.Store.Study, w, r)
+		h.startStudyChecklistComingUp(h.services.Store.Study, w, r)
 	})))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)
@@ -86,16 +101,14 @@ func (h *Handler) registerStudyRoutes() {
 		h.declineStudyBatch(h.services.Store.Study, w, r)
 	})))
 	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.answerPrimerCard(h.services.Store.Study, w, r)
+		h.answerStudyChecklistComingUpCard(h.services.Store.Study, w, r)
 	})))
 	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.revealStudyPrimerCard(h.services.Store.Study, w, r)
+		h.revealStudyChecklistComingUpCard(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.undoPreScreenStudyPrimerCard(h.services.Store.Study, w, r)
-	})))
+	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(h.retiredPrimerAlreadyKnownUndo)))
 	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.discardStudyPrimerCard(h.services.Store.Study, w, r)
+		h.discardStudyChecklistComingUpCard(h.services.Store.Study, w, r)
 	})))
 	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.gradeStudyCard(h.services.Store.Study, w, r)

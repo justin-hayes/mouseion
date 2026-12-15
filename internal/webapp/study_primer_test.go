@@ -57,6 +57,16 @@ type primerStudyStore struct {
 	discardedCard string
 	discarded     domain.StudyDiscard
 	discardErr    error
+
+	checklistSession string
+	checklistAnswer  domain.StudyPrimerChecklistAnswer
+	checklistSkipped int
+	checklistErr     error
+}
+
+func (s *primerStudyStore) RecordStudyPrimerChecklistPage(_ context.Context, _, _, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	s.checklistSession, s.checklistAnswer = sessionID, answer
+	return s.checklistSkipped, s.checklistErr
 }
 
 func (s *primerStudyStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
@@ -218,72 +228,84 @@ func primerCSRFCookie() *http.Cookie {
 	return &http.Cookie{Name: csrfCookie, Value: strings.Repeat("x", 32), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
 }
 
-// TestStudyPrimerCardIsTheWordAndItsNotes renders a Primer card's Gloss-only
-// view: headword with article, reason, Gloss, part-of-speech and forms line,
-// and never the material's sentence, translation, encounter line or Book.
-func TestStudyPrimerCardIsTheWordAndItsNotes(t *testing.T) {
+// renderComingUpCardStep renders one Coming-up card step directly.
+func renderComingUpCardStep(t *testing.T, view studyPageView) string {
+	t.Helper()
+	var body bytes.Buffer
+	require.NoError(t, StudyChecklistComingUpCardStep("csrf", view).Render(t.Context(), &body))
+	return body.String()
+}
+
+// TestStudyChecklistComingUpCardStepIsTheWordAndItsNotes renders the card
+// step's Primer card: headword with article, reason, Gloss, part-of-speech and
+// forms line, never the material's sentence, translation, encounter line or
+// Book; the new Checklist actions carry the session and never offer Already
+// known (ADR 0191 §6).
+func TestStudyChecklistComingUpCardStepIsTheWordAndItsNotes(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerSessionID: "session-1",
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: true,
+			CardID: "card-1", BatchID: "session-1", ShowAnswer: false, OfferAlreadyKnown: true,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
 			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
 			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
 		},
-		PrimerBatch: &studyBatchProgressView{Total: 10, Current: true},
 	}
-	page := renderStudyPage(t, view)
+	page := renderComingUpCardStep(t, view)
 
 	for _, shown := range []string{
 		`id="study-primer-headword"`, `>der Tisch<`, `Coming up 12× in <em lang="de">Study reading</em>`,
 		`id="study-primer-gloss"`, `>table<`, `id="study-primer-pos"`, `>Noun<`, `der Tisch, die Tische`,
-		`action="/study/primer/grades"`, `study-grade--again`, `study-grade--got-it`,
-		`action="/study/primer/discards"`, `id="study-primer-discard"`,
+		`action="/study/checklist/coming-up/cards/grades"`, `study-grade--again`, `study-grade--got-it`,
+		`action="/study/checklist/coming-up/cards/discards"`, `id="study-primer-discard"`,
+		`action="/study/checklist/coming-up/cards/reveals"`,
 		`Never study <strong lang="de">Tisch</strong> (noun)<span class="sr-only"> everywhere</span>`,
 		`<div class="study-card__back" data-study-answer hidden>`, `Show answer`,
-		`data-study-primer-already-known`, `id="study-primer-already-known"`, `value="already-known"`,
-		`name="turned" value="0"`,
+		`name="session" value="session-1"`,
 	} {
 		assert.Contains(t, page, shown)
 	}
 	for _, hidden := range []string{
 		"study-card__sentence", "study-card__translation", "data-study-encounters", ">From <",
 		"Something wrong with this card?",
+		"data-study-primer-already-known", `id="study-primer-already-known"`, `value="already-known"`,
+		`id="study-pre-screened"`, `name="turned"`,
 	} {
-		assert.NotContains(t, page, hidden, "a Primer card carries %q", hidden)
+		assert.NotContains(t, page, hidden, "a Coming-up card carries %q", hidden)
 	}
 }
 
-// TestStudyPrimerCardOffersAlreadyKnownOnlyOnTheFront holds ADR 0190 §5: the
-// recognition claim is offered before the Gloss is shown and never after, and
-// the forms carry the rendered side so the handler refuses a turned one.
-func TestStudyPrimerCardOffersAlreadyKnownOnlyOnTheFront(t *testing.T) {
+// TestStudyChecklistComingUpCardStepNeverOffersAlreadyKnown holds ADR 0191 §6:
+// before or after reveal, and on a repeat front, the card offers no Already
+// known and no pre-screen undo; the repeat still shows Discard and reveal.
+func TestStudyChecklistComingUpCardStepNeverOffersAlreadyKnown(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
-		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: true, OfferAlreadyKnown: true,
-			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
-		},
-		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
+	for name, showAnswer := range map[string]bool{"front": false, "revealed": true, "again repeat": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			view := studyPageView{
+				Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+				PrimerSessionID: "session-1",
+				PrimerCard: &studyPrimerCardView{
+					CardID: "card-1", BatchID: "session-1", ShowAnswer: showAnswer, OfferAlreadyKnown: true,
+					Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
+				},
+			}
+			page := renderComingUpCardStep(t, view)
+			assert.NotContains(t, page, `study-primer-already-known`)
+			assert.NotContains(t, page, `study-pre-screened`)
+			assert.NotContains(t, page, `value="already-known"`)
+			if showAnswer {
+				assert.NotContains(t, page, `data-study-answer hidden`, "a revealed back stays shown")
+				assert.Contains(t, page, `id="study-primer-gloss"`)
+			} else {
+				assert.Contains(t, page, `id="study-primer-discard-front"`, "the front still offers Discard")
+				assert.Contains(t, page, `action="/study/checklist/coming-up/cards/reveals"`)
+			}
+		})
 	}
-	page := renderStudyPage(t, view)
-
-	assert.NotContains(t, page, `id="study-primer-already-known"`, "a turned card does not offer Already known")
-	assert.Contains(t, page, `name="turned" value="1"`, "the rendered answer side is carried by the forms")
-
-	repeat := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
-		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "batch-1", ShowAnswer: false, OfferAlreadyKnown: false,
-			Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
-		},
-		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
-	}
-	repeatPage := renderStudyPage(t, repeat)
-	assert.NotContains(t, repeatPage, `id="study-primer-already-known"`, "an Again repeat does not offer the claim again")
-	assert.Contains(t, repeatPage, `id="study-primer-discard-front"`, "the repeat still offers Discard")
 }
 
 // TestStudyPrimerCardLoadsItsOwnGlossOnlyView checks the loader reads the
@@ -330,393 +352,280 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "a revealed card does not offer Already known")
 }
 
-// TestStudyPrimerRevealRecordsTheTurn checks the Show answer action posts to the
-// server, which records the turn for a card its session holds (ADR 0190 §5,
-// §10). A form with no session changes nothing.
-func TestStudyPrimerRevealRecordsTheTurn(t *testing.T) {
-	t.Parallel()
-	store := &primerStudyStore{
-		session: domain.StudyPrimerBatch{ID: "session-1"},
-		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
+// checklistCardStepStore is a guarded card-step fake: one checked eligible
+// card with ready material in a taken session.
+func checklistCardStepStore() *primerStudyStore {
+	tisch := primerWord("tisch")
+	return &primerStudyStore{
+		session: domain.StudyPrimerBatch{ID: "session-1", Outcome: domain.StudyPrimerBatchTaken, Span: domain.PrimerSpanDefault},
+		cards: []domain.StudyPrimerCard{{
+			ID: "card-1", BatchID: "session-1", StudyItem: tisch, CheckedAt: primerTestNow,
+		}},
+		signals: domain.StudyPrimerSignals{
+			Source: domain.StudyPrimerSource{BookID: "book-1"},
+			Words:  map[domain.StudyItem]domain.StudyPrimerSignal{tisch: {Count: 2, First: 0}},
+		},
+		todayMaterial: []domain.StudyMaterial{{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"}},
+		material:      map[string]domain.StudyMaterial{"material-1": {ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"}},
+		placement:     domain.StudyPlacement{Tier: domain.StudyTierFrequency},
 	}
-	h := newPrimerTestHandler(nil)
-	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/reveals", strings.NewReader(values.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.AddCookie(primerCSRFCookie())
-		response := httptest.NewRecorder()
-		h.revealStudyPrimerCard(store, response, request)
-		return response
-	}
+}
 
-	response := post(store, url.Values{
+func cardActionPost(t *testing.T, handler func(primerStore, http.ResponseWriter, *http.Request), store *primerStudyStore, path string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(primerCSRFCookie())
+	response := httptest.NewRecorder()
+	handler(store, response, request)
+	return response
+}
+
+// TestStudyChecklistComingUpRevealGuardsAndRecordsTheTurn checks the Show answer
+// action posts to the new card-step route, which records the turn only for a
+// checked card of a session whose Checklist pages are done. A form with no
+// session, an unchecked card, or a session still on its Checklist pages changes
+// nothing (ADR 0191 §3, §6).
+func TestStudyChecklistComingUpRevealGuardsAndRecordsTheTurn(t *testing.T) {
+	t.Parallel()
+	h := newPrimerTestHandler(nil)
+	form := url.Values{
 		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
 		"csrf_token": {strings.Repeat("x", 32)},
-	})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
+	}
+	store := checklistCardStepStore()
+	response := cardActionPost(t, h.revealStudyChecklistComingUpCard, store, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "card-1", store.revealedID)
+	assert.Contains(t, response.Header().Get("Location"), "/de/study/checklist/coming-up/session?session=session-1")
 
-	refused := &primerStudyStore{}
-	response = post(refused, url.Values{
-		"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)},
+	unsessioned := checklistCardStepStore()
+	formNoSession := url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}}
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, unsessioned, "/study/checklist/coming-up/cards/reveals", formNoSession)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"))
+	assert.Empty(t, unsessioned.revealedID)
+
+	unchecked := checklistCardStepStore()
+	unchecked.cards[0].CheckedAt = time.Time{}
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, unchecked, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, unchecked.revealedID, "a card action never bypasses the Checklist pages")
+
+	early := checklistCardStepStore()
+	early.cards = append(early.cards, domain.StudyPrimerCard{
+		ID: "card-2", BatchID: "session-1", StudyItem: primerWord("fenster"),
 	})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Empty(t, refused.revealedID, "a form with no Priming session reveals nothing")
+	early.signals.Words[primerWord("fenster")] = domain.StudyPrimerSignal{Count: 2, First: 1}
+	early.todayMaterial = append(early.todayMaterial, domain.StudyMaterial{ID: "material-2", StudyItem: primerWord("fenster"), State: domain.StudyMaterialReady})
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, early, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, early.revealedID, "the card step has not begun while an unchecked eligible card remains")
+
+	missing := checklistCardStepStore()
+	missing.sessionErr = domain.ErrNotFound
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, missing, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"))
+
+	failed := checklistCardStepStore()
+	failed.revealErr = assert.AnError
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, failed, "/study/checklist/coming-up/cards/reveals", form)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+	readFailure := checklistCardStepStore()
+	readFailure.cardsErr = assert.AnError
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, readFailure, "/study/checklist/coming-up/cards/reveals", form)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
 }
 
 // TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying checks the session's
 // count of the words still being prepared: it drops the words whose pending
 // material was already tried against this Primer source without a passing
-// sentence, and it counts the session ledger's span (ADR 0190 §3, §8).
+// sentence (ADR 0190 §3, §8).
 func TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying(t *testing.T) {
 	t.Parallel()
 	source := domain.StudyPrimerSource{BookID: "book-1"}
 	ready := primerWord("bereit")
 	pending := primerWord("wartend")
 	stopped := primerWord("aufgegeben")
-	store := &primerStudyStore{
-		signals: domain.StudyPrimerSignals{
-			Source: source,
-			Words: map[domain.StudyItem]domain.StudyPrimerSignal{
-				ready: {Count: 2, First: 0}, pending: {Count: 2, First: 1}, stopped: {Count: 2, First: 2},
-			},
-		},
-		todayMaterial: []domain.StudyMaterial{
-			{ID: "material-ready", StudyItem: ready, State: domain.StudyMaterialReady},
-			{ID: "material-pending", StudyItem: pending, State: domain.StudyMaterialPending},
-			{
-				ID: "material-stopped", StudyItem: stopped, State: domain.StudyMaterialPending,
-				ReadingEvidenceFingerprint: domain.StudyPrimerSourceFingerprint(source),
-			},
+	words := []domain.StudyPrimerWord{
+		{StudyItem: ready, Ready: true},
+		{StudyItem: pending, Ready: false},
+		{StudyItem: stopped, Ready: false},
+	}
+	material := []domain.StudyMaterial{
+		{ID: "material-ready", StudyItem: ready, State: domain.StudyMaterialReady},
+		{ID: "material-pending", StudyItem: pending, State: domain.StudyMaterialPending},
+		{
+			ID: "material-stopped", StudyItem: stopped, State: domain.StudyMaterialPending,
+			ReadingEvidenceFingerprint: domain.StudyPrimerSourceFingerprint(source),
 		},
 	}
-	h := newPrimerTestHandler(nil)
-
-	preparing, err := h.studyPrimerPreparing(t.Context(), store, "owner", "de", domain.PrimerSpanLong)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, preparing, "only the word the lane can still prepare counts")
-	assert.Equal(t, domain.PrimerSpanLong, store.signalsSpan, "the session ledger's span is counted")
+	assert.Equal(t, 1, studyPrimerPreparingCount(words, material, source),
+		"only the word the lane can still prepare counts")
 }
 
 // TestStudyPrimerAnswerRecordsTheAnswer checks Again and Got it reach the store
-// with the card's first-answer state.
+// with the card's first-answer state through the guarded card-step action.
 func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 	t.Parallel()
-	store := &primerStudyStore{}
 	h := newPrimerTestHandler(nil)
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"again"}, "csrf_token": {strings.Repeat("x", 32)}}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(primerCSRFCookie())
-	response := httptest.NewRecorder()
-	h.answerPrimerCard(store, response, request)
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "card-1", store.answeredID)
-	assert.Equal(t, domain.StudyGradeAgain, store.answered)
+	for grade, want := range map[string]domain.StudyGrade{"again": domain.StudyGradeAgain, "got-it": domain.StudyGradeGotIt} {
+		store := checklistCardStepStore()
+		form := url.Values{
+			"language": {"de"}, "card": {"card-1"}, "grade": {grade},
+			studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
+		}
+		response := cardActionPost(t, h.answerStudyChecklistComingUpCard, store, "/study/checklist/coming-up/cards/grades", form)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "card-1", store.answeredID)
+		assert.Equal(t, want, store.answered)
+	}
 }
 
-// TestStudyPrimerAlreadyKnownPreScreensTheCard checks the front-only answer
-// reaches the pre-screen write from a Priming session and returns with its Undo
-// offered, while a turned card, a form with no session and a session that does
-// not hold the card are refused without a write (ADR 0190 §5).
-func TestStudyPrimerAlreadyKnownPreScreensTheCard(t *testing.T) {
+// TestStudyPrimerOldAlreadyKnownWritesNothing holds ADR 0191 §6: Already known
+// is answered on the Coming-up Checklist page; the old card grade and old undo
+// record nothing and return to the canonical session.
+func TestStudyPrimerOldAlreadyKnownWritesNothing(t *testing.T) {
 	t.Parallel()
-	store := &primerStudyStore{
-		session: domain.StudyPrimerBatch{ID: "session-1"},
-		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
-	}
 	h := newPrimerTestHandler(nil)
+	store := checklistCardStepStore()
 	form := url.Values{
-		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
+		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"},
 		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
 	}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(primerCSRFCookie())
-	response := httptest.NewRecorder()
-	h.answerPrimerCard(store, response, request)
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "card-1", store.preScreenedID)
-	assert.Empty(t, store.answeredID, "Already known is not a grade")
-	assert.Contains(t, response.Header().Get("Location"), studyPreScreenedParam+"=card-1")
+	response := cardActionPost(t, h.answerStudyChecklistComingUpCard, store, "/study/primer/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", response.Header().Get("Location"))
+	assert.Empty(t, store.answeredID)
+	assert.Empty(t, store.preScreenedID)
 
-	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(values.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.AddCookie(primerCSRFCookie())
-		response := httptest.NewRecorder()
-		h.answerPrimerCard(store, response, request)
-		return response
-	}
-
-	refused := &primerStudyStore{}
-	response = post(refused, url.Values{
-		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
-		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
-	})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Empty(t, refused.preScreenedID, "a session that does not hold the card takes no Already known")
-
-	response = post(refused, url.Values{
-		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"0"},
+	undo := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(url.Values{
+		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
 		"csrf_token": {strings.Repeat("x", 32)},
-	})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Empty(t, refused.preScreenedID, "Already known is a Priming action, not a Today one")
-	assert.Empty(t, refused.answeredID)
-
-	refused = &primerStudyStore{session: domain.StudyPrimerBatch{ID: "session-1"}, cards: []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}}}
-	response = post(refused, url.Values{
-		"language": {"de"}, "card": {"card-1"}, "grade": {"already-known"}, "turned": {"1"},
-		studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)},
-	})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Empty(t, refused.preScreenedID, "a card the form says is turned takes no Already known")
-	assert.Empty(t, refused.answeredID)
+	}.Encode()))
+	undo.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	undo.AddCookie(primerCSRFCookie())
+	undoResponse := httptest.NewRecorder()
+	h.retiredPrimerAlreadyKnownUndo(undoResponse, undo)
+	require.Equal(t, http.StatusSeeOther, undoResponse.Code)
+	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", undoResponse.Header().Get("Location"))
+	assert.Empty(t, store.clearedID, "the old card-level pre-screen undo writes nothing")
 }
 
-// TestStudyPrimerAlreadyKnownUndoTargetsTheCard checks the immediate Undo from
-// a Priming session that holds the card reaches its own write and keeps the
-// learner on the page, while a form with no session changes nothing.
-func TestStudyPrimerAlreadyKnownUndoTargetsTheCard(t *testing.T) {
+// TestStudyPrimerCardStepLoadsItsOwnGlossOnlyView checks the card step's loader
+// reads the material Gloss, dictionary article and forms line, and reason, with
+// none of the material's sentence.
+func TestStudyPrimerCardStepLoadsItsOwnGlossOnlyView(t *testing.T) {
 	t.Parallel()
+	tisch := primerWord("tisch")
 	store := &primerStudyStore{
-		session: domain.StudyPrimerBatch{ID: "session-1"},
-		cards:   []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1"}},
+		material: map[string]domain.StudyMaterial{"material-1": {
+			ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table",
+			Sentence: "Der Tisch ist aus Holz.", SentenceTranslation: "The table is wooden.", BookID: "book-reading",
+		}},
+		placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 12, BookID: "book-reading"},
 	}
-	h := newPrimerTestHandler(nil)
-	post := func(store *primerStudyStore, values url.Values) *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(values.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.AddCookie(primerCSRFCookie())
-		response := httptest.NewRecorder()
-		h.undoPreScreenStudyPrimerCard(store, response, request)
-		return response
-	}
-
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)}}
-	response := post(store, form)
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "card-1", store.clearedID)
-
-	unsessioned := &primerStudyStore{}
-	response = post(unsessioned, url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Empty(t, unsessioned.clearedID, "the Undo belongs to a Priming session")
-}
-
-// TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard checks the page's Undo offer
-// is read from the query and shown only in the Priming session that holds the
-// card, while the card is still answered Already known and not completed.
-func TestStudyPrimerUndoOfferIsOnlyForAnUndoableCard(t *testing.T) {
-	t.Parallel()
-	store := &primerStudyStore{
-		undoable:     true,
-		undoableCard: domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: primerWord("tisch")},
-	}
-	h := newPrimerTestHandler(nil)
+	lexicon := formsLexicon{entry: enrichment.LexicalEntry{Article: "der", Plural: "Tische"}, found: true}
+	h := newPrimerTestHandler(lexicon)
 	view := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study?pre_screened=card-1", nil)
-	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
-	require.NotNil(t, view.PreScreened)
-	assert.Equal(t, "card-1", view.PreScreened.CardID)
-	assert.Equal(t, "Tisch (noun)", view.PreScreened.Name)
+	card := domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: tisch, MaterialID: "material-1", CheckedAt: primerTestNow}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/checklist/coming-up/session", nil)
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	require.NotNil(t, view.PrimerCard)
+	primer := view.PrimerCard
+	assert.Equal(t, "der Tisch", primer.Headword)
+	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
+	assert.Equal(t, "table", primer.Gloss)
+	assert.Equal(t, "Noun", primer.PartOfSpeech)
+	require.NotNil(t, primer.Reason)
+	assert.Equal(t, 12, primer.Reason.Count)
+	assert.NotContains(t, primer.Gloss, "Holz")
 
-	otherSession := &studyPageView{Language: "de", PrimerSessionID: "session-2"}
-	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", otherSession))
-	assert.Nil(t, otherSession.PreScreened, "the Undo belongs to the session that shows it")
-	unsessioned := &studyPageView{Language: "de"}
-	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", unsessioned))
-	assert.Nil(t, unsessioned.PreScreened, "Today's page no longer offers the Undo")
-
-	store.undoable = false
+	card = domain.StudyPrimerCard{ID: "card-1", BatchID: "session-1", StudyItem: tisch, MaterialID: "material-1", RevealedAt: primerTestNow, CheckedAt: primerTestNow}
 	view = &studyPageView{Language: "de", PrimerSessionID: "session-1"}
-	require.NoError(t, h.loadPreScreenedUndo(request, store, "owner", view))
-	assert.Nil(t, view.PreScreened, "a card that moved on offers no Undo")
-
-	view = &studyPageView{Language: "de", PrimerSessionID: "session-1"}
-	require.NoError(t, h.loadPreScreenedUndo(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, "owner", view))
-	assert.Nil(t, view.PreScreened)
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	assert.True(t, view.PrimerCard.ShowAnswer, "a revealed card keeps its back")
 }
 
-// TestStudyPrimerCardRendersThePreScreenedUndo checks the Undo of an
-// Already-known answer names the word and posts to its own route on the Priming
-// page, where it shows on the next card and on the completion screen, and that
-// Today no longer renders it (ADR 0190 §5).
-func TestStudyPrimerCardRendersThePreScreenedUndo(t *testing.T) {
+// TestStudyPrimerCardStepAnswersAreRefusedWithTheWrongCSRF keeps the actions
+// behind the same form protection as every other Study action.
+func TestStudyPrimerCardStepAnswersAreRefusedWithTheWrongCSRF(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true,
-		PrimerSessionID: "session-1", PrimerSessionTotal: 1,
-		PreScreened: &studyPreScreenedView{CardID: "card-1", Name: "Tisch (noun)"},
-	}
-	var body bytes.Buffer
-	require.NoError(t, StudyPrimingSessionPage(domain.User{Username: "learner"}, "csrf", view).Render(t.Context(), &body))
-	page := body.String()
-
-	for _, shown := range []string{
-		`id="study-pre-screened"`, `action="/study/primer/already-known/undo"`,
-		`name="card" value="card-1"`, `Already known: Tisch (noun).`, `id="study-pre-screened-undo"`,
-	} {
-		assert.Contains(t, page, shown)
-	}
-
-	today := view
-	today.PrimerSessionID, today.PrimerSessionTotal = "", 0
-	assert.NotContains(t, renderStudyPage(t, today), `id="study-pre-screened"`,
-		"Today no longer offers a Primer action")
-}
-
-// TestStudyPrimerCardTakesTheFocusLayout checks a Primer card is the focus
-// layout's card, as a Priming session serves it (ADR 0190 §3).
-func TestStudyPrimerCardTakesTheFocusLayout(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
-		PrimerCard:  &studyPrimerCardView{CardID: "card-1", Headword: "der Tisch", Gloss: "table"},
-		PrimerBatch: &studyBatchProgressView{Total: 1, Current: true},
-	}
-	require.True(t, studyFocused(view))
-	page := renderStudyPage(t, view)
-	assert.Contains(t, page, `id="study-primer-heading"`)
-	assert.Contains(t, page, `id="study-batch-progress"`)
-	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "Today offers no Primer batch")
-}
-
-// TestStudyPrimerAnswersAreRefusedWithTheWrongCSRF keeps the actions behind the
-// same form protection as every other Study action.
-func TestStudyPrimerAnswersAreRefusedWithTheWrongCSRF(t *testing.T) {
-	t.Parallel()
-	store := &primerStudyStore{}
 	h := newPrimerTestHandler(nil)
-	form := url.Values{"language": {"de"}, "card": {"card-1"}, "grade": {"again"}, "csrf_token": {"forged"}}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/grades", strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(primerCSRFCookie())
-	response := httptest.NewRecorder()
-	h.answerPrimerCard(store, response, request)
+	store := checklistCardStepStore()
+	form := url.Values{
+		"language": {"de"}, "card": {"card-1"}, "grade": {"again"},
+		studyPrimerSessionParam: {"session-1"}, "csrf_token": {"forged"},
+	}
+	response := cardActionPost(t, h.answerStudyChecklistComingUpCard, store, "/study/checklist/coming-up/cards/grades", form)
 	assert.Equal(t, http.StatusForbidden, response.Code)
 	assert.Empty(t, store.answeredID)
 }
 
-// TestStudyPrimerDiscardTakesTheWordOutOfTheRestOfTheSession checks a
-// discarded word is not served again from its session, nothing replaces it, and
-// Undo (the discard gone) returns the card where it was.
-func TestStudyPrimerDiscardTakesTheWordOutOfTheRestOfTheSession(t *testing.T) {
-	t.Parallel()
-	tisch, fenster := primerWord("tisch"), primerWord("fenster")
-	store := &primerStudyStore{
-		cards: []domain.StudyPrimerCard{
-			{ID: "card-tisch", BatchID: "session-1", StudyItem: tisch, MaterialID: "material-tisch"},
-			{ID: "card-fenster", BatchID: "session-1", StudyItem: fenster, MaterialID: "material-fenster"},
-		},
-		material: map[string]domain.StudyMaterial{
-			"material-tisch":   {ID: "material-tisch", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"},
-			"material-fenster": {ID: "material-fenster", StudyItem: fenster, State: domain.StudyMaterialReady, Gloss: "window"},
-		},
-		placement: domain.StudyPlacement{Tier: domain.StudyTierFrequency},
-		discards:  []domain.StudyDiscard{{ID: "discard-1", StudyItem: tisch}},
-	}
-	h := newPrimerTestHandler(nil)
-	cards, err := h.loadStudyPrimerSessionCards(t.Context(), store, "owner", "de", "session-1")
-	require.NoError(t, err)
-	card, ok := domain.NextStudyPrimerCard(cards)
-	require.True(t, ok)
-	assert.Equal(t, "card-fenster", card.ID, "the discarded word is not served")
-	total, answered, _ := domain.StudyPrimerBatchProgress(cards, card.ID)
-	assert.Equal(t, 1, total, "the session shrinks; nothing replaces the word")
-	assert.Equal(t, 0, answered)
-
-	// Undo deletes the discard; the card returns to its place in the session.
-	store.discards = nil
-	cards, err = h.loadStudyPrimerSessionCards(t.Context(), store, "owner", "de", "session-1")
-	require.NoError(t, err)
-	card, ok = domain.NextStudyPrimerCard(cards)
-	require.True(t, ok)
-	assert.Equal(t, "card-tisch", card.ID, "Undo restores the card to the session")
-	total, _, _ = domain.StudyPrimerBatchProgress(cards, card.ID)
-	assert.Equal(t, 2, total)
-}
-
-// TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard checks the discard is
-// written by vocabulary identity and redirects to the next card with the Undo
-// offer; a stale or missing card, or a bad request, changes nothing more.
-func TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard(t *testing.T) {
-	t.Parallel()
-	store := &primerStudyStore{discarded: domain.StudyDiscard{ID: "discard-1", StudyItem: primerWord("tisch")}}
-	h := newPrimerTestHandler(nil)
-	post := func(form url.Values) *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/discards", strings.NewReader(form.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.AddCookie(primerCSRFCookie())
-		response := httptest.NewRecorder()
-		h.discardStudyPrimerCard(store, response, request)
-		return response
-	}
-
-	response := post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "card-1", store.discardedCard)
-	assert.Contains(t, response.Header().Get("Location"), "discarded=discard-1", "the next card offers Undo")
-
-	store.discardedCard = ""
-	for _, err := range []error{domain.ErrStudyStale, domain.ErrNotFound} {
-		store.discardErr = err
-		response = post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
-		assert.Equal(t, http.StatusSeeOther, response.Code)
-		assert.NotContains(t, response.Header().Get("Location"), "discarded=", "a refused discard offers no Undo")
-	}
-	store.discardErr = assert.AnError
-	response = post(url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {strings.Repeat("x", 32)}})
-	assert.Equal(t, http.StatusInternalServerError, response.Code, "a failed discard is not silently dropped")
-	store.discardErr = nil
-
-	response = post(url.Values{"language": {"de"}, "csrf_token": {strings.Repeat("x", 32)}})
-	assert.Equal(t, http.StatusBadRequest, response.Code, "a discard with no card is not a discard")
-
-	store.discardedCard = ""
-	forged := url.Values{"language": {"de"}, "card": {"card-1"}, "csrf_token": {"forged"}}
-	response = post(forged)
-	assert.Equal(t, http.StatusForbidden, response.Code)
-	assert.Empty(t, store.discardedCard)
-}
-
-// TestStudyPrimerDiscardUndoIsShownOnTheNextCard checks the next Primer card
-// carries the Undo offer of the discard just made.
+// TestStudyPrimerDiscardUndoIsShownOnTheNextCard checks the next card of the
+// card step carries the shared Discard Undo offer and the session field that
+// returns Undo to the canonical session.
 func TestStudyPrimerDiscardUndoIsShownOnTheNextCard(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+	view := studyChecklistComingUpSessionView{Page: studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true,
+		PrimerSessionID: "session-1", PrimerSessionTotal: 2,
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-2", BatchID: "batch-1",
+			CardID: "card-2", BatchID: "session-1",
 			Headword: "Fenster", Gloss: "window", PartOfSpeech: "Noun",
 			DiscardName: "Fenster", DiscardPartOfSpeech: "noun",
 		},
 		Discarded: &studyDiscardedView{DiscardID: "discard-1", Name: "Tisch (noun)"},
-	}
-	page := renderStudyPage(t, view)
+	}}
+	var body bytes.Buffer
+	require.NoError(t, StudyChecklistComingUpSession(domain.User{Username: "learner"}, "csrf", view).Render(t.Context(), &body))
+	page := body.String()
 	assert.Contains(t, page, `id="study-discarded"`)
 	assert.Contains(t, page, `action="/study/discards/discard-1/undo"`)
 	assert.Contains(t, page, `Discarded Tisch (noun) everywhere.`)
+	assert.Contains(t, page, `name="session" value="session-1"`, "Undo returns to the canonical session")
 	assert.Contains(t, page, `id="study-primer-headword"`, "the Undo offer sits above the next card")
 }
 
-// TestStudyPrimerDiscardReadFailure keeps a failed discard read from serving a
-// session that would offer a discarded word.
-func TestStudyPrimerDiscardReadFailure(t *testing.T) {
+// TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard checks the discard is
+// written through the guarded card-step action and redirects to the canonical
+// session with the Undo offer; a stale or missing card changes nothing more.
+func TestStudyPrimerDiscardHandlerOffersUndoOnTheNextCard(t *testing.T) {
 	t.Parallel()
-	store := &primerStudyStore{
-		cards:       []domain.StudyPrimerCard{{ID: "card-1", BatchID: "session-1", StudyItem: primerWord("tisch")}},
-		discardsErr: assert.AnError,
-	}
 	h := newPrimerTestHandler(nil)
-	_, err := h.loadStudyPrimerSessionCards(t.Context(), store, "owner", "de", "session-1")
-	require.ErrorIs(t, err, assert.AnError)
+	post := func(store *primerStudyStore, form url.Values) *httptest.ResponseRecorder {
+		return cardActionPost(t, h.discardStudyChecklistComingUpCard, store, "/study/checklist/coming-up/cards/discards", form)
+	}
+	form := url.Values{
+		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
+		"csrf_token": {strings.Repeat("x", 32)},
+	}
+	store := checklistCardStepStore()
+	store.discarded = domain.StudyDiscard{ID: "discard-1", StudyItem: primerWord("tisch")}
+	response := post(store, form)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "card-1", store.discardedCard)
+	assert.Contains(t, response.Header().Get("Location"), "/de/study/checklist/coming-up/session?")
+	assert.Contains(t, response.Header().Get("Location"), "discarded=discard-1", "the next card offers Undo")
 
-	store.cardsErr = assert.AnError
-	_, err = h.loadStudyPrimerSessionCards(t.Context(), store, "owner", "de", "session-1")
-	require.ErrorIs(t, err, assert.AnError, "a failed card read serves nothing")
+	for _, err := range []error{domain.ErrStudyStale, domain.ErrNotFound} {
+		store = checklistCardStepStore()
+		store.discardErr = err
+		response = post(store, form)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.NotContains(t, response.Header().Get("Location"), "discarded=", "a refused discard offers no Undo")
+	}
+	store = checklistCardStepStore()
+	store.discardErr = assert.AnError
+	response = post(store, form)
+	assert.Equal(t, http.StatusInternalServerError, response.Code, "a failed discard is not silently dropped")
+
+	store = checklistCardStepStore()
+	response = post(store, url.Values{"language": {"de"}, studyPrimerSessionParam: {"session-1"}, "csrf_token": {strings.Repeat("x", 32)}})
+	assert.Equal(t, http.StatusBadRequest, response.Code, "a discard with no card is not a discard")
+	assert.Empty(t, store.discardedCard)
 }
 
 // TestPrimerSpanSelectionPropagatesCandidateReadFailure ensures a candidate

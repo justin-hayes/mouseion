@@ -27,10 +27,17 @@ const (
 	// pageKindStudyChecklistMostCommon is the Most common Checklist source,
 	// falling back to the Checklist landing page.
 	pageKindStudyChecklistMostCommon studyLanguagePageKind = "study-checklist-most-common"
-	pageKindStudyScreening           studyLanguagePageKind = "study-screening"
-	pageKindStudyPriming             studyLanguagePageKind = "study-priming"
-	// pageKindStudyPrimingSession is one Primer session's cards, addressed by
-	// the ID starting it returned (ADR 0190 §3).
+	// pageKindStudyChecklistComingUp is the Coming-up Checklist source's span
+	// picker, falling back to the Checklist landing page.
+	pageKindStudyChecklistComingUp studyLanguagePageKind = "study-checklist-coming-up"
+	// pageKindStudyChecklistComingUpSession is one Coming-up session, addressed
+	// by the ID starting it returned; a session's ID does not survive a change
+	// of language.
+	pageKindStudyChecklistComingUpSession studyLanguagePageKind = "study-checklist-coming-up-session"
+	pageKindStudyScreening                studyLanguagePageKind = "study-screening"
+	pageKindStudyPriming                  studyLanguagePageKind = "study-priming"
+	// pageKindStudyPrimingSession is the retired Primer-session address; it
+	// redirects to the Coming-up picker (ADR 0191 §8).
 	pageKindStudyPrimingSession studyLanguagePageKind = "study-priming-session"
 )
 
@@ -48,20 +55,22 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:                   {Path: "corpus", Landing: pageKindConcordance},
-	pageKindConcordance:              {Path: "corpus/concordance", Landing: pageKindConcordance},
-	pageKindSentenceStudy:            {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
-	pageKindStudy:                    {Path: "study", Landing: pageKindStudy},
-	pageKindStudyKeepGoing:           {Path: "study/keep-going", Landing: pageKindStudy},
-	pageKindStudyReports:             {Path: "study/reports", Landing: pageKindStudy},
-	pageKindStudyEvidence:            {Path: "study/evidence", Landing: pageKindStudy},
-	pageKindStudyChecklist:           {Path: "study/checklist", Landing: pageKindStudyChecklist},
-	pageKindStudyChecklistMostCommon: {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
-	pageKindStudyScreening:           {Path: "study/screening", Landing: pageKindStudy},
-	pageKindStudyPriming:             {Path: "study/priming", Landing: pageKindStudy},
-	// A session falls back to the span choice: a session's ID does not survive a
-	// change of language.
-	pageKindStudyPrimingSession: {Path: "study/priming/session", Landing: pageKindStudyPriming},
+	pageKindCorpus:                        {Path: "corpus", Landing: pageKindConcordance},
+	pageKindConcordance:                   {Path: "corpus/concordance", Landing: pageKindConcordance},
+	pageKindSentenceStudy:                 {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
+	pageKindStudy:                         {Path: "study", Landing: pageKindStudy},
+	pageKindStudyKeepGoing:                {Path: "study/keep-going", Landing: pageKindStudy},
+	pageKindStudyReports:                  {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence:                 {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindStudyChecklist:                {Path: "study/checklist", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistMostCommon:      {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistComingUp:        {Path: "study/checklist/coming-up", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistComingUpSession: {Path: "study/checklist/coming-up/session", Landing: pageKindStudyChecklistComingUp},
+	pageKindStudyScreening:                {Path: "study/screening", Landing: pageKindStudy},
+	pageKindStudyPriming:                  {Path: "study/priming", Landing: pageKindStudy},
+	// The retired Primer session falls back to the Coming-up picker: a
+	// session's ID does not survive a change of language.
+	pageKindStudyPrimingSession: {Path: "study/priming/session", Landing: pageKindStudyChecklistComingUp},
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced
