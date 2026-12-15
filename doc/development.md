@@ -15,8 +15,9 @@ How to build, test, and change Mouseion. For running an installation, see the
   `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
   in `nlp/pyproject.toml` stays the package's compatibility range (moving to
   3.14 is its own change; see "Holds" under "Dependency updates")
-- Protobuf compiler 37.x for regenerating the shared contract (`protoc-gen-go`
-  and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
+- Protobuf compiler: `make tools` installs the locked `protoc`, which `make gen`
+  runs (`protoc-gen-go` and `protoc-gen-go-grpc` run from `go.mod` tool
+  directives, with no install step)
 - templ `v0.3.1118` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
@@ -1075,7 +1076,7 @@ changes its line.
 
 | Group | Members | Finish the pull request by |
 | --- | --- | --- |
-| `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Changing the `grpcio-tools` version check in the Makefile's `gen` target and the `Set up protoc` version in `ci.yml` to the new versions, then `make setup` and `make gen`, reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
+| `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Updating the `grpcio-tools` assertion in the Makefile's `gen` target when it moved, then `make setup` and `make gen` (which runs the mise `protoc`), reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
 | `templ` | the `github.com/a-h/templ` module and `TEMPL_VERSION` in the Makefile | Checking the release's minimum Go version against the `go` directive, then `make templ` and committing the regenerated `internal/webapp/*_templ.go`. Until then the build fails on the committed views. |
 | `playwright` | `@playwright/test` and the `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml` | Nothing extra: see [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". |
 | `uv` | `uv` in `mise.toml` | `mise.toml` is now uv's only source of truth; keep `nlp/Dockerfile`'s `uv==` pin equal by hand (see "Manual bumps"). The group rule in `renovate.json5` still names the removed `astral-sh/uv` member and will be cleaned up in a follow-up, so no grouped uv update arrives until then. |
@@ -1138,7 +1139,6 @@ as listed.
 - **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
   of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
   mise update lands:
-  - the `Set up protoc` download in `ci.yml`, for `protoc`.
 
 ### Security alerts and vulnerability fixes
 
