@@ -65,8 +65,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["xx"], `href="/xx/study"`, "and no link to Today")
 }
 
-// Opening the overview is a read: it prepares nothing, records no report or
-// batch offer, and leaves the Last study language alone.
+// Opening the overview is a read: it prepares nothing, records no report,
+// and leaves the Last study language alone.
 func TestStudyOverviewIsReadOnly(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -77,16 +77,15 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 
 	snapshot := func() []int {
 		var counts []int
-		for _, table := range []string{"study_batch_ledger", "study_report", "study_discard", "study_progress", "study_material", "river_job"} {
+		for _, table := range []string{"study_report", "study_discard", "study_progress", "study_material", "river_job"} {
 			var n int
 			require.NoError(t, s.store.Pool().QueryRow(s.ctx, "SELECT count(*) FROM "+table).Scan(&n))
 			counts = append(counts, n)
 		}
 		return counts
 	}
-	var reportEnds, ledgers string
+	var reportEnds string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(r::text, ','), '') FROM study_report r`).Scan(&reportEnds))
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(l::text, ','), '') FROM study_batch_ledger l`).Scan(&ledgers))
 	before := snapshot()
 	require.NoError(t, s.store.SetActiveStudyLanguage(s.ctx, s.owner.ID, "it"))
 	storedBefore, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
@@ -97,11 +96,9 @@ func TestStudyOverviewIsReadOnly(t *testing.T) {
 	}
 
 	assert.Equal(t, before, snapshot(), "opening the overview prepares nothing and records nothing")
-	var reportEndsAfter, ledgersAfter string
+	var reportEndsAfter string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(r::text, ','), '') FROM study_report r`).Scan(&reportEndsAfter))
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT coalesce(string_agg(l::text, ','), '') FROM study_batch_ledger l`).Scan(&ledgersAfter))
 	assert.Equal(t, reportEnds, reportEndsAfter, "reports are not retired")
-	assert.Equal(t, ledgers, ledgersAfter, "no batch offer is recorded")
 	storedAfter, err := s.store.GetStoredActiveStudyLanguage(s.ctx, s.owner.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "it", storedBefore)

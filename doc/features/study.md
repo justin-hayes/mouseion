@@ -497,8 +497,7 @@ way.
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).
   Under Maintaining and Paused a fresh plan holds no new words. The old fixed
   batches of 10, the 3-batch daily cap, the backlog brake, carry-over of taken
-  words, and the batch summary are retired; `study_batch_ledger` is no longer
-  read or written.
+  words, and the batch summary are retired.
 - **Top-up and stale material.** Until the first card of the day is shown,
   Today tops the plan's new words up to the setting from material that has since
   become ready. A planned new word whose material stops being usable before it

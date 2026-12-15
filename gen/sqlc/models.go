@@ -971,16 +971,6 @@ type StudyAlreadyKnownEvent struct {
 	CreatedAt            time.Time
 }
 
-type StudyBatchLedger struct {
-	OwnerID         string
-	Language        string
-	StudyDay        pgtype.Date
-	BatchesTaken    int
-	BatchesDeclined int
-	UpdatedAt       time.Time
-	BatchesOffered  int
-}
-
 type StudyDayPlan struct {
 	ID              string
 	OwnerID         string
