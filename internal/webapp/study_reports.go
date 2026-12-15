@@ -140,7 +140,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
-		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now, studyKeepGoingOf(r.Form))
+		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
 		if err != nil {
 			fail(w, err)
 			return
@@ -187,31 +187,18 @@ const (
 	studyCardDue
 )
 
-// studyCardStateStore is what deciding whether a form may answer a card reads:
-// the learner's Study progress and, for a Keep going form, the Review-context
-// data a Mature word's answer needs.
-type studyCardStateStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	keepGoingReviewStore
-}
-
 // studyCardState says whether the report's card may be answered now: a card due
-// in Today, or, in Keep going, an Early review or a pending same-day repeat,
-// both by definition not due. The reps and the material the card showed are
-// compared by the store, under the word's lock.
-func (h *Handler) studyCardState(r *http.Request, store studyCardStateStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
+// in Today or a pending same-day repeat, both of which Study may serve. The
+// reps and the material the card showed are compared by the store, under the
+// word's lock.
+func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
 	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		return domain.StudyProgress{}, studyCardUnknown, err
-	}
-	keepGoing := studyKeepGoingOf(r.Form)
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
 	if err != nil {
 		return domain.StudyProgress{}, studyCardUnknown, err
 	}
 	for _, item := range progress {
 		if item.ID == progressID {
-			if domain.StudyCardAnswerable(item, keepGoing, readyContexts, now) {
+			if domain.StudyCardAnswerable(item, now) {
 				return item, studyCardDue, nil
 			}
 			return item, studyCardNotDue, nil

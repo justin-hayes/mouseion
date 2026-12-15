@@ -25,65 +25,6 @@ func studyHandlerProgress(t *testing.T, store *fixtures.Store) []domain.StudyPro
 	return progress
 }
 
-// declineStudyHandlerBatch finishes today's plan as a test setup step: it
-// sends the retired batch decline address (which records nothing) and then
-// discards each active planned new-word entry so Today is Done and Keep going
-// is open. Tests asserting the retired route stay unchanged live elsewhere.
-func declineStudyHandlerBatch(t *testing.T, h http.Handler, cookies []*http.Cookie, csrf string) {
-	t.Helper()
-	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"}}
-	response := readingTestRequest(t, h, "/study/batches/decline", form, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	require.Equal(t, "/de/study", response.Header().Get("Location"))
-
-	handler, ok := h.(*Handler)
-	if !ok {
-		return
-	}
-	store, ok := handler.services.Store.Study.(*fixtures.Store)
-	if !ok {
-		return
-	}
-	ctx, owner := t.Context(), fixtures.OwnerID
-	now := handler.now()
-	plan, err := store.GetStudyDayPlan(ctx, owner, "de", domain.StudyDay(now))
-	if err != nil {
-		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
-		plan, err = store.GetStudyDayPlan(ctx, owner, "de", domain.StudyDay(now))
-		require.NoError(t, err)
-	}
-	for _, item := range plan.Items {
-		if item.Kind != domain.StudyDayPlanNewWord || !item.Active() {
-			continue
-		}
-		identity := item.Item
-		identity.Language = "de"
-		var progress domain.StudyProgress
-		progressList, err := store.ListStudyProgress(ctx, owner, "de")
-		require.NoError(t, err)
-		found := false
-		for _, candidate := range progressList {
-			if candidate.ItemKind == identity.ItemKind && candidate.CanonicalLemma == identity.CanonicalLemma &&
-				candidate.UPOS == identity.UPOS && candidate.LexicalDiscriminator == identity.LexicalDiscriminator {
-				progress, found = candidate, true
-				break
-			}
-		}
-		if !found {
-			card, err := store.PresentStudyDayPlanNewWord(ctx, owner, plan.ID, item.ID, now)
-			require.NoError(t, err)
-			progress = card.Progress
-		}
-		discard := url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "progress": {progress.ID},
-			"reps": {strconv.FormatInt(progress.Memory.Reps, 10)}, "material": {progress.MaterialID},
-			"plan_item": {item.ID}, "plan_kind": {string(item.Kind)},
-		}
-		resp := readingTestRequest(t, h, "/study/discards", discard, cookies)
-		require.Equal(t, http.StatusSeeOther, resp.Code)
-	}
-}
-
 // Again on the last due review brings the same card back at once, graded at the
 // time it was given, so Today never waits on an empty page.
 func TestStudyAgainOnTheLastDueReviewServesTheSameCardAgain(t *testing.T) {
@@ -171,7 +112,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothing(t *testing.T) {
 	}
 	for _, path := range []string{"/study/batches/take", "/study/batches/decline"} {
 		response := readingTestRequest(t, h, path, url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"}, "keep-going": {"1"},
+			"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code, path)
 		require.Equal(t, "/de/study", response.Header().Get("Location"), path)

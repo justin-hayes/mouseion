@@ -169,9 +169,8 @@ func TestStudyProductionChoiceExcludeRedirectsAndUndoes(t *testing.T) {
 }
 
 // TestStudyProductionChoiceExcludeFromProductionRestoresIncludeOnUndo proves a
-// Production card's exclude returns to Keep going with an undo token, restores
-// the earlier include, and preserves the card and answer hidden fields on the
-// Undo redirect.
+// Production card's exclude returns to Today with an undo token, restores the
+// earlier include, and preserves the answer hidden field on the Undo redirect.
 func TestStudyProductionChoiceExcludeFromProductionRestoresIncludeOnUndo(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
@@ -182,31 +181,24 @@ func TestStudyProductionChoiceExcludeFromProductionRestoresIncludeOnUndo(t *test
 	require.Equal(t, http.StatusSeeOther, include.Code)
 
 	form := productionChoiceFormFor(card.ID, csrf, "exclude", "production")
-	form.Set("keep-going", "1")
 	response := readingTestRequest(t, h, "/study/production/choices", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	parsed, token := locationToken(t, response.Header().Get("Location"))
-	assert.Equal(t, "/de/study/keep-going", parsed.Path)
+	assert.Equal(t, "/de/study", parsed.Path)
 	assert.Empty(t, parsed.Query().Get("answer"), "a Production form does not reveal a recognition card")
 	require.NotEmpty(t, token)
 
 	undoForm := undoProductionChoiceForm(csrf, token)
-	undoForm.Set("keep-going", "1")
 	undoForm.Set("answer", "1")
-	undoForm.Set("card", card.ID)
-	undoForm.Set("production", "1")
-	undoForm.Set("context_kind", "review-context")
-	undoForm.Set("context_id", "ctx-1")
 	undo := readingTestRequest(t, h, "/study/production/choices/undo", undoForm, cookies)
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	undoURL, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/study/keep-going", undoURL.Path)
+	assert.Equal(t, "/de/study", undoURL.Path)
 	assert.Equal(t, "1", undoURL.Query().Get("answer"))
-	assert.Equal(t, card.ID, undoURL.Query().Get("card"))
-	assert.Equal(t, "1", undoURL.Query().Get("production"))
-	assert.Equal(t, "review-context", undoURL.Query().Get("context_kind"))
-	assert.Equal(t, "ctx-1", undoURL.Query().Get("context_id"))
+	assert.Empty(t, undoURL.Query().Get("card"))
+	assert.Empty(t, undoURL.Query().Get("production"))
+	assert.Empty(t, undoURL.Query().Get("context_kind"))
 	choices, err := store.ListStudyProductionChoices(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, map[domain.StudyItem]domain.StudyProductionChoice{card.StudyItem: domain.StudyProductionInclude}, choices, "Undo restores include")
@@ -355,49 +347,41 @@ func TestStudyProductionChoiceUndoOfferLoadsAndRefuses(t *testing.T) {
 			assert.Nil(t, view.ProductionChoiceUndo, name)
 		}
 	})
-	t.Run("an undoable offer names the word and preserves the rendered card", func(t *testing.T) {
+	t.Run("an undoable offer names the word and preserves the rendered card's answer", func(t *testing.T) {
 		t.Parallel()
 		h := &Handler{services: Services{Store: StoreDependencies{Study: undoOfferStore{record: record, undoable: true}}}}
 		token := sign(t, h)
 		view := &studyPageView{
-			Language: "de", KeepGoing: true,
-			Card: &studyCardView{ProgressID: "p-1"},
+			Language: "de",
+			Card:     &studyCardView{ProgressID: "p-1"},
 		}
 		view.Card.ShowAnswer = true
-		// The incoming URL named another card and answer: the rendered card wins.
-		target := "/de/study/keep-going?card=stale&production=1&context_kind=review-context&context_id=ctx-1&production-undo=" + token
+		// The incoming URL named another answer: the rendered card wins.
+		target := "/de/study?answer=0&production-undo=" + token
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
 		require.NotNil(t, view.ProductionChoiceUndo)
 		assert.Equal(t, token, view.ProductionChoiceUndo.Token)
 		assert.Equal(t, "Haus (noun)", view.ProductionChoiceUndo.Name)
 		assert.True(t, view.ProductionChoiceUndo.Answer)
-		assert.Equal(t, "p-1", view.ProductionChoiceUndo.Card)
-		assert.False(t, view.ProductionChoiceUndo.Production)
-		assert.Empty(t, view.ProductionChoiceUndo.ContextKind)
-		assert.Empty(t, view.ProductionChoiceUndo.ContextID)
 	})
-	t.Run("a rendered Production card preserves its sentence", func(t *testing.T) {
+	t.Run("a rendered Production card preserves its revealed answer", func(t *testing.T) {
 		t.Parallel()
 		h := &Handler{services: Services{Store: StoreDependencies{Study: undoOfferStore{record: record, undoable: true}}}}
 		token := sign(t, h)
 		view := &studyPageView{
-			Language: "de", KeepGoing: true,
+			Language: "de",
 			Production: &studyProductionCardView{
 				ProgressID:  "p-2",
 				ContextKind: "review-context", ContextID: "ctx-2",
 			},
 		}
 		view.Production.ShowAnswer = true
-		target := "/de/study/keep-going?card=stale&production-undo=" + token
+		target := "/de/study?answer=0&production-undo=" + token
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
 		require.NotNil(t, view.ProductionChoiceUndo)
 		assert.True(t, view.ProductionChoiceUndo.Answer)
-		assert.Equal(t, "p-2", view.ProductionChoiceUndo.Card)
-		assert.True(t, view.ProductionChoiceUndo.Production)
-		assert.Equal(t, "review-context", view.ProductionChoiceUndo.ContextKind)
-		assert.Equal(t, "ctx-2", view.ProductionChoiceUndo.ContextID)
 	})
 	t.Run("Today preserves the rendered card's answer", func(t *testing.T) {
 		t.Parallel()
@@ -413,7 +397,6 @@ func TestStudyProductionChoiceUndoOfferLoadsAndRefuses(t *testing.T) {
 		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
 		require.NotNil(t, view.ProductionChoiceUndo)
 		assert.True(t, view.ProductionChoiceUndo.Answer)
-		assert.Empty(t, view.ProductionChoiceUndo.Card)
 	})
 	t.Run("not undoable or another language", func(t *testing.T) {
 		t.Parallel()
@@ -461,15 +444,13 @@ func (s undoOfferStore) StudyProductionChoiceUndoable(context.Context, string, s
 }
 
 // TestStudyProductionChoiceUndoRendersOnEveryPageFlow checks the Undo offer's
-// markup and that Today ordinary, Today focused, Keep going session and Keep
-// going Done all show it.
+// markup on Today's ordinary and focused flows.
 func TestStudyProductionChoiceUndoRendersOnEveryPageFlow(t *testing.T) {
 	t.Parallel()
 	undo := &studyProductionChoiceUndoView{
 		Token: "token-1", Name: "Krieg (noun)", Answer: true,
-		Card: "p-1", Production: true, ContextKind: "review-context", ContextID: "ctx-1",
 	}
-	assertUndoForm := func(t *testing.T, page string, keepGoing bool) {
+	assertUndoForm := func(t *testing.T, page string) {
 		t.Helper()
 		require.Contains(t, page, `id="study-production-choice-undo"`)
 		require.Contains(t, page, `class="study-status"`)
@@ -483,13 +464,9 @@ func TestStudyProductionChoiceUndoRendersOnEveryPageFlow(t *testing.T) {
 		require.Contains(t, page, `id="study-production-choice-undo-button"`)
 		require.Contains(t, page, `class="button button--outline"`)
 		require.Contains(t, page, ">Undo</button>")
-		if keepGoing {
-			require.Contains(t, page, `name="keep-going" value="1"`)
-			require.Contains(t, page, `name="card" value="p-1"`)
-			require.Contains(t, page, `name="production" value="1"`)
-			require.Contains(t, page, `name="context_kind" value="review-context"`)
-			require.Contains(t, page, `name="context_id" value="ctx-1"`)
-		}
+		require.NotContains(t, page, `name="keep-going"`, "Today carries no retired marker")
+		require.NotContains(t, page, `name="card"`)
+		require.NotContains(t, page, `name="production"`)
 	}
 
 	t.Run("Today ordinary", func(t *testing.T) {
@@ -499,35 +476,13 @@ func TestStudyProductionChoiceUndoRendersOnEveryPageFlow(t *testing.T) {
 			ProductionChoiceUndo: undo,
 		}
 		page := renderStudyPage(t, view)
-		assertUndoForm(t, page, false)
-		require.NotContains(t, page, `name="keep-going"`, "Today carries no Keep going marker")
+		assertUndoForm(t, page)
 	})
 	t.Run("Today focused", func(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.ProductionChoiceUndo = undo
 		page := renderStudyPage(t, view)
-		assertUndoForm(t, page, false)
-	})
-	t.Run("Keep going session", func(t *testing.T) {
-		t.Parallel()
-		view := studyPageView{
-			Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
-			Card:                 &studyCardView{ProgressID: "p-1", MaterialID: "m-1"},
-			ProductionChoiceUndo: undo,
-		}
-		view.Card.Headword, view.Card.Gloss = "Krieg", "war"
-		page := renderStudyKeepGoingPage(t, view)
-		assertUndoForm(t, page, true)
-	})
-	t.Run("Keep going Done", func(t *testing.T) {
-		t.Parallel()
-		view := studyPageView{
-			Language: "de", LanguageLabel: "German", Available: true, KeepGoing: true,
-			ProductionChoiceUndo: undo,
-		}
-		page := renderStudyKeepGoingPage(t, view)
-		assertUndoForm(t, page, true)
-		require.Contains(t, page, "Nothing worth studying now")
+		assertUndoForm(t, page)
 	})
 }

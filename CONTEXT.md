@@ -1254,7 +1254,7 @@ Study page and its Done page show one Checklist link with each offered source's
 figures, and its Study overview row links to the Checklist whenever a source is
 offered; no link appears when none is offered. The old page and form addresses
 redirect to the Checklist with the matching source and record nothing. It has
-no daily cap and is never part of Today's finish line or Keep going.
+no daily cap and is never part of Today's finish line.
 _Avoid_: Screening, Screening page, Priming, placement test, vocabulary test, bulk import.
 
 **Checklist page**:
@@ -1294,7 +1294,7 @@ material when first served and keeps it; waiting cards come after ready ones
 with the being-prepared count, and a waiting word whose material cannot be
 prepared (no passing upcoming sentence, or marked unpreparable) leaves the card
 step and its count. It has no daily
-cap and is never part of Today's finish line or Keep going.
+cap and is never part of Today's finish line.
 _Avoid_: Priming, pre-reading round, warm-up, Primer batch.
 
 **Not yet**:
@@ -1412,22 +1412,17 @@ nowhere (ADR 0156).
 _Avoid_: tier (the ordering's internal place), reason line, explanation (the
 Gloss explains the word).
 
-**Keep going**:
-An optional stream a language's Study offers once its Today's daily plan is
-finished. Each item is the one most worth the learner's time next: an Early
-review or a Production card. It no longer introduces new words (planned new
-words belong to Today's plan), and it ends by itself when nothing left is worth
-studying. It is never part of Today's finish line (ADR 0164). While it coexists
-with the daily plan, it does not serve a Production card for a word whose
-Production entry is in today's plan (completed or not), and its answers never
-update plan state; Production progress made in Keep going is kept and
-scheduled.
+**Keep going** (retired):
+The optional stream after Today that served Early reviews and Production cards
+(ADR 0164). Retired by ADR 0193 §10: Today's daily plan is the only Study
+session; its page and form addresses redirect to the language's Today and
+record nothing, and Production progress is kept and scheduled through the plan.
 _Avoid_: extra study, bonus round, review ahead, custom study, session (which
 any Study visit is).
 
-**Early review**:
-A graded review, in Keep going, of a word that is not yet due. It counts as a
-review like any other and moves the word's next due date.
+**Early review** (retired):
+A graded review, in Keep going, of a word that was not yet due (ADR 0164).
+Retired with Keep going by ADR 0193 §10.
 _Avoid_: review ahead, cramming, extra review, practice (ungraded Fluency's
 word).
 
@@ -1504,12 +1499,11 @@ _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
 **Production card**:
-A card, in Today's daily plan and (until it retires) Keep going, that asks the
-learner to produce a word that practises production from a sentence Study has
-shown for it, with the word blanked and the sentence's translation as the cue
-(ADR 0166, ADR 0192). Today serves a planned production-review or
-first-production entry in its focus layout, where it counts in "N left" and
-finishing.
+A card in Today's daily plan that asks the learner to produce a word that
+practises production from a sentence Study has shown for it, with the word
+blanked and the sentence's translation as the cue (ADR 0166, ADR 0192). Today
+serves a planned production-review or first-production entry in its focus
+layout, where it counts in "N left" and finishing.
 _Avoid_: cloze card (names its current shape, not the concept), reverse card,
 recall card (recognition recalls too).
 

@@ -20,7 +20,7 @@ export async function revealInPlace(page: Page, reveal: () => Promise<void>, ans
 }
 
 // finishToday empties Today's plan through its card controls, so the ordinary
-// Done details and Keep going are available.
+// Done details are available.
 export async function finishToday(page: Page) {
   await page.goto('/de/study');
   for (let i = 0; i < 20; i++) {

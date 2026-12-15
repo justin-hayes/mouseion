@@ -273,8 +273,8 @@ type Services struct {
 	// It is required for grading; the FSRS adapter in internal/study is the
 	// implementation.
 	StudyScheduler domain.StudyScheduler
-	// StudyRecaller reports a word's predicted recall, which Keep going reads to
-	// pick the Early review most worth the learner's time. The FSRS adapter in
+	// StudyRecaller reports a word's predicted recall for Study scheduling and
+	// previews. The FSRS adapter in
 	// internal/study implements it alongside StudyScheduler.
 	StudyRecaller domain.StudyRecaller
 	// Dictionary is the imported dictionary a source-evidence word's Study card
@@ -357,7 +357,7 @@ func NewWithError(s Services) (*Handler, error) {
 var loadClassicalCatalog = classical.LoadCatalog
 
 // withDefaults fills the services a handler cannot run without: the clocks,
-// Study availability, the Early review service, and the Classical catalog
+// Study availability, the Study service, and the Classical catalog
 // loaded from the embedded manifest.
 func withDefaults(s Services) (Services, error) {
 	if s.Clock == nil {
