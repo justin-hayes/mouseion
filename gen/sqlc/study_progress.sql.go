@@ -1061,7 +1061,7 @@ func (q *Queries) UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudy
 	return err
 }
 
-const withdrawUnpreparableStudyReintroductions = `-- name: WithdrawUnpreparableStudyReintroductions :execrows
+const withdrawUnpreparableStudyReintroductions = `-- name: WithdrawUnpreparableStudyReintroductions :many
 UPDATE study_progress p
    SET withdrawn_at = $1::timestamptz, updated_at = now(),
        withdrawn_reason = CASE WHEN EXISTS (SELECT 1 FROM study_report r
@@ -1074,6 +1074,7 @@ UPDATE study_progress p
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
    AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
+RETURNING p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator
 `
 
 type WithdrawUnpreparableStudyReintroductionsParams struct {
@@ -1082,15 +1083,42 @@ type WithdrawUnpreparableStudyReintroductionsParams struct {
 	Language string
 }
 
+type WithdrawUnpreparableStudyReintroductionsRow struct {
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
 // A word whose replacement material cannot be prepared has no usable
 // occurrence left: it is withdrawn, with its progress kept. A word whose
 // contexts the learner reported as unsuitable is withdrawn with the reason
 // 'no_suitable_context' (ADR 0135 §3): its other contexts are retired or fail
-// the sentence-quality gate.
-func (q *Queries) WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, withdrawUnpreparableStudyReintroductions, arg.Now, arg.Owner, arg.Language)
+// the sentence-quality gate. The withdrawn identities are returned so the
+// caller can remove their daily plan entries.
+func (q *Queries) WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) ([]WithdrawUnpreparableStudyReintroductionsRow, error) {
+	rows, err := q.db.Query(ctx, withdrawUnpreparableStudyReintroductions, arg.Now, arg.Owner, arg.Language)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []WithdrawUnpreparableStudyReintroductionsRow{}
+	for rows.Next() {
+		var i WithdrawUnpreparableStudyReintroductionsRow
+		if err := rows.Scan(
+			&i.ItemKind,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

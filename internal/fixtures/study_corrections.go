@@ -79,12 +79,16 @@ func (s *Store) SupersedeStudyMaterial(_ context.Context, owner, materialID stri
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it
 // when withdrawn is false. Its progress is kept either way.
-func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID string, withdrawn bool, _ time.Time) error {
+func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID string, withdrawn bool, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.studyProgress {
 		if item := &s.studyProgress[i]; item.OwnerID == owner && item.ID == progressID {
+			changed := item.Withdrawn != withdrawn
 			item.Withdrawn, item.WithdrawnReason = withdrawn, ""
+			if withdrawn && changed {
+				s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
+			}
 			return nil
 		}
 	}
@@ -121,13 +125,15 @@ func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language 
 }
 
 // withdrawUnpreparableLocked withdraws a word whose replacement material cannot
-// be prepared, with the reason "no suitable context left" when its contexts were
-// reported as unsuitable. The caller holds s.mu.
+// be prepared, removing its active plan entries with reason withdrawn, with the
+// reason "no suitable context left" when its contexts were reported as
+// unsuitable. The caller holds s.mu.
 func (s *Store) withdrawUnpreparableLocked(owner string, item *domain.StudyProgress, now time.Time) {
 	item.Withdrawn, item.UpdatedAt = true, now.UTC()
 	if s.hasRetiringReportLocked(owner, item.ID) {
 		item.WithdrawnReason = domain.StudyWithdrawnNoSuitableContext
 	}
+	s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
 }
 
 // StudyOccurrenceLocator completes an occurrence with its locator. A token the

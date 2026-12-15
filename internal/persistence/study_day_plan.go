@@ -293,6 +293,69 @@ func nullableIntPtr(value pgtype.Int4) *int {
 	return &v
 }
 
+// removeStudyDayPlanItemsForIdentityTx marks the word's active entries in the
+// plan for the Study day containing actionAt as removed for reason, in the
+// caller's transaction (ADR 0193 §7). The word's progress row is locked before
+// the plan row, the order every plan mutation follows; a day with no plan has
+// nothing to remove.
+func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	day, err := studyDayDate(domain.StudyDay(actionAt))
+	if err != nil {
+		return err
+	}
+	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
+	if _, err := q.RemoveStudyDayPlanItemsForIdentity(ctx, sqlcgen.RemoveStudyDayPlanItemsForIdentityParams{
+		RemovedAt: actionAt.UTC(), RemovedReason: string(reason), Owner: owner, Language: language, StudyDay: day,
+		ItemKind: identity.ItemKind.String(), CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS),
+		LexicalDiscriminator: identity.LexicalDiscriminator,
+	}); err != nil {
+		return fmt.Errorf("remove study day plan items: %w", err)
+	}
+	return nil
+}
+
+// restoreStudyDayPlanItemsForIdentityTx clears the removal of the word's
+// entries removed for reason in the plan for the Study day containing actionAt,
+// in the caller's transaction (ADR 0193 §7). It restores nothing on a later
+// Study day: an undo next day leaves the old plan as it stands.
+func restoreStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) error {
+	if !domain.SameStudyDay(actionAt, now) {
+		return nil
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	day, err := studyDayDate(domain.StudyDay(actionAt))
+	if err != nil {
+		return err
+	}
+	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
+	if _, err := q.RestoreStudyDayPlanItemsForIdentity(ctx, sqlcgen.RestoreStudyDayPlanItemsForIdentityParams{
+		Owner: owner, Language: language, StudyDay: day,
+		ItemKind: identity.ItemKind.String(), CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS),
+		LexicalDiscriminator: identity.LexicalDiscriminator, RemovedReason: string(reason),
+	}); err != nil {
+		return fmt.Errorf("restore study day plan items: %w", err)
+	}
+	return nil
+}
+
+// studyItemOfPlanIdentity builds a word's Study identity from the stored
+// columns plan and discard rows key it by.
+func studyItemOfPlanIdentity(itemKind, language, canonicalLemma, upos, lexicalDiscriminator string) domain.StudyItem {
+	return domain.StudyItem{
+		ItemKind: studyItemKind(itemKind), Language: language, CanonicalLemma: canonicalLemma,
+		UPOS: domain.UPOS(upos), LexicalDiscriminator: lexicalDiscriminator,
+	}
+}
+
 // RemoveStudyDayPlanItem removes one active incomplete plan entry with its
 // reason, keeping its position and writing no grade.
 func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
@@ -319,6 +382,11 @@ func restoreIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlc
 	if err != nil {
 		return err
 	}
+	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
 	if _, err := q.RestoreIneligibleStudyDayPlanProductionItems(ctx, sqlcgen.RestoreIneligibleStudyDayPlanProductionItemsParams{
 		Owner: owner, Language: language, StudyDay: day,
 		ItemKind: item.ItemKind.String(), CanonicalLemma: item.CanonicalLemma,
@@ -332,12 +400,18 @@ func restoreIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlc
 // removeIneligibleStudyDayPlanProductionItemsTx tombstones every active
 // incomplete Production entry of the word in the Study day's plan.
 func removeIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcgen.Queries, owner, language, studyDay string, item domain.StudyItem, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
 	day, err := studyDayDate(studyDay)
 	if err != nil {
 		return err
 	}
+	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
 	if _, err := q.RemoveIneligibleStudyDayPlanProductionItems(ctx, sqlcgen.RemoveIneligibleStudyDayPlanProductionItemsParams{
-		RemovedAt: now.UTC(), Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day,
+		RemovedAt: now.UTC(), Owner: owner, Language: language, StudyDay: day,
 		ItemKind: item.ItemKind.String(), CanonicalLemma: item.CanonicalLemma,
 		Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
 	}); err != nil {
