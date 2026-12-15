@@ -356,6 +356,11 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error)
 	StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error)
+	// TakeStudyPrimerCardMaterial records the card word's current ready Study
+	// material on a card holding none yet; a card holding material keeps it,
+	// and a word with no current ready material leaves the card waiting. A
+	// missing, foreign or wrong-language card is domain.ErrNotFound.
+	TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error)
 	// RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page in
 	// one transaction: checked_at on every posted word, the pre-screen first
 	// answer for Already known, the identity-keyed discard for Discard, and

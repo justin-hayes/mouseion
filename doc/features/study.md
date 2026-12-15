@@ -440,12 +440,15 @@ coverage.
   soonest first occurrence, then by tier 5's order. The picker's counts and the
   session's selection use this one qualification rule.
 - **A Primer session.** Starting records one taken session with the chosen span
-  and its cards, one per ready qualifying word in rank order; a longer span
-  queues preparation for its unready words. The session first serves its
-  **Checklist pages**: up to 40 cards at a time, each shown as its citation
-  headword with its article where the language has one and its part of speech
-  only, starting Already known with **Not yet** and **Discard** per card and one
-  **Confirm**. Confirming records the page in one transaction: every word gets
+  and its cards, one per qualifying word in rank order, whether or not its Study
+  material is ready; a ready word's row records its material and an unready
+  word's records none. A longer span still queues preparation for its extra
+  unready words in the Primer preparation lane, unchanged. The session first
+  serves its **Checklist pages**: up to 40 cards at a time, each shown as its
+  citation headword with its article where the language has one and its part of
+  speech only, starting Already known with **Not yet** and **Discard** per card
+  and one **Confirm**. Every word in the session is on its Checklist pages,
+  ready or not. Confirming records the page in one transaction: every word gets
   checked; Already known pre-screens the word (its first answer is
   `already-known`, with no Study progress or Already-known event yet); Discard
   applies the existing identity-keyed discard (Discard wins over Not yet); Not
@@ -455,9 +458,15 @@ coverage.
   afresh from the Reading position then.
 - **The card step.** Once no unchecked card is left, the session serves Primer
   cards for its checked words that are not pre-screened, not discarded and not
-  yet Got it, in rank order, with "N of M" progress over them. The front shows
-  the citation headword and the New-word reason; the back shows the Gloss of the
-  word's Study material, the part-of-speech line and the forms line. There is no
+  yet Got it, in rank order, with "N of M" progress over them. A card shows its
+  word's current ready Study material, taken when the card is first served and
+  then kept; a reload keeps the material the card took. Cards still waiting for
+  material are served after every ready card, and the step says how many are
+  being prepared; while only waiting cards are left it shows that count instead
+  of a card. A waiting word whose preparation finds no passing upcoming sentence
+  leaves the card step and its "N of M" count. The front shows the citation
+  headword and the New-word reason; the back shows the Gloss of the word's
+  Study material, the part-of-speech line and the forms line. There is no
   sentence, translation, "Met N×" line or source Book, and Study reports are not
   offered. **Again** brings the card back later in its session; **Got it**
   retires the word for later sessions; **Discard** is offered on both sides with
@@ -734,9 +743,10 @@ when one is ready.
   material has its own lane, every qualifying word within the default span
   (6,000 word tokens) prepared ahead, queued by the same triggers in an
   Acquiring or Maintaining language, and neither lane holds the other's window.
-  Opening a session with a longer span queues the rest of its words. A word with
-  no passing upcoming sentence is not primed and is not marked unpreparable for
-  it.
+  Opening a session with a longer span queues the rest of its words; the lane is
+  otherwise unchanged, so a session's unready words still wait for it. A word
+  with no passing upcoming sentence is not primed and is not marked unpreparable
+  for it; its waiting card leaves the card step.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a batch is taken,

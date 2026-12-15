@@ -1,0 +1,32 @@
+-- A Coming-up session holds every qualifying Primer word in its span, ready or
+-- not (ADR 0191 §2, §6, §8; spec #4084, ticket #4089). A card whose word's
+-- Study material was not ready when the session started records no material;
+-- its material is set when the card is first served. The foreign key to
+-- study_material stays: a non-null material_id must still name an existing
+-- material of the same owner. Existing rows all have a value, and sessions
+-- older than checked_at are never resumed, so no backfill is needed.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one column's NOT NULL constraint is dropped on study_primer_card;
+-- the table's foreign key and every other column, constraint and index stay.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs in one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 155 from a
+-- failed 156, read schema_migrations: version 155 with dirty = false means 156
+-- never ran, so restart; version 156 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 155` (the
+-- migration before 156), and restart so the migration runs 156 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape surfaces at startup as a Primer-card write failing its
+-- material_id not-null constraint.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration re-narrows material_id and fails while any card holds a null
+-- value, so those rows must be cleared or assigned by hand first if the
+-- sessions may be lost; it is a development convenience, not a supported
+-- production rollback.
+ALTER TABLE public.study_primer_card
+    ALTER COLUMN material_id DROP NOT NULL;

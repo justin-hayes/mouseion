@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -137,10 +138,11 @@ func studyChecklistComingUpSessionPath(language, sessionID string) string {
 
 // startStudyChecklistComingUp records the session the learner started from the
 // Coming-up picker: one taken ledger row with the chosen span, and its cards,
-// every ready qualifying word in rank order. A longer span queues preparation
-// for its unready words once; a session with no ready word is still recorded.
-// It is the one start flow the old Priming picker posts to as well (ADR 0190
-// §3, §8, §10; ADR 0191 §2).
+// every qualifying word in rank order whether or not its material is ready. A
+// ready word records its material and an unready word records none. A longer
+// span queues preparation for its unready words once; a session with no
+// qualifying word is still recorded. It is the one start flow the old Priming
+// picker posts to as well (ADR 0190 §3, §8, §10; ADR 0191 §2, §6).
 func (h *Handler) startStudyChecklistComingUp(store studyPrimingStartStore, w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -189,20 +191,20 @@ func (h *Handler) startStudyChecklistComingUp(store studyPrimingStartStore, w ht
 // studyChecklistComingUpEligible reads the session's currently eligible Primer
 // words for its span, using the one Primer qualification rule. A language with
 // no current source Book has none.
-func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store studyPrimingStore, owner, language string, span int) (map[domain.StudyItem]bool, domain.StudyPrimerSignals, []domain.StudyPrimerWord, []domain.StudyMaterial, error) {
+func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store studyPrimingStore, owner, language string, span int) (map[domain.StudyItem]bool, domain.StudyPrimerSignals, []domain.StudyMaterial, error) {
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
-		return nil, domain.StudyPrimerSignals{}, nil, nil, err
+		return nil, domain.StudyPrimerSignals{}, nil, err
 	}
 	signals, words, material, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, span)
 	if err != nil {
-		return nil, domain.StudyPrimerSignals{}, nil, nil, err
+		return nil, domain.StudyPrimerSignals{}, nil, err
 	}
 	eligible := make(map[domain.StudyItem]bool, len(words))
 	for _, word := range words {
 		eligible[word.StudyItem] = true
 	}
-	return eligible, signals, words, material, nil
+	return eligible, signals, material, nil
 }
 
 // studyChecklistComingUpSession serves /{language}/study/checklist/coming-up/session:
@@ -227,7 +229,7 @@ func (h *Handler) studyChecklistComingUpSession(w http.ResponseWriter, r *http.R
 		fail(w, err)
 		return
 	}
-	eligible, signals, words, material, err := h.studyChecklistComingUpEligible(r.Context(), h.services.Store.Study, owner, language, batch.Span)
+	eligible, signals, material, err := h.studyChecklistComingUpEligible(r.Context(), h.services.Store.Study, owner, language, batch.Span)
 	if err != nil {
 		fail(w, err)
 		return
@@ -236,7 +238,7 @@ func (h *Handler) studyChecklistComingUpSession(w http.ResponseWriter, r *http.R
 		h.renderStudyChecklistComingUpChecklistPage(w, r, language, label, batch, rawCards, eligible)
 		return
 	}
-	h.serveStudyChecklistComingUpCardStep(w, r, owner, language, label, batch, rawCards, words, material, signals)
+	h.serveStudyChecklistComingUpCardStep(w, r, owner, language, label, batch, rawCards, material, signals)
 }
 
 // requireStudyChecklistComingUp checks the language offers Coming up, sending
@@ -285,27 +287,30 @@ func (h *Handler) renderStudyChecklistComingUpChecklistPage(w http.ResponseWrite
 }
 
 // serveStudyChecklistComingUpCardStep renders a session's card step over its
-// checked Not-yet cohort.
-func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *http.Request, owner, language, label string, batch domain.StudyPrimerBatch, rawCards []domain.StudyPrimerCard, words []domain.StudyPrimerWord, material []domain.StudyMaterial, signals domain.StudyPrimerSignals) {
+// checked Not-yet cohort: ready cards before waiting ones, with the count of
+// waiting cards still being prepared, and "N of M" progress over the cohort
+// after dropped waiting words leave it (ADR 0191 §6).
+func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *http.Request, owner, language, label string, batch domain.StudyPrimerBatch, rawCards []domain.StudyPrimerCard, material []domain.StudyMaterial, signals domain.StudyPrimerSignals) {
 	discards, err := h.services.Store.Study.ListStudyDiscards(r.Context(), owner, language)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	cohort := domain.StudyPrimerCardStepCards(rawCards, discards)
+	stepCards := domain.StudyPrimerCardStepCards(rawCards, discards)
+	queue := domain.StudyPrimerCardStepQueue(stepCards, material, signals.Source)
 	view := studyChecklistComingUpSessionView{
 		Skipped: screeningSkipped(r),
 		Page: studyPageView{
 			Language: language, LanguageLabel: label,
 			PrimerSessionID: batch.ID, PrimerSessionSpan: batch.Span, PrimerSessionTotal: len(rawCards),
-			PrimerSessionPreparing: studyPrimerPreparingCount(words, material, signals.Source),
+			PrimerSessionPreparing: len(queue.Waiting),
 		},
 	}
 	if err := h.loadDiscardedOffer(r, owner, &view.Page); err != nil {
 		fail(w, err)
 		return
 	}
-	if err := h.loadStudyChecklistComingUpNextCard(r, owner, &view.Page, cohort); err != nil {
+	if err := h.loadStudyChecklistComingUpNextCard(r, h.services.Store.Study, owner, language, &view.Page, queue); err != nil {
 		fail(w, err)
 		return
 	}
@@ -313,17 +318,39 @@ func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *
 	render(w, r, StudyChecklistComingUpSession(user(r), h.csrf(w, r), view))
 }
 
+// primerCardStepStore is what serving a card step's next card reads: taking a
+// waiting card's material and the card's Gloss (ADR 0191 §6).
+type primerCardStepStore interface {
+	primerCardViewStore
+	TakeStudyPrimerCardMaterial(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error)
+}
+
 // loadStudyChecklistComingUpNextCard fills the card step's card and progress
-// when the cohort has a card to serve.
-func (h *Handler) loadStudyChecklistComingUpNextCard(r *http.Request, owner string, view *studyPageView, cohort []domain.StudyPrimerCard) error {
-	card, ok := domain.NextStudyPrimerCard(cohort)
+// when the queue has a ready card to serve. A ready card with no material yet
+// takes its word's current ready material first, recorded on its row in the
+// same request (ADR 0191 §6).
+func (h *Handler) loadStudyChecklistComingUpNextCard(r *http.Request, store primerCardStepStore, owner, language string, view *studyPageView, queue domain.StudyPrimerCardQueue) error {
+	card, ok := domain.NextStudyPrimerCard(queue.Ready)
 	if !ok {
 		return nil
 	}
-	if err := h.loadStudyPrimerCard(r, h.services.Store.Study, owner, view, card); err != nil {
+	if card.MaterialID == "" {
+		taken, err := store.TakeStudyPrimerCardMaterial(r.Context(), owner, language, card.ID, h.now())
+		if err != nil {
+			return err
+		}
+		card = taken
+		if card.MaterialID == "" {
+			// The material stopped being ready between read and take; the card
+			// remains waiting.
+			view.PrimerSessionPreparing++
+			return nil
+		}
+	}
+	if err := h.loadStudyPrimerCard(r, store, owner, view, card); err != nil {
 		return err
 	}
-	total, answered, current := domain.StudyPrimerBatchProgress(cohort, card.ID)
+	total, answered, current := domain.StudyPrimerBatchProgress(queue.Cohort, card.ID)
 	view.PrimerBatch = &studyBatchProgressView{Total: total, Answered: answered, Current: current}
 	return nil
 }
@@ -352,24 +379,6 @@ func (h *Handler) studyChecklistComingUpPageView(r *http.Request, language, labe
 		})
 	}
 	return view
-}
-
-// studyPrimerPreparingCount is how many qualifying words in the session's span
-// are still being prepared: the ranked words whose material is not ready and
-// which the lane has not stopped trying against this source (ADR 0190 §3, §8).
-func studyPrimerPreparingCount(words []domain.StudyPrimerWord, material []domain.StudyMaterial, source domain.StudyPrimerSource) int {
-	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
-	for _, item := range material {
-		current[item.StudyItem] = item
-	}
-	preparing := 0
-	for _, word := range words {
-		if word.Ready || domain.StudyPrimerTriedWithoutSentence(current[word.StudyItem], source) {
-			continue
-		}
-		preparing++
-	}
-	return preparing
 }
 
 // confirmStudyChecklistComingUp records a confirmed Coming-up Checklist page in
@@ -590,7 +599,7 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		redirect(w, r, back)
 		return "", false
 	}
-	eligible, _, _, _, err := h.studyChecklistComingUpEligible(r.Context(), store, owner, language, batch.Span)
+	eligible, signals, material, err := h.studyChecklistComingUpEligible(r.Context(), store, owner, language, batch.Span)
 	if err != nil {
 		fail(w, err)
 		return "", false
@@ -604,8 +613,8 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		fail(w, err)
 		return "", false
 	}
-	cohort := domain.StudyPrimerCardStepCards(rawCards, discards)
-	if !slices.ContainsFunc(cohort, func(card domain.StudyPrimerCard) bool { return card.ID == cardID }) {
+	queue := domain.StudyPrimerCardStepQueue(domain.StudyPrimerCardStepCards(rawCards, discards), material, signals.Source)
+	if !slices.ContainsFunc(queue.Ready, func(card domain.StudyPrimerCard) bool { return card.ID == cardID }) {
 		redirect(w, r, back)
 		return "", false
 	}

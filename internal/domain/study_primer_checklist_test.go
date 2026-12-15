@@ -122,6 +122,56 @@ func TestStudyPrimerCardStepCards(t *testing.T) {
 	assert.True(t, current)
 }
 
+// TestStudyPrimerCardStepQueueOrdersReadyBeforeWaitingAndDropsStoppedWords
+// holds the card step's serving rules (ADR 0191 §6): a card that already holds
+// material or whose word has current ready material is ready and comes before
+// every waiting card; a waiting card whose preparation found no passing
+// upcoming sentence (or that cannot be prepared) leaves the prospect and the
+// progress count.
+func TestStudyPrimerCardStepQueueOrdersReadyBeforeWaitingAndDropsStoppedWords(t *testing.T) {
+	t.Parallel()
+	source := StudyPrimerSource{BookID: "book-1", StartOffset: 10}
+	other := StudyPrimerSource{BookID: "book-1", StartOffset: 20}
+	hasMaterial := WordItem("de", "gehalten", "NOUN", "")
+	readyNow := WordItem("de", "bereit", "NOUN", "")
+	waiting := WordItem("de", "wartend", "NOUN", "")
+	stopped := WordItem("de", "aufgegeben", "NOUN", "")
+	unpreparable := WordItem("de", "kaputt", "NOUN", "")
+	none := WordItem("de", "unbekannt", "NOUN", "")
+	cards := []StudyPrimerCard{
+		{ID: "kept", StudyItem: hasMaterial, Position: 0, MaterialID: "material-kept"},
+		{ID: "waiting", StudyItem: waiting, Position: 1},
+		{ID: "stopped", StudyItem: stopped, Position: 2},
+		{ID: "ready", StudyItem: readyNow, Position: 3},
+		{ID: "unpreparable", StudyItem: unpreparable, Position: 4},
+		{ID: "none", StudyItem: none, Position: 5},
+		{ID: "kept-again", StudyItem: hasMaterial, Position: 6, MaterialID: "material-kept"},
+	}
+	material := []StudyMaterial{
+		{ID: "material-other", StudyItem: hasMaterial, State: StudyMaterialPending},
+		{ID: "material-ready", StudyItem: readyNow, State: StudyMaterialReady},
+		{ID: "material-waiting", StudyItem: waiting, State: StudyMaterialPending, ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(other)},
+		{ID: "material-stopped", StudyItem: stopped, State: StudyMaterialPending, ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(source)},
+		{ID: "material-unpreparable", StudyItem: unpreparable, State: StudyMaterialUnpreparable},
+	}
+
+	queue := StudyPrimerCardStepQueue(cards, material, source)
+
+	cids := func(cards []StudyPrimerCard) []string {
+		ids := make([]string, 0, len(cards))
+		for _, card := range cards {
+			ids = append(ids, card.ID)
+		}
+		return ids
+	}
+	assert.Equal(t, []string{"kept", "waiting", "ready", "none", "kept-again"}, cids(queue.Cohort),
+		"dropped waiting cards leave the cohort and its N of M count")
+	assert.Equal(t, []string{"kept", "ready", "kept-again"}, cids(queue.Ready),
+		"cards with taken material and cards whose current material is ready are ready, in order")
+	assert.Equal(t, []string{"waiting", "none"}, cids(queue.Waiting),
+		"cards still being prepared wait, in order")
+}
+
 func TestStudyPrimerQualifyingWordsDropsWordsTriedWithoutSentence(t *testing.T) {
 	t.Parallel()
 	source := StudyPrimerSource{BookID: "book-1", StartOffset: 10}

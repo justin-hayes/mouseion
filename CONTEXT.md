@@ -1258,10 +1258,14 @@ The Checklist source that keeps Priming's rules (ADR 0178, ADR 0190, ADR 0191
 §2): the Primer words of the reading ahead in the source Book, offered in an
 Acquiring or Maintaining modern language, over a chosen span of about 10, 25
 (default) or 60 pages from the Reading position. Its picker shows one count of
-every qualifying Primer word in each span, ready or not. A session checks its
-words on Checklist pages and then serves the Not-yet words as Primer cards in
-rank order with "N of M" progress. It has no daily cap and is never part of
-Today's finish line or Keep going.
+every qualifying Primer word in each span, ready or not. A session holds every
+qualifying word in its span whether or not its Study material is ready, checks
+them on Checklist pages and then serves the Not-yet words as Primer cards in
+rank order with "N of M" progress. A card takes its word's current ready Study
+material when first served and keeps it; waiting cards come after ready ones
+with the being-prepared count, and a waiting word whose preparation finds no
+passing upcoming sentence leaves the card step and its count. It has no daily
+cap and is never part of Today's finish line or Keep going.
 _Avoid_: pre-reading round, warm-up, Primer batch.
 
 **Screening**:
@@ -1339,10 +1343,13 @@ _Avoid_: pre-learning word, pre-read list, preview (an incipit), flashcard.
 **Primer card**:
 The card for a **Primer word** in a **Primer session**'s card step: the word on
 the front, and on the back the Gloss of its **Study material** with its
-grammatical notes, never a sentence. The learner answers Again or Got it, which
-decides only whether the card returns in its session and whether the word is
-primed again in a later one, and may Discard the word; Already known is answered
-on the Checklist page before the card step.
+grammatical notes, never a sentence. The card takes the word's current ready
+Study material when first served and keeps it; a waiting card stands behind
+every ready card until its material arrives, and leaves the step if none will.
+The learner answers Again or Got it, which decides only whether the card
+returns in its session and whether the word is primed again in a later one, and
+may Discard the word; Already known is answered on the Checklist page before
+the card step.
 _Avoid_: preview card, introduction card (a new word's first card).
 
 **Priming**:
@@ -1353,11 +1360,13 @@ source of the Checklist replaces it.
 _Avoid_: Primer batch (retired), pre-reading round, warm-up.
 
 **Primer session**:
-One run of the Checklist's **Coming up** source: its Primer words within the
-span of upcoming reading the learner chose, from their current Reading position.
-The session first serves Checklist pages, then the Not-yet cards as Primer
-cards. The learner may leave at any page or card; what they answered stays
-answered, and the next session starts afresh from wherever they are then.
+One run of the Checklist's **Coming up** source: every qualifying Primer word
+within the span of upcoming reading the learner chose, from their current
+Reading position, whether or not its Study material is ready. The session first
+serves Checklist pages over all of them, then the Not-yet cards as Primer
+cards, ready cards before waiting ones. The learner may leave at any page or
+card; what they answered stays answered, and the next session starts afresh
+from wherever they are then.
 _Avoid_: Primer batch (retired), batch (a New-word batch), Priming, round.
 
 **Pre-screened word**:

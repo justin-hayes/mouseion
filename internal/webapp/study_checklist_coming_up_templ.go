@@ -398,9 +398,9 @@ func StudyChecklistComingUpSession(user domain.User, csrf string, view studyChec
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var17 string
-					templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(primingPreparingText(view.Page.PrimerSessionPreparing))
+					templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(studyChecklistComingUpPreparingText(view.Page.PrimerSessionPreparing))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 106, Col: 105}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 106, Col: 120}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 					if templ_7745c5c3_Err != nil {
@@ -416,7 +416,7 @@ func StudyChecklistComingUpSession(user domain.User, csrf string, view studyChec
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-				} else {
+				} else if view.Page.PrimerSessionPreparing == 0 {
 					templ_7745c5c3_Err = studyChecklistComingUpEnd(view.Page).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -1225,6 +1225,15 @@ func studyChecklistComingUpRevealForm(csrf string, view studyPageView) templ.Com
 	})
 }
 
+// studyChecklistComingUpPreparingText says how many Not-yet cards of the
+// session's card step are still being prepared (ADR 0191 §6).
+func studyChecklistComingUpPreparingText(count int) string {
+	if count == 1 {
+		return "1 being prepared"
+	}
+	return fmt.Sprintf("%d being prepared", count)
+}
+
 // studyChecklistComingUpEnd is the end of a Coming-up session's card step: a
 // session started with no cards says none is ready; one whose cards were all
 // answered, pre-screened or discarded says it is done and offers a fresh start.
@@ -1250,7 +1259,7 @@ func studyChecklistComingUpEnd(view studyPageView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if view.PrimerSessionTotal == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<h2 id=\"study-checklist-coming-up-end-heading\">No words are ready</h2><p id=\"study-checklist-coming-up-empty\">None of the words in this span has its Study material ready yet.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<h2 id=\"study-checklist-coming-up-end-heading\">No words are ready</h2><p id=\"study-checklist-coming-up-empty\">None of the words in this span qualified for a Coming-up session.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1267,7 +1276,7 @@ func studyChecklistComingUpEnd(view studyPageView) templ.Component {
 		var templ_7745c5c3_Var59 string
 		templ_7745c5c3_Var59, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(studyChecklistComingUpPath(view.Language))).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 266, Col: 83}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 275, Col: 83}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var59)
 		if templ_7745c5c3_Err != nil {
