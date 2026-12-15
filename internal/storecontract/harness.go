@@ -286,6 +286,7 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 type StudyDayPlanStore interface {
 	EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error)
 	GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error)
+	CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error)
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
 }

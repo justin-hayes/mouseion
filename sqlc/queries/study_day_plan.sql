@@ -38,6 +38,20 @@ VALUES (sqlc.arg('owner'), sqlc.arg('plan')::uuid, sqlc.arg('position')::bigint,
         sqlc.arg('lexical_discriminator')::text)
 RETURNING *;
 
+-- name: CountIncompleteStudyDayPlanItemsByLanguage :many
+-- Counts, in one read across languages, each language's incomplete entries in
+-- the daily plan for one Study day: entries neither completed nor removed
+-- (ADR 0193 §5). A language with none left is absent, so the due chip stays
+-- absent at zero.
+SELECT p.language, count(*)::bigint AS remaining
+  FROM study_day_plan p
+  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
+ WHERE p.owner_id = sqlc.arg('owner')
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.completed_at IS NULL
+   AND i.removed_at IS NULL
+ GROUP BY p.language;
+
 -- name: StartStudyDayPlan :exec
 -- Marks when Today first served a card from the plan or its finished state; a
 -- later call changes nothing.
