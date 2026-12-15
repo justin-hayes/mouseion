@@ -16,16 +16,18 @@ import (
 // than "the latest" (ADR 0190 §3).
 const studyPrimerSessionParam = "session"
 
-// studyPrimingStore is what the span choice reads: the learner's progress, the
-// span's signals and material, and the facts selection reads.
-type studyPrimingStore interface {
+// studyChecklistComingUpStore is what the Coming-up picker reads: the
+// learner's progress, the span's signals and material, and the facts selection
+// reads.
+type studyChecklistComingUpStore interface {
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 	primerOfferStore
 }
 
-// studyPrimingStartStore is what starting a session reads and writes.
-type studyPrimingStartStore interface {
-	studyPrimingStore
+// studyChecklistComingUpStartStore is what starting a Coming-up session reads
+// and writes.
+type studyChecklistComingUpStartStore interface {
+	studyChecklistComingUpStore
 	primerSessionStore
 }
 

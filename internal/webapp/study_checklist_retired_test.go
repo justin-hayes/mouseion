@@ -88,6 +88,16 @@ func TestRetiredStudyFormEndpointsRedirectAndRecordNothing(t *testing.T) {
 			"/de/study/checklist/coming-up",
 		},
 		{
+			"old Priming start ignores an invalid span", "/study/priming/start",
+			url.Values{"language": {"de"}, "span": {"5000"}},
+			"/de/study/checklist/coming-up",
+		},
+		{
+			"old Screening confirm ignores malformed words", "/study/screening",
+			url.Values{"language": {"de"}, "word": {"not-a-word"}},
+			"/de/study/checklist/most-common",
+		},
+		{
 			"old Primer grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}, "grade": {"got-it"}},
 			"/de/study/checklist/coming-up/session?session=session-1",
@@ -135,6 +145,26 @@ func TestStudyPrimerRevealActionUsesTheChecklistSession(t *testing.T) {
 	t.Parallel()
 	view := studyPageView{Language: "de", PrimerSessionID: "session-1"}
 	assert.Equal(t, studyChecklistComingUpSessionPath("de", "session-1"), studyRevealAction(view, ""))
+}
+
+// TestRetiredStudyFormEndpointsRefuseUnknownLanguage holds a retired form
+// endpoint posted for a language Study does not serve: Study's form check
+// refuses it and it records nothing.
+func TestRetiredStudyFormEndpointsRefuseUnknownLanguage(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := checklistFixtureSession(t, func(services *Services) {
+		services.StudyAvailable = func(language string) bool { return language == "de" }
+	})
+	before := retiredFixtureState(t, store)
+
+	for _, path := range []string{"/study/screening", "/study/priming/start", "/study/primer/grades"} {
+		response := readingTestRequest(t, h, path, url.Values{
+			"csrf_token": {csrf}, "language": {"nl"}, "word": {"haus"}, "span": {"2500"},
+		}, cookies)
+		require.Equal(t, http.StatusNotFound, response.Code, path)
+		assert.Empty(t, response.Header().Get("Location"), path)
+	}
+	assert.Equal(t, before, retiredFixtureState(t, store))
 }
 
 // TestRetiredStudyFormEndpointsRefuseForgedCSRF holds a missing CSRF token on

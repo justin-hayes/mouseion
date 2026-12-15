@@ -103,7 +103,10 @@ func TestRetiredStudyChecklistAddressesRedirectToChecklist(t *testing.T) {
 // to the Checklist source and records nothing (ADR 0191 §7).
 func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{
+		capabilities: checklistLinksCapabilities(), primer: true,
+		studyAvailable: func(language string) bool { return language == "de" },
+	})
 	sessionID, words := s.retiredStudySeedState(t)
 	require.NotEmpty(t, words)
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
@@ -127,6 +130,16 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 			"old Priming start", "/study/priming/start",
 			url.Values{"language": {"de"}, "span": {"2500"}},
 			"/de/study/checklist/coming-up",
+		},
+		{
+			"old Priming start ignores an invalid span", "/study/priming/start",
+			url.Values{"language": {"de"}, "span": {"5000"}},
+			"/de/study/checklist/coming-up",
+		},
+		{
+			"old Screening confirm ignores malformed words", "/study/screening",
+			url.Values{"language": {"de"}, "word": {"not-a-word"}},
+			"/de/study/checklist/most-common",
 		},
 		{
 			"old Primer grade", "/study/primer/grades",
@@ -170,6 +183,12 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 	response := perform(t, s.h, http.MethodPost, "/study/screening", forged, s.cookies)
 	require.Equal(t, http.StatusForbidden, response.Code)
 	assert.Empty(t, response.Header().Get("Location"))
+	assert.Equal(t, before, retiredStudyStateSnapshot(t, s))
+
+	// An unserved language is refused before any redirect and records nothing.
+	unserved := s.post("/study/screening", url.Values{"language": {"nl"}, "word": words})
+	require.Equal(t, http.StatusNotFound, unserved.Code)
+	assert.Empty(t, unserved.Header().Get("Location"))
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s))
 
 	// The Checklist routes still work after the old addresses retired.
