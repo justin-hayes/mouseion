@@ -47,6 +47,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan answer completes its entry on Got it, counts Again without completing it, and counts each committed answer once", Run: studyDayPlanCompletionScenario},
 		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
+		{Name: "an Unsuitable-context report on a Review context leaves the plan entry", Run: studyDayPlanReviewContextReportScenario},
 	}
 }
 
@@ -173,6 +174,40 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	assert.Equal(t, domain.StudyDayPlanRemovedWithdrawn, returned.RemovedReason)
 	assert.True(t, actionAt.Equal(returned.RemovedAt))
 	assert.Equal(t, 2, stored.Remaining())
+}
+
+func studyDayPlanReviewContextReportScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	seedReviewBook(t, h)
+	progress := dueReviewProgress(t, h, owner, now, "weg")
+	require.Len(t, progress, 1)
+	word := progress[0]
+	planStore := h.StudyDayPlan()
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+
+	occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, word.StudyItem)
+	require.NoError(t, err)
+	require.NotEmpty(t, occurrences)
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, occurrences[0])))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+
+	report := reportRecord(word, domain.StudyReportUnsuitableContext, "bad context")
+	report.ContextKind, report.ReviewContextID = domain.ReviewContextReview, contexts[0].ID
+	created, err := h.StudyReports().CreateStudyReport(owner, report)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportUnsuitableContext, created.Kind)
+
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	entry := planEntry(t, stored, "weg")
+	assert.True(t, entry.Active(), "a Review-context report is not introducing material")
+	assert.Empty(t, entry.RemovedReason)
+	assert.Equal(t, 1, stored.Remaining())
 }
 
 func studyDayPlanNextDayUndoScenario(t *testing.T, h Harness) {
