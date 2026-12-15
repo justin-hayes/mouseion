@@ -134,6 +134,57 @@ templ studyChecklistDiscardControl(language string, word studyChecklistWordView)
 	</label>
 }
 
+// studyChecklistLinkFigures renders the figures of the one Checklist link on
+// the Study page, Done page and Study overview row: each offered source's
+// figure, and only offered sources appear. A zero count is a real figure.
+templ studyChecklistLinkFigures(language string, entry studyChecklistEntry) {
+	if entry.ComingUp != nil {
+		<span id="study-checklist-link-coming-up">
+			{ checklistComingUpLinkText(entry.ComingUp.Words) }
+			if entry.ComingUp.BookTitle != "" {
+				{ " in " }<em lang={ language }>{ entry.ComingUp.BookTitle }</em>
+			}
+		</span>
+	}
+	if entry.ComingUp != nil && entry.MostCommon != nil {
+		<span class="study-checklist-link__separator">{ " · " }</span>
+	}
+	if entry.MostCommon != nil {
+		<span id="study-checklist-link-most-common">{ checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked) }</span>
+	}
+}
+
+// checklistCountText formats a Checklist count with thousands separators, as
+// the link's example figure does ("1,240 common words to check").
+func checklistCountText(count int) string {
+	digits := fmt.Sprintf("%d", count)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return digits
+}
+
+// checklistComingUpLinkText is the Checklist link's Coming up figure: how many
+// Primer words the default span holds (every qualifying word, ready or not).
+func checklistComingUpLinkText(count int) string {
+	return checklistCountText(count) + " coming up"
+}
+
+// checklistCommonWordsToCheckText is the Checklist link's Most common figure:
+// how many common words wait to be checked.
+func checklistCommonWordsToCheckText(count int) string {
+	if count == 1 {
+		return "1 common word to check"
+	}
+	return checklistCountText(count) + " common words to check"
+}
+
+// checklistMostCommonLinkText is the Checklist link's whole Most common figure:
+// how many common words wait to be checked and how many are already checked.
+func checklistMostCommonLinkText(waiting, checked int) string {
+	return checklistCommonWordsToCheckText(waiting) + " · " + checklistCheckedText(checked)
+}
+
 // checklistWordsText says how many words the Checklist page shows, and how many
 // wait when the page is full.
 func checklistWordsText(shown, total int) string {
@@ -151,7 +202,7 @@ func checklistWaitingText(count int) string {
 	if count == 1 {
 		return "1 word waiting"
 	}
-	return fmt.Sprintf("%d words waiting", count)
+	return checklistCountText(count) + " words waiting"
 }
 
 // checklistCheckedText is the Most common source's count of words answered
@@ -161,7 +212,7 @@ func checklistCheckedText(count int) string {
 	if count == 1 {
 		return "1 word checked"
 	}
-	return fmt.Sprintf("%d words checked", count)
+	return checklistCountText(count) + " words checked"
 }
 
 // checklistSkippedText says how many words a confirmation left untouched

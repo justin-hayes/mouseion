@@ -31,9 +31,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 		} else {
 			if view.Finished {
 				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
-				if view.Priming {
-					<p id="study-done-priming" class="study-status"><a href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Priming</a></p>
-				}
 			} else {
 				<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 			}
@@ -90,22 +87,11 @@ templ studyTodayDetails(view studyPageView) {
 		}
 	</section>
 	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
-	if view.ScreeningWaiting > 0 {
-		<p id="study-screening-link">
-			<a href={ templ.SafeURL(studyLanguagePath(pageKindStudyScreening, view.Language)) }>Screen words you already know</a>
-			<span id="study-screening-waiting">{ screeningWaitingText(view.ScreeningWaiting) }</span>
-			if view.ScreeningScreened > 0 {
-				<span id="study-screening-screened">{ screeningScreenedText(view.ScreeningScreened) }</span>
-			}
-		</p>
-	}
-	if view.Priming {
-		<p id="study-priming-link">
-			<a href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Prime for upcoming reading</a>
-			if view.PrimingBook != "" {
-				<span id="study-priming-source">From <em lang={ view.Language }>{ view.PrimingBook }</em></span>
-			}
-			<span id="study-priming-words">{ primingWordsText(view.PrimerWords) }</span>
+	if view.Checklist != nil {
+		<p id="study-checklist-link">
+			<a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Checklist</a>
+			{ " " }
+			@studyChecklistLinkFigures(view.Language, *view.Checklist)
 		</p>
 	}
 	if len(view.WaitingForSentence) > 0 {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -132,31 +131,6 @@ func (h *Handler) studyScreeningWordView(ctx context.Context, language string, i
 	}
 	view.DiscardHeadword, view.DiscardPartOfSpeech = studyDiscardName(language, item)
 	return view
-}
-
-// loadStudyScreeningLink fills Today's link to Screening while the language is
-// Acquiring, has frequency data and has words waiting. A failed read is a
-// degraded capability, not a failed page: the link is left out and the error
-// logged.
-func (h *Handler) loadStudyScreeningLink(ctx context.Context, owner string, view *studyPageView) {
-	if !h.studyScreeningOffered(view.Language, view.Status) {
-		return
-	}
-	candidates, err := h.studyScreeningCandidates(ctx, owner, view.Language, view.Status)
-	if err != nil {
-		log.Printf("mouseion: list Screening words for the Study link: %v", err)
-		return
-	}
-	if len(candidates) == 0 {
-		return
-	}
-	view.ScreeningWaiting = len(candidates)
-	screened, err := h.services.Store.Study.CountStudyScreenedWords(ctx, owner, view.Language)
-	if err != nil {
-		log.Printf("mouseion: count screened words for the Study link: %v", err)
-		return
-	}
-	view.ScreeningScreened = screened
 }
 
 // confirmStudyScreening records a confirmed Screening page's Already-known

@@ -1,7 +1,9 @@
 package webapp
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +16,249 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// checklistEntryFailure is a Study store whose reads for both Checklist link
+// figures fail.
+type checklistEntryFailure struct{ StudyStore }
+
+func (checklistEntryFailure) ListStudyScreeningCandidates(context.Context, string, string) ([]domain.StudyScreeningCandidate, error) {
+	return nil, errors.New("screening unavailable")
+}
+
+func (checklistEntryFailure) StudyPrimerSignals(context.Context, string, string, int) (domain.StudyPrimerSignals, error) {
+	return domain.StudyPrimerSignals{}, errors.New("signals unavailable")
+}
+
+// checklistLinkFixtureStore is a German fixture learner with both Checklist
+// sources seeded and a stated frequency table holding both sets of words.
+func checklistLinkFixtureStore(t *testing.T) *fixtures.Store {
+	t.Helper()
+	store := fixtures.NewStore()
+	require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
+	values := map[string]float64{"haus": 4.0, "hund": 3.5}
+	for _, lemma := range []string{"tisch", "fenster", "garten", "blume", "brot", "fisch", "katze", "licht", "mond", "wald", "wasser", "stadt"} {
+		values[lemma] = 3.5
+	}
+	store.WithStudyFrequencies(screeningFrequencies(values))
+	seedScreeningOccurrences(store)
+	return store
+}
+
+// TestStudyPageShowsOneChecklistLinkWithEachOfferedSourcesFigures holds the
+// Study page's one Checklist entry: each offered source's figures, in place of
+// the separate Screening and Priming links (ADR 0191 §7).
+func TestStudyPageShowsOneChecklistLinkWithEachOfferedSourcesFigures(t *testing.T) {
+	t.Parallel()
+	store := checklistLinkFixtureStore(t)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+
+	assert.Contains(t, page, `id="study-checklist-link"`)
+	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "one Checklist link")
+	assert.Contains(t, page, `href="/de/study/checklist"`)
+	assert.Contains(t, page, `>Checklist</a>`)
+	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.Contains(t, page, "12 coming up")
+	assert.Contains(t, page, `<em lang="de">Der lange Weg nach Hause</em>`)
+	assert.Contains(t, page, `id="study-checklist-link-most-common">2 common words to check · 0 words checked`)
+	for _, absent := range []string{
+		`id="study-screening-link"`, `id="study-priming-link"`, `id="study-done-priming"`,
+		`href="/de/study/screening"`, `href="/de/study/priming"`,
+		"Screen words you already know", "Prime for upcoming reading",
+	} {
+		assert.NotContains(t, page, absent)
+	}
+}
+
+// TestStudyPageChecklistLinkShowsOnlyOfferedSources holds the link's gates: each
+// offered source's figure appears, zero counts are real figures, and no link
+// appears when no source is offered (ADR 0191 §1-§2, §7).
+func TestStudyPageChecklistLinkShowsOnlyOfferedSources(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		build              func(t *testing.T) *fixtures.Store
+		status             domain.StudyStatus
+		expectLink         bool
+		expectComingUp     bool
+		expectMostCommon   bool
+		wantMostCommonText string
+	}{
+		"Acquiring offers both sources": {
+			build: checklistLinkFixtureStore, status: domain.StudyStatusAcquiring,
+			expectLink: true, expectComingUp: true, expectMostCommon: true,
+			wantMostCommonText: `id="study-checklist-link-most-common">2 common words to check · 0 words checked`,
+		},
+		"Maintaining offers only Coming up": {
+			build: checklistLinkFixtureStore, status: domain.StudyStatusMaintaining,
+			expectLink: true, expectComingUp: true,
+		},
+		"Paused offers neither": {
+			build: checklistLinkFixtureStore, status: domain.StudyStatusPaused,
+		},
+		"Acquiring without frequency evidence offers only Coming up": {
+			build: func(t *testing.T) *fixtures.Store {
+				t.Helper()
+				store := fixtures.NewStore()
+				require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
+				store.WithStudyFrequencies(screeningFrequencies(nil))
+				return store
+			},
+			status:     domain.StudyStatusAcquiring,
+			expectLink: true, expectComingUp: true,
+		},
+		"Acquiring with frequency evidence and no words offers zero figures": {
+			build: func(t *testing.T) *fixtures.Store {
+				t.Helper()
+				store := fixtures.NewStore()
+				require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
+				values := map[string]float64{}
+				for _, lemma := range []string{"tisch", "fenster", "garten", "blume", "brot", "fisch", "katze", "licht", "mond", "wald", "wasser", "stadt"} {
+					values[lemma] = 3.5
+				}
+				store.WithStudyFrequencies(screeningFrequencies(values))
+				return store
+			},
+			status:         domain.StudyStatusAcquiring,
+			expectLink:     true,
+			expectComingUp: true, expectMostCommon: true,
+			wantMostCommonText: `id="study-checklist-link-most-common">0 common words to check · 0 words checked`,
+		},
+		"no source Book still shows a zero Coming-up figure": {
+			build: func(t *testing.T) *fixtures.Store {
+				t.Helper()
+				store := fixtures.NewStore()
+				store.WithStudyFrequencies(screeningFrequencies(nil))
+				return store
+			},
+			status:     domain.StudyStatusAcquiring,
+			expectLink: true, expectComingUp: true,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := tc.build(t)
+			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
+			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+			page := getAs(t, h, "/de/study", cookies).Body.String()
+
+			if !tc.expectLink {
+				assert.NotContains(t, page, `id="study-checklist-link"`)
+				assert.NotContains(t, page, `href="/de/study/checklist"`)
+				return
+			}
+			require.Contains(t, page, `id="study-checklist-link"`)
+			if tc.expectComingUp {
+				assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+			} else {
+				assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
+			}
+			if tc.expectMostCommon {
+				assert.Contains(t, page, `id="study-checklist-link-most-common"`)
+				if tc.wantMostCommonText != "" {
+					assert.Contains(t, page, tc.wantMostCommonText)
+				}
+			} else {
+				assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
+			}
+		})
+	}
+}
+
+// TestStudyChecklistLinkDegradesOnFailedFigureReads holds that a failed figure
+// read leaves Today standing with no false zero: the failed figure is omitted,
+// and another source's figure still shows.
+func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
+	t.Parallel()
+	t.Run("Most common candidate read fails", func(t *testing.T) {
+		t.Parallel()
+		store := checklistLinkFixtureStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = screeningReadFailure{StudyStore: services.Store.Study}
+		})
+		page := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		body := page.Body.String()
+		assert.Contains(t, body, `id="study-checklist-link-coming-up"`, "Coming up still shows")
+		assert.NotContains(t, body, `id="study-checklist-link-most-common"`, "no false zero for Most common")
+	})
+	t.Run("Most common checked count read fails", func(t *testing.T) {
+		t.Parallel()
+		store := checklistLinkFixtureStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = screeningCountFailure{StudyStore: services.Store.Study}
+		})
+		page := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		assert.Contains(t, page.Body.String(), `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, page.Body.String(), `id="study-checklist-link-most-common"`)
+	})
+	t.Run("Coming up signals read fails", func(t *testing.T) {
+		t.Parallel()
+		store := checklistLinkFixtureStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = checklistSignalsFailure{StudyStore: services.Store.Study}
+		})
+		page := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		body := page.Body.String()
+		assert.Contains(t, body, `id="study-checklist-link-most-common"`, "Most common still shows")
+		assert.NotContains(t, body, `id="study-checklist-link-coming-up"`, "no false zero for Coming up")
+	})
+	t.Run("every figure fails", func(t *testing.T) {
+		t.Parallel()
+		store := checklistLinkFixtureStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = checklistEntryFailure{StudyStore: services.Store.Study}
+		})
+		page := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		assert.NotContains(t, page.Body.String(), `id="study-checklist-link"`, "no figures leaves no link")
+	})
+}
+
+// TestStudyChecklistLinkForASourceEvidenceLanguageWithFrequencyEvidence holds
+// the one-source case where only Most common is offered. The synthetic
+// frequency table exercises the Most-common-only loader branch; in production
+// Latin has no table, where the integration test covers the absent link
+// (ADR 0191 §2, §7).
+func TestStudyChecklistLinkForASourceEvidenceLanguageWithFrequencyEvidence(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"dico": 4.0}))
+	h := &Handler{services: Services{
+		Store:          StoreDependencies{Study: store},
+		StudyAvailable: func(string) bool { return true },
+		Clock:          time.Now,
+	}}
+	view := studyPageView{Language: "la", Status: domain.StudyStatusAcquiring}
+
+	h.loadStudyChecklistLink(t.Context(), fixtures.OwnerID, &view)
+
+	require.NotNil(t, view.Checklist)
+	require.NotNil(t, view.Checklist.MostCommon)
+	assert.Zero(t, view.Checklist.MostCommon.Waiting)
+	assert.Zero(t, view.Checklist.MostCommon.Checked)
+	assert.Nil(t, view.Checklist.ComingUp, "Coming up is never offered to a source-evidence language")
+}
+
+// TestStudyChecklistComingUpLinkReadFailures covers the link loader's own
+// progress and signal read errors.
+func TestStudyChecklistComingUpLinkReadFailures(t *testing.T) {
+	t.Parallel()
+	for name, wrap := range map[string]func(StudyStore) StudyStore{
+		"progress": func(store StudyStore) StudyStore { return screeningProgressFailure{StudyStore: store} },
+		"signals":  func(store StudyStore) StudyStore { return checklistSignalsFailure{StudyStore: store} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := wrap(fixtures.NewStore())
+			h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
+			_, err := h.loadStudyChecklistComingUpLink(t.Context(), fixtures.OwnerID, "de")
+			require.Error(t, err)
+		})
+	}
+}
 
 func TestStudyChecklistLandingShowsMostCommonCountsAndComingUpLink(t *testing.T) {
 	t.Parallel()
@@ -355,6 +600,17 @@ func TestStudyChecklistTextHelpers(t *testing.T) {
 	assert.Equal(t, "2 words checked", checklistCheckedText(2))
 	assert.Equal(t, "1 word was no longer available and was left untouched.", checklistSkippedText(1))
 	assert.Equal(t, "2 words were no longer available and were left untouched.", checklistSkippedText(2))
+	assert.Equal(t, "0 coming up", checklistComingUpLinkText(0))
+	assert.Equal(t, "1 coming up", checklistComingUpLinkText(1))
+	assert.Equal(t, "12 coming up", checklistComingUpLinkText(12))
+	assert.Equal(t, "1,240 coming up", checklistComingUpLinkText(1240))
+	assert.Equal(t, "1 common word to check", checklistCommonWordsToCheckText(1))
+	assert.Equal(t, "0 common words to check", checklistCommonWordsToCheckText(0))
+	assert.Equal(t, "2 common words to check", checklistCommonWordsToCheckText(2))
+	assert.Equal(t, "1,240 common words to check", checklistCommonWordsToCheckText(1240))
+	assert.Equal(t, "2 common words to check · 0 words checked", checklistMostCommonLinkText(2, 0))
+	assert.Equal(t, "1 common word to check · 1 word checked", checklistMostCommonLinkText(1, 1))
+	assert.Equal(t, "1,240 common words to check · 1,001 words checked", checklistMostCommonLinkText(1240, 1001))
 
 	primer := newPrimerTestHandler(nil)
 	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))

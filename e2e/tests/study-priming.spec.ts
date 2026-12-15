@@ -8,11 +8,11 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// Priming is still reached from the Study page until #4091 retires its link;
-// its picker starts the Coming-up Checklist flow, which checks its words on a
-// Checklist page before serving Primer cards (ADR 0191 §2-§6).
+// The old Priming picker still starts the Coming-up Checklist flow until #4091
+// redirects it; the Study page links once to the Checklist instead (ADR 0191
+// §2-§6).
 test.describe('Study Priming', () => {
-  test('the Study page links to Priming, a span is chosen, the Checklist page is confirmed and a card is answered', async ({ page }) => {
+  test('the old Priming picker starts the Coming-up flow, the Checklist page is confirmed and a card is answered', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
 
@@ -24,16 +24,17 @@ test.describe('Study Priming', () => {
       await decline.first().click();
     }
     await expect(page.locator('#study-finished')).toBeVisible();
-    await expect(page.locator('#study-done-priming').getByRole('link', { name: 'Priming' })).toBeVisible();
+    await expect(page.locator('#study-done-priming')).toHaveCount(0);
+    await expect(page.locator('#study-priming-link')).toHaveCount(0);
 
-    const link = page.locator('#study-priming-link');
+    const link = page.locator('#study-checklist-link');
     await expect(link).toBeVisible();
-    await expect(link.getByRole('link', { name: 'Prime for upcoming reading' })).toBeVisible();
-    await expect(page.locator('#study-priming-source')).toContainText('Der lange Weg nach Hause');
-    await expect(page.locator('#study-priming-words')).toHaveText('12 words to prime');
-    await link.getByRole('link', { name: 'Prime for upcoming reading' }).click();
+    await expect(link.getByRole('link', { name: 'Checklist' })).toBeVisible();
+    await expect(link.locator('#study-checklist-link-coming-up')).toContainText('12 coming up');
+    await expect(link.locator('#study-checklist-link-coming-up')).toContainText('Der lange Weg nach Hause');
 
     // The old span choice still works; starting lands on the Checklist session.
+    await page.goto('/de/study/priming');
     await expect(page).toHaveURL(/\/de\/study\/priming$/);
     await expect(page.locator('#study-priming-heading')).toHaveText('Prime for upcoming reading');
     await expect(page.locator('#study-priming-source')).toContainText('Der lange Weg nach Hause');

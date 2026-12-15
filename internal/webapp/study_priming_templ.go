@@ -259,13 +259,13 @@ func studyPrimingSpanChoice(span studyPrimingSpanView) templ.Component {
 	})
 }
 
-// primingWordsText is the Study page link's count of Primer words in the default
-// span.
-func primingWordsText(count int) string {
+// primingPreparingText says how many more words in the session's span are still
+// being prepared, so the learner knows why the session is shorter than the span.
+func primingPreparingText(count int) string {
 	if count == 1 {
-		return "1 word to prime"
+		return "1 more word in this span is still being prepared."
 	}
-	return fmt.Sprintf("%d words to prime", count)
+	return fmt.Sprintf("%d more words in this span are still being prepared.", count)
 }
 
 // primingDefaultSpanText says how many Primer words the default span holds.

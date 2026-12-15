@@ -19,11 +19,12 @@ test.describe('Study Screening', () => {
     // details, the Screening link among them.
     await page.getByRole('button', { name: 'Not today' }).click();
 
-    const link = page.locator('#study-screening-link');
+    await expect(page.locator('#study-screening-link')).toHaveCount(0);
+    const link = page.locator('#study-checklist-link');
     await expect(link).toBeVisible();
-    await expect(page.locator('#study-screening-waiting')).toHaveText('42 words waiting');
-    await link.getByRole('link', { name: 'Screen words you already know' }).click();
+    await expect(link.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
 
+    await page.goto('/de/study/screening');
     await expect(page).toHaveURL(/\/de\/study\/screening/);
     await expect(page.locator('#study-screening-heading')).toHaveText('Words waiting');
     await expect(page.locator('#study-screening-count')).toHaveText('Showing 40 of 42 words waiting to be screened.');
@@ -41,9 +42,16 @@ test.describe('Study Screening', () => {
     await signIn(page);
 
     // French has Study progress and no Book, so it is Acquiring with frequency
-    // data but nothing met in Read text.
+    // data but nothing met in Read text. Declining the batch reaches Today's
+    // details, where its offered sources show zero figures.
     await page.goto('/fr/study');
+    const decline = page.getByRole('button', { name: 'Not today' });
+    if ((await decline.count()) > 0) {
+      await decline.first().click();
+    }
     await expect(page.locator('#study-screening-link')).toHaveCount(0);
+    await expect(page.locator('#study-checklist-link')).toBeVisible();
+    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('0 common words to check · 0 words checked');
 
     await page.goto('/fr/study/screening');
     await expect(page.getByRole('heading', { name: 'No words left to screen' })).toBeVisible();
@@ -109,5 +117,6 @@ test.describe('Study Screening', () => {
 
     await page.goto('/de/study');
     await expect(page.locator('#study-screening-link')).toHaveCount(0);
+    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('0 common words to check · 41 words checked');
   });
 });

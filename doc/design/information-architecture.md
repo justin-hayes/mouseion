@@ -152,7 +152,8 @@ separate analysis result page.
 The **Study overview** (`/study`) lists each study language as a card in Study
 priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
-(that language's Discarded section on its Corpus page), and Move up/down.
+(that language's Discarded section on its Corpus page), Checklist (while the
+language offers a source), and Move up/down.
 **Today** (`/{language}/study`) holds the Study
 session, the New-word offer and the Study status lines. **Keep going**
 (`/{language}/study/keep-going`) is the optional stream after Today is Done: the
@@ -172,10 +173,13 @@ serves their Primer cards at
 `POST /study/checklist/coming-up/cards/…`). **Screening**
 (`/{language}/study/screening`) is the old surface apart from Today where a
 learner answers Already known for many words at a time, most common first; it
-and its links keep working until their redirects arrive. **Priming**
+keeps working at its old address until its redirect arrives. **Priming**
 (`/{language}/study/priming`) is the old picker; starting it runs the Coming-up
-flow and its session address goes to the Coming-up picker.
-It is entered from the language's Study page or its card on the Study overview.
+flow and its session address goes to the Coming-up picker, until its redirect
+arrives. The language's Study page and its Done page each link once to the
+Checklist with each offered source's figures, and the language's card on the
+Study overview links to the Checklist in place of Priming whenever a source is
+offered; no link appears when none is offered.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
