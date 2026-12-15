@@ -26,7 +26,7 @@ func retiredKeepGoingStateSnapshot(t *testing.T, s *studyHarness) string {
 		"study_day_plan", "study_day_plan_item",
 		"study_production_progress", "study_production_review_log", "study_production_choice",
 		"study_discard", "study_report", "study_language_setting",
-		"study_review_context", "study_already_known_event", "study_batch_ledger",
+		"study_review_context", "study_already_known_event",
 	} {
 		var rows string
 		query := fmt.Sprintf(`SELECT COALESCE(string_agg(t::text, E'\n' ORDER BY t::text), '') FROM %s t`, table)

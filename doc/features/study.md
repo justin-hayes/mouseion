@@ -473,8 +473,7 @@ way.
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).
   Under Maintaining and Paused a fresh plan holds no new words. The old fixed
   batches of 10, the 3-batch daily cap, the backlog brake, carry-over of taken
-  words, and the batch summary are retired; `study_batch_ledger` is no longer
-  read or written.
+  words, and the batch summary are retired.
 - **Presentation and answers.** Today serves planned new words blended with the
   reviews. The first presentation binds the word's progress and material, and a
   repeat or Show answer reveal keeps that binding. A new word's first appearance

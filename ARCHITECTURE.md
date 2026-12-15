@@ -506,8 +506,8 @@ Notes on naming and grouping:
   and Encounters are derived from these tables and are not stored.
 - **Study** is `study_material` (with `refresh_of_id` for an in-flight
   refresh), `study_progress`, `study_review_log`, `study_already_known_event`,
-  `study_batch_ledger`, `study_report`, `study_discard`,
-  `study_language_setting`, `study_review_context` and its
+  `study_report`, `study_discard`, `study_language_setting`,
+  `study_review_context` and its
   `study_review_context_scan`.
 - **Projections** rebuilt by jobs are `vocabulary_browse_counts`,
   `idiom_candidate_counts` and `construction_occurrences`, each with its
