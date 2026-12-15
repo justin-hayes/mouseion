@@ -5,37 +5,32 @@ How to build, test, and change Mouseion. For running an installation, see the
 
 ## Toolchain
 
-- The standalone tool set (uv, Node, protoc, sqlc, golangci-lint, Biome,
-  ShellCheck, Tailwind standalone binary): `make tools` installs them at the
-  versions pinned in `mise.toml` and verified against the committed
-  `mise.lock` ([ADR 0189](adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md)).
-  The per-tool instructions below still work.
-- Go 1.27.5
-- Python: the exact interpreter is in `.python-version`, read by uv for
+- Go: the toolchain version is the `go` directive in `go.mod`. Every Go tool
+  the build runs is a `tool` directive in `go.mod`, invoked through `go tool`
+  with no install step: templ, govulncheck, actionlint, deadcode, and the
+  protobuf plugins `protoc-gen-go` and `protoc-gen-go-grpc`.
+- Python: the exact interpreter is in `.python-version`, which uv reads for
   `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
-  in `nlp/pyproject.toml` stays the package's compatibility range (moving to
-  3.14 is its own change; see "Holds" under "Dependency updates")
-- Protobuf compiler: `make tools` installs the locked `protoc`, which `make gen`
-  runs (`protoc-gen-go` and `protoc-gen-go-grpc` run from `go.mod` tool
-  directives, with no install step)
-- templ `v0.3.1118` (run from the `go.mod` tool directive, with no install step)
-- govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
-  the `go.mod` tool directive, with no install step)
-- actionlint for the GitHub Actions workflows (`make actionlint`; run from the
-  `go.mod` tool directive, with no install step)
-- sqlc for `make sqlc` and the generation-freshness check in `make preflight`;
-  `make tools` installs the pinned release binary from mise
+  in `nlp/pyproject.toml` stays the package's compatibility range. Moving to a
+  newer Python is its own change; see "Holds" under "Dependency updates".
+- Everything else (uv, Node, protoc, sqlc, golangci-lint, Biome, ShellCheck and
+  the Tailwind CLI): `make tools` installs them through mise at the versions
+  pinned in `mise.toml` and verified against the committed `mise.lock`
+  ([ADR 0189](adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md)).
+  Any make target that needs a tool installs it from the lock on first use. Run
+  a tool directly with `bin/mise exec -- <tool>`, or through its make target.
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
-  EPUBCheck release into `.tmp/epubcheck/` (gitignored)
-- Docker, for Testcontainers-based integration tests
-- Node.js from `make tools`, for the JavaScript unit tests (`make test-js`) and
-  the Playwright browser suite
+  EPUBCheck release into `.tmp/epubcheck/` (gitignored).
+- Docker, for the Testcontainers-based integration tests.
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
 ([ADR 0089](adr/0089-nlp-python-dependency-locking.md)). `make setup` installs
-the uv that mise pins through `make tools`; CI and the NLP image use the same
-uv version.
+the locked uv through `make tools`, reads `.python-version`, and runs `uv sync
+--locked --no-build` to create `.venv`: binary-only wheels, CPU-only PyTorch
+from the lock's explicit index, and no build of the NLP project. Python
+commands need `PYTHONPATH=nlp/src:gen/python`. CI and the NLP image use the
+same uv version, which `make check-dockerfiles` verifies.
 
 ```sh
 make setup
@@ -45,11 +40,6 @@ make test
 make lint
 make check-frontend-css
 ```
-
-`make setup` creates `.venv` from `nlp/uv.lock` with `uv sync --locked
---no-build`: binary-only wheels, CPU-only PyTorch from the lock's explicit
-index, and no build of the NLP project. Python commands need
-`PYTHONPATH=nlp/src:gen/python`.
 
 Formatting is enforced: `make lint` fails on unformatted Go, Python or
 first-party JavaScript. Fix it with `bin/mise exec -- golangci-lint fmt ./...`,
@@ -111,7 +101,7 @@ rather than suppressing it.
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
-| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with pinned EPUBCheck 5.3.0, failing on any error or warning; needs Java and fetches the release into `.tmp/epubcheck/`. CI runs this gate on Go changes |
+| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with pinned EPUBCheck 5.4.0, failing on any error or warning; needs Java and fetches the release into `.tmp/epubcheck/`. CI runs this gate on Go changes |
 | `make study-frequency-tables` | Regenerate the Study frequency tables in `internal/domain/studyfrequency/` from the pinned wordfreq release |
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
@@ -865,8 +855,10 @@ a digest-pinned Playwright image that already contains the browsers and their
 system libraries, so they do not install APT packages or download browsers
 ([e2e/README.md](../e2e/README.md) describes the pin and its coupling to the
 locked `@playwright/test` version). Each job
-starts from a clean machine and restores Go and golangci-lint
-dependencies from GitHub Actions caches keyed on the corresponding lock files.
+starts from a clean machine and restores the mise-installed tools from a GitHub
+Actions cache keyed on `mise.lock` and `bin/mise`, plus Go modules and
+golangci-lint's analysis cache from caches keyed on the corresponding lock and
+configuration files.
 A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
 container, or browser is provisioned. Integration tests start PostgreSQL
@@ -1023,8 +1015,8 @@ vulnerability fixes").
   version `mise.toml` pins); the Python interpreter in `.python-version`
   (`pyenv`); the browser suite's npm packages in `e2e/` (`npm`);
   the base images in `Dockerfile` and `nlp/Dockerfile` (`dockerfile`); the
-  `compose.yaml` images (`docker-compose`); actions, runner labels and
-  `setup-*` versions in the workflows (`github-actions`); the tools in
+  `compose.yaml` images (`docker-compose`); actions and runner labels in the
+  workflows (`github-actions`); the tools in
   `mise.toml` together with `mise.lock` (`mise`); and, through regex managers,
   the pins outside those files: the KOReader Lua toolchain (LuaJIT commit,
   LuaRocks, hererocks, busted, luacheck), `TEMPL_VERSION`, `COMPLEXIPY_VERSION`,
@@ -1109,7 +1101,7 @@ naming this section.
 | --- | --- | --- |
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
 | Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to the new Python version is decided. Confirm the pinned `grpcio` has wheels for it (1.86.0 has 3.14 wheels), then raise the Python pin and the bound together. |
-| Node below 21 | `node` in `mise.toml` | Moving off Node 20 is decided; that change removes the hold. |
+| Node below 21 | `node` in `mise.toml` | Moving off the held Node major is decided; that change removes the hold. |
 | goldmark below 2 | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports `github.com/yuin/goldmark/v2`, which needs its own require, not this replace. |
 
 ### Manual bumps
@@ -1135,10 +1127,7 @@ as listed.
   `go-toolchain` pull request.
 - **NLP image uv** (the `uv==` pin in `nlp/Dockerfile`): the image installs uv
   before syncing the lock, so the pin stays; keep it equal to `uv` in
-  `mise.toml`.
-- **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
-  of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
-  mise update lands:
+  `mise.toml`, which `make check-dockerfiles` verifies.
 
 ### Security alerts and vulnerability fixes
 

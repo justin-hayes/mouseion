@@ -6,8 +6,9 @@ The fixture credentials are `fixture-learner` / `fixture-password` and are
 testing data only.
 
 From the repository root, run `make browser-smoke`. The command installs the
-pinned Node dependency from `package-lock.json` when needed, installs Chromium
-and WebKit, and starts the fixture server through Playwright. Chromium continues
+locked Node through `make tools`, installs the locked npm dependencies from
+`package-lock.json` when needed, installs Chromium and WebKit, and starts the
+fixture server through Playwright. Chromium continues
 to run the complete existing suite on desktop and compact viewports in light
 and dark colour schemes. WebKit runs only the specs named in `webkitSpecs` in
 `playwright.config.ts` (`webkit-native`, `analysis-evidence`,

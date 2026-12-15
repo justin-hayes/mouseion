@@ -14,7 +14,12 @@ Mouseion is a self-hosted reading environment for learning foreign languages. Go
 
 ## Commands
 
-Go 1.27, Python from `.python-version` through uv (pin `3.13`; moving to 3.14 is its own change, held in `renovate.json5`: the pinned grpcio 1.86.0 has 3.14 wheels), templ pinned to `v0.3.1118` (it requires Go >= 1.26).
+Go from `go.mod` (the toolchain directive and the `go tool` tools), Python
+from `.python-version` through uv, and every other standalone tool from
+`make tools` (`mise.toml` verified by `mise.lock`, ADR 0189). Run `make tools`,
+or any target that needs a tool: it installs the tool from the lock. Run a
+tool directly with `bin/mise exec -- <tool>`. Java for EPUBCheck and Docker
+for integration tests.
 
 ```sh
 make setup            # .venv from nlp/uv.lock (locked, binary-only, CPU torch; uv from mise)
@@ -37,7 +42,7 @@ make dev              # go run ./cmd/server (needs Postgres + NLP running)
 
 Non-obvious setup:
 - Python's exact version is in `.python-version`, which uv reads; dependencies are declared in `nlp/pyproject.toml` and locked in `nlp/uv.lock`. `make setup` installs the uv that mise pins through `make tools` and runs `uv sync --project nlp --locked --no-build --group dev` into `.venv`. It installs only locked, binary-only wheels, CPU-only torch from the lock's explicit index, and never builds the NLP project. Do not run `pip` or `uv pip` against the environment. After changing a dependency, run `bin/mise exec -- uv lock --project nlp`, then `bin/mise exec -- uv lock --project nlp --check`; CI fails when the lock is stale.
-- `make gen` depends on `make tools` and runs the locked `protoc`; `protoc-gen-go`, `protoc-gen-go-grpc`, and templ run via `go tool` from the `tool` directives in `go.mod` (no install step), and `grpcio-tools==1.86.0` comes from the dev group in `make setup`. Run `make gen` in the venv-configured shell; CI verifies it via `git diff --exit-code`.
+- `make gen` depends on `make tools` and runs the locked `protoc`; `protoc-gen-go`, `protoc-gen-go-grpc`, and templ run via `go tool` from the `tool` directives in `go.mod` (no install step), and `grpcio-tools` comes from the dev group in `make setup`. Run `make gen` in the venv-configured shell; CI verifies it via `git diff --exit-code`.
 - Python commands require `PYTHONPATH=nlp/src:gen/python` and the `.venv` from `make setup`.
 - Format first-party JavaScript with `bin/mise exec -- biome format --write`; `make lint` checks lint and format with the Biome binary mise installs.
 - Integration tests use Testcontainers (needs a working Docker daemon) or fall back to `MOUSEION_TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/mouseion_test`). Every supported integration command uses Go's `-count=1` flag, so repeated runs execute the packages again and never report `(cached)`; ordinary unit-test commands retain Go's normal result caching.
