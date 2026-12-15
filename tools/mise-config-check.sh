@@ -24,14 +24,14 @@
 # caught by `make check-mise-lock`, not here: the lock records the exact
 # patch, so the check fails with `uv@0.13 is not in the lockfile`.
 # The [tools] key is the match token, except "github:tailwindlabs/tailwindcss"
-# matches `tailwind` in build-frontend-css.sh. Dockerfiles, Markdown, mise.toml
-# itself, bin/mise, doc/, e2e/, koreader/, calibre-plugin/, this check and its
-# fixture tests are never read. Only [tools] keys match, so daisyUI, EPUBCheck,
-# templ and the other non-mise tools stay outside this check.
+# matches `tailwind` (the token a script's `tailwind_version=` line would use).
+# Dockerfiles, Markdown, mise.toml itself, bin/mise, doc/, e2e/, koreader/,
+# calibre-plugin/, this check and its fixture tests are never read. Only [tools]
+# keys match, so daisyUI, EPUBCheck, templ and the other non-mise tools stay
+# outside this check.
 #
-# Duplicates are allowed only through tools/mise-config-allowlist.txt, with one
-# <path> <tool> <reason> entry per occurrence. An unlisted duplicate and a
-# stale entry both fail, so each cutover deletes its entries with its pins.
+# Every duplicate fails: there is no allowlist and no escape hatch (ADR 0189
+# §10). Delete the pin and let `make tools` install the tool from mise.lock.
 #
 # Usage: tools/mise-config-check.sh [REPO-ROOT]
 set -euo pipefail
@@ -435,20 +435,14 @@ scan_script() {
   ' "$file" >>"$tmp/duplicates"
 }
 
-# compare_duplicates <allowlist> matches duplicate records (path, tool, line)
-# against the committed allowlist, counted per (path, tool). A duplicate beyond
-# the number of entries is unlisted; an entry beyond the number of duplicates
-# is stale, so a deleted pin without its entry keeps failing.
+# compare_duplicates reports every duplicate record (path, tool, line, detail)
+# on stderr and fails when there is one. There is no allowlist: any pin of a
+# [tools] tool outside mise.toml fails (ADR 0189 §10).
 compare_duplicates() {
-  local allowlist=$1
-  awk -v allowlist="$allowlist" -v dupfile="$tmp/duplicates" '
-    function trim(s) {
-      sub(/^[[:space:]]+/, "", s)
-      sub(/[[:space:]]+$/, "", s)
-      return s
-    }
+  awk -v dupfile="$tmp/duplicates" '
     BEGIN {
       count = 0
+      bad = 0
       while ((getline line < dupfile) > 0) {
         split(line, fields, "\t")
         k = fields[1] " " fields[2]
@@ -458,27 +452,6 @@ compare_duplicates() {
         ddesc[k, dcount[k]] = fields[4]
       }
       close(dupfile)
-      while ((getline line < allowlist) > 0) {
-        if (line ~ /^[[:space:]]*(#|$)/) continue
-        line = trim(line)
-        path = line
-        sub(/[[:space:]].*$/, "", path)
-        rest = line
-        sub(/^[^[:space:]]+[[:space:]]*/, "", rest)
-        tool = rest
-        sub(/[[:space:]].*$/, "", tool)
-        reason = rest
-        sub(/^[^[:space:]]+[[:space:]]*/, "", reason)
-        if (rest == "" || tool == "" || reason == "") {
-          printf "tools/mise-config-allowlist.txt: entry needs <path> <tool> <reason>: %s\n", line > "/dev/stderr"
-          bad = 1
-          continue
-        }
-        k = path " " tool
-        if (!(k in acount) && !(k in dcount)) order[++count] = k
-        acount[k]++
-      }
-      close(allowlist)
     }
     END {
       for (i = 1; i <= count; i++) {
@@ -486,17 +459,8 @@ compare_duplicates() {
         split(k, parts, " ")
         path = parts[1]
         tool = parts[2]
-        dc = dcount[k] + 0
-        ac = acount[k] + 0
-        if (dc > ac) {
-          for (j = ac + 1; j <= dc; j++) {
-            printf "%s:%s: %s is pinned outside mise.toml (%s); delete the pin or add \"%s %s <reason>\" to tools/mise-config-allowlist.txt\n", path, dline[k, j], tool, ddesc[k, j], path, tool > "/dev/stderr"
-          }
-          bad = 1
-        } else if (ac > dc) {
-          for (j = dc + 1; j <= ac; j++) {
-            printf "%s: stale allowlist entry for %s (no matching duplicate pin); delete it from tools/mise-config-allowlist.txt\n", path, tool > "/dev/stderr"
-          }
+        for (j = 1; j <= dcount[k]; j++) {
+          printf "%s:%s: %s is pinned outside mise.toml (%s); delete the pin and let make tools install %s from mise.lock\n", path, dline[k, j], tool, ddesc[k, j], tool > "/dev/stderr"
           bad = 1
         }
       }
@@ -505,7 +469,7 @@ compare_duplicates() {
   '
 }
 
-# check_duplicates <config> applies the duplicate-pin ratchet (ADR 0189 §10).
+# check_duplicates <config> applies the duplicate-pin rule (ADR 0189 §10).
 # It reads the same [tools] keys as check_shape, then scans only the files that
 # can pin a tool again: the Makefile, .github/workflows/*.yml|*.yaml, and
 # tools/*.sh. Dockerfiles, Markdown, mise.toml itself, bin/mise, doc/, e2e/,
@@ -573,7 +537,7 @@ check_duplicates() {
   done
   shopt -u nullglob
 
-  compare_duplicates "$repo/tools/mise-config-allowlist.txt"
+  compare_duplicates
 }
 
 if (($# > 1)); then

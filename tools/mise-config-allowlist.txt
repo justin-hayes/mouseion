@@ -1,9 +1,0 @@
-# Duplicate tool pins that still exist alongside mise.toml (ADR 0189 §10).
-# One entry per duplicate occurrence: <path> <tool> <one-line reason>.
-# Blank lines and lines starting with # are ignored. The same <path> <tool> may
-# appear once per duplicate occurrence; an unlisted duplicate and an entry with
-# no matching duplicate both fail.
-# The cutover spec deletes entries one tool at a time as it removes each pin;
-# delete your entries with the pins, and the last cutover ticket deletes this
-# file.
-# See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md §10.
