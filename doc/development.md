@@ -22,9 +22,8 @@ How to build, test, and change Mouseion. For running an installation, see the
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the
   `go.mod` tool directive, with no install step)
-- sqlc `v1.31.1` for `make sqlc` and the generation-freshness check in
-  `make preflight`; install the prebuilt release binary (for example
-  `mise use -g sqlc@1.31.1`), since building it needs cgo
+- sqlc for `make sqlc` and the generation-freshness check in `make preflight`;
+  `make tools` installs the pinned release binary from mise
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
@@ -146,8 +145,8 @@ comparison.
 Regenerate rather than hand-edit:
 
 - `internal/webapp/*_templ.go` (templ, from `internal/webapp/*.templ`),
-  `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc
-  v1.31.1) are committed; CI regenerates them and fails on any difference.
+  `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc)
+  are committed; CI regenerates them and fails on any difference.
 - `internal/classical/manifest.jsonl` is generated from the hand-maintained
   `internal/classical/overrides.jsonl` and `layers.json` plus the pinned
   upstream files. Run
@@ -1143,8 +1142,6 @@ as listed.
 - **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
   of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
   mise update lands:
-  - `SQLC_VERSION` in the Makefile and `sqlc-version` in `ci.yml`, for `sqlc`
-    (then `make sqlc` and review the `gen/sqlc` diff);
   - `GOLANGCI_LINT_VERSION` in the Makefile, for `golangci-lint` (then
     `make lint-go`);
   - the `Set up protoc` download in `ci.yml`, for `protoc`.
