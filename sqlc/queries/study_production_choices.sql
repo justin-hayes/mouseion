@@ -21,16 +21,17 @@ SELECT * FROM study_production_choice
 
 -- name: UpsertStudyProductionChoice :one
 -- Records the learner's choice for a word. The latest choice wins: a new
--- choice replaces the stored one and strictly advances updated_at, while a
--- repeat of the same choice changes neither chosen_at nor updated_at.
+-- choice replaces the stored one and strictly advances updated_at. A repeat of
+-- the same choice updates no row, so it changes neither chosen_at nor
+-- updated_at and returns no row.
 INSERT INTO study_production_choice (owner_id, language, canonical_lemma, upos, lexical_discriminator, choice, chosen_at)
 VALUES (sqlc.arg('owner'), sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text, sqlc.arg('upos')::text,
         sqlc.arg('lexical_discriminator')::text, sqlc.arg('choice')::text, sqlc.arg('chosen_at')::timestamptz)
 ON CONFLICT (owner_id, language, canonical_lemma, upos, lexical_discriminator) DO UPDATE SET
-    choice = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.choice ELSE EXCLUDED.choice END,
-    chosen_at = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.chosen_at ELSE EXCLUDED.chosen_at END,
-    updated_at = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.updated_at
-                      ELSE GREATEST(clock_timestamp(), study_production_choice.updated_at + interval '1 microsecond') END
+    choice = EXCLUDED.choice,
+    chosen_at = EXCLUDED.chosen_at,
+    updated_at = GREATEST(clock_timestamp(), study_production_choice.updated_at + interval '1 microsecond')
+ WHERE study_production_choice.choice IS DISTINCT FROM EXCLUDED.choice
 RETURNING *;
 
 -- name: DeleteStudyProductionChoice :execrows

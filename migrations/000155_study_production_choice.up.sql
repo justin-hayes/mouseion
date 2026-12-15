@@ -21,7 +21,7 @@
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs as one transaction; a failure leaves the schema unchanged
--- apart from golang-migrate's dirty version. To tell an unapplied 154 from a
+-- apart from golang-migrate's dirty version. To tell an unapplied 155 from a
 -- failed 155, read schema_migrations: version 154 with dirty = false means 155
 -- never ran, so restart; version 155 with dirty = true means the failed run
 -- applied nothing, so fix the reported cause, `migrate force 154` (the
@@ -29,8 +29,8 @@
 -- doc/operations.md ("Start the rest of the stack").
 --
 -- Failure detection: a malformed statement makes the migration abort; a
--- wrong-but-valid shape surfaces at startup as a Production choice query error,
--- and an out-of-shape row raises the table's check constraints.
+-- wrong-but-valid shape surfaces when Study first reads or writes Production
+-- choices as a query error, and the check constraints reject out-of-shape rows.
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
 -- down migration drops the table; it is a development convenience, not a

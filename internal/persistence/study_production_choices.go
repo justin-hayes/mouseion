@@ -88,10 +88,11 @@ func setStudyProductionChoiceTx(ctx context.Context, q *sqlcgen.Queries, owner s
 	if !ok {
 		return domain.ErrInvalidStudyProductionChoice
 	}
-	existing, err := q.LockStudyProductionChoiceOfIdentity(ctx, sqlcgen.LockStudyProductionChoiceOfIdentityParams{
+	identity := sqlcgen.LockStudyProductionChoiceOfIdentityParams{
 		Owner: owner, Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
 		Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator,
-	})
+	}
+	existing, err := q.LockStudyProductionChoiceOfIdentity(ctx, identity)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -99,16 +100,21 @@ func setStudyProductionChoiceTx(ctx context.Context, q *sqlcgen.Queries, owner s
 	default:
 		previous := studyProductionChoiceFromRow(existing)
 		change.PreviousChoice, change.PreviousChosenAt = previous.Choice, previous.ChosenAt
-		if previous.Choice == choice {
-			change.Current = previous
-			return nil
-		}
 	}
 	stored, err := q.UpsertStudyProductionChoice(ctx, sqlcgen.UpsertStudyProductionChoiceParams{
 		Owner: owner, Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
 		Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator,
 		Choice: string(choice), ChosenAt: chosenAt.UTC(),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A same-value repeat updates no row; return the unchanged choice.
+		current, lockErr := q.LockStudyProductionChoiceOfIdentity(ctx, identity)
+		if lockErr != nil {
+			return fmt.Errorf("lock study production choice: %w", lockErr)
+		}
+		change.Current = studyProductionChoiceFromRow(current)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("upsert study production choice: %w", err)
 	}
