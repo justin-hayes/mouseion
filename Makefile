@@ -299,7 +299,7 @@ vuln: go-tmp
 # templ is pinned in go.mod (tool directive) and must match TEMPL_VERSION: newer
 # releases require Go >= 1.25.
 TEMPL ?= go tool templ
-TEMPL_VERSION := v0.3.1070
+TEMPL_VERSION := v0.3.1118
 
 templ:
 	mkdir -p $(GOTMPDIR)
@@ -660,7 +660,7 @@ dictionary-index:
 gen: go-tmp
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
-	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.71.2"' || { printf '%s\n' "grpcio-tools 1.71.2 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
+	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.86.0"' || { printf '%s\n' "grpcio-tools 1.86.0 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
 	protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)
