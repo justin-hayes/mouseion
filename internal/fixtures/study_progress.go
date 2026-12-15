@@ -450,10 +450,14 @@ func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, 
 	item.Memory = record.After
 	item.UpdatedAt = record.ReviewedAt.UTC()
 	if plan != nil {
+		plan.AnswerCount++
 		if record.Grade == domain.StudyGradeGotIt {
 			planItem.CompletedAt = record.ReviewedAt.UTC()
+			planItem.ReturnsAfter = nil
+		} else {
+			returnsAfter := plan.AnswerCount + domain.AgainGap
+			planItem.ReturnsAfter = &returnsAfter
 		}
-		plan.AnswerCount++
 	}
 	s.noteStudyActionLocked(owner, item.Language)
 }

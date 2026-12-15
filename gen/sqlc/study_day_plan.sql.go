@@ -16,22 +16,26 @@ const answerStudyDayPlanItem = `-- name: AnswerStudyDayPlanItem :execrows
 UPDATE study_day_plan_item i
    SET completed_at = CASE WHEN $1::boolean
                            THEN COALESCE(i.completed_at, $2::timestamptz)
-                           ELSE i.completed_at END
+                           ELSE i.completed_at END,
+       returns_after = CASE WHEN $1::boolean
+                            THEN NULL
+                            ELSE p.answer_count + 1 + $3::integer END
   FROM study_day_plan p
  WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
-   AND i.owner_id = $3 AND i.plan_id = $4::uuid AND i.id = $5::uuid
-   AND p.study_day = $6::date
-   AND i.kind = $7::text
-   AND i.item_kind = $8::text
-   AND i.canonical_lemma = $9::text
-   AND i.upos = $10::text
-   AND i.lexical_discriminator = $11::text
+   AND i.owner_id = $4 AND i.plan_id = $5::uuid AND i.id = $6::uuid
+   AND p.study_day = $7::date
+   AND i.kind = $8::text
+   AND i.item_kind = $9::text
+   AND i.canonical_lemma = $10::text
+   AND i.upos = $11::text
+   AND i.lexical_discriminator = $12::text
    AND i.removed_at IS NULL AND i.completed_at IS NULL
 `
 
 type AnswerStudyDayPlanItemParams struct {
 	Complete             bool
 	AnsweredAt           time.Time
+	AgainGap             int
 	Owner                string
 	Plan                 string
 	Item                 string
@@ -44,13 +48,16 @@ type AnswerStudyDayPlanItemParams struct {
 }
 
 // Records one committed answer on an active plan entry: Got it stamps
-// completed_at; Again leaves it incomplete. The entry must belong to a plan for
-// the answer's Study day and match the graded word's identity and kind, so an
-// old form never updates yesterday's entry.
+// completed_at and clears any return threshold; Again leaves it incomplete and
+// sets returns_after to the post-increment plan answer count plus AgainGap, the
+// answer count at which it returns. The entry must belong to a plan for the
+// answer's Study day and match the graded word's identity and kind, so an old
+// form never updates yesterday's entry.
 func (q *Queries) AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyDayPlanItem,
 		arg.Complete,
 		arg.AnsweredAt,
+		arg.AgainGap,
 		arg.Owner,
 		arg.Plan,
 		arg.Item,
