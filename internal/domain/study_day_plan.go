@@ -182,7 +182,7 @@ func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []p
 			if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
 				continue
 			}
-		default:
+		case StudyDayPlanNewWord:
 			continue
 		}
 		members = append(members, planMember{word: word, item: entry, index: index})
@@ -194,6 +194,18 @@ func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []p
 // due and learn-ahead rules, Production entries in plan order, choosing the
 // earlier plan position between the two.
 func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
+	freshReviews, reviewByKey, freshProduction := freshPlanMembers(members)
+	best, hasBest := nextFreshReview(reviewByKey, freshReviews, now)
+	if production, ok := earliestPlanMember(freshProduction); ok && (!hasBest || planMemberBefore(production, best)) {
+		best, hasBest = production, true
+	}
+	if !hasBest {
+		return StudyDayPlanItem{}, false
+	}
+	return best.item, true
+}
+
+func freshPlanMembers(members []planMember) ([]StudyProgress, map[StudyItem]planMember, []planMember) {
 	freshReviews := make([]StudyProgress, 0, len(members))
 	reviewByKey := make(map[StudyItem]planMember, len(members))
 	var freshProduction []planMember
@@ -208,27 +220,23 @@ func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, b
 			reviewByKey[key] = member
 		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
 			freshProduction = append(freshProduction, member)
+		case StudyDayPlanNewWord:
+			continue
 		}
 	}
-	var best planMember
-	hasBest := false
-	if len(freshReviews) > 0 {
-		if selected, ok := NextStudyReview(freshReviews, now); ok {
-			if member, found := reviewByKey[planItemIdentity(selected.StudyItem)]; found {
-				best, hasBest = member, true
-			}
-		}
+	return freshReviews, reviewByKey, freshProduction
+}
+
+func nextFreshReview(reviewByKey map[StudyItem]planMember, freshReviews []StudyProgress, now time.Time) (planMember, bool) {
+	if len(freshReviews) == 0 {
+		return planMember{}, false
 	}
-	if len(freshProduction) > 0 {
-		production, ok := earliestPlanMember(freshProduction)
-		if ok && (!hasBest || planMemberBefore(production, best)) {
-			best, hasBest = production, true
-		}
+	selected, ok := NextStudyReview(freshReviews, now)
+	if !ok {
+		return planMember{}, false
 	}
-	if !hasBest {
-		return StudyDayPlanItem{}, false
-	}
-	return best.item, true
+	member, found := reviewByKey[planItemIdentity(selected.StudyItem)]
+	return member, found
 }
 
 func earliestPlanMember(members []planMember) (planMember, bool) {
@@ -287,13 +295,6 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 		item.Item.Language = plan.Language
 	}
 	return item
-}
-
-// studyDayPlanMemberKey keys a plan member by kind and vocabulary identity; the
-// plan owns the language, so Language is omitted from the identity.
-type studyDayPlanMemberKey struct {
-	Kind StudyDayPlanItemKind
-	Item StudyItem
 }
 
 func planItemIdentity(item StudyItem) StudyItem {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -51,52 +52,64 @@ func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, langu
 			return fmt.Errorf("set Study status: %w", err)
 		}
 		if status == domain.StudyStatusPaused {
-			if _, err := q.RemoveStatusStudyDayPlanProductionItems(ctx, sqlcgen.RemoveStatusStudyDayPlanProductionItemsParams{
-				RemovedAt: now.UTC(), Owner: owner, Language: language, StudyDay: day,
-			}); err != nil {
-				return fmt.Errorf("remove status study day plan production items: %w", err)
-			}
-			return nil
+			return removeStatusStudyDayPlanProductionItems(ctx, q, owner, language, day, now)
 		}
-		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		plan, err := txStore.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		progress, err := txStore.ListStudyProgress(ctx, owner, language)
-		if err != nil {
-			return err
-		}
-		words, err := txStore.studyProductionPlanWords(ctx, owner, language, progress)
-		if err != nil {
-			return err
-		}
-		byIdentity := make(map[domain.StudyItem]domain.StudyProductionPlanWord, len(words))
-		for _, word := range words {
-			byIdentity[studyProductionIdentity(word.Progress.StudyItem)] = word
-		}
-		for _, item := range plan.Items {
-			if item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() {
-				continue
-			}
-			if item.Kind != domain.StudyDayPlanProductionReview && item.Kind != domain.StudyDayPlanFirstProduction {
-				continue
-			}
-			word, ok := byIdentity[studyProductionIdentity(item.Item)]
-			if !ok || !word.HasUsableSentence || !domain.StudyProductionEligible(word.Progress, word.Eligibility) {
-				continue
-			}
-			if _, err := q.RestoreStudyDayPlanItem(ctx, sqlcgen.RestoreStudyDayPlanItemParams{
-				Owner: owner, Plan: plan.ID, Item: item.ID, Reason: string(domain.StudyDayPlanRemovedStatus),
-			}); err != nil {
-				return fmt.Errorf("restore status study day plan item: %w", err)
-			}
-		}
-		return nil
+		return s.restoreStatusStudyDayPlanProductionItems(ctx, q, tx, owner, language, now)
 	})
+}
+
+func removeStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, now time.Time) error {
+	if _, err := q.RemoveStatusStudyDayPlanProductionItems(ctx, sqlcgen.RemoveStatusStudyDayPlanProductionItemsParams{
+		RemovedAt: now.UTC(), Owner: owner, Language: language, StudyDay: day,
+	}); err != nil {
+		return fmt.Errorf("remove status study day plan production items: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) restoreStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, now time.Time) error {
+	txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+	plan, err := txStore.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	progress, err := txStore.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	words, err := txStore.studyProductionPlanWords(ctx, owner, language, progress)
+	if err != nil {
+		return err
+	}
+	byIdentity := make(map[domain.StudyItem]domain.StudyProductionPlanWord, len(words))
+	for _, word := range words {
+		byIdentity[studyProductionIdentity(word.Progress.StudyItem)] = word
+	}
+	for _, item := range plan.Items {
+		word, ok := byIdentity[studyProductionIdentity(item.Item)]
+		if !ok || !restorableStatusProductionItem(item, word) {
+			continue
+		}
+		if _, err := q.RestoreStudyDayPlanItem(ctx, sqlcgen.RestoreStudyDayPlanItemParams{
+			Owner: owner, Plan: plan.ID, Item: item.ID, Reason: string(domain.StudyDayPlanRemovedStatus),
+		}); err != nil {
+			return fmt.Errorf("restore status study day plan item: %w", err)
+		}
+	}
+	return nil
+}
+
+func restorableStatusProductionItem(item domain.StudyDayPlanItem, word domain.StudyProductionPlanWord) bool {
+	if item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() || !word.HasUsableSentence {
+		return false
+	}
+	if item.Kind != domain.StudyDayPlanProductionReview && item.Kind != domain.StudyDayPlanFirstProduction {
+		return false
+	}
+	return domain.StudyProductionEligible(word.Progress, word.Eligibility)
 }
 
 func studyProductionIdentity(item domain.StudyItem) domain.StudyItem {

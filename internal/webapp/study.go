@@ -712,9 +712,16 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err := h.markStudyDayPlanStarted(ctx, store, owner, plan, now); err != nil {
 		return err
 	}
-	if view.Held, err = h.studyHeldCount(ctx, store, owner, view.Language); err != nil {
+	return h.loadStudyTodayBody(r, store, owner, &plan, progress, counts, now, view)
+}
+
+func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, now time.Time, view *studyPageView) error {
+	ctx := r.Context()
+	held, err := h.studyHeldCount(ctx, store, owner, view.Language)
+	if err != nil {
 		return err
 	}
+	view.Held = held
 	if err := h.noteCorrections(ctx, store, owner, view, progress, now); err != nil {
 		return err
 	}
@@ -725,34 +732,46 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err := h.loadStudyBatchSummary(r, store, owner, progress, now, view); err != nil {
 		return err
 	}
-	for {
-		item, ok := domain.NextStudyDayPlanItem(plan, progress, now)
-		if !ok {
-			break
-		}
-		if item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction {
-			served, err := h.loadStudyPlanProductionCard(r, store, owner, &plan, item, progress, now, view)
-			if err != nil {
-				return err
-			}
-			if served {
-				return nil
-			}
-			removePlanItemInMemory(&plan, item.ID, now, domain.StudyDayPlanRemovedIneligible)
-			view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
-			continue
-		}
-		return h.loadStudyPlanCard(r, store, owner, plan, item, progress, now, view)
-	}
-	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
-	if err := h.markStudyDayPlanStarted(ctx, store, owner, plan, now); err != nil {
+	served, err := h.loadStudyPlanCards(r, store, owner, plan, progress, now, view)
+	if err != nil || served {
 		return err
 	}
-	// New words come only after the day's reviews are finished.
+	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+	if err := h.markStudyDayPlanStarted(ctx, store, owner, *plan, now); err != nil {
+		return err
+	}
 	if !plan.Finished() {
 		return nil
 	}
-	// Once the plan holds no active review, the transitional batch cards still
+	return h.loadStudyTransitionalBatch(r, store, owner, *plan, progress, counts, now, view)
+}
+
+func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, now time.Time, view *studyPageView) (bool, error) {
+	for {
+		item, ok := domain.NextStudyDayPlanItem(*plan, progress, now)
+		if !ok {
+			return false, nil
+		}
+		if isProductionPlanItem(item.Kind) {
+			served, err := h.loadStudyPlanProductionCard(r, store, owner, plan, item, progress, now, view)
+			if err != nil || served {
+				return served, err
+			}
+			removePlanItemInMemory(plan, item.ID, now, domain.StudyDayPlanRemovedIneligible)
+			view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+			continue
+		}
+		return true, h.loadStudyPlanCard(r, store, owner, *plan, item, progress, now, view)
+	}
+}
+
+func isProductionPlanItem(kind domain.StudyDayPlanItemKind) bool {
+	return kind == domain.StudyDayPlanProductionReview || kind == domain.StudyDayPlanFirstProduction
+}
+
+func (h *Handler) loadStudyTransitionalBatch(r *http.Request, store studySessionBatchStore, owner string, plan domain.StudyDayPlan, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, now time.Time, view *studyPageView) error {
+	ctx := r.Context()
+	// Once the plan holds no active entry, the transitional batch cards still
 	// serve the batch's own introductions and repeats, never an off-plan review.
 	card, err := store.NextStudyCardAmong(ctx, owner, view.Language, studyBatchCardProgress(progress), now)
 	switch {
@@ -774,64 +793,74 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 	if !ok {
 		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
 	}
-	contexts, err := store.ListStudyReviewContexts(ctx, owner, view.Language, selected.ID)
+	candidate, found, err := h.studyPlanProductionCandidate(ctx, store, owner, view.Language, selected)
 	if err != nil {
 		return false, err
 	}
-	readText, err := store.StudyReadText(ctx, owner, view.Language)
-	if err != nil {
-		return false, err
-	}
-	candidates, _, err := h.studyProductionCandidates(ctx, store, owner, view.Language, []domain.StudyProgress{selected}, contexts, readText)
-	if err != nil {
-		return false, err
-	}
-	var candidate *domain.StudyProductionCandidate
-	for i := range candidates {
-		if candidates[i].Progress.ID == selected.ID {
-			candidate = &candidates[i]
-			break
-		}
-	}
-	if candidate == nil {
+	if !found {
 		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
 	}
 	showAnswer := r.URL.Query().Get("answer") == "1"
-	var sentence domain.StudyProductionSentence
-	found := false
-	if studyProductionReveals(r) {
-		kind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.URL.Query().Get("context_kind")))
-		if !kindOK {
-			kind = domain.ReviewContextIntroducing
-		}
-		sentence, found = productionSentenceNamed(candidate.Sentences, kind, strings.TrimSpace(r.URL.Query().Get("context_id")))
-	}
-	if !found {
-		logs, err := store.ListStudyReviewLog(ctx, owner, selected.ID)
-		if err != nil {
-			return false, err
-		}
-		var latest *domain.StudyReviewLog
-		if len(logs) > 0 {
-			latest = &logs[len(logs)-1]
-		}
-		sentence, found = domain.StudyProductionSentenceChoice(candidate.Sentences, candidate.Uses, latest)
+	sentence, found, err := h.studyPlanProductionSentence(r, store, owner, selected.ID, candidate)
+	if err != nil {
+		return false, err
 	}
 	if !found {
 		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
 	}
-	if err := h.presentNeutralStudyProductionCard(r, store, owner, view, *candidate, sentence, showAnswer); err != nil {
+	if err := h.presentNeutralStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer); err != nil {
 		return false, err
 	}
 	view.Production.PlanItemID = item.ID
 	view.Production.PlanKind = string(item.Kind)
 	view.Card = nil
 	if !showAnswer {
-		if err := h.markStudyDayPlanServed(ctx, store, owner, *plan, item, now); err != nil {
-			return false, err
-		}
+		return true, h.markStudyDayPlanServed(ctx, store, owner, *plan, item, now)
 	}
 	return true, nil
+}
+
+func (h *Handler) studyPlanProductionCandidate(ctx context.Context, store studySessionBatchStore, owner, language string, selected domain.StudyProgress) (domain.StudyProductionCandidate, bool, error) {
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, selected.ID)
+	if err != nil {
+		return domain.StudyProductionCandidate{}, false, err
+	}
+	readText, err := store.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return domain.StudyProductionCandidate{}, false, err
+	}
+	candidates, _, err := h.studyProductionCandidates(ctx, store, owner, language, []domain.StudyProgress{selected}, contexts, readText)
+	if err != nil {
+		return domain.StudyProductionCandidate{}, false, err
+	}
+	for i := range candidates {
+		if candidates[i].Progress.ID == selected.ID {
+			return candidates[i], true, nil
+		}
+	}
+	return domain.StudyProductionCandidate{}, false, nil
+}
+
+func (h *Handler) studyPlanProductionSentence(r *http.Request, store studySessionBatchStore, owner, selectedID string, candidate domain.StudyProductionCandidate) (domain.StudyProductionSentence, bool, error) {
+	if studyProductionReveals(r) {
+		kind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.URL.Query().Get("context_kind")))
+		if !kindOK {
+			kind = domain.ReviewContextIntroducing
+		}
+		if sentence, found := productionSentenceNamed(candidate.Sentences, kind, strings.TrimSpace(r.URL.Query().Get("context_id"))); found {
+			return sentence, true, nil
+		}
+	}
+	logs, err := store.ListStudyReviewLog(r.Context(), owner, selectedID)
+	if err != nil {
+		return domain.StudyProductionSentence{}, false, err
+	}
+	var latest *domain.StudyReviewLog
+	if len(logs) > 0 {
+		latest = &logs[len(logs)-1]
+	}
+	sentence, found := domain.StudyProductionSentenceChoice(candidate.Sentences, candidate.Uses, latest)
+	return sentence, found, nil
 }
 
 // removeIneligiblePlanItemBeforeShown tombstones a Production plan entry that

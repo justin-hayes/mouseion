@@ -51,6 +51,8 @@ func StudyProductionReviewDue(production ProductionProgress, dayStart time.Time)
 	}
 	due := production.Memory.Due
 	switch production.Memory.State {
+	case StudyStateNew:
+		return time.Time{}, false
 	case StudyStateReview:
 		if !due.Before(NextStudyDayStart(dayStart)) {
 			return time.Time{}, false
@@ -83,23 +85,26 @@ func PlanStudyDayProduction(words []StudyProductionPlanWord, dayStart time.Time,
 	if status != StudyStatusAcquiring && status != StudyStatusMaintaining {
 		return StudyDayPlanProduction{}
 	}
+	return StudyDayPlanProduction{
+		ProductionReviews: planProductionReviews(words, dayStart),
+		FirstProductions:  planFirstProductions(words),
+	}
+}
+
+func planProductionReviews(words []StudyProductionPlanWord, dayStart time.Time) []StudyDayPlanItem {
 	type dueReview struct {
 		due  time.Time
 		word StudyProductionPlanWord
 	}
 	var reviews []dueReview
 	for _, word := range words {
-		if !word.HasUsableSentence || !StudyProductionEligible(word.Progress, word.Eligibility) {
-			continue
-		}
-		if word.Production.ID == "" {
+		if !word.HasUsableSentence || !StudyProductionEligible(word.Progress, word.Eligibility) || word.Production.ID == "" {
 			continue
 		}
 		due, ok := StudyProductionReviewDue(word.Production, dayStart)
-		if !ok {
-			continue
+		if ok {
+			reviews = append(reviews, dueReview{due: due, word: word})
 		}
-		reviews = append(reviews, dueReview{due: due, word: word})
 	}
 	sort.SliceStable(reviews, func(i, j int) bool {
 		if !reviews[i].due.Equal(reviews[j].due) {
@@ -107,22 +112,22 @@ func PlanStudyDayProduction(words []StudyProductionPlanWord, dayStart time.Time,
 		}
 		return studyItemKeyBefore(reviews[i].word.Progress.StudyItem, reviews[j].word.Progress.StudyItem)
 	})
-	out := StudyDayPlanProduction{
-		ProductionReviews: make([]StudyDayPlanItem, 0, len(reviews)),
-	}
+	items := make([]StudyDayPlanItem, 0, len(reviews))
 	for _, review := range reviews {
-		out.ProductionReviews = append(out.ProductionReviews, StudyDayPlanItem{
+		items = append(items, StudyDayPlanItem{
 			Kind: StudyDayPlanProductionReview,
 			Item: review.word.Progress.StudyItem,
 		})
 	}
+	return items
+}
 
-	var first []StudyProductionPlanWord
+func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
+	first := make([]StudyProductionPlanWord, 0, len(words))
 	for _, word := range words {
-		if !word.HasUsableSentence || word.Production.ID != "" || !StudyProductionEligible(word.Progress, word.Eligibility) {
-			continue
+		if word.HasUsableSentence && word.Production.ID == "" && StudyProductionEligible(word.Progress, word.Eligibility) {
+			first = append(first, word)
 		}
-		first = append(first, word)
 	}
 	sort.SliceStable(first, func(i, j int) bool {
 		a, b := first[i], first[j]
@@ -135,21 +140,22 @@ func PlanStudyDayProduction(words []StudyProductionPlanWord, dayStart time.Time,
 		}
 		return studyItemKeyBefore(a.Progress.StudyItem, b.Progress.StudyItem)
 	})
+	items := make([]StudyDayPlanItem, 0, min(len(first), FirstProductionsPerDay))
 	seen := make(map[StudyItem]bool, len(first))
 	for _, word := range first {
-		if len(out.FirstProductions) >= FirstProductionsPerDay {
+		if len(items) >= FirstProductionsPerDay {
 			break
 		}
 		if seen[word.Progress.StudyItem] {
 			continue
 		}
 		seen[word.Progress.StudyItem] = true
-		out.FirstProductions = append(out.FirstProductions, StudyDayPlanItem{
+		items = append(items, StudyDayPlanItem{
 			Kind: StudyDayPlanFirstProduction,
 			Item: word.Progress.StudyItem,
 		})
 	}
-	return out
+	return items
 }
 
 // studyItemKeyBefore orders two Study items deterministically by kind,

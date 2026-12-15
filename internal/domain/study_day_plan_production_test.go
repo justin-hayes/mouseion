@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func productionPlanWord(lemma string, state StudyCardState, due, last time.Time, choice StudyProductionChoice, freq float64) StudyProductionPlanWord {
-	w := planProgress(lemma, state, due, last)
+func productionPlanWord(lemma string, due, last time.Time, choice StudyProductionChoice, freq float64) StudyProductionPlanWord {
+	w := planProgress(lemma, StudyStateReview, due, last)
 	w.Memory.ScheduledDays = MatureDays
 	return StudyProductionPlanWord{
 		Progress:          w,
@@ -34,10 +34,10 @@ func TestStudyProductionReviewDueBoundaries(t *testing.T) {
 	priorDay := berlin(11, 24, 5, 0)
 
 	cases := []struct {
-		name         string
-		production   ProductionProgress
-		wantOK       bool
-		wantDue      time.Time
+		name       string
+		production ProductionProgress
+		wantOK     bool
+		wantDue    time.Time
 	}{
 		{"overdue review is due at its own due time", productionRow("p", StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0)), true, berlin(11, 23, 9, 0)},
 		{"review due later within the day is admitted", productionRow("p", StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0)), true, berlin(11, 25, 20, 0)},
@@ -66,18 +66,18 @@ func TestStudyProductionReviewDueBoundaries(t *testing.T) {
 func TestPlanStudyDayProductionPlansDueReviewsInDueOrderAndSkipsUnusableOrPaused(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	overdue := productionPlanWord("overdue", StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	overdue := productionPlanWord("overdue", berlin(11, 23, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	overdue.Production = productionRow(overdue.Progress.ID, StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0))
-	todayLater := productionPlanWord("today", StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	todayLater := productionPlanWord("today", berlin(11, 25, 20, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	todayLater.Production = productionRow(todayLater.Progress.ID, StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0))
-	tomorrow := productionPlanWord("tomorrow", StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 4, 0), "", inBandMass())
+	tomorrow := productionPlanWord("tomorrow", berlin(11, 26, 5, 0), berlin(11, 25, 4, 0), "", inBandMass())
 	tomorrow.Production = productionRow(tomorrow.Progress.ID, StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 4, 0))
-	noSentence := productionPlanWord("nosentence", StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	noSentence := productionPlanWord("nosentence", berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	noSentence.Production = productionRow(noSentence.Progress.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0))
 	noSentence.HasUsableSentence = false
-	excluded := productionPlanWord("excluded", StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass())
+	excluded := productionPlanWord("excluded", berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass())
 	excluded.Production = productionRow(excluded.Progress.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0))
-	first := productionPlanWord("first", StudyStateReview, berlin(11, 20, 9, 0), berlin(11, 18, 9, 0), "", inBandMass())
+	first := productionPlanWord("first", berlin(11, 20, 9, 0), berlin(11, 18, 9, 0), "", inBandMass())
 	first.Progress.Memory.ScheduledDays = MatureDays
 	words := []StudyProductionPlanWord{overdue, todayLater, tomorrow, noSentence, excluded, first}
 
@@ -103,7 +103,7 @@ func TestPlanStudyDayProductionOrdersFirstAttempts(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
 	makeFirst := func(lemma string, choice StudyProductionChoice, freq float64) StudyProductionPlanWord {
-		w := productionPlanWord(lemma, StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), choice, freq)
+		w := productionPlanWord(lemma, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), choice, freq)
 		w.Progress.Memory.ScheduledDays = MatureDays
 		return w
 	}
@@ -147,7 +147,7 @@ func TestPlanStudyDayProductionOrdersFirstAttempts(t *testing.T) {
 func TestPlanStudyDayProductionOmitsFirstAttemptsWithoutUsableSentence(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	word := productionPlanWord("haus", StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	word := productionPlanWord("haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	word.Progress.Memory.ScheduledDays = MatureDays
 	word.HasUsableSentence = false
 	plan := PlanStudyDayProduction([]StudyProductionPlanWord{word}, dayStart, StudyStatusAcquiring)
@@ -197,11 +197,11 @@ func TestSpreadStudyDayPlanItemsPlacesEntriesAfterReviewsByFormula(t *testing.T)
 	spread = SpreadStudyDayPlanItems(reviews[:1], nil, nil, []StudyDayPlanItem{
 		makeItem(StudyDayPlanFirstProduction, "f0"), makeItem(StudyDayPlanFirstProduction, "f1"),
 	})
-	got = got[:0]
+	coinciding := make([]string, 0, len(spread))
 	for _, item := range spread {
-		got = append(got, item.Item.CanonicalLemma)
+		coinciding = append(coinciding, item.Item.CanonicalLemma)
 	}
-	assert.Equal(t, []string{"r0", "f0", "f1"}, got)
+	assert.Equal(t, []string{"r0", "f0", "f1"}, coinciding)
 
 	// No reviews emits the entries in order; no entries emits the reviews.
 	entriesOnly := SpreadStudyDayPlanItems(nil, nil, productionReviews, firstProductions)

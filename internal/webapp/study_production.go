@@ -440,28 +440,9 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	grade, gradeOK := domain.ParseStudyGrade(r.FormValue("grade"))
-	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
-	progressID := strings.TrimSpace(r.FormValue("progress"))
-	if !gradeOK || repsErr != nil || reps < 0 || progressID == "" {
-		http.Error(w, "invalid grade", http.StatusBadRequest)
-		return
-	}
-	// A page that predates the sentence rotation sends no kind; it showed the
-	// Study material.
-	contextKind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.FormValue("context_kind")))
-	if !kindOK {
-		contextKind = domain.ReviewContextIntroducing
-	}
-	contextID := strings.TrimSpace(r.FormValue("context_id"))
-	if (contextKind == domain.ReviewContextReview) != (contextID != "") {
-		http.Error(w, "invalid context", http.StatusBadRequest)
-		return
-	}
-	planItem := strings.TrimSpace(r.FormValue("plan_item"))
-	planKindText := strings.TrimSpace(r.FormValue("plan_kind"))
-	if (planItem == "") != (planKindText == "") {
-		redirect(w, r, back)
+	req, invalid := parseStudyProductionGradeRequest(r)
+	if invalid != "" {
+		http.Error(w, invalid, http.StatusBadRequest)
 		return
 	}
 	if h.services.StudyScheduler == nil {
@@ -474,83 +455,132 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		fail(w, err)
 		return
 	}
-	current := findStudyProgress(progress, progressID)
+	current := findStudyProgress(progress, req.progressID)
 	if current == nil {
 		redirect(w, r, back)
 		return
 	}
-	planKind := domain.StudyDayPlanItemKind(planKindText)
-	var planID, planItemID string
-	activeKind := planKind
-	if planKindText != "" {
-		if planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction {
-			redirect(w, r, back)
-			return
-		}
-		plan, err := h.ensureStudyDayPlan(r.Context(), owner, language, now)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		entry, found := activeStudyDayPlanProduction(plan, *current, planKind)
-		if !found {
-			redirect(w, r, back)
-			return
-		}
-		planID, planItemID = plan.ID, entry.ID
-		if materialID := strings.TrimSpace(r.FormValue("material")); materialID != "" && materialID != current.MaterialID {
-			redirect(w, r, back)
-			return
-		}
-	} else if studyKeepGoingOf(r.Form) {
-		planned, err := h.studyDayPlanPlansProduction(r.Context(), store, owner, language, *current, now)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if planned {
-			// Today's plan owns this word's Production card; Keep going must
-			// not reschedule or regrade it.
-			redirect(w, r, back)
-			return
-		}
-	}
-	eligibility, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	target, ok, err := h.studyProductionGradePlanTarget(r.Context(), store, owner, language, *current, req, studyKeepGoingOf(r.Form), now)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if !domain.StudyProductionEligible(*current, eligibility) {
+	if !ok {
 		redirect(w, r, back)
 		return
 	}
-	before, productionOK, err := productionMemoryForGrade(r.Context(), store, owner, language, progressID, reps, now)
+	record, ok, err := h.buildStudyProductionGradeRecord(r.Context(), store, owner, language, now, *current, req, target)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if !productionOK {
+	if !ok {
 		redirect(w, r, back)
 		return
 	}
-	after, err := h.services.StudyScheduler.Schedule(before, grade, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	err = store.RecordStudyProductionGrade(r.Context(), owner, domain.StudyProductionGradeRecord{
-		ProgressID: progressID, ExpectedReps: reps, Grade: grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
-		After: after, ContextKind: contextKind, ReviewContextID: contextID,
-		PlanID: planID, PlanItemID: planItemID, PlanItemKind: activeKind,
-	})
+	err = store.RecordStudyProductionGrade(r.Context(), owner, record)
 	switch {
-	case err == nil:
-		redirect(w, r, back)
-	case errors.Is(err, domain.ErrStudyStale):
+	case err == nil, errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
 		fail(w, err)
 	}
+}
+
+// studyProductionGradeRequest is the parsed form of a Production card.
+type studyProductionGradeRequest struct {
+	grade       domain.StudyGrade
+	reps        int64
+	progressID  string
+	contextKind domain.ReviewContextKind
+	contextID   string
+	planItem    string
+	planKind    domain.StudyDayPlanItemKind
+	materialID  string
+}
+
+func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequest, string) {
+	grade, gradeOK := domain.ParseStudyGrade(r.FormValue("grade"))
+	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
+	progressID := strings.TrimSpace(r.FormValue("progress"))
+	if !gradeOK || repsErr != nil || reps < 0 || progressID == "" {
+		return studyProductionGradeRequest{}, "invalid grade"
+	}
+	// A page that predates the sentence rotation sends no kind; it showed the
+	// Study material.
+	contextKind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.FormValue("context_kind")))
+	if !kindOK {
+		contextKind = domain.ReviewContextIntroducing
+	}
+	contextID := strings.TrimSpace(r.FormValue("context_id"))
+	if (contextKind == domain.ReviewContextReview) != (contextID != "") {
+		return studyProductionGradeRequest{}, "invalid context"
+	}
+	return studyProductionGradeRequest{
+		grade: grade, reps: reps, progressID: progressID, contextKind: contextKind, contextID: contextID,
+		planItem: strings.TrimSpace(r.FormValue("plan_item")), planKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		materialID: strings.TrimSpace(r.FormValue("material")),
+	}, ""
+}
+
+type studyProductionGradePlanTarget struct {
+	planID, itemID string
+	kind           domain.StudyDayPlanItemKind
+}
+
+func (h *Handler) studyProductionGradePlanTarget(ctx context.Context, store studyDayPlanStore, owner, language string, current domain.StudyProgress, req studyProductionGradeRequest, keepGoing bool, now time.Time) (studyProductionGradePlanTarget, bool, error) {
+	if (req.planItem == "") != (req.planKind == "") {
+		return studyProductionGradePlanTarget{}, false, nil
+	}
+	if req.planKind != "" {
+		return h.studyProductionPlanTargetForKind(ctx, owner, language, current, req, now)
+	}
+	if !keepGoing {
+		return studyProductionGradePlanTarget{}, true, nil
+	}
+	planned, err := h.studyDayPlanPlansProduction(ctx, store, owner, language, current, now)
+	if err != nil || planned {
+		return studyProductionGradePlanTarget{}, false, err
+	}
+	return studyProductionGradePlanTarget{}, true, nil
+}
+
+func (h *Handler) studyProductionPlanTargetForKind(ctx context.Context, owner, language string, current domain.StudyProgress, req studyProductionGradeRequest, now time.Time) (studyProductionGradePlanTarget, bool, error) {
+	if req.planKind != domain.StudyDayPlanProductionReview && req.planKind != domain.StudyDayPlanFirstProduction {
+		return studyProductionGradePlanTarget{}, false, nil
+	}
+	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
+	if err != nil {
+		return studyProductionGradePlanTarget{}, false, err
+	}
+	entry, found := activeStudyDayPlanProduction(plan, current, req.planKind)
+	if !found || (req.materialID != "" && req.materialID != current.MaterialID) {
+		return studyProductionGradePlanTarget{}, false, nil
+	}
+	return studyProductionGradePlanTarget{planID: plan.ID, itemID: entry.ID, kind: req.planKind}, true, nil
+}
+
+func (h *Handler) buildStudyProductionGradeRecord(ctx context.Context, store StudyStore, owner, language string, now time.Time, current domain.StudyProgress, req studyProductionGradeRequest, target studyProductionGradePlanTarget) (domain.StudyProductionGradeRecord, bool, error) {
+	eligibility, err := h.studyProductionEligibility(ctx, store, owner, language, current.StudyItem)
+	if err != nil {
+		return domain.StudyProductionGradeRecord{}, false, err
+	}
+	if !domain.StudyProductionEligible(current, eligibility) {
+		return domain.StudyProductionGradeRecord{}, false, nil
+	}
+	before, productionOK, err := productionMemoryForGrade(ctx, store, owner, language, req.progressID, req.reps, now)
+	if err != nil || !productionOK {
+		return domain.StudyProductionGradeRecord{}, false, err
+	}
+	after, err := h.services.StudyScheduler.Schedule(before, req.grade, now)
+	if err != nil {
+		return domain.StudyProductionGradeRecord{}, false, err
+	}
+	return domain.StudyProductionGradeRecord{
+		ProgressID: req.progressID, ExpectedReps: req.reps, Grade: req.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
+		After: after, ContextKind: req.contextKind, ReviewContextID: req.contextID,
+		PlanID: target.planID, PlanItemID: target.itemID, PlanItemKind: target.kind,
+	}, true, nil
 }
 
 // activeStudyDayPlanProduction finds the plan's active incomplete Production

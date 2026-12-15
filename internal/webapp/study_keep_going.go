@@ -272,15 +272,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 	if err != nil {
 		return false, err
 	}
-	if len(plannedProduction) > 0 {
-		kept := make([]domain.StudyProductionCandidate, 0, len(production))
-		for _, candidate := range production {
-			if !plannedProduction[planItemIdentityForProduction(candidate.Progress.StudyItem)] {
-				kept = append(kept, candidate)
-			}
-		}
-		production = kept
-	}
+	production = unplannedProductionCandidates(production, plannedProduction)
 	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, production, productionProgress, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
 	if err != nil {
 		return false, err
@@ -300,6 +292,19 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 		return false, nil
 	}
 	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
+}
+
+func unplannedProductionCandidates(candidates []domain.StudyProductionCandidate, planned map[domain.StudyItem]bool) []domain.StudyProductionCandidate {
+	if len(planned) == 0 {
+		return candidates
+	}
+	kept := make([]domain.StudyProductionCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if !planned[planItemIdentityForProduction(candidate.Progress.StudyItem)] {
+			kept = append(kept, candidate)
+		}
+	}
+	return kept
 }
 
 // plannedProductionIdentities names the words today's plan holds Production

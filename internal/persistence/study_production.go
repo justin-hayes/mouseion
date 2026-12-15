@@ -43,6 +43,15 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 	if err != nil {
 		return err
 	}
+	if err := validateStudyProductionGradeRecord(record); err != nil {
+		return err
+	}
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		return recordStudyProductionGradeTx(ctx, sqlcgen.New(tx), owner, record, day)
+	})
+}
+
+func validateStudyProductionGradeRecord(record domain.StudyProductionGradeRecord) error {
 	if _, ok := domain.ParseStudyGrade(string(record.Grade)); !ok {
 		return fmt.Errorf("record study production grade: unknown grade %q", record.Grade)
 	}
@@ -56,35 +65,35 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
 		return fmt.Errorf("record study production grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
 	}
-	if (record.PlanID == "") != (record.PlanItemID == "") || (record.PlanID == "") != (record.PlanItemKind == "") {
-		if record.PlanID != "" || record.PlanItemID != "" || record.PlanItemKind != "" {
-			return domain.ErrStudyStale
-		}
+	hasPlan := record.PlanID != "" || record.PlanItemID != "" || record.PlanItemKind != ""
+	if hasPlan && (record.PlanID == "" || record.PlanItemID == "" || record.PlanItemKind == "") {
+		return domain.ErrStudyStale
 	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("lock study progress: %w", err)
-		}
-		beforeProgress := studyProgressFromRow(locked)
-		if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
-			return err
-		}
-		production, before, err := lockOrCreateStudyProduction(ctx, q, owner, record)
-		if err != nil {
-			return err
-		}
-		if err := appendStudyProductionReview(ctx, q, owner, record, production, before, day); err != nil {
-			return err
-		}
-		if record.PlanID != "" {
-			return answerStudyProductionPlanItemTx(ctx, q, owner, beforeProgress, record, day)
-		}
-		return nil
-	})
+	return nil
+}
+
+func recordStudyProductionGradeTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyProductionGradeRecord, day pgtype.Date) error {
+	locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("lock study progress: %w", err)
+	}
+	beforeProgress := studyProgressFromRow(locked)
+	if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
+		return err
+	}
+	production, before, err := lockOrCreateStudyProduction(ctx, q, owner, record)
+	if err != nil {
+		return err
+	}
+	if err := appendStudyProductionReview(ctx, q, owner, record, production, before, day); err != nil {
+		return err
+	}
+	if record.PlanID != "" {
+		return answerStudyProductionPlanItemTx(ctx, q, owner, beforeProgress, record, day)
+	}
+	return nil
 }
 
 // answerStudyProductionPlanItemTx records one committed Production answer on

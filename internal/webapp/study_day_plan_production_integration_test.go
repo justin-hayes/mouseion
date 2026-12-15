@@ -111,7 +111,7 @@ func TestStudyTodayPlansAndServesFiveFirstProductionsInOrder(t *testing.T) {
 	assert.Equal(t, []string{"zeta", "delta", "beta", "eta", "alpha"}, got,
 		"include first, then highest frequency, then the Study key; capped at five")
 	assert.True(t, plan.StartedAt.Equal(s.clock.Now()), "serving the Production card starts the plan")
-	assert.True(t, !items[0].ShownAt.IsZero(), "the served Production entry is marked shown")
+	assert.False(t, items[0].ShownAt.IsZero(), "the served Production entry is marked shown")
 	assert.True(t, items[1].ShownAt.IsZero())
 	require.Len(t, positions, 5)
 	for i := 1; i < len(positions); i++ {
