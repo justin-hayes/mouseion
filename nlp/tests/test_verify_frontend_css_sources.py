@@ -16,7 +16,7 @@ BOUNDED_APP_CSS = """\
 @layer theme, base, components, utilities;
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
-@plugin "../../../.tmp/frontend-css/daisyui-5.0.50.mjs" {
+@plugin "../../../.tmp/frontend-css/daisyui-5.8.3.mjs" {
   themes: false;
 }
 
@@ -117,7 +117,7 @@ def make_fixture(
     (webapp / "static" / "my-books.js").write_text("export {};\n", encoding="utf-8")
     (styles / "app.css").write_text(app_css, encoding="utf-8")
     (webapp / "static" / "app.css").write_text(committed_css, encoding="utf-8")
-    (cache / "daisyui-5.0.50.mjs").write_text("", encoding="utf-8")
+    (cache / "daisyui-5.8.3.mjs").write_text("", encoding="utf-8")
 
     module = load_verifier()
     monkeypatch.setattr(module, "ROOT", root)

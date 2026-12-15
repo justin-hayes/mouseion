@@ -14,7 +14,7 @@ Mouseion is a self-hosted reading environment for learning foreign languages. Go
 
 ## Commands
 
-Go 1.27, Python from `.python-version` through uv (3.14 needs a grpcio upgrade, since the pinned grpcio 1.71.2 has no 3.14 wheels), protoc 29.x, templ pinned to `v0.3.1070` (newer templ requires Go >= 1.25).
+Go 1.27, Python from `.python-version` through uv (pin `3.13`; moving to 3.14 is its own change, held in `renovate.json5`: the pinned grpcio 1.86.0 has 3.14 wheels), protoc 37.x, templ pinned to `v0.3.1118` (it requires Go >= 1.26).
 
 ```sh
 make setup            # .venv from nlp/uv.lock (locked, binary-only, CPU torch; uv from mise)
@@ -37,7 +37,7 @@ make dev              # go run ./cmd/server (needs Postgres + NLP running)
 
 Non-obvious setup:
 - Python's exact version is in `.python-version`, which uv reads; dependencies are declared in `nlp/pyproject.toml` and locked in `nlp/uv.lock`. `make setup` installs the uv that mise pins through `make tools` and runs `uv sync --project nlp --locked --no-build --group dev` into `.venv`. It installs only locked, binary-only wheels, CPU-only torch from the lock's explicit index, and never builds the NLP project. Do not run `pip` or `uv pip` against the environment. After changing a dependency, run `bin/mise exec -- uv lock --project nlp`, then `bin/mise exec -- uv lock --project nlp --check`; CI fails when the lock is stale.
-- `make gen` needs `protoc` on PATH; `protoc-gen-go`, `protoc-gen-go-grpc`, and templ run via `go tool` from the `tool` directives in `go.mod` (no install step), and `grpcio-tools==1.71.2` comes from the dev group in `make setup`. Run `make gen` in the venv-configured shell; CI verifies it via `git diff --exit-code`.
+- `make gen` needs `protoc` on PATH; `protoc-gen-go`, `protoc-gen-go-grpc`, and templ run via `go tool` from the `tool` directives in `go.mod` (no install step), and `grpcio-tools==1.86.0` comes from the dev group in `make setup`. Run `make gen` in the venv-configured shell; CI verifies it via `git diff --exit-code`.
 - Python commands require `PYTHONPATH=nlp/src:gen/python` and the `.venv` from `make setup`.
 - Integration tests use Testcontainers (needs a working Docker daemon) or fall back to `MOUSEION_TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/mouseion_test`). Every supported integration command uses Go's `-count=1` flag, so repeated runs execute the packages again and never report `(cached)`; ordinary unit-test commands retain Go's normal result caching.
 - Integration tests use one named, reusable Testcontainers PostgreSQL instance. `testutil.Postgres` migrates a template database once per migration set and gives every test its own clone, so tests are isolated and run in parallel, within and across packages; a full `make test-integration` takes about two minutes on a 16-core machine once compiled. An external `MOUSEION_TEST_DATABASE_URL` role therefore needs `CREATEDB`. A test that changes process-wide state stays sequential, opted out with a `//nolint:paralleltest // <reason>` comment (`doc/development.md`, Tests). Remove the reusable container with `docker rm -fv mouseion-test-postgres-19` when it is no longer needed; the name carries the PostgreSQL major version (matching `compose.yaml`), so also remove an old `mouseion-test-postgres` container (this also discards stale template databases; `-v` removes its data volume, which `-f` alone leaves behind).

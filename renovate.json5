@@ -225,8 +225,8 @@
       allowedVersions: "<1.28",
     },
     {
-      // Python 3.14 needs the grpcio upgrade first (AGENTS.md); lift this hold
-      // with that upgrade (doc/development.md, Dependency updates). pyenv
+      // Moving to Python 3.14 is its own change (grpcio 1.86.0 has 3.14 wheels);
+      // lift this hold with it (doc/development.md, Dependency updates). pyenv
       // covers .python-version and pep621 nlp/pyproject.toml's requires-python.
       matchManagers: ["dockerfile", "pyenv", "pep621"],
       matchDepNames: ["python"],
@@ -239,6 +239,15 @@
       // Lift this hold with that decision.
       matchDepNames: ["node"],
       allowedVersions: "<21",
+    },
+    {
+      // The goldmark replace in go.mod pins x/tools' and actionlint's v1 import
+      // path to a CVE-fixed release; v2 is a different module path that nothing
+      // here imports (doc/development.md, Dependency updates). Lift this hold
+      // when the replace is dropped or a dependency moves to goldmark/v2.
+      matchManagers: ["gomod"],
+      matchDepNames: ["github.com/yuin/goldmark"],
+      allowedVersions: "<2",
     },
   ],
 }
