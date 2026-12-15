@@ -93,3 +93,64 @@ func TestPlanStudyDayNewWordsTakesEligibleDistinctCandidatesUpToTheLimit(t *test
 	assert.Len(t, limited, 2, "the setting caps the entries")
 	assert.Nil(t, PlanStudyDayNewWords(ordered, eligible, 0), "zero takes none")
 }
+
+func TestRespreadStudyDayPlanItemsFreezesAnchorsAndPlacesTheUnseenTail(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	shown := spreadEntry(StudyDayPlanNewWord, "shown")
+	shown.Position = 3 << 32
+	shown.ShownAt = now
+	removed := spreadEntry(StudyDayPlanNewWord, "gone")
+	removed.Position = 2<<32 + 1
+	removed.RemovedAt = now
+	removed.RemovedReason = StudyDayPlanRemovedDiscarded
+	first := spreadEntry(StudyDayPlanNewWord, "n1")
+	first.Position = 1 << 32
+	second := spreadEntry(StudyDayPlanNewWord, "n2")
+	second.Position = 9 << 32
+	review1 := spreadReview("r1")
+	review1.Position = 0
+	review2 := spreadReview("r2")
+	review2.Position = 4 << 32
+
+	items, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{review2, second, removed, shown, first, review1})
+	require.NoError(t, err)
+	lemmas, positions := spreadOrderAndPositions(items)
+	assert.Equal(t, []string{"r1", "n1", "gone", "shown", "r2", "n2"}, lemmas,
+		"anchors and frozen entries keep their places; unseen entries are spread among the reviews and a tail is appended")
+	assert.Equal(t, int64(0), positions[0])
+	assert.Equal(t, removed.Position, positions[2])
+	assert.Equal(t, shown.Position, positions[3])
+	assert.Equal(t, int64(4)<<32, positions[4])
+	assert.Positive(t, positions[1])
+	assert.Less(t, positions[1], shown.Position)
+	assert.Greater(t, positions[5], int64(4)<<32, "an entry after the last anchor is appended beyond it")
+	assert.NotEqual(t, removed.Position, positions[5], "an occupied history position is never reused")
+}
+
+func TestRespreadStudyDayPlanItemsFallsBackPastDenseAnchorsWithoutRenumberingThem(t *testing.T) {
+	t.Parallel()
+	r1, r2, r3 := spreadReview("r1"), spreadReview("r2"), spreadReview("r3")
+	r1.Position, r2.Position, r3.Position = 0, 1, 2
+	entry := spreadEntry(StudyDayPlanNewWord, "n1")
+	entry.Position = 3
+
+	items, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{r3, entry, r1, r2})
+	require.NoError(t, err)
+	lemmas, positions := spreadOrderAndPositions(items)
+	assert.Equal(t, []string{"r1", "r2", "r3", "n1"}, lemmas, "a dense gap appends the entry after the anchors")
+	assert.Equal(t, []int64{0, 1, 2}, []int64{positions[0], positions[1], positions[2]}, "anchors are never renumbered")
+	assert.Greater(t, positions[3], int64(2))
+}
+
+func TestRespreadStudyDayPlanItemsRejectsInvalidPositions(t *testing.T) {
+	t.Parallel()
+	_, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{
+		{ID: "a", Position: 1, Kind: StudyDayPlanReview},
+		{ID: "b", Position: 1, Kind: StudyDayPlanNewWord},
+	})
+	require.Error(t, err, "duplicate positions are refused")
+
+	_, err = RespreadStudyDayPlanItems([]StudyDayPlanItem{{ID: "a", Position: -1, Kind: StudyDayPlanReview}})
+	require.Error(t, err, "a negative position is refused")
+}

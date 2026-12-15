@@ -220,6 +220,28 @@ presented. Maintaining and Paused plans hold no new words. There is no
 preparation-window cutoff, no lookup overriding the floor, and no backlog
 brake.
 
+While the plan has not started (no card has been shown), opening Today tops its
+new words up to **New words a day** from candidates whose material has since
+become ready. The top-up never exceeds the setting: active and completed new-word
+entries count, a candidate already holding a removed new-word row is restored
+in that row, and the unseen entries are spread again with recognition reviews,
+shown entries and history positions left in place. Material that becomes ready
+after the first card of the day has been shown adds nothing; making the plan,
+the overview, the due chip and other pages never top it up. Rollover and passive
+Study pages only make a missing plan.
+
+A planned new word whose material stops being usable before it is shown (its
+current material is gone, superseded or no longer ready, its sentence has left
+Read text, its word has fallen out of the current eligible candidates, or a
+correction or hold changed it) is swapped **at its turn**, not ahead of time,
+for the next ready candidate in reading-driven order that is not already in the
+plan. The replacement keeps the same entry row and position, adds no entry and
+changes no count; a swap is allowed after the first card has been shown, and a
+shown entry is never swapped. If no ready candidate exists at its turn the
+stale entry is left unshown and active: serving moves to the next plan entry,
+and the stale entry is retried at a later turn, so "N left" is never stranded
+as finished. There is no stale removal reason.
+
 Under Acquiring or Maintaining the plan also holds a `production-review` entry
 for each Production review due at the start of the Study day for a word that
 practises production and has at least one usable Production sentence in Read
@@ -248,8 +270,10 @@ grading do not move those marks. Presenting a planned new word for the first
 time resolves its current ready material in Read text, introduces its progress
 row or rebinds an untouched legacy row, and writes the marks in the same
 transaction with the progress row locked before the plan. A repeat or reveal
-serves the progress and material already bound; a stale or removed entry fails
-closed with no off-plan substitute and no false Done. A new word's first answer
+serves the progress and material already bound; a stale unshown entry is
+swapped at its turn as above, and one with no ready candidate fails closed for
+that turn with no off-plan substitute and no false Done, while a removed entry
+is not served. A new word's first answer
 is graded as today: Got it completes its entry, Again leaves the entry
 incomplete with a return after five further answers, and Already known completes
 the entry without a grade log. An entry is complete when its card is answered
@@ -475,6 +499,13 @@ way.
   batches of 10, the 3-batch daily cap, the backlog brake, carry-over of taken
   words, and the batch summary are retired; `study_batch_ledger` is no longer
   read or written.
+- **Top-up and stale material.** Until the first card of the day is shown,
+  Today tops the plan's new words up to the setting from material that has since
+  become ready. A planned new word whose material stops being usable before it
+  is shown is swapped at its turn for the next ready candidate, in place; with
+  no candidate it stays unshown and unfinished and is retried later. Nothing
+  else adds entries, and material becoming ready after the first card is shown
+  adds nothing except a stale replacement.
 - **Presentation and answers.** Today serves planned new words blended with the
   reviews. The first presentation binds the word's progress and material, and a
   repeat or Show answer reveal keeps that binding. A new word's first appearance

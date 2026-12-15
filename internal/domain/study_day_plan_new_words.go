@@ -74,3 +74,138 @@ func StudyNewWordProgressBlocks(p StudyProgress) bool {
 func StudyNewWordProgressExcluded(p StudyProgress, now time.Time) bool {
 	return p.StudyContextReplaced(now) || StudyNewWordProgressBlocks(p)
 }
+
+// PlannedNewWords is how many new-word entries the plan holds that have not
+// been removed: active and completed entries both count toward New words a day
+// (ADR 0193 §3, §6). A removed entry does not count.
+func (p StudyDayPlan) PlannedNewWords() int {
+	count := 0
+	for _, item := range p.Items {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedAt.IsZero() {
+			count++
+		}
+	}
+	return count
+}
+
+// TopUpStudyDayPlanNewWords tops a plan's new-word entries up to setting from
+// the eligible ready candidates in reading-driven order (ADR 0193 §6). It
+// counts every new-word entry not removed, including completed ones, so it
+// never exceeds the setting. A candidate whose removed new-word row is still
+// in the plan is restored in that row; otherwise a new entry is added. The
+// entries are then re-spread by RespreadStudyDayPlanItems, which freezes the
+// plan's recognition reviews and shown or completed entries. It reports whether
+// the plan changed; the caller's plan is not modified.
+//
+//nolint:gocognit // one pass counts, restores or adds candidates, then re-spreads the plan.
+func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, eligible map[StudyItem]bool, setting StudyNewWordsPerDay) (StudyDayPlan, bool, error) {
+	if setting <= 0 || plan.PlannedNewWords() >= int(setting) {
+		return plan, false, nil
+	}
+	items := append([]StudyDayPlanItem(nil), plan.Items...)
+	byIdentity := make(map[StudyItem]int)
+	maxPosition := int64(-1)
+	for i, item := range items {
+		if item.Position > maxPosition {
+			maxPosition = item.Position
+		}
+		if item.Kind != StudyDayPlanNewWord {
+			continue
+		}
+		identity := planItemIdentity(item.Item, plan.Language)
+		if _, exists := byIdentity[identity]; !exists {
+			byIdentity[identity] = i
+		}
+	}
+	count := plan.PlannedNewWords()
+	seen := make(map[StudyItem]bool, len(ordered))
+	nextPosition := maxPosition + 1
+	changed := false
+	for _, candidate := range ordered {
+		if count >= int(setting) {
+			break
+		}
+		identity := planItemIdentity(candidate.StudyItem, plan.Language)
+		if seen[identity] || !eligible[identity] {
+			continue
+		}
+		seen[identity] = true
+		if index, exists := byIdentity[identity]; exists {
+			item := &items[index]
+			if item.RemovedAt.IsZero() || !item.CompletedAt.IsZero() {
+				continue
+			}
+			item.RemovedAt, item.RemovedReason = time.Time{}, ""
+			count++
+			changed = true
+			continue
+		}
+		items = append(items, StudyDayPlanItem{
+			Position: nextPosition, Kind: StudyDayPlanNewWord, Item: identity,
+		})
+		nextPosition++
+		count++
+		changed = true
+	}
+	if !changed {
+		return plan, false, nil
+	}
+	respread, err := RespreadStudyDayPlanItems(items)
+	if err != nil {
+		return plan, false, err
+	}
+	plan.Items = respread
+	return plan, true, nil
+}
+
+// StudyDayPlanNewWordStale reports whether a planned new-word entry is stale
+// (ADR 0193 §6): its identity is no longer in the current eligible ready
+// candidate set (material, Read text, frequency floor, holds, Discards,
+// Pre-screens, Corpus candidates), or another active plan entry holds the same
+// identity. The caller only swaps an unshown entry; a shown entry keeps its
+// bound card.
+func StudyDayPlanNewWordStale(plan StudyDayPlan, item StudyDayPlanItem, eligible map[StudyItem]bool) bool {
+	if item.Kind != StudyDayPlanNewWord {
+		return false
+	}
+	identity := planItemIdentity(item.Item, plan.Language)
+	if !eligible[identity] {
+		return true
+	}
+	for _, other := range plan.Items {
+		if other.ID == item.ID || !other.Active() {
+			continue
+		}
+		if planItemIdentity(other.Item, plan.Language) == identity {
+			return true
+		}
+	}
+	return false
+}
+
+// NextStudyDayPlanNewWordCandidate chooses the next eligible ready candidate
+// for a stale planned new-word entry, in reading-driven order, excluding the
+// stale identity and every identity already present in the plan (active,
+// completed or removed). The returned entry replaces the stale entry's word in
+// place: it keeps the entry's row ID, position, plan and marks, so the entry's
+// count does not change. It reports false when no ready candidate exists; the
+// stale entry is then left as it was for a later turn to retry.
+func NextStudyDayPlanNewWordCandidate(plan StudyDayPlan, item StudyDayPlanItem, ordered []StudyCandidate, eligible map[StudyItem]bool) (StudyDayPlanItem, bool) {
+	used := make(map[StudyItem]bool, len(plan.Items))
+	for _, existing := range plan.Items {
+		used[planItemIdentity(existing.Item, plan.Language)] = true
+	}
+	used[planItemIdentity(item.Item, plan.Language)] = true
+	seen := make(map[StudyItem]bool, len(ordered))
+	for _, candidate := range ordered {
+		identity := planItemIdentity(candidate.StudyItem, plan.Language)
+		if seen[identity] || !eligible[identity] || used[identity] {
+			continue
+		}
+		seen[identity] = true
+		swapped := item
+		swapped.Item = identity
+		return swapped, true
+	}
+	return StudyDayPlanItem{}, false
+}

@@ -361,6 +361,18 @@ func (h *contractHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now
 	return h.store.ShowStudyDayPlanItem(context.Background(), owner, planID, itemID, now)
 }
 
+func (h *contractHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	return h.store.RemoveStudyDayPlanItem(context.Background(), owner, planID, itemID, reason, now)
+}
+
+func (h *contractHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.TopUpStudyDayPlanNewWords(context.Background(), owner, planID, now)
+}
+
+func (h *contractHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return h.store.SwapStaleStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
+}
+
 func (h *contractHarness) PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
 	return h.store.PresentStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
 }

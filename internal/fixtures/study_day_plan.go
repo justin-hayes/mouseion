@@ -74,10 +74,10 @@ func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, 
 // to the New words a day setting, in the fixture stream order, from words whose
 // current ready material is usable in Read text. The fixture has no idiom
 // switch, so Idioms are left out.
-//
-//nolint:gocognit // the candidate eligibility checks share one read of fixture state.
-func (s *Store) planNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
+func (s *Store) planNewWords(_ context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	limit := domain.DefaultStudyNewWordsPerDay
 	if values := s.studyNewWordsPerDay[owner]; values != nil {
@@ -85,97 +85,51 @@ func (s *Store) planNewWords(ctx context.Context, owner, language string, progre
 			limit = value
 		}
 	}
-	s.mu.Unlock()
 	if status != domain.StudyStatusAcquiring || limit <= 0 {
 		return nil, nil
 	}
-	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	readText, err := s.StudyReadText(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
-	if err != nil {
-		return nil, err
-	}
-	identities := make([]domain.StudyItem, 0, len(material))
-	seen := make(map[domain.StudyItem]bool, len(material))
-	for _, item := range material {
-		identity := item.StudyItem
-		identity.Language = language
-		if identity.IsIdiom() || blocked[identity] || item.State != domain.StudyMaterialReady || seen[identity] {
-			continue
-		}
-		if !domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
-			continue
-		}
-		seen[identity] = true
-		identities = append(identities, identity)
-	}
-	if len(identities) == 0 {
-		return nil, nil
-	}
-	table := s.StudyFrequencyTable(language)
-	if table != nil {
-		forms, err := s.ListStudyFrequencyForms(ctx, owner, language, identities)
-		if err != nil {
-			return nil, err
-		}
-		above := identities[:0:0]
-		for _, identity := range identities {
-			if !domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
-				above = append(above, identity)
-			}
-		}
-		identities = above
-		if len(identities) == 0 {
-			return nil, nil
-		}
-	}
-	eligibleReady := make(map[domain.StudyItem]bool, len(identities))
-	for _, identity := range identities {
-		eligibleReady[identity] = true
-	}
-	stream, err := s.GetStudyStreamAmong(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
-	ordered := stream.Ordered(nil)
-	words := ordered[:0:0]
-	for _, candidate := range ordered {
-		if !candidate.IsIdiom() {
-			words = append(words, candidate)
-		}
-	}
-	return domain.PlanStudyDayNewWords(words, eligibleReady, limit), nil
+	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
+	return domain.PlanStudyDayNewWords(ordered, eligible, limit), nil
 }
 
-func (s *Store) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
+// orderedNewWordCandidatesLocked reads the fixture's eligible ready new-word
+// candidates in stream order and the set of their identities. The predicate is
+// the one new-word selection uses (ADR 0193 §3, §9; ADR 0156, ADR 0160):
+// current ready material usable in Read text, not held, discarded,
+// withdrawn, re-introducing, context-replaced, Pre-screened or in study, above
+// the frequency floor, and a current Corpus candidate. The caller holds s.mu.
+//
+//nolint:funlen,gocognit // the candidate eligibility checks share one locked read.
+func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool) {
+	language = canonicalization.NormalizeLanguage(language)
 	blocked := map[domain.StudyItem]bool{}
-	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
-	if err != nil {
-		return nil, err
-	}
-	discards, err := s.ListStudyDiscards(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	for _, identity := range append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...) {
+	reports := s.openStudyReportsLocked(func(r domain.StudyReport) bool {
+		return r.OwnerID == owner && r.Language == language && r.Kind == domain.StudyReportWrongWord
+	})
+	for _, identity := range domain.StudyHeldIdentities(reports) {
 		identity.Language = language
 		blocked[identity] = true
 	}
-	preScreenedWords, err := s.ListStudyPreScreenedWords(ctx, owner, language)
-	if err != nil {
-		return nil, err
+	var discards []domain.StudyDiscard
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.Language == language {
+			discards = append(discards, discard)
+		}
 	}
-	for _, word := range preScreenedWords {
+	for _, identity := range domain.StudyDiscardedIdentities(discards) {
+		identity.Language = language
+		blocked[identity] = true
+	}
+	seenPreScreened := map[domain.StudyItem]bool{}
+	for _, card := range s.studyPrimerCards {
+		card.Language = canonicalization.NormalizeLanguage(card.Language)
+		cardIdentity := card.StudyItem
+		cardIdentity.Language = language
+		if card.OwnerID != owner || card.Language != language || card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seenPreScreened[cardIdentity] {
+			continue
+		}
+		seenPreScreened[cardIdentity] = true
+		word := s.preScreenedWordLocked(owner, language, card.StudyItem)
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
 		}) {
@@ -191,7 +145,158 @@ func (s *Store) newWordBlockedIdentities(ctx context.Context, owner, language st
 			blocked[identity] = true
 		}
 	}
-	return blocked, nil
+	books := make(map[string]bool)
+	readText := make([]domain.StudyBookReadText, 0)
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
+			continue
+		}
+		books[book.BookID] = true
+		readText = append(readText, domain.StudyBookReadText{
+			BookID: book.BookID, Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
+		})
+	}
+	identities := make([]domain.StudyItem, 0, len(s.studyMaterial))
+	seen := make(map[domain.StudyItem]bool, len(s.studyMaterial))
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() {
+			continue
+		}
+		identity := item.StudyItem
+		identity.Language = language
+		if identity.IsIdiom() || blocked[identity] || item.State != domain.StudyMaterialReady || seen[identity] {
+			continue
+		}
+		position := domain.StudyMaterialPosition{}
+		if books[item.BookID] {
+			position = domain.StudyMaterialPosition{BookID: item.BookID}
+		}
+		if !domain.StudyNewWordMaterialUsable(item, position, readText) {
+			continue
+		}
+		seen[identity] = true
+		identities = append(identities, identity)
+	}
+	if len(identities) == 0 {
+		return nil, map[domain.StudyItem]bool{}
+	}
+	if table := s.StudyFrequencyTable(language); table != nil {
+		forms := s.studyFrequencyFormsLocked(owner, language, identities)
+		above := identities[:0:0]
+		for _, identity := range identities {
+			if !domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+				above = append(above, identity)
+			}
+		}
+		identities = above
+		if len(identities) == 0 {
+			return nil, map[domain.StudyItem]bool{}
+		}
+	}
+	eligibleReady := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		eligibleReady[identity] = true
+	}
+	candidates := s.listStudyCandidatesLocked(owner, language)
+	among := make([]domain.StudyCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		identity := candidate.StudyItem
+		identity.Language = language
+		if identity.IsIdiom() || !eligibleReady[identity] {
+			continue
+		}
+		candidate.StudyItem = identity
+		among = append(among, candidate)
+	}
+	ordered := domain.StudyStream{Candidates: among}.Ordered(nil)
+	eligible := make(map[domain.StudyItem]bool, len(ordered))
+	for i := range ordered {
+		ordered[i].Language = language
+		eligible[ordered[i].StudyItem] = true
+	}
+	return ordered, eligible
+}
+
+// TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
+// from candidates whose material has since become ready, until the day's first
+// card has been shown (ADR 0193 §6). It counts active and completed entries,
+// restores a removed new-word row whose candidate is eligible again, adds new
+// entries in reading-driven order, and re-spreads the unseen entries with
+// anchors and history fixed.
+func (s *Store) TopUpStudyDayPlanNewWords(_ context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now = now.UTC()
+	plan := s.findStudyDayPlanByIDLocked(owner, planID)
+	if plan == nil || plan.StudyDay != domain.StudyDay(now) {
+		return domain.StudyDayPlan{}, errNotFound
+	}
+	if !plan.StartedAt.IsZero() || plan.NoNewWordsToday {
+		return cloneStudyDayPlan(*plan), nil
+	}
+	language := plan.Language
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	limit := domain.DefaultStudyNewWordsPerDay
+	if values := s.studyNewWordsPerDay[owner]; values != nil {
+		if value, ok := values[language]; ok {
+			limit = value
+		}
+	}
+	if status != domain.StudyStatusAcquiring || limit <= 0 || plan.PlannedNewWords() >= int(limit) {
+		return cloneStudyDayPlan(*plan), nil
+	}
+	progress := s.listStudyProgressLocked(owner, language)
+	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
+	updated, changed, err := domain.TopUpStudyDayPlanNewWords(cloneStudyDayPlan(*plan), ordered, eligible, limit)
+	if err != nil || !changed {
+		return cloneStudyDayPlan(*plan), err
+	}
+	for i := range updated.Items {
+		item := &updated.Items[i]
+		item.Item.Language = language
+		if item.ID == "" {
+			s.planItemSeq++
+			item.ID = fmt.Sprintf("fixture-study-day-plan-item-%d", s.planItemSeq)
+			item.PlanID = plan.ID
+		}
+	}
+	plan.Items = updated.Items
+	return cloneStudyDayPlan(*plan), nil
+}
+
+// SwapStaleStudyDayPlanNewWord checks a planned new-word entry at its turn:
+// an unshown stale entry is replaced in place by the next eligible ready
+// candidate, even after the first card has been shown (ADR 0193 §6). The entry
+// row, position and counts do not change; a shown entry is never swapped, and a
+// stale entry with no ready candidate is returned unchanged for a later turn to
+// retry.
+func (s *Store) SwapStaleStudyDayPlanNewWord(_ context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now = now.UTC()
+	plan := s.findStudyDayPlanByIDLocked(owner, planID)
+	if plan == nil || plan.StudyDay != domain.StudyDay(now) {
+		return domain.StudyDayPlanItem{}, false, errNotFound
+	}
+	item := studyDayPlanItemByID(plan, itemID)
+	if item == nil || item.Kind != domain.StudyDayPlanNewWord || !item.Active() {
+		return domain.StudyDayPlanItem{}, false, errNotFound
+	}
+	if !item.ShownAt.IsZero() {
+		return *item, false, nil
+	}
+	progress := s.listStudyProgressLocked(owner, plan.Language)
+	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, plan.Language, progress, now)
+	if !domain.StudyDayPlanNewWordStale(*plan, *item, eligible) {
+		return *item, false, nil
+	}
+	candidate, ok := domain.NextStudyDayPlanNewWordCandidate(*plan, *item, ordered, eligible)
+	if !ok {
+		return *item, false, nil
+	}
+	item.Item = candidate.Item
+	item.Item.Language = plan.Language
+	return *item, true, nil
 }
 
 // planStudyDayProductionLocked plans the day's Production entries for the

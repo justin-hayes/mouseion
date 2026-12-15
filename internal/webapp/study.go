@@ -125,6 +125,18 @@ type studyDayPlanPresenter interface {
 	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 }
 
+// studyDayPlanTopUpper tops today's plan up to New words a day, for a handler
+// built with the store alone.
+type studyDayPlanTopUpper interface {
+	TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error)
+}
+
+// studyDayPlanSwapper swaps a stale planned new-word entry at its turn, for a
+// handler built with the store alone.
+type studyDayPlanSwapper interface {
+	SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
+}
+
 // studyPreScreenedStore reads the language's Pre-screened words, which a
 // New-word batch never introduces and the new-word counts leave out (ADR 0190
 // §5).
@@ -610,6 +622,10 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
+	plan, err = h.topUpStudyDayPlanNewWords(ctx, owner, plan, now)
+	if err != nil {
+		return err
+	}
 	progress, err := h.loadStudyCounts(r, store, owner, view)
 	if err != nil {
 		return err
@@ -655,9 +671,12 @@ func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchSto
 	return h.markStudyDayPlanStarted(ctx, store, owner, *plan, now)
 }
 
+//
+//nolint:gocognit // one loop handles production tombstones, new-word swaps and reviews.
 func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, now time.Time, view *studyPageView) (bool, error) {
+	skipped := map[string]bool{}
 	for {
-		item, ok := domain.NextStudyDayPlanItem(*plan, progress, now)
+		item, ok := domain.NextStudyDayPlanItem(planWithoutSkippedItems(*plan, skipped), progress, now)
 		if !ok {
 			return false, nil
 		}
@@ -670,8 +689,75 @@ func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchSto
 			view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
 			continue
 		}
+		if item.Kind == domain.StudyDayPlanNewWord {
+			served, err := h.loadStudyPlanNewWordCard(r, store, owner, plan, item, now, view)
+			if err != nil {
+				return false, err
+			}
+			if !served {
+				// A stale entry without a ready candidate stays unshown and
+				// serving moves to the next plan entry; a later turn retries.
+				skipped[item.ID] = true
+				continue
+			}
+			return true, nil
+		}
 		return true, h.loadStudyPlanCard(r, store, owner, *plan, item, progress, now, view)
 	}
+}
+
+// planWithoutSkippedItems returns the plan without the entries this request
+// already failed to serve, so selection moves to the next entry without
+// changing the stored plan.
+func planWithoutSkippedItems(plan domain.StudyDayPlan, skipped map[string]bool) domain.StudyDayPlan {
+	if len(skipped) == 0 {
+		return plan
+	}
+	filtered := plan
+	filtered.Items = make([]domain.StudyDayPlanItem, 0, len(plan.Items))
+	for _, item := range plan.Items {
+		if !skipped[item.ID] {
+			filtered.Items = append(filtered.Items, item)
+		}
+	}
+	return filtered
+}
+
+// loadStudyPlanNewWordCard swaps a stale unshown new-word entry at its turn,
+// presents the entry, and loads its card. It reports false when the entry
+// cannot be served now (stale with no ready candidate), leaving it unshown for
+// a later turn to retry.
+func (h *Handler) loadStudyPlanNewWordCard(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, item domain.StudyDayPlanItem, now time.Time, view *studyPageView) (bool, error) {
+	ctx := r.Context()
+	updated, swapped, err := h.swapStaleStudyDayPlanNewWord(ctx, owner, plan.ID, item, now)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if swapped {
+		item = updated
+		for i := range plan.Items {
+			if plan.Items[i].ID == item.ID {
+				plan.Items[i].Item = item.Item
+				break
+			}
+		}
+	}
+	card, err := h.presentStudyDayPlanNewWord(ctx, owner, *plan, item, now)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := h.loadStudyCard(r, store, owner, card, now, view); err != nil {
+		return false, err
+	}
+	view.Card.PlanItemID = item.ID
+	view.Card.PlanKind = string(item.Kind)
+	return true, nil
 }
 
 func isProductionPlanItem(kind domain.StudyDayPlanItemKind) bool {
@@ -795,23 +881,6 @@ func (h *Handler) markStudyDayPlanStarted(ctx context.Context, store studyDayPla
 // from the plan member's progress.
 func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStore, owner string, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
 	ctx := r.Context()
-	if item.Kind == domain.StudyDayPlanNewWord {
-		card, err := h.presentStudyDayPlanNewWord(ctx, owner, plan, item, now)
-		if errors.Is(err, domain.ErrNotFound) {
-			// Stale material fails closed: no off-plan substitute and no false
-			// Done (ADR 0193 §6; #4106 adds the swap).
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if err := h.loadStudyCard(r, store, owner, card, now, view); err != nil {
-			return err
-		}
-		view.Card.PlanItemID = item.ID
-		view.Card.PlanKind = string(item.Kind)
-		return nil
-	}
 	if item.Kind != domain.StudyDayPlanReview {
 		return nil
 	}
@@ -835,6 +904,38 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	view.Card.PlanItemID = item.ID
 	view.Card.PlanKind = string(item.Kind)
 	return nil
+}
+
+// topUpStudyDayPlanNewWords tops today's plan up to New words a day through the
+// Study service when there is one, else through the store. A started plan tops
+// up nothing.
+func (h *Handler) topUpStudyDayPlanNewWords(ctx context.Context, owner string, plan domain.StudyDayPlan, now time.Time) (domain.StudyDayPlan, error) {
+	if plan.ID == "" || !plan.StartedAt.IsZero() {
+		return plan, nil
+	}
+	if h.services.Study != nil {
+		return h.services.Study.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
+	}
+	if store, ok := h.services.Store.Study.(studyDayPlanTopUpper); ok && store != nil {
+		return store.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
+	}
+	return plan, nil
+}
+
+// swapStaleStudyDayPlanNewWord swaps a stale unshown new-word entry at its turn
+// through the Study service when there is one, else through the store. A shown
+// entry is never swapped.
+func (h *Handler) swapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID string, item domain.StudyDayPlanItem, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	if planID == "" || item.ID == "" || item.Kind != domain.StudyDayPlanNewWord || !item.ShownAt.IsZero() {
+		return item, false, nil
+	}
+	if h.services.Study != nil {
+		return h.services.Study.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, item.ID, now)
+	}
+	if store, ok := h.services.Store.Study.(studyDayPlanSwapper); ok && store != nil {
+		return store.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, item.ID, now)
+	}
+	return item, false, nil
 }
 
 // presentStudyDayPlanNewWord serves a planned new-word entry through the Study

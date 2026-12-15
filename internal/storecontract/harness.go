@@ -285,6 +285,9 @@ type StudyDayPlanStore interface {
 	CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error)
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
+	RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
+	TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error)
+	SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 }
 

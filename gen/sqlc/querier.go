@@ -1902,6 +1902,9 @@ type Querier interface {
 	// Clears an ineligible Production tombstone on the same Study day when the
 	// word is eligible again (choice undo).
 	RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Restores one removed unshown plan entry in its place, used by a new-word
+	// top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
+	RestoreRemovedStudyDayPlanItem(ctx context.Context, arg RestoreRemovedStudyDayPlanItemParams) (int64, error)
 	// Restores one removed active plan entry, used when a status change or choice
 	// undo makes it eligible again.
 	RestoreStudyDayPlanItem(ctx context.Context, arg RestoreStudyDayPlanItemParams) (int64, error)
@@ -1996,6 +1999,9 @@ type Querier interface {
 	// its current material is replaced, so the word has none and new material is
 	// prepared. The superseded record is kept for the review log.
 	SupersedeStudyMaterial(ctx context.Context, arg SupersedeStudyMaterialParams) (int64, error)
+	// Replaces a stale unshown new-word entry's identity in place, keeping its item
+	// row, position and marks (ADR 0193 §6).
+	SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudyDayPlanNewWordItemParams) (int64, error)
 	// Records the card's word's current ready Study material on a card with none
 	// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
 	// current ready material, changes no row.
@@ -2008,6 +2014,9 @@ type Querier interface {
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)
 	UpdateCorpusArtifactHash(ctx context.Context, arg UpdateCorpusArtifactHashParams) error
 	UpdateExampleSentenceText(ctx context.Context, arg UpdateExampleSentenceTextParams) error
+	// Moves an entry within its plan, used by a re-spread that keeps anchors and
+	// history positions fixed (ADR 0193 §4, §6).
+	UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) error
 	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error

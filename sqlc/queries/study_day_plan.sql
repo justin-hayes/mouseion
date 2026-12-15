@@ -223,3 +223,33 @@ UPDATE study_day_plan_item
        removed_reason = sqlc.arg('reason')::text
  WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
    AND completed_at IS NULL AND removed_at IS NULL;
+
+-- name: UpdateStudyDayPlanItemPosition :exec
+-- Moves an entry within its plan, used by a re-spread that keeps anchors and
+-- history positions fixed (ADR 0193 §4, §6).
+UPDATE study_day_plan_item
+   SET position = sqlc.arg('position')::bigint
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid;
+
+-- name: RestoreRemovedStudyDayPlanItem :execrows
+-- Restores one removed unshown plan entry in its place, used by a new-word
+-- top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
+UPDATE study_day_plan_item
+   SET removed_at = NULL, removed_reason = NULL
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
+   AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NOT NULL;
+
+-- name: SwapStudyDayPlanNewWordItem :execrows
+-- Replaces a stale unshown new-word entry's identity in place, keeping its item
+-- row, position and marks (ADR 0193 §6).
+UPDATE study_day_plan_item
+   SET item_kind = sqlc.arg('new_item_kind')::text,
+       canonical_lemma = sqlc.arg('new_canonical_lemma')::text,
+       upos = sqlc.arg('new_upos')::text,
+       lexical_discriminator = sqlc.arg('new_lexical_discriminator')::text
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
+   AND kind = 'new-word' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL
+   AND item_kind = sqlc.arg('old_item_kind')::text
+   AND canonical_lemma = sqlc.arg('old_canonical_lemma')::text
+   AND upos = sqlc.arg('old_upos')::text
+   AND lexical_discriminator = sqlc.arg('old_lexical_discriminator')::text;
