@@ -98,6 +98,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
 	seedProductionIfRequested(store)
+	seedProductionIdiomIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
 	seedAncientGreekAdjectiveIfRequested(store)
@@ -444,6 +445,17 @@ func seedProductionIfRequested(store *fixtures.Store) {
 	// never delete it, and once included its production review outranks the
 	// fixture's ready new words.
 	store.SeedProductionProgress(fixtures.OwnerID, waldID, 2, now)
+}
+
+// seedProductionIdiomIfRequested gives German one Mature Idiom whose review is
+// due now when the Production idiom browser spec asks for it
+// (MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM), so the spec can see an Idiom
+// recognition card offered no Production choice. Every other spec keeps its
+// usual Study state.
+func seedProductionIdiomIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM") == "1" {
+		store.SeedProductionIdiomRecognitionCard(fixtures.OwnerID, time.Now())
+	}
 }
 
 // seedStudyCandidate gives the language one new word, ranked by its position in

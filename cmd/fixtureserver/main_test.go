@@ -281,6 +281,28 @@ func TestSeedProductionIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedProductionIdiomIfRequested(t *testing.T) {
+	t.Run("seeds a Mature Idiom recognition card due now", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedProductionIdiomIfRequested(store)
+		card, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		require.True(t, card.Progress.IsIdiom(), "the due card is the Idiom")
+		assert.Equal(t, "ins Gras beißen", card.Progress.CanonicalLemma)
+		assert.True(t, domain.IsStudyMature(card.Progress), "the Idiom card is Mature")
+		assert.True(t, card.Progress.Memory.Due.Before(now), "the Idiom card is due in Today")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM", "")
+		store := fixtures.NewStore()
+		seedProductionIdiomIfRequested(store)
+		_, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", time.Now())
+		require.ErrorIs(t, err, domain.ErrNotFound, "no Idiom card is seeded")
+	})
+}
+
 func TestSeedScreeningIfRequested(t *testing.T) {
 	t.Run("seeds words met in Read text with a stated frequency table", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_SCREENING", "1")

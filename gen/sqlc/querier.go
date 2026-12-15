@@ -1976,8 +1976,9 @@ type Querier interface {
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
 	// Records the learner's choice for a word. The latest choice wins: a new
-	// choice replaces the stored one and strictly advances updated_at, while a
-	// repeat of the same choice changes neither chosen_at nor updated_at.
+	// choice replaces the stored one and strictly advances updated_at. A repeat of
+	// the same choice updates no row, so it changes neither chosen_at nor
+	// updated_at and returns no row.
 	UpsertStudyProductionChoice(ctx context.Context, arg UpsertStudyProductionChoiceParams) (StudyProductionChoice, error)
 	// Records that a scan of the word found no unassessed Review-context
 	// candidate. A later scan replaces the time; a word that is not the owner's

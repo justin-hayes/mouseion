@@ -168,10 +168,10 @@ INSERT INTO study_production_choice (owner_id, language, canonical_lemma, upos, 
 VALUES ($1, $2::text, $3::text, $4::text,
         $5::text, $6::text, $7::timestamptz)
 ON CONFLICT (owner_id, language, canonical_lemma, upos, lexical_discriminator) DO UPDATE SET
-    choice = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.choice ELSE EXCLUDED.choice END,
-    chosen_at = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.chosen_at ELSE EXCLUDED.chosen_at END,
-    updated_at = CASE WHEN study_production_choice.choice = EXCLUDED.choice THEN study_production_choice.updated_at
-                      ELSE GREATEST(clock_timestamp(), study_production_choice.updated_at + interval '1 microsecond') END
+    choice = EXCLUDED.choice,
+    chosen_at = EXCLUDED.chosen_at,
+    updated_at = GREATEST(clock_timestamp(), study_production_choice.updated_at + interval '1 microsecond')
+ WHERE study_production_choice.choice IS DISTINCT FROM EXCLUDED.choice
 RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, choice, chosen_at, created_at, updated_at
 `
 
@@ -186,8 +186,9 @@ type UpsertStudyProductionChoiceParams struct {
 }
 
 // Records the learner's choice for a word. The latest choice wins: a new
-// choice replaces the stored one and strictly advances updated_at, while a
-// repeat of the same choice changes neither chosen_at nor updated_at.
+// choice replaces the stored one and strictly advances updated_at. A repeat of
+// the same choice updates no row, so it changes neither chosen_at nor
+// updated_at and returns no row.
 func (q *Queries) UpsertStudyProductionChoice(ctx context.Context, arg UpsertStudyProductionChoiceParams) (StudyProductionChoice, error) {
 	row := q.db.QueryRow(ctx, upsertStudyProductionChoice,
 		arg.Owner,
