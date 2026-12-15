@@ -98,6 +98,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
 	seedProductionIfRequested(store)
+	seedTodayProductionIfRequested(store)
 	seedProductionChoiceIfRequested(store)
 	seedProductionIdiomIfRequested(store)
 	seedItalianVerbIfRequested(store)
@@ -454,6 +455,24 @@ func seedProductionIfRequested(store *fixtures.Store) {
 	// never delete it, and once included its production review outranks the
 	// fixture's ready new words.
 	store.SeedProductionProgress(fixtures.OwnerID, waldID, 2, now)
+}
+
+// seedTodayProductionIfRequested gives German one in-band Mature word with a
+// readable Production sentence and no Production progress when the Study
+// session browser spec asks for it (MOUSEION_FIXTURE_STUDY_TODAY_PRODUCTION),
+// so Today's plan serves a first Production attempt before the batch.
+func seedTodayProductionIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_TODAY_PRODUCTION") != "1" {
+		return
+	}
+	withGermanStudyFrequencies(store, map[string]float64{"buch": 4.2})
+	now := time.Now()
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "buch", "NOUN", ""), domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 5, TokenOrdinal: 1, Sentence: "Das Buch liegt auf dem Tisch.", TargetWord: "Buch",
+		Gloss: "a book", SentenceTranslation: "The book lies on the table.",
+		SentenceTranslationTargets: []string{"book"},
+	}, now)
 }
 
 // seedProductionChoiceIfRequested gives German one in-band Mature word whose

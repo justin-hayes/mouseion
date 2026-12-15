@@ -177,7 +177,7 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err != nil || !open {
 		return open, err
 	}
-	open, err = h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, now)
+	open, err = h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, plan, now)
 	if err != nil || !open {
 		return open, err
 	}
@@ -243,17 +243,18 @@ func studyKeepGoingNamesCard(r *http.Request) bool {
 
 // loadStudyKeepGoingCard loads the card Keep going serves next, or leaves the view
 // ready for "Nothing worth studying now".
-func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, owner string, view *studyPageView, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, now time.Time) (bool, error) {
+func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, owner string, view *studyPageView, status domain.StudyStatus, progress []domain.StudyProgress, offer studyBatchOffer, plan domain.StudyDayPlan, now time.Time) (bool, error) {
 	ctx := r.Context()
 	if h.services.StudyScheduler == nil || h.services.StudyRecaller == nil {
 		return false, errors.New("study keep going needs a scheduler and a recaller")
 	}
+	plannedProduction := plannedProductionIdentities(plan)
 	selection, err := h.studyKeepGoingReviewData(ctx, store, owner, view.Language, progress)
 	if err != nil {
 		return false, err
 	}
 	readyContexts := domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown)
-	if ok, err := h.loadStudyKeepGoingReveal(r, store, owner, view, progress, selection, readyContexts, now); err != nil {
+	if ok, err := h.loadStudyKeepGoingReveal(r, store, owner, view, progress, selection, readyContexts, plannedProduction, now); err != nil {
 		return false, err
 	} else if ok {
 		return true, nil
@@ -271,6 +272,7 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 	if err != nil {
 		return false, err
 	}
+	production = unplannedProductionCandidates(production, plannedProduction)
 	choice, found, err := domain.NextStudyKeepGoing(progress, newWords, production, productionProgress, status, readyContexts, reading, now, h.services.StudyScheduler, h.services.StudyRecaller)
 	if err != nil {
 		return false, err
@@ -292,16 +294,52 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
 }
 
+func unplannedProductionCandidates(candidates []domain.StudyProductionCandidate, planned map[domain.StudyItem]bool) []domain.StudyProductionCandidate {
+	if len(planned) == 0 {
+		return candidates
+	}
+	kept := make([]domain.StudyProductionCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if !planned[planItemIdentityForProduction(candidate.Progress.StudyItem)] {
+			kept = append(kept, candidate)
+		}
+	}
+	return kept
+}
+
+// plannedProductionIdentities names the words today's plan holds Production
+// entries for, including completed entries, so Keep going does not also serve
+// the same Production card.
+func plannedProductionIdentities(plan domain.StudyDayPlan) map[domain.StudyItem]bool {
+	planned := make(map[domain.StudyItem]bool)
+	for _, item := range plan.Items {
+		if item.Kind != domain.StudyDayPlanProductionReview && item.Kind != domain.StudyDayPlanFirstProduction {
+			continue
+		}
+		planned[planItemIdentityForProduction(item.Item)] = true
+	}
+	return planned
+}
+
+func planItemIdentityForProduction(item domain.StudyItem) domain.StudyItem {
+	item.Language = ""
+	return item
+}
+
 // loadStudyKeepGoingReveal shows the card a Keep going request names, revealed
 // when it is a Show answer, and reports whether it did. A Production card shows
 // its own sentence; a recognition card is shown while it is still one Keep going
 // may serve. ok is false when the request names no card or the card is no
 // longer eligible, so the selector picks the next one.
-func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, now time.Time) (bool, error) {
+func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, plannedProduction map[domain.StudyItem]bool, now time.Time) (bool, error) {
 	if !studyKeepGoingNamesCard(r) {
 		return false, nil
 	}
 	if studyProductionReveals(r) {
+		cardID := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
+		if item := findStudyProgress(progress, cardID); item != nil && plannedProduction[planItemIdentityForProduction(item.StudyItem)] {
+			return false, nil
+		}
 		return h.showStudyProductionReveal(r, store, owner, view, progress, readyContexts, selection, now)
 	}
 	card, ok, err := h.keepGoingRevealCard(r, store, owner, progress, readyContexts, now)

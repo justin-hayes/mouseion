@@ -117,16 +117,20 @@ func (i StudyDayPlanItem) Active() bool {
 }
 
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
-// incomplete entries only. An entry answered Again returns once the plan's
-// answer count reaches its ReturnsAfter, before fresh entries; eligible returns
-// come in threshold order, then plan position and ID. Otherwise the next fresh
-// entry is chosen by Today's due, learn-ahead and answerability rules over the
-// plan's fresh members. When no fresh card can serve, the earliest pending
-// return is taken at once (ADR 0193 §4). A review outside the plan is never
-// served, and an active entry whose word is currently unanswerable (held,
-// withdrawn, discarded, re-introducing or context-replaced) is skipped so no
-// unservable card is shown. A plan from another Study day is history and serves
-// nothing.
+// incomplete entries only. Plan members are keyed by kind and identity, so a
+// word's recognition and Production entries never stand in for each other. An
+// entry answered Again returns once the plan's answer count reaches its
+// ReturnsAfter, before fresh entries; eligible returns come in threshold order,
+// then plan position and ID. Otherwise the next fresh entry is chosen by
+// Today's due, learn-ahead and answerability rules over the plan's fresh
+// recognition members, compared by plan position with its fresh Production
+// entries. When no fresh card can serve, the earliest pending return is taken
+// at once (ADR 0193 §4). A review outside the plan is never served, and an
+// active entry whose word is currently unanswerable (held, withdrawn,
+// discarded, re-introducing or context-replaced) is skipped so no unservable
+// card is shown; a Production entry is served while its word still meets the
+// Production state conditions. A plan from another Study day is history and
+// serves nothing.
 func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.Time) (StudyDayPlanItem, bool) {
 	if plan.StudyDay != "" && plan.StudyDay != StudyDay(now) {
 		return StudyDayPlanItem{}, false
@@ -147,60 +151,112 @@ func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.
 	return StudyDayPlanItem{}, false
 }
 
-// nextFreshPlanItem picks the fresh entries' next card by Today's due and
-// learn-ahead rules.
-func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
-	fresh := make([]StudyProgress, 0, len(members))
-	for _, member := range members {
-		if member.item.ReturnsAfter == nil {
-			fresh = append(fresh, member.word)
-		}
-	}
-	if len(fresh) == 0 {
-		return StudyDayPlanItem{}, false
-	}
-	selected, ok := NextStudyReview(fresh, now)
-	if !ok {
-		return StudyDayPlanItem{}, false
-	}
-	for _, member := range members {
-		if member.word.StudyItem == selected.StudyItem {
-			return member.item, true
-		}
-	}
-	return StudyDayPlanItem{}, false
-}
-
 // planMember is one active answerable entry of the plan with its word's
-// progress.
+// progress and its place in the plan's item list.
 type planMember struct {
-	word StudyProgress
-	item StudyDayPlanItem
+	word  StudyProgress
+	item  StudyDayPlanItem
+	index int
 }
 
 // planMembers returns the plan's active, answerable entries with their
-// progress.
+// progress, keyed by kind and identity.
 func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []planMember {
-	byIdentity := make(map[StudyItem]StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[word.StudyItem] = word
-	}
+	byIdentity := progressByPlanIdentity(progress)
 	members := make([]planMember, 0, len(plan.Items))
-	for _, entry := range plan.Items {
+	for index, entry := range plan.Items {
 		if !entry.Active() {
 			continue
 		}
-		identity := entry.Item
-		if identity.Language == "" {
-			identity.Language = plan.Language
-		}
-		word, ok := progressForPlanItem(byIdentity, identity)
-		if !ok || studyCardExcluded(word, now) {
+		identity := planItemIdentity(entry.Item)
+		word, ok := byIdentity[identity]
+		if !ok {
 			continue
 		}
-		members = append(members, planMember{word: word, item: entry})
+		switch entry.Kind {
+		case StudyDayPlanReview:
+			if studyCardExcluded(word, now) {
+				continue
+			}
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+				continue
+			}
+		case StudyDayPlanNewWord:
+			continue
+		}
+		members = append(members, planMember{word: word, item: entry, index: index})
 	}
 	return members
+}
+
+// nextFreshPlanItem picks the next fresh entry: recognition entries by Today's
+// due and learn-ahead rules, Production entries in plan order, choosing the
+// earlier plan position between the two.
+func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
+	freshReviews, reviewByKey, freshProduction := freshPlanMembers(members)
+	best, hasBest := nextFreshReview(reviewByKey, freshReviews, now)
+	if production, ok := earliestPlanMember(freshProduction); ok && (!hasBest || planMemberBefore(production, best)) {
+		best, hasBest = production, true
+	}
+	if !hasBest {
+		return StudyDayPlanItem{}, false
+	}
+	return best.item, true
+}
+
+func freshPlanMembers(members []planMember) ([]StudyProgress, map[StudyItem]planMember, []planMember) {
+	freshReviews := make([]StudyProgress, 0, len(members))
+	reviewByKey := make(map[StudyItem]planMember, len(members))
+	var freshProduction []planMember
+	for _, member := range members {
+		if member.item.ReturnsAfter != nil {
+			continue
+		}
+		switch member.item.Kind {
+		case StudyDayPlanReview:
+			key := planItemIdentity(member.word.StudyItem)
+			freshReviews = append(freshReviews, member.word)
+			reviewByKey[key] = member
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			freshProduction = append(freshProduction, member)
+		case StudyDayPlanNewWord:
+			continue
+		}
+	}
+	return freshReviews, reviewByKey, freshProduction
+}
+
+func nextFreshReview(reviewByKey map[StudyItem]planMember, freshReviews []StudyProgress, now time.Time) (planMember, bool) {
+	if len(freshReviews) == 0 {
+		return planMember{}, false
+	}
+	selected, ok := NextStudyReview(freshReviews, now)
+	if !ok {
+		return planMember{}, false
+	}
+	member, found := reviewByKey[planItemIdentity(selected.StudyItem)]
+	return member, found
+}
+
+func earliestPlanMember(members []planMember) (planMember, bool) {
+	if len(members) == 0 {
+		return planMember{}, false
+	}
+	best := members[0]
+	for _, member := range members[1:] {
+		if planMemberBefore(member, best) {
+			best = member
+		}
+	}
+	return best, true
+}
+
+func planMemberBefore(a, b planMember) bool {
+	if a.item.Position != b.item.Position {
+		return a.item.Position < b.item.Position
+	}
+	return a.index < b.index
 }
 
 // nextReturningPlanItem picks the earliest returning entry: threshold order,
@@ -241,22 +297,17 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 	return item
 }
 
-// progressForPlanItem finds the progress of a plan entry's identity. The plan
-// owns the language, so the language is not compared when one side omits it.
-func progressForPlanItem(byIdentity map[StudyItem]StudyProgress, identity StudyItem) (StudyProgress, bool) {
-	if word, ok := byIdentity[identity]; ok {
-		return word, true
+func planItemIdentity(item StudyItem) StudyItem {
+	item.Language = ""
+	return item
+}
+
+func progressByPlanIdentity(progress []StudyProgress) map[StudyItem]StudyProgress {
+	byIdentity := make(map[StudyItem]StudyProgress, len(progress))
+	for _, word := range progress {
+		byIdentity[planItemIdentity(word.StudyItem)] = word
 	}
-	if identity.Language == "" {
-		return StudyProgress{}, false
-	}
-	for wordID, word := range byIdentity {
-		if wordID.ItemKind == identity.ItemKind && wordID.CanonicalLemma == identity.CanonicalLemma &&
-			wordID.UPOS == identity.UPOS && wordID.LexicalDiscriminator == identity.LexicalDiscriminator {
-			return word, true
-		}
-	}
-	return StudyProgress{}, false
+	return byIdentity
 }
 
 // Remaining is how many entries of the plan are still incomplete: neither

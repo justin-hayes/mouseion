@@ -442,6 +442,7 @@ func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, 
 // and, when the answer is on a daily plan entry, the entry and plan count.
 // The caller holds s.mu.
 func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyGradeRecord, kind domain.ReviewContextKind) {
+	wasMature := domain.IsStudyMature(*item)
 	s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
 		ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
 		Grade: record.Grade, ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: item.Memory, After: record.After,
@@ -449,6 +450,9 @@ func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, 
 	})
 	item.Memory = record.After
 	item.UpdatedAt = record.ReviewedAt.UTC()
+	if wasMature && !domain.IsStudyMature(*item) {
+		s.markIneligibleProductionPlanItemsLocked(owner, item.Language, record.StudyDay, item.StudyItem, record.ReviewedAt)
+	}
 	if plan != nil {
 		plan.AnswerCount++
 		if record.Grade == domain.StudyGradeGotIt {

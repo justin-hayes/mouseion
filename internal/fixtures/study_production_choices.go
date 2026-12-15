@@ -69,6 +69,7 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 		}
 		item.UpdatedAt = updated
 		s.setStudyProductionChoiceActionLocked(item.ID)
+		s.applyStudyProductionChoicePlanLocked(owner, progress, choice, chosenAt)
 		change.Current, change.Changed = *item, true
 		return change, nil
 	}
@@ -80,7 +81,25 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 	}
 	s.studyProductionChoices = append(s.studyProductionChoices, item)
 	s.setStudyProductionChoiceActionLocked(item.ID)
+	s.applyStudyProductionChoicePlanLocked(owner, progress, choice, chosenAt)
 	return domain.StudyProductionChoiceChange{Current: item, Changed: true}, nil
+}
+
+// applyStudyProductionChoicePlanLocked tombstones today's Production plan
+// entries when the choice excludes the word, and restores them when an include
+// makes the word practise production again. The caller holds s.mu.
+func (s *Store) applyStudyProductionChoicePlanLocked(owner string, progress *domain.StudyProgress, choice domain.StudyProductionChoice, chosenAt time.Time) {
+	if progress == nil {
+		return
+	}
+	studyDay := domain.StudyDay(chosenAt)
+	if choice == domain.StudyProductionExclude {
+		s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, studyDay, progress.StudyItem, chosenAt)
+		return
+	}
+	if domain.StudyProductionEligible(*progress, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
+		s.restoreIneligibleProductionPlanItemsLocked(owner, progress.Language, studyDay, progress.StudyItem)
+	}
 }
 
 // StudyProductionChoiceUndoable returns the stored choice when Undo is still

@@ -25,9 +25,33 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test('the Study session grades a batch with keyboard shortcuts and ends with its summary', async ({ page }) => {
+test('the Study session grades a Production card, then a batch with keyboard shortcuts and ends with its summary', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
+
+  // Today's plan serves the Production card first, in the focus layout with
+  // Today's header and the plan's remaining count.
+  await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+  await expect(page.locator('.study-session-header')).toBeVisible();
+  await expect(page.locator('#study-remaining')).toHaveText('1 review left today.');
+  await expect(page.locator('#study-production-sentence')).toContainText('Buch');
+  await expect(page.locator('#study-production-sentence .study-card__blank')).toBeVisible();
+  await expect(page.locator('#study-production-translation')).toHaveText('The book lies on the table.');
+  await expect(page.locator('#study-production-translation mark')).toHaveText('book');
+  await expect(page.locator('#study-production-pos')).toHaveText('Noun');
+  await expect(page.locator('#study-dont-practise-producing')).not.toBeVisible();
+  await expectReadable(page);
+  await expectNoOverflow(page);
+  await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click(), page.locator('#study-production-answer'));
+  await expect(page.locator('#study-production-headword')).toHaveText('Buch');
+  await expect(page.locator('#study-production-gloss')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Already known/ })).toHaveCount(0);
+  await expect(page.locator('#study-discard')).toHaveCount(0);
+  await expect(page.locator('#study-report')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Got it/ }).click();
+  await expect(page).toHaveURL(/\/de\/study$/);
+
   await page.getByRole('button', { name: 'Learn these words' }).click();
 
   // Focus layout: no main navigation, a way back to Study and the skip link.

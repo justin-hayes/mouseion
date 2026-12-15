@@ -147,7 +147,7 @@ func studyAnswerBack(back string, progress []domain.StudyProgress, progressID st
 // finished line so it stays takeable.
 func studyFocused(view studyPageView) bool {
 	return view.Available && (view.Summary != nil || view.Reported != nil || view.Card != nil ||
-		view.PrimerCard != nil || studyOfferOnly(view))
+		view.Production != nil || view.PrimerCard != nil || studyOfferOnly(view))
 }
 
 // studyOfferOnly reports Today's New-word batch offer with no card to answer:
@@ -155,7 +155,7 @@ func studyFocused(view studyPageView) bool {
 // layout like the batch it leads into. A batch the learner declined is not one:
 // it stays offered on the ordinary finished page.
 func studyOfferOnly(view studyPageView) bool {
-	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil &&
+	return view.Available && view.Summary == nil && view.Reported == nil && view.Card == nil && view.Production == nil &&
 		view.Finished && view.Offer > 0 && !view.OfferDeclined
 }
 

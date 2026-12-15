@@ -373,20 +373,31 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 		if err := appendStudyReview(ctx, q, owner, before, record, day); err != nil {
 			return err
 		}
-		after := record.After
-		if err := q.UpdateStudyProgressMemory(ctx, sqlcgen.UpdateStudyProgressMemoryParams{
-			State: string(after.State), Due: after.Due.UTC(), Stability: after.Stability, Difficulty: after.Difficulty,
-			ScheduledDays: after.ScheduledDays, Reps: after.Reps, Lapses: after.Lapses, RemainingSteps: after.RemainingSteps,
-			LastReview: pgtype.Timestamptz{Time: after.LastReview.UTC(), Valid: !after.LastReview.IsZero()},
-			Owner:      owner, ID: record.ProgressID,
-		}); err != nil {
-			return fmt.Errorf("update study progress: %w", err)
-		}
-		if record.PlanID != "" {
-			return answerStudyDayPlanItemTx(ctx, q, owner, before, record, day)
-		}
-		return nil
+		return applyStudyGradeTx(ctx, q, owner, before, record, day)
 	})
+}
+
+func applyStudyGradeTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyGradeRecord, day pgtype.Date) error {
+	after := record.After
+	if err := q.UpdateStudyProgressMemory(ctx, sqlcgen.UpdateStudyProgressMemoryParams{
+		State: string(after.State), Due: after.Due.UTC(), Stability: after.Stability, Difficulty: after.Difficulty,
+		ScheduledDays: after.ScheduledDays, Reps: after.Reps, Lapses: after.Lapses, RemainingSteps: after.RemainingSteps,
+		LastReview: pgtype.Timestamptz{Time: after.LastReview.UTC(), Valid: !after.LastReview.IsZero()},
+		Owner:      owner, ID: record.ProgressID,
+	}); err != nil {
+		return fmt.Errorf("update study progress: %w", err)
+	}
+	afterWord := before
+	afterWord.Memory = after
+	if domain.IsStudyMature(before) && !domain.IsStudyMature(afterWord) {
+		if err := removeIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, before.Language, record.StudyDay, before.StudyItem, record.ReviewedAt); err != nil {
+			return err
+		}
+	}
+	if record.PlanID != "" {
+		return answerStudyDayPlanItemTx(ctx, q, owner, before, record, day)
+	}
+	return nil
 }
 
 // RecordStudyAlreadyKnown stores an Already-known answer on an introduction: the

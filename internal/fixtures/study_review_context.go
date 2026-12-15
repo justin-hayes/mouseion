@@ -20,6 +20,12 @@ import (
 func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.listStudyReviewContextsLocked(owner, language, progressID), nil
+}
+
+// listStudyReviewContextsLocked is ListStudyReviewContexts for a caller holding
+// s.mu.
+func (s *Store) listStudyReviewContextsLocked(owner, language, progressID string) []domain.ReviewContext {
 	words := map[string]bool{}
 	for _, item := range s.studyProgress {
 		if item.OwnerID == owner && (language == "" || item.Language == language) {
@@ -46,7 +52,7 @@ func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, prog
 		}
 		return contexts[i].ID < contexts[j].ID
 	})
-	return contexts, nil
+	return contexts
 }
 
 // checkedReviewContextLocked decides one unused agreeing context against the
