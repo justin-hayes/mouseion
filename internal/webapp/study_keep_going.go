@@ -161,8 +161,10 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	}
 	// The reported card and Undo offer are read, so the page's frequency reads
 	// can share one read of each word's Corpus forms for the Study frequency
-	// floor and the Production band (ADR 0192).
+	// floor and the Production band, and its Production choice reads can share
+	// one read of the language's choices (ADR 0192).
 	r = r.WithContext(withStudyFormsRead(r.Context(), owner, view.Language))
+	r = r.WithContext(withStudyProductionChoicesRead(r.Context(), owner, view.Language))
 	ctx = r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {

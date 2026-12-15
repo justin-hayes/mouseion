@@ -210,6 +210,18 @@ func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
 
+func (h *contractHarness) StudyProductionChoices() storecontract.StudyProductionChoiceStore {
+	return h
+}
+
+func (h *contractHarness) ListStudyProductionChoices(owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return h.store.ListStudyProductionChoices(context.Background(), owner, language)
+}
+
+func (h *contractHarness) SetStudyProductionChoice(owner, language, progressID string, choice domain.StudyProductionChoice, chosenAt time.Time) (domain.StudyProductionChoiceChange, error) {
+	return h.store.SetStudyProductionChoice(context.Background(), owner, language, progressID, choice, chosenAt)
+}
+
 func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
 	return h.store.ListStudyProduction(context.Background(), owner, language)
 }

@@ -179,6 +179,10 @@ type Store struct {
 	studyProductionLog []domain.StudyProductionReviewLog
 	// studyProductionSeq numbers Production progress IDs, which are never reused.
 	studyProductionSeq int
+	// studyProductionChoices is every word's Production choice, and
+	// studyProductionChoiceSeq numbers its IDs, which are never reused.
+	studyProductionChoices   []domain.StudyProductionChoiceRecord
+	studyProductionChoiceSeq int
 	// studyReviewContexts are the Review contexts of mature words.
 	studyReviewContexts []domain.ReviewContext
 	// studyEvidence is the canned Study evidence a browser scenario seeds: the

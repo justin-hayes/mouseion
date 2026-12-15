@@ -23,4 +23,22 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(page.locator('#study-production-gloss')).toBeVisible();
   await expect(page.locator('.study-card__back')).toHaveCount(0);
   await expect(page.locator('#study-production-answer')).toBeFocused();
+
+  // Grade the Production card; the out-of-band recognition word comes next.
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  const practise = page.locator('#study-practise-producing');
+  await expect(practise).toBeVisible();
+  await expect(practise).toContainText('Practise producing Wald (noun)');
+  await practise.click();
+  await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1');
+  await expect(page.locator('.study-card__back')).toBeVisible();
+  await expect(page.locator('#study-practise-producing')).toHaveCount(0);
+
+  // Grading the recognition card serves its Production card without JavaScript.
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+  await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+  await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');
 });

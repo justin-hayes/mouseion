@@ -239,6 +239,75 @@ func TestStudyProductionEligibleNeedsAMatureEligibleWordInTheProductionBand(t *t
 	}
 }
 
+func TestStudyProductionChoiceOverridesTheBandAfterTheStateGuard(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, StudyProductionInclude, StudyProductionChoice("include"))
+	assert.Equal(t, StudyProductionExclude, StudyProductionChoice("exclude"))
+
+	for name, want := range map[string]struct {
+		choice StudyProductionChoice
+		ok     bool
+	}{
+		"include": {StudyProductionInclude, true},
+		"exclude": {StudyProductionExclude, true},
+		"":        {"", false},
+		"maybe":   {"", false},
+	} {
+		choice, ok := ParseStudyProductionChoice(name)
+		assert.Equal(t, want.ok, ok)
+		assert.Equal(t, want.choice, choice)
+	}
+
+	t.Run("include overrides the band whatever the frequency", func(t *testing.T) {
+		t.Parallel()
+		for name, mass := range map[string]float64{
+			"below the band": math.Pow(10, ProductionBandLow) / 2,
+			"above the band": math.Pow(10, ProductionBandHigh) * 2,
+			"no frequency":   0,
+		} {
+			assert.True(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: mass, Choice: StudyProductionInclude}), name)
+		}
+	})
+	t.Run("include works for a language without frequency data", func(t *testing.T) {
+		t.Parallel()
+		latin := productionEligibleWord()
+		latin.StudyItem = WordItem("la", "dico", "VERB", "")
+		assert.True(t, StudyProductionEligible(latin, StudyProductionEligibility{Choice: StudyProductionInclude}))
+	})
+	t.Run("include still needs the state conditions", func(t *testing.T) {
+		t.Parallel()
+		include := StudyProductionEligibility{Choice: StudyProductionInclude}
+		immature := productionEligibleWord()
+		immature.Memory.ScheduledDays = MatureDays - 1
+		assert.False(t, StudyProductionEligible(immature, include), "an included word starts once Mature")
+		for _, mutate := range []func(*StudyProgress){
+			func(p *StudyProgress) { p.Memory.State = StudyStateRelearning },
+			func(p *StudyProgress) { p.Held = true },
+			func(p *StudyProgress) { p.Withdrawn = true },
+			func(p *StudyProgress) { p.Reintroducing = true },
+			func(p *StudyProgress) { p.StudyItem = IdiomItem("de", "auf jeden fall") },
+		} {
+			word := productionEligibleWord()
+			mutate(&word)
+			assert.False(t, StudyProductionEligible(word, include))
+		}
+	})
+	t.Run("exclude overrides the band and an earlier include", func(t *testing.T) {
+		t.Parallel()
+		exclude := StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionExclude}
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), exclude))
+	})
+	t.Run("an unknown choice never practises production", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: "maybe"}))
+	})
+	t.Run("no choice keeps the band rule", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, StudyProductionEligible(productionEligibleWord(), productionInBand()))
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{}))
+	})
+}
+
 // firstProductionAt is Production progress created at the given time: a first
 // production attempt made then.
 func firstProductionAt(created time.Time) ProductionProgress {

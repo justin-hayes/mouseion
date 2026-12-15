@@ -1,0 +1,23 @@
+package webapp
+
+// studyProductionChoiceForm is one Production choice control: Practise producing
+// ("include") or Don't practise producing ("exclude"), a quiet button among the
+// card's secondary actions (ADR 0192 §4). The word and its part of speech name
+// what the control does; the form needs no script.
+templ studyProductionChoiceForm(csrf string, view studyPageView, action productionChoiceActionView) {
+	<form class="study-card__production-choice" method="post" action="/study/production/choices">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ action.ProgressID }/>
+		<input type="hidden" name="choice" value={ action.Choice }/>
+		<input type="hidden" name="source" value={ action.Source }/>
+		@studyVisitFields(view)
+		<button id={ action.ButtonID() } class="study-quiet" type="submit">
+			if action.Include() {
+				<span>Practise producing <strong lang={ view.Language }>{ action.Headword }</strong> ({ action.PartOfSpeech })</span>
+			} else {
+				<span>Don't practise producing <strong lang={ view.Language }>{ action.Headword }</strong> ({ action.PartOfSpeech })</span>
+			}
+		</button>
+	</form>
+}
