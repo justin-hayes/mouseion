@@ -321,25 +321,25 @@ func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentenc
 	return true, nil
 }
 
-// studyProductionRevealParam marks a Show answer from a Production card: the
-// answer page shows that card's sentence, not the recognition card the selector
-// would choose for the same word.
+// studyProductionRevealParam marks a request from a Production card: the page
+// shows that card's sentence, not the recognition card the selector would
+// choose for the same word, revealed when it is a Show answer.
 const (
 	studyProductionRevealParam = "production"
 	studyProductionRevealOn    = "1"
 )
 
-// studyProductionReveals reports whether the request reveals a Production card.
-// Its Show answer carries the marker and the card's identity.
+// studyProductionReveals reports whether the request names a Production card.
+// Its Show answer and a card return both carry the marker and the card's
+// identity.
 func studyProductionReveals(r *http.Request) bool {
 	return r.URL.Query().Get(studyProductionRevealParam) == studyProductionRevealOn
 }
 
-// showStudyProductionReveal shows the answer side of the Production card a Show
-// answer names, while the word is still eligible and the named sentence is
-// still usable. The caller has checked that the request is a Keep going Show
-// answer. ok is false when the named sentence is gone, so the selector picks the
-// next card.
+// showStudyProductionReveal shows the Production card a Keep going request
+// names, its answer side open when answer=1, while the word is still eligible
+// and the named sentence is still usable. ok is false when the named sentence is
+// gone, so the selector picks the next card.
 func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProductionRevealStore, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
 	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
 	if id == "" {
@@ -366,7 +366,8 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProducti
 		if err != nil {
 			return false, err
 		}
-		return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, true, reading, now)
+		showAnswer := r.URL.Query().Get("answer") == "1"
+		return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer, reading, now)
 	}
 	return false, nil
 }

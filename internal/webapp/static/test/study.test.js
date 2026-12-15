@@ -88,6 +88,7 @@ function fakeDocument({
   answers = [],
   blanks = [],
   frontAnswers = [],
+  undoAnswers = [],
   back = null,
   answerRegion = null,
   readyState = 'complete',
@@ -105,6 +106,7 @@ function fakeDocument({
       if (selector === '[data-study-answer]') return answers;
       if (selector === '[data-study-replaced]') return blanks;
       if (selector === '[data-study-primer-already-known]') return frontAnswers;
+      if (selector === '[data-study-undo-answer]') return undoAnswers;
       if (selector === 'button') return allButtons;
       return [];
     },
@@ -315,6 +317,16 @@ test('the reveal removes the Primer card front-only Already known control', () =
   doc.listeners.submit(evt);
   assert.equal(evt.prevented, true);
   assert.equal(control.removed, 1, 'the front-only answer is gone once the Gloss shows (ADR 0190 §5)');
+});
+
+test("the reveal marks a Production choice's Undo answer shown", () => {
+  const undoAnswer = { value: '' };
+  const doc = fakeDocument({ answers: [{ hidden: true }], undoAnswers: [undoAnswer] });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(undoAnswer.value, '1');
 });
 
 test("a Production card's reveal focuses its answer region", () => {

@@ -129,36 +129,65 @@ func (h *Handler) loadStudyProductionChoice(r *http.Request, store studyCardStor
 	return nil
 }
 
+// studyProductionChoiceScopeStore is what checking whether a card may record a
+// Production choice reads: the learner's progress, Review-context readiness,
+// the language's frequency data and its Production choices.
+type studyProductionChoiceScopeStore interface {
+	keepGoingReviewStore
+	studyProductionEligibilityStore
+}
+
+// studyProductionChoiceOfferedOnRecognitionCard reports whether a recognition
+// card may record the choice now: the card is answerable, and the choice is
+// either the stored one (a no-op repeat) or the control the card offers.
+func (h *Handler) studyProductionChoiceOfferedOnRecognitionCard(r *http.Request, store studyProductionChoiceScopeStore, owner, language string, progress []domain.StudyProgress, current *domain.StudyProgress, choice domain.StudyProductionChoice, now time.Time) (bool, error) {
+	keepGoing := studyKeepGoingOf(r.Form)
+	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
+	if err != nil {
+		return false, err
+	}
+	if !domain.StudyCardAnswerable(*current, keepGoing, readyContexts, now) {
+		return false, nil
+	}
+	choices, err := h.studyProductionChoices(r.Context(), store, owner, language)
+	if err != nil {
+		return false, err
+	}
+	if choices[current.StudyItem] == choice {
+		return true, nil
+	}
+	practises, err := h.studyWordPractisesProduction(r.Context(), store, owner, language, *current)
+	if err != nil {
+		return false, err
+	}
+	return (choice == domain.StudyProductionInclude && !practises) ||
+		(choice == domain.StudyProductionExclude && practises), nil
+}
+
+// studyProductionChoiceOfferedOnProductionCard reports whether a Production
+// card may record exclude: the word still practises production.
+func (h *Handler) studyProductionChoiceOfferedOnProductionCard(r *http.Request, store studyProductionEligibilityStore, owner, language string, current *domain.StudyProgress) (bool, error) {
+	eligibility, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	if err != nil {
+		return false, err
+	}
+	return domain.StudyProductionEligible(*current, eligibility), nil
+}
+
 // studyWordPractisesProduction reports whether a word item practises production
 // by the full domain rule, reading only what the answer still needs.
-func (h *Handler) studyWordPractisesProduction(ctx context.Context, store studyCardStore, owner, language string, progress domain.StudyProgress) (bool, error) {
+func (h *Handler) studyWordPractisesProduction(ctx context.Context, store studyProductionEligibilityStore, owner, language string, progress domain.StudyProgress) (bool, error) {
 	if progress.IsIdiom() {
 		return false, nil
 	}
 	if !domain.StudyProductionEligible(progress, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
 		return false, nil
 	}
-	choices, err := h.studyProductionChoices(ctx, store, owner, language)
+	eligibility, err := h.studyProductionEligibility(ctx, store, owner, language, progress.StudyItem)
 	if err != nil {
 		return false, err
 	}
-	choice := choices[progress.StudyItem]
-	if choice == domain.StudyProductionInclude {
-		return true, nil
-	}
-	if choice != "" {
-		return false, nil
-	}
-	table := h.studyFrequencyTable(store, language)
-	if table == nil {
-		return false, nil
-	}
-	forms, err := h.studyFrequencyForms(ctx, store, owner, language, []domain.StudyItem{progress.StudyItem})
-	if err != nil {
-		return false, err
-	}
-	mass := domain.StudyFrequencyTotal(progress.StudyItem, forms[progress.StudyItem], table)
-	return domain.StudyProductionEligible(progress, domain.StudyProductionEligibility{FrequencyMass: mass}), nil
+	return domain.StudyProductionEligible(progress, eligibility), nil
 }
 
 // validStudyProductionChoiceSource reports whether the choice may be posted
@@ -207,6 +236,20 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 	}
 	if current.IsIdiom() {
 		http.Error(w, "invalid production choice", http.StatusBadRequest)
+		return
+	}
+	var offered bool
+	if source == studyProductionChoiceSourceRecognition {
+		offered, err = h.studyProductionChoiceOfferedOnRecognitionCard(r, store, owner, language, progress, current, choice, now)
+	} else {
+		offered, err = h.studyProductionChoiceOfferedOnProductionCard(r, store, owner, language, current)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !offered {
+		redirect(w, r, back)
 		return
 	}
 	change, err := store.SetStudyProductionChoice(r.Context(), owner, language, progressID, choice, now)

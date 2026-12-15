@@ -2,10 +2,12 @@ package webapp
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +37,31 @@ func locationToken(t *testing.T, location string) (*url.URL, string) {
 // undoProductionChoiceForm is the form the Undo offer submits.
 func undoProductionChoiceForm(csrf, token string) url.Values {
 	return url.Values{"csrf_token": {csrf}, "language": {"de"}, "undo_token": {token}}
+}
+
+// tamperedSignature flips one significant bit of a token's decoded signature,
+// so the Base64 text may change without relying on an unused trailing bit.
+func tamperedSignature(t *testing.T, token string) string {
+	t.Helper()
+	payloadPart, signaturePart, found := strings.Cut(token, ".")
+	require.True(t, found)
+	signature, err := base64.RawURLEncoding.DecodeString(signaturePart)
+	require.NoError(t, err)
+	require.NotEmpty(t, signature)
+	signature[0] ^= 0x01
+	return payloadPart + "." + base64.RawURLEncoding.EncodeToString(signature)
+}
+
+// putStudyWordInProductionBand states a German word's Zipf value in the
+// Production band on the fixture store, so its recognition card offers Don't
+// practise producing.
+func putStudyWordInProductionBand(store *fixtures.Store, item domain.StudyItem) {
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language != "de" {
+			return domain.StudyFrequencyTableFor(language)
+		}
+		return domain.StudyFrequencyTable{item.CanonicalLemma: 4.2}
+	})
 }
 
 // TestStudyProductionUndoTokenRoundTripsAndRejectsTampering checks the signed
@@ -81,16 +108,12 @@ func TestStudyProductionUndoTokenRoundTripsAndRejectsTampering(t *testing.T) {
 		t.Parallel()
 		token, err := h.signStudyProductionChoiceUndo("owner-1", "de", change)
 		require.NoError(t, err)
-		last := "A"
-		if token[len(token)-1] == 'A' {
-			last = "B"
-		}
 		for name, bad := range map[string]string{
 			"empty":              "",
 			"no dot":             "onlypayload",
 			"extra dot":          token + ".x",
 			"modified payload":   "x" + token,
-			"modified signature": token[:len(token)-1] + last,
+			"modified signature": tamperedSignature(t, token),
 			"bad base64":         "!!!.!!!",
 		} {
 			_, _, _, ok := h.verifyStudyProductionChoiceUndoToken(bad)
@@ -111,6 +134,7 @@ func TestStudyProductionChoiceExcludeRedirectsAndUndoes(t *testing.T) {
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 	card := onlyDueStudyWord(t, store)
+	putStudyWordInProductionBand(store, card.StudyItem)
 
 	response := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -122,17 +146,17 @@ func TestStudyProductionChoiceExcludeRedirectsAndUndoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[domain.StudyItem]domain.StudyProductionChoice{card.StudyItem: domain.StudyProductionExclude}, choices)
 
+	// A same-value repeat changes nothing and carries no new undo offer.
+	repeat := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
+	require.Equal(t, http.StatusSeeOther, repeat.Code)
+	assert.Equal(t, "/de/study?answer=1", repeat.Header().Get("Location"), "a no-op exclude issues no undo token")
+
 	page := getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
 	require.Contains(t, page, `id="study-production-choice-undo"`)
 	require.Contains(t, page, `action="/study/production/choices/undo"`)
 	require.Contains(t, page, `name="undo_token" value="`+token+`"`)
 	require.Contains(t, page, "Stopped practising producing")
 	require.Contains(t, page, `id="study-production-choice-undo-button"`)
-
-	// A same-value repeat changes nothing and carries no new undo offer.
-	repeat := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
-	require.Equal(t, http.StatusSeeOther, repeat.Code)
-	assert.Equal(t, "/de/study?answer=1", repeat.Header().Get("Location"), "a no-op exclude issues no undo token")
 
 	// The earlier offer still works, and Undo deletes the row.
 	undo := readingTestRequest(t, h, "/study/production/choices/undo", undoProductionChoiceForm(csrf, token), cookies)
@@ -197,6 +221,7 @@ func TestStudyProductionChoiceUndoRefusesInvalidRequests(t *testing.T) {
 		h, cookies, csrf, store, clock := studyFixtureSession(t)
 		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 		card := onlyDueStudyWord(t, store)
+		putStudyWordInProductionBand(store, card.StudyItem)
 		response := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
 		_, token := locationToken(t, response.Header().Get("Location"))
 
@@ -212,6 +237,7 @@ func TestStudyProductionChoiceUndoRefusesInvalidRequests(t *testing.T) {
 		h, cookies, csrf, store, clock := studyFixtureSession(t)
 		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 		card := onlyDueStudyWord(t, store)
+		putStudyWordInProductionBand(store, card.StudyItem)
 		response := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
 		_, token := locationToken(t, response.Header().Get("Location"))
 
@@ -247,6 +273,8 @@ func TestStudyProductionChoiceUndoRefusesInvalidRequests(t *testing.T) {
 			require.True(t, ok)
 			innerStore = inner
 			inner.SeedDueStudyReviews(fixtures.OwnerID, 1, services.Clock())
+			card := onlyDueStudyWord(t, inner)
+			putStudyWordInProductionBand(inner, card.StudyItem)
 			wrapper = &productionChoiceUndoErrorStore{StudyStore: inner}
 			services.Store.Study = wrapper
 		})
@@ -327,12 +355,17 @@ func TestStudyProductionChoiceUndoOfferLoadsAndRefuses(t *testing.T) {
 			assert.Nil(t, view.ProductionChoiceUndo, name)
 		}
 	})
-	t.Run("an undoable offer names the word and preserves the card", func(t *testing.T) {
+	t.Run("an undoable offer names the word and preserves the rendered card", func(t *testing.T) {
 		t.Parallel()
 		h := &Handler{services: Services{Store: StoreDependencies{Study: undoOfferStore{record: record, undoable: true}}}}
 		token := sign(t, h)
-		view := &studyPageView{Language: "de", KeepGoing: true}
-		target := "/de/study/keep-going?answer=1&card=p-1&production=1&context_kind=review-context&context_id=ctx-1&production-undo=" + token
+		view := &studyPageView{
+			Language: "de", KeepGoing: true,
+			Card: &studyCardView{ProgressID: "p-1"},
+		}
+		view.Card.ShowAnswer = true
+		// The incoming URL named another card and answer: the rendered card wins.
+		target := "/de/study/keep-going?card=stale&production=1&context_kind=review-context&context_id=ctx-1&production-undo=" + token
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
 		require.NotNil(t, view.ProductionChoiceUndo)
@@ -340,9 +373,47 @@ func TestStudyProductionChoiceUndoOfferLoadsAndRefuses(t *testing.T) {
 		assert.Equal(t, "Haus (noun)", view.ProductionChoiceUndo.Name)
 		assert.True(t, view.ProductionChoiceUndo.Answer)
 		assert.Equal(t, "p-1", view.ProductionChoiceUndo.Card)
+		assert.False(t, view.ProductionChoiceUndo.Production)
+		assert.Empty(t, view.ProductionChoiceUndo.ContextKind)
+		assert.Empty(t, view.ProductionChoiceUndo.ContextID)
+	})
+	t.Run("a rendered Production card preserves its sentence", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{services: Services{Store: StoreDependencies{Study: undoOfferStore{record: record, undoable: true}}}}
+		token := sign(t, h)
+		view := &studyPageView{
+			Language: "de", KeepGoing: true,
+			Production: &studyProductionCardView{
+				ProgressID:  "p-2",
+				ContextKind: "review-context", ContextID: "ctx-2",
+			},
+		}
+		view.Production.ShowAnswer = true
+		target := "/de/study/keep-going?card=stale&production-undo=" + token
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
+		require.NotNil(t, view.ProductionChoiceUndo)
+		assert.True(t, view.ProductionChoiceUndo.Answer)
+		assert.Equal(t, "p-2", view.ProductionChoiceUndo.Card)
 		assert.True(t, view.ProductionChoiceUndo.Production)
 		assert.Equal(t, "review-context", view.ProductionChoiceUndo.ContextKind)
-		assert.Equal(t, "ctx-1", view.ProductionChoiceUndo.ContextID)
+		assert.Equal(t, "ctx-2", view.ProductionChoiceUndo.ContextID)
+	})
+	t.Run("Today preserves the rendered card's answer", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{services: Services{Store: StoreDependencies{Study: undoOfferStore{record: record, undoable: true}}}}
+		token := sign(t, h)
+		view := &studyPageView{
+			Language: "de",
+			Card:     &studyCardView{ProgressID: "p-3"},
+		}
+		view.Card.ShowAnswer = true
+		target := "/de/study?answer=0&production-undo=" + token
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		require.NoError(t, h.loadStudyProductionChoiceUndo(r, "owner", view))
+		require.NotNil(t, view.ProductionChoiceUndo)
+		assert.True(t, view.ProductionChoiceUndo.Answer)
+		assert.Empty(t, view.ProductionChoiceUndo.Card)
 	})
 	t.Run("not undoable or another language", func(t *testing.T) {
 		t.Parallel()

@@ -24,8 +24,9 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(page.locator('.study-card__back')).toHaveCount(0);
   await expect(page.locator('#study-production-answer')).toBeFocused();
 
-  // Don't practise producing on the answer side excludes the word; Undo
-  // restores the in-band word's Production card without JavaScript.
+  // Don't practise producing on the answer side excludes the word; the Undo
+  // notice keeps the next rendered card (Wald's recognition card) and its
+  // no-JS revealed answer, and Undo returns there rather than re-selecting.
   const dontPractise = page.locator('#study-dont-practise-producing');
   await expect(dontPractise).toBeVisible();
   await expect(dontPractise).toContainText("Don't practise producing Haus (noun)");
@@ -34,8 +35,18 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(page.locator('#study-production-choice-undo')).toBeVisible();
   await expect(page.locator('#study-production-choice-undo')).toContainText('Stopped practising producing Haus (noun).');
   await expect(page.locator('#study-production-heading')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.locator('.study-card__back')).toBeVisible();
+  await expect(page.locator('#study-production-choice-undo')).toBeVisible();
   await page.locator('#study-production-choice-undo-button').click();
-  await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && !url.searchParams.get('production-undo'));
+  await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going'
+    && url.searchParams.get('answer') === '1'
+    && !!url.searchParams.get('card')
+    && !url.searchParams.get('production-undo'));
+  await expect(page.locator('.study-card__back')).toBeVisible();
+  // A fresh pull serves the restored Production card again.
+  await page.goto('/de/study/keep-going');
   await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.locator('#study-production-answer')).toBeVisible();

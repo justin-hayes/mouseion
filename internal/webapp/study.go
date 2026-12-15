@@ -562,10 +562,10 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return err
 	}
-	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
+	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err
 	}
-	if err := h.loadStudyView(r, store, owner, view); err != nil {
+	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
 		return err
 	}
 	// Screening's count reads Read text, and a card page promises none while a

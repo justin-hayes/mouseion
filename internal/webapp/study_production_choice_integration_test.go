@@ -196,6 +196,95 @@ func TestStudyProductionChoiceExcludeUndoRestoresInclude(t *testing.T) {
 	assert.Equal(t, domain.StudyProductionInclude, choices[word.StudyItem], "Undo restores the previous include")
 }
 
+// TestStudyProductionChoiceUndoReturnsToTheRenderedCard proves Undo after
+// excluding a Production card on Keep going returns to the card rendered
+// beneath the notice, with its answer state, both unrevealed and after a no-JS
+// reveal, not to the restored Production card the selector would choose.
+func TestStudyProductionChoiceUndoReturnsToTheRenderedCard(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	house := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+	s.seedProductionReviewProgress(house.ID)
+	// Earlier half a minute ago: Keep going serves the Production card for it
+	// and never its recognition card. The early review is the next card.
+	_, err := s.store.Pool().Exec(s.ctx,
+		`UPDATE study_progress SET last_review=$2 WHERE owner_id=$1 AND id=$3`,
+		s.owner.ID, s.clock.Now().Add(-time.Minute), house.ID)
+	require.NoError(t, err)
+	other := s.seedEarlyReview("frueh", 5)
+	// Far enough along that the Early review does not outscore the Production
+	// review, as the fixture's out-of-band word is.
+	_, err = s.store.Pool().Exec(s.ctx,
+		`UPDATE study_progress SET stability=30, due=$2, last_review=$3, reps=6 WHERE owner_id=$1 AND id=$4`,
+		s.owner.ID, s.clock.Now().AddDate(0, 0, 10), s.clock.Now().AddDate(0, 0, -10), other.ID)
+	require.NoError(t, err)
+	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "the in-band word's Production card is served first")
+
+	exclude := func() (string, string) {
+		response := s.post("/study/production/choices", url.Values{
+			"language": {"de"}, "progress": {house.ID}, "choice": {"exclude"},
+			"source": {"production"}, "keep-going": {"1"},
+		})
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		parsed, token := locationToken(t, response.Header().Get("Location"))
+		assert.Equal(t, "/de/study/keep-going", parsed.Path)
+		require.NotEmpty(t, token)
+		return response.Header().Get("Location"), token
+	}
+
+	location, token := exclude()
+	next := getAs(t, s.h, location, s.cookies).Body.String()
+	require.Contains(t, next, `id="study-card-heading"`, "the next card is rendered beneath the notice")
+	require.NotContains(t, next, `id="study-production-heading"`)
+	require.Contains(t, next, `name="progress" value="`+other.ID+`"`)
+	require.Contains(t, next, `id="study-production-choice-undo"`)
+	require.Contains(t, next, `name="card" value="`+other.ID+`"`, "the Undo form keeps the rendered card")
+	require.Contains(t, next, `name="answer" value="" data-study-undo-answer`, "the Undo form keeps the rendered answer state")
+
+	// Undo returns to the rendered recognition card, not the restored
+	// Production card the selector would now choose.
+	undoForm := undoProductionChoiceForm(s.cookies[0].Value, token)
+	undoForm.Set("keep-going", "1")
+	undoForm.Set("card", other.ID)
+	undo := s.post("/study/production/choices/undo", undoForm)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	undoLocation := undo.Header().Get("Location")
+	parsed, err := url.Parse(undoLocation)
+	require.NoError(t, err)
+	assert.Equal(t, "/de/study/keep-going", parsed.Path)
+	assert.Equal(t, other.ID, parsed.Query().Get("card"))
+	assert.Empty(t, parsed.Query().Get("answer"))
+	returned := getAs(t, s.h, undoLocation, s.cookies).Body.String()
+	require.Contains(t, returned, `id="study-card-heading"`)
+	assert.NotContains(t, returned, `id="study-production-heading"`, "Undo does not replace the rendered card with the restored Production card")
+	require.Contains(t, returned, `name="progress" value="`+other.ID+`"`)
+	assert.NotContains(t, returned, `id="study-production-choice-undo"`)
+
+	// Exclude again and reveal the rendered card without JavaScript; Undo keeps
+	// the revealed answer as well as the card.
+	_, token = exclude()
+	revealedURL := "/de/study/keep-going?answer=1&keep-going=1&card=" + url.QueryEscape(other.ID) +
+		"&" + studyProductionChoiceUndoParam + "=" + url.QueryEscape(token)
+	revealed := getAs(t, s.h, revealedURL, s.cookies).Body.String()
+	require.Contains(t, revealed, `id="study-production-choice-undo"`)
+	require.Contains(t, revealed, `name="answer" value="1" data-study-undo-answer`, "the Undo form keeps the revealed answer")
+	require.Contains(t, revealed, `name="card" value="`+other.ID+`"`)
+	require.NotContains(t, revealed, `<div class="study-card__back" data-study-answer hidden>`, "the no-JS reveal shows the answer")
+	undoForm = undoProductionChoiceForm(s.cookies[0].Value, token)
+	undoForm.Set("keep-going", "1")
+	undoForm.Set("card", other.ID)
+	undoForm.Set("answer", "1")
+	undo = s.post("/study/production/choices/undo", undoForm)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	parsed, err = url.Parse(undo.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, other.ID, parsed.Query().Get("card"))
+	assert.Equal(t, "1", parsed.Query().Get("answer"))
+	returned = getAs(t, s.h, undo.Header().Get("Location"), s.cookies).Body.String()
+	require.NotContains(t, returned, `<div class="study-card__back" data-study-answer hidden>`, "Undo returns to the revealed card")
+	require.Contains(t, returned, `name="progress" value="`+other.ID+`"`)
+}
+
 // TestStudyProductionChoiceUndoClosesAfterAStudyAction proves another Study
 // action closes the Production choice undo offer.
 func TestStudyProductionChoiceUndoClosesAfterAStudyAction(t *testing.T) {

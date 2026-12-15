@@ -225,9 +225,10 @@ func addStudyProductionChoiceUndoKeepGoingQuery(r *http.Request, query url.Value
 
 // loadStudyProductionChoiceUndo reads the Production choice undo offer a Study
 // page was asked to show: the signed token must verify for the learner and
-// language, and the store must still offer Undo for its receipt. Reading the
-// page, querying Undoable and revealing a card are not Study actions and do
-// not close the offer.
+// language, and the store must still offer Undo for its receipt. It runs after
+// the page's card is loaded, so the form preserves the card and answer rendered
+// beneath the notice. Reading the page, querying Undoable and revealing a card
+// are not Study actions and do not close the offer.
 func (h *Handler) loadStudyProductionChoiceUndo(r *http.Request, owner string, view *studyPageView) error {
 	token := strings.TrimSpace(r.URL.Query().Get(studyProductionChoiceUndoParam))
 	if token == "" {
@@ -249,15 +250,42 @@ func (h *Handler) loadStudyProductionChoiceUndo(r *http.Request, owner string, v
 		Token: token, Name: headword + " (" + partOfSpeech + ")",
 	}
 	query := r.URL.Query()
-	if query.Get("answer") == "1" {
-		undo.Answer = true
-	}
-	if view.KeepGoing {
-		undo.Card = strings.TrimSpace(query.Get(studyKeepGoingCardParam))
-		undo.Production = query.Get(studyProductionRevealParam) == studyProductionRevealOn
-		undo.ContextKind = strings.TrimSpace(query.Get("context_kind"))
-		undo.ContextID = strings.TrimSpace(query.Get("context_id"))
+	// The card rendered beneath the notice is the one Undo returns to, not
+	// necessarily the card the incoming URL named.
+	switch {
+	case view.Card != nil:
+		undo.Answer = view.Card.ShowAnswer
+		if view.KeepGoing {
+			undo.Card = view.Card.ProgressID
+		}
+	case view.Production != nil:
+		undo.Answer = view.Production.ShowAnswer
+		if view.KeepGoing {
+			undo.Card = view.Production.ProgressID
+			undo.Production = true
+			undo.ContextKind = view.Production.ContextKind
+			undo.ContextID = view.Production.ContextID
+		}
+	default:
+		// No card is rendered beneath it (Today idle or Keep going Done), so
+		// keep the page's own marker.
+		undo.Answer = query.Get("answer") == "1"
+		if view.KeepGoing {
+			undo.Card = strings.TrimSpace(query.Get(studyKeepGoingCardParam))
+			undo.Production = query.Get(studyProductionRevealParam) == studyProductionRevealOn
+			undo.ContextKind = strings.TrimSpace(query.Get("context_kind"))
+			undo.ContextID = strings.TrimSpace(query.Get("context_id"))
+		}
 	}
 	view.ProductionChoiceUndo = undo
 	return nil
+}
+
+// AnswerValue is the hidden answer field's value: "1" when the card beneath
+// the notice was revealed.
+func (u *studyProductionChoiceUndoView) AnswerValue() string {
+	if u.Answer {
+		return "1"
+	}
+	return ""
 }
