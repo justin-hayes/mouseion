@@ -246,7 +246,7 @@ if grep -q "run: tools/budget-report_test.sh" "$workflow"; then
   failures=$((failures + 1))
 fi
 
-if grep -A5 '^check-tools:' Makefile | grep -q 'tools/\*_test.sh'; then
+if grep -A5 '^check-tools:' Makefile | grep 'tools/\*_test.sh' >/dev/null; then
   echo "ok   make check-tools discovers tools/*_test.sh"
 else
   echo "FAIL make check-tools does not glob tools/*_test.sh"

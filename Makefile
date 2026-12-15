@@ -410,18 +410,16 @@ check-tools:
 	done; \
 	exit $$status
 
-# Every tools/*.sh passes the pinned ShellCheck release, so a gate script with a
-# syntax or portability bug cannot merge. The release is downloaded and
-# checksum-verified under .tmp/shellcheck; CI runs this target when the build
-# class runs, which includes every tools change. tools/shellcheck_test.sh proves
-# the cached and checksum paths without the network; the -only target is the
-# check without that test, which `make check-tools` runs.
-check-shellcheck:
-	tools/shellcheck_test.sh
-	tools/shellcheck.sh
+# Every tools/*.sh passes the ShellCheck that mise installs from the lock, so a
+# gate script with a syntax or portability bug cannot merge. CI runs this target
+# when the build class runs, which includes every tools change. Both targets run
+# the same check: preflight calls check-shellcheck-only and CI calls
+# check-shellcheck.
+check-shellcheck: tools
+	$(MISE_PATH) shellcheck tools/*.sh
 
-check-shellcheck-only:
-	tools/shellcheck.sh
+check-shellcheck-only: tools
+	$(MISE_PATH) shellcheck tools/*.sh
 
 # Every tracked file that defines a quality gate needs a CODEOWNERS rule, so a
 # change to one cannot merge without human review; CI runs the file check on

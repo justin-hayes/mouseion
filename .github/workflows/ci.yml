@@ -175,12 +175,11 @@ jobs:
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
 
-      # Every tools/*.sh passes the pinned ShellCheck release. Build tooling
-      # classifies as every class, including build, so a tools change runs it.
+      # Every tools/*.sh passes the ShellCheck that mise installs from the lock.
+      # Build tooling classifies as every class, including build, so a tools
+      # change runs it.
       - name: Shellcheck tools
         if: needs.changes.outputs.build == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make check-shellcheck
 
       - name: Verify generated frontend stylesheets
