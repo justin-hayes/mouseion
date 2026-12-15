@@ -635,32 +635,10 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 	return nil
 }
 
-// PreScreenStudyPrimerCard records a card's first answer Already known, which
-// pre-screens its word (ADR 0190 §5, §10). Only an untouched card takes it; an
-// answered or completed card is domain.ErrStudyStale, and another learner's or
-// another language's card is errNotFound. GotItAt stays zero: Already known
-// completes the card without it.
-func (s *Store) PreScreenStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	card := s.studyPrimerCardLocked(owner, cardID)
-	if card == nil || card.Language != language {
-		return errNotFound
-	}
-	if card.FirstAnswer != "" || !card.FirstAnsweredAt.IsZero() || !card.GotItAt.IsZero() || !card.RevealedAt.IsZero() {
-		return domain.ErrStudyStale
-	}
-	card.FirstAnswer = domain.StudyPrimerAnswerAlreadyKnown
-	card.FirstAnsweredAt = now.UTC()
-	return nil
-}
-
 // RevealStudyPrimerCard records that the learner turned a card's front, so the
-// back stays shown and Already known is refused afterwards (ADR 0190 §5, §10).
-// A card answered Again starts its repeat on the front and may be turned again;
-// a card answered Already known or Got it is not turned. A repeat keeps the
-// turn's first time.
+// back stays shown across a reload (ADR 0190 §5, §7, §10). A card answered Again
+// starts its repeat on the front and may be turned again; a card answered
+// Already known or Got it is not turned. A repeat keeps the turn's first time.
 func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -676,41 +654,6 @@ func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID
 		card.RevealedAt = now.UTC()
 	}
 	return nil
-}
-
-// ClearStudyPrimerCardFirstAnswer is the immediate Undo of an Already-known
-// answer: it clears the answer and its time together, so the card is offered
-// again (ADR 0190 §5, §10). A card no longer answered Already known is
-// domain.ErrStudyStale; another learner's or another language's card is
-// errNotFound.
-func (s *Store) ClearStudyPrimerCardFirstAnswer(_ context.Context, owner, language, cardID string, _ time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	card := s.studyPrimerCardLocked(owner, cardID)
-	if card == nil || card.Language != language {
-		return errNotFound
-	}
-	if card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
-		return domain.ErrStudyStale
-	}
-	card.FirstAnswer = ""
-	card.FirstAnsweredAt = time.Time{}
-	return nil
-}
-
-// StudyPrimerCardUndoable returns the learner's card while its Already-known
-// Undo is offered: its first answer is Already known and it is not completed.
-// Anything else is not found, so a stale Undo offer simply disappears.
-func (s *Store) StudyPrimerCardUndoable(_ context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	card := s.studyPrimerCardLocked(owner, cardID)
-	if card == nil || card.Language != canonicalization.NormalizeLanguage(language) ||
-		card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || !card.GotItAt.IsZero() {
-		return domain.StudyPrimerCard{}, false, nil
-	}
-	return *card, true, nil
 }
 
 // primerNextPositionLocked is one past the batch's last card position. The

@@ -96,16 +96,20 @@ test.describe('Study Checklist', () => {
     await expect(page.locator('#study-checklist-coming-up-progress-label')).toHaveText('Word 1 of 1');
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
     await expect(page.locator('#study-pre-screened')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Already known/ })).toHaveCount(0);
+    await expect(page.getByText('Already known')).toHaveCount(0);
     await page.getByRole('button', { name: 'Show answer' }).click();
     await expect(page.locator('#study-primer-gloss')).toHaveText('the meaning of garten');
     await expect(page.getByRole('button', { name: /^Again/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Got it/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Never study/ })).toBeVisible();
+    await expect(page.getByText('Already known')).toHaveCount(0);
 
     // Again keeps the card in its session and as a word for a later session.
     await page.getByRole('button', { name: /^Again/ }).click();
     await expect(page.locator('#study-primer-headword')).toHaveText('Garten');
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
+    await expect(page.getByText('Already known')).toHaveCount(0);
     await page.getByRole('link', { name: 'Leave session' }).click();
     await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up$/);
   });
@@ -151,8 +155,10 @@ test.describe('Study Checklist', () => {
 
       await expect(page.locator('#study-primer-headword')).toBeVisible();
       await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
+      await expect(page.getByText('Already known')).toHaveCount(0);
       await page.getByRole('button', { name: 'Show answer' }).click();
       await expect(page.locator('#study-primer-gloss')).toBeVisible();
+      await expect(page.getByText('Already known')).toHaveCount(0);
     });
   });
 

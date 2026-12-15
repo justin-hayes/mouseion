@@ -1,8 +1,9 @@
 package domain
 
 // StudyPrimerAnswer is the learner's answer to a Primer card: the two Study
-// grades, or Already known, which only the front of a Primer card offers and
-// which pre-screens the word rather than grading it (ADR 0190 §5, §10).
+// grades, or Already known, which a confirmed Coming-up Checklist page records
+// and which pre-screens the word rather than grading it (ADR 0190 §5, §10;
+// ADR 0191 §4, §6).
 type StudyPrimerAnswer string
 
 const (
@@ -11,7 +12,8 @@ const (
 	// StudyPrimerAnswerGotIt retires the word from priming.
 	StudyPrimerAnswerGotIt StudyPrimerAnswer = "got-it"
 	// StudyPrimerAnswerAlreadyKnown pre-screens the word: it claims nothing yet
-	// and leaves Priming and Screening (ADR 0190 §5).
+	// and leaves Primer and Screening; a confirmed Coming-up Checklist page
+	// records it (ADR 0190 §5; ADR 0191 §4, §6).
 	StudyPrimerAnswerAlreadyKnown StudyPrimerAnswer = "already-known"
 )
 

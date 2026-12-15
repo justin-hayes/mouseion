@@ -89,10 +89,10 @@ UPDATE study_primer_card AS card
 RETURNING card.*;
 
 -- name: RevealStudyPrimerCard :execrows
--- Records that a Primer card's front was turned, so its Gloss stays shown and
--- Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
--- starts its repeat on the front and may be turned again; a card answered
--- Already known or Got it is not turned. A repeat keeps the turn's first time.
+-- Records that a Primer card's front was turned, so its Gloss stays shown
+-- across a reload (ADR 0190 §5, §7, §10). A card answered Again starts its
+-- repeat on the front and may be turned again; a card answered Already known or
+-- Got it is not turned. A repeat keeps the turn's first time.
 UPDATE study_primer_card AS card
    SET revealed_at = COALESCE(card.revealed_at, sqlc.arg('revealed_at')::timestamptz),
        updated_at = sqlc.arg('revealed_at')::timestamptz
@@ -260,8 +260,8 @@ SELECT tk.book_id::text AS book_id,
 -- one. A later Again is not stored as an answer: it only reorders the batch,
 -- moving the card to its end so the other repeats come first, and clears the
 -- turn so the repeat starts on the front. A card already completed changes no
--- row, and a card pre-screened Already known is never graded: its answer is
--- cleared by its undo first (ADR 0190 §5, §10).
+-- row, and a card pre-screened Already known is never graded (ADR 0190 §5,
+-- ADR 0191 §6).
 UPDATE study_primer_card AS card
    SET first_answer = COALESCE(card.first_answer, sqlc.arg('answer')::text),
        first_answered_at = COALESCE(card.first_answered_at, sqlc.arg('answered_at')::timestamptz),
@@ -277,26 +277,3 @@ UPDATE study_primer_card AS card
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
    AND card.got_it_at IS NULL
    AND card.first_answer IS DISTINCT FROM 'already-known';
-
--- name: PreScreenStudyPrimerCard :execrows
--- Records a Primer card's first answer Already known, which pre-screens the
--- word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
--- first-answered time, no Got it and no recorded turn, so a card already turned
--- and answered, or answered at all, changes no row. got_it_at stays null:
--- Already known completes the card without it.
-UPDATE study_primer_card AS card
-   SET first_answer = 'already-known',
-       first_answered_at = sqlc.arg('answered_at')::timestamptz,
-       updated_at = sqlc.arg('answered_at')::timestamptz
- WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
-   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
-   AND card.revealed_at IS NULL;
-
--- name: ClearStudyPrimerCardFirstAnswer :execrows
--- Undo of an Already-known first answer: clears the answer and its time
--- together, so the card is offered again (ADR 0190 §5, §10). Only a card still
--- answered Already known and not completed changes a row.
-UPDATE study_primer_card AS card
-   SET first_answer = NULL, first_answered_at = NULL, updated_at = sqlc.arg('now')::timestamptz
- WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
-   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL;

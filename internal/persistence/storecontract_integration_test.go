@@ -510,20 +510,8 @@ func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, 
 	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
 }
 
-func (h *postgresHarness) PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.PreScreenStudyPrimerCard(h.ctx, owner, language, cardID, now)
-}
-
 func (h *postgresHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
 	return h.store.RevealStudyPrimerCard(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
-	return h.store.ClearStudyPrimerCardFirstAnswer(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
-	return h.store.StudyPrimerCardUndoable(h.ctx, owner, language, cardID)
 }
 
 func (h *postgresHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
