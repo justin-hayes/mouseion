@@ -143,8 +143,7 @@ no Primer word has.
       word** keep their names. A Primer session is a Coming-up run of the
       Checklist, and a Pre-screened word is one answered Already known on a
       Coming-up Checklist page.
-    - **Not yet** is defined for both sources: stored and final for Most
-      common (decision 5), a card-step answer for Coming up.
+    - **Not yet** is defined for both sources (decision 5).
 
 ## Consequences
 
@@ -166,9 +165,6 @@ no Primer word has.
 
 ## Alternatives considered
 
-- **Keep two surfaces and only share the page.** Rejected: the learner would
-  still have to know both exist and pick one, and the Done page would still
-  link twice.
 - **Keep Already known on the Primer card as well.** Rejected: the Checklist
   page has already asked, and a second place to give the same answer would
   ask the learner twice.
@@ -179,8 +175,8 @@ no Primer word has.
   "show me the card", not "never ask again"; a word not retired by its card
   should be asked again in a later session.
 - **Prepare material only for Not-yet words after a page is confirmed.**
-  Rejected for now: the preparation lane of ADR 0190 §8 normally has the cards
-  ready by the time the learner reaches them.
+  Not decided here: the preparation lane stays as ADR 0190 §8 decides, so
+  cards are normally ready when the learner reaches them.
 - **One migration for both columns.** Rejected: `checked_at` and the nullable
   `material_id` are needed by different behaviour, and each migration ships
   with the change that uses it.
