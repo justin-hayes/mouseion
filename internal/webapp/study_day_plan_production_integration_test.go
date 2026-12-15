@@ -179,6 +179,33 @@ func TestStudyTodayMaintainingPlansProductionWhilePausedHoldsNone(t *testing.T) 
 	})
 }
 
+func TestStudyTodayPausingTombstonesUnshownProductionAndUnpausingRestoresIt(t *testing.T) {
+	t.Parallel()
+	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
+	s.seedProductionWords("haus")
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, plan.Items, 1)
+	require.Equal(t, domain.StudyDayPlanFirstProduction, plan.Items[0].Kind)
+	require.True(t, plan.Items[0].ShownAt.IsZero())
+
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
+	paused := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, paused.Items, 1)
+	assert.False(t, paused.Items[0].RemovedAt.IsZero(), "pausing tombstones an unshown Production entry")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, paused.Items[0].RemovedReason)
+	assert.Equal(t, plan.Items[0].Position, paused.Items[0].Position)
+	assert.Equal(t, 0, paused.Remaining())
+
+	s.clock.Advance(time.Minute)
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
+	restored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, restored.Items, 1)
+	assert.True(t, restored.Items[0].RemovedAt.IsZero(), "unpausing restores an eligible status entry")
+	assert.Empty(t, restored.Items[0].RemovedReason)
+	assert.Equal(t, 1, restored.Remaining())
+}
+
 func TestStudyTodayFinishingRequiresProductionEntries(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
@@ -502,6 +529,8 @@ func TestStudyKeepGoingExcludesPlannedProductionAndItsGradeWritesNothing(t *test
 
 	keepGoing := getAs(t, s.h, "/de/study/keep-going", s.cookies).Body.String()
 	assert.NotContains(t, keepGoing, `id="study-production-heading"`, "Keep going never serves a Production identity planned Today")
+	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+word.ID+"&context_kind=introducing", s.cookies).Body.String()
+	assert.NotContains(t, revealed, `id="study-production-heading"`, "Keep going never reveals a Production identity planned Today")
 
 	// A Keep going grade for the same planned identity writes nothing.
 	gradeForm := s.keepGoingForm(word)

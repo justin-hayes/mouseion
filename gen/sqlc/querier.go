@@ -1861,6 +1861,9 @@ type Querier interface {
 	// Study day with reason ineligible, without moving its position or faking a
 	// grade.
 	RemoveIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RemoveIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Pausing removes today's unshown Production entries with reason status;
+	// cards already shown remain active and answerable.
+	RemoveStatusStudyDayPlanProductionItems(ctx context.Context, arg RemoveStatusStudyDayPlanProductionItemsParams) (int64, error)
 	// Removes one active incomplete plan entry with its reason, keeping its
 	// position and writing no grade.
 	RemoveStudyDayPlanItem(ctx context.Context, arg RemoveStudyDayPlanItemParams) (int64, error)
@@ -1891,6 +1894,9 @@ type Querier interface {
 	// Clears an ineligible Production tombstone on the same Study day when the
 	// word is eligible again (choice undo).
 	RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Restores one removed active plan entry, used when a status change or choice
+	// undo makes it eligible again.
+	RestoreStudyDayPlanItem(ctx context.Context, arg RestoreStudyDayPlanItemParams) (int64, error)
 	// Undo of a choice that replaced another writes the previous choice and its
 	// chosen_at back, keeping created_at and strictly advancing updated_at.
 	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)

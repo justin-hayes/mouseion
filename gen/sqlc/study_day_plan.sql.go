@@ -383,6 +383,40 @@ func (q *Queries) RemoveIneligibleStudyDayPlanProductionItems(ctx context.Contex
 	return result.RowsAffected(), nil
 }
 
+const removeStatusStudyDayPlanProductionItems = `-- name: RemoveStatusStudyDayPlanProductionItems :execrows
+UPDATE study_day_plan_item i
+   SET removed_at = COALESCE(i.removed_at, $1::timestamptz),
+       removed_reason = 'status'
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = $2 AND p.language = $3::text
+   AND p.study_day = $4::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.shown_at IS NULL AND i.completed_at IS NULL AND i.removed_at IS NULL
+`
+
+type RemoveStatusStudyDayPlanProductionItemsParams struct {
+	RemovedAt time.Time
+	Owner     string
+	Language  string
+	StudyDay  pgtype.Date
+}
+
+// Pausing removes today's unshown Production entries with reason status;
+// cards already shown remain active and answerable.
+func (q *Queries) RemoveStatusStudyDayPlanProductionItems(ctx context.Context, arg RemoveStatusStudyDayPlanProductionItemsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeStatusStudyDayPlanProductionItems,
+		arg.RemovedAt,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeStudyDayPlanItem = `-- name: RemoveStudyDayPlanItem :execrows
 UPDATE study_day_plan_item
    SET removed_at = COALESCE(removed_at, $1::timestamptz),
@@ -451,6 +485,36 @@ func (q *Queries) RestoreIneligibleStudyDayPlanProductionItems(ctx context.Conte
 		arg.CanonicalLemma,
 		arg.Upos,
 		arg.LexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restoreStudyDayPlanItem = `-- name: RestoreStudyDayPlanItem :execrows
+UPDATE study_day_plan_item
+   SET removed_at = NULL, removed_reason = NULL
+ WHERE owner_id = $1 AND plan_id = $2::uuid AND id = $3::uuid
+   AND removed_reason = $4::text
+   AND completed_at IS NULL
+`
+
+type RestoreStudyDayPlanItemParams struct {
+	Owner  string
+	Plan   string
+	Item   string
+	Reason string
+}
+
+// Restores one removed active plan entry, used when a status change or choice
+// undo makes it eligible again.
+func (q *Queries) RestoreStudyDayPlanItem(ctx context.Context, arg RestoreStudyDayPlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreStudyDayPlanItem,
+		arg.Owner,
+		arg.Plan,
+		arg.Item,
+		arg.Reason,
 	)
 	if err != nil {
 		return 0, err

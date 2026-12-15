@@ -131,6 +131,28 @@ UPDATE study_day_plan_item i
    AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
    AND i.completed_at IS NULL AND i.removed_reason = 'ineligible';
 
+-- name: RemoveStatusStudyDayPlanProductionItems :execrows
+-- Pausing removes today's unshown Production entries with reason status;
+-- cards already shown remain active and answerable.
+UPDATE study_day_plan_item i
+   SET removed_at = COALESCE(i.removed_at, sqlc.arg('removed_at')::timestamptz),
+       removed_reason = 'status'
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.shown_at IS NULL AND i.completed_at IS NULL AND i.removed_at IS NULL;
+
+-- name: RestoreStudyDayPlanItem :execrows
+-- Restores one removed active plan entry, used when a status change or choice
+-- undo makes it eligible again.
+UPDATE study_day_plan_item
+   SET removed_at = NULL, removed_reason = NULL
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
+   AND removed_reason = sqlc.arg('reason')::text
+   AND completed_at IS NULL;
+
 -- name: RemoveStudyDayPlanItem :execrows
 -- Removes one active incomplete plan entry with its reason, keeping its
 -- position and writing no grade.

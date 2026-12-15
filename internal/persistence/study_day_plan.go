@@ -93,29 +93,40 @@ func (s *PostgresStore) planStudyDayProduction(ctx context.Context, owner, langu
 	if status != domain.StudyStatusAcquiring && status != domain.StudyStatusMaintaining || len(progress) == 0 {
 		return domain.StudyDayPlanProduction{}, nil
 	}
-	production, err := s.ListStudyProduction(ctx, owner, language)
+	words, err := s.studyProductionPlanWords(ctx, owner, language, progress)
 	if err != nil {
 		return domain.StudyDayPlanProduction{}, err
+	}
+	return domain.PlanStudyDayProduction(words, dayStart, status), nil
+}
+
+// studyProductionPlanWords builds each progress word's Production planning
+// circumstances from one transaction-bound read of the language's Production
+// data.
+func (s *PostgresStore) studyProductionPlanWords(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyProductionPlanWord, error) {
+	production, err := s.ListStudyProduction(ctx, owner, language)
+	if err != nil {
+		return nil, err
 	}
 	choices, err := s.ListStudyProductionChoices(ctx, owner, language)
 	if err != nil {
-		return domain.StudyDayPlanProduction{}, err
+		return nil, err
 	}
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return domain.StudyDayPlanProduction{}, err
+		return nil, err
 	}
 	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
 	if err != nil {
-		return domain.StudyDayPlanProduction{}, err
+		return nil, err
 	}
 	contexts, err := s.listStudyReviewContextsForPlan(ctx, owner, language)
 	if err != nil {
-		return domain.StudyDayPlanProduction{}, err
+		return nil, err
 	}
 	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
-		return domain.StudyDayPlanProduction{}, err
+		return nil, err
 	}
 	table := s.StudyFrequencyTable(language)
 	var forms map[domain.StudyItem][]string
@@ -128,7 +139,7 @@ func (s *PostgresStore) planStudyDayProduction(ctx context.Context, owner, langu
 		}
 		forms, err = s.ListStudyFrequencyForms(ctx, owner, language, identities)
 		if err != nil {
-			return domain.StudyDayPlanProduction{}, err
+			return nil, err
 		}
 	}
 	materialByID := make(map[string]domain.StudyMaterial, len(material))
@@ -163,7 +174,7 @@ func (s *PostgresStore) planStudyDayProduction(ctx context.Context, owner, langu
 			Eligibility: eligibility, HasUsableSentence: hasUsable,
 		})
 	}
-	return domain.PlanStudyDayProduction(words, dayStart, status), nil
+	return words, nil
 }
 
 // GetStudyDayPlan returns the learner's daily plan and its entries in position
@@ -174,7 +185,7 @@ func (s *PostgresStore) GetStudyDayPlan(ctx context.Context, owner, language, st
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
-	q := sqlcgen.New(s.pool)
+	q := s.queries()
 	row, err := q.GetStudyDayPlan(ctx, sqlcgen.GetStudyDayPlanParams{Owner: owner, Language: language, StudyDay: day})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudyDayPlan{}, ErrNotFound
