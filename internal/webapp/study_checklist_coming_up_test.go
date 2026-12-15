@@ -169,6 +169,39 @@ func TestStudyChecklistComingUpOfferedGates(t *testing.T) {
 			}
 			require.Equal(t, http.StatusSeeOther, start.Code)
 			assert.Equal(t, "/de/study", start.Header().Get("Location"))
+
+			confirm := readingTestRequest(t, h, "/study/checklist/coming-up/confirm", url.Values{
+				"csrf_token": {csrf}, "language": {"de"}, "session": {"session-1"}, "word": {"card-1"},
+			}, cookies)
+			require.Equal(t, http.StatusSeeOther, confirm.Code)
+			assert.Equal(t, "/de/study", confirm.Header().Get("Location"))
+		})
+	}
+}
+
+// TestStudyChecklistSourceRefusalPath holds where a source refusal goes.
+func TestStudyChecklistSourceRefusalPath(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "/de/study/checklist", studyChecklistSourceRefusalPath("de", domain.StudyChecklistSources{ComingUp: true}))
+	assert.Equal(t, "/de/study/checklist", studyChecklistSourceRefusalPath("de", domain.StudyChecklistSources{MostCommon: true}))
+	assert.Equal(t, "/de/study", studyChecklistSourceRefusalPath("de", domain.StudyChecklistSources{}))
+}
+
+// TestStudyChecklistComingUpPageReadFailures holds a dedicated Coming-up page's
+// read failures: progress and signal reads fail the page with 500.
+func TestStudyChecklistComingUpPageReadFailures(t *testing.T) {
+	t.Parallel()
+	for name, wrap := range map[string]func(StudyStore) StudyStore{
+		"progress": func(store StudyStore) StudyStore { return screeningProgressFailure{StudyStore: store} },
+		"signals":  func(store StudyStore) StudyStore { return checklistSignalsFailure{StudyStore: store} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies, _, _ := checklistFixtureSession(t, func(services *Services) {
+				services.Store.Study = wrap(services.Store.Study)
+			})
+			assert.Equal(t, http.StatusInternalServerError, getAs(t, h, "/de/study/checklist/coming-up", cookies).Code)
+			assert.Equal(t, http.StatusInternalServerError, getAs(t, h, "/de/study/checklist", cookies).Code)
 		})
 	}
 }
@@ -503,6 +536,15 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"))
 	})
+	t.Run("old Already-known undo without a session goes to the picker", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, _ := checklistFixtureSession(t, nil)
+		response := readingTestRequest(t, h, "/study/primer/already-known/undo", url.Values{
+			"csrf_token": {csrf}, "language": {"de"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"))
+	})
 	t.Run("Paused goes to Study", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, store := checklistFixtureSession(t, nil)
@@ -684,4 +726,23 @@ func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, foreign.Code)
 	assert.Equal(t, sessionPath, foreign.Header().Get("Location"))
+
+	// Malformed grade and reveal requests are 400.
+	badGrade := readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"bogus"},
+	}, cookies)
+	assert.Equal(t, http.StatusBadRequest, badGrade.Code)
+	badReveal := readingTestRequest(t, h, "/study/checklist/coming-up/cards/reveals", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID},
+	}, cookies)
+	assert.Equal(t, http.StatusBadRequest, badReveal.Code)
+
+	// A read failure in the guard is 500.
+	h2, cookies2, csrf2, _ := checklistFixtureSession(t, func(services *Services) {
+		services.Store.Study = checklistSessionFailure{StudyStore: services.Store.Study}
+	})
+	failed := readingTestRequest(t, h2, "/study/checklist/coming-up/cards/grades", url.Values{
+		"csrf_token": {csrf2}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"got-it"},
+	}, cookies2)
+	assert.Equal(t, http.StatusInternalServerError, failed.Code)
 }

@@ -35,6 +35,19 @@ func primerChecklistPageScenario(t *testing.T, h Harness) {
 	assert.True(t, hausCard.CheckedAt.IsZero(), "a freshly started session is unchecked")
 	assert.Empty(t, hausCard.FirstAnswer)
 
+	// An empty page writes nothing, and repeated card IDs reject the page
+	// without writing.
+	skipped, err := progressStore.RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{})
+	require.NoError(t, err)
+	assert.Zero(t, skipped)
+	_, err = progressStore.RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{hausCard.ID, hausCard.ID}, AnsweredAt: now,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale)
+	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.True(t, studyPrimerCardByID(cards, hausCard.ID).CheckedAt.IsZero())
+
 	// Confirm: Haus stays Already known, Hund turns Not yet, Tisch is Discarded
 	// (and also posted as Not yet, so Discard wins).
 	answer := domain.StudyPrimerChecklistAnswer{
@@ -43,7 +56,7 @@ func primerChecklistPageScenario(t *testing.T, h Harness) {
 		Discarded:  []string{tischCard.ID},
 		AnsweredAt: now,
 	}
-	skipped, err := progressStore.RecordStudyPrimerChecklistPage(owner, Language, session.ID, answer)
+	skipped, err = progressStore.RecordStudyPrimerChecklistPage(owner, Language, session.ID, answer)
 	require.NoError(t, err)
 	assert.Zero(t, skipped, "every eligible word confirms")
 
