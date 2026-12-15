@@ -150,9 +150,10 @@ func (s *Store) seedPrimerScenarioWords(owner string, words []domain.StudyItem) 
 }
 
 // StartStudyPrimerSession records a Primer session and its cards: taken with the
-// span the learner chose, both timestamps its start. The cards are one per ready
-// ranked word, in rank order, with no size cap; a session with no ready word is
-// still recorded (ADR 0190 §3, §10).
+// span the learner chose, both timestamps its start. The cards are one per
+// qualifying ranked word, in rank order, with no size cap; a ready word records
+// its material and an unready word records none (ADR 0191 §2, §6, §8). A session
+// with no qualifying word is still recorded (ADR 0190 §3, §10).
 func (s *Store) StartStudyPrimerSession(_ context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -207,6 +208,34 @@ func (s *Store) StudyPrimerSessionCards(ctx context.Context, owner, language, ba
 		return cards[i].ID < cards[j].ID
 	})
 	return cards, nil
+}
+
+// TakeStudyPrimerCardMaterial records the card's word's current ready Study
+// material on a card that holds none yet (ADR 0191 §6, §8). A card that already
+// holds material keeps it, and one whose word has no current ready material is
+// returned unchanged so it remains waiting. A card that is not the learner's or
+// not in the language is errNotFound.
+func (s *Store) TakeStudyPrimerCardMaterial(_ context.Context, owner, language, cardID string, _ time.Time) (domain.StudyPrimerCard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language = canonicalization.NormalizeLanguage(language)
+	card := s.studyPrimerCardLocked(owner, cardID)
+	if card == nil || card.Language != language {
+		return domain.StudyPrimerCard{}, errNotFound
+	}
+	if card.MaterialID != "" {
+		return *card, nil
+	}
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() {
+			continue
+		}
+		if item.State == domain.StudyMaterialReady && !item.IsIdiom() && item.StudyItem == card.StudyItem {
+			card.MaterialID = item.ID
+			return *card, nil
+		}
+	}
+	return *card, nil
 }
 
 // appendPrimerCardsLocked writes one card per word, in the order given, as its

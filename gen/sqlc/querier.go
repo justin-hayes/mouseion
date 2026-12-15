@@ -1699,6 +1699,10 @@ type Querier interface {
 	// Takes the planner's transaction-scoped advisory lock on the caller's
 	// transaction. The lock releases when the transaction ends.
 	LockStudyPlannerTrigger(ctx context.Context, lockKey string) error
+	// One named Primer card locked for taking its material, so two requests
+	// serving the same waiting card cannot each take a different material (ADR 0191
+	// §6, §8).
+	LockStudyPrimerCard(ctx context.Context, arg LockStudyPrimerCardParams) (StudyPrimerCard, error)
 	// One named Primer session locked for a Checklist page confirmation, so its
 	// cards are confirmed against one state (ADR 0191 §3, §8).
 	LockStudyPrimerSession(ctx context.Context, arg LockStudyPrimerSessionParams) (StudyPrimerBatch, error)
@@ -1923,6 +1927,10 @@ type Querier interface {
 	// consumes no other. No row means none is left. Mirrors
 	// domain.StudyBatchLedger.Take.
 	TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error)
+	// Records the card's word's current ready Study material on a card with none
+	// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
+	// current ready material, changes no row.
+	TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error)
 	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
 	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error

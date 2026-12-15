@@ -90,8 +90,7 @@ func (h *Handler) studyPriming(w http.ResponseWriter, r *http.Request) {
 
 // loadStudyPrimingView reads the span choice: the source Book and the default
 // span's Primer word count. The count is every qualifying Primer word in the
-// span, the ones still being prepared included; a session serves the ready ones
-// (ADR 0190 §2-§3).
+// span, ready or not; a session holds them all (ADR 0191 §2).
 func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingStore, owner, language, label string) (studyPrimingPageView, error) {
 	view := studyPrimingPageView{Language: language, LanguageLabel: label}
 	for _, span := range domain.StudyPrimerSpans {

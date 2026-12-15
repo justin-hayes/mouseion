@@ -10,6 +10,76 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// primerCardMaterialScenario checks a Coming-up session holding unready words
+// and the card step taking a waiting card's word's current ready material (ADR
+// 0191 §2, §6, §8): session start writes every card in rank order, a ready card
+// records its material and an unready card records none; taking material while
+// the word has none leaves the card waiting; once ready it is recorded once and
+// kept across reads; a card already holding material keeps it; and a foreign,
+// wrong-language or missing card is not found.
+func primerCardMaterialScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
+	haus, hund, tisch := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	hausMaterial := readyStudyWord(t, store, owner, haus)
+	tischMaterial := readyStudyWord(t, store, owner, tisch)
+	hundMaterial, created, err := store.ReserveStudyMaterial(owner, hund)
+	require.NoError(t, err)
+	require.True(t, created)
+
+	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus, MaterialID: hausMaterial},
+		{StudyItem: hund},
+		{StudyItem: tisch, MaterialID: tischMaterial},
+	})
+	require.NoError(t, err)
+	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3, "every word in the session, ready or not")
+	assert.Equal(t, []int{0, 1, 2}, []int{cards[0].Position, cards[1].Position, cards[2].Position})
+	hausCard, hundCard, tischCard := cards[0], cards[1], cards[2]
+	assert.Equal(t, hausMaterial, hausCard.MaterialID, "a ready word records its material")
+	assert.Empty(t, hundCard.MaterialID, "an unready word records no material")
+	assert.Equal(t, tischMaterial, tischCard.MaterialID)
+
+	// While the word has no ready material the card waits unchanged.
+	taken, err := progressStore.TakeStudyPrimerCardMaterial(owner, Language, hundCard.ID, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, taken.MaterialID, "a card whose word has no ready material stays waiting")
+	read, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.Empty(t, studyPrimerCardByID(read, hundCard.ID).MaterialID)
+
+	// Once the word's material is ready, the card takes it when first served.
+	content := studyReadyContent()
+	content.TargetWord = hund.CanonicalLemma
+	require.NoError(t, store.RecordStudyMaterialReady(owner, hundMaterial, content))
+	taken, err = progressStore.TakeStudyPrimerCardMaterial(owner, Language, hundCard.ID, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hundMaterial, taken.MaterialID)
+	read, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	assert.Equal(t, hundMaterial, studyPrimerCardByID(read, hundCard.ID).MaterialID, "the taken material is recorded on the card")
+
+	// A later take keeps the taken material, and a card that already held one
+	// keeps it too.
+	again, err := progressStore.TakeStudyPrimerCardMaterial(owner, Language, hundCard.ID, now.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hundMaterial, again.MaterialID, "a served card keeps the material it took")
+	kept, err := progressStore.TakeStudyPrimerCardMaterial(owner, Language, hausCard.ID, now.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hausMaterial, kept.MaterialID, "a card that already held material keeps it")
+
+	// A wrong language, another learner's call or a missing card is not found.
+	_, err = progressStore.TakeStudyPrimerCardMaterial(owner, "it", hundCard.ID, now)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = progressStore.TakeStudyPrimerCardMaterial(h.Seeds().OtherOwner(), Language, hundCard.ID, now)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = progressStore.TakeStudyPrimerCardMaterial(owner, Language, uuid.NewString(), now)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+}
+
 // primerChecklistPageScenario holds a Coming-up Checklist page confirmation at
 // the store seam (ADR 0191 §3, §8): one transaction stamps checked_at on every
 // confirmed word, writes the pre-screen first answer for Already known, applies

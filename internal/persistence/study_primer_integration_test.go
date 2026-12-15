@@ -240,11 +240,106 @@ VALUES ($1, $2, 'de', 'hund', 'NOUN', $3, 0, $4, $5, $6)`, owner.ID, batch.ID, m
 	require.NoError(t, err)
 	require.Len(t, read, 1)
 	assert.True(t, checked.Equal(read[0].CheckedAt), "a set checked_at is read back")
+	assert.Equal(t, material, read[0].MaterialID, "a non-null material reads back")
+
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, material_id, "position")
+VALUES ($1, $2, 'de', 'katze', 'NOUN', NULL, 1)`, owner.ID, batch.ID)
+	require.NoError(t, err, "a card with a null material_id is accepted (ADR 0191 §8)")
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, material_id, "position")
+VALUES ($1, $2, 'de', 'vogel', 'NOUN', $3, 2)`, owner.ID, batch.ID, uuid.NewString())
+	require.Error(t, err, "a non-null material_id still needs an existing study_material row")
+	read, err = store.StudyPrimerSessionCards(ctx, owner.ID, "de", batch.ID)
+	require.NoError(t, err)
+	require.Len(t, read, 2)
+	assert.Empty(t, read[1].MaterialID, "a null material reads as no material")
 
 	_, err = store.Pool().Exec(ctx, `DELETE FROM study_primer_batch WHERE owner_id=$1 AND id=$2`, owner.ID, batch.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1 AND batch_id=$2`, owner.ID, batch.ID).Scan(&cards))
 	assert.Zero(t, cards, "a session's cards leave with it")
+}
+
+// TestStudyPrimerCardTakesItsReadyMaterial holds the card step's material
+// pickup at the store seam (ADR 0191 §6, §8): a session start writes a card
+// with a null material for each unready word; taking material while the word
+// has none leaves the card waiting; once ready the material is recorded on the
+// card, stays across reads, and a foreign, wrong-language, missing or malformed
+// card is ErrNotFound.
+func TestStudyPrimerCardTakesItsReadyMaterial(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "primer-material")
+	require.NoError(t, err)
+	other, err := store.CreateUser(ctx, "primer-material-other")
+	require.NoError(t, err)
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	hund := domain.WordItem("de", "hund", "NOUN", "")
+	content := func(target string) domain.StudyMaterialReadyContent {
+		return domain.StudyMaterialReadyContent{
+			BookID: uuid.NewString(), AnalysisRunID: uuid.NewString(), CorpusID: uuid.NewString(),
+			Sentence: "Das " + target + " steht.", TargetWord: target, Gloss: "the " + target,
+			SentenceTranslation: "The " + target + " stands.",
+		}
+	}
+	hausMaterial, created, err := store.ReserveStudyMaterial(ctx, owner.ID, haus)
+	require.NoError(t, err)
+	require.True(t, created)
+	hundMaterial, created, err := store.ReserveStudyMaterial(ctx, owner.ID, hund)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, hundMaterial, content("hund")))
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+
+	session, err := store.StartStudyPrimerSession(ctx, owner.ID, "de", domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus},
+		{StudyItem: hund, MaterialID: hundMaterial},
+	})
+	require.NoError(t, err)
+	cards, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 2, "an unready word still gets a card row")
+	assert.Equal(t, []int{0, 1}, []int{cards[0].Position, cards[1].Position})
+	assert.Empty(t, cards[0].MaterialID, "an unready card stores a null material")
+	assert.Equal(t, hundMaterial, cards[1].MaterialID)
+
+	taken, err := store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", cards[0].ID, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, taken.MaterialID, "a word with no ready material leaves the card waiting")
+
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, hausMaterial, content("haus")))
+	taken, err = store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", cards[0].ID, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hausMaterial, taken.MaterialID)
+	cards, err = store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+	require.NoError(t, err)
+	assert.Equal(t, hausMaterial, cards[0].MaterialID, "the taken material is stored on the card")
+	assert.Equal(t, hundMaterial, cards[1].MaterialID)
+
+	again, err := store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", cards[0].ID, now.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hausMaterial, again.MaterialID, "a later take keeps the stored material")
+	kept, err := store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", cards[1].ID, now.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, hundMaterial, kept.MaterialID, "a card with material keeps it")
+
+	for name, call := range map[string]func() (domain.StudyPrimerCard, error){
+		"other learner": func() (domain.StudyPrimerCard, error) {
+			return store.TakeStudyPrimerCardMaterial(ctx, other.ID, "de", cards[0].ID, now)
+		},
+		"other language": func() (domain.StudyPrimerCard, error) {
+			return store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "it", cards[0].ID, now)
+		},
+		"missing card": func() (domain.StudyPrimerCard, error) {
+			return store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", uuid.NewString(), now)
+		},
+		"malformed card": func() (domain.StudyPrimerCard, error) {
+			return store.TakeStudyPrimerCardMaterial(ctx, owner.ID, "de", "not-a-uuid", now)
+		},
+	} {
+		_, err := call()
+		assert.ErrorIs(t, err, domain.ErrNotFound, name)
+	}
 }
 
 // TestStudyPrimerChecklistConfirmRejectsBadInput holds the confirmation's

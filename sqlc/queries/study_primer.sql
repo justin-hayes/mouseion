@@ -61,6 +61,33 @@ SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
 SELECT * FROM study_primer_card
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
+-- name: LockStudyPrimerCard :one
+-- One named Primer card locked for taking its material, so two requests
+-- serving the same waiting card cannot each take a different material (ADR 0191
+-- §6, §8).
+SELECT * FROM study_primer_card
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND language = sqlc.arg('language')
+ FOR UPDATE;
+
+-- name: TakeStudyPrimerCardMaterial :one
+-- Records the card's word's current ready Study material on a card with none
+-- yet (ADR 0191 §6, §8). A card already holding material, or a word with no
+-- current ready material, changes no row.
+UPDATE study_primer_card AS card
+   SET material_id = m.id,
+       updated_at = sqlc.arg('now')::timestamptz
+  FROM study_material AS m
+ WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id')
+   AND card.language = sqlc.arg('language')
+   AND card.material_id IS NULL
+   AND m.owner_id = card.owner_id AND m.language = card.language
+   AND m.item_kind = 'word'
+   AND m.canonical_lemma = card.canonical_lemma
+   AND m.upos = card.upos
+   AND m.lexical_discriminator = card.lexical_discriminator
+   AND m.state = 'ready' AND m.superseded_at IS NULL AND m.refresh_of_id IS NULL
+RETURNING card.*;
+
 -- name: RevealStudyPrimerCard :execrows
 -- Records that a Primer card's front was turned, so its Gloss stays shown and
 -- Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again

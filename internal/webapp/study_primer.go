@@ -70,17 +70,22 @@ type primerDiscardStore interface {
 }
 
 // primerSessionStore is a Primer session: starting one, reading one by the ID
-// starting it returned, and its cards (ADR 0190 §3, §10). A session is never
-// inferred as "the latest".
+// starting it returned, its cards, and taking a waiting card's material (ADR
+// 0190 §3, §10; ADR 0191 §6). A session is never inferred as "the latest".
 type primerSessionStore interface {
 	// StartStudyPrimerSession records a session taken with the chosen span and
-	// its cards: every ready ranked word, in rank order, with no size cap.
+	// its cards: every qualifying ranked word, in rank order, with no size cap;
+	// a ready word records its material and an unready word records none.
 	StartStudyPrimerSession(ctx context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	// StudyPrimerSession is one named session; anything else is
 	// domain.ErrNotFound.
 	StudyPrimerSession(ctx context.Context, owner, language, batchID string) (domain.StudyPrimerBatch, error)
 	// StudyPrimerSessionCards is that session's cards in rank order.
 	StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error)
+	// TakeStudyPrimerCardMaterial records the card word's current ready Study
+	// material on a card holding none yet; a card holding material keeps it, and
+	// a word with no ready material leaves the card waiting.
+	TakeStudyPrimerCardMaterial(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error)
 }
 
 // primerChecklistStore confirms one Coming-up Checklist page in one
@@ -150,6 +155,11 @@ type primerCardViewStore interface {
 // material for its Gloss and the dictionary index for the article and forms; it
 // never reads the material's sentence, translation, alignment or Book.
 func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore, owner string, view *studyPageView, card domain.StudyPrimerCard) error {
+	if card.MaterialID == "" {
+		// A card with no material has not been served: the step shows it as
+		// waiting and makes no material read.
+		return nil
+	}
 	ctx := r.Context()
 	material, err := store.GetStudyMaterial(ctx, owner, card.MaterialID)
 	if err != nil {

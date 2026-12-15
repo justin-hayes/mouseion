@@ -168,7 +168,7 @@ type InsertStudyPrimerCardParams struct {
 	CanonicalLemma       string
 	Upos                 string
 	LexicalDiscriminator string
-	Material             string
+	Material             pgtype.UUID
 	Position             int
 }
 
@@ -647,6 +647,45 @@ func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudy
 	return items, nil
 }
 
+const lockStudyPrimerCard = `-- name: LockStudyPrimerCard :one
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at, checked_at FROM study_primer_card
+ WHERE owner_id = $1 AND id = $2 AND language = $3
+ FOR UPDATE
+`
+
+type LockStudyPrimerCardParams struct {
+	Owner    string
+	ID       string
+	Language string
+}
+
+// One named Primer card locked for taking its material, so two requests
+// serving the same waiting card cannot each take a different material (ADR 0191
+// §6, §8).
+func (q *Queries) LockStudyPrimerCard(ctx context.Context, arg LockStudyPrimerCardParams) (StudyPrimerCard, error) {
+	row := q.db.QueryRow(ctx, lockStudyPrimerCard, arg.Owner, arg.ID, arg.Language)
+	var i StudyPrimerCard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.BatchID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.Position,
+		&i.FirstAnswer,
+		&i.FirstAnsweredAt,
+		&i.GotItAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RevealedAt,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
 const lockStudyPrimerSession = `-- name: LockStudyPrimerSession :one
 SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
  WHERE owner_id = $1 AND id = $2 AND language = $3
@@ -785,4 +824,60 @@ func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrim
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeStudyPrimerCardMaterial = `-- name: TakeStudyPrimerCardMaterial :one
+UPDATE study_primer_card AS card
+   SET material_id = m.id,
+       updated_at = $1::timestamptz
+  FROM study_material AS m
+ WHERE card.owner_id = $2 AND card.id = $3
+   AND card.language = $4
+   AND card.material_id IS NULL
+   AND m.owner_id = card.owner_id AND m.language = card.language
+   AND m.item_kind = 'word'
+   AND m.canonical_lemma = card.canonical_lemma
+   AND m.upos = card.upos
+   AND m.lexical_discriminator = card.lexical_discriminator
+   AND m.state = 'ready' AND m.superseded_at IS NULL AND m.refresh_of_id IS NULL
+RETURNING card.id, card.owner_id, card.batch_id, card.language, card.canonical_lemma, card.upos, card.lexical_discriminator, card.material_id, card.position, card.first_answer, card.first_answered_at, card.got_it_at, card.created_at, card.updated_at, card.revealed_at, card.checked_at
+`
+
+type TakeStudyPrimerCardMaterialParams struct {
+	Now      time.Time
+	Owner    string
+	ID       string
+	Language string
+}
+
+// Records the card's word's current ready Study material on a card with none
+// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
+// current ready material, changes no row.
+func (q *Queries) TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error) {
+	row := q.db.QueryRow(ctx, takeStudyPrimerCardMaterial,
+		arg.Now,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
+	)
+	var i StudyPrimerCard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.BatchID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.Position,
+		&i.FirstAnswer,
+		&i.FirstAnsweredAt,
+		&i.GotItAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RevealedAt,
+		&i.CheckedAt,
+	)
+	return i, err
 }

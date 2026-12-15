@@ -219,10 +219,11 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }
 
-// A Coming-up session's card step says how many more words in its span are
-// still being prepared, so a session shorter than the span explains itself
-// (ADR 0190 §3, story 12; ADR 0191 §2).
-func TestStudyPrimingSessionSaysHowManyWordsAreStillBeingPrepared(t *testing.T) {
+// A Coming-up session's Checklist page lists every qualifying word, ready or
+// not; a Not-yet card whose material is still being prepared waits at the card
+// step with the being-prepared count, then takes its material when first
+// served and keeps it across reloads (ADR 0191 §2, §6).
+func TestStudyPrimingSessionWaitsForUnreadyCardThenTakesItsMaterial(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)
 	signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
@@ -236,15 +237,42 @@ func TestStudyPrimingSessionSaysHowManyWordsAreStillBeingPrepared(t *testing.T) 
 	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
 	checklist := getAs(t, h, sessionPath, cookies).Body.String()
 	values := screeningFormWords(t, checklist)
-	require.Len(t, values, 12, "the ready words are the session's Checklist page")
+	require.Len(t, values, 13, "the unready word is on the session's Checklist page too")
 	confirm := readingTestRequest(t, h, "/study/checklist/coming-up/confirm", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID},
-		"word": values, "not_yet": {values[0]},
+		"word": values, "not_yet": {values[12]},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, confirm.Code)
 
-	page := getAs(t, h, sessionPath, cookies).Body.String()
-	assert.Contains(t, page, `id="study-checklist-coming-up-preparing"`)
-	assert.Contains(t, page, "1 more word in this span is still being prepared.")
-	assert.Contains(t, page, "Word 1 of 1", "the Not-yet words are the card step")
+	waiting := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, waiting, `id="study-checklist-coming-up-preparing"`)
+	assert.Contains(t, waiting, "1 being prepared")
+	assert.NotContains(t, waiting, `id="study-primer-headword"`, "only waiting cards remain: no card is shown")
+	assert.NotContains(t, waiting, `id="study-checklist-coming-up-done"`)
+
+	readyFixtureWord(t, store, kamin)
+	served := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.NotContains(t, served, `id="study-checklist-coming-up-preparing"`, "no card waits once material is ready")
+	assert.Contains(t, served, `id="study-primer-headword"`)
+	assert.Contains(t, served, "Word 1 of 1")
+	assert.Contains(t, served, "the meaning", "the card shows the taken material's Gloss")
+	cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
+	require.NoError(t, err)
+	var taken string
+	for _, card := range cards {
+		if card.StudyItem == kamin {
+			taken = card.MaterialID
+		}
+	}
+	require.NotEmpty(t, taken, "serving the card records its material on the row")
+
+	reload := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, reload, "the meaning", "a reload keeps the taken material")
+	cards, err = store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range cards {
+		if card.StudyItem == kamin {
+			assert.Equal(t, taken, card.MaterialID, "a reload keeps the recorded material")
+		}
+	}
 }
