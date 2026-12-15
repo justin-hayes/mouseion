@@ -82,11 +82,17 @@ func (s *studyHarness) reviewContextAtOrdinal(progress domain.StudyProgress, ord
 }
 
 // makeReviewDue makes a word due now and answered before the current Study day,
-// as a review due today is.
+// as a review due today is. The day's plan, if an earlier page made one before
+// the review was due, is removed so the next page plans the review among the
+// day's due set; this test helper predates daily plans.
 func (s *studyHarness) makeReviewDue(progressID string) {
 	s.t.Helper()
+	now := s.clock.Now()
 	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET due=$2, last_review=$3 WHERE owner_id=$1 AND id=$4`,
-		s.owner.ID, s.clock.Now().Add(-time.Hour), s.clock.Now().Add(-48*time.Hour), progressID)
+		s.owner.ID, now.Add(-time.Hour), now.Add(-48*time.Hour), progressID)
+	require.NoError(s.t, err)
+	_, err = s.store.Pool().Exec(s.ctx, `DELETE FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`,
+		s.owner.ID, domain.StudyDay(now))
 	require.NoError(s.t, err)
 }
 

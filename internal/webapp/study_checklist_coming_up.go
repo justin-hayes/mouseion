@@ -66,6 +66,10 @@ func (h *Handler) studyChecklistComingUp(w http.ResponseWriter, r *http.Request)
 		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
 		return
 	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
 	bookTitle, _, picker, err := h.loadStudyChecklistComingUp(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
@@ -243,6 +247,10 @@ func (h *Handler) studyChecklistComingUpSession(w http.ResponseWriter, r *http.R
 	sessionID := strings.TrimSpace(r.URL.Query().Get(studyPrimerSessionParam))
 	batch, ok := h.loadStudyChecklistComingUpPageSession(w, r, owner, language, sessionID)
 	if !ok {
+		return
+	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
 		return
 	}
 	rawCards, err := h.services.Store.Study.StudyPrimerSessionCards(r.Context(), owner, language, batch.ID)

@@ -131,7 +131,11 @@ func (h *Handler) studyWorkLeft(r *http.Request, store studyWorkLeftStore, owner
 	if len(domain.StudyUnintroduced(progress, now)) > 0 {
 		return true, nil
 	}
-	offer, err := h.studyBatchOffer(r, store, owner, l.Language, l.Status, progress, now)
+	plan, err := h.ensureStudyDayPlan(r.Context(), owner, l.Language, now)
+	if err != nil {
+		return false, err
+	}
+	offer, err := h.studyBatchOffer(r, store, owner, l.Language, l.Status, progress, now, plan)
 	if err != nil {
 		return false, err
 	}

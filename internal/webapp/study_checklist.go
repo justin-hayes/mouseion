@@ -201,6 +201,10 @@ func (h *Handler) studyChecklist(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
 	view := studyChecklistLandingView{Language: language, LanguageLabel: label}
 	if sources.MostCommon {
 		figures, err := h.studyChecklistMostCommonFigures(r.Context(), owner, language, status)
@@ -238,6 +242,10 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 	sources := h.studyChecklistSources(language, status)
 	if !sources.MostCommon {
 		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
+		return
+	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
 		return
 	}
 	candidates, err := h.studyScreeningCandidates(r.Context(), owner, language, status)

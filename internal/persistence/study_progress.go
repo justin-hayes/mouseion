@@ -339,9 +339,13 @@ func (s *PostgresStore) NextStudyCardAmong(ctx context.Context, owner, language 
 }
 
 // RecordStudyGrade stores one graded review: the review-log row with the state
-// before and after, and the word's new scheduling state. The word is locked
-// first, so a card graded twice is graded once: the second grade returns
-// domain.ErrStudyStale. ErrNotFound means the word is not the learner's.
+// before and after, the word's new scheduling state and, for an answer on the
+// day's daily plan, the entry's completion and the plan's answer count in the
+// same transaction (ADR 0193 §5). The word is locked first, so a card graded
+// twice is graded once: the second grade returns domain.ErrStudyStale. Plan
+// mutations lock the word's progress row first where one exists, then the plan
+// row, so they serialize on the plan without deadlocking an action that holds
+// both. ErrNotFound means the word is not the learner's.
 func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error {
 	if !validUUID(record.ProgressID) {
 		return ErrNotFound
@@ -377,6 +381,9 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 			Owner:      owner, ID: record.ProgressID,
 		}); err != nil {
 			return fmt.Errorf("update study progress: %w", err)
+		}
+		if record.PlanID != "" {
+			return answerStudyDayPlanItemTx(ctx, q, owner, before, record, day)
 		}
 		return nil
 	})

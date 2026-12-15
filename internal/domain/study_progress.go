@@ -261,6 +261,12 @@ type StudyGradeRecord struct {
 	After           StudyMemory
 	ContextKind     ReviewContextKind
 	ReviewContextID string
+	// PlanID, PlanItemID and PlanItemKind name the daily plan entry this
+	// committed answer completes or counts, empty for an answer outside the
+	// day's plan.
+	PlanID       string
+	PlanItemID   string
+	PlanItemKind StudyDayPlanItemKind
 }
 
 // StudyScheduler computes a word's next scheduling state from a grade. The

@@ -24,6 +24,11 @@ func studyLedgerKey(owner, language, studyDay string) string {
 func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]domain.StudyProgress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.listStudyProgressLocked(owner, language), nil
+}
+
+// listStudyProgressLocked is ListStudyProgress for a caller holding s.mu.
+func (s *Store) listStudyProgressLocked(owner, language string) []domain.StudyProgress {
 	progress := make([]domain.StudyProgress, 0, len(s.studyProgress))
 	for _, item := range s.studyProgress {
 		if item.OwnerID != owner || item.Language != language {
@@ -48,7 +53,7 @@ func (s *Store) ListStudyProgress(_ context.Context, owner, language string) ([]
 		}
 		return a.LexicalDiscriminator < b.LexicalDiscriminator
 	})
-	return progress, nil
+	return progress
 }
 
 // StudyWordsInStudy reports which of the given words the learner has Study
@@ -412,20 +417,45 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 		if item.OwnerID != owner || item.ID != record.ProgressID {
 			continue
 		}
-		if item.Withdrawn || item.Memory.Reps != record.ExpectedReps || s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID] {
+		if s.studyGradeStaleLocked(owner, item, record) {
 			return domain.ErrStudyStale
 		}
-		s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
-			ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
-			Grade: record.Grade, ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: item.Memory, After: record.After,
-			ContextKind: kind, ReviewContextID: record.ReviewContextID,
-		})
-		item.Memory = record.After
-		item.UpdatedAt = record.ReviewedAt.UTC()
-		s.noteStudyActionLocked(owner, item.Language)
+		plan, planItem, stale := s.studyDayPlanAnswerTargetLocked(owner, *item, record)
+		if stale {
+			return domain.ErrStudyStale
+		}
+		s.applyStudyGradeLocked(owner, item, plan, planItem, record, kind)
 		return nil
 	}
 	return errNotFound
+}
+
+// studyGradeStaleLocked reports whether the word's state refuses the grade: a
+// withdrawn, held or superseded word, or a different rep count. The caller
+// holds s.mu.
+func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
+	return item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
+		s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID]
+}
+
+// applyStudyGradeLocked stores a graded review and advances the word's state
+// and, when the answer is on a daily plan entry, the entry and plan count.
+// The caller holds s.mu.
+func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyGradeRecord, kind domain.ReviewContextKind) {
+	s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
+		ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
+		Grade: record.Grade, ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: item.Memory, After: record.After,
+		ContextKind: kind, ReviewContextID: record.ReviewContextID,
+	})
+	item.Memory = record.After
+	item.UpdatedAt = record.ReviewedAt.UTC()
+	if plan != nil {
+		if record.Grade == domain.StudyGradeGotIt {
+			planItem.CompletedAt = record.ReviewedAt.UTC()
+		}
+		plan.AnswerCount++
+	}
+	s.noteStudyActionLocked(owner, item.Language)
 }
 
 // reviewContextUsableLocked reports whether a context belongs to the word,

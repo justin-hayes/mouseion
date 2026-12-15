@@ -114,6 +114,7 @@ func (h *postgresHarness) Classical() storecontract.ClassicalStore           { r
 func (h *postgresHarness) Study() storecontract.StudyStore                   { return h }
 func (h *postgresHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
+func (h *postgresHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
 func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -566,6 +567,22 @@ func (h *postgresHarness) RecordStudyMaterialReady(owner, id string, content dom
 
 func (h *postgresHarness) ListStudyProgress(owner, language string) ([]domain.StudyProgress, error) {
 	return h.store.ListStudyProgress(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.EnsureStudyDayPlan(h.ctx, owner, language, now)
+}
+
+func (h *postgresHarness) GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	return h.store.GetStudyDayPlan(h.ctx, owner, language, studyDay)
+}
+
+func (h *postgresHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
+	return h.store.StartStudyDayPlan(h.ctx, owner, planID, now)
+}
+
+func (h *postgresHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error {
+	return h.store.ShowStudyDayPlanItem(h.ctx, owner, planID, itemID, now)
 }
 
 func (h *postgresHarness) StudyBatchLedger(owner, language, studyDay string) (domain.StudyBatchLedger, error) {

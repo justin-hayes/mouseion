@@ -125,6 +125,12 @@ func (h *Handler) studyRemediation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if report.Language != "" && h.services.StudyAvailable(report.Language) {
+		if _, err := h.ensureStudyDayPlan(r.Context(), user(r).ID, report.Language, h.now()); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	view, err := h.studyRemediationView(r, report)
 	if err != nil {
 		writeLemmaDecisionError(w, r, err)

@@ -345,38 +345,6 @@ func TestStudyUnintroducedBatchWordsTreatsEveryInstantAsABatchWhenNoMoreExist(t 
 	require.Len(t, got, 1)
 }
 
-func TestStudyTodayDoneForKeepGoingLeavesASameDayRepeatToKeepGoing(t *testing.T) {
-	t.Parallel()
-	t.Run("a review due in Today keeps it open", func(t *testing.T) {
-		t.Parallel()
-		dueReview := earlyWord("heute", 5, 5)
-		dueReview.Memory.Due = domain.StudyDayStart(keepGoingNow)
-		dueReview.Memory.LastReview = keepGoingNow.AddDate(0, 0, -3)
-		require.False(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{dueReview}, domain.StudyBatchLedger{}, false, keepGoingNow))
-	})
-	t.Run("a same-day repeat is Keep going's", func(t *testing.T) {
-		t.Parallel()
-		repeat := earlyWord("wieder", 5, 5)
-		repeat.Memory.State = domain.StudyStateRelearning
-		repeat.Memory.Due = keepGoingNow.Add(10 * time.Minute)
-		repeat.Memory.LastReview = keepGoingNow.Add(-time.Minute)
-		require.True(t, domain.StudyTodayDoneForKeepGoing([]domain.StudyProgress{repeat}, domain.StudyBatchLedger{}, false, keepGoingNow),
-			"grading Again there stays there")
-	})
-	t.Run("an undecided batch keeps Today open", func(t *testing.T) {
-		t.Parallel()
-		require.False(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, true, keepGoingNow))
-	})
-	t.Run("a declined batch keeps Today Done", func(t *testing.T) {
-		t.Parallel()
-		require.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{Declined: 1}, true, keepGoingNow))
-	})
-	t.Run("nothing left is Done", func(t *testing.T) {
-		t.Parallel()
-		require.True(t, domain.StudyTodayDoneForKeepGoing(nil, domain.StudyBatchLedger{}, false, keepGoingNow))
-	})
-}
-
 // matureWord is earlyWord on a Mature schedule: an Early review candidate that
 // rotates through Review contexts.
 func matureWord() domain.StudyProgress {

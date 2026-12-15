@@ -135,13 +135,9 @@ func (h *Handler) studyKeepGoing(w http.ResponseWriter, r *http.Request) {
 // Review contexts for the leading Mature candidates; nothing waits for it.
 func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, owner string, view *studyPageView) (open bool, err error) {
 	ctx, now := r.Context(), h.now()
-	status, err := h.studyStatus(ctx, store, owner, view.Language)
-	if err != nil {
+	status, plan, ok, err := h.studyKeepGoingPlan(ctx, store, owner, view, now)
+	if err != nil || !ok {
 		return false, err
-	}
-	view.Status = status
-	if status == domain.StudyStatusPaused {
-		return false, nil
 	}
 	// A report or discard made in Keep going is shown here as Today shows it:
 	// the reported card once more, or the Undo offer above the next card. A
@@ -177,7 +173,7 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err != nil {
 		return false, err
 	}
-	offer, open, err := h.studyKeepGoingReady(r, store, owner, view.Language, status, progress, now)
+	offer, open, err := h.studyKeepGoingReady(r, store, owner, view.Language, status, progress, now, plan)
 	if err != nil || !open {
 		return open, err
 	}
@@ -191,6 +187,24 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	return true, nil
 }
 
+// studyKeepGoingPlan reads the language's status and, when Keep going is open
+// to it, makes or reads today's plan. A Paused language is not open.
+func (h *Handler) studyKeepGoingPlan(ctx context.Context, store keepGoingStore, owner string, view *studyPageView, now time.Time) (domain.StudyStatus, domain.StudyDayPlan, bool, error) {
+	status, err := h.studyStatus(ctx, store, owner, view.Language)
+	if err != nil {
+		return domain.StudyStatusAcquiring, domain.StudyDayPlan{}, false, err
+	}
+	view.Status = status
+	if status == domain.StudyStatusPaused {
+		return status, domain.StudyDayPlan{}, false, nil
+	}
+	plan, err := h.ensureStudyDayPlan(ctx, owner, view.Language, now)
+	if err != nil {
+		return status, domain.StudyDayPlan{}, false, err
+	}
+	return status, plan, true, nil
+}
+
 // studyKeepGoingReady reports whether the learner may be in Keep going now: the
 // unanswered words of a batch taken in Today are still Today's cards, and an
 // undecided batch is Today's answer, so neither leaves Today Done. A word Keep
@@ -200,15 +214,16 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 // Keep going just introduced; that form carries the Keep going marker, so the
 // request is served rather than sent back to Today, while a taken batch's card
 // (whose Today form carries no marker) still is.
-func (h *Handler) studyKeepGoingReady(r *http.Request, store studyBatchOfferStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time) (studyBatchOffer, bool, error) {
-	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now)
+func (h *Handler) studyKeepGoingReady(r *http.Request, store studyBatchOfferStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time, plan domain.StudyDayPlan) (studyBatchOffer, bool, error) {
+	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now, plan)
 	if err != nil {
 		return offer, false, err
 	}
 	if len(domain.StudyUnintroducedBatchWords(progress, offer.Ledger, now)) > 0 && !studyKeepGoingReveals(r) {
 		return offer, false, nil
 	}
-	return offer, domain.StudyTodayDoneForKeepGoing(progress, offer.Ledger, len(offer.Batch) > 0, now), nil
+	today := domain.StudyToday{Remaining: plan.Remaining(), Finished: plan.Finished()}
+	return offer, domain.TodayDone(today, offer.Ledger, len(offer.Batch) > 0), nil
 }
 
 // studyKeepGoingReveals reports whether the request is a Keep going card's Show

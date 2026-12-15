@@ -145,6 +145,11 @@ type Store struct {
 	// studyAlreadyKnown is the Already-known events, never grades.
 	studyAlreadyKnown []domain.StudyAlreadyKnownEvent
 	studyLedger       map[string]domain.StudyBatchLedger
+	// studyDayPlans is every learner's daily plans, as history. planSeq and
+	// planItemSeq number their IDs, which are never reused.
+	studyDayPlans []domain.StudyDayPlan
+	planSeq       int
+	planItemSeq   int
 	// studyPrimerSessions is the Primer sessions started (ADR 0190 §10), and
 	// studyPrimerCards their cards. studyPrimerSignals is the seeded Primer span
 	// per owner and language, empty without one.

@@ -114,6 +114,7 @@ type Service struct {
 	targets           plannerTargetStore
 	reports           ReportStore
 	idiomReview       idiomReviewStore
+	dayPlan           studyDayPlanStore
 	client            riverClient
 	// dictionaryPin reports the loaded dictionary's pin for a language, or empty
 	// when none is loaded; see WithDictionaryPin.
@@ -199,6 +200,7 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 		targets:           store,
 		reports:           store,
 		idiomReview:       store,
+		dayPlan:           store,
 		client:            client, now: now, reviewContexts: true, primer: true,
 	}
 }
