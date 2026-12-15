@@ -47,7 +47,7 @@ the two font OFL texts are alongside the font assets in [`fonts/`](fonts/).
 These exact build-time bundles are downloaded by `tools/build-frontend-css.sh`
 and `tools/biome.sh` into ignored `.tmp/` storage and verified before the
 plugin or linter is used. Tailwind itself comes from mise (`mise.toml` and
-`mise.lock`). They are not served to browsers or needed at runtime.
+`mise.lock`). None of these tools are served to browsers or needed at runtime.
 
 | Build input | Version | Upstream release asset | SHA-256 |
 | --- | ---: | --- | --- |
