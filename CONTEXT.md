@@ -1191,8 +1191,9 @@ later in the day is not added,
 and a plan is kept as history after its day ends. Today serves its next active
 incomplete entry and counts "N left" from it; the plan stays finished for the
 rest of the Study day once every entry is complete. An entry answered Again
-stays incomplete. A card served before 05:00 and answered after it counts
-towards the new day's plan.
+stays incomplete and returns after five further answers in the session, before
+the next entry in plan order, or at once when no other card is left. A card
+served before 05:00 and answered after it counts towards the new day's plan.
 _Avoid_: deck, queue, daily session (Today is the session Today shows), daily
 new allowance.
 

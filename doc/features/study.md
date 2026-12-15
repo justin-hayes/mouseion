@@ -203,12 +203,13 @@ Reading during the day does not change the plan. Plans are kept as history.
 Today serves the plan's next active incomplete entry. Presenting a card marks
 the plan started and the entry shown; Show answer and grading do not move those
 marks. An entry is complete when its card is answered Got it; an answer Again
-leaves it incomplete and repeats it later in the session among the plan's
-entries, as below. A grade is recorded on the plan day's entry and increments
-the plan's answer count in the same transaction as the review. An entry whose
-word is held, withdrawn, being re-introduced or whose context was reported is
-skipped when serving, so no unservable card is shown. Once the plan has no
-active review, the transitional New-word batches follow as today.
+leaves it incomplete and returns it after five further answers in the session,
+as below. A grade is recorded on the plan day's entry and increments the plan's
+answer count in the same transaction as the review; an Again also records the
+plan answer count at which the entry returns. An entry whose word is held,
+withdrawn, being re-introduced or whose context was reported is skipped when
+serving, so no unservable card is shown. Once the plan has no active review,
+the transitional New-word batches follow as today.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
@@ -344,10 +345,11 @@ as it stands, with unfinished entries kept as history.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
-  back later in the session: after the cards already due, or at once when none
-  is. When Study introduces a word, a third answer, **Already known**, sits
-  beside them (see the cutover below); it is not a grade. It can also be
-  answered for many words at a time on a Checklist page (below; ADR 0191).
+  back after five further answers in the session, before the next entry in plan
+  order, or at once when no other card is left. When Study introduces a word, a
+  third answer, **Already known**, sits beside them (see the cutover below); it
+  is not a grade. It can also be answered for many words at a time on a
+  Checklist page (below; ADR 0191).
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -359,13 +361,14 @@ as it stands, with unfinished entries kept as history.
 
 ### The finish line
 
-Today counts how many of the daily plan's entries are still incomplete. It is
-finished once every entry still in the plan is complete, including the same-day
-repeats the plan's reviews cause: a repeat waits behind the reviews still due
-and is served at once when none is, so a session ends only on a Got it. It stays
-finished for the rest of the Study day, even if more material becomes ready or
-another review comes due. New-word introductions and their repeats come after
-the finish line and are never part of it.
+Today counts how many of the daily plan's entries are still incomplete, counting
+an entry answered Again once. It is finished once every entry still in the plan
+is complete, including the same-day repeats the plan's reviews cause: a card
+answered Again returns after five further answers, before the next entry in
+plan order, or at once when none is left, so a session ends only on a Got it.
+It stays finished for the rest of the Study day, even if more material becomes
+ready or another review comes due. New-word introductions and their repeats
+come after the finish line and are never part of it.
 
 ### New-word batches
 
