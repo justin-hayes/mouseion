@@ -1431,8 +1431,9 @@ first attempt or due Production review is served while it stands; with no
 choice the Production band decides. An exclude offers an immediate **Undo**
 on the next card, restoring the previous choice and its chosen time or
 deleting the row when there was none; Undo closes once another Study action,
-another Production choice or a Production grade in the language follows. A
-choice changes no Study progress, coverage, evidence or Production progress.
+a later Production choice for the same word or a Production grade in the
+language follows. A choice changes no Study progress, coverage, evidence or
+Production progress.
 _Avoid_: production override, production setting, opt-in.
 
 **Practise producing**:

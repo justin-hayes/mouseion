@@ -636,9 +636,10 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   log, so choosing Practise producing later resumes them. The page after the
   choice offers an immediate **Undo**, following the Discard undo pattern:
   Undo puts the previous choice back (including its chosen time) or deletes
-  the row when there was none, and closes once another Study action, another
-  Production choice or a Production grade in the language follows. The
-  recognition card of an excluded word offers Practise producing again.
+  the row when there was none, and closes once another Study action, a later
+  Production choice for the same word or a Production grade in the language
+  follows. The recognition card of an excluded word offers Practise
+  producing again.
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
   progress, coverage or evidence page, and never removes Production progress:
   a word that stops practising resumes with its progress when included again.
