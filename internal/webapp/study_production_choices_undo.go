@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -241,7 +242,32 @@ func (h *Handler) restoreStudyProductionPlanAfterChoiceUndo(r *http.Request, own
 	if !domain.StudyProductionEligible(*current, eligibility) {
 		return nil
 	}
+	usable, err := h.studyProductionWordHasUsableCard(r.Context(), store, owner, language, *current)
+	if err != nil || !usable {
+		return err
+	}
 	return store.RestoreIneligibleStudyDayPlanProductionItem(r.Context(), owner, language, current.StudyItem, h.now())
+}
+
+func (h *Handler) studyProductionWordHasUsableCard(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress) (bool, error) {
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, current.ID)
+	if err != nil {
+		return false, err
+	}
+	readText, err := store.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return false, err
+	}
+	candidates, _, err := h.studyProductionCandidates(ctx, store, owner, language, []domain.StudyProgress{current}, contexts, readText)
+	if err != nil {
+		return false, err
+	}
+	for _, candidate := range candidates {
+		if candidate.Progress.ID == current.ID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func findStudyProgressByIdentity(progress []domain.StudyProgress, identity domain.StudyItem) *domain.StudyProgress {

@@ -59,6 +59,11 @@ func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, langu
 }
 
 func removeStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, now time.Time) error {
+	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
 	if _, err := q.RemoveStatusStudyDayPlanProductionItems(ctx, sqlcgen.RemoveStatusStudyDayPlanProductionItemsParams{
 		RemovedAt: now.UTC(), Owner: owner, Language: language, StudyDay: day,
 	}); err != nil {

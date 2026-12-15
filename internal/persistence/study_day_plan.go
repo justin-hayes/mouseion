@@ -395,12 +395,20 @@ func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planI
 	if !validUUID(planID) || !validUUID(itemID) {
 		return nil
 	}
-	if _, err := s.queries().RemoveStudyDayPlanItem(ctx, sqlcgen.RemoveStudyDayPlanItemParams{
-		RemovedAt: now.UTC(), Reason: string(reason), Owner: owner, Plan: planID, Item: itemID,
-	}); err != nil {
-		return fmt.Errorf("remove study day plan item: %w", err)
-	}
-	return nil
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if _, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: planID}); errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("lock study day plan: %w", err)
+		}
+		if _, err := q.RemoveStudyDayPlanItem(ctx, sqlcgen.RemoveStudyDayPlanItemParams{
+			RemovedAt: now.UTC(), Reason: string(reason), Owner: owner, Plan: planID, Item: itemID,
+		}); err != nil {
+			return fmt.Errorf("remove study day plan item: %w", err)
+		}
+		return nil
+	})
 }
 
 // RestoreIneligibleStudyDayPlanProductionItem clears a same-day ineligible
