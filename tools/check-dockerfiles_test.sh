@@ -87,6 +87,11 @@ reset
 run_check pass "matching uv"
 
 reset
+printf '# uv==0.13.13 is old\nFROM python:3.13-slim\nRUN python -m pip install uv==0.13.14\n' \
+  > "$work/repo/nlp/Dockerfile"
+run_check pass "uv pin ignores comments"
+
+reset
 write_nlp_dockerfile "python:3.13-slim" "uv==0.13.13"
 run_check fail "mismatched uv"
 expect_stderr "mismatched uv" \

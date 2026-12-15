@@ -103,7 +103,7 @@ if [[ ! $uv_mise =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-uv_matches=$(grep -oE 'uv==[0-9][0-9A-Za-z.+_-]*' "$nlp_dockerfile" || true)
+uv_matches=$(grep -v '^[[:space:]]*#' "$nlp_dockerfile" | grep -oE 'uv==[0-9][0-9A-Za-z.+_-]*' || true)
 if [[ -z "$uv_matches" ]]; then
   echo "no uv==<version> install found in $nlp_dockerfile; install uv==$uv_mise to match $mise_toml" >&2
   exit 1
