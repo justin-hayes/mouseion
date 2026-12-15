@@ -73,7 +73,7 @@ for about eight weeks on German.
 
 `/study` lists every study language the learner has, in the learner's Study
 priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the
-reviews still due today in that language, counted by the rule Today and the
+incomplete entries of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
 not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
 available yet". A served row also shows the New-word batches still on offer
@@ -117,8 +117,8 @@ batches stay on its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
 language in Study priority order with work left. It shows that language's
-reviews due or New-word batches left, and an action that opens that language's
-ordinary Today.
+incomplete plan entries or New-word batches left, and an action that opens that
+language's ordinary Today.
 
 ### Study status
 
@@ -136,14 +136,14 @@ A **Paused** language moves into a group at the end of the overview, after the
 other served languages and before those Study does not serve. The group is
 collapsed and says how many languages it holds; each Paused row inside it still
 shows its own due count and status control. A Paused language's reviews still
-fall due, its Today still opens and serves them, and the Study tab's due chip
-leaves it out: the chip is the total over Acquiring and Maintaining languages,
-and is absent when only Paused languages have reviews due. Its daily plan holds
-recognition reviews only. Pausing removes today's unshown Production entries
-with reason `status`, while cards already shown remain answerable; unpausing or
-changing the status restores eligible removed entries and fills unused
-first-attempt slots, without adding Production reviews that were not in the
-morning plan.
+fall due, its Today still opens and serves them, its plan still exists, and the
+Study tab's due chip leaves it out: the chip is the total incomplete entries of
+today's plans over Acquiring and Maintaining languages, and is absent when none
+are left. Its daily plan holds recognition reviews only. Pausing removes
+today's unshown Production entries with reason `status`, while cards already
+shown remain answerable; unpausing or changing the status restores eligible
+removed entries and fills unused first-attempt slots, without adding Production
+reviews that were not in the morning plan.
 
 ### Study priority
 
@@ -193,12 +193,13 @@ them. The hour is a pilot constant, not a learner setting.
 
 Each language Study serves has one **daily plan** per Study day, made by the
 Study-day rollover job and, when it has not run, on opening any Study page for
-the language, the overview included. Making it is idempotent: a language has at
-most one plan for a Study day, and an existing plan, even an empty one, is
-returned unchanged. Under Acquiring or Maintaining a plan holds the day's
-recognition reviews, due Production reviews and first Production attempts; new
-words join it in a later ticket. Under Paused it holds recognition reviews
-only.
+the language, the overview included. The Study tab's due chip also makes a
+missing plan for every served language, Paused ones included, when any page
+renders it. Making it is idempotent: a language has at most one plan for a
+Study day, and an existing plan, even an empty one, is returned unchanged.
+Under Acquiring or Maintaining a plan holds the day's recognition reviews, due
+Production reviews and first Production attempts; new words join it in a later
+ticket. Under Paused it holds recognition reviews only.
 
 The plan holds every recognition review due at the start of the Study day, in
 due order (most overdue first, ties broken by introduction and then identity).

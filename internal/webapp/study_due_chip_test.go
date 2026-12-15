@@ -18,7 +18,7 @@ type dueCountFailure struct {
 	StudyStore
 }
 
-func (s dueCountFailure) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+func (s dueCountFailure) CountIncompleteStudyDayPlanItemsByLanguage(context.Context, string, time.Time) (map[string]int, error) {
 	return nil, errors.New("due count unavailable")
 }
 
@@ -68,41 +68,79 @@ func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {
 	assert.NotContains(t, page, `id="study-run-unavailable"`, "the retired run's unavailable note stays gone")
 }
 
-// dueCountSpy counts the grouped due reads and the per-language ones.
+// dueCountSpy counts the grouped plan-count reads.
 type dueCountSpy struct {
 	StudyStore
-	grouped   *int
-	languages *[]string
+	grouped *int
 }
 
-func (s dueCountSpy) CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+func (s dueCountSpy) CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
 	*s.grouped++
-	return s.StudyStore.CountStudyReviewsDueByLanguage(ctx, owner, now)
+	return s.StudyStore.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
 }
 
-func (s dueCountSpy) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
-	*s.languages = append(*s.languages, language)
-	return s.StudyStore.CountStudyReviewsDue(ctx, owner, language, now)
+// planEnsureFailure makes the store's on-demand plan fail.
+type planEnsureFailure struct {
+	StudyStore
+	err error
+}
+
+func (s planEnsureFailure) EnsureStudyDayPlan(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
+	return domain.StudyDayPlan{}, s.err
+}
+
+// The due read makes a missing plan for every served language on demand,
+// including a Paused one, and skips a language Study does not serve. The
+// Paused language's plan is made but its entries stay out of the chip.
+func TestShellDueReadMakesMissingPlansForServedLanguagesIncludingPaused(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.November, 26, 9, 0, 0, 0, time.UTC)
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+		services.StudyAvailable = func(language string) bool { return language != "it" }
+	})
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "de", 1, now)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, now)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "fr", 2, now)
+	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "fr", domain.StudyStatusPaused, now))
+
+	page := getAs(t, h, "/reading", cookies).Body.String()
+	assert.Contains(t, page, `aria-label="Study, 1 review due"`)
+	for language, want := range map[string]int{"de": 1, "fr": 2} {
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, language, domain.StudyDay(now))
+		require.NoError(t, err, "%s has a plan", language)
+		assert.Len(t, plan.Items, want, "%s plan entries", language)
+		assert.True(t, plan.StartedAt.IsZero())
+	}
+	_, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "it", domain.StudyDay(now))
+	assert.ErrorIs(t, err, domain.ErrNotFound, "an unserved language gets no plan")
+}
+
+func TestShellHidesTheChipWhenAPlanCannotBeMade(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Store.Study = planEnsureFailure{StudyStore: services.Store.Study, err: errors.New("plan unavailable")}
+	})
+	response := getAs(t, h, "/reading", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.NotContains(t, response.Body.String(), "site-nav__count")
 }
 
 func TestShellReadsTheGroupedDueCountOncePerRender(t *testing.T) {
 	t.Parallel()
 	var grouped int
-	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped}
 	})
 	require.Equal(t, http.StatusOK, getAs(t, h, "/reading", cookies).Code)
 	assert.Equal(t, 1, grouped)
-	assert.Empty(t, languages, "no per-language count on a page that is not Today")
 }
 
 func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
 	t.Parallel()
 	var grouped int
-	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped}
 	})
 	require.Equal(t, http.StatusOK, getAs(t, h, "/study", cookies).Code)
 	assert.Equal(t, 1, grouped, "the rows and the chip share one read")
@@ -111,13 +149,11 @@ func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
 func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
 	t.Parallel()
 	var grouped int
-	var languages []string
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
-		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped, languages: &languages}
+		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped}
 	})
 	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
 	assert.Equal(t, 1, grouped, "Today and the chip share the render's one grouped read")
-	assert.Empty(t, languages, "Today takes its count from the grouped read")
 }
 
 func languageOption(language string) activeStudyLanguageOption {

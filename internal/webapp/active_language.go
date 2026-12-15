@@ -28,11 +28,12 @@ type shellView struct {
 	PageLanguage string
 	PageKind     studyLanguagePageKind
 	Options      []activeStudyLanguageOption
-	// StudyDue is the reviews still due today across every listed language
-	// Study serves: the Study tab's due chip. Zero hides the chip. Read it with
-	// studyDue.
+	// StudyDue is the sum of today's plans' incomplete entries across every
+	// listed language Study serves, leaving out Paused languages: the Study
+	// tab's due chip. Zero hides the chip. Read it with studyDue.
 	StudyDue int
-	// due is the grouped due count, read at most once per render.
+	// due is the grouped count of today's plans' incomplete entries, read at
+	// most once per render.
 	due dueRead
 	// status is the Study status of each language, read at most once per render:
 	// the chip leaves out Paused languages.
@@ -52,10 +53,11 @@ type shellView struct {
 	ready readyLanguagesRead
 }
 
-// dueRead is the grouped due count of one render: every language's count from
-// one query at one instant, read on first use. Its failure is its error.
+// dueRead is the grouped count of today's plans' incomplete entries for one
+// render: every language's count from one query at one instant, read on first
+// use. Its failure is its error.
 type dueRead struct {
-	// load reads every language's count in one query at now.
+	// load makes missing plans and reads every language's count at now.
 	load func(ctx context.Context, now time.Time) (map[string]int, error)
 	// now is the instant the one read counts at.
 	now        time.Time
@@ -98,12 +100,15 @@ func (v *shellView) studyAvailable(language string) bool {
 	return v.available(language)
 }
 
-// studyDue is the Study tab's due count: the sum over the listed languages
-// Study serves that are not Paused (Maintaining counts), each taken from the page's own reconciled count when it has one
-// and from the grouped read otherwise. The grouped read happens once, on first
-// use. When it fails, or the status read does, the error is logged and the count is shown only if every
-// served language has a page count, so the total is still complete (a failed status read always hides the chip, as Paused languages cannot be told apart); otherwise
-// the chip is hidden: the shell degrades, the page keeps serving.
+// studyDue is the Study tab's due count: the sum of today's plans' incomplete
+// entries over the listed languages Study serves that are not Paused
+// (Maintaining counts), each taken from the page's own reconciled count when it
+// has one and from the grouped read otherwise. The grouped read happens once,
+// on first use. When it fails, or the status read does, the error is logged and
+// the count is shown only if every served language has a page count, so the
+// total is still complete (a failed status read always hides the chip, as
+// Paused languages cannot be told apart); otherwise the chip is hidden: the
+// shell degrades, the page keeps serving.
 func (v *shellView) studyDue(ctx context.Context) int {
 	if v == nil {
 		return 0
@@ -136,9 +141,10 @@ func (v *shellView) studyDue(ctx context.Context) int {
 	return v.StudyDue
 }
 
-// dueCounts is the grouped due count, read once per render on first use and
-// shared by the chip, Today and the Study overview's rows, so they cannot
-// disagree. A failed read is remembered and returned again.
+// dueCounts is the grouped count of today's plans' incomplete entries, read
+// once per render on first use and shared by the chip and the Study overview's
+// rows, so they cannot disagree. A failed read is remembered and returned
+// again.
 func (v *shellView) dueCounts(ctx context.Context) (map[string]int, error) {
 	if !v.due.done && v.due.load != nil {
 		v.due.byLanguage, v.due.err = v.due.load(ctx, v.due.now)
@@ -293,13 +299,24 @@ func studyStatusLoader(store studyStatusReadStore, owner string) func(context.Co
 	}
 }
 
-// studyDueLoader reads the due count of every language in one query. The chip
-// is absent, the counts empty, when there is no Study store.
-func studyDueLoader(store studyDueCountStore, owner string) func(context.Context, time.Time) (map[string]int, error) {
+// studyDueLoader makes a missing plan for every served language on demand
+// (ADR 0193 §2), then reads the incomplete entries of today's plans in one
+// query across languages (ADR 0193 §5). The chip is absent, the counts empty,
+// when there is no Study store.
+func (h *Handler) studyDueLoader(view *shellView, owner string) func(context.Context, time.Time) (map[string]int, error) {
 	return func(ctx context.Context, now time.Time) (map[string]int, error) {
+		store := h.services.Store.Study
 		if store == nil {
 			return nil, nil
 		}
-		return store.CountStudyReviewsDueByLanguage(ctx, owner, now)
+		for _, option := range view.Options {
+			if !view.studyAvailable(option.Language) {
+				continue
+			}
+			if _, err := h.ensureStudyDayPlan(ctx, owner, option.Language, now); err != nil {
+				return nil, err
+			}
+		}
+		return store.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
 	}
 }

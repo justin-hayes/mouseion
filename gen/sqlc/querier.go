@@ -222,6 +222,11 @@ type Querier interface {
 	// How many of the owner's Books carry the digest, and whether the chosen Book
 	// is one of them, read in one statement.
 	CountDigestCarryingBooks(ctx context.Context, arg CountDigestCarryingBooksParams) (CountDigestCarryingBooksRow, error)
+	// Counts, in one read across languages, each language's incomplete entries in
+	// the daily plan for one Study day: entries neither completed nor removed
+	// (ADR 0193 §5). A language with none left is absent, so the due chip stays
+	// absent at zero.
+	CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, arg CountIncompleteStudyDayPlanItemsByLanguageParams) ([]CountIncompleteStudyDayPlanItemsByLanguageRow, error)
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
