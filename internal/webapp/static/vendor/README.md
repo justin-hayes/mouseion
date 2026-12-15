@@ -54,7 +54,7 @@ They are not served to browsers or needed at runtime.
 | Tailwind standalone CLI (Linux arm64) | 4.1.11 | [tailwindcss-linux-arm64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-linux-arm64) | `0409aa4222969f47fa6f4160fe5387e79bf7269e7afe0e8b22f7532c98e1d314` |
 | Tailwind standalone CLI (macOS x64) | 4.1.11 | [tailwindcss-macos-x64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-x64) | `76e27326506d10d50e65b751795f0537f9304ecb100abe835ec138c41774f38c` |
 | Tailwind standalone CLI (macOS arm64) | 4.1.11 | [tailwindcss-macos-arm64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-arm64) | `f5984b9c005c3e67841c33906c7a7c92e85e405f61e029e9bb62e880dd662e79` |
-| daisyUI standalone plugin | 5.0.50 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.0.50/daisyui.mjs) | `dddf3a71d5d3bf8ddc63ba207e09e9aacc1e66e4396ec828b5366f064d7033cc` |
+| daisyUI standalone plugin | 5.8.3 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs) | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
 
 The compiler and plugin are MIT-licensed; their notices are under
 [`licenses/`](licenses/). Build-tool versions and checksums must agree with the

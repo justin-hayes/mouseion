@@ -76,6 +76,7 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
             --project nlp \
+            --python "$(cat .python-version)" \
             --locked \
             --no-build \
             --group dev

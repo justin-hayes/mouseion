@@ -295,6 +295,7 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
             --project nlp \
+            --python "$(cat .python-version)" \
             --locked \
             --no-build \
             --group dev
@@ -373,21 +374,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download v29.3 --repo protocolbuffers/protobuf \
-            --pattern protoc-29.3-linux-x86_64.zip --dir "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/protoc-29.3-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
+          gh release download v37.0 --repo protocolbuffers/protobuf \
+            --pattern protoc-37.0-linux-x86_64.zip --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/protoc-37.0-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/protoc/bin/protoc" --version
 
       - name: Generate protobuf code
         if: needs.changes.outputs.generated == 'true'
         run: make gen
-
-      - name: Set up sqlc
-        if: needs.changes.outputs.generated == 'true'
-        uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
-        with:
-          sqlc-version: '1.31.1'
 
       - name: Generate sqlc code
         if: needs.changes.outputs.generated == 'true'
