@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
@@ -402,11 +404,23 @@ func seedKeepGoingIfRequested(store *fixtures.Store) {
 // seedProductionIfRequested gives German one Mature word whose Study material
 // carries a translated sentence when the Production browser spec asks for it
 // (MOUSEION_FIXTURE_STUDY_PRODUCTION), so the spec can see its blank, reveal it
-// and grade it in Keep going. Every other spec keeps its usual Study state.
+// and grade it in Keep going. The embedded German table puts haus above the
+// Production band, so it states haus at Zipf 4.2, in band (ADR 0192 §2). Every
+// other spec keeps its usual Study state.
 func seedProductionIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION") != "1" {
 		return
 	}
+	german := domain.StudyFrequencyTableFor("de")
+	table := make(domain.StudyFrequencyTable, len(german)+1)
+	maps.Copy(table, german)
+	table["haus"] = 4.2
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if canonicalization.NormalizeLanguage(language) != "de" {
+			return domain.StudyFrequencyTableFor(language)
+		}
+		return table
+	})
 	now := time.Now()
 	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, domain.StudyMaterialReadyContent{
 		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",

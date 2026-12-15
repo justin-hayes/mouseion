@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -85,13 +86,33 @@ type StudyProductionSentenceUse struct {
 	LastUsedAt      time.Time
 }
 
+// ProductionBandLow and ProductionBandHigh are the Production band's Zipf
+// edges: a word in the band has language frequency at least ProductionBandLow
+// and below ProductionBandHigh (ADR 0192 §2). They are provisional starting
+// values; changing them is a one-line change.
+const (
+	ProductionBandLow  = 3.5
+	ProductionBandHigh = 5.0
+)
+
+// StudyProductionEligibility is the word's current Production circumstances:
+// its language frequency (ADR 0192 §2). A word without frequency data, or with
+// no matching evidence, has zero mass and is outside the band.
+type StudyProductionEligibility struct {
+	// FrequencyMass is StudyFrequencyTotal for the word's identity.
+	FrequencyMass float64
+}
+
 // StudyProductionCandidate is one word Keep going may serve a Production card
 // for: its Study progress, its Production progress (ID empty for a first
-// production attempt), the usable sentences the card may show and when each was
-// last shown for production.
+// production attempt), its Production eligibility, the usable sentences the
+// card may show and when each was last shown for production.
 type StudyProductionCandidate struct {
 	Progress   StudyProgress
 	Production ProductionProgress
+	// Eligibility is the word's Production circumstances, which
+	// StudyProductionEligible checks with its Study state.
+	Eligibility StudyProductionEligibility
 	// Sentences are the word's usable sentences, the Study material first and
 	// then its used Review contexts in their deterministic order.
 	Sentences []StudyProductionSentence
@@ -99,12 +120,21 @@ type StudyProductionCandidate struct {
 	Uses []StudyProductionSentenceUse
 }
 
-// StudyProductionEligible reports whether a word may be served a Production card
-// (ADR 0166 decision 4): it is in study and Mature, not held, withdrawn,
-// discarded or re-introducing, not an Idiom, and at least one sentence is
-// usable. A word that stops being eligible keeps its Production progress.
-func StudyProductionEligible(p StudyProgress, sentences []StudyProductionSentence) bool {
-	return StudyProductionStateEligible(p) && len(sentences) > 0
+// StudyProductionEligible reports whether the word practises production
+// (ADR 0192 §3): it meets ADR 0166 §4's conditions - in study and Mature, not
+// held, withdrawn, discarded or re-introducing, not an Idiom - and its
+// language frequency is in the Production band. Usable sentences are a
+// separate card-serving prerequisite, checked by the caller. A word that stops
+// being eligible keeps its Production progress.
+func StudyProductionEligible(p StudyProgress, eligibility StudyProductionEligibility) bool {
+	return IsStudyMature(p) && !p.IsIdiom() && !p.Held && !p.Reintroducing && inProductionBand(eligibility.FrequencyMass)
+}
+
+// inProductionBand reports whether a word's summed probability mass lies in the
+// Production band: at least ProductionBandLow and below ProductionBandHigh in
+// Zipf units, compared in the probability mass StudyFrequencyTotal returns.
+func inProductionBand(mass float64) bool {
+	return mass >= math.Pow(10, ProductionBandLow) && mass < math.Pow(10, ProductionBandHigh)
 }
 
 // StudyProductionSentences returns the sentences a Production card may show for
@@ -237,14 +267,6 @@ func (log StudyReviewLog) showsProductionSentence(sentence StudyProductionSenten
 		return sentence.ContextKind == ReviewContextReview && sentence.ReviewContextID == log.ReviewContextID
 	}
 	return sentence.ContextKind == ReviewContextIntroducing
-}
-
-// StudyProductionStateEligible reports whether the word's own state allows a
-// Production card: in study, Mature, not held, withdrawn, discarded or
-// re-introducing, and not an Idiom. It is the part of StudyProductionEligible
-// that reads no sentence.
-func StudyProductionStateEligible(p StudyProgress) bool {
-	return IsStudyMature(p) && !p.IsIdiom() && !p.Held && !p.Reintroducing
 }
 
 // StudyProductionSentenceUsable reports whether a Study material can cue a

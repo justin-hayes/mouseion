@@ -527,8 +527,8 @@ Boost keeps its Study progress and is ordered like any other.
   part of the finish line. It is per language.
 - **What it serves.** Each pull serves the highest-scoring item: an Early
   review of a word in study that is not yet due, a Production card for a
-  Mature word (below), or, under Acquiring, a new word whose Study material
-  is ready. Same-day repeats of words it introduced or that were answered
+  Mature word in the Production band (below), or, under Acquiring, a new word
+  whose Study material is ready. Same-day repeats of words it introduced or that were answered
   Again in it come first. A same-day repeat that is not due yet waits behind
   every scored card; once nothing worth the time is left, it is served before
   Keep going ends.
@@ -584,26 +584,35 @@ Boost keeps its Study progress and is ordered like any other.
 
 ### Production cards
 
-Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
+Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
+[ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
-- **What they are.** Keep going may serve a **Production card** for a Mature
-  word: a sentence Study has shown for it (its Study material or a used Review
-  context) with the word blanked, every part of a separable verb or multiword
-  token included. The sentence's translation follows as the cue, with its
-  English target alignment emphasised, and the word's part of speech below it.
-  The learner recalls the word, shows the answer and grades **Again** or
-  **Got it**; Got it means they recalled the word, in any form. Nothing is
-  typed. Show answer fills each blank in place with the word, so the sentence
-  is not repeated; the part-of-speech hint becomes the citation headword row
-  with its part of speech and forms, and the Meaning follows in the same face,
-  with no back panel.
+- **What they are.** Keep going may serve a **Production card** for a word
+  that practises production: a sentence Study has shown for it (its Study
+  material or a used Review context) with the word blanked, every part of a
+  separable verb or multiword token included. The sentence's translation
+  follows as the cue, with its English target alignment emphasised, and the
+  word's part of speech below it. The learner recalls the word, shows the
+  answer and grades **Again** or **Got it**; Got it means they recalled the
+  word, in any form. Nothing is typed. Show answer fills each blank in place
+  with the word, so the sentence is not repeated; the part-of-speech hint
+  becomes the citation headword row with its part of speech and forms, and the
+  Meaning follows in the same face, with no back panel.
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
   A sentence without a translation is never used.
-- **Which words.** Mature words only, in every Study language. Idioms get none,
-  and a word that stops being Mature, or is held, withdrawn, re-introducing or
-  Discarded, gets none until it is eligible again.
+- **Which words.** A word practises production when it is Mature, is a word
+  not an Idiom, is not held, withdrawn, re-introducing or Discarded, and, by
+  default, is in the **Production band** (ADR 0192 §2): its language frequency
+  — wordfreq's Zipf evidence for its canonical lemma and its distinct Corpus
+  forms summed, worked out from current evidence as the Study frequency floor
+  is (ADR 0160) — is at least `ProductionBandLow` (Zipf 3.5) and below
+  `ProductionBandHigh` (Zipf 5.0). Languages without frequency data (Latin and
+  Ancient Greek) have no band, so none of their words gets Production cards.
+  A word outside the band keeps its Production progress but gets no
+  Production cards, first attempts or reviews. The learner's Production
+  choice (ADR 0192 §3) will override the band.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
   the word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,

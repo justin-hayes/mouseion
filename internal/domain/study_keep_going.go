@@ -369,15 +369,16 @@ func StudyKeepGoingNewWordsAllowed(progress []StudyProgress, status StudyStatus,
 // score. newWords are the ready new words at the front of the stream, carried
 // over words first, as a New-word batch would take them; they are offered only
 // under Acquiring and only below the day's new-word allowance. production are
-// the words a Production card may be served for, with their usable sentences;
-// they are scored beside Early reviews and new words and offered under Acquiring
-// and Maintaining. productionProgress is every Production progress row Keep
-// going reads, which the day's first-attempt cap counts: once
-// KeepGoingFirstProductionsPerDay first attempts were made in the current Study
-// day, only words that already have Production progress are offered, so
-// production reviews stay uncapped. The caller has already checked each
-// Production sentence against Read text; this function still drops a word that
-// is no longer Mature, is held, withdrawn or re-introducing, or is an Idiom. It
+// the words a Production card may be served for, with their eligibility and
+// usable sentences; they are scored beside Early reviews and new words and
+// offered under Acquiring and Maintaining. productionProgress is every
+// Production progress row Keep going reads, which the day's first-attempt cap
+// counts: once KeepGoingFirstProductionsPerDay first attempts were made in the
+// current Study day, only words that already have Production progress are
+// offered, so production reviews stay uncapped. The caller has already checked
+// each Production sentence against Read text; this function still drops a word
+// that is no longer eligible (StudyProductionEligible) or has no usable
+// sentence. It
 // is a pure function of the progress, the candidates, the Production progress,
 // the language's Study status, each Mature word's ready Review context, the
 // reading evidence, the time and the scheduler, and it writes nothing. When no
@@ -507,13 +508,12 @@ func keepGoingScoredChoice(progress []StudyProgress, scored []StudyKeepGoingScor
 }
 
 // keepGoingProductionCandidates keeps the Production candidates that are still
-// eligible: Mature, not held, withdrawn or re-introducing, not an Idiom, with a
-// usable sentence. Read text is checked by the caller, which is the only one
-// that reads the sentences' positions.
+// eligible and have a usable sentence. Read text is checked by the caller,
+// which is the only one that reads the sentences' positions.
 func keepGoingProductionCandidates(candidates []StudyProductionCandidate) []StudyProductionCandidate {
 	eligible := make([]StudyProductionCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		if !StudyProductionEligible(candidate.Progress, candidate.Sentences) {
+		if !StudyProductionEligible(candidate.Progress, candidate.Eligibility) || len(candidate.Sentences) == 0 {
 			continue
 		}
 		eligible = append(eligible, candidate)

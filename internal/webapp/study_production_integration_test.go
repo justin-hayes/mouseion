@@ -5,6 +5,7 @@ package webapp
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,6 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// productionBandTable puts each Production test word in the Production band,
+// with stated numbers rather than real wordfreq data (spec #4092 Testing
+// Decisions).
+var productionBandTable = domain.StudyFrequencyTable{"haus": 4.2, "buch": 4.2, "maus": 4.2}
+
 // newProductionHarness is a German harness whose dictionary index holds "haus",
 // so a Production answer shows the word's forms. Its analyzed Book carries the
 // words the Production seeds use, with Read text over the whole Book. No word
@@ -21,6 +27,7 @@ import (
 func newProductionHarness(t *testing.T) *studyHarness {
 	t.Helper()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": productionBandTable}))
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.seedBook("production",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
@@ -78,6 +85,13 @@ func (s *studyHarness) seedProductionWordFor(lemma, gloss, translation string) d
 // translation carries the given English target alignment.
 func (s *studyHarness) seedProductionWordWithTargets(lemma, gloss, translation string, targets []string) domain.StudyProgress {
 	s.t.Helper()
+	return s.seedProductionWordIn("de", lemma, "NOUN", gloss, translation, targets)
+}
+
+// seedProductionWordIn is seedProductionWordWithTargets for any study language
+// and part of speech.
+func (s *studyHarness) seedProductionWordIn(language, lemma, upos, gloss, translation string, targets []string) domain.StudyProgress {
+	s.t.Helper()
 	occurrence := s.productionOccurrenceOf(s.t, lemma)
 	if targets == nil {
 		targets = []string{}
@@ -91,18 +105,32 @@ WITH m AS (
   INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
     book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
     sentence, target_word, gloss, sentence_translation, sentence_translation_targets)
-  VALUES ($1, 'de', $2, 'NOUN', 'ready', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+  VALUES ($1, $2, $3, $4, 'ready', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
   RETURNING id)
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning,
   state, due, stability, difficulty, scheduled_days, reps, last_review)
-SELECT $1, 'de', $2, 'NOUN', id, $13, $10, 'review', $14, 5, 5, $15, 6, $16 FROM m
+SELECT $1, $2, $3, $4, id, $15, $12, 'review', $16, 5, 5, $17, 6, $18 FROM m
 RETURNING id::text`,
-		s.owner.ID, lemma, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
+		s.owner.ID, language, lemma, upos, occurrence.BookID, occurrence.RunID, occurrence.CorpusID,
 		occurrence.SentenceOrdinal, occurrence.TokenOrdinal, occurrence.Sentence, occurrence.TargetWord,
 		gloss, translation, targetsJSON,
 		now.AddDate(0, 0, -60), now.AddDate(0, 0, 30), domain.MatureDays, now.AddDate(0, 0, -30)).Scan(&id)
 	require.NoError(s.t, err)
-	return s.progressByID(id)
+	return s.progressByIDIn(language, id)
+}
+
+// progressByIDIn is progressByID in any study language.
+func (s *studyHarness) progressByIDIn(language, id string) domain.StudyProgress {
+	s.t.Helper()
+	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, language)
+	require.NoError(s.t, err)
+	for _, item := range progress {
+		if item.ID == id {
+			return item
+		}
+	}
+	s.t.Fatalf("no study progress %s in %s", id, language)
+	return domain.StudyProgress{}
 }
 
 // productionProgress is the word's stored Production progress.
@@ -219,4 +247,128 @@ func TestStudyKeepGoingProductionGradeWritesOnlyProductionState(t *testing.T) {
 	again := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, again.Code)
 	assert.Len(t, s.productionLog(word.ID), 1, "a repeated tap grades once")
+}
+
+// TestStudyKeepGoingServesNoProductionCardOutsideTheProductionBand proves Keep
+// going withholds Production cards for a Mature word above the band, below the
+// band, or absent from its covered language's table.
+func TestStudyKeepGoingServesNoProductionCardOutsideTheProductionBand(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		table domain.StudyFrequencyTable
+	}{
+		{"above the band", domain.StudyFrequencyTable{"haus": 5.0, "buch": 4.2, "maus": 4.2}},
+		{"below the band", domain.StudyFrequencyTable{"haus": 3.4, "buch": 4.2, "maus": 4.2}},
+		{"word absent from the table", domain.StudyFrequencyTable{"buch": 4.2, "maus": 4.2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newProductionHarness(t)
+			s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": tc.table}))
+			s.seedProductionWord()
+
+			page := s.keepGoingPage()
+			assert.NotContains(t, page, `id="study-production-heading"`, "a word outside the band gets no Production card")
+			assert.NotContains(t, page, `id="study-card-heading"`)
+		})
+	}
+}
+
+// TestStudyKeepGoingServesNoProductionCardForLatinWord proves a language without
+// frequency data has no Production band, so even a card-ready Mature Latin word
+// gets no Production card (ADR 0192 §2, §3).
+func TestStudyKeepGoingServesNoProductionCardForLatinWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyLatin()})
+	s.clock.Set(berlinTime(t, 25, 9))
+	s.seedBookIn("la", "production", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 1})
+	word := s.seedProductionWordIn("la", "dico", "VERB", "to say", "Here says the word in the sentence.", nil)
+	require.True(t, domain.IsStudyMature(word), "the Latin word is card-ready: Mature with a ready material")
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, word.MaterialID)
+	require.NoError(t, err)
+	require.Equal(t, domain.StudyMaterialReady, material.State)
+
+	response := getAs(t, s.h, "/la/study/keep-going", s.cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	require.Contains(t, page, "Nothing worth studying now", "Keep going is open with no card to serve")
+	assert.NotContains(t, page, `id="study-production-heading"`, "a language without frequency data has no Production band")
+}
+
+// TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand proves a word
+// that leaves the Production band stops getting cards but keeps its Production
+// progress and review log untouched (ADR 0192 §3, §4).
+func TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "in band the Mature word gets a Production card")
+	form := s.keepGoingForm(word)
+	form.Set("reps", "0")
+	form.Set("grade", "got-it")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+	before, ok := s.productionProgress(word.ID)
+	require.True(t, ok)
+	logsBefore := s.productionLog(word.ID)
+	require.Len(t, logsBefore, 1)
+
+	for _, tc := range []struct {
+		name string
+		zipf float64
+	}{
+		{"above the band", 5.0},
+		{"below the band", 3.4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
+				"haus": tc.zipf, "buch": 4.2, "maus": 4.2,
+			}}))
+			page := s.keepGoingPage()
+			assert.NotContains(t, page, `id="study-production-heading"`, "an out-of-band word gets no Production card")
+			after, ok := s.productionProgress(word.ID)
+			require.True(t, ok, "the word keeps its Production progress")
+			assert.Equal(t, before, after, "the Production progress is untouched")
+			assert.Equal(t, logsBefore, s.productionLog(word.ID), "the Production review log is untouched")
+		})
+	}
+}
+
+// TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand proves a card
+// rendered while the word was in band writes nothing once the word leaves it.
+func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "the card was rendered while in band")
+	form := s.keepGoingForm(word)
+	form.Set("reps", "0")
+	form.Set("grade", "got-it")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+	productionBefore, ok := s.productionProgress(word.ID)
+	require.True(t, ok)
+	logsBefore := s.productionLog(word.ID)
+	require.Len(t, logsBefore, 1)
+	studyBefore := s.progressByID(word.ID)
+	reviewBefore := s.reviewLog(word.ID)
+
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
+		"haus": 5.0, "buch": 4.2, "maus": 4.2,
+	}}))
+	// The form carries the current production rep count, so only the band guard
+	// can refuse the grade.
+	stale := s.keepGoingForm(word)
+	stale.Set("reps", strconv.FormatInt(productionBefore.Memory.Reps, 10))
+	stale.Set("grade", "got-it")
+	response := s.post("/study/production/grades", stale)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "an ineligible grade returns to Keep going")
+
+	productionAfter, ok := s.productionProgress(word.ID)
+	require.True(t, ok, "Production progress is kept")
+	assert.Equal(t, productionBefore, productionAfter, "Production progress is unchanged")
+	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the production review log is unchanged")
+	assert.Equal(t, studyBefore, s.progressByID(word.ID), "Study progress is unchanged")
+	assert.Equal(t, reviewBefore, s.reviewLog(word.ID), "the review log is unchanged")
 }
