@@ -11,8 +11,8 @@ mkdir -p "$cache"
 
 # Renovate proposes the EPUBCheck version; update epubcheck_sha256 from the
 # release asset before merging (ADR 0189 §8).
-epubcheck_version=5.3.0
-epubcheck_sha256=6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5
+epubcheck_version=5.4.0
+epubcheck_sha256=33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c
 epubcheck_zip="$cache/epubcheck-$epubcheck_version.zip"
 
 command -v java >/dev/null 2>&1 || {

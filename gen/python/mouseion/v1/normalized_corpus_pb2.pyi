@@ -1,7 +1,8 @@
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from typing import ClassVar as _ClassVar, Iterable as _Iterable, Mapping as _Mapping, Optional as _Optional, Union as _Union
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
+from typing import Any as _Any, ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
@@ -13,7 +14,7 @@ class GetCapabilitiesResponse(_message.Message):
     __slots__ = ("languages",)
     LANGUAGES_FIELD_NUMBER: _ClassVar[int]
     languages: _containers.RepeatedCompositeFieldContainer[LanguageCapability]
-    def __init__(self, languages: _Optional[_Iterable[_Union[LanguageCapability, _Mapping]]] = ...) -> None: ...
+    def __init__(self, languages: _Optional[_Iterable[_Union[LanguageCapability, _Mapping[_Any, _Any]]]] = ...) -> None: ...
 
 class LanguageCapability(_message.Message):
     __slots__ = ("language", "display_name", "model_version", "supported_features", "ready", "normalization_profile", "normalization_version", "native_tag_scheme")
@@ -33,7 +34,7 @@ class LanguageCapability(_message.Message):
     normalization_profile: str
     normalization_version: str
     native_tag_scheme: str
-    def __init__(self, language: _Optional[str] = ..., display_name: _Optional[str] = ..., model_version: _Optional[str] = ..., supported_features: _Optional[_Iterable[str]] = ..., ready: bool = ..., normalization_profile: _Optional[str] = ..., normalization_version: _Optional[str] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
+    def __init__(self, language: _Optional[str] = ..., display_name: _Optional[str] = ..., model_version: _Optional[str] = ..., supported_features: _Optional[_Iterable[str]] = ..., ready: _Optional[bool] = ..., normalization_profile: _Optional[str] = ..., normalization_version: _Optional[str] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
 
 class AnalyzeRequest(_message.Message):
     __slots__ = ("language", "document_text", "source_document")
@@ -43,7 +44,7 @@ class AnalyzeRequest(_message.Message):
     language: str
     document_text: str
     source_document: SourceDocument
-    def __init__(self, language: _Optional[str] = ..., document_text: _Optional[str] = ..., source_document: _Optional[_Union[SourceDocument, _Mapping]] = ...) -> None: ...
+    def __init__(self, language: _Optional[str] = ..., document_text: _Optional[str] = ..., source_document: _Optional[_Union[SourceDocument, _Mapping[_Any, _Any]]] = ...) -> None: ...
 
 class NormalizedCorpus(_message.Message):
     __slots__ = ("schema_version", "language", "sentences", "source_documents", "analysis", "normalization_profile", "native_tag_scheme")
@@ -61,7 +62,7 @@ class NormalizedCorpus(_message.Message):
     analysis: AnalysisProvenance
     normalization_profile: NormalizationProfile
     native_tag_scheme: str
-    def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping]] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
+    def __init__(self, schema_version: _Optional[str] = ..., language: _Optional[str] = ..., sentences: _Optional[_Iterable[_Union[Sentence, _Mapping[_Any, _Any]]]] = ..., source_documents: _Optional[_Iterable[_Union[SourceDocument, _Mapping[_Any, _Any]]]] = ..., analysis: _Optional[_Union[AnalysisProvenance, _Mapping[_Any, _Any]]] = ..., normalization_profile: _Optional[_Union[NormalizationProfile, _Mapping[_Any, _Any]]] = ..., native_tag_scheme: _Optional[str] = ...) -> None: ...
 
 class Sentence(_message.Message):
     __slots__ = ("text", "tokens", "location", "unprinted_nodes", "multiword_tokens", "named_entities")
@@ -77,7 +78,7 @@ class Sentence(_message.Message):
     unprinted_nodes: _containers.RepeatedCompositeFieldContainer[UnprintedSyntaxNode]
     multiword_tokens: _containers.RepeatedCompositeFieldContainer[MultiwordToken]
     named_entities: _containers.RepeatedCompositeFieldContainer[NamedEntity]
-    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping]]] = ..., multiword_tokens: _Optional[_Iterable[_Union[MultiwordToken, _Mapping]]] = ..., named_entities: _Optional[_Iterable[_Union[NamedEntity, _Mapping]]] = ...) -> None: ...
+    def __init__(self, text: _Optional[str] = ..., tokens: _Optional[_Iterable[_Union[Token, _Mapping[_Any, _Any]]]] = ..., location: _Optional[_Union[SourceLocation, _Mapping[_Any, _Any]]] = ..., unprinted_nodes: _Optional[_Iterable[_Union[UnprintedSyntaxNode, _Mapping[_Any, _Any]]]] = ..., multiword_tokens: _Optional[_Iterable[_Union[MultiwordToken, _Mapping[_Any, _Any]]]] = ..., named_entities: _Optional[_Iterable[_Union[NamedEntity, _Mapping[_Any, _Any]]]] = ...) -> None: ...
 
 class NamedEntity(_message.Message):
     __slots__ = ("first_word_ordinal", "last_word_ordinal", "type")
@@ -99,7 +100,7 @@ class MultiwordToken(_message.Message):
     last_word_ordinal: int
     written_form: str
     location: SourceLocation
-    def __init__(self, first_word_ordinal: _Optional[int] = ..., last_word_ordinal: _Optional[int] = ..., written_form: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ...) -> None: ...
+    def __init__(self, first_word_ordinal: _Optional[int] = ..., last_word_ordinal: _Optional[int] = ..., written_form: _Optional[str] = ..., location: _Optional[_Union[SourceLocation, _Mapping[_Any, _Any]]] = ...) -> None: ...
 
 class UnprintedSyntaxNode(_message.Message):
     __slots__ = ("source_id", "dependency", "head_token_ordinal", "head_unprinted_node")
@@ -142,7 +143,7 @@ class Token(_message.Message):
     head: int
     head_unprinted_node: str
     native_tag: str
-    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., location: _Optional[_Union[SourceLocation, _Mapping]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ..., native_tag: _Optional[str] = ...) -> None: ...
+    def __init__(self, surface: _Optional[str] = ..., raw_lemma: _Optional[str] = ..., pos: _Optional[str] = ..., canonical_lemma: _Optional[str] = ..., morphology: _Optional[_Mapping[str, str]] = ..., location: _Optional[_Union[SourceLocation, _Mapping[_Any, _Any]]] = ..., dependency: _Optional[str] = ..., head: _Optional[int] = ..., head_unprinted_node: _Optional[str] = ..., native_tag: _Optional[str] = ...) -> None: ...
 
 class SourceDocument(_message.Message):
     __slots__ = ("id", "source_identifier", "title")

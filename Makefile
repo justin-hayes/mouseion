@@ -7,10 +7,9 @@ PROTO_FILE := proto/mouseion/v1/normalized_corpus.proto
 # prints the binary path that protoc needs for --plugin.
 PROTOC_GEN_GO = $(shell go tool -n protoc-gen-go)
 PROTOC_GEN_GO_GRPC = $(shell go tool -n protoc-gen-go-grpc)
-# sqlc is installed separately (the CI setup action provides the release
-# binary); callers may override this with a locally installed executable.
+# sqlc is installed by `make tools` from mise (`mise.toml` and `mise.lock`);
+# callers may override this with a locally installed executable.
 SQLC ?= sqlc
-SQLC_VERSION := v1.31.1
 # RACE=1 adds the race detector to the Go test targets (`test`, `test-go`,
 # `test-go-integration` and `test-integration`). CI
 # sets it for the unit suite, and the integration-test ticket (#1883) reuses the
@@ -59,7 +58,7 @@ go-tmp: templ-if-installed
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
 setup: tools
-	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --locked --no-build --group dev
+	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python "$$(cat .python-version)" --locked --no-build --group dev
 
 build: go-tmp
 	go build ./...
@@ -236,7 +235,7 @@ koreader-plugin-setup: tools
 	$(MISE_PATH) test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
 		set -e; \
 		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
-		$(UV) tool run hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
+		$(UV) tool run --python "$$(cat .python-version)" hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install busted $(KOREADER_PLUGIN_BUSTED); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install luacheck $(KOREADER_PLUGIN_LUACHECK); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install dkjson $(KOREADER_PLUGIN_DKJSON); \
@@ -263,7 +262,7 @@ COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
 python-complexity: tools
-	$(MISE_PATH) $(UV) tool run complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+	$(MISE_PATH) $(UV) tool run --python "$$(cat .python-version)" complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
 # First-party JavaScript is linted and format-checked by the pinned Biome
 # binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
@@ -294,7 +293,7 @@ vuln: go-tmp
 # templ is pinned in go.mod (tool directive) and must match TEMPL_VERSION: newer
 # releases require Go >= 1.25.
 TEMPL ?= go tool templ
-TEMPL_VERSION := v0.3.1070
+TEMPL_VERSION := v0.3.1118
 
 templ:
 	mkdir -p $(GOTMPDIR)
@@ -600,11 +599,11 @@ preflight: tools check-adr-only actionlint check-codeowners-only check-mise-boot
 	git diff --exit-code
 
 # Regenerate the committed sqlc query layer (gen/sqlc) from sqlc/queries and
-# the current-state baseline/successor migrations. sqlc is pinned; CI installs
-# the same version and asserts `git diff --exit-code` after regeneration.
-sqlc: go-tmp
-	test "$$($(SQLC) version 2>/dev/null)" = "$(SQLC_VERSION)"
-	$(SQLC) generate
+# the current-state baseline/successor migrations. sqlc is pinned in
+# mise.toml and installed from mise.lock; CI asserts `git diff --exit-code`
+# after regeneration.
+sqlc: go-tmp tools
+	$(MISE_PATH) $(SQLC) generate
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to
@@ -655,7 +654,7 @@ dictionary-index:
 gen: go-tmp
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
-	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.71.2"' || { printf '%s\n' "grpcio-tools 1.71.2 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
+	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.86.0"' || { printf '%s\n' "grpcio-tools 1.86.0 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
 	protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)
