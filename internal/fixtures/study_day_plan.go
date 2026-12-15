@@ -65,6 +65,28 @@ func (s *Store) GetStudyDayPlan(_ context.Context, owner, language, studyDay str
 	return domain.StudyDayPlan{}, errNotFound
 }
 
+// CountIncompleteStudyDayPlanItemsByLanguage counts each language's incomplete
+// entries in the daily plan for the Study day containing now, in one read
+// across languages: entries neither completed nor removed (ADR 0193 §5). A
+// language with none left is absent.
+func (s *Store) CountIncompleteStudyDayPlanItemsByLanguage(_ context.Context, owner string, now time.Time) (map[string]int, error) {
+	studyDay := domain.StudyDay(now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	remaining := map[string]int{}
+	for _, plan := range s.studyDayPlans {
+		if plan.OwnerID != owner || plan.StudyDay != studyDay {
+			continue
+		}
+		for _, item := range plan.Items {
+			if item.CompletedAt.IsZero() && item.RemovedAt.IsZero() {
+				remaining[plan.Language]++
+			}
+		}
+	}
+	return remaining, nil
+}
+
 // StartStudyDayPlan records when Today first served a card from the plan or
 // first showed its finished state; a later call changes nothing.
 func (s *Store) StartStudyDayPlan(_ context.Context, owner, planID string, now time.Time) error {

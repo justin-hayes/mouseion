@@ -341,6 +341,10 @@ func (h *contractHarness) GetStudyDayPlan(owner, language, studyDay string) (dom
 	return h.store.GetStudyDayPlan(context.Background(), owner, language, studyDay)
 }
 
+func (h *contractHarness) CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error) {
+	return h.store.CountIncompleteStudyDayPlanItemsByLanguage(context.Background(), owner, now)
+}
+
 func (h *contractHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
 	return h.store.StartStudyDayPlan(context.Background(), owner, planID, now)
 }

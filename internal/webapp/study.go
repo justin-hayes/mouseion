@@ -26,7 +26,7 @@ import (
 )
 
 // studySessionStore is the Today card's seam (study.go): the learner's progress
-// and its due count, the next card and grading or answering it, the batch
+// and daily plan, the next card and grading or answering it, the batch
 // summary's review logs, the sentence marking, the Study status the batch rules
 // read, and the report and correction reads the page runs before choosing a
 // card. It embeds StudyGradeStore, so the card, its Already-known answer and
@@ -38,7 +38,6 @@ type studySessionStore interface {
 	studySentencesStore
 	studyStatusReadStore
 	studyProgressStore
-	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
 	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
 	RetireClosedStudyReports(ctx context.Context, owner, language string, now time.Time) error
 }
@@ -85,12 +84,6 @@ type studySessionBatchStore interface {
 // shared by Today's cards and Production.
 type studySentencesStore interface {
 	ListCorpusSentences(ctx context.Context, owner, corpusID string, ordinals []int64) (map[int64]analyzer.Sentence, error)
-}
-
-// studyDueStore is the language's due-review count, read by Today's finish line
-// outside the shell's grouped read.
-type studyDueStore interface {
-	CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error)
 }
 
 // studyOpenReportsStore is the open reports read, which names the words a
@@ -642,37 +635,6 @@ func studyIdiomsOf(batch []domain.StudyBatchItem) int {
 	return idioms
 }
 
-// studyFinishLine is where the learner stands on Today's finish line. One count
-// is Today's remaining reviews and the Study tab's chip, read after
-// reconciliation, so they cannot disagree; the chip takes this value for the
-// language instead of the grouped count's figure.
-func (h *Handler) studyFinishLine(ctx context.Context, store studyDueStore, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyToday, error) {
-	shell := shellViewFromContext(ctx)
-	due, err := h.studyDueIn(ctx, store, shell, owner, language, now)
-	if err != nil {
-		return domain.StudyToday{}, err
-	}
-	today := domain.StudyFinishLine(progress, now)
-	today.Remaining, today.Finished = due, due == 0
-	if shell != nil {
-		shell.setStudyDue(language, due)
-	}
-	return today, nil
-}
-
-// studyDueIn is the language's count from the render's one grouped read, so the
-// chip and Today share it. Without a shell, or when the grouped read failed, it
-// reads the language's own count: Today still has its count and the chip decides
-// what a failed grouped read hides.
-func (h *Handler) studyDueIn(ctx context.Context, store studyDueStore, shell *shellView, owner, language string, now time.Time) (int, error) {
-	if shell != nil {
-		if due, err := shell.dueCounts(ctx); err == nil && shell.due.load != nil {
-			return due[canonicalization.NormalizeLanguage(language)], nil
-		}
-	}
-	return store.CountStudyReviewsDue(ctx, owner, language, now)
-}
-
 // loadStudyCounts reads the learner's Study progress, the material counts the
 // page shows, Idioms included, and the language's Study status.
 func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, domain.StudyMaterialCounts, error) {
@@ -727,12 +689,12 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	// The due chip and the reconciled count stay on the legacy read until
-	// #4104; Today's own "N left" and finish line come from the plan.
-	if _, err := h.studyFinishLine(ctx, store, owner, view.Language, progress, now); err != nil {
-		return err
-	}
+	// Today's "N left", the finish line and the due chip all count the plan's
+	// incomplete entries (ADR 0193 §5).
 	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+	if shell := shellViewFromContext(ctx); shell != nil {
+		shell.setStudyDue(view.Language, view.Remaining)
+	}
 	if err := h.markStudyDayPlanStarted(ctx, store, owner, plan, now); err != nil {
 		return err
 	}

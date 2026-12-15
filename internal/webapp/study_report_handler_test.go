@@ -195,7 +195,7 @@ func (s openReportsStore) ListOpenStudyReports(context.Context, string, string, 
 }
 
 // The shell reads the Study chip on every page; it shows nothing here.
-func (openReportsStore) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+func (openReportsStore) CountIncompleteStudyDayPlanItemsByLanguage(context.Context, string, time.Time) (map[string]int, error) {
 	return map[string]int{}, nil
 }
 

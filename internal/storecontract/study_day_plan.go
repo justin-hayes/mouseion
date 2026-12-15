@@ -302,6 +302,12 @@ func studyDayPlanMakeScenario(t *testing.T, h Harness) {
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	_, err = planStore.GetStudyDayPlan(owner, "it", "2026-11-25")
 	require.ErrorIs(t, err, domain.ErrNotFound)
+	counts, err := planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{Language: 2}, counts, "every incomplete entry of the day's plan counts, in one grouped read")
+	otherCounts, err := planStore.CountIncompleteStudyDayPlanItemsByLanguage(h.Seeds().OtherOwner(), now)
+	require.NoError(t, err)
+	assert.Empty(t, otherCounts, "another learner's plans never count")
 
 	// An empty plan is kept: nothing due still makes one plan, and a second
 	// call returns it unchanged with no entries.
@@ -312,6 +318,12 @@ func studyDayPlanMakeScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Equal(t, empty.ID, again.ID)
 	assert.Empty(t, again.Items)
+	counts, err = planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{Language: 2}, counts, "an empty plan leaves its language out")
+	nextDayCounts, err := planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	assert.Empty(t, nextDayCounts, "another Study day's plans never count")
 
 	// start and show are idempotent, and a later call moves neither mark.
 	startAt := now.Add(10 * time.Minute)
@@ -363,6 +375,9 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 1, stored.AnswerCount)
 	assert.Equal(t, 1, stored.Remaining())
 	assert.True(t, stored.Items[1].CompletedAt.IsZero())
+	counts, err := planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{Language: 1}, counts, "a completed entry leaves the grouped count")
 
 	againAfter := domain.StudyMemory{
 		State: domain.StudyStateRelearning, Due: now.Add(time.Minute), Stability: 1, Difficulty: 5,
@@ -383,6 +398,9 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 2, stored.AnswerCount, "Again counts as an answer")
 	assert.Equal(t, 1, stored.Remaining(), "Again is counted once")
 	assert.False(t, stored.Finished())
+	counts, err = planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{Language: 1}, counts, "an Again entry stays in the grouped count")
 
 	// A duplicate/stale post records nothing: neither the log nor the plan's
 	// answer count moves.
@@ -423,4 +441,7 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 3, stored.AnswerCount)
 	assert.True(t, stored.Finished())
 	assert.Equal(t, 0, stored.Remaining())
+	counts, err = planStore.CountIncompleteStudyDayPlanItemsByLanguage(owner, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, counts, "a finished plan is absent from the grouped count")
 }

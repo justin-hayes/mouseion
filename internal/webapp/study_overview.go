@@ -50,7 +50,7 @@ type studyOverviewWaitingStore interface {
 // width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
-	// Due is the reviews still due today; zero means they are done.
+	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
 	// BatchesLeft is the New-word batches still on offer. Only an Acquiring
 	// language's are shown; another status never has work left on new words.
@@ -67,7 +67,7 @@ type studyOverviewRow struct {
 	// Available is whether Study serves the language. An unserved language has
 	// no count and does not link to Today.
 	Available bool
-	// Due is the reviews still due today; zero is Done.
+	// Due is the incomplete entries of today's plan; zero is Done.
 	Due int
 	// DueUnavailable is true when the due count could not be read: the row
 	// keeps its link and says so instead of a count.
@@ -104,10 +104,11 @@ type studyOverviewRow struct {
 	Checklist *studyChecklistEntry
 }
 
-// studyOverview serves /study: every study language with the reviews still due
-// today, in the learner's Study priority order, languages Study does not serve last. It is a
-// pure read: it prepares nothing, reconciles nothing, records no batch offer
-// and leaves the Last study language alone (ADR 0131).
+// studyOverview serves /study: every study language with its incomplete plan
+// entries, in the learner's Study priority order, languages Study does not
+// serve last. It makes missing plans and is otherwise a pure read: it prepares
+// nothing, reconciles nothing, records no batch offer and leaves the Last study
+// language alone (ADR 0131, ADR 0193 §2).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())

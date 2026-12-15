@@ -1,8 +1,10 @@
 import { expect, signIn, test } from '../support/test';
 
-// The fixture server for this file seeds twelve German and five Italian reviews that are due; the chip is their sum.
-// The specs avoid the Study page itself: it reconciles the seeded words, which
-// have no occurrence in the fixture Book, and withdraws them.
+// The fixture server for this file seeds twelve German and five Italian reviews
+// that are due. Reading the chip makes today's plans on demand and counts their
+// incomplete entries, so the chip is their sum.
+// The specs avoid Today: it reconciles the seeded words, which have no
+// occurrence in the fixture Book, and withdraws them.
 
 test.describe('Study tab due chip', () => {
   test('shows the due count on every page with the destination and count as its name', async ({ page }) => {
@@ -49,5 +51,17 @@ test.describe('Study tab due chip', () => {
     expect(chip.x + chip.width).toBeLessThanOrEqual(tab.x + tab.width);
     expect(chip.y).toBeGreaterThanOrEqual(tab.y);
     expect(chip.y + chip.height).toBeLessThanOrEqual(tab.y + tab.height);
+  });
+
+  test('leaves a Paused language out of the chip while its overview row keeps its plan count', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/study');
+    const italian = page.locator('#study-overview .study-overview__row[data-language="it"]');
+    await expect(italian.locator('.study-overview__due')).toContainText('5 reviews due');
+    await italian.getByRole('button', { name: 'Paused' }).click();
+
+    const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
+    await expect(navigation.getByRole('link', { name: 'Study, 12 reviews due', exact: true })).toBeVisible();
+    await expect(page.locator('#study-overview .study-overview__row[data-language="it"] .study-overview__due')).toContainText('5 reviews due');
   });
 });
