@@ -256,13 +256,10 @@ is a list to read, not a card flow.
   Undo; Restore is the remedy. A confirmation that left a stale word untouched
   says how many.
 - **Order and count.** The list says "N words waiting to be screened." above its
-  words, or "Showing 40 of N words waiting to be screened." when it is full, and
-  the Study page links here while the language is Acquiring, has External
-  frequency evidence and has words waiting. The link is "Screen words you
-  already know" followed by the separate counts "N words waiting" and, once any
-  word is screened, "M words screened". The link is part of Today's details
-  page; a card or an undecided batch offer takes the focus layout and leaves the
-  count unread, so the link appears once Today shows its details.
+  words, or "Showing 40 of N words waiting to be screened." when it is full.
+  This old page remains at its address as compatibility until #4091 redirects
+  it; the Study page, Done page and Study overview row no longer link here and
+  show the one Checklist entry instead.
 - **Empty state.** The shared `EmptyState` pattern with a check icon: "No words
   left to screen", telling the learner to read more, and a **Back to Study**
   action.

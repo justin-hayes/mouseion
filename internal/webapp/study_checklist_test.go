@@ -219,8 +219,10 @@ func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
 }
 
 // TestStudyChecklistLinkForASourceEvidenceLanguageWithFrequencyEvidence holds
-// the one-source case where only Most common is offered: Latin has frequency
-// evidence in the test table but Coming up is never offered (ADR 0191 §2, §7).
+// the one-source case where only Most common is offered. The synthetic
+// frequency table exercises the Most-common-only loader branch; in production
+// Latin has no table, where the integration test covers the absent link
+// (ADR 0191 §2, §7).
 func TestStudyChecklistLinkForASourceEvidenceLanguageWithFrequencyEvidence(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"dico": 4.0}))
@@ -601,11 +603,14 @@ func TestStudyChecklistTextHelpers(t *testing.T) {
 	assert.Equal(t, "0 coming up", checklistComingUpLinkText(0))
 	assert.Equal(t, "1 coming up", checklistComingUpLinkText(1))
 	assert.Equal(t, "12 coming up", checklistComingUpLinkText(12))
+	assert.Equal(t, "1,240 coming up", checklistComingUpLinkText(1240))
 	assert.Equal(t, "1 common word to check", checklistCommonWordsToCheckText(1))
 	assert.Equal(t, "0 common words to check", checklistCommonWordsToCheckText(0))
 	assert.Equal(t, "2 common words to check", checklistCommonWordsToCheckText(2))
+	assert.Equal(t, "1,240 common words to check", checklistCommonWordsToCheckText(1240))
 	assert.Equal(t, "2 common words to check · 0 words checked", checklistMostCommonLinkText(2, 0))
 	assert.Equal(t, "1 common word to check · 1 word checked", checklistMostCommonLinkText(1, 1))
+	assert.Equal(t, "1,240 common words to check · 1,001 words checked", checklistMostCommonLinkText(1240, 1001))
 
 	primer := newPrimerTestHandler(nil)
 	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))

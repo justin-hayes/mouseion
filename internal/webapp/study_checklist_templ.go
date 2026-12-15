@@ -815,13 +815,20 @@ func studyChecklistLinkFigures(language string, entry studyChecklistEntry) templ
 	})
 }
 
+// checklistCountText formats a Checklist count with thousands separators, as
+// the link's example figure does ("1,240 common words to check").
+func checklistCountText(count int) string {
+	digits := fmt.Sprintf("%d", count)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return digits
+}
+
 // checklistComingUpLinkText is the Checklist link's Coming up figure: how many
 // Primer words the default span holds (every qualifying word, ready or not).
 func checklistComingUpLinkText(count int) string {
-	if count == 1 {
-		return "1 coming up"
-	}
-	return fmt.Sprintf("%d coming up", count)
+	return checklistCountText(count) + " coming up"
 }
 
 // checklistCommonWordsToCheckText is the Checklist link's Most common figure:
@@ -830,7 +837,7 @@ func checklistCommonWordsToCheckText(count int) string {
 	if count == 1 {
 		return "1 common word to check"
 	}
-	return fmt.Sprintf("%d common words to check", count)
+	return checklistCountText(count) + " common words to check"
 }
 
 // checklistMostCommonLinkText is the Checklist link's whole Most common figure:
@@ -856,7 +863,7 @@ func checklistWaitingText(count int) string {
 	if count == 1 {
 		return "1 word waiting"
 	}
-	return fmt.Sprintf("%d words waiting", count)
+	return checklistCountText(count) + " words waiting"
 }
 
 // checklistCheckedText is the Most common source's count of words answered
@@ -866,7 +873,7 @@ func checklistCheckedText(count int) string {
 	if count == 1 {
 		return "1 word checked"
 	}
-	return fmt.Sprintf("%d words checked", count)
+	return checklistCountText(count) + " words checked"
 }
 
 // checklistSkippedText says how many words a confirmation left untouched
