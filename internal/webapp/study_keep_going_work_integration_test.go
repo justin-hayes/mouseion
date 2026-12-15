@@ -18,11 +18,11 @@ func TestStudyKeepGoingWorkOnTheScaleLibrary(t *testing.T) {
 	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
-	// Make Today Done: answer its planned entries, and leave one Early review
-	// to score and explain.
-	s.gradeAll()
+	// Make Today Done: prepare the stream, answer its planned entries, and
+	// leave one Early review to score and explain.
 	s.seedEarlyReview("frueh", 5)
 	s.prepare("de")
+	s.gradeAll()
 
 	// measured 476 blocks
 	response := s.workRepeatablePage("the Keep going pull", 1_500, "/de/study/keep-going")

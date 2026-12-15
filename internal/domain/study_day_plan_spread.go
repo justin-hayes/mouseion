@@ -32,7 +32,7 @@ func SpreadStudyDayPlanItems(reviews, newWords, productionReviews, firstProducti
 	reviewIndex := 0
 	R, K := len(reviews), len(entries)
 	for j, entry := range entries {
-		gap := ((j+1)*R + K) / (K + 1) // rounded-up division gives the ceiling
+		gap := ((j+1)*R + K) / (K + 1) // ceiling division, denominator K+1
 		for reviewIndex < gap && reviewIndex < len(reviews) {
 			assign(reviews[reviewIndex])
 			reviewIndex++

@@ -140,19 +140,21 @@ func (p StudyDayPlan) ActiveNewWordIdentities() map[StudyItem]bool {
 }
 
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
-// incomplete entries only. An entry answered Again returns once the plan's
-// answer count reaches its ReturnsAfter, before fresh entries; eligible returns
-// come in threshold order, then plan position and ID. Otherwise the next fresh
-// entry is chosen from the plan's stored blend: recognition reviews by Today's
-// due and learn-ahead rules (in due order, which is their plan order), new
-// words in plan position order, and the earlier plan position between them.
-// When no fresh card can serve, the earliest pending return is taken at once
-// (ADR 0193 §4). A review outside the plan is never served, and an active
-// entry whose word is currently unanswerable (held, withdrawn, discarded,
-// re-introducing or context-replaced) is skipped so no unservable card is
-// shown. A new-word entry is served while it has no progress row yet or keeps
-// only an untouched one. A plan from another Study day is history and serves
-// nothing.
+// incomplete entries only. Plan members are keyed by kind and identity, so a
+// word's recognition and Production entries never stand in for each other. An
+// entry answered Again returns once the plan's answer count reaches its
+// ReturnsAfter, before fresh entries; eligible returns come in threshold order,
+// then plan position and ID. Otherwise the next fresh entry is chosen by
+// Today's due, learn-ahead and answerability rules over the plan's fresh
+// recognition members, compared by plan position with its fresh new-word and
+// Production entries. When no fresh card can serve, the earliest pending return
+// is taken at once (ADR 0193 §4). A review outside the plan is never served, and
+// an active entry whose word is currently unanswerable (held, withdrawn,
+// discarded, re-introducing or context-replaced) is skipped so no unservable
+// card is shown; a new-word entry is served while it has no progress row yet or
+// keeps only an untouched one, and a Production entry is served while its word
+// still meets the Production state conditions. A plan from another Study day is
+// history and serves nothing.
 func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.Time) (StudyDayPlanItem, bool) {
 	if plan.StudyDay != "" && plan.StudyDay != StudyDay(now) {
 		return StudyDayPlanItem{}, false
@@ -174,14 +176,25 @@ func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.
 }
 
 // nextFreshPlanItem picks the next fresh entry from the stored blend: today's
-// due and learn-ahead rules choose the recognition review, new words come in
-// plan order, and the earlier plan position wins between them.
-//
-//nolint:gocognit // choosing between the plan's review and new-word streams reads best in one pass.
+// due and learn-ahead rules choose the recognition review, new words and
+// Production entries come in plan order, and the earlier plan position wins
+// among them.
 func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
+	freshReviews, reviewByKey, freshEntries := freshPlanMembers(members)
+	best, hasBest := nextFreshReview(reviewByKey, freshReviews, now)
+	if entry, ok := earliestPlanMember(freshEntries); ok && (!hasBest || planMemberBefore(entry, best)) {
+		best, hasBest = entry, true
+	}
+	if !hasBest {
+		return StudyDayPlanItem{}, false
+	}
+	return best.item, true
+}
+
+func freshPlanMembers(members []planMember) ([]StudyProgress, map[StudyItem]planMember, []planMember) {
 	freshReviews := make([]StudyProgress, 0, len(members))
 	reviewByKey := make(map[StudyItem]planMember, len(members))
-	var freshNewWords []planMember
+	freshEntries := make([]planMember, 0, len(members))
 	for _, member := range members {
 		if member.item.ReturnsAfter != nil {
 			continue
@@ -191,33 +204,26 @@ func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, b
 			if !member.hasWord {
 				continue
 			}
-			key := planItemIdentity(member.word.StudyItem, planMemberLanguage(member))
+			key := planItemIdentity(member.word.StudyItem, member.language)
 			freshReviews = append(freshReviews, member.word)
 			reviewByKey[key] = member
-		case StudyDayPlanNewWord:
-			freshNewWords = append(freshNewWords, member)
-		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+		case StudyDayPlanNewWord, StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			freshEntries = append(freshEntries, member)
 		}
 	}
-	var best planMember
-	hasBest := false
-	if len(freshReviews) > 0 {
-		if selected, ok := NextStudyReview(freshReviews, now); ok {
-			if member, found := reviewByKey[planItemIdentity(selected.StudyItem, selected.Language)]; found {
-				best, hasBest = member, true
-			}
-		}
+	return freshReviews, reviewByKey, freshEntries
+}
+
+func nextFreshReview(reviewByKey map[StudyItem]planMember, freshReviews []StudyProgress, now time.Time) (planMember, bool) {
+	if len(freshReviews) == 0 {
+		return planMember{}, false
 	}
-	if len(freshNewWords) > 0 {
-		newWord, ok := earliestPlanMember(freshNewWords)
-		if ok && (!hasBest || planMemberBefore(newWord, best)) {
-			best, hasBest = newWord, true
-		}
+	selected, ok := NextStudyReview(freshReviews, now)
+	if !ok {
+		return planMember{}, false
 	}
-	if !hasBest {
-		return StudyDayPlanItem{}, false
-	}
-	return best.item, true
+	member, found := reviewByKey[planItemIdentity(selected.StudyItem, selected.Language)]
+	return member, found
 }
 
 func earliestPlanMember(members []planMember) (planMember, bool) {
@@ -258,11 +264,6 @@ type planMember struct {
 	index    int
 }
 
-// planMemberLanguage is the plan language a member was built under.
-func planMemberLanguage(member planMember) string {
-	return member.language
-}
-
 // planMembers returns the plan's active, answerable entries, keyed by kind and
 // identity.
 //
@@ -281,6 +282,11 @@ func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []p
 				continue
 			}
 			members = append(members, planMember{word: word, hasWord: true, item: entry, language: plan.Language, index: index})
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			if !found || !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+				continue
+			}
+			members = append(members, planMember{word: word, hasWord: true, item: entry, language: plan.Language, index: index})
 		case StudyDayPlanNewWord:
 			if found {
 				// A new-word entry is served fresh only while it has no progress
@@ -296,7 +302,6 @@ func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []p
 				}
 			}
 			members = append(members, planMember{word: word, hasWord: found, item: entry, language: plan.Language, index: index})
-		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
 		}
 	}
 	return members

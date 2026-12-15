@@ -896,7 +896,7 @@ func (s Study) ReviewIdiom(context.Context, string, domain.StudyProgress, time.T
 // word: a short sentence around its lemma, taken from the first occurrence
 // that resolves to the word under current evidence.
 func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) domain.StudyMaterialReadyContent {
-	source := fixtureStudyDefaultSource
+	source := s.fixtureStudySourceForLanguage(owner, identity.Language)
 	if refs, err := s.ListStudyOccurrences(context.Background(), owner, identity); err == nil && len(refs) > 0 {
 		source = refs[0]
 	}
@@ -918,6 +918,52 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 		SentenceTranslation:        "Here " + identity.CanonicalLemma + " stands in the sentence.",
 		SentenceTranslationTargets: []string{identity.CanonicalLemma},
 	}
+}
+
+// fixtureStudySourceForLanguage is an occurrence in a Book of the language,
+// so canned material lies in that language's Read text; with no Book it falls
+// back to the default German occurrence.
+func (s *Store) fixtureStudySourceForLanguage(owner, language string) domain.StudyOccurrenceRef {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fixtureStudySourceForLanguageLocked(owner, language)
+}
+
+// fixtureStudySourceForLanguageLocked is fixtureStudySourceForLanguage for a
+// caller holding s.mu.
+func (s *Store) fixtureStudySourceForLanguageLocked(owner, language string) domain.StudyOccurrenceRef {
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
+			continue
+		}
+		return domain.StudyOccurrenceRef{
+			BookID: book.BookID, AnalysisRunID: book.AnalysisRunID, CorpusID: book.CorpusID,
+			SentenceOrdinal: fixtureStudyDefaultSource.SentenceOrdinal, TokenOrdinal: fixtureStudyDefaultSource.TokenOrdinal,
+		}
+	}
+	return fixtureStudyDefaultSource
+}
+
+// SeedStudyLanguageBook gives a language a fixture Book with Read text when it
+// has none, so a browser fixture's seeded Study candidates have material
+// located in Read text.
+func (s *Store) SeedStudyLanguageBook(owner, language string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, book := range s.books {
+		if book.Source.OwnerID == owner && book.Source.Language == language && book.BookID != "" {
+			return
+		}
+	}
+	id := "fixture-study-book-" + language
+	s.books = append(s.books, domain.SourceMaterialSummary{
+		Source: domain.SourceMaterial{
+			ID: id + "-source", OwnerID: owner, Language: language, Title: "Study " + language,
+			MediaType: "text/plain",
+		},
+		BookID: id, BookTitle: "Study " + language, Signals: analyzedSignals,
+		AnalysisRunID: id + "-run", CorpusID: id + "-corpus",
+	})
 }
 
 // ListCorpusSentences reads no sentence but the separable-verb card's, which

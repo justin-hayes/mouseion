@@ -37,12 +37,16 @@ type studyProductionChoiceUndoView struct {
 // productionChoiceUndoPayload is the signed payload of a Production choice
 // undo token. UpdatedAt and PreviousChosenAt are exact RFC3339Nano times.
 type productionChoiceUndoPayload struct {
-	Owner            string `json:"owner"`
-	Language         string `json:"language"`
-	ID               string `json:"id"`
-	UpdatedAt        string `json:"updated_at"`
-	PreviousChoice   string `json:"previous_choice,omitempty"`
-	PreviousChosenAt string `json:"previous_chosen_at,omitempty"`
+	Owner                string `json:"owner"`
+	Language             string `json:"language"`
+	ID                   string `json:"id"`
+	UpdatedAt            string `json:"updated_at"`
+	PreviousChoice       string `json:"previous_choice,omitempty"`
+	PreviousChosenAt     string `json:"previous_chosen_at,omitempty"`
+	ItemKind             string `json:"item_kind,omitempty"`
+	CanonicalLemma       string `json:"canonical_lemma,omitempty"`
+	UPOS                 string `json:"upos,omitempty"`
+	LexicalDiscriminator string `json:"lexical_discriminator,omitempty"`
 }
 
 // studyProductionChoiceUndoKey returns the process-local key that signs undo
@@ -75,6 +79,12 @@ func (h *Handler) signStudyProductionChoiceUndo(owner, language string, change d
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
 		ID: change.Current.ID, UpdatedAt: change.Current.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		PreviousChoice: string(change.PreviousChoice),
+	}
+	if change.Current.CanonicalLemma != "" {
+		payload.ItemKind = change.Current.ItemKind.String()
+		payload.CanonicalLemma = change.Current.CanonicalLemma
+		payload.UPOS = string(change.Current.UPOS)
+		payload.LexicalDiscriminator = change.Current.LexicalDiscriminator
 	}
 	if change.PreviousChoice != "" {
 		payload.PreviousChosenAt = change.PreviousChosenAt.UTC().Format(time.RFC3339Nano)
@@ -147,6 +157,17 @@ func studyProductionUndoReceiptFromPayload(payload productionChoiceUndoPayload) 
 		return "", "", domain.StudyProductionChoiceReceipt{}, false
 	}
 	receipt = domain.StudyProductionChoiceReceipt{ID: payload.ID, ExpectedUpdatedAt: updatedAt}
+	if payload.CanonicalLemma != "" {
+		itemKind, kindOK := domain.ParseStudyItemKind(payload.ItemKind)
+		if !kindOK {
+			return "", "", domain.StudyProductionChoiceReceipt{}, false
+		}
+		receipt.StudyItem = domain.StudyItem{
+			ItemKind: itemKind, Language: canonicalization.NormalizeLanguage(payload.Language),
+			CanonicalLemma: payload.CanonicalLemma, UPOS: domain.UPOS(payload.UPOS),
+			LexicalDiscriminator: payload.LexicalDiscriminator,
+		}
+	}
 	if payload.PreviousChoice == "" {
 		if payload.PreviousChosenAt != "" {
 			return "", "", domain.StudyProductionChoiceReceipt{}, false
@@ -182,9 +203,11 @@ func (h *Handler) undoStudyProductionChoice(w http.ResponseWriter, r *http.Reque
 		redirect(w, r, studyProductionChoiceUndoBack(r, back))
 		return
 	}
-	err := h.services.Store.Study.UndoStudyProductionChoice(r.Context(), owner, language, receipt)
+	err := h.services.Store.Study.UndoStudyProductionChoice(r.Context(), owner, language, receipt, h.now())
 	switch {
-	case err == nil || errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
+	case err == nil:
+		redirect(w, r, studyProductionChoiceUndoBack(r, back))
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, studyProductionChoiceUndoBack(r, back))
 	default:
 		fail(w, err)

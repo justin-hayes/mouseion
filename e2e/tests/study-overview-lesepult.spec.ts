@@ -1,4 +1,5 @@
 import { expect, Page, signIn, test } from '../support/test';
+import { finishToday } from '../support/study';
 import { renderedTextContrast } from '../support/contrast';
 
 // The Lesepult Study overview (doc/design/redesign/designs/Study.dc.html and
@@ -63,7 +64,7 @@ test('choosing a Study status posts the form and the card shows it', async ({ pa
   await expect(page.locator('#study-status-notice')).toHaveText('German is now Maintaining.');
   await expect(card(page, 'de').getByRole('group', { name: 'German Study status: Maintaining' })).toBeVisible();
   await expect(card(page, 'de').getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText('none');
+  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText(/\d+ words?/);
   await expectNoPageOverflow(page);
 });
 
@@ -87,6 +88,8 @@ test('the done state names the next Study day once nothing is left to study', as
   await signIn(page);
   await acquireAll(page);
   await expect(page.locator('#study-overview-done')).toHaveCount(0);
+  await finishToday(page);
+  await page.goto('/study');
   for (const language of ['de', 'it', 'fr', 'grc']) await choose(page, language, 'Maintaining');
   const done = page.locator('#study-overview-done');
   await expect(done.getByRole('heading', { name: "You're done for today" })).toBeVisible();

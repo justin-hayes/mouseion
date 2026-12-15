@@ -8,12 +8,12 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// The fixture server for this spec has the usual three new words on offer and
-// is shared by the tests of this file, which may run in any order. Every test
-// sets up its own state with openRevealedCard: it takes the batch when it is
-// still on offer and reveals the answer of the card that is due. The reports of
-// one test never use up what another needs: a test reports at most one word, and
-// only the Wrong-word test leaves a word held.
+// The fixture server for this spec seeds extra new words for its tests and is
+// shared by the tests of this file. Every test sets up its own state with
+// openRevealedCard, which reveals the answer of the card that is due. A report
+// takes its word's plan entry out of Today and does not put it back, so each
+// test reports at most one word and the fixture has enough planned words for
+// every test.
 async function openRevealedCard(page: Page) {
   await page.goto('/de/study');
   await page.getByRole('button', { name: 'Show answer' }).click();
@@ -60,7 +60,7 @@ test.describe('Study reports', () => {
     await expect(page).toHaveURL(/\/study\/reports\/[^/]+\/remediation$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Repair a reported word' })).toBeVisible();
     await expect(page.locator('.study-remediation')).toContainText('The highlighted word is another word here.');
-    await expect(page.locator('.study-remediation .reading-text')).toHaveCount(1);
+    await expect(page.locator('.study-remediation > .reading-text')).toHaveCount(1);
     // The Current reading's Book is repaired like any other; the preview and
     // confirmation are covered over HTTP against Postgres.
     await expect(page.getByRole('button', { name: 'Preview correction' })).toBeVisible();
@@ -115,9 +115,10 @@ test.describe('Study reports', () => {
 
     await page.locator('#study-reported-undo').click();
 
-    // The report has ended and the reported word's card is back.
+    // The report has ended and its plan entry stays removed, so the next
+    // planned card is served instead of the reported one.
     await expect(page.locator('#study-reported')).toHaveCount(0);
-    await expect(page.locator('#study-headword')).toHaveText(reported);
+    await expect(page.locator('#study-headword')).not.toHaveText(reported);
   });
 
   test('a card with Report open fits a phone viewport and keeps its controls reachable', async ({ page }) => {

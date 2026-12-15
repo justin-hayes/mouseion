@@ -65,7 +65,7 @@ test('the sections are a bottom tab bar below 768px and in the header from 768px
   expect(bar.y + bar.height).toBeCloseTo(800, 0);
 
   const links = tabBar(page).getByRole('link');
-  await expect(links).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+  await expect(links).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
   await expect(tabBar(page).locator('[aria-current="page"]')).toHaveCount(1);
   await expect(links.nth(2)).toHaveAttribute('aria-current', 'page');
   const boxes = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
@@ -107,7 +107,7 @@ test('the current tab follows the page, and sub-pages keep Reading or none curre
     const marked = tabBar(page).locator('[aria-current="page"]');
     if (current) {
       await expect(marked, path).toHaveCount(1);
-      await expect(marked, path).toHaveText(current);
+      await expect(marked, path).toHaveText(current === 'Study' ? /^Study(?: \d+)?$/ : current);
     } else {
       await expect(marked, path).toHaveCount(0);
     }
@@ -129,7 +129,7 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   }
   expect(order[0]).toBe('Skip to main content');
   expect(order[1]).toMatch(/^Mouseion/);
-  expect(order.slice(2, 6)).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
+  expect(order.slice(2, 6).map(text => text.replace(/^Study(?:, .*)?$/, 'Study'))).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
   expect(order[6]).toMatch(/^Background activity:/);
   expect(order[7]).toBe('Account: fixture-learner');
 

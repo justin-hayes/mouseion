@@ -1,5 +1,4 @@
 import { expect, Page, test } from '../support/test';
-import { finishToday } from '../support/study';
 
 async function signIn(page: Page) {
   await page.goto('/login');

@@ -53,6 +53,11 @@ type StudyProductionGradeRecord struct {
 	After           StudyMemory
 	ContextKind     ReviewContextKind
 	ReviewContextID string
+	// PlanID, PlanItemID and PlanItemKind name the daily plan Production entry
+	// this answer completes or counts, empty for an answer outside the plan.
+	PlanID       string
+	PlanItemID   string
+	PlanItemKind StudyDayPlanItemKind
 }
 
 // StudyProductionSentence is one sentence a Production card may show: the
@@ -151,6 +156,9 @@ type StudyProductionChoiceReceipt struct {
 	ExpectedUpdatedAt time.Time
 	PreviousChoice    StudyProductionChoice
 	PreviousChosenAt  time.Time
+	// StudyItem is the word the choice belongs to, carried so a same-day choice
+	// undo can restore the word's ineligible Production plan entry.
+	StudyItem StudyItem
 }
 
 // StudyProductionEligibility is the word's current Production circumstances:

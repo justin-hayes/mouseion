@@ -1861,6 +1861,16 @@ type Querier interface {
 	// the Book's current analysis. The sentence, Gloss and translation are kept. A
 	// target occurrence the word already has a context for keeps the earlier row.
 	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
+	// Tombstones every active incomplete Production plan entry for one word and
+	// Study day with reason ineligible, without moving its position or faking a
+	// grade.
+	RemoveIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RemoveIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Pausing removes today's unshown Production entries with reason status;
+	// cards already shown remain active and answerable.
+	RemoveStatusStudyDayPlanProductionItems(ctx context.Context, arg RemoveStatusStudyDayPlanProductionItemsParams) (int64, error)
+	// Removes one active incomplete plan entry with its reason, keeping its
+	// position and writing no grade.
+	RemoveStudyDayPlanItem(ctx context.Context, arg RemoveStudyDayPlanItemParams) (int64, error)
 	// Marks a word's active entries in a day's plan as removed for a reason (§7).
 	// Completed entries are history and stay as they are; a removed entry is not
 	// marked again.
@@ -1889,6 +1899,12 @@ type Querier interface {
 	// open Wrong-word report, or whose material is not ready and current, returns
 	// no row.
 	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
+	// Clears an ineligible Production tombstone on the same Study day when the
+	// word is eligible again (choice undo).
+	RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Restores one removed active plan entry, used when a status change or choice
+	// undo makes it eligible again.
+	RestoreStudyDayPlanItem(ctx context.Context, arg RestoreStudyDayPlanItemParams) (int64, error)
 	// Clears the removal of a word's entries removed for one reason in a day's
 	// plan, for a same-day undo (§7). Entries completed or removed for another
 	// reason stay as they are.

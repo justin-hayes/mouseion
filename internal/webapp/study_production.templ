@@ -64,6 +64,10 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.ContextID != "" {
 					<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
 				}
+				if view.Production.PlanItemID != "" {
+					<input type="hidden" name="plan_item" value={ view.Production.PlanItemID }/>
+					<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
+				}
 				@studyVisitFields(view)
 			}
 		}
@@ -77,19 +81,26 @@ templ studyProductionTarget(text string, showAnswer bool) {
 	<span class="study-card__blank" data-study-replaced hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
 }
 
-// studyProductionGradeForm answers a Production card. It names the word and the
-// production rep count shown, so a repeated tap grades once, and carries the
-// Keep going marker, so the answer returns there.
+// studyProductionGradeForm answers a Production card. It names the word, the
+// production rep count shown and the material/context identity, so a repeated
+// or stale tap grades once; a Today plan card also carries its plan entry.
 templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, label, hint, variant string) {
 	<form method="post" action="/study/production/grades">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
+		if view.Production.MaterialID != "" {
+			<input type="hidden" name="material" value={ view.Production.MaterialID }/>
+		}
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.Reps) }/>
 		<input type="hidden" name="grade" value={ grade }/>
 		<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
 		if view.Production.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+		}
+		if view.Production.PlanItemID != "" {
+			<input type="hidden" name="plan_item" value={ view.Production.PlanItemID }/>
+			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 		}
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)

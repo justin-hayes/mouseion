@@ -83,6 +83,11 @@ func (s *Store) SeedMatureEarlyReviewWord(owner string, identity domain.StudyIte
 func (s *Store) ListStudyProduction(_ context.Context, owner, language string) ([]domain.ProductionProgress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.listStudyProductionLocked(owner, language), nil
+}
+
+// listStudyProductionLocked is ListStudyProduction for a caller holding s.mu.
+func (s *Store) listStudyProductionLocked(owner, language string) []domain.ProductionProgress {
 	progress := make([]domain.ProductionProgress, 0, len(s.studyProduction))
 	for _, item := range s.studyProduction {
 		word := s.studyProgressByIDLocked(owner, item.ProgressID)
@@ -97,7 +102,7 @@ func (s *Store) ListStudyProduction(_ context.Context, owner, language string) (
 		}
 		return progress[i].ID < progress[j].ID
 	})
-	return progress, nil
+	return progress
 }
 
 // RecordStudyProductionGrade stores one graded production review: the log row
@@ -106,18 +111,9 @@ func (s *Store) ListStudyProduction(_ context.Context, owner, language string) (
 // domain.ErrNotFound means the word is not the learner's. It never writes Study
 // progress or the review log.
 func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, record domain.StudyProductionGradeRecord) error {
-	if _, ok := domain.ParseStudyGrade(string(record.Grade)); !ok {
-		return fmt.Errorf("record study production grade: unknown grade %q", record.Grade)
-	}
-	kind := record.ContextKind
-	if kind == "" {
-		kind = domain.ReviewContextIntroducing
-	}
-	if kind != domain.ReviewContextIntroducing && kind != domain.ReviewContextReview {
-		return fmt.Errorf("record study production grade: unknown context kind %q", kind)
-	}
-	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
-		return fmt.Errorf("record study production grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
+	kind, err := validateStudyProductionGradeRecord(record)
+	if err != nil {
+		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -131,25 +127,34 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 	if kind == domain.ReviewContextReview && !s.productionContextLocked(owner, record.ProgressID, record.ReviewContextID) {
 		return domain.ErrStudyStale
 	}
-	before := domain.NewProductionMemory(record.ReviewedAt)
-	production := s.studyProductionByWordLocked(owner, record.ProgressID)
-	if production == nil {
-		if record.ExpectedReps != 0 {
-			return domain.ErrStudyStale
-		}
-		s.studyProductionSeq++
-		s.studyProduction = append(s.studyProduction, domain.ProductionProgress{
-			ID: fmt.Sprintf("fixture-study-production-%d", s.studyProductionSeq), OwnerID: owner,
-			ProgressID: record.ProgressID, Memory: record.After,
-			CreatedAt: record.ReviewedAt.UTC(), UpdatedAt: record.ReviewedAt.UTC(),
-		})
-	} else {
-		if production.Memory.Reps != record.ExpectedReps {
-			return domain.ErrStudyStale
-		}
-		before = production.Memory
-		production.Memory = record.After
-		production.UpdatedAt = record.ReviewedAt.UTC()
+	return s.applyStudyProductionGradeLocked(owner, word, record, kind)
+}
+
+func validateStudyProductionGradeRecord(record domain.StudyProductionGradeRecord) (domain.ReviewContextKind, error) {
+	if _, ok := domain.ParseStudyGrade(string(record.Grade)); !ok {
+		return "", fmt.Errorf("record study production grade: unknown grade %q", record.Grade)
+	}
+	kind := record.ContextKind
+	if kind == "" {
+		kind = domain.ReviewContextIntroducing
+	}
+	if kind != domain.ReviewContextIntroducing && kind != domain.ReviewContextReview {
+		return "", fmt.Errorf("record study production grade: unknown context kind %q", kind)
+	}
+	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
+		return "", fmt.Errorf("record study production grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
+	}
+	return kind, nil
+}
+
+func (s *Store) applyStudyProductionGradeLocked(owner string, word *domain.StudyProgress, record domain.StudyProductionGradeRecord, kind domain.ReviewContextKind) error {
+	plan, planItem, planStale := s.studyDayPlanProductionAnswerTargetLocked(owner, *word, record)
+	if planStale {
+		return domain.ErrStudyStale
+	}
+	before, err := s.storeProductionMemoryLocked(owner, record)
+	if err != nil {
+		return err
 	}
 	stored := s.studyProductionByWordLocked(owner, record.ProgressID)
 	s.studyProductionLog = append(s.studyProductionLog, domain.StudyProductionReviewLog{
@@ -158,7 +163,46 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: before, After: record.After,
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})
+	applyStudyProductionPlanAnswer(plan, planItem, record)
 	return nil
+}
+
+func (s *Store) storeProductionMemoryLocked(owner string, record domain.StudyProductionGradeRecord) (domain.StudyMemory, error) {
+	before := domain.NewProductionMemory(record.ReviewedAt)
+	production := s.studyProductionByWordLocked(owner, record.ProgressID)
+	if production == nil {
+		if record.ExpectedReps != 0 {
+			return domain.StudyMemory{}, domain.ErrStudyStale
+		}
+		s.studyProductionSeq++
+		s.studyProduction = append(s.studyProduction, domain.ProductionProgress{
+			ID: fmt.Sprintf("fixture-study-production-%d", s.studyProductionSeq), OwnerID: owner,
+			ProgressID: record.ProgressID, Memory: record.After,
+			CreatedAt: record.ReviewedAt.UTC(), UpdatedAt: record.ReviewedAt.UTC(),
+		})
+		return before, nil
+	}
+	if production.Memory.Reps != record.ExpectedReps {
+		return domain.StudyMemory{}, domain.ErrStudyStale
+	}
+	before = production.Memory
+	production.Memory = record.After
+	production.UpdatedAt = record.ReviewedAt.UTC()
+	return before, nil
+}
+
+func applyStudyProductionPlanAnswer(plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyProductionGradeRecord) {
+	if plan == nil {
+		return
+	}
+	plan.AnswerCount++
+	if record.Grade == domain.StudyGradeGotIt {
+		planItem.CompletedAt = record.ReviewedAt.UTC()
+		planItem.ReturnsAfter = nil
+		return
+	}
+	returnsAfter := plan.AnswerCount + domain.AgainGap
+	planItem.ReturnsAfter = &returnsAfter
 }
 
 // ListStudyProductionReviewLog returns a Production progress's graded reviews,

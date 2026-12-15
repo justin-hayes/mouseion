@@ -47,6 +47,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Again, Got it and Already known", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "active planned new words reserve their word from a Primer session start and Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
+		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 	}
 }
 
@@ -282,7 +283,7 @@ func studyDayPlanMakeScenario(t *testing.T, h Harness) {
 	}
 	require.Len(t, first.Items, 2)
 	assert.Equal(t, []string{"buch", "haus"}, []string{first.Items[0].Item.CanonicalLemma, first.Items[1].Item.CanonicalLemma}, "due order; ties break on identity")
-	assert.Equal(t, []int64{0, 1 << 32}, []int64{first.Items[0].Position, first.Items[1].Position}, "initial sparse positions leave room for a later re-spread")
+	assert.Equal(t, []int64{0, int64(1) << 32}, []int64{first.Items[0].Position, first.Items[1].Position}, "positions are sparse from creation")
 	for _, item := range first.Items {
 		assert.Equal(t, first.ID, item.PlanID)
 		assert.Equal(t, domain.StudyDayPlanReview, item.Kind)

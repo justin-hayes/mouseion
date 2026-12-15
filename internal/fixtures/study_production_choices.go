@@ -69,6 +69,9 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 		}
 		item.UpdatedAt = updated
 		s.setStudyProductionChoiceActionLocked(item.ID)
+		if choice == domain.StudyProductionExclude {
+			s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt)
+		}
 		change.Current, change.Changed = *item, true
 		return change, nil
 	}
@@ -80,6 +83,9 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 	}
 	s.studyProductionChoices = append(s.studyProductionChoices, item)
 	s.setStudyProductionChoiceActionLocked(item.ID)
+	if choice == domain.StudyProductionExclude {
+		s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt)
+	}
 	return domain.StudyProductionChoiceChange{Current: item, Changed: true}, nil
 }
 
@@ -115,7 +121,7 @@ func (s *Store) StudyProductionChoiceUndoable(_ context.Context, owner, language
 // and advancing updated_at; no previous choice deletes the row. A missing or
 // foreign row is ErrNotFound; a stale or superseded receipt is
 // ErrStudyStale.
-func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
@@ -134,17 +140,47 @@ func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language str
 		s.studyProductionReviewSinceLocked(owner, language, record.UpdatedAt) {
 		return domain.ErrStudyStale
 	}
+	excludedAt, identity := record.ChosenAt, record.StudyItem
 	if receipt.PreviousChoice == "" {
 		s.studyProductionChoices = append(s.studyProductionChoices[:index], s.studyProductionChoices[index+1:]...)
 		delete(s.studyProductionChoiceActions, receipt.ID)
-		return nil
+	} else {
+		record.Choice = receipt.PreviousChoice
+		record.ChosenAt = receipt.PreviousChosenAt.UTC()
+		record.UpdatedAt = record.UpdatedAt.Add(time.Microsecond)
+		delete(s.studyProductionChoiceActions, receipt.ID)
 	}
-	updated := record.UpdatedAt.Add(time.Microsecond)
-	record.Choice = receipt.PreviousChoice
-	record.ChosenAt = receipt.PreviousChosenAt.UTC()
-	record.UpdatedAt = updated
-	delete(s.studyProductionChoiceActions, receipt.ID)
+	if domain.SameStudyDay(excludedAt, now) {
+		s.restoreEligibleIneligibleProductionPlanItemsLocked(owner, language, identity, now)
+	}
 	return nil
+}
+
+// restoreEligibleIneligibleProductionPlanItemsLocked clears the word's
+// ineligible Production tombstones in the current Study day's plan when the
+// restored choice makes it practise production and it still has a usable
+// Production sentence. The caller holds s.mu.
+func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, language string, identity domain.StudyItem, now time.Time) {
+	progress := s.listStudyProgressLocked(owner, language)
+	var word *domain.StudyProgress
+	for i := range progress {
+		if planItemIdentity(progress[i].StudyItem) == planItemIdentity(identity) {
+			word = &progress[i]
+			break
+		}
+	}
+	if word == nil {
+		return
+	}
+	reads := s.readProductionPlanInputsLocked(owner, language, []domain.StudyProgress{*word})
+	eligibility := domain.StudyProductionEligibility{
+		FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
+		Choice:        reads.choices[word.StudyItem],
+	}
+	if !domain.StudyProductionEligible(*word, eligibility) || !fixtureHasUsableProductionSentence(reads, *word) {
+		return
+	}
+	s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), word.StudyItem)
 }
 
 // studyProductionChoiceForItemLocked is the learner's stored choice for a

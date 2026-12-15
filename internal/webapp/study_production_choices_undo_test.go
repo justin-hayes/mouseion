@@ -302,11 +302,11 @@ func (s *productionChoiceUndoErrorStore) StudyProductionChoiceUndoable(ctx conte
 	return s.StudyStore.StudyProductionChoiceUndoable(ctx, owner, language, receipt)
 }
 
-func (s *productionChoiceUndoErrorStore) UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+func (s *productionChoiceUndoErrorStore) UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
 	if s.undoErr != nil {
 		return s.undoErr
 	}
-	return s.StudyStore.UndoStudyProductionChoice(ctx, owner, language, receipt)
+	return s.StudyStore.UndoStudyProductionChoice(ctx, owner, language, receipt, now)
 }
 
 // TestStudyProductionChoiceUndoOfferLoadsAndRefuses checks the Undo offer names

@@ -63,7 +63,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.getByRole('link', { name: 'Mouseion' })).toBeFocused();
     for (const name of ['Reading', 'Study', 'Corpus', 'Catalog']) {
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+      await expect(page.getByRole('link', { name: name === 'Study' ? /^Study/ : name, exact: name !== 'Study' })).toBeFocused();
     }
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Study language')).toBeFocused();
@@ -86,7 +86,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(page.locator('.skip-link')).toBeFocused();
     await page.keyboard.press('Tab');
     for (const name of ['Mouseion', 'Reading', 'Study', 'Corpus', 'Catalog']) {
-      await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+      await expect(page.getByRole('link', { name: name === 'Study' ? /^Study/ : name, exact: name !== 'Study' })).toBeFocused();
       if (name !== 'Catalog') await page.keyboard.press('Tab');
     }
     await page.keyboard.press('Tab');

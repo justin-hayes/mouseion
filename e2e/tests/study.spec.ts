@@ -26,9 +26,9 @@ test.describe('Study', () => {
   test('marks the Study tab as the current destination', async ({ page }) => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-    await navigation.getByRole('link', { name: 'Study', exact: true }).click();
+    await navigation.getByRole('link', { name: /^Study/ }).click();
     await expect(page).toHaveURL(url => url.pathname === "/study");
-    await expect(navigation.getByRole('link', { name: 'Study', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(navigation.getByRole('link', { name: /^Study/ })).toHaveAttribute('aria-current', 'page');
     await expect(navigation.getByRole('link', { name: 'Reading', exact: true })).not.toHaveAttribute('aria-current', 'page');
   });
 

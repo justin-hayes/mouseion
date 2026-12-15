@@ -49,7 +49,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
-			@StudyStatusLine(view)
 			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
@@ -70,6 +69,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 // Today, and the source notices. The Study session keeps them at its foot,
 // under the card.
 templ studyTodayDetails(csrf string, view studyPageView) {
+	@StudyStatusLine(view)
 	<section class="study-preparation" aria-labelledby="study-preparation-heading">
 		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
 		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>

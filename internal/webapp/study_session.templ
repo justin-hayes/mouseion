@@ -36,6 +36,8 @@ templ StudySession(csrf string, view studyPageView) {
 		}
 		if view.Reported != nil {
 			@StudyReportedCard(csrf, view)
+		} else if view.Production != nil {
+			@StudyProductionCard(csrf, view)
 		} else {
 			@StudyCard(csrf, view)
 		}
