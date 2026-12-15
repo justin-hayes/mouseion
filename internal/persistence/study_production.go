@@ -88,49 +88,20 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 }
 
 // answerStudyProductionPlanItemTx records one committed Production answer on
-// the plan entry in the caller's transaction, after the word's progress,
-// choice and Production row are locked and the plan row is locked next. Got
-// it completes the entry and clears its Again gap; Again sets the answer count
-// after which it returns. A removed, completed, foreign or mismatched entry is
-// stale, rolling back the Production grade too.
+// the plan entry in the caller's transaction through the shared plan-answer
+// transaction after the progress, choice and Production row are locked and the
+// plan row is locked next. Got it completes the entry and clears its Again
+// gap; Again sets the answer count after which it returns. A removed,
+// completed, foreign or mismatched entry is stale, rolling back the Production
+// grade too.
 func answerStudyProductionPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyProductionGradeRecord, day pgtype.Date) error {
-	if !validUUID(record.PlanID) || !validUUID(record.PlanItemID) {
-		return domain.ErrStudyStale
-	}
 	if record.PlanItemKind != domain.StudyDayPlanProductionReview && record.PlanItemKind != domain.StudyDayPlanFirstProduction {
 		return domain.ErrStudyStale
 	}
-	locked, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: record.PlanID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrStudyStale
-	} else if err != nil {
-		return fmt.Errorf("lock study day plan: %w", err)
-	}
-	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay || locked.Language != before.Language {
-		return domain.ErrStudyStale
-	}
-	complete := record.Grade == domain.StudyGradeGotIt
-	returnsAfter := 0
-	if !complete {
-		returnsAfter = int(locked.AnswerCount) + 1 + domain.StudyDayPlanAgainGap
-	}
-	rows, err := q.AnswerStudyProductionPlanItem(ctx, sqlcgen.AnswerStudyProductionPlanItemParams{
-		Complete: complete, AnsweredAt: record.ReviewedAt.UTC(), ReturnsAfter: returnsAfter,
-		Owner: owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
-		Kind: string(record.PlanItemKind), ItemKind: before.ItemKind.String(),
-		CanonicalLemma: before.CanonicalLemma, Upos: string(before.UPOS),
-		LexicalDiscriminator: before.LexicalDiscriminator,
-	})
-	if err != nil {
-		return fmt.Errorf("answer study production plan item: %w", err)
-	}
-	if rows == 0 {
-		return domain.ErrStudyStale
-	}
-	if err := q.IncrementStudyDayPlanAnswers(ctx, sqlcgen.IncrementStudyDayPlanAnswersParams{Owner: owner, ID: record.PlanID}); err != nil {
-		return fmt.Errorf("increment study day plan answers: %w", err)
-	}
-	return nil
+	return answerStudyDayPlanItemTx(ctx, q, owner, before, domain.StudyGradeRecord{
+		PlanID: record.PlanID, PlanItemID: record.PlanItemID, PlanItemKind: record.PlanItemKind,
+		Grade: record.Grade, ReviewedAt: record.ReviewedAt, StudyDay: record.StudyDay,
+	}, day)
 }
 
 // requireProductionChoiceAllowsGrade rechecks the word's latest Production

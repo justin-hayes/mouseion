@@ -51,9 +51,11 @@ type Querier interface {
 	// including the digest the run is identified by.
 	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
 	// Records one committed answer on an active plan entry: Got it stamps
-	// completed_at; Again leaves it incomplete. The entry must belong to a plan for
-	// the answer's Study day and match the graded word's identity and kind, so an
-	// old form never updates yesterday's entry.
+	// completed_at and clears any return threshold; Again leaves it incomplete and
+	// sets returns_after to the post-increment plan answer count plus AgainGap, the
+	// answer count at which it returns. The entry must belong to a plan for the
+	// answer's Study day and match the graded word's identity and kind, so an old
+	// form never updates yesterday's entry.
 	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
@@ -62,11 +64,6 @@ type Querier interface {
 	// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
 	// ADR 0191 §6).
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
-	// Records one committed answer on an active Production plan entry: Got it
-	// completes it and clears the Again gap; Again leaves it incomplete and sets
-	// the answer count after which it returns. The entry must belong to a plan for
-	// the answer's Study day and match the word's identity and kind.
-	AnswerStudyProductionPlanItem(ctx context.Context, arg AnswerStudyProductionPlanItemParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
 	// sentence came from. A context is written only when it belongs to the word.

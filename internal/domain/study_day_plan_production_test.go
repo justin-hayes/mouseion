@@ -262,9 +262,9 @@ func TestNextStudyDayPlanItemKeepsRecognitionAndProductionEntriesApart(t *testin
 	plan.Items[0].CompletedAt = time.Time{}
 	returned, ok := NextStudyDayPlanItem(plan, []StudyProgress{haus, buch}, now)
 	require.True(t, ok)
-	assert.Equal(t, StudyDayPlanReview, returned.Kind, "at the gap's end plan order decides")
-	plan.Items[0].CompletedAt = now
+	assert.Equal(t, StudyDayPlanProductionReview, returned.Kind, "an eligible return comes before fresh entries")
+	plan.Items[1].CompletedAt = now
 	returned, ok = NextStudyDayPlanItem(plan, []StudyProgress{haus, buch}, now)
 	require.True(t, ok)
-	assert.Equal(t, StudyDayPlanProductionReview, returned.Kind, "the Production entry returns after five further answers")
+	assert.Equal(t, StudyDayPlanReview, returned.Kind, "then the fresh recognition entry is served")
 }

@@ -54,13 +54,18 @@ UPDATE study_day_plan_item
 
 -- name: AnswerStudyDayPlanItem :execrows
 -- Records one committed answer on an active plan entry: Got it stamps
--- completed_at; Again leaves it incomplete. The entry must belong to a plan for
--- the answer's Study day and match the graded word's identity and kind, so an
--- old form never updates yesterday's entry.
+-- completed_at and clears any return threshold; Again leaves it incomplete and
+-- sets returns_after to the post-increment plan answer count plus AgainGap, the
+-- answer count at which it returns. The entry must belong to a plan for the
+-- answer's Study day and match the graded word's identity and kind, so an old
+-- form never updates yesterday's entry.
 UPDATE study_day_plan_item i
    SET completed_at = CASE WHEN sqlc.arg('complete')::boolean
                            THEN COALESCE(i.completed_at, sqlc.arg('answered_at')::timestamptz)
-                           ELSE i.completed_at END
+                           ELSE i.completed_at END,
+       returns_after = CASE WHEN sqlc.arg('complete')::boolean
+                            THEN NULL
+                            ELSE p.answer_count + 1 + sqlc.arg('again_gap')::integer END
   FROM study_day_plan p
  WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
    AND i.owner_id = sqlc.arg('owner') AND i.plan_id = sqlc.arg('plan')::uuid AND i.id = sqlc.arg('item')::uuid
@@ -77,29 +82,6 @@ UPDATE study_day_plan_item i
 UPDATE study_day_plan
    SET answer_count = answer_count + 1
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
-
--- name: AnswerStudyProductionPlanItem :execrows
--- Records one committed answer on an active Production plan entry: Got it
--- completes it and clears the Again gap; Again leaves it incomplete and sets
--- the answer count after which it returns. The entry must belong to a plan for
--- the answer's Study day and match the word's identity and kind.
-UPDATE study_day_plan_item i
-   SET completed_at = CASE WHEN sqlc.arg('complete')::boolean
-                           THEN COALESCE(i.completed_at, sqlc.arg('answered_at')::timestamptz)
-                           ELSE i.completed_at END,
-       returns_after = CASE WHEN sqlc.arg('complete')::boolean
-                            THEN NULL
-                            ELSE sqlc.arg('returns_after')::integer END
-  FROM study_day_plan p
- WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
-   AND i.owner_id = sqlc.arg('owner') AND i.plan_id = sqlc.arg('plan')::uuid AND i.id = sqlc.arg('item')::uuid
-   AND p.study_day = sqlc.arg('study_day')::date
-   AND i.kind = sqlc.arg('kind')::text
-   AND i.item_kind = sqlc.arg('item_kind')::text
-   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
-   AND i.upos = sqlc.arg('upos')::text
-   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
-   AND i.removed_at IS NULL AND i.completed_at IS NULL;
 
 -- name: RemoveIneligibleStudyDayPlanProductionItems :execrows
 -- Tombstones every active incomplete Production plan entry for one word and

@@ -9,6 +9,10 @@ import (
 // §3, §11).
 type StudyDayPlanItemKind string
 
+// AgainGap is how many further answers in the session an entry answered Again
+// waits before it returns to the session (ADR 0193 §4).
+const AgainGap = 5
+
 const (
 	// StudyDayPlanReview is a recognition review due at the start of the Study
 	// day.
@@ -69,7 +73,8 @@ type StudyDayPlanItem struct {
 	RemovedAt   time.Time
 	// RemovedReason says why the entry left the plan, empty while active.
 	RemovedReason StudyDayPlanRemovalReason
-	// ReturnsAfter is reserved for §4's Again gap; nil until set.
+	// ReturnsAfter is the plan's answer count at which an entry answered Again
+	// returns; nil while fresh and after completion.
 	ReturnsAfter *int
 }
 
@@ -106,110 +111,176 @@ func PlanStudyDayReviews(progress []StudyProgress, dayStart time.Time) []StudyDa
 }
 
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
-// incomplete entries only, reusing Today's due, learn-ahead and answerability
-// rules for recognition entries and the plan's order for Production entries.
-// Plan members are keyed by kind and identity, so a word's recognition and
-// Production entries never stand in for each other. A review outside the plan
-// is never served. An active recognition entry whose word is currently
-// unanswerable (held, withdrawn, discarded, re-introducing or context-replaced)
-// is skipped so no unservable card is shown; a Production entry is served while
-// its word still meets the Production state conditions. A Production entry
-// answered Again waits for its ReturnsAfter answer count unless no other card
-// is left. A plan from another Study day is history and serves nothing.
+// incomplete entries only. Plan members are keyed by kind and identity, so a
+// word's recognition and Production entries never stand in for each other. An
+// entry answered Again returns once the plan's answer count reaches its
+// ReturnsAfter, before fresh entries; eligible returns come in threshold order,
+// then plan position and ID. Otherwise the next fresh entry is chosen by
+// Today's due, learn-ahead and answerability rules over the plan's fresh
+// recognition members, compared by plan position with its fresh Production
+// entries. When no fresh card can serve, the earliest pending return is taken
+// at once (ADR 0193 §4). A review outside the plan is never served, and an
+// active entry whose word is currently unanswerable (held, withdrawn,
+// discarded, re-introducing or context-replaced) is skipped so no unservable
+// card is shown; a Production entry is served while its word still meets the
+// Production state conditions. A plan from another Study day is history and
+// serves nothing.
 func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.Time) (StudyDayPlanItem, bool) {
 	if plan.StudyDay != "" && plan.StudyDay != StudyDay(now) {
 		return StudyDayPlanItem{}, false
 	}
+	members := planMembers(plan, progress, now)
+	if len(members) == 0 {
+		return StudyDayPlanItem{}, false
+	}
+	if item, ok := nextReturningPlanItem(members, plan.AnswerCount, true); ok {
+		return planItemWithLanguage(item, plan), true
+	}
+	if item, ok := nextFreshPlanItem(members, now); ok {
+		return planItemWithLanguage(item, plan), true
+	}
+	if item, ok := nextReturningPlanItem(members, plan.AnswerCount, false); ok {
+		return planItemWithLanguage(item, plan), true
+	}
+	return StudyDayPlanItem{}, false
+}
+
+// planMember is one active answerable entry of the plan with its word's
+// progress and its place in the plan's item list.
+type planMember struct {
+	word  StudyProgress
+	item  StudyDayPlanItem
+	index int
+}
+
+// planMembers returns the plan's active, answerable entries with their
+// progress, keyed by kind and identity.
+func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []planMember {
 	byIdentity := progressByPlanIdentity(progress)
-	reviewMembers := make([]StudyProgress, 0, len(plan.Items))
-	reviewItems := make(map[studyDayPlanMemberKey]studyDayPlanCandidate, len(plan.Items))
-	var production, blocked []studyDayPlanCandidate
+	members := make([]planMember, 0, len(plan.Items))
 	for index, entry := range plan.Items {
 		if !entry.CompletedAt.IsZero() || !entry.RemovedAt.IsZero() {
 			continue
 		}
-		key := studyDayPlanMemberKey{Kind: entry.Kind, Item: planItemIdentity(entry.Item)}
-		word, ok := byIdentity[key.Item]
+		identity := planItemIdentity(entry.Item)
+		word, ok := byIdentity[identity]
 		if !ok {
 			continue
 		}
-		candidate := studyDayPlanCandidate{entry: entry, index: index}
 		switch entry.Kind {
 		case StudyDayPlanReview:
 			if studyCardExcluded(word, now) {
 				continue
 			}
-			reviewMembers = append(reviewMembers, word)
-			reviewItems[key] = candidate
 		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
 			if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
 				continue
 			}
-			if productionGapOpen(plan, entry) {
-				production = append(production, candidate)
-			} else {
-				blocked = append(blocked, candidate)
+		default:
+			continue
+		}
+		members = append(members, planMember{word: word, item: entry, index: index})
+	}
+	return members
+}
+
+// nextFreshPlanItem picks the next fresh entry: recognition entries by Today's
+// due and learn-ahead rules, Production entries in plan order, choosing the
+// earlier plan position between the two.
+func nextFreshPlanItem(members []planMember, now time.Time) (StudyDayPlanItem, bool) {
+	freshReviews := make([]StudyProgress, 0, len(members))
+	reviewByKey := make(map[StudyItem]planMember, len(members))
+	var freshProduction []planMember
+	for _, member := range members {
+		if member.item.ReturnsAfter != nil {
+			continue
+		}
+		switch member.item.Kind {
+		case StudyDayPlanReview:
+			key := planItemIdentity(member.word.StudyItem)
+			freshReviews = append(freshReviews, member.word)
+			reviewByKey[key] = member
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			freshProduction = append(freshProduction, member)
+		}
+	}
+	var best planMember
+	hasBest := false
+	if len(freshReviews) > 0 {
+		if selected, ok := NextStudyReview(freshReviews, now); ok {
+			if member, found := reviewByKey[planItemIdentity(selected.StudyItem)]; found {
+				best, hasBest = member, true
 			}
 		}
 	}
-	productionChoice, hasProduction := earliestStudyDayPlanCandidate(production)
-
-	var reviewChoice studyDayPlanCandidate
-	hasReview := false
-	if len(reviewMembers) > 0 {
-		if selected, ok := NextStudyReview(reviewMembers, now); ok {
-			key := studyDayPlanMemberKey{Kind: StudyDayPlanReview, Item: planItemIdentity(selected.StudyItem)}
-			reviewChoice, hasReview = reviewItems[key]
+	if len(freshProduction) > 0 {
+		production, ok := earliestPlanMember(freshProduction)
+		if ok && (!hasBest || planMemberBefore(production, best)) {
+			best, hasBest = production, true
 		}
 	}
-	languageOf := func(candidate studyDayPlanCandidate) studyDayPlanCandidate {
-		if candidate.entry.Item.Language == "" {
-			candidate.entry.Item.Language = plan.Language
-		}
-		return candidate
+	if !hasBest {
+		return StudyDayPlanItem{}, false
 	}
-	switch {
-	case hasReview && hasProduction:
-		if studyDayPlanCandidateBefore(productionChoice, reviewChoice) {
-			return languageOf(productionChoice).entry, true
-		}
-		return languageOf(reviewChoice).entry, true
-	case hasReview:
-		return languageOf(reviewChoice).entry, true
-	case hasProduction:
-		return languageOf(productionChoice).entry, true
-	}
-	if only, ok := earliestStudyDayPlanCandidate(blocked); ok {
-		return languageOf(only).entry, true
-	}
-	return StudyDayPlanItem{}, false
+	return best.item, true
 }
 
-// studyDayPlanCandidate is one plan entry with its place in Items, for
-// deterministic ordering when positions tie (legacy tests without positions).
-type studyDayPlanCandidate struct {
-	entry StudyDayPlanItem
-	index int
-}
-
-func earliestStudyDayPlanCandidate(candidates []studyDayPlanCandidate) (studyDayPlanCandidate, bool) {
-	if len(candidates) == 0 {
-		return studyDayPlanCandidate{}, false
+func earliestPlanMember(members []planMember) (planMember, bool) {
+	if len(members) == 0 {
+		return planMember{}, false
 	}
-	best := candidates[0]
-	for _, candidate := range candidates[1:] {
-		if studyDayPlanCandidateBefore(candidate, best) {
-			best = candidate
+	best := members[0]
+	for _, member := range members[1:] {
+		if planMemberBefore(member, best) {
+			best = member
 		}
 	}
 	return best, true
 }
 
-func studyDayPlanCandidateBefore(a, b studyDayPlanCandidate) bool {
-	if a.entry.Position != b.entry.Position {
-		return a.entry.Position < b.entry.Position
+func planMemberBefore(a, b planMember) bool {
+	if a.item.Position != b.item.Position {
+		return a.item.Position < b.item.Position
 	}
 	return a.index < b.index
+}
+
+// nextReturningPlanItem picks the earliest returning entry: threshold order,
+// then plan position and ID. eligibleOnly keeps only entries the plan's answer
+// count has reached.
+func nextReturningPlanItem(members []planMember, answerCount int, eligibleOnly bool) (StudyDayPlanItem, bool) {
+	var returns []StudyDayPlanItem
+	for _, member := range members {
+		if member.item.ReturnsAfter == nil {
+			continue
+		}
+		if eligibleOnly && answerCount < *member.item.ReturnsAfter {
+			continue
+		}
+		returns = append(returns, member.item)
+	}
+	if len(returns) == 0 {
+		return StudyDayPlanItem{}, false
+	}
+	sort.SliceStable(returns, func(i, j int) bool {
+		if *returns[i].ReturnsAfter != *returns[j].ReturnsAfter {
+			return *returns[i].ReturnsAfter < *returns[j].ReturnsAfter
+		}
+		if returns[i].Position != returns[j].Position {
+			return returns[i].Position < returns[j].Position
+		}
+		return returns[i].ID < returns[j].ID
+	})
+	return returns[0], true
+}
+
+// planItemWithLanguage fills the plan's language on a selected entry whose word
+// identity omits it.
+func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlanItem {
+	if item.Item.Language == "" {
+		item.Item.Language = plan.Language
+	}
+	return item
 }
 
 // studyDayPlanMemberKey keys a plan member by kind and vocabulary identity; the
@@ -230,10 +301,6 @@ func progressByPlanIdentity(progress []StudyProgress) map[StudyItem]StudyProgres
 		byIdentity[planItemIdentity(word.StudyItem)] = word
 	}
 	return byIdentity
-}
-
-func productionGapOpen(plan StudyDayPlan, entry StudyDayPlanItem) bool {
-	return entry.ReturnsAfter == nil || plan.AnswerCount >= *entry.ReturnsAfter
 }
 
 // Remaining is how many entries of the plan are still incomplete: neither

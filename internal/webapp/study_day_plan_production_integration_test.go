@@ -245,7 +245,7 @@ func TestStudyTodayProductionAgainReturnsAndGapIsRecorded(t *testing.T) {
 	require.NotNil(t, afterAgain)
 	assert.True(t, afterAgain.CompletedAt.IsZero(), "Again leaves the entry incomplete")
 	require.NotNil(t, afterAgain.ReturnsAfter)
-	assert.Equal(t, plan.AnswerCount+domain.StudyDayPlanAgainGap, *afterAgain.ReturnsAfter, "returns after five further answers")
+	assert.Equal(t, plan.AnswerCount+domain.AgainGap, *afterAgain.ReturnsAfter, "returns after five further answers")
 	assert.Equal(t, 3, plan.AnswerCount)
 
 	// Another card is served while the Again gap stands.

@@ -333,12 +333,13 @@ func answerStudyDayPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner str
 	if err != nil {
 		return fmt.Errorf("lock study day plan: %w", err)
 	}
-	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay {
+	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay || locked.Language != before.Language {
 		return domain.ErrStudyStale
 	}
 	rows, err := q.AnswerStudyDayPlanItem(ctx, sqlcgen.AnswerStudyDayPlanItemParams{
 		Complete: record.Grade == domain.StudyGradeGotIt, AnsweredAt: record.ReviewedAt.UTC(),
-		Owner: owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
+		AgainGap: domain.AgainGap,
+		Owner:    owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
 		Kind: string(record.PlanItemKind), ItemKind: before.ItemKind.String(),
 		CanonicalLemma: before.CanonicalLemma, Upos: string(before.UPOS),
 		LexicalDiscriminator: before.LexicalDiscriminator,

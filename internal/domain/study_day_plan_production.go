@@ -13,10 +13,6 @@ import (
 // cap until Keep going retires.
 const FirstProductionsPerDay = 5
 
-// StudyDayPlanAgainGap is how many further answers a card answered Again waits
-// for before returning in the session (ADR 0193 §4).
-const StudyDayPlanAgainGap = 5
-
 // StudyProductionPlanWord is one study word's Production circumstances at plan
 // creation. Production is the word's existing Production progress (zero when
 // it has none); Eligibility is its current frequency mass and Production

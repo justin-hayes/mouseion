@@ -16,65 +16,10 @@ const answerStudyDayPlanItem = `-- name: AnswerStudyDayPlanItem :execrows
 UPDATE study_day_plan_item i
    SET completed_at = CASE WHEN $1::boolean
                            THEN COALESCE(i.completed_at, $2::timestamptz)
-                           ELSE i.completed_at END
-  FROM study_day_plan p
- WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
-   AND i.owner_id = $3 AND i.plan_id = $4::uuid AND i.id = $5::uuid
-   AND p.study_day = $6::date
-   AND i.kind = $7::text
-   AND i.item_kind = $8::text
-   AND i.canonical_lemma = $9::text
-   AND i.upos = $10::text
-   AND i.lexical_discriminator = $11::text
-   AND i.removed_at IS NULL AND i.completed_at IS NULL
-`
-
-type AnswerStudyDayPlanItemParams struct {
-	Complete             bool
-	AnsweredAt           time.Time
-	Owner                string
-	Plan                 string
-	Item                 string
-	StudyDay             pgtype.Date
-	Kind                 string
-	ItemKind             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
-// Records one committed answer on an active plan entry: Got it stamps
-// completed_at; Again leaves it incomplete. The entry must belong to a plan for
-// the answer's Study day and match the graded word's identity and kind, so an
-// old form never updates yesterday's entry.
-func (q *Queries) AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, answerStudyDayPlanItem,
-		arg.Complete,
-		arg.AnsweredAt,
-		arg.Owner,
-		arg.Plan,
-		arg.Item,
-		arg.StudyDay,
-		arg.Kind,
-		arg.ItemKind,
-		arg.CanonicalLemma,
-		arg.Upos,
-		arg.LexicalDiscriminator,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const answerStudyProductionPlanItem = `-- name: AnswerStudyProductionPlanItem :execrows
-UPDATE study_day_plan_item i
-   SET completed_at = CASE WHEN $1::boolean
-                           THEN COALESCE(i.completed_at, $2::timestamptz)
                            ELSE i.completed_at END,
        returns_after = CASE WHEN $1::boolean
                             THEN NULL
-                            ELSE $3::integer END
+                            ELSE p.answer_count + 1 + $3::integer END
   FROM study_day_plan p
  WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
    AND i.owner_id = $4 AND i.plan_id = $5::uuid AND i.id = $6::uuid
@@ -87,10 +32,10 @@ UPDATE study_day_plan_item i
    AND i.removed_at IS NULL AND i.completed_at IS NULL
 `
 
-type AnswerStudyProductionPlanItemParams struct {
+type AnswerStudyDayPlanItemParams struct {
 	Complete             bool
 	AnsweredAt           time.Time
-	ReturnsAfter         int
+	AgainGap             int
 	Owner                string
 	Plan                 string
 	Item                 string
@@ -102,15 +47,17 @@ type AnswerStudyProductionPlanItemParams struct {
 	LexicalDiscriminator string
 }
 
-// Records one committed answer on an active Production plan entry: Got it
-// completes it and clears the Again gap; Again leaves it incomplete and sets
-// the answer count after which it returns. The entry must belong to a plan for
-// the answer's Study day and match the word's identity and kind.
-func (q *Queries) AnswerStudyProductionPlanItem(ctx context.Context, arg AnswerStudyProductionPlanItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, answerStudyProductionPlanItem,
+// Records one committed answer on an active plan entry: Got it stamps
+// completed_at and clears any return threshold; Again leaves it incomplete and
+// sets returns_after to the post-increment plan answer count plus AgainGap, the
+// answer count at which it returns. The entry must belong to a plan for the
+// answer's Study day and match the graded word's identity and kind, so an old
+// form never updates yesterday's entry.
+func (q *Queries) AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, answerStudyDayPlanItem,
 		arg.Complete,
 		arg.AnsweredAt,
-		arg.ReturnsAfter,
+		arg.AgainGap,
 		arg.Owner,
 		arg.Plan,
 		arg.Item,

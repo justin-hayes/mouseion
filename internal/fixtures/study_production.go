@@ -168,14 +168,14 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})
 	if plan != nil {
+		plan.AnswerCount++
 		if record.Grade == domain.StudyGradeGotIt {
 			planItem.CompletedAt = record.ReviewedAt.UTC()
 			planItem.ReturnsAfter = nil
 		} else {
-			returnsAfter := plan.AnswerCount + 1 + domain.StudyDayPlanAgainGap
+			returnsAfter := plan.AnswerCount + domain.AgainGap
 			planItem.ReturnsAfter = &returnsAfter
 		}
-		plan.AnswerCount++
 	}
 	return nil
 }
