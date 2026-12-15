@@ -7,10 +7,9 @@ PROTO_FILE := proto/mouseion/v1/normalized_corpus.proto
 # prints the binary path that protoc needs for --plugin.
 PROTOC_GEN_GO = $(shell go tool -n protoc-gen-go)
 PROTOC_GEN_GO_GRPC = $(shell go tool -n protoc-gen-go-grpc)
-# sqlc is installed separately (the CI setup action provides the release
-# binary); callers may override this with a locally installed executable.
+# sqlc is installed by `make tools` from mise (`mise.toml` and `mise.lock`);
+# callers may override this with a locally installed executable.
 SQLC ?= sqlc
-SQLC_VERSION := v1.31.1
 # RACE=1 adds the race detector to the Go test targets (`test`, `test-go`,
 # `test-go-integration` and `test-integration`). CI
 # sets it for the unit suite, and the integration-test ticket (#1883) reuses the
@@ -44,10 +43,9 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js js-preflight test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfile-go check-dockerfile-go-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.16.0
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
 GOLANGCI_LINT_ARGS ?=
 
@@ -56,18 +54,10 @@ GOLANGCI_LINT_ARGS ?=
 go-tmp: templ-if-installed
 	mkdir -p $(GOTMPDIR)
 
-# uv is pinned because its lock output is part of the reproducible install. CI and
-# the NLP image pin the same version (ADR 0089).
-UV_VERSION := 0.13.14
-
 # Installs the Python environment from nlp/uv.lock: binary-only, locked, and with
 # the NLP project itself never built (nlp/pyproject.toml sets package = false).
-setup:
-	@test "$$($(UV) --version 2>/dev/null | cut -d' ' -f2)" = "$(UV_VERSION)" || { \
-		printf 'uv $(UV_VERSION) is required; install it (for example, uv self update $(UV_VERSION) or pip install uv==$(UV_VERSION)).\n' >&2; \
-		exit 1; \
-	}
-	UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python 3.13 --locked --no-build --group dev
+setup: tools
+	$(MISE_PATH) UV_PROJECT_ENVIRONMENT=$(CURDIR)/$(VENV) $(UV) sync --project nlp --python "$$(cat .python-version)" --locked --no-build --group dev
 
 build: go-tmp
 	go build ./...
@@ -82,7 +72,7 @@ python-test-preflight:
 		exit 1; \
 	}
 
-test: python-test-preflight js-preflight go-tmp
+test: python-test-preflight go-tmp
 	go test $(RACE_FLAG) ./...
 	PYTHONPATH=nlp/src:gen/python $(VENV_BIN)/pytest -q nlp/tests
 	$(MAKE) test-js
@@ -90,14 +80,8 @@ test: python-test-preflight js-preflight go-tmp
 # First-party JavaScript unit tests (Node's built-in runner, no npm packages).
 JS_TESTS := internal/webapp/static/test/study.test.js internal/webapp/static/test/book.test.js internal/webapp/static/test/ready-notice.test.js internal/webapp/static/test/devices.test.js internal/webapp/static/test/layout.test.js internal/webapp/static/test/my-books.test.js
 
-js-preflight:
-	@command -v node >/dev/null 2>&1 || { \
-		printf '%s\n' "node (20 or newer) is required for the JavaScript unit tests but is not on PATH." >&2; \
-		exit 1; \
-	}
-
-test-js: js-preflight
-	node --test $(JS_TESTS)
+test-js: tools
+	$(MISE_PATH) node --test $(JS_TESTS)
 
 # Opt-in French release gate. The pinned-model golden check is excluded from
 # `make test` (CI saves no models); run it against a provisioned directory with
@@ -165,19 +149,20 @@ test-budget: go-tmp
 # plugin's tests need only the standard library and their stubs, so they run
 # under the NLP environment's pytest-cov. The Python and JavaScript reports are
 # written first, before the Go integration run, which needs a database. Fails
-# before any test runs when the Python environment or node is missing. CI's
-# "Build and test" job runs coverage-python and coverage-js as its Python and
-# JavaScript tests, so their reports reach the pull-request analysis.
+# before any test runs when the Python environment is missing; the JavaScript
+# target installs the locked Node through `tools`. CI's "Build and test" job
+# runs coverage-python and coverage-js as its Python and JavaScript tests, so
+# their reports reach the pull-request analysis.
 coverage-python: python-test-preflight
 	mkdir -p $(COVERAGE_DIR)
 	PYTHONPATH=nlp/src:gen/python COVERAGE_FILE=$(COVERAGE_DIR)/python.coverage $(VENV_BIN)/pytest -q nlp/tests --cov --cov-config=nlp/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/python.xml
 	COVERAGE_FILE=$(COVERAGE_DIR)/calibre-plugin.coverage $(VENV_BIN)/pytest -q -c calibre-plugin/pyproject.toml calibre-plugin/tests --cov --cov-config=calibre-plugin/pyproject.toml --cov-report=xml:$(COVERAGE_DIR)/calibre-plugin.xml
 
-coverage-js: js-preflight
+coverage-js: tools
 	mkdir -p $(COVERAGE_DIR)
-	node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
+	$(MISE_PATH) node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=$(COVERAGE_DIR)/js.lcov --test-reporter=spec --test-reporter-destination=stdout $(JS_TESTS)
 
-coverage: python-test-preflight js-preflight
+coverage: python-test-preflight
 	$(MAKE) coverage-python coverage-js
 	$(MAKE) test-go GO_COVERAGE=1
 	$(MAKE) test-integration GO_COVERAGE=1
@@ -198,34 +183,21 @@ coverage-new-ci:
 	tools/coverage-new-ci_test.sh
 	VENV=$(VENV) tools/coverage-new-ci.sh $(PR)
 
-lint-go: go-tmp
-	@version="$$( "$(GOLANGCI_LINT)" version 2>&1 )" || { \
-		printf '%s\n' "golangci-lint $(GOLANGCI_LINT_VERSION) is required; unable to execute $(GOLANGCI_LINT)." >&2; \
-		printf 'detail: %s\n' "$$version" >&2; \
-		exit 1; \
-	}; \
-	case "$$version" in \
-		*"has version $(GOLANGCI_LINT_VERSION) "*) ;; \
-		*) \
-			printf '%s\n' "golangci-lint $(GOLANGCI_LINT_VERSION) is required; found:" >&2; \
-			printf '%s\n' "$$version" >&2; \
-			exit 1; \
-		;; \
-	esac
-	"$(GOLANGCI_LINT)" config verify
-	"$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
+lint-go: go-tmp tools
+	$(MISE_PATH) "$(GOLANGCI_LINT)" config verify
+	$(MISE_PATH) "$(GOLANGCI_LINT)" run $(GOLANGCI_LINT_ARGS) ./...
 
 # The Calibre plugin runs in Calibre's own interpreter, so it has its own pinned
 # ruff and pytest, run by uv without touching the NLP environment. CI runs the
 # same target when plugin files change.
 CALIBRE_PLUGIN_RUFF := 0.17.7
 CALIBRE_PLUGIN_PYTEST := 9.2.0
-CALIBRE_PLUGIN_UV := $(UV) run --no-project --python 3.13 --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
+CALIBRE_PLUGIN_UV := $(UV) run --no-project --with ruff==$(CALIBRE_PLUGIN_RUFF) --with pytest==$(CALIBRE_PLUGIN_PYTEST)
 
-calibre-plugin-check:
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
-	cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
+calibre-plugin-check: tools
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff check .
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) ruff format --check .
+	$(MISE_PATH) cd calibre-plugin && $(CALIBRE_PLUGIN_UV) pytest -q
 
 # The KOReader plugin is plain Lua run by KOReader's LuaJIT, so it has its own
 # pinned luacheck and busted (luarocks, on LuaJIT 2.1). koreader-plugin-setup
@@ -245,11 +217,11 @@ KOREADER_PLUGIN_LUACHECK := 1.2.0-1
 KOREADER_PLUGIN_DKJSON := 2.8-1
 KOREADER_PLUGIN_LUA_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/mouseion/koreader-lua-$(KOREADER_PLUGIN_LUAJIT)-$(KOREADER_PLUGIN_LUAROCKS)-$(KOREADER_PLUGIN_BUSTED)-$(KOREADER_PLUGIN_LUACHECK)-$(KOREADER_PLUGIN_DKJSON)
 
-koreader-plugin-setup:
-	@test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
+koreader-plugin-setup: tools
+	$(MISE_PATH) test -f "$(KOREADER_PLUGIN_LUA_DIR)/.complete" || { \
 		set -e; \
 		rm -rf "$(KOREADER_PLUGIN_LUA_DIR)"; \
-		$(UV) tool run hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
+		$(UV) tool run --python "$$(cat .python-version)" hererocks==$(KOREADER_PLUGIN_HEREROCKS) "$(KOREADER_PLUGIN_LUA_DIR)" -j @$(KOREADER_PLUGIN_LUAJIT) -r @$(KOREADER_PLUGIN_LUAROCKS); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install busted $(KOREADER_PLUGIN_BUSTED); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install luacheck $(KOREADER_PLUGIN_LUACHECK); \
 		"$(KOREADER_PLUGIN_LUA_DIR)/bin/luarocks" install dkjson $(KOREADER_PLUGIN_DKJSON); \
@@ -275,25 +247,25 @@ koreader-plugin-check: koreader-plugin-setup
 COMPLEXIPY_VERSION := 9.0.0
 COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 
-python-complexity:
-	$(UV) tool run --python 3.13 complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
+python-complexity: tools
+	$(MISE_PATH) $(UV) tool run --python "$$(cat .python-version)" complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
-# First-party JavaScript is linted and format-checked by the pinned Biome
-# binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
-# tools; no npm packages are involved. biome.jsonc limits the scope to the static
-# sources and their tests and excludes vendored files.
+# First-party JavaScript is linted and format-checked by the Biome binary mise
+# installs from mise.lock (make tools); no npm packages are involved.
+# biome.jsonc limits the scope to the static sources and their tests and excludes
+# vendored files.
 #
 # tools/*.py sit outside nlp/, where ruff finds no configuration beside them,
 # so the NLP service's rule set is named explicitly. That is a separate
 # invocation so nlp/src keeps its tests/** per-file-ignores.
-lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity e2e-typecheck
+lint: tools lint-go calibre-plugin-check koreader-plugin-check python-complexity e2e-typecheck
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff check --config nlp/pyproject.toml tools/*.py
 	$(VENV_BIN)/ruff format --check --config nlp/pyproject.toml tools/*.py
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
-	tools/biome.sh lint
-	tools/biome.sh format
+	$(MISE_PATH) biome lint
+	$(MISE_PATH) biome format
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool
@@ -353,35 +325,38 @@ check-templ-fmt:
 	done; \
 	exit $$status
 
-# Build committed frontend stylesheets with checksummed standalone tools; Go
-# serves the generated assets and never invokes the compiler at runtime.
-frontend-css:
-	tools/build-frontend-css.sh
+# Build committed frontend stylesheets with mise-pinned Tailwind and the
+# checksum-verified daisyUI plugin; Go serves the generated assets and never
+# invokes the compiler at runtime.
+frontend-css: tools
+	$(MISE_PATH) tools/build-frontend-css.sh
 
-check-frontend-css-sources:
-	tools/verify-frontend-css-sources.py
+check-frontend-css-sources: tools
+	$(MISE_PATH) tools/verify-frontend-css-sources.py
 
-check-frontend-css:
-	$(MAKE) check-frontend-css-sources
-	tools/build-frontend-css.sh
+check-frontend-css: tools
+	$(MISE_PATH) $(MAKE) check-frontend-css-sources
+	$(MISE_PATH) tools/build-frontend-css.sh
 	git diff --exit-code -- internal/webapp/static/app.css
 
-# Validate the classical generator's golden EPUB fixtures with pinned EPUBCheck
-# 5.3.0, failing on any error or warning. Needs Java; tools/epubcheck.sh
-# downloads and verifies the release under .tmp and checks every .epub under
-# internal/classicalepub.
+# Validate the classical generator's golden EPUB fixtures with the pinned
+# EPUBCheck release, failing on any error or warning. Needs Java;
+# tools/epubcheck.sh downloads and verifies the release under .tmp and checks
+# every .epub under internal/classicalepub.
 check-classical-epub:
 	tools/epubcheck.sh
 
-# The Dockerfile's golang image must satisfy go.mod's go directive; CI's Go
-# jobs read go.mod and would not notice an image left behind. The -only target
-# is the same check without the script's test, which `make check-tools` runs.
-check-dockerfile-go:
-	tools/check-dockerfile-go_test.sh
-	tools/check-dockerfile-go.sh
+# The root Dockerfile's golang image must satisfy go.mod's go directive; CI's
+# Go jobs read go.mod and would not notice an image left behind. nlp/Dockerfile's
+# python image must match .python-version's major.minor and its uv== pin must
+# match mise.toml's uv (ADR 0189 §9). The -only target is the same check without
+# the script's test, which `make check-tools` runs.
+check-dockerfiles:
+	tools/check-dockerfiles_test.sh
+	tools/check-dockerfiles.sh
 
-check-dockerfile-go-only:
-	tools/check-dockerfile-go.sh
+check-dockerfiles-only:
+	tools/check-dockerfiles.sh
 
 # go.mod and go.sum change only on purpose: fail when `go mod tidy` would
 # rewrite either, printing the diff. tools/go-mod-tidy-check.sh keeps the
@@ -438,18 +413,16 @@ check-tools:
 	done; \
 	exit $$status
 
-# Every tools/*.sh passes the pinned ShellCheck release, so a gate script with a
-# syntax or portability bug cannot merge. The release is downloaded and
-# checksum-verified under .tmp/shellcheck; CI runs this target when the build
-# class runs, which includes every tools change. tools/shellcheck_test.sh proves
-# the cached and checksum paths without the network; the -only target is the
-# check without that test, which `make check-tools` runs.
-check-shellcheck:
-	tools/shellcheck_test.sh
-	tools/shellcheck.sh
+# Every tools/*.sh passes the ShellCheck that mise installs from the lock, so a
+# gate script with a syntax or portability bug cannot merge. CI runs this target
+# when the build class runs, which includes every tools change. Both targets run
+# the same check: preflight calls check-shellcheck-only and CI calls
+# check-shellcheck.
+check-shellcheck: tools
+	$(MISE_PATH) shellcheck tools/*.sh
 
-check-shellcheck-only:
-	tools/shellcheck.sh
+check-shellcheck-only: tools
+	$(MISE_PATH) shellcheck tools/*.sh
 
 # Every tracked file that defines a quality gate needs a CODEOWNERS rule, so a
 # change to one cannot merge without human review; CI runs the file check on
@@ -524,8 +497,8 @@ check-mise-bootstrap:
 
 # Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
 # golangci-lint, Biome, ShellCheck and Tailwind, from the committed mise.lock.
-# A no-op once installed. No existing target depends on it yet; the cutover
-# spec's targets adopt the PATH prefix below.
+# A no-op once installed. Targets that run a mise tool depend on it and use
+# the recipe-local PATH below.
 #
 # MISE_LOCKED_SCOPES=project keeps the completeness proof to this project's
 # tools. mise otherwise installs the contributor's global config too, whose
@@ -539,11 +512,27 @@ tools:
 	MISE_LOCKED_SCOPES=project MISE_LOCKED_VERIFY_PROVENANCE=1 bin/mise install --locked
 
 # Bin directories of the tools mise installs, colon-separated with one trailing
-# colon, ready to prepend to PATH. A target that adopts it declares
-# `PATH := $(MISE_BIN_PATHS)$(PATH)`. Deferred (`=`), so the shell call runs
-# only when a target that uses it is built — never at parse time — and `make
-# adrs` and every mise-free target work with mise absent from PATH.
+# colon, ready to prepend to PATH. A target that needs mise tools depends on
+# `tools` and prefixes its recipe lines with $(MISE_PATH), e.g.:
+#   target: tools
+#   target:
+#   	$(MISE_PATH) command
+# The PATH is recipe-local rather than target-specific: `private export PATH`
+# is unsupported by Apple's GNU Make 3.81, and a non-private target-specific
+# PATH leaks to prerequisites. Deferred (`=`), so the shell call runs only
+# when a recipe that needs it runs — after `tools` has installed the tools,
+# never at parse time — and `make adrs` and every mise-free target work with
+# mise absent from PATH.
 MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
+
+# The environment's PATH captured once, so a recipe-local PATH can prepend
+# mise's tool directories without referring to itself.
+ORIGINAL_PATH := $(PATH)
+# Prepends mise's tool directories for one recipe shell line (exported so
+# scripts and sub-makes on that line inherit it); @ hides the long prefix. An
+# empty bin-paths result fails the recipe rather than silently falling back to
+# the host PATH.
+MISE_PATH = @mise_paths="$(MISE_BIN_PATHS)"; test -n "$$mise_paths" || { printf '%s\n' "bin/mise bin-paths produced no tool paths" >&2; exit 1; }; export PATH="$$mise_paths$(ORIGINAL_PATH)";
 
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes
@@ -594,16 +583,16 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfile-go-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
-	uv lock --project nlp --check
+preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+	$(MISE_PATH) uv lock --project nlp --check
 	git diff --exit-code
 
 # Regenerate the committed sqlc query layer (gen/sqlc) from sqlc/queries and
-# the current-state baseline/successor migrations. sqlc is pinned; CI installs
-# the same version and asserts `git diff --exit-code` after regeneration.
-sqlc: go-tmp
-	test "$$($(SQLC) version 2>/dev/null)" = "$(SQLC_VERSION)"
-	$(SQLC) generate
+# the current-state baseline/successor migrations. sqlc is pinned in
+# mise.toml and installed from mise.lock; CI asserts `git diff --exit-code`
+# after regeneration.
+sqlc: go-tmp tools
+	$(MISE_PATH) $(SQLC) generate
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to
@@ -623,15 +612,15 @@ verify-classical-manifest: go-tmp
 # throwaway environment, never from nlp/uv.lock (ADR 0160 decision 7). The data
 # is frozen, so a rerun needs no network after the first cached install.
 STUDY_FREQUENCY_WORDFREQ := 3.1.1
-STUDY_FREQUENCY_UV := $(UV) run --no-project --python 3.13 --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
+STUDY_FREQUENCY_UV := $(UV) run --no-project --with wordfreq==$(STUDY_FREQUENCY_WORDFREQ)
 
-study-frequency-tables:
-	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
+study-frequency-tables: tools
+	$(MISE_PATH) $(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py
 
 # Fails when the committed tables differ from the generator's output for the
 # pinned version. Run it after changing the script or its cutoff.
-verify-study-frequency-tables:
-	$(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py --check
+verify-study-frequency-tables: tools
+	$(MISE_PATH) $(STUDY_FREQUENCY_UV) python tools/generate-study-frequency.py --check
 
 # Construction release check (ADR 0123): fetches and verifies the pinned OGA
 # files into a cache outside the repository, runs the ungated detectors over
@@ -651,42 +640,42 @@ dictionary-index:
 
 # go-tmp runs first: make expands every recipe line before running any of them,
 # and the go tool plugin paths below need $(GOTMPDIR) to exist on a fresh checkout.
-gen: go-tmp
+gen: go-tmp tools
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
 	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.86.0"' || { printf '%s\n' "grpcio-tools 1.86.0 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
-	protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)
+	$(MISE_PATH) protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)
 	$(VENV_BIN)/python -m grpc_tools.protoc -I proto --grpc_python_out=gen/python $(PROTO_FILE)
 	touch gen/python/mouseion/__init__.py gen/python/mouseion/v1/__init__.py
 
-browser-smoke:
-	cd e2e && npm ci --ignore-scripts && npx playwright install chromium webkit && npx playwright test
+browser-smoke: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install chromium webkit && npx playwright test
 
 # Documentation screenshots of My Books and Reading on an isolated stack (not
 # part of browser-smoke or CI). See e2e/screenshot/run.mjs. `screenshot-my-books-clean`
 # removes the screenshot project's containers and volumes.
-# Checked before any install or download so a missing prerequisite fails fast.
-SCREENSHOT_PREFLIGHT = command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' || { printf '%s\n' 'Node.js 20 or newer with npm is required for the screenshot; install it and rerun.' >&2; exit 1; }; \
-	docker info >/dev/null 2>&1 || { printf '%s\n' 'Docker is unavailable. Start the Docker daemon and make sure this user can run docker, then rerun.' >&2; exit 1; }; \
+# The Docker checks run before any Playwright install or download so a missing
+# prerequisite fails fast.
+SCREENSHOT_PREFLIGHT = docker info >/dev/null 2>&1 || { printf '%s\n' 'Docker is unavailable. Start the Docker daemon and make sure this user can run docker, then rerun.' >&2; exit 1; }; \
 	docker compose version >/dev/null 2>&1 || { printf '%s\n' 'Docker Compose v2 is unavailable. Install the Docker Compose plugin (v2.24.4 or newer) and rerun.' >&2; exit 1; }
 
-screenshot-my-books:
-	$(SCREENSHOT_PREFLIGHT)
-	cd e2e && npm ci --ignore-scripts && npx playwright install chromium && node screenshot/run.mjs
+screenshot-my-books: tools
+	$(MISE_PATH) $(SCREENSHOT_PREFLIGHT)
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install chromium && node screenshot/run.mjs
 
-screenshot-my-books-clean:
-	$(SCREENSHOT_PREFLIGHT)
-	cd e2e && npm ci --ignore-scripts && node screenshot/run.mjs --clean
+screenshot-my-books-clean: tools
+	$(MISE_PATH) $(SCREENSHOT_PREFLIGHT)
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && node screenshot/run.mjs --clean
 
-browser-smoke-webkit:
-	cd e2e && npm ci --ignore-scripts && npx playwright install webkit && npx playwright test --project='webkit-*'
+browser-smoke-webkit: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && npx playwright install webkit && npx playwright test --project='webkit-*'
 
 # Type-checks the Playwright specs, support code and configuration without
 # launching a browser.
-e2e-typecheck:
-	cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
+e2e-typecheck: tools
+	$(MISE_PATH) cd e2e && npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit
 
 dev: go-tmp
 	go run ./cmd/server

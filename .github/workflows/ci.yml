@@ -153,9 +153,10 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: every setup step
-      # below therefore stays ahead of mise's directories. A restored cache
-      # still runs install, which downloads nothing when the tools are present.
+      # prepends and later writes land ahead of earlier ones: any later step
+      # that adds a tool directory to PATH (such as actions/setup-go) therefore
+      # stays ahead of mise's directories. A restored cache still runs install,
+      # which downloads nothing when the tools are present.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -174,39 +175,30 @@ jobs:
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
 
-      # Every tools/*.sh passes the pinned ShellCheck release. Build tooling
-      # classifies as every class, including build, so a tools change runs it.
+      # Every tools/*.sh passes the ShellCheck that mise installs from the lock.
+      # Build tooling classifies as every class, including build, so a tools
+      # change runs it.
       - name: Shellcheck tools
         if: needs.changes.outputs.build == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make check-shellcheck
 
       - name: Verify generated frontend stylesheets
         if: needs.changes.outputs.frontend == 'true'
         run: make check-frontend-css
 
-      # First-party JavaScript is linted and format-checked by the pinned Biome
-      # binary, which tools/biome.sh downloads and checksum-verifies like the CSS
-      # build tools. It needs no Node.js (doc/development.md).
+      # First-party JavaScript is linted and format-checked by the Biome binary
+      # mise installs from mise.lock. It needs no Node.js (doc/development.md).
       - name: JavaScript lint
         if: needs.changes.outputs.frontend == 'true'
-        run: tools/biome.sh lint
+        run: biome lint
 
       - name: JavaScript format
         if: needs.changes.outputs.frontend == 'true'
-        run: tools/biome.sh format
+        run: biome format
 
-      # First-party JavaScript runs under Node's built-in test runner, with no
-      # npm packages (doc/development.md). Node is pinned to the browser-smoke
-      # job's major version so both jobs read the scripts the same way.
-      - name: Set up Node
-        if: needs.changes.outputs.frontend == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 20
-
-      # make coverage-js runs the same suite as make test-js and also writes the
+      # First-party JavaScript runs under the mise-installed Node and its
+      # built-in test runner, with no npm packages (doc/development.md). make
+      # coverage-js runs the same suite as make test-js and also writes the
       # LCOV report the SonarQube Cloud job reads.
       - name: JavaScript unit tests
         if: needs.changes.outputs.frontend == 'true'
@@ -236,10 +228,12 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make deadcode
 
-      # go.mod and Dockerfile changes both mark the go class.
-      - name: Verify Dockerfile Go image satisfies go.mod
-        if: needs.changes.outputs.go == 'true'
-        run: make check-dockerfile-go
+      # go.mod and Dockerfile changes mark the go class; nlp/Dockerfile marks
+      # the python class; .python-version and mise.toml are unmatched and mark
+      # every class.
+      - name: Verify Dockerfile images match their sources of truth
+        if: needs.changes.outputs.go == 'true' || needs.changes.outputs.python == 'true'
+        run: make check-dockerfiles
 
       # .golangci.yml changes mark the go class. An exclusion without text:
       # would silence every forbidigo rule, including ones added later.
@@ -277,18 +271,9 @@ jobs:
       # Python
       # ------------------------------------------------------------------
 
-      # uv is pinned to the version the Makefile and the NLP image use (ADR 0089).
-      - name: Set up uv
+      - name: Set up Python
         if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.14'
-          enable-cache: true
-          cache-dependency-glob: nlp/uv.lock
-
-      - name: Set up Python 3.13
-        if: needs.changes.outputs.python == 'true' || needs.changes.outputs.generated == 'true'
-        run: uv python install 3.13
+        run: uv python install
 
       # Fails when nlp/pyproject.toml and nlp/uv.lock disagree; run `uv lock` to fix.
       - name: Check Python lock
@@ -304,7 +289,7 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
             --project nlp \
-            --python 3.13 \
+            --python "$(cat .python-version)" \
             --locked \
             --no-build \
             --group dev
@@ -323,7 +308,7 @@ jobs:
         run: make coverage-python
 
       # The Calibre plugin has its own pinned ruff and pytest (make
-      # calibre-plugin-check), run by the uv set up above.
+      # calibre-plugin-check), run by the uv that make tools installs from mise.
       - name: Calibre plugin lint and test
         if: needs.changes.outputs.python == 'true'
         run: make calibre-plugin-check
@@ -374,30 +359,9 @@ jobs:
         if: needs.changes.outputs.generated == 'true'
         run: make check-templ-fmt
 
-      # GitHub's release-download redirect has intermittently returned 504 on
-      # shared runners. The API asset download used by gh stays healthy, so this
-      # step resolves the pinned upstream archive there instead of through the
-      # release redirect. The extracted binary is the same pinned release.
-      - name: Set up protoc
-        if: needs.changes.outputs.generated == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download v37.0 --repo protocolbuffers/protobuf \
-            --pattern protoc-37.0-linux-x86_64.zip --dir "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/protoc-37.0-linux-x86_64.zip" -d "$RUNNER_TEMP/protoc"
-          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/protoc/bin/protoc" --version
-
       - name: Generate protobuf code
         if: needs.changes.outputs.generated == 'true'
         run: make gen
-
-      - name: Set up sqlc
-        if: needs.changes.outputs.generated == 'true'
-        uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
-        with:
-          sqlc-version: '1.31.1'
 
       - name: Generate sqlc code
         if: needs.changes.outputs.generated == 'true'
@@ -409,7 +373,8 @@ jobs:
 
       # The Study frequency tables are generated from the pinned wordfreq
       # release in a throwaway uv environment, never from nlp/uv.lock (ADR 0160);
-      # CI reproduces the committed bytes. uv and Python 3.13 are set up above.
+      # CI reproduces the committed bytes. Python is set up above; uv comes
+      # from mise in the Makefile target.
       - name: Verify Study frequency tables
         if: needs.changes.outputs.generated == 'true'
         run: make verify-study-frequency-tables
@@ -578,8 +543,9 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: Set up Go and the
-      # golangci-lint download below therefore stay ahead of mise's directories.
+      # prepends and later writes land ahead of earlier ones: Set up Go below
+      # therefore stays ahead of mise's directories. A restored cache still
+      # runs install, which downloads nothing when the tools are present.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -605,10 +571,8 @@ jobs:
 
       # golangci-lint's analysis cache is content-addressed, so a stale one is
       # safe and only saves work. Each run saves its own key, so a re-push to the
-      # same pull request restores it. A new pull request can read only main's
-      # caches; CI does not run on main, but the SonarQube workflow's
-      # golangci-lint-action saves the same directory there under the
-      # golangci-lint.cache-Linux- prefix, which is the best-effort fallback.
+      # same pull request restores it; a new pull request starts cold because CI
+      # does not run on main and no workflow saves this cache there.
       - name: Restore golangci-lint cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -617,20 +581,12 @@ jobs:
           restore-keys: |
             golangci-lint-ci-${{ hashFiles('go.sum', '.golangci.yml') }}-
             golangci-lint-ci-
-            golangci-lint.cache-Linux-
 
-      # GitHub's release-download redirect has intermittently returned 504 on
-      # shared runners. Resolve the pinned upstream archive through the API
-      # instead; the Makefile still enforces the exact version. The same run
-      # writes the checkstyle report the SonarQube Cloud job imports.
+      # `make lint-go` runs the mise-installed golangci-lint, verifies
+      # .golangci.yml, and writes the checkstyle report the SonarQube Cloud job
+      # imports.
       - name: golangci-lint
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download v2.16.0 --repo golangci/golangci-lint \
-            --pattern golangci-lint-2.16.0-linux-amd64.tar.gz --dir "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/golangci-lint-2.16.0-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/golangci-lint-2.16.0-linux-amd64:$PATH"
           mkdir -p .tmp/lint
           make lint-go GOLANGCI_LINT_ARGS="--output.text.path=stdout --output.checkstyle.path=.tmp/lint/golangci-lint-report.xml"
 
@@ -664,8 +620,7 @@ jobs:
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
       # The install runs in the first step after checkout because $GITHUB_PATH
-      # prepends and later writes land ahead of earlier ones: Set up uv below
-      # therefore stays ahead of mise's directories.
+      # prepends and later writes land ahead of earlier ones.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -685,13 +640,8 @@ jobs:
           bin/mise bin-paths >> "$GITHUB_PATH"
 
       # koreader-plugin-check builds LuaJIT 2.1, LuaRocks, and the pinned rocks
-      # with hererocks run by uv, so the pins live only in the Makefile. uv is
-      # pinned to the version the Makefile and the NLP image use (ADR 0089).
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.14'
-
+      # with hererocks run by uv, so the pins live only in the Makefile; the
+      # target takes uv from mise (make tools).
       - name: KOReader plugin lint and test
         run: make koreader-plugin-check KOREADER_PLUGIN_LUA_DIR="$RUNNER_TEMP/lua"
 
@@ -856,10 +806,7 @@ jobs:
           test -x .tmp/browser-fixture/fixtureserver
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
-      # The fixture steps above stay first so a bad artifact fails fast. The
-      # install runs before every setup step because $GITHUB_PATH prepends and
-      # later writes land ahead of earlier ones: Set up Node below therefore
-      # stays ahead of mise's directories.
+      # The fixture steps above stay first so a bad artifact fails fast.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -878,12 +825,6 @@ jobs:
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
       - name: Install Playwright dependency
         working-directory: e2e
         run: npm ci --ignore-scripts

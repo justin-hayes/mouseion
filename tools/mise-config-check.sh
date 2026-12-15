@@ -24,14 +24,14 @@
 # caught by `make check-mise-lock`, not here: the lock records the exact
 # patch, so the check fails with `uv@0.13 is not in the lockfile`.
 # The [tools] key is the match token, except "github:tailwindlabs/tailwindcss"
-# matches `tailwind` in build-frontend-css.sh. Dockerfiles, Markdown, mise.toml
-# itself, bin/mise, doc/, e2e/, koreader/, calibre-plugin/, this check and its
-# fixture tests are never read. Only [tools] keys match, so daisyUI, EPUBCheck,
-# templ and the other non-mise tools stay outside this check.
+# matches `tailwind` (the token a script's `tailwind_version=` line would use).
+# Dockerfiles, Markdown, mise.toml itself, bin/mise, doc/, e2e/, koreader/,
+# calibre-plugin/, this check and its fixture tests are never read. Only [tools]
+# keys match, so daisyUI, EPUBCheck, templ and the other non-mise tools stay
+# outside this check.
 #
-# Duplicates are allowed only through tools/mise-config-allowlist.txt, with one
-# <path> <tool> <reason> entry per occurrence. An unlisted duplicate and a
-# stale entry both fail, so each cutover deletes its entries with its pins.
+# Every duplicate fails: there is no allowlist and no escape hatch (ADR 0189
+# §10). Delete the pin and let `make tools` install the tool from mise.lock.
 #
 # Usage: tools/mise-config-check.sh [REPO-ROOT]
 set -euo pipefail
@@ -294,6 +294,73 @@ scan_workflow() {
       sub(/[[:space:]]+$/, "", s)
       return s
     }
+    function strip_comment(s,   i, n, q, c) {
+      n = length(s); q = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q == "") {
+          if (c == "\"" || c == "\047") q = c
+          else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) return substr(s, 1, i - 1)
+        } else if (q == "\"" && c == "\\") {
+          i++
+        } else if (c == q) {
+          q = ""
+        }
+      }
+      return s
+    }
+    function action_tool(act, input) {
+      if (act == "astral-sh/setup-uv" && input == "version") return "uv"
+      if (act == "actions/setup-node" && input == "node-version") return "node"
+      if (act == "sqlc-dev/setup-sqlc" && input == "sqlc-version") return "sqlc"
+      if (act == "golangci/golangci-lint-action" && input == "version") return "golangci-lint"
+      return ""
+    }
+    function record_input(act, input,   tool) {
+      tool = action_tool(act, input)
+      if (tool != "" && (tool in token)) {
+        printf "%s\t%s\t%d\t%s input for %s\n", file, tool, NR, input, act
+      }
+    }
+    function handle_with_entry(act, entry,   colon, name, q) {
+      entry = trim(entry)
+      if (entry == "") return
+      colon = index(entry, ":")
+      if (colon == 0) return
+      name = trim(substr(entry, 1, colon - 1))
+      q = substr(name, 1, 1)
+      if (length(name) >= 2 && (q == "\"" || q == "\047") && substr(name, length(name), 1) == q) {
+        name = substr(name, 2, length(name) - 2)
+      }
+      record_input(act, name)
+    }
+    function parse_flow_inputs(act, flow,   inner, len, i, c, q, depth, start, entry) {
+      flow = trim(strip_comment(flow))
+      if (substr(flow, 1, 1) != "{" || substr(flow, length(flow), 1) != "}") return
+      inner = substr(flow, 2, length(flow) - 2)
+      len = length(inner)
+      q = ""; depth = 0; start = 1
+      for (i = 1; i <= len + 1; i++) {
+        if (i <= len) c = substr(inner, i, 1); else c = ""
+        if (q == "") {
+          if (c == "\"" || c == "\047") {
+            q = c
+          } else if (c == "{" || c == "[") {
+            depth++
+          } else if (c == "}" || c == "]") {
+            depth--
+          } else if (depth <= 0 && (c == "," || i == len + 1)) {
+            entry = substr(inner, start, i - start)
+            handle_with_entry(act, entry)
+            start = i + 1
+          }
+        } else if (q == "\"" && c == "\\") {
+          i++
+        } else if (c == q) {
+          q = ""
+        }
+      }
+    }
     # wordmatch treats - and _ alike and requires a non-name character on both
     # sides, so "uv" does not match "uvicorn". A hyphen or underscore after the
     # name only matches a versioned asset (protoc-29.3), not another tool name
@@ -354,8 +421,16 @@ scan_workflow() {
           in_with = 0
         } else if (ind == action_indent) {
           keyname = trim(line)
-          if (keyname ~ /^with:/) in_with = 1
-          else if (in_with) {
+          if (keyname ~ /^with:/) {
+            rest = keyname
+            sub(/^with:[[:space:]]*/, "", rest)
+            if (substr(trim(strip_comment(rest)), 1, 1) == "{") {
+              parse_flow_inputs(action, rest)
+              in_with = 0
+            } else {
+              in_with = 1
+            }
+          } else if (in_with) {
             # The with: block ended at a sibling key such as env:.
             action = ""
             in_with = 0
@@ -363,15 +438,7 @@ scan_workflow() {
           # Other siblings before with: (if:, env:, continue-on-error:)
           # belong to the step and keep the action context.
         } else if (ind > action_indent && in_with && match(keyname = trim(line), /^[A-Za-z0-9_-]+:/)) {
-          input = substr(keyname, 1, RLENGTH - 1)
-          tool = ""
-          if (action == "astral-sh/setup-uv" && input == "version") tool = "uv"
-          else if (action == "actions/setup-node" && input == "node-version") tool = "node"
-          else if (action == "sqlc-dev/setup-sqlc" && input == "sqlc-version") tool = "sqlc"
-          else if (action == "golangci/golangci-lint-action" && input == "version") tool = "golangci-lint"
-          if (tool != "" && (tool in token)) {
-            printf "%s\t%s\t%d\t%s input for %s\n", file, tool, NR, input, action
-          }
+          record_input(action, substr(keyname, 1, RLENGTH - 1))
         }
       }
 
@@ -435,20 +502,14 @@ scan_script() {
   ' "$file" >>"$tmp/duplicates"
 }
 
-# compare_duplicates <allowlist> matches duplicate records (path, tool, line)
-# against the committed allowlist, counted per (path, tool). A duplicate beyond
-# the number of entries is unlisted; an entry beyond the number of duplicates
-# is stale, so a deleted pin without its entry keeps failing.
+# compare_duplicates reports every duplicate record (path, tool, line, detail)
+# on stderr and fails when there is one. There is no allowlist: any pin of a
+# [tools] tool outside mise.toml fails (ADR 0189 §10).
 compare_duplicates() {
-  local allowlist=$1
-  awk -v allowlist="$allowlist" -v dupfile="$tmp/duplicates" '
-    function trim(s) {
-      sub(/^[[:space:]]+/, "", s)
-      sub(/[[:space:]]+$/, "", s)
-      return s
-    }
+  awk -v dupfile="$tmp/duplicates" '
     BEGIN {
       count = 0
+      bad = 0
       while ((getline line < dupfile) > 0) {
         split(line, fields, "\t")
         k = fields[1] " " fields[2]
@@ -458,27 +519,6 @@ compare_duplicates() {
         ddesc[k, dcount[k]] = fields[4]
       }
       close(dupfile)
-      while ((getline line < allowlist) > 0) {
-        if (line ~ /^[[:space:]]*(#|$)/) continue
-        line = trim(line)
-        path = line
-        sub(/[[:space:]].*$/, "", path)
-        rest = line
-        sub(/^[^[:space:]]+[[:space:]]*/, "", rest)
-        tool = rest
-        sub(/[[:space:]].*$/, "", tool)
-        reason = rest
-        sub(/^[^[:space:]]+[[:space:]]*/, "", reason)
-        if (rest == "" || tool == "" || reason == "") {
-          printf "tools/mise-config-allowlist.txt: entry needs <path> <tool> <reason>: %s\n", line > "/dev/stderr"
-          bad = 1
-          continue
-        }
-        k = path " " tool
-        if (!(k in acount) && !(k in dcount)) order[++count] = k
-        acount[k]++
-      }
-      close(allowlist)
     }
     END {
       for (i = 1; i <= count; i++) {
@@ -486,17 +526,8 @@ compare_duplicates() {
         split(k, parts, " ")
         path = parts[1]
         tool = parts[2]
-        dc = dcount[k] + 0
-        ac = acount[k] + 0
-        if (dc > ac) {
-          for (j = ac + 1; j <= dc; j++) {
-            printf "%s:%s: %s is pinned outside mise.toml (%s); delete the pin or add \"%s %s <reason>\" to tools/mise-config-allowlist.txt\n", path, dline[k, j], tool, ddesc[k, j], path, tool > "/dev/stderr"
-          }
-          bad = 1
-        } else if (ac > dc) {
-          for (j = dc + 1; j <= ac; j++) {
-            printf "%s: stale allowlist entry for %s (no matching duplicate pin); delete it from tools/mise-config-allowlist.txt\n", path, tool > "/dev/stderr"
-          }
+        for (j = 1; j <= dcount[k]; j++) {
+          printf "%s:%s: %s is pinned outside mise.toml (%s); delete the pin and let make tools install %s from mise.lock\n", path, dline[k, j], tool, ddesc[k, j], tool > "/dev/stderr"
           bad = 1
         }
       }
@@ -505,7 +536,7 @@ compare_duplicates() {
   '
 }
 
-# check_duplicates <config> applies the duplicate-pin ratchet (ADR 0189 §10).
+# check_duplicates <config> applies the duplicate-pin rule (ADR 0189 §10).
 # It reads the same [tools] keys as check_shape, then scans only the files that
 # can pin a tool again: the Makefile, .github/workflows/*.yml|*.yaml, and
 # tools/*.sh. Dockerfiles, Markdown, mise.toml itself, bin/mise, doc/, e2e/,
@@ -573,7 +604,7 @@ check_duplicates() {
   done
   shopt -u nullglob
 
-  compare_duplicates "$repo/tools/mise-config-allowlist.txt"
+  compare_duplicates
 }
 
 if (($# > 1)); then

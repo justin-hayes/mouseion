@@ -56,9 +56,10 @@ Mouseion serves HTMX **4.0.0**, its fonts and its own CSS from the embedded
 static filesystem. The browser does not depend on a CDN to render or enhance
 the application.
 
-`tools/build-frontend-css.sh` (run by `make frontend-css`) downloads the
-Tailwind standalone CLI **4.1.11** and the daisyUI plugin **5.8.3** into the
-ignored `.tmp/frontend-css/`, verifies their SHA-256 digests, and compiles
+`tools/build-frontend-css.sh` (run by `make frontend-css`, which installs the
+locked tools through `make tools` and puts them on PATH) runs the mise-pinned
+Tailwind standalone CLI and downloads the daisyUI plugin **5.8.3** into the
+ignored `.tmp/frontend-css/`, verifies its SHA-256 digest, and compiles
 `styles/app.css` into `static/app.css`. It needs Bash, `curl` (or `gh`) and
 `sha256sum` or `shasum -a 256` on Linux or macOS, x64 or arm64.
 `make check-frontend-css` first runs `tools/verify-frontend-css-sources.py`,
@@ -88,8 +89,9 @@ Tailwind and daisyUI play a bounded role:
   Mouseion controls. Most controls use Mouseion's own `button` classes; new
   markup should do the same rather than add daisyUI components.
 
-Served dependency versions appear in asset file names; build-tool versions and
-checksums are pinned in the build script and the
+Served dependency versions appear in asset file names; build-tool versions are
+pinned in `mise.toml` and `mise.lock` or, for the daisyUI plugin, in the build
+script and the
 [vendor inventory](../../internal/webapp/static/vendor/README.md). Upgrades are
 explicit repository changes: review upstream changes, update the pinned
 version and digest, review the licence, regenerate Templ and CSS output, and

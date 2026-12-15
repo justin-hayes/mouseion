@@ -4,8 +4,8 @@ WORKDIR /src
 ENV STANZA_RESOURCES_DIR=/opt/stanza_resources
 ENV HF_HOME=/opt/huggingface
 # Dependencies come only from nlp/uv.lock (ADR 0089): locked, hash-checked, and
-# binary-only. uv is pinned to the version the Makefile and CI use, so the lock
-# is read the same way everywhere, and it is removed once the environment exists.
+# binary-only. uv is pinned to the version mise.toml pins, so the lock is read
+# the same way everywhere, and it is removed once the environment exists.
 ENV UV_PYTHON_DOWNLOADS=never
 COPY nlp/pyproject.toml nlp/uv.lock ./nlp/
 RUN python -m pip install --no-cache-dir --only-binary :all: uv==0.13.14 && \

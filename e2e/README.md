@@ -6,8 +6,9 @@ The fixture credentials are `fixture-learner` / `fixture-password` and are
 testing data only.
 
 From the repository root, run `make browser-smoke`. The command installs the
-pinned Node dependency from `package-lock.json` when needed, installs Chromium
-and WebKit, and starts the fixture server through Playwright. Chromium continues
+locked Node through `make tools`, installs the locked npm dependencies from
+`package-lock.json` when needed, installs Chromium and WebKit, and starts the
+fixture server through Playwright. Chromium continues
 to run the complete existing suite on desktop and compact viewports in light
 and dark colour schemes. WebKit runs only the specs named in `webkitSpecs` in
 `playwright.config.ts` (`webkit-native`, `analysis-evidence`,
@@ -221,5 +222,6 @@ The procedure, durations, and clean-up are in the
 - The Stanza and Hugging Face model volumes are reused across runs. Run
   `make screenshot-my-books-clean` to remove the project's containers and
   volumes, including those model caches.
-- Requires Docker with Compose v2.24.4 or newer, Node.js 20 or newer, and
-  network access to www.gutenberg.org on the first run.
+- Requires Docker with Compose v2.24.4 or newer and network access to
+  www.gutenberg.org on the first run; the target installs the locked Node
+  through `make tools`.

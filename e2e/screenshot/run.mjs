@@ -116,7 +116,7 @@ function parseComposeVersion(text) {
 async function preflight({ needsDownload }) {
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 20) {
-    throw new ScreenshotError(`Node.js 20 or newer is required; found ${process.versions.node}. Install Node.js 20 and rerun.`);
+    throw new ScreenshotError(`Node.js 20 or newer is required; found ${process.versions.node}. Run make screenshot-my-books and rerun.`);
   }
 
   const docker = await run('docker', ['version', '--format', '{{.Server.Version}}'], { capture: true });

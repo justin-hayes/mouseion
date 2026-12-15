@@ -173,9 +173,9 @@ with the generated `*_templ.go` committed beside them.
   the design tokens, `shell.css` and `building-blocks.css` the shared shell and
   components, and one file per area. `app.css` imports them into cascade layers
   with Tailwind CSS v4 and a small subset of daisyUI (button, input, alert);
-  `make frontend-css` compiles it with a pinned, checksum-verified Tailwind
-  binary to the committed [`static/app.css`](internal/webapp/static/app.css),
-  and `make check-frontend-css` fails when the output is stale.
+  `make frontend-css` compiles it with the mise-pinned Tailwind binary to the
+  committed [`static/app.css`](internal/webapp/static/app.css), and
+  `make check-frontend-css` fails when the output is stale.
 - **Scripts.** htmx 4 is vendored under `static/vendor`. The few scripts are
   progressive enhancement only: `book.js` (Book detail word rows and filter),
   `devices.js` (credential dialog and copy buttons), `layout.js` (disclosure

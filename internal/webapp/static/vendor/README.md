@@ -45,25 +45,17 @@ the two font OFL texts are alongside the font assets in [`fonts/`](fonts/).
 ## Frontend build tools
 
 These exact build-time bundles are downloaded by `tools/build-frontend-css.sh`
-and `tools/biome.sh` into ignored `.tmp/` storage and verified before the
-compiler, plugin or linter is used. They are not served to browsers or needed at
-runtime.
+into ignored `.tmp/` storage and verified before the plugin is used. Tailwind
+itself comes from mise (`mise.toml` and `mise.lock`). None of these tools are
+served to browsers or needed at runtime.
 
 | Build input | Version | Upstream release asset | SHA-256 |
 | --- | ---: | --- | --- |
-| Tailwind standalone CLI (Linux x64) | 4.1.11 | [tailwindcss-linux-x64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-linux-x64) | `64805b84af4292e043ea6f86d242f191c0ac75359c1a498455dfe6c642afdbab` |
-| Tailwind standalone CLI (Linux arm64) | 4.1.11 | [tailwindcss-linux-arm64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-linux-arm64) | `0409aa4222969f47fa6f4160fe5387e79bf7269e7afe0e8b22f7532c98e1d314` |
-| Tailwind standalone CLI (macOS x64) | 4.1.11 | [tailwindcss-macos-x64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-x64) | `76e27326506d10d50e65b751795f0537f9304ecb100abe835ec138c41774f38c` |
-| Tailwind standalone CLI (macOS arm64) | 4.1.11 | [tailwindcss-macos-arm64](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.11/tailwindcss-macos-arm64) | `f5984b9c005c3e67841c33906c7a7c92e85e405f61e029e9bb62e880dd662e79` |
 | daisyUI standalone plugin | 5.8.3 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs) | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
-| Biome standalone CLI (Linux x64) | 2.6.10 | [biome-linux-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-x64) | `9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6` |
-| Biome standalone CLI (Linux arm64) | 2.6.10 | [biome-linux-arm64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-arm64) | `3ffda97c1aaaf5bb7a5feb769a5ecd33abacc6bba2fd0ee78eefc97f73fdb823` |
-| Biome standalone CLI (macOS x64) | 2.6.10 | [biome-darwin-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-darwin-x64) | `9c30ff311ce77153e89357f8149fcdaf8241290269f727250a08a334e94d4fdc` |
-| Biome standalone CLI (macOS arm64) | 2.6.10 | [biome-darwin-arm64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-darwin-arm64) | `2021b7210f3c6325b815ad53b2dbc6a51cad3938780968b938e992039abe24a4` |
 
-The compiler, plugin and linter are MIT-licensed; their notices are under
+The plugin is MIT-licensed; its notice is under
 [`licenses/`](licenses/). Build-tool versions and checksums must agree with the
-scripts before a bundle is used.
+script before a bundle is used.
 
 ## Update procedure
 

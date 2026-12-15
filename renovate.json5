@@ -33,7 +33,7 @@
     "mise",
     // Custom managers must be enabled with the "custom." prefix.
     "custom.regex",
-    // Dormant until the cutover adds .python-version; the spec's §7 list includes it.
+    // Reads .python-version (ADR 0189 §7).
     "pyenv",
   ],
   // GitHub Actions: ci(deps) commits, and actions pinned to full SHAs with the
@@ -161,7 +161,7 @@
       minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     // The Go toolchain: go.mod's go directive and the Dockerfile's golang image
-    // move together (tools/check-dockerfile-go.sh fails when the image is older).
+    // move together (tools/check-dockerfiles.sh fails when the image is older).
     // minimumGroupSize waits for both updates, so a split PR cannot fail the check.
     {
       description: "go.mod's go directive and the Dockerfile's golang image move together; both stay on 1.27 until Go is raised by hand (doc/development.md, Dependency updates; ADR 0189 §9)",
@@ -226,8 +226,8 @@
     },
     {
       // Moving to Python 3.14 is its own change (grpcio 1.86.0 has 3.14 wheels);
-      // lift this hold with it (doc/development.md, Dependency updates). pep621
-      // covers nlp/pyproject.toml's requires-python.
+      // lift this hold with it (doc/development.md, Dependency updates). pyenv
+      // covers .python-version and pep621 nlp/pyproject.toml's requires-python.
       matchManagers: ["dockerfile", "pyenv", "pep621"],
       matchDepNames: ["python"],
       allowedVersions: "<3.14",

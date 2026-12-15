@@ -12,13 +12,8 @@ github-actions	.github/workflows/ci.yml	actions/cache
 github-actions	.github/workflows/ci.yml	actions/checkout
 github-actions	.github/workflows/ci.yml	actions/download-artifact
 github-actions	.github/workflows/ci.yml	actions/setup-go
-github-actions	.github/workflows/ci.yml	actions/setup-node
 github-actions	.github/workflows/ci.yml	actions/upload-artifact
-github-actions	.github/workflows/ci.yml	astral-sh/setup-uv
-github-actions	.github/workflows/ci.yml	astral-sh/uv
-github-actions	.github/workflows/ci.yml	node
 github-actions	.github/workflows/ci.yml	renovate/renovate
-github-actions	.github/workflows/ci.yml	sqlc-dev/setup-sqlc
 github-actions	.github/workflows/ci.yml	ubuntu
 github-actions	.github/workflows/dependency-review.yml	actions/dependency-review-action
 github-actions	.github/workflows/dependency-review.yml	ubuntu
@@ -26,10 +21,6 @@ github-actions	.github/workflows/sonarqube.yml	SonarSource/sonarqube-scan-action
 github-actions	.github/workflows/sonarqube.yml	actions/cache
 github-actions	.github/workflows/sonarqube.yml	actions/checkout
 github-actions	.github/workflows/sonarqube.yml	actions/setup-go
-github-actions	.github/workflows/sonarqube.yml	astral-sh/setup-uv
-github-actions	.github/workflows/sonarqube.yml	astral-sh/uv
-github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint
-github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint-action
 github-actions	.github/workflows/sonarqube.yml	ubuntu
 github-actions	.github/workflows/wall-clock-budget.yml	actions/checkout
 github-actions	.github/workflows/wall-clock-budget.yml	actions/setup-go
@@ -167,6 +158,7 @@ pep621	nlp/pyproject.toml	setuptools
 pep621	nlp/pyproject.toml	stanza
 pep621	nlp/pyproject.toml	torch
 pep621	nlp/pyproject.toml	transformers
+pyenv	.python-version	python
 regex	.github/workflows/ci.yml	mcr.microsoft.com/playwright
 regex	Makefile	LuaJIT/LuaJIT
 regex	Makefile	complexipy

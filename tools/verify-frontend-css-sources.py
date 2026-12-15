@@ -24,7 +24,7 @@ def selector(candidate: str) -> str:
 
 
 def main() -> None:
-    # Use the same checksum-verified standalone compiler as the production build.
+    # Use the same mise-installed compiler as the production build.
     compiler = Path(
         subprocess.check_output(  # noqa: S603 - fixed repository script, not a shell
             [str(ROOT / "tools" / "build-frontend-css.sh"), "--print-tailwind-path"],
@@ -55,7 +55,7 @@ def main() -> None:
         entry.write_text(css, encoding="utf-8")
 
         def compile_to(output: Path) -> None:
-            subprocess.run(  # noqa: S603 - checksum-verified compiler, fixed arguments
+            subprocess.run(  # noqa: S603 - mise-installed compiler, fixed arguments
                 [str(compiler), "--input", str(entry), "--output", str(output)],
                 cwd=fixture_styles,
                 check=True,
