@@ -49,10 +49,11 @@ func (b StudyPrimerBatch) Session() bool {
 // answer in it (ADR 0178 §5, §7). FirstAnswer is empty until the first showing
 // is answered; a later Got it sets GotItAt and keeps the first answer. A later
 // Again moves the card to the batch's end, which is its Position. Already known
-// is a first answer only, and pre-screens the word (ADR 0190 §5). RevealedAt is
-// when the front was turned, set by the server: the back stays shown, and
-// Already known is refused afterwards. An Again answer clears it, since the
-// repeat starts on the front (ADR 0190 §7, §10). CheckedAt is when the card's
+// is a first answer only, recorded by a confirmed Coming-up Checklist page, and
+// pre-screens the word (ADR 0190 §5; ADR 0191 §4, §6). RevealedAt is when the
+// front was turned, set by the server, so the back stays shown across a reload;
+// an Again answer clears it, since the repeat starts on the front (ADR 0190 §7,
+// §10). CheckedAt is when the card's
 // word was confirmed on its Coming-up Checklist page; zero means the card is
 // still waiting for its Checklist page (ADR 0191 §3, §8). MaterialID is the
 // card's Study material; empty is the stored null, for a word whose material
@@ -70,9 +71,9 @@ type StudyPrimerCard struct {
 }
 
 // Complete reports whether the card is done: the learner answered it Got it,
-// on its first showing or on a repeat, or answered it Already known, which
-// completes it for selection and progress without setting GotItAt. Its undo
-// clears the answer and the card is offered again.
+// on its first showing or on a repeat, or answered it Already known on a
+// Coming-up Checklist page, which completes it for selection and progress
+// without setting GotItAt.
 func (c StudyPrimerCard) Complete() bool {
 	return !c.GotItAt.IsZero() || c.FirstAnswer == StudyPrimerAnswerAlreadyKnown
 }
