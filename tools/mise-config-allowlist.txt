@@ -7,4 +7,3 @@
 # delete your entries with the pins, and the last cutover ticket deletes this
 # file.
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md §10.
-tools/build-frontend-css.sh github:tailwindlabs/tailwindcss Tailwind checksum table; removed by the cutover spec (#4004-#4012)

@@ -325,17 +325,18 @@ check-templ-fmt:
 	done; \
 	exit $$status
 
-# Build committed frontend stylesheets with checksummed standalone tools; Go
-# serves the generated assets and never invokes the compiler at runtime.
-frontend-css:
-	tools/build-frontend-css.sh
+# Build committed frontend stylesheets with mise-pinned Tailwind and the
+# checksum-verified daisyUI plugin; Go serves the generated assets and never
+# invokes the compiler at runtime.
+frontend-css: tools
+	$(MISE_PATH) tools/build-frontend-css.sh
 
-check-frontend-css-sources:
-	tools/verify-frontend-css-sources.py
+check-frontend-css-sources: tools
+	$(MISE_PATH) tools/verify-frontend-css-sources.py
 
-check-frontend-css:
-	$(MAKE) check-frontend-css-sources
-	tools/build-frontend-css.sh
+check-frontend-css: tools
+	$(MISE_PATH) $(MAKE) check-frontend-css-sources
+	$(MISE_PATH) tools/build-frontend-css.sh
 	git diff --exit-code -- internal/webapp/static/app.css
 
 # Validate the classical generator's golden EPUB fixtures with pinned EPUBCheck

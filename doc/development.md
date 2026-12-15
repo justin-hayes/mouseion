@@ -811,7 +811,8 @@ templates, tests, vendor assets, and temporary files are excluded.
 After changing those inputs or the CSS sources, run `make frontend-css` and
 verify with `make check-frontend-css`, which also checks that boundary. Go
 builds and the fixture server use the committed output and need neither Node.js
-nor a CSS compiler. The pinned build tools and the shipped fonts are listed in
+nor a CSS compiler. Tailwind is pinned by mise (`mise.toml` and `mise.lock`);
+the pinned plugin and shipped fonts are listed in
 [`internal/webapp/static/vendor/README.md`](../internal/webapp/static/vendor/README.md).
 
 First-party scripts live in `internal/webapp/static/` and are embedded with the

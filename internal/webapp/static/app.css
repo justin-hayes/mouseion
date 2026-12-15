@@ -1,10 +1,10 @@
-/*! tailwindcss v4.1.11 | MIT License | https://tailwindcss.com */
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
 @layer properties;
 @layer theme, base, components, utilities;
 @layer theme {
   :root, :host {
-    --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-    'Noto Color Emoji';
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial,
+    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -27,7 +27,7 @@
     line-height: 1.5;
     -webkit-text-size-adjust: 100%;
     tab-size: 4;
-    font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji');
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji');
     font-feature-settings: var(--default-font-feature-settings, normal);
     font-variation-settings: var(--default-font-variation-settings, normal);
     -webkit-tap-highlight-color: transparent;
@@ -79,7 +79,7 @@
     border-color: inherit;
     border-collapse: collapse;
   }
-  :-moz-focusring {
+  :-moz-focusring:where(:not(iframe)) {
     outline: auto;
   }
   progress {
@@ -148,6 +148,9 @@
   ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
     padding-block: 0;
   }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
   :-moz-ui-invalid {
     box-shadow: none;
   }
@@ -162,16 +165,16 @@
   }
 }
 @layer utilities {
-  .btn {
-    :where(&) {
-      @layer daisyui.l1.l2.l3 {
-        width: unset;
-      }
+  @layer daisyui.l1.l2.l3 {
+    :where(.btn) {
+      width: unset;
     }
-    .prose :where(a&:not(.btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-      text-decoration-line: none;
-    }
-    @layer daisyui.l1.l2.l3 {
+  }
+  .prose :where(a.btn:not(.btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    text-decoration-line: none;
+  }
+  @layer daisyui.l1.l2.l3 {
+    .btn {
       --size: calc(var(--size-field, 0.25rem) * 10);
       --btn-p: 1rem;
       --btn-fg: var(--color-base-content);
@@ -199,20 +202,28 @@
       transition-duration: 0.2s;
       --btn-bg: var(--btn-color, var(--color-base-200));
       --btn-border: var(--btn-color, var(--color-base-200));
-      @supports (color: color-mix(in lab, red, red)) {
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .btn {
         --btn-border: color-mix(
       in oklab,
       var(--btn-color, var(--color-base-200)),
       #000 calc(var(--depth) * 5%)
     );
       }
+    }
+    .btn {
       --btn-soft-bg: initial;
       --btn-shadow: 0 3px 2px -2px var(--btn-bg),
       0 4px 3px -2px var(--btn-bg);
-      @supports (color: color-mix(in lab, red, red)) {
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .btn {
         --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
       0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
       }
+    }
+    .btn {
       --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
       height: var(--size);
       padding-inline: var(--btn-p);
@@ -227,58 +238,27 @@
       background-size: auto, calc(var(--noise, 0) * 100%);
       text-shadow: 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 0.15));
       box-shadow: var(--btn-inset) inset, var(--btn-shadow);
-      &:is([type="checkbox"], [type="radio"]) {
-        appearance: none;
-        &[aria-label]::after {
-          --tw-content: attr(aria-label);
-          content: var(--tw-content);
-        }
-      }
-      &:where(:checked:not(.filter [type="radio"].btn)) {
-        --btn-color: var(--color-primary);
-        --btn-fg: var(--color-primary-content);
+    }
+    .btn:is([type="checkbox"], [type="radio"]) {
+      appearance: none;
+      &[aria-label]::after {
+        --tw-content: attr(aria-label);
+        content: var(--tw-content);
       }
     }
-    @layer daisyui.l1 {
-      @media (hover: hover) {
-        &:hover {
-          --btn-bg: var(--btn-color, var(--color-base-200));
-          @supports (color: color-mix(in lab, red, red)) {
-            --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
-          }
-          color: var(--btn-fg);
-          --btn-border: var(--btn-bg);
-          @supports (color: color-mix(in lab, red, red)) {
-            --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
-          }
-          --btn-border-style: solid;
-          --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
-          --btn-shadow: 0 3px 2px -2px var(--btn-bg),
-          0 4px 3px -2px var(--btn-bg);
-          @supports (color: color-mix(in lab, red, red)) {
-            --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
-          0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
-          }
-        }
-      }
-      &:active:not( .btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
-        translate: 0 0.5px;
+    .btn:where(:checked:not(.filter [type="radio"].btn)) {
+      --btn-color: var(--color-primary);
+      --btn-fg: var(--color-primary-content);
+    }
+  }
+  @layer daisyui.l1 {
+    @media (hover: hover) {
+      .btn:hover {
         --btn-bg: var(--btn-color, var(--color-base-200));
         @supports (color: color-mix(in lab, red, red)) {
-          --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
+          --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
         }
-        color: var(--btn-fg, var(--color-base-content));
-        --btn-border: var(--btn-color, var(--color-base-200));
-        @supports (color: color-mix(in lab, red, red)) {
-          --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
-        }
-        --btn-border-style: solid;
-        --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
-        --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
-      }
-      &:where( :checked:not(.filter [type="radio"].btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
-        --btn-bg: var(--btn-color, var(--color-base-200));
-        color: var(--btn-fg, var(--color-base-content));
+        color: var(--btn-fg);
         --btn-border: var(--btn-bg);
         @supports (color: color-mix(in lab, red, red)) {
           --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
@@ -286,66 +266,111 @@
         --btn-border-style: solid;
         --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
         --btn-shadow: 0 3px 2px -2px var(--btn-bg),
-        0 4px 3px -2px var(--btn-bg);
+          0 4px 3px -2px var(--btn-bg);
         @supports (color: color-mix(in lab, red, red)) {
           --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
+          0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
+        }
+      }
+    }
+    .btn:active:not(.btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      translate: 0 0.5px;
+      --btn-bg: var(--btn-color, var(--color-base-200));
+      @supports (color: color-mix(in lab, red, red)) {
+        --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
+      }
+      color: var(--btn-fg, var(--color-base-content));
+      --btn-border: var(--btn-color, var(--color-base-200));
+      @supports (color: color-mix(in lab, red, red)) {
+        --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
+      }
+      --btn-border-style: solid;
+      --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
+      --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
+    }
+    .btn:where(:checked:not(.filter [type="radio"].btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
+      --btn-bg: var(--btn-color, var(--color-base-200));
+      color: var(--btn-fg, var(--color-base-content));
+      --btn-border: var(--btn-bg);
+      @supports (color: color-mix(in lab, red, red)) {
+        --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
+      }
+      --btn-border-style: solid;
+      --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
+      --btn-shadow: 0 3px 2px -2px var(--btn-bg),
+        0 4px 3px -2px var(--btn-bg);
+      @supports (color: color-mix(in lab, red, red)) {
+        --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
         0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
-        }
-        isolation: isolate;
       }
-      &:focus-visible, &:has(:focus-visible) {
-        outline-width: 2px;
-        outline-style: solid;
-        isolation: isolate;
+      isolation: isolate;
+    }
+    .btn:focus-visible, .btn:has(:focus-visible) {
+      outline-width: 2px;
+      outline-style: solid;
+      isolation: isolate;
+    }
+  }
+  @layer daisyui.l1.l2 {
+    .btn:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      --btn-bg: var(--btn-color, var(--color-base-200));
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .btn:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+        --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
       }
     }
-    &:is( [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
-      @layer daisyui.l1.l2 {
-        --btn-bg: var(--btn-color, var(--color-base-200));
-        @supports (color: color-mix(in lab, red, red)) {
-          --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
-        }
-        color: var(--btn-fg, var(--color-base-content));
-        --btn-border: var(--btn-color, var(--color-base-200));
-        @supports (color: color-mix(in lab, red, red)) {
-          --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
-        }
-        --btn-border-style: solid;
-        --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
-        --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
-        isolation: isolate;
+    .btn:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      color: var(--btn-fg, var(--color-base-content));
+      --btn-border: var(--btn-color, var(--color-base-200));
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .btn:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+        --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
       }
     }
-    &:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
-      @layer daisyui {
-        pointer-events: none;
-        color: var(--color-base-content);
-        @supports (color: color-mix(in lab, red, red)) {
-          color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
-        }
-        --btn-bg: #0000;
-        --btn-border: #0000;
-        background-image: none;
-        --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
-        --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
-        &:not(.btn-link, .btn-ghost) {
-          background-color: var(--color-base-content);
-          @supports (color: color-mix(in lab, red, red)) {
-            background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
-          }
-        }
-        @media (forced-colors: active) {
-          color: GrayText;
-          border-color: GrayText;
-        }
+    .btn:is([aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      --btn-border-style: solid;
+      --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
+      --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
+      isolation: isolate;
+    }
+  }
+  @layer daisyui {
+    .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
+      pointer-events: none;
+      color: var(--color-base-content);
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
+        color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+      }
+    }
+    .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
+      --btn-bg: #0000;
+      --btn-border: #0000;
+      background-image: none;
+      --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
+      --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
+    }
+    .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]):not(.btn-link, .btn-ghost) {
+      background-color: var(--color-base-content);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+      }
+    }
+    @media (forced-colors: active) {
+      .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
+        color: GrayText;
+        border-color: GrayText;
       }
     }
   }
   .visible {
     visibility: visible;
   }
-  .input {
-    @layer daisyui.l1.l2.l3 {
+  @layer daisyui.l1.l2.l3 {
+    .input {
       position: relative;
       display: inline-flex;
       flex-shrink: 1;
@@ -358,9 +383,13 @@
       white-space: nowrap;
       --size: calc(var(--size-field, 0.25rem) * var(--in-size-mul, 10));
       --input-color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .input {
         --input-color: color-mix(in oklab, var(--color-base-content) 20%, #0000);
       }
+    }
+    .input {
       cursor: text;
       width: clamp(3rem, 20rem, 100%);
       height: var(--size);
@@ -372,125 +401,109 @@
       border-end-end-radius: var(--join-ee, var(--radius-field));
       border: var(--border) solid var(--input-color, #0000);
       box-shadow: 0 1px var(--input-color) inset, 0 -1px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset;
-      @supports (color: color-mix(in lab, red, red)) {
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .input {
         box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000) inset, 0 -1px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset;
       }
-      input {
-        height: 100%;
-        width: 100%;
-        appearance: none;
-        background-color: transparent;
-        border: none;
-        &::placeholder {
-          color: var(--color-base-content);
-          opacity: 50%;
-        }
-        &:focus, &:focus-within {
-          --tw-outline-style: none;
-          outline-style: none;
-          @media (forced-colors: active) {
-            outline: 2px solid transparent;
-            outline-offset: 2px;
-          }
-        }
-        &::-webkit-calendar-picker-indicator {
-          inset-inline-end: -0.15em;
-        }
-      }
-      &::-webkit-inner-spin-button {
-        margin-inline-end: -10px;
-      }
-      &::-webkit-calendar-picker-indicator {
-        inset-inline-end: 0.75em;
-      }
-      input&, input {
-        position: relative;
-        display: inline-flex;
-        text-align: start;
-        &[type="url"], &[type="tel"], &[type="email"], &[type="number"] {
-          direction: ltr;
-        }
-        &::-webkit-datetime-edit, &::-webkit-date-and-time-value {
-          display: grid;
-          min-height: 100%;
-          align-items: center;
-          text-align: inherit;
-        }
-        &::-webkit-inner-spin-button {
-          margin-block: calc(0.25rem * var(--spin-my, -3));
-        }
-        &::-webkit-calendar-picker-indicator {
-          position: absolute;
-          width: 1em;
-          height: 1em;
-          cursor: pointer;
-        }
-        &::-webkit-color-swatch-wrapper {
-          padding-block: 0.25rem;
-        }
+    }
+    .input input {
+      height: 100%;
+      width: 100%;
+      appearance: none;
+      background-color: transparent;
+      border: none;
+      &::placeholder {
+        color: var(--color-base-content);
+        opacity: 50%;
       }
       &:focus, &:focus-within {
-        --input-color: var(--color-base-content);
-        box-shadow: 0 1px var(--input-color);
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
+        }
+      }
+      &::-webkit-calendar-picker-indicator {
+        inset-inline-end: -0.15em;
+      }
+    }
+    .input::-webkit-inner-spin-button {
+      margin-inline-end: -10px;
+    }
+    .input::-webkit-calendar-picker-indicator {
+      inset-inline-end: 0.75em;
+    }
+    input.input, .input  input {
+      position: relative;
+      display: inline-flex;
+      text-align: start;
+      &[type="url"], &[type="tel"], &[type="email"], &[type="number"] {
+        direction: ltr;
+      }
+      &::-webkit-datetime-edit, &::-webkit-date-and-time-value {
+        display: grid;
+        min-height: 100%;
+        align-items: center;
+        text-align: inherit;
+      }
+      &::-webkit-inner-spin-button {
+        margin-block: calc(0.25rem * var(--spin-my, -3));
+      }
+      &::-webkit-calendar-picker-indicator {
+        position: absolute;
+        width: 1em;
+        height: 1em;
+        cursor: pointer;
+      }
+      &::-webkit-color-swatch-wrapper {
+        padding-block: 0.25rem;
+      }
+    }
+    .input:focus, .input:focus-within {
+      --input-color: var(--color-base-content);
+      box-shadow: 0 1px var(--input-color);
+      @supports (color: color-mix(in lab, red, red)) {
+        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
+      }
+      outline: 2px solid var(--input-color);
+      outline-offset: 2px;
+    }
+    @media (pointer: coarse) {
+      @supports (-webkit-touch-callout: none) {
+        .input:focus, .input:focus-within {
+          --font-size: 1rem;
+        }
+      }
+    }
+  }
+  @layer daisyui.l1.l2 {
+    .input:has( > input[disabled]), .input:is(:disabled, [disabled]), fieldset:disabled .input {
+      cursor: not-allowed;
+      border-color: var(--color-base-200);
+      background-color: var(--color-base-200);
+      &:is(input), :is(input) {
+        color: var(--color-base-content);
         @supports (color: color-mix(in lab, red, red)) {
-          box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
-        }
-        outline: 2px solid var(--input-color);
-        outline-offset: 2px;
-      }
-      @media (pointer: coarse) {
-        @supports (-webkit-touch-callout: none) {
-          &:focus, &:focus-within {
-            --font-size: 1rem;
-          }
+          color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
         }
       }
-    }
-    @layer daisyui.l1.l2 {
-      &:has(> input[disabled]), &:is(:disabled, [disabled]), fieldset:disabled & {
-        cursor: not-allowed;
-        border-color: var(--color-base-200);
-        background-color: var(--color-base-200);
-        &:is(input), :is(input) {
-          color: var(--color-base-content);
-          @supports (color: color-mix(in lab, red, red)) {
-            color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
-          }
-        }
-        box-shadow: none;
-        &::placeholder, ::placeholder {
-          color: var(--color-base-content);
-          opacity: 20%;
-        }
-      }
-      &:has(> input[disabled]) > input[disabled] {
-        cursor: not-allowed;
+      box-shadow: none;
+      &::placeholder, ::placeholder {
+        color: var(--color-base-content);
+        opacity: 20%;
       }
     }
-    :is(&[type="url"], .input[type="tel"], .input[type="email"], .input[type="number"]):dir(rtl) {
-      border-start-start-radius: var(--join-se, var(--radius-field));
-      border-start-end-radius: var(--join-ss, var(--radius-field));
-      border-end-start-radius: var(--join-ee, var(--radius-field));
-      border-end-end-radius: var(--join-es, var(--radius-field));
+    .input:has( > input[disabled]) > input[disabled] {
+      cursor: not-allowed;
     }
-    :is(.input[type="url"], &[type="tel"], .input[type="email"], .input[type="number"]):dir(rtl) {
-      border-start-start-radius: var(--join-se, var(--radius-field));
-      border-start-end-radius: var(--join-ss, var(--radius-field));
-      border-end-start-radius: var(--join-ee, var(--radius-field));
-      border-end-end-radius: var(--join-es, var(--radius-field));
-    }
-    :is(.input[type="url"], .input[type="tel"], &[type="email"], .input[type="number"]):dir(rtl) {
-      border-start-start-radius: var(--join-se, var(--radius-field));
-      border-start-end-radius: var(--join-ss, var(--radius-field));
-      border-end-start-radius: var(--join-ee, var(--radius-field));
-      border-end-end-radius: var(--join-es, var(--radius-field));
-    }
-    :is(.input[type="url"], .input[type="tel"], .input[type="email"], &[type="number"]):dir(rtl) {
-      border-start-start-radius: var(--join-se, var(--radius-field));
-      border-start-end-radius: var(--join-ss, var(--radius-field));
-      border-end-start-radius: var(--join-ee, var(--radius-field));
-      border-end-end-radius: var(--join-es, var(--radius-field));
-    }
+  }
+  :is(.input[type="url"], .input[type="tel"], .input[type="email"], .input[type="number"]):dir(rtl) {
+    border-start-start-radius: var(--join-se, var(--radius-field));
+    border-start-end-radius: var(--join-ss, var(--radius-field));
+    border-end-start-radius: var(--join-ee, var(--radius-field));
+    border-end-end-radius: var(--join-es, var(--radius-field));
   }
   .sr-only {
     position: absolute;
@@ -499,7 +512,7 @@
     padding: 0;
     margin: -1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
     white-space: nowrap;
     border-width: 0;
   }
@@ -539,9 +552,9 @@
       @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 3px 0 -2px oklch(100% 0 0 / calc(var(--depth) * 0.08)) inset, 0 1px color-mix( in oklab, color-mix(in oklab, #000 20%, var(--alert-color, var(--color-base-200))) calc(var(--depth) * 20%), #0000 ), 0 4px 3px -2px oklch(0% 0 0 / calc(var(--depth) * 0.08));
       }
-      &:has(> :nth-child(2)) {
+      &:has( > :nth-child(2)) {
         grid-template-columns: auto minmax(auto, 1fr);
-        &:not(:has(> :nth-child(3), > :is(svg, img, i))):has( > :last-child:is(button, .btn, [class*="btn"]), > :last-child > :is(button, .btn, [class*="btn"]) ) {
+        &:not(:has( > :nth-child(3),  > :is(svg, img, i))):has( > :last-child:is(button, .btn, [class*="btn"]),  > :last-child > :is(button, .btn, [class*="btn"]) ) {
           grid-template-columns: minmax(auto, 1fr) auto;
         }
       }
@@ -565,8 +578,8 @@
   .table {
     display: table;
   }
-  .btn-outline {
-    @layer daisyui.l1.l2.l3 {
+  @layer daisyui.l1.l2.l3 {
+    .btn-outline {
       --btn-bg: #0000;
       color: var(--btn-rest-fg, var(--btn-color, var(--color-base-content)));
       --btn-border: var(--btn-color, var(--color-base-content));
@@ -576,23 +589,21 @@
       --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
     }
   }
-  .alert-error {
-    @layer daisyui.l1.l2 {
+  @layer daisyui.l1.l2 {
+    .alert-error {
       color: var(--color-error-content);
       --alert-border-color: var(--color-error);
       --alert-color: var(--color-error);
     }
   }
-  .prose {
-    & :where(a.btn:not(.btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-      text-decoration-line: none;
-    }
+  .prose :where(a.btn:not(.btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    text-decoration-line: none;
   }
   .filter {
-    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
-  .btn-primary {
-    @layer daisyui.l1.l2 {
+  @layer daisyui.l1.l2 {
+    .btn-primary {
       --btn-color: var(--color-primary);
       --btn-fg: var(--color-primary-content);
       --btn-soft-bg: initial;
@@ -721,8 +732,6 @@
     --on-focus-track: #3A4652;
     color-scheme: dark;
   }
-}
-@layer components {
   @font-face {
     font-family: "Commissioner Variable";
     font-style: normal;
@@ -811,8 +820,6 @@
     src: url("/static/vendor/fonts/literata-latin-opsz-normal.woff2") format("woff2-variations");
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
-}
-@layer components {
   :root {
     --color-base-100: var(--surface);
     --color-base-200: var(--fill);
@@ -2509,8 +2516,6 @@
       display: flex;
       align-items: stretch;
       flex-direction: column;
-    }
-    .page-header, .page-heading {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--mouseion-space-4);
       margin-bottom: var(--mouseion-space-5);
@@ -2563,8 +2568,6 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-}
-@layer components {
   :root {
     --shell-tab-bar-height: 3.5rem;
   }
@@ -2734,8 +2737,6 @@
       box-shadow: inset 0 3px 0 Highlight;
     }
   }
-}
-@layer components {
   .status-pill {
     display: inline-flex;
     align-items: center;
@@ -3044,8 +3045,6 @@
       display: none;
     }
   }
-}
-@layer components {
   body.login-shell {
     margin: 0;
     background: var(--ground);
@@ -3227,8 +3226,6 @@
       padding: var(--space-8) max(var(--space-6), var(--safe-right)) var(--space-8) max(var(--space-6), var(--safe-left));
     }
   }
-}
-@layer components {
   .library-search__controls {
     display: grid;
     grid-template-columns: minmax(0, 28rem) auto;
@@ -4043,8 +4040,6 @@
       margin-bottom: var(--space-8);
     }
   }
-}
-@layer components {
   .catalog-sources {
     margin-block: var(--mouseion-space-5);
   }
@@ -4602,8 +4597,6 @@
   .device-credential code, .reading-feed code {
     overflow-wrap: anywhere;
   }
-}
-@layer components {
   body.reading-shell :is(button, input, select, textarea, form, section, article) {
     max-width: 100%;
   }
@@ -5417,8 +5410,6 @@
     padding-inline-start: var(--mouseion-space-3);
     border-inline-start: 3px solid var(--line);
   }
-}
-@layer components {
   body:is(.corpus-shell, .reading-shell) :is(.vocabulary-action-link, .vocabulary-lemma-link) {
     display: inline-flex;
     min-width: 44px;
@@ -5736,8 +5727,6 @@
   body.corpus-shell .concordance-construction p {
     margin-block: var(--mouseion-space-2);
   }
-}
-@layer components {
   body.corpus-shell > #main-content > .vocabulary-page-header {
     display: grid;
     gap: 6px;
@@ -6327,8 +6316,6 @@
       flex: 1 1 0;
     }
   }
-}
-@layer components {
   body.focus-shell {
     display: flex;
     min-height: 100vh;
@@ -7416,8 +7403,6 @@
     .study-batch__actions .button {
       width: 100%;
     }
-  }
-  @media (max-width: 47.99rem) {
     .study-overview__head {
       gap: var(--space-4);
       padding: var(--space-4);
@@ -7546,8 +7531,6 @@
     margin: 0;
     accent-color: var(--ink-blue);
   }
-}
-@layer components {
   .book-breadcrumb {
     display: flex;
     min-width: 0;
@@ -8549,8 +8532,6 @@
       padding: var(--space-3);
     }
   }
-}
-@layer components {
   .activity-page {
     display: flex;
     flex-direction: column;
@@ -9087,8 +9068,6 @@
       width: auto;
     }
   }
-}
-@layer components {
   .devices {
     display: flex;
     flex-direction: column;
@@ -9400,8 +9379,6 @@
     padding: var(--space-6) 28px;
     color: var(--muted);
     font-size: 0.875rem;
-  }
-  .documents__note {
     padding-top: 0;
     font-size: 0.8125rem;
   }
@@ -10109,7 +10086,7 @@
   inherits: false;
 }
 @layer properties {
-  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
     *, ::before, ::after, ::backdrop {
       --tw-blur: initial;
       --tw-brightness: initial;
