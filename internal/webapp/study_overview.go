@@ -167,14 +167,11 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 // overview lists, including a collapsed Paused row; it changes neither the
 // Last study language nor preparation (ADR 0193 §2).
 func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) error {
-	if h.services.Study == nil {
-		return nil
-	}
 	for _, option := range options {
 		if !shell.studyAvailable(option.Language) {
 			continue
 		}
-		if _, err := h.services.Study.EnsureStudyDayPlan(r.Context(), owner, option.Language, now); err != nil {
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now); err != nil {
 			return err
 		}
 	}

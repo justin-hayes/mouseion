@@ -254,11 +254,15 @@ func TestStudySessionCrossingTheStudyDayContinuesFromTheNewPlan(t *testing.T) {
 	next := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Equal(t, s.progressByLemma("buch").ID, pageProgressID(t, next), "the next card comes from the new day's plan")
 
-	// A stale re-post of the old day form records nothing on either day.
+	// A stale re-post of the old day form redirects to today's card without
+	// recording anything on either day or inserting a plan entry.
+	hausLogs := len(s.reviewLog(s.progressByLemma("haus").ID))
 	repost := s.gradePlanCard(page)
 	require.Equal(t, http.StatusSeeOther, repost.Code)
 	assert.Equal(t, 0, s.dayPlan("de", "2026-11-26").AnswerCount)
 	assert.Equal(t, 1, s.dayPlan("de", "2026-11-27").AnswerCount)
+	assert.Len(t, s.reviewLog(s.progressByLemma("haus").ID), hausLogs)
+	assert.Len(t, s.dayPlan("de", "2026-11-27").Items, 2)
 }
 
 func (s *studyHarness) progressByLemma(lemma string) domain.StudyProgress {
