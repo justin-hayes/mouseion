@@ -13,18 +13,17 @@ How to build, test, and change Mouseion. For running an installation, see the
 - Go 1.27.5
 - Python: the exact interpreter is in `.python-version`, read by uv for
   `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
-  in `nlp/pyproject.toml` stays the package's compatibility range (3.14 needs
-  a grpcio upgrade: the pinned grpcio 1.71.2 has no 3.14 wheels)
-- Protobuf compiler 29.x for regenerating the shared contract (`protoc-gen-go`
+  in `nlp/pyproject.toml` stays the package's compatibility range (moving to
+  3.14 is its own change; see "Holds" under "Dependency updates")
+- Protobuf compiler 37.x for regenerating the shared contract (`protoc-gen-go`
   and `protoc-gen-go-grpc` run from `go.mod` tool directives, with no install step)
-- templ `v0.3.1070` (run from the `go.mod` tool directive, with no install step)
+- templ `v0.3.1118` (run from the `go.mod` tool directive, with no install step)
 - govulncheck for call-reachable vulnerability scanning (`make vuln`; run from
   the `go.mod` tool directive, with no install step)
 - actionlint for the GitHub Actions workflows (`make actionlint`; run from the
   `go.mod` tool directive, with no install step)
-- sqlc `v1.31.1` for `make sqlc` and the generation-freshness check in
-  `make preflight`; install the prebuilt release binary (for example
-  `mise use -g sqlc@1.31.1`), since building it needs cgo
+- sqlc for `make sqlc` and the generation-freshness check in `make preflight`;
+  `make tools` installs the pinned release binary from mise
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
@@ -146,8 +145,8 @@ comparison.
 Regenerate rather than hand-edit:
 
 - `internal/webapp/*_templ.go` (templ, from `internal/webapp/*.templ`),
-  `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc
-  v1.31.1) are committed; CI regenerates them and fails on any difference.
+  `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc)
+  are committed; CI regenerates them and fails on any difference.
 - `internal/classical/manifest.jsonl` is generated from the hand-maintained
   `internal/classical/overrides.jsonl` and `layers.json` plus the pinned
   upstream files. Run
@@ -1112,8 +1111,9 @@ naming this section.
 | Hold | Applies to | Lift when |
 | --- | --- | --- |
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
-| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | The pinned `grpcio` has wheels for the new Python version. Raise the Python pin and the bound together. |
+| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to the new Python version is decided. Confirm the pinned `grpcio` has wheels for it (1.86.0 has 3.14 wheels), then raise the Python pin and the bound together. |
 | Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
+| goldmark below 2 | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports `github.com/yuin/goldmark/v2`, which needs its own require, not this replace. |
 
 ### Manual bumps
 
@@ -1142,8 +1142,6 @@ as listed.
 - **Duplicate tool pins** that the cutover (ADR 0189, part 3) removes in favour
   of `mise.toml`. Until then, keep each equal to its `mise.toml` entry when a
   mise update lands:
-  - `SQLC_VERSION` in the Makefile and `sqlc-version` in `ci.yml`, for `sqlc`
-    (then `make sqlc` and review the `gen/sqlc` diff);
   - `GOLANGCI_LINT_VERSION` in the Makefile, for `golangci-lint` (then
     `make lint-go`);
   - the `Set up protoc` download in `ci.yml`, for `protoc`.

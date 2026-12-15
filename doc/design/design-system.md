@@ -57,7 +57,7 @@ static filesystem. The browser does not depend on a CDN to render or enhance
 the application.
 
 `tools/build-frontend-css.sh` (run by `make frontend-css`) downloads the
-Tailwind standalone CLI **4.1.11** and the daisyUI plugin **5.0.50** into the
+Tailwind standalone CLI **4.1.11** and the daisyUI plugin **5.8.3** into the
 ignored `.tmp/frontend-css/`, verifies their SHA-256 digests, and compiles
 `styles/app.css` into `static/app.css`. It needs Bash, `curl` (or `gh`) and
 `sha256sum` or `shasum -a 256` on Linux or macOS, x64 or arm64.

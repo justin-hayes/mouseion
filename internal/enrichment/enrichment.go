@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/textmatch"
@@ -193,11 +193,11 @@ func externalTranslationRequest(c Candidate, sentence string) TranslationRequest
 // retryable failures under the configured backoff policy.
 func (s *Service) callTranslationWithRetry(ctx context.Context, req TranslationRequest, metrics *ExternalMetrics) (TranslationResponse, error) {
 	metrics.ProviderCalls++
-	maxRetries, conversionErr := checked.Uint64FromInt(s.config.MaxAttempts - 1)
+	maxRetries, conversionErr := checked.UintFromInt(s.config.MaxAttempts - 1)
 	if conversionErr != nil {
 		return TranslationResponse{}, conversionErr
 	}
-	return backoff.RetryWithData(func() (TranslationResponse, error) {
+	response, err := backoff.Retry(ctx, func() (TranslationResponse, error) {
 		metrics.Attempts++
 		if metrics.Attempts > 1 {
 			metrics.Retries++
@@ -216,13 +216,33 @@ func (s *Service) callTranslationWithRetry(ctx context.Context, req TranslationR
 			return response, backoff.Permanent(err)
 		}
 		return response, err
-	}, backoff.WithContext(backoff.WithMaxRetries(backoff.NewExponentialBackOff(
-		backoff.WithInitialInterval(s.config.RetryBaseDelay),
-		backoff.WithMultiplier(2),
-		backoff.WithRandomizationFactor(0),
-		backoff.WithMaxInterval(time.Duration(1<<63-1)),
+	},
+		backoff.WithBackOff(&backoff.ExponentialBackOff{
+			InitialInterval:     s.config.RetryBaseDelay,
+			Multiplier:          2,
+			RandomizationFactor: 0,
+			MaxInterval:         time.Duration(1<<63 - 1),
+		}),
+		backoff.WithMaxTries(maxRetries+1),
+		// Retry otherwise stops after 15 minutes; only the context and the
+		// attempt budget bound it.
 		backoff.WithMaxElapsedTime(0),
-	), maxRetries), ctx))
+	)
+	return response, retryOutcome(ctx, err)
+}
+
+// retryOutcome unwraps the *backoff.RetryError that Retry returns on every
+// failure, so callers see the operation's own error: the context error once
+// the context has ended, otherwise the last attempt's error.
+func retryOutcome(ctx context.Context, err error) error {
+	retryErr := backoff.AsRetryError(err)
+	if retryErr == nil {
+		return err
+	}
+	if !errors.Is(retryErr.Cause, backoff.ErrPermanent) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return retryErr.LastErr
 }
 
 var ErrInvalidProvider = errors.New("enrichment: provider name and version are required")
