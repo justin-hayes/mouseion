@@ -48,14 +48,15 @@ on screen at a time. It is used online only, over the tailnet like the rest of M
 continuous stream of words from the learner's analysed library, on one card
 surface, in two phases each Study day:
 
-1. **Today's reviews**, graded.
+1. **Today's plan cards**: recognition reviews and Production cards, graded.
 2. **New-word batches**, optional.
 
 Each study language has one **daily plan** per Study day holding that day's
-cards: its recognition reviews first, in due order, with each entry completed
-in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
+cards: its recognition reviews in due order and its Production cards, spread
+evenly among the reviews, with each entry completed in the same transaction as
+its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
 Today finishes once the plan has no incomplete entries and the day's New-word
-batches are taken or declined. **The Checklist** is the Study surface apart from Today;
+batches are taken or declined. Production entries count towards finishing. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
 language's Study page, its Done page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
@@ -137,7 +138,12 @@ collapsed and says how many languages it holds; each Paused row inside it still
 shows its own due count and status control. A Paused language's reviews still
 fall due, its Today still opens and serves them, and the Study tab's due chip
 leaves it out: the chip is the total over Acquiring and Maintaining languages,
-and is absent when only Paused languages have reviews due.
+and is absent when only Paused languages have reviews due. Its daily plan holds
+recognition reviews only. Pausing removes today's unshown Production entries
+with reason `status`, while cards already shown remain answerable; unpausing or
+changing the status restores eligible removed entries and fills unused
+first-attempt slots, without adding Production reviews that were not in the
+morning plan.
 
 ### Study priority
 
@@ -189,24 +195,51 @@ Each language Study serves has one **daily plan** per Study day, made by the
 Study-day rollover job and, when it has not run, on opening any Study page for
 the language, the overview included. Making it is idempotent: a language has at
 most one plan for a Study day, and an existing plan, even an empty one, is
-returned unchanged. In this release a plan holds the day's recognition review
-entries; new words and Production cards join it in later tickets.
+returned unchanged. Under Acquiring or Maintaining a plan holds the day's
+recognition reviews, due Production reviews and first Production attempts; new
+words join it in a later ticket. Under Paused it holds recognition reviews
+only.
 
 The plan holds every recognition review due at the start of the Study day, in
 due order (most overdue first, ties broken by introduction and then identity).
 A review that becomes due or is added later in the day is not added to the plan.
 Reading during the day does not change the plan. Plans are kept as history.
 
-Today serves the plan's next active incomplete entry. Presenting a card marks
-the plan started and the entry shown; Show answer and grading do not move those
-marks. An entry is complete when its card is answered Got it; an answer Again
-leaves it incomplete and returns it after five further answers in the session,
-as below. A grade is recorded on the plan day's entry and increments the plan's
-answer count in the same transaction as the review; an Again also records the
-plan answer count at which the entry returns. An entry whose word is held,
-withdrawn, being re-introduced or whose context was reported is skipped when
-serving, so no unservable card is shown. Once the plan has no active review,
-the transitional New-word batches follow as today.
+Under Acquiring or Maintaining the plan also holds a `production-review` entry
+for each Production review due at the start of the Study day for a word that
+practises production and has at least one usable Production sentence in Read
+text, in due order; a due Production review with no usable sentence is left out
+and retried on a later day. It holds up to five `first-production` entries,
+from words that practise production and have no Production progress and a
+usable sentence: *include* choices first, then highest language frequency, then
+the deterministic Study key; a language without frequency data admits only
+include-choice words. A first attempt answered Again stays the same entry. The
+cap counts completed rows and tombstones when the plan is recomputed, and
+restores the same row on a choice undo, setting or status change.
+
+Recognition reviews are the plan's anchors in due order; new, Production review
+and first-attempt entries are combined round-robin across kinds and spread
+evenly among the reviews, each kind keeping its order. One entry follows
+`ceil((j+1) × R / (K+1))` reviews for R reviews and K combined entries.
+
+Today serves the plan's next active incomplete Production or recognition entry.
+A word can have both a recognition and a Production entry, keyed by kind and
+identity. Presenting a card marks the plan started and the entry shown; Show
+answer and grading do not move those marks. An entry is complete when its card
+is answered Got it; an answer Again leaves it incomplete and returns it after
+five further answers in the session, as below. A grade is recorded on the plan
+day's entry and increments the plan's answer count in the same transaction as
+the review; an Again also records the plan answer count at which the entry
+returns. An entry whose word is held, withdrawn, being re-introduced or whose
+context was reported is skipped when serving, so no unservable card is shown.
+A planned Production entry that loses its last usable sentence before it is
+first shown leaves the plan with reason `ineligible`; its progress is kept.
+Choosing Don't practise producing, or a recognition review lapse, removes any
+affected active Production entry (shown ones included) with reason `ineligible`
+without moving its position or faking a grade; a same-day choice Undo restores
+it when the word is eligible again. Removed entries never count in "N left" or
+finishing. Once the plan has no active entry, the transitional New-word batches
+follow as today.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
@@ -360,12 +393,12 @@ as it stands, with unfinished entries kept as history.
 
 Today counts how many of the daily plan's entries are still incomplete, counting
 an entry answered Again once. It is finished once every entry still in the plan
-is complete, including the same-day repeats the plan's reviews cause: a card
-answered Again returns after five further answers, before the next entry in
-plan order, or at once when none is left, so a session ends only on a Got it.
-It stays finished for the rest of the Study day, even if more material becomes
-ready or another review comes due. New-word introductions and their repeats
-come after the finish line and are never part of it.
+is complete, Production entries included, including the same-day repeats the
+plan's reviews cause: a card answered Again returns after five further answers,
+before the next entry in plan order, or at once when none is left, so a session
+ends only on a Got it. It stays finished for the rest of the Study day, even if
+more material becomes ready or another review comes due. New-word introductions
+and their repeats come after the finish line and are never part of it.
 
 ### New-word batches
 
@@ -632,7 +665,11 @@ Boost keeps its Study progress and is ordered like any other.
 - **When it appears.** Once a language's Today is Done, its Study page offers
   **Keep going**: an optional stream that serves one item at a time. Today,
   its finish line and New-word batches are unchanged, and Keep going is never
-  part of the finish line. It is per language.
+  part of the finish line. It is per language. While Keep going coexists with
+  the daily plan, it does not serve a Production card for a word whose
+  Production entry is in today's plan (completed or not); Keep going answers
+  never update plan state. Production progress made in Keep going is kept and
+  scheduled for a later day.
 - **What it serves.** Each pull serves the highest-scoring item: an Early
   review of a word in study that is not yet due, a Production card for a
   Mature word that practises production (below), or, under Acquiring, a new word
@@ -695,17 +732,22 @@ Boost keeps its Study progress and is ordered like any other.
 Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
 [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
-- **What they are.** Keep going may serve a **Production card** for a word
-  that practises production: a sentence Study has shown for it (its Study
-  material or a used Review context) with the word blanked, every part of a
-  separable verb or multiword token included. The sentence's translation
-  follows as the cue, with its English target alignment emphasised, and the
-  word's part of speech below it. The learner recalls the word, shows the
-  answer and grades **Again** or **Got it**; Got it means they recalled the
-  word, in any form. Nothing is typed. Show answer fills each blank in place
-  with the word, so the sentence is not repeated; the part-of-speech hint
-  becomes the citation headword row with its part of speech and forms, and the
-  Meaning follows in the same face, with no back panel.
+- **What they are.** Today serves the day's planned **Production cards** for
+  a word that practises production, and Keep going still serves unplanned ones
+  until it retires: a sentence Study has shown for it (its Study material or a
+  used Review context) with the word blanked, every part of a separable verb or
+  multiword token included. The sentence's translation follows as the cue, with
+  its English target alignment emphasised, and the word's part of speech below
+  it. The learner recalls the word, shows the answer and grades **Again** or
+  **Got it**; Got it means they recalled the word, in any form. Nothing is
+  typed. Show answer fills each blank in place with the word, so the sentence
+  is not repeated; the part-of-speech hint becomes the citation headword row
+  with its part of speech and forms, and the Meaning follows in the same face,
+  with no back panel. Today's card sits in the focus layout and header, counts
+  in "N left" and finishing, and an Again returns after five further answers
+  or at once when no other card is left; without JavaScript, Show answer
+  reaches the same still-valid sentence. Already known, Discard and the Study
+  reports are not offered on a Production card.
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -740,9 +782,11 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   Choosing it records *exclude* and works without JavaScript. The word stops
   practising production at once: its Production cards stop, and neither a
   first production attempt nor a due Production review is served while it is
-  excluded. The latest choice wins; the word keeps its Production progress and
-  log, so choosing Practise producing later resumes them. The page after the
-  choice offers an immediate **Undo**, following the Discard undo pattern:
+  excluded. Today's active Production plan entry for the word leaves the plan
+  with reason `ineligible`, keeping its position and faking no grade. The latest
+  choice wins; the word keeps its Production progress and log, so choosing
+  Practise producing later resumes them. The page after the choice offers an
+  immediate **Undo**, following the Discard undo pattern:
   Undo puts the previous choice back (including its chosen time) or deletes
   the row when there was none, and closes once another Study action, a later
   Production choice for the same word or a Production grade in the language
@@ -755,14 +799,19 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   the word's recognition card. The Production card's only secondary action is
   Don't practise producing.
 - **Production progress.** Each word's production has its own FSRS memory,
-  created by its first attempt. A production grade never changes Study
-  progress, so it never makes a word Mature, ends its maturity, or changes
-  coverage or the Study evidence page. Today stays recognition only.
-- **In Keep going.** A production review scores like an Early review, at about
-  12 seconds a card and under the same recall floor. A first production
-  attempt scores its reading weight against its time and the production
-  reviews it will need, and at most 10 first attempts are made a Study day. A
-  production Again repeats within Keep going.
+  created by its first attempt: the first graded Production card for an
+  eligible word with no Production progress. Either grade creates that separate
+  memory, and an Again repeats the original plan entry. A production grade never
+  changes Study progress, so it never makes a word Mature, ends its maturity,
+  or changes coverage or the Study evidence page. Today's Production entries
+  count in its plan and finishing without changing Study progress.
+- **In Keep going.** Until Keep going retires, an unplanned production review
+  scores like an Early review, at about 12 seconds a card and under the same
+  recall floor. A first production attempt scores its reading weight against
+  its time and the production reviews it will need, and the legacy path makes at
+  most 10 first attempts a Study day; Today plans at most five. A production
+  Again repeats within Keep going. Production progress made in Keep going is
+  kept and scheduled, so a later day's plan includes its due Production review.
 
 ## Study material
 
