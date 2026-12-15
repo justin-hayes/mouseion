@@ -166,7 +166,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothing(t *testing.T) {
 
 	for _, path := range []string{"/study/batches/take", "/study/batches/decline", "/study/batches/take?language=de&offer=1"} {
 		response := getAs(t, h, path, cookies)
-		require.Equal(t, http.StatusMovedPermanently, response.Code, path)
+		require.Equal(t, http.StatusFound, response.Code, path)
 		require.Equal(t, "/de/study", response.Header().Get("Location"), path)
 	}
 	for _, path := range []string{"/study/batches/take", "/study/batches/decline"} {

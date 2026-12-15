@@ -69,5 +69,5 @@ func (h *Handler) retiredStudyBatchPageRedirect(w http.ResponseWriter, r *http.R
 	if language == "" || !h.services.StudyAvailable(language) {
 		language, _ = activeStudyLanguageForContext(r.Context())
 	}
-	http.Redirect(w, r, studyLanguagePath(pageKindStudy, language), http.StatusMovedPermanently) //nolint:gosec // language is a canonical study language and the path is fixed.
+	http.Redirect(w, r, studyLanguagePath(pageKindStudy, language), http.StatusFound) //nolint:gosec // language is a canonical study language and the path is fixed.
 }

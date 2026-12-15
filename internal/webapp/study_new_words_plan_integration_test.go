@@ -294,7 +294,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothingOverPostgres(t *testi
 
 	for _, path := range []string{"/study/batches/take", "/study/batches/decline"} {
 		get := getAs(t, s.h, path, s.cookies)
-		assert.Equal(t, http.StatusMovedPermanently, get.Code, path)
+		assert.Equal(t, http.StatusFound, get.Code, path)
 		assert.Equal(t, "/de/study", get.Header().Get("Location"), path)
 		post := s.post(path, url.Values{"language": {"de"}, "offer": {"1"}, "keep-going": {"1"}})
 		assert.Equal(t, http.StatusSeeOther, post.Code, path)

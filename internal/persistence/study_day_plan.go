@@ -408,7 +408,7 @@ func (s *PostgresStore) GetStudyDayPlan(ctx context.Context, owner, language, st
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
-	q := sqlcgen.New(s.pool)
+	q := s.queries()
 	row, err := q.GetStudyDayPlan(ctx, sqlcgen.GetStudyDayPlanParams{Owner: owner, Language: language, StudyDay: day})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudyDayPlan{}, ErrNotFound
