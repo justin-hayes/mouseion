@@ -577,6 +577,10 @@ func (h *postgresHarness) GetStudyDayPlan(owner, language, studyDay string) (dom
 	return h.store.GetStudyDayPlan(h.ctx, owner, language, studyDay)
 }
 
+func (h *postgresHarness) CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error) {
+	return h.store.CountIncompleteStudyDayPlanItemsByLanguage(h.ctx, owner, now)
+}
+
 func (h *postgresHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
 	return h.store.StartStudyDayPlan(h.ctx, owner, planID, now)
 }

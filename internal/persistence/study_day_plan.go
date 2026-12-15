@@ -103,6 +103,28 @@ func (s *PostgresStore) GetStudyDayPlan(ctx context.Context, owner, language, st
 	return plan, nil
 }
 
+// CountIncompleteStudyDayPlanItemsByLanguage counts each language's incomplete
+// entries in the daily plan for the Study day containing now, in one read
+// across languages: entries neither completed nor removed (ADR 0193 §5). A
+// language with none left is absent.
+func (s *PostgresStore) CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error) {
+	day, err := studyDayDate(domain.StudyDay(now))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := sqlcgen.New(s.pool).CountIncompleteStudyDayPlanItemsByLanguage(ctx, sqlcgen.CountIncompleteStudyDayPlanItemsByLanguageParams{
+		Owner: owner, StudyDay: day,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count incomplete study day plan items by language: %w", err)
+	}
+	remaining := make(map[string]int, len(rows))
+	for _, row := range rows {
+		remaining[row.Language] = int(row.Remaining)
+	}
+	return remaining, nil
+}
+
 // StartStudyDayPlan records when Today first served a card from the plan or
 // first showed its finished state; a later call changes nothing.
 func (s *PostgresStore) StartStudyDayPlan(ctx context.Context, owner, planID string, now time.Time) error {

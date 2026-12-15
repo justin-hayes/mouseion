@@ -112,6 +112,51 @@ func (q *Queries) ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanPa
 	return i, err
 }
 
+const countIncompleteStudyDayPlanItemsByLanguage = `-- name: CountIncompleteStudyDayPlanItemsByLanguage :many
+SELECT p.language, count(*)::bigint AS remaining
+  FROM study_day_plan p
+  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
+ WHERE p.owner_id = $1
+   AND p.study_day = $2::date
+   AND i.completed_at IS NULL
+   AND i.removed_at IS NULL
+ GROUP BY p.language
+`
+
+type CountIncompleteStudyDayPlanItemsByLanguageParams struct {
+	Owner    string
+	StudyDay pgtype.Date
+}
+
+type CountIncompleteStudyDayPlanItemsByLanguageRow struct {
+	Language  string
+	Remaining int64
+}
+
+// Counts, in one read across languages, each language's incomplete entries in
+// the daily plan for one Study day: entries neither completed nor removed
+// (ADR 0193 §5). A language with none left is absent, so the due chip stays
+// absent at zero.
+func (q *Queries) CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, arg CountIncompleteStudyDayPlanItemsByLanguageParams) ([]CountIncompleteStudyDayPlanItemsByLanguageRow, error) {
+	rows, err := q.db.Query(ctx, countIncompleteStudyDayPlanItemsByLanguage, arg.Owner, arg.StudyDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountIncompleteStudyDayPlanItemsByLanguageRow{}
+	for rows.Next() {
+		var i CountIncompleteStudyDayPlanItemsByLanguageRow
+		if err := rows.Scan(&i.Language, &i.Remaining); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getStudyDayPlan = `-- name: GetStudyDayPlan :one
 SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = $1 AND language = $2::text

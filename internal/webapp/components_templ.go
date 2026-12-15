@@ -1143,10 +1143,10 @@ func ActiveStudyLanguageSwitcher(view *shellView, context NavigationContext) tem
 	})
 }
 
-// studyTabLabel is the Study tab's text and, while reviews are due, its due
-// chip. The chip is absent at zero. The link's accessible name carries both the
-// destination and the count; the visible number is hidden from assistive
-// technology so it is not read twice.
+// studyTabLabel is the Study tab's text and, while today's plan has entries
+// left, its due chip. The chip is absent at zero. The link's accessible name
+// carries both the destination and the count; the visible number is hidden from
+// assistive technology so it is not read twice.
 func studyTabLabel(view *shellView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

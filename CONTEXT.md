@@ -1185,8 +1185,9 @@ One language's cards for one Study day, stored in Mouseion ([ADR 0193](doc/adr/0
 §2, §11). It is unique per learner, language and Study day and holds the day's
 recognition reviews in due order, with their kind, position and completion;
 later tickets add new words and Production cards. The Study-day rollover makes
-it, and any Study page that finds none for today makes it with the same
-idempotent operation. A review that comes due later in the day is not added,
+it, any Study page that finds none for today makes it with the same idempotent
+operation, and the due chip's read does so on any page. A review that comes due
+later in the day is not added,
 and a plan is kept as history after its day ends. Today serves its next active
 incomplete entry and counts "N left" from it; the plan stays finished for the
 rest of the Study day once every entry is complete. An entry answered Again
@@ -1433,11 +1434,12 @@ _Avoid_: weight, ranking, preferred language.
 **Study overview**:
 The Study page across languages, at `/study`, listing each study language with
 its Study status in Study priority order, with Paused languages last. Each row
-shows the reviews still due today and, for an Acquiring language, the New-word
-batches still on offer. Opening it makes today's **daily plan** for every served
-language that has none, while preparing nothing and changing no Last study
-language. It has no active study language, and each language's Today stays its
-own page. The Study destination in the navigation opens it.
+shows the incomplete entries of today's daily plan and, for an Acquiring
+language, the New-word batches still on offer. Opening it makes today's
+**daily plan** for every served language that has none, while preparing nothing
+and changing no Last study language. It has no active study language, and each
+language's Today stays its own page. The Study destination in the navigation
+opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study item**:

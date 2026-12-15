@@ -8,10 +8,10 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 type studyNextSummary struct {
 	Language, Label string
 	Status          domain.StudyStatus
-	// Due is the reviews still due today; zero means they are done.
+	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
-	// BatchesLeft is the New-word batches still on offer. Zero with no reviews
-	// due means the language's only work is a batch taken and not yet
+	// BatchesLeft is the New-word batches still on offer. Zero with no plan
+	// entries left means the language's only work is a batch taken and not yet
 	// introduced.
 	BatchesLeft int
 }

@@ -401,7 +401,7 @@ func (h *Handler) user(next http.Handler) http.Handler {
 			return
 		}
 		if view != nil {
-			view.due = dueRead{load: studyDueLoader(h.services.Store.Study, u.ID), now: h.now()}
+			view.due = dueRead{load: h.studyDueLoader(view, u.ID), now: h.now()}
 			view.status = statusRead{load: studyStatusLoader(h.services.Store.Study, u.ID)}
 			books := h.headerBooksLoader(u.ID)
 			view.activity = activityRead{preparing: h.booksInPreparationLoader(u.ID), attention: h.booksNeedingAttentionLoader(books, h.now), popover: h.activityPopoverLoader(u.ID, books)}

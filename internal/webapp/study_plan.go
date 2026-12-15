@@ -10,7 +10,7 @@ import (
 // studyNextLanguage is a language the overview can open.
 type studyNextLanguage struct {
 	Language, Label string
-	// Due is the reviews due in it today.
+	// Due is the incomplete entries of its plan today.
 	Due int
 }
 
@@ -22,8 +22,8 @@ type studyNextLanguage struct {
 type studyPlan struct {
 	// Ordered is domain.OrderStudyPriority's result.
 	Ordered []domain.StudyPriorityLanguage
-	// Due is the grouped due count and DueErr its failure: with it no language's
-	// work left can be told, so none has any.
+	// Due is the grouped count of today's plans' incomplete entries and DueErr
+	// its failure: with it no language's work left can be told, so none has any.
 	Due    map[string]int
 	DueErr error
 	// WorkLeft is the languages whose Today is not done.
