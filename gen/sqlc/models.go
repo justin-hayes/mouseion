@@ -1076,7 +1076,7 @@ type StudyPrimerCard struct {
 	CanonicalLemma       string
 	Upos                 string
 	LexicalDiscriminator string
-	MaterialID           string
+	MaterialID           pgtype.UUID
 	Position             int
 	FirstAnswer          pgtype.Text
 	FirstAnsweredAt      pgtype.Timestamptz
@@ -1084,6 +1084,7 @@ type StudyPrimerCard struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	RevealedAt           pgtype.Timestamptz
+	CheckedAt            pgtype.Timestamptz
 }
 
 type StudyProductionProgress struct {

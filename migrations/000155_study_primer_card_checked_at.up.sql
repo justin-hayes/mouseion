@@ -1,0 +1,31 @@
+-- A Coming-up Checklist page records when each word on it was confirmed
+-- (ADR 0191 §3, §8; spec #4084, ticket #4087). The checked time is set for
+-- every word on a confirmed page, whether the learner left it Already known,
+-- turned it to Not yet or Discarded it; a card with no checked_at is still on
+-- the session's Checklist pages. Rows older than this migration keep a null
+-- value, and their sessions are never resumed (ADR 0190 §3), so no backfill is
+-- needed.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: one nullable column is added to study_primer_card; no existing row,
+-- constraint or index changes.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs in one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 154 from a
+-- failed 155, read schema_migrations: version 154 with dirty = false means 155
+-- never ran, so restart; version 155 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 154` (the
+-- migration before 155), and restart so the migration runs 155 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape surfaces at startup as a Primer-card query error naming
+-- study_primer_card.checked_at.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the column, discarding which Checklist pages were
+-- confirmed; it is a development convenience, not a supported production
+-- rollback.
+ALTER TABLE public.study_primer_card
+    ADD COLUMN checked_at timestamptz;

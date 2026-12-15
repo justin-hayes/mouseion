@@ -399,10 +399,12 @@ func studyPrimerBefore(a, b StudyPrimerWord) bool {
 	)
 }
 
-// StudyPrimerSessionItems returns the cards a Primer session holds: every ready
-// ranked Primer word, in rank order, with its material. There is no size cap
-// (ADR 0190 §3); a word whose material is not ready yet is left for a later
-// session. The slice is empty when the span holds no ready word.
+// StudyPrimerSessionItems returns the cards a Primer session holds: every
+// qualifying ranked Primer word, in rank order, whether or not its material is
+// ready (ADR 0191 §2, §6). A ready word records its material; an unready word
+// records none. There is no size cap. The slice is empty when the span holds no
+// qualifying word; words, already filtered by StudyPrimerQualifyingWords, keep
+// their order.
 func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) []StudyBatchItem {
 	ready := make(map[StudyItem]string, len(material))
 	for _, item := range material {
@@ -412,9 +414,9 @@ func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) 
 	}
 	items := make([]StudyBatchItem, 0, len(words))
 	for _, word := range words {
-		id, ok := ready[word.StudyItem]
-		if !word.Ready || !ok {
-			continue
+		id := ""
+		if word.Ready {
+			id = ready[word.StudyItem]
 		}
 		items = append(items, StudyBatchItem{StudyItem: word.StudyItem, MaterialID: id})
 	}

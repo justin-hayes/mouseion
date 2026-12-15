@@ -1,0 +1,281 @@
+package webapp
+
+import (
+	"cmp"
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyChecklistComingUp is the Coming-up source's own page: the same picker
+// the Checklist landing shows, on its own address (ADR 0191 §2, §9).
+templ StudyChecklistComingUp(user domain.User, csrf string, view studyChecklistComingUpPageView) {
+	@ShellLayout("Coming up", &user, csrf, NavigationStudy) {
+		@PageHeader("Coming up", "Words coming up in the reading ahead, to meet before you read them.", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a></p>
+		if view.NoWords {
+			<p id="study-checklist-coming-up-notice" class="study-status" role="status">That span has no qualifying words. Choose another span.</p>
+		}
+		@studyChecklistComingUpSection(csrf, view.Language, view.BookTitle, &view.Picker)
+	}
+}
+
+// studyChecklistComingUpSection is the Coming-up source's picker, shared by the
+// Checklist landing and the Coming-up page: the source Book, the three spans
+// with one qualifying-word count each (ready or not), the default preselected,
+// and Start while any span holds a word. A language with no source Book says so
+// and offers no Start; a source Book with no qualifying word in any span offers
+// no Start either. It is one plain form and works without JavaScript.
+templ studyChecklistComingUpSection(csrf, lang, bookTitle string, picker *studyChecklistComingUpPicker) {
+	<section id="study-checklist-coming-up" aria-labelledby="study-checklist-coming-up-heading">
+		<h3 id="study-checklist-coming-up-heading">Coming up</h3>
+		<p>Words coming up in the reading ahead, to meet before you read them.</p>
+		if picker == nil || !picker.HasBook {
+			<p id="study-checklist-coming-up-empty">Coming up draws its words from a Book you are reading in this language. Read a Book, and the words coming up appear here.</p>
+		} else {
+			<p id="study-checklist-coming-up-book">From <em lang={ lang }>{ bookTitle }</em></p>
+			if !studyChecklistComingUpHasWords(picker) {
+				<p id="study-checklist-coming-up-no-words">No Primer words are coming up in the reading ahead.</p>
+			} else {
+				<form class="study-checklist-coming-up__form" method="post" action="/study/checklist/coming-up/start">
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ lang }/>
+					<fieldset id="study-checklist-coming-up-spans" class="study-checklist-coming-up__spans">
+						<legend>How far ahead?</legend>
+						for _, span := range picker.Spans {
+							@studyChecklistComingUpSpanChoice(span)
+						}
+					</fieldset>
+					<button id="study-checklist-coming-up-start" class="button" type="submit">Start checking words</button>
+				</form>
+			}
+		}
+	</section>
+}
+
+// studyChecklistComingUpSpanChoice is one Coming-up span: its approximate page
+// label, its qualifying-word count and whether it is the preselected default.
+templ studyChecklistComingUpSpanChoice(span studyChecklistSpanView) {
+	<label class="study-checklist-coming-up__span">
+		<input class="study-checklist-coming-up__span-input" type="radio" name="span" value={ fmt.Sprint(span.Span) } checked?={ span.Selected }/>
+		<span class="study-checklist-coming-up__span-pages">About { fmt.Sprint(span.Pages) } pages</span>
+		<span class="study-checklist-coming-up__span-words">{ checklistSpanWordsText(span.Words) }</span>
+	</label>
+}
+
+// studyChecklistComingUpHasWords reports whether any span holds a qualifying
+// Primer word, which is when the picker offers Start.
+func studyChecklistComingUpHasWords(picker *studyChecklistComingUpPicker) bool {
+	if picker == nil {
+		return false
+	}
+	for _, span := range picker.Spans {
+		if span.Words > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// checklistSpanWordsText is one span's qualifying Primer-word count.
+func checklistSpanWordsText(count int) string {
+	if count == 1 {
+		return "1 word"
+	}
+	return fmt.Sprintf("%d words", count)
+}
+
+// StudyChecklistComingUpSession is one Coming-up session: the shared Checklist
+// page while its Checklist pages remain, or the card-step focus layout once no
+// eligible unchecked card is left. A card action never bypasses the Checklist
+// pages (ADR 0191 §3, §6).
+templ StudyChecklistComingUpSession(user domain.User, csrf string, view studyChecklistComingUpSessionView) {
+	if view.Checklist != nil {
+		@StudyChecklistPage(user, csrf, *view.Checklist)
+	} else {
+		@ShellLayout("Coming up", &user, csrf, NavigationStudy, shellStyleFocus) {
+			@studyChecklistComingUpSessionHeader(view.Page)
+			<main id="main-content" class="study-session" tabindex="-1">
+				<h1 class="sr-only">Coming up · { cmp.Or(view.Page.LanguageLabel, view.Page.Language) }</h1>
+				if view.Skipped > 0 {
+					<p id="study-checklist-skipped">{ checklistSkippedText(view.Skipped) }</p>
+				}
+				if view.Page.Discarded != nil {
+					<div class="study-session__notices">
+						@StudyDiscardedOffer(csrf, view.Page)
+					</div>
+				}
+				if view.Page.PrimerSessionPreparing > 0 {
+					<p id="study-checklist-coming-up-preparing">{ studyChecklistComingUpPreparingText(view.Page.PrimerSessionPreparing) }</p>
+				}
+				if view.Page.PrimerCard != nil {
+					@StudyChecklistComingUpCardStep(csrf, view.Page)
+				} else if view.Page.PrimerSessionPreparing == 0 {
+					@studyChecklistComingUpEnd(view.Page)
+				}
+				<footer class="study-session__footer">
+					@studySourceNotices(view.Page.SourceNotices)
+				</footer>
+			</main>
+		}
+	}
+}
+
+// studyChecklistComingUpSessionHeader is the card step's focus-layout header:
+// the way out to the Coming-up picker and, when a card is served, its "N of M"
+// progress. Leaving records nothing and asks nothing.
+templ studyChecklistComingUpSessionHeader(view studyPageView) {
+	{{ progress := view.PrimerBatch }}
+	<header class="study-session-header">
+		<div class="study-session-header__inner">
+			<a class="study-session-header__end" href={ templ.SafeURL(studyChecklistComingUpPath(view.Language)) }>
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+				<span class="study-session-header__end-text">Leave session</span>
+			</a>
+			if progress != nil {
+				<div class="study-session-header__progress">
+					<div id="study-checklist-coming-up-progress" class="study-progress" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax={ fmt.Sprint(progress.Total) } aria-valuenow={ fmt.Sprint(progress.Answered) } aria-valuetext={ progress.Label() }>
+						for _, segment := range progress.Segments() {
+							<span class={ studySegmentClass(segment) }></span>
+						}
+					</div>
+				</div>
+				<p class="study-session-header__label" aria-hidden="true">
+					<span id="study-checklist-coming-up-progress-label" class="study-session-header__long">{ progress.Label() }</span>
+					<span class="study-session-header__short">{ progress.Short() }</span>
+				</p>
+			}
+		</div>
+	</header>
+}
+
+// StudyChecklistComingUpCardStep is the Coming-up card step's Primer card: the
+// word and its notes, never a sentence. It has no Already-known control: that
+// question was answered on the Checklist page (ADR 0191 §6). The front is the
+// citation headword and New-word reason; the back is the Gloss, part of speech
+// and forms; Again, Got it and Discard stay as they were.
+templ StudyChecklistComingUpCardStep(csrf string, view studyPageView) {
+	{{ card := view.PrimerCard }}
+	<section class="study-card study-card--primer" aria-labelledby="study-primer-heading">
+		<div class="study-card__face">
+			<div class="study-card__front">
+				<h2 id="study-primer-heading" class="study-card__kind study-card__kind--new">Primer word</h2>
+				<p id="study-primer-headword" class="study-card__headword" lang={ view.Language }>{ card.Headword }</p>
+				if card.Reason != nil {
+					@studyCardReasonView(card.Reason)
+				}
+			</div>
+			<div class="study-card__back" data-study-answer hidden?={ !card.ShowAnswer }>
+				<dl class="study-card__answer">
+					<div class="study-card__answer-meaning">
+						<dt>Meaning</dt>
+						<dd id="study-primer-gloss" class="study-card__gloss">{ card.Gloss }</dd>
+					</div>
+					if card.PartOfSpeech != "" || card.Forms != "" {
+						<div class="study-card__answer-word">
+							<dt class="sr-only">Word</dt>
+							if card.PartOfSpeech != "" && card.Forms != "" {
+								<dd id="study-primer-pos" class="study-card__pos">{ card.PartOfSpeech }<span aria-hidden="true">{ " · " }</span><span id="study-primer-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ card.Forms }</span></dd>
+							} else if card.PartOfSpeech != "" {
+								<dd id="study-primer-pos" class="study-card__pos">{ card.PartOfSpeech }</dd>
+							} else {
+								<dd id="study-primer-forms" class="study-card__forms" data-study-forms lang={ view.Language }>{ card.Forms }</dd>
+							}
+						</div>
+					}
+				</dl>
+			</div>
+		</div>
+		<div class="study-session__actions" data-study-answer hidden?={ !card.ShowAnswer }>
+			<div class="study-grades" role="group" aria-label="How did it go?">
+				@studyChecklistComingUpGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
+				@studyChecklistComingUpGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
+			</div>
+			<div class="study-session__more">
+				@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
+			</div>
+		</div>
+		if !card.ShowAnswer {
+			<div class="study-session__actions study-session__actions--front">
+				<div class="study-session__more">
+					@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard-front")
+				</div>
+			</div>
+			@studyChecklistComingUpRevealForm(csrf, view)
+		}
+	</section>
+}
+
+// studyChecklistComingUpGradeForm is one Coming-up card answer. Again
+// requeues the card later in its session; Got it completes it. Neither touches
+// Study progress.
+templ studyChecklistComingUpGradeForm(csrf string, view studyPageView, grade, key, label, hint, variant string) {
+	<form method="post" action="/study/checklist/coming-up/cards/grades">
+		@studyChecklistComingUpCardFields(csrf, view)
+		<input type="hidden" name="grade" value={ grade }/>
+		@studyGradeButton(key, label, hint, variant)
+	</form>
+}
+
+// studyChecklistComingUpDiscardForm is the Coming-up card's Discard control:
+// the same answer as on an introduction or review, by vocabulary identity,
+// with the same Undo on the next card (ADR 0146, ADR 0178 §5).
+templ studyChecklistComingUpDiscardForm(csrf string, view studyPageView, id string) {
+	<form class="study-card__discard" method="post" action="/study/checklist/coming-up/cards/discards">
+		@studyChecklistComingUpCardFields(csrf, view)
+		<button id={ id } class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
+	</form>
+}
+
+// studyChecklistComingUpCardFields are the hidden fields every Coming-up card
+// form carries: CSRF, language, card and the canonical session ID every card
+// action is guarded against.
+templ studyChecklistComingUpCardFields(csrf string, view studyPageView) {
+	<input type="hidden" name="csrf_token" value={ csrf }/>
+	<input type="hidden" name="language" value={ view.Language }/>
+	<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+	<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+}
+
+// studyChecklistComingUpRevealForm is the Coming-up card's Show answer form.
+// It posts so the server records the turn: the session view then shows the
+// back across a reload and the repeat starts on the front (ADR 0190 §5, §7,
+// §10). It deliberately carries no data-study-reveal-form, so the reveal script
+// leaves it to load the session.
+templ studyChecklistComingUpRevealForm(csrf string, view studyPageView) {
+	<div class="study-session__actions study-session__actions--reveal">
+		<form method="post" action="/study/checklist/coming-up/cards/reveals">
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="card" value={ view.PrimerCard.CardID }/>
+			<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+			@studyRevealButton()
+		</form>
+	</div>
+}
+
+// studyChecklistComingUpPreparingText says how many Not-yet cards of the
+// session's card step are still being prepared (ADR 0191 §6).
+func studyChecklistComingUpPreparingText(count int) string {
+	if count == 1 {
+		return "1 being prepared"
+	}
+	return fmt.Sprintf("%d being prepared", count)
+}
+
+// studyChecklistComingUpEnd is the end of a Coming-up session's card step: a
+// session started with no cards says none is coming up; one whose cards were
+// all answered, pre-screened or discarded says it is done and offers a fresh
+// start.
+templ studyChecklistComingUpEnd(view studyPageView) {
+	<section class="study-checklist-coming-up__end" aria-labelledby="study-checklist-coming-up-end-heading">
+		if view.PrimerSessionTotal == 0 {
+			<h2 id="study-checklist-coming-up-end-heading">No words are coming up</h2>
+			<p id="study-checklist-coming-up-empty">None of the words in this span qualified for a Coming-up session.</p>
+		} else {
+			<h2 id="study-checklist-coming-up-end-heading">Session done</h2>
+			<p id="study-checklist-coming-up-done">You answered every card. Starting again works out a fresh session from where you are reading now.</p>
+		}
+		<a class="button" href={ templ.SafeURL(studyChecklistComingUpPath(view.Language)) }>Choose a span</a>
+	</section>
+}

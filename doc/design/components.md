@@ -82,7 +82,7 @@ The handoff's shared blocks, as built:
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
-| Primer card | Show one word from the learner's upcoming reading in a Priming session, without a sentence (ADR 0178, ADR 0190) | Front or answer; session in progress | Priming |
+| Primer card | Show one word from the learner's upcoming reading in a Coming-up Checklist session, without a sentence (ADR 0178, ADR 0190, ADR 0191) | Front or answer; session in progress | Coming up, the Checklist |
 
 ## Corpus page
 
@@ -206,11 +206,12 @@ batch is declined its **Learn these words** stays under Today's finished line.
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
-## Primer card and Priming
+## Primer card and Coming up
 
 A Primer card reuses the Study session's focus layout but not its
-sentence-bearing card (ADR 0178 §5). Priming serves one while its session holds
-a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
+sentence-bearing card (ADR 0178 §5, ADR 0191 §6). It is served in the card step
+of a Coming-up Checklist session; Today no longer offers or serves Primer cards
+(ADR 0190 §1).
 
 - **Front.** The kind pill "Primer word", the citation headword in Literata with
   its article where the language's dictionary gives one (*der Tisch*), and the
@@ -220,54 +221,67 @@ a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
   dictionary forms line in the established answer panel. No sentence, sentence
   translation, English target alignment, encounter line, From line or source
   sections: those belong to the sentence-bearing card.
-- **Answers.** Again and Got it on the back, each a CSRF form, and Already known
-  on the front only, before the Gloss is shown, with its immediate Undo; there
-  is no Report. Again returns the card later in its session, Got it completes
-  it, and Already known pre-screens the word; none touches Study progress. The
-  server records the turn, so the back stays shown after a reload and Already
-  known is refused afterwards. Discard sits under the grades with its usual Undo
-  on the next card.
-- **Progress.** The focus header shows the session's progress, one segment per
-  word, with "N of M" wording.
-- **Entry and session.** Priming stands beside Screening on the language's Study
-  page, named with the source Book and the default span's Primer-word count, and
-  a Done Today links to it quietly. The page offers three spans by approximate
-  pages with the 25-page default chosen; starting a session serves every ready
-  word in it, and the learner may leave at any card. See the Priming page in
+- **Answers.** Again and Got it on the back, each a CSRF form; there is no
+  Already known on the card (the Checklist page asked) and no Report. Again
+  returns the card later in its session and Got it completes it; neither touches
+  Study progress. The server records the turn, so the back stays shown after a
+  reload and an Again repeat starts on the front. Discard sits under the grades
+  with its usual Undo on the next card.
+- **Progress.** The focus header shows the card step's progress over its
+  checked Not-yet words, one segment per word, with "N of M" wording. Ready
+  cards come before waiting cards; while waiting cards remain the step shows
+  "N being prepared", and while only waiting cards remain it shows that count
+  instead of a card. A waiting word whose material cannot be prepared leaves the
+  step and its count. A card takes its word's current ready
+  Study material when first served and keeps it across reloads.
+- **Entry and session.** Coming up is a source of the Checklist landing page
+  (`/{language}/study/checklist`) with the source Book and the span picker
+  inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).
+  Starting serves the session's Checklist pages first, then the card step. The
+  learner may leave at any page or card. See the Coming-up rows in
   [`screen-inventory.md`](screen-inventory.md).
 
-## Screening page
+## Checklist landing and Checklist page
 
-A Screening page ([ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md))
-is the Study surface apart from Today where a learner answers Already known for
-many words at a time. It uses the ordinary page shell, not the focus layout: it
-is a list to read, not a card flow.
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+The Study page and Done page show one **Checklist** link, with each offered
+source's figures: Coming up's default-span count and source Book ("N coming up
+in *Book*") and Most common's words to check and checked count ("N common words
+to check · M words checked"). The link is absent when no source is offered, and
+a failed figure read is logged and omitted, never shown as a zero. The retired
+page and form addresses redirect to the Checklist's matching source and record
+nothing.
 
-- **Words.** One ordered list of up to 40 words, most common in the language
-  first. Each row is one 44px line with the citation headword in Literata (a
-  German noun with its article where the dictionary gives one) and its part of
-  speech, and nothing else: no Gloss, sentence, translation or New-word reason.
-  The word is the tap target.
-- **Answers.** Every word starts **Already known**. Its row holds a **Not yet**
-  checkbox inside the word's label and a quiet **Discard** checkbox named
-  "Discard <word> (<part of speech>) everywhere"; both are ordinary form
-  controls submitted together with **Confirm**, which records the page in one
-  write. A word may name both answers, and Discard wins. A confirmed page has no
-  Undo; Restore is the remedy. A confirmation that left a stale word untouched
-  says how many.
-- **Order and count.** The list says "N words waiting to be screened." above its
-  words, or "Showing 40 of N words waiting to be screened." when it is full, and
-  the Study page links here while the language is Acquiring, has External
-  frequency evidence and has words waiting. The link is "Screen words you
-  already know" followed by the separate counts "N words waiting" and, once any
-  word is screened, "M words screened". The link is part of Today's details
-  page; a card or an undecided batch offer takes the focus layout and leaves the
-  count unread, so the link appears once Today shows its details.
-- **Empty state.** The shared `EmptyState` pattern with a check icon: "No words
-  left to screen", telling the learner to read more, and a **Back to Study**
-  action.
-- **Works without JavaScript.** The page is a plain GET with no script behind
-  it; the toggles and Confirm are ordinary form controls.
+The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
+page shell and lists the sources the language offers. The **Most common**
+section shows how many words wait and how many are already checked (words
+answered Already known on Most-common Checklist pages, never Not yet or
+Discarded), with a one-tap **Check most common words** link while words wait;
+with no words it says so and offers no link. **Coming up** shows the source
+Book and span picker inline, with the default span preselected and one
+qualifying Primer-word count per span, and a Start button while any span holds a
+word; without a source Book or with no words it says so and offers no Start. A
+language with no source offered goes back to Study.
+
+The **Checklist page** uses the ordinary page shell, the list layout and
+`.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
+for its controls. It shows up to 40 words, each row one 44px line with the
+citation headword (with its article where the dictionary gives one), its part
+of speech, a **Not yet** checkbox inside the word's label and a quiet
+**Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
+Every word starts Already known and each page has one **Confirm** form; a page
+with no words uses the shared empty state ("No words left to check") and a
+confirmation that left a stale word untouched says how many. It works without
+JavaScript.
+
+A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
+first shows the shared Checklist page over the session's unchecked cards (card
+IDs as form keys, up to 40 at a time), then once every eligible unchecked card
+is confirmed shows the card-step focus layout with "N of M" progress over its
+checked Not-yet cards, the Primer card and the shared Discard Undo. A card
+action never bypasses the Checklist pages; the retired Priming and Screening
+page and form addresses redirect to the Checklist's matching source and record
+nothing.
 
 ## Keep going
 
@@ -1530,12 +1544,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
   Study items, so an Idiom is not called a word; it says "none" when nothing is
   discarded and "unavailable" when the count could not be read. The
-  **Priming** link (named "Priming for German") goes to the language's Priming
-  page and shows only while the language offers Priming: Acquiring or
-  Maintaining, on the modern-language card policy (ADR 0190 §4). It reads
-  nothing else, so a language with no source Book still links, and Priming
-  says there is nothing to prime. Paused cards
-  stay in the collapsed "N paused" group after the others; a language Study
+  **Checklist** link (named "Checklist for German") goes to the language's
+  Checklist landing page and shows only while the language offers at least one
+  Checklist source (ADR 0191 §1-§2, §7): Acquiring or Maintaining on the
+  modern-language card policy, or Acquiring with External frequency evidence.
+  It carries no figures and reads only those inputs, so a language with no
+  source Book still links while Coming up is offered, and the landing page says
+  nothing is coming up. Paused cards, Latin and Ancient Greek have no link.
+  Paused cards stay in the collapsed "N paused" group after the others; a language Study
   does not serve comes last. A dashed note links to the Catalog to study
   another language.
 - **Done state.** When no language Study serves has a review due (a Paused

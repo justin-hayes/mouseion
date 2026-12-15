@@ -21,11 +21,19 @@ const (
 	pageKindStudyKeepGoing studyLanguagePageKind = "study-keep-going"
 	pageKindStudyReports   studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
-	pageKindStudyScreening studyLanguagePageKind = "study-screening"
-	pageKindStudyPriming   studyLanguagePageKind = "study-priming"
-	// pageKindStudyPrimingSession is one Primer session's cards, addressed by
-	// the ID starting it returned (ADR 0190 §3).
-	pageKindStudyPrimingSession studyLanguagePageKind = "study-priming-session"
+	// pageKindStudyChecklist is the Checklist landing page, listing the
+	// sources the language offers (ADR 0191 §1).
+	pageKindStudyChecklist studyLanguagePageKind = "study-checklist"
+	// pageKindStudyChecklistMostCommon is the Most common Checklist source,
+	// falling back to the Checklist landing page.
+	pageKindStudyChecklistMostCommon studyLanguagePageKind = "study-checklist-most-common"
+	// pageKindStudyChecklistComingUp is the Coming-up Checklist source's span
+	// picker, falling back to the Checklist landing page.
+	pageKindStudyChecklistComingUp studyLanguagePageKind = "study-checklist-coming-up"
+	// pageKindStudyChecklistComingUpSession is one Coming-up session, addressed
+	// by the ID starting it returned; a session's ID does not survive a change
+	// of language.
+	pageKindStudyChecklistComingUpSession studyLanguagePageKind = "study-checklist-coming-up-session"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -42,50 +50,68 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:         {Path: "corpus", Landing: pageKindConcordance},
-	pageKindConcordance:    {Path: "corpus/concordance", Landing: pageKindConcordance},
-	pageKindSentenceStudy:  {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
-	pageKindStudy:          {Path: "study", Landing: pageKindStudy},
-	pageKindStudyKeepGoing: {Path: "study/keep-going", Landing: pageKindStudy},
-	pageKindStudyReports:   {Path: "study/reports", Landing: pageKindStudy},
-	pageKindStudyEvidence:  {Path: "study/evidence", Landing: pageKindStudy},
-	pageKindStudyScreening: {Path: "study/screening", Landing: pageKindStudy},
-	pageKindStudyPriming:   {Path: "study/priming", Landing: pageKindStudy},
-	// A session falls back to the span choice: a session's ID does not survive a
-	// change of language.
-	pageKindStudyPrimingSession: {Path: "study/priming/session", Landing: pageKindStudyPriming},
+	pageKindCorpus:                        {Path: "corpus", Landing: pageKindConcordance},
+	pageKindConcordance:                   {Path: "corpus/concordance", Landing: pageKindConcordance},
+	pageKindSentenceStudy:                 {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
+	pageKindStudy:                         {Path: "study", Landing: pageKindStudy},
+	pageKindStudyKeepGoing:                {Path: "study/keep-going", Landing: pageKindStudy},
+	pageKindStudyReports:                  {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence:                 {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindStudyChecklist:                {Path: "study/checklist", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistMostCommon:      {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistComingUp:        {Path: "study/checklist/coming-up", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistComingUpSession: {Path: "study/checklist/coming-up/session", Landing: pageKindStudyChecklistComingUp},
+}
+
+// legacyLanguagePage is a retired per-language address and the Checklist
+// source page that replaced it. dropQuery is set where the old query belonged
+// to the retired surface alone, such as a Primer session's ID.
+type legacyLanguagePage struct {
+	successor studyLanguagePageKind
+	dropQuery bool
 }
 
 // legacyLanguagePages are retired addresses and the page kind that replaced
 // each. The Vocabulary destination became Corpus; its addresses never return,
-// so each one redirects straight to its successor in a single hop.
-var legacyLanguagePages = map[string]studyLanguagePageKind{
-	"vocabulary":                      pageKindCorpus,
-	"vocabulary/concordance":          pageKindConcordance,
-	"vocabulary/concordance/sentence": pageKindSentenceStudy,
+// so each one redirects straight to its successor in a single hop. The old
+// Priming and Screening addresses redirect to the Checklist source that
+// replaced them (ADR 0191 §7); an old Primer session drops its session query
+// because sessions are never resumed (ADR 0190 §3).
+var legacyLanguagePages = map[string]legacyLanguagePage{
+	"vocabulary":                      {successor: pageKindCorpus},
+	"vocabulary/concordance":          {successor: pageKindConcordance},
+	"vocabulary/concordance/sentence": {successor: pageKindSentenceStudy},
+	"study/screening":                 {successor: pageKindStudyChecklistMostCommon},
+	"study/priming":                   {successor: pageKindStudyChecklistComingUp, dropQuery: true},
+	"study/priming/session":           {successor: pageKindStudyChecklistComingUp, dropQuery: true},
 }
 
 // legacyLanguage registers the unprefixed route of a retired address. It
 // resolves the study language as an unprefixed page does and redirects to the
-// successor with the query intact.
-func (h *Handler) legacyLanguage(path string, successor studyLanguagePageKind) {
-	h.mux.Handle("GET /"+path, h.user(h.unprefixedLanguagePage(successor)))
+// successor, keeping the query unless the old surface alone owned it.
+func (h *Handler) legacyLanguage(path string, page legacyLanguagePage) {
+	h.mux.Handle("GET /"+path, h.user(h.unprefixedLanguageRedirect(page.successor, !page.dropQuery)))
 }
 
 // legacyPrefixedPage redirects /{language}/<retired path> to the successor. A
 // language the learner has nothing in recovers as the successor's own prefixed
 // page would.
-func (h *Handler) legacyPrefixedPage(successor studyLanguagePageKind) http.Handler {
+func (h *Handler) legacyPrefixedPage(page legacyLanguagePage) http.Handler {
+	successor := page.successor
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		view := shellViewFromContext(r.Context())
 		language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
 		rest := "/" + studyLanguagePages[successor].Path
+		rawQuery := ""
+		if !page.dropQuery {
+			rawQuery = r.URL.RawQuery
+		}
 		if view == nil || !view.hasLanguage(language) {
-			path, rawQuery := languageFallback(view, successor, rest, r.URL.RawQuery)
-			redirectLocal(w, r, path, rawQuery)
+			path, query := languageFallback(view, successor, rest, rawQuery)
+			redirectLocal(w, r, path, query)
 			return
 		}
-		redirectLocal(w, r, studyLanguagePath(successor, language), r.URL.RawQuery)
+		redirectLocal(w, r, studyLanguagePath(successor, language), rawQuery)
 	})
 }
 
@@ -212,9 +238,9 @@ func (h *Handler) matchLanguagePage(r *http.Request) (http.Handler, bool) {
 		r.SetPathValue("lang", prefix)
 		return h.user(http.HandlerFunc(h.switchReadingPage)), true
 	}
-	if successor, retired := legacyLanguagePages[rest]; retired {
+	if retired, ok := legacyLanguagePages[rest]; ok {
 		r.SetPathValue("lang", prefix)
-		return h.user(h.legacyPrefixedPage(successor)), true
+		return h.user(h.legacyPrefixedPage(retired)), true
 	}
 	page, ok := h.languagePages[rest]
 	if !ok {
@@ -308,23 +334,32 @@ func languageFallback(view *shellView, kind studyLanguagePageKind, rest, rawQuer
 // The Last study language is used. A learner with no study language has no
 // surface to show, so every one redirects to Reading.
 func (h *Handler) unprefixedLanguagePage(kind studyLanguagePageKind) http.Handler {
+	return h.unprefixedLanguageRedirect(kind, true)
+}
+
+// unprefixedLanguageRedirect is unprefixedLanguagePage with the choice whether
+// a retired address keeps its query. An old ?language= link keeps its language
+// when the learner has it, and the parameter is stripped either way.
+func (h *Handler) unprefixedLanguageRedirect(kind studyLanguagePageKind, keepQuery bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		view := shellViewFromContext(r.Context())
 		language := view.lastLanguage()
-		// An old ?language= link keeps its language when the learner has it, and
-		// the parameter is stripped either way.
 		query := r.URL.Query()
 		if queried := canonicalization.NormalizeLanguage(query.Get("language")); view.hasLanguage(queried) {
 			language = queried
 		}
 		query.Del("language")
+		rawQuery := query.Encode()
+		if !keepQuery {
+			rawQuery = ""
+		}
 		if language == "" {
 			// Without a study language the surface has nothing to show; the one
 			// Reading page says how to begin.
 			redirectLocal(w, r, readingPath(), "")
 			return
 		}
-		redirectLocal(w, r, studyLanguagePath(kind, language), query.Encode())
+		redirectLocal(w, r, studyLanguagePath(kind, language), rawQuery)
 	})
 }
 
