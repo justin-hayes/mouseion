@@ -49,8 +49,8 @@ def main() -> None:
         entry = fixture_styles / "app.css"
         css = entry.read_text(encoding="utf-8")
         css = css.replace(
-            '"../../../.tmp/frontend-css/daisyui-5.0.50.mjs"',
-            f'"{(TOOL_CACHE / "daisyui-5.0.50.mjs").as_posix()}"',
+            '"../../../.tmp/frontend-css/daisyui-5.8.3.mjs"',
+            f'"{(TOOL_CACHE / "daisyui-5.8.3.mjs").as_posix()}"',
         )
         entry.write_text(css, encoding="utf-8")
 

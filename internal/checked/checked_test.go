@@ -20,6 +20,7 @@ func TestIntegerConversionsRejectOverflow(t *testing.T) {
 		{name: "uint32 int high", call: func() error { _, err := Uint32FromInt(math.MaxInt); return err }},
 		{name: "uint64 negative", call: func() error { _, err := Uint64FromInt64(-1); return err }},
 		{name: "uint64 int negative", call: func() error { _, err := Uint64FromInt(-1); return err }},
+		{name: "uint int negative", call: func() error { _, err := UintFromInt(-1); return err }},
 	}
 	if strconv.IntSize == 32 {
 		tests = append(tests, struct {
@@ -53,4 +54,7 @@ func TestIntegerConversionsAllowBounds(t *testing.T) {
 	gotUint64FromInt, err := Uint64FromInt(42)
 	require.NoError(t, err)
 	require.Equal(t, uint64(42), gotUint64FromInt)
+	gotUintFromInt, err := UintFromInt(42)
+	require.NoError(t, err)
+	require.Equal(t, uint(42), gotUintFromInt)
 }

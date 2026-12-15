@@ -58,7 +58,7 @@ the application.
 
 `tools/build-frontend-css.sh` (run by `make frontend-css`, which installs the
 locked tools through `make tools` and puts them on PATH) runs the mise-pinned
-Tailwind standalone CLI and downloads the daisyUI plugin **5.0.50** into the
+Tailwind standalone CLI and downloads the daisyUI plugin **5.8.3** into the
 ignored `.tmp/frontend-css/`, verifies its SHA-256 digest, and compiles
 `styles/app.css` into `static/app.css`. It needs Bash, `curl` (or `gh`) and
 `sha256sum` or `shasum -a 256` on Linux or macOS, x64 or arm64.

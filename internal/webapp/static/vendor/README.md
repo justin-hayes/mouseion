@@ -51,7 +51,7 @@ plugin or linter is used. Tailwind itself comes from mise (`mise.toml` and
 
 | Build input | Version | Upstream release asset | SHA-256 |
 | --- | ---: | --- | --- |
-| daisyUI standalone plugin | 5.0.50 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.0.50/daisyui.mjs) | `dddf3a71d5d3bf8ddc63ba207e09e9aacc1e66e4396ec828b5366f064d7033cc` |
+| daisyUI standalone plugin | 5.8.3 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs) | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
 | Biome standalone CLI (Linux x64) | 2.6.10 | [biome-linux-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-x64) | `9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6` |
 | Biome standalone CLI (Linux arm64) | 2.6.10 | [biome-linux-arm64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-linux-arm64) | `3ffda97c1aaaf5bb7a5feb769a5ecd33abacc6bba2fd0ee78eefc97f73fdb823` |
 | Biome standalone CLI (macOS x64) | 2.6.10 | [biome-darwin-x64](https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.10/biome-darwin-x64) | `9c30ff311ce77153e89357f8149fcdaf8241290269f727250a08a334e94d4fdc` |
