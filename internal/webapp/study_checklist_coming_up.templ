@@ -103,11 +103,11 @@ templ StudyChecklistComingUpSession(user domain.User, csrf string, view studyChe
 					</div>
 				}
 				if view.Page.PrimerSessionPreparing > 0 {
-					<p id="study-checklist-coming-up-preparing">{ primingPreparingText(view.Page.PrimerSessionPreparing) }</p>
+					<p id="study-checklist-coming-up-preparing">{ studyChecklistComingUpPreparingText(view.Page.PrimerSessionPreparing) }</p>
 				}
 				if view.Page.PrimerCard != nil {
 					@StudyChecklistComingUpCardStep(csrf, view.Page)
-				} else {
+				} else if view.Page.PrimerSessionPreparing == 0 {
 					@studyChecklistComingUpEnd(view.Page)
 				}
 				<footer class="study-session__footer">
@@ -251,14 +251,24 @@ templ studyChecklistComingUpRevealForm(csrf string, view studyPageView) {
 	</div>
 }
 
+// studyChecklistComingUpPreparingText says how many Not-yet cards of the
+// session's card step are still being prepared (ADR 0191 §6).
+func studyChecklistComingUpPreparingText(count int) string {
+	if count == 1 {
+		return "1 being prepared"
+	}
+	return fmt.Sprintf("%d being prepared", count)
+}
+
 // studyChecklistComingUpEnd is the end of a Coming-up session's card step: a
-// session started with no cards says none is ready; one whose cards were all
-// answered, pre-screened or discarded says it is done and offers a fresh start.
+// session started with no cards says none is coming up; one whose cards were
+// all answered, pre-screened or discarded says it is done and offers a fresh
+// start.
 templ studyChecklistComingUpEnd(view studyPageView) {
 	<section class="study-priming__end" aria-labelledby="study-checklist-coming-up-end-heading">
 		if view.PrimerSessionTotal == 0 {
-			<h2 id="study-checklist-coming-up-end-heading">No words are ready</h2>
-			<p id="study-checklist-coming-up-empty">None of the words in this span has its Study material ready yet.</p>
+			<h2 id="study-checklist-coming-up-end-heading">No words are coming up</h2>
+			<p id="study-checklist-coming-up-empty">None of the words in this span qualified for a Coming-up session.</p>
 		} else {
 			<h2 id="study-checklist-coming-up-end-heading">Session done</h2>
 			<p id="study-checklist-coming-up-done">You answered every card. Starting again works out a fresh session from where you are reading now.</p>

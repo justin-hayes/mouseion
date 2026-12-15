@@ -52,6 +52,10 @@ type primerStudyStore struct {
 	session       domain.StudyPrimerBatch
 	sessionErr    error
 	cardsErr      error
+	takenCardID   string
+	takeErr       error
+	takeEmpty     bool
+	materialReads int
 	discards      []domain.StudyDiscard
 	discardsErr   error
 	discardedCard string
@@ -79,6 +83,31 @@ func (s *primerStudyStore) StudyPrimerSession(context.Context, string, string, s
 
 func (s *primerStudyStore) StudyPrimerSessionCards(context.Context, string, string, string) ([]domain.StudyPrimerCard, error) {
 	return s.cards, s.cardsErr
+}
+
+func (s *primerStudyStore) TakeStudyPrimerCardMaterial(_ context.Context, _, _, cardID string, _ time.Time) (domain.StudyPrimerCard, error) {
+	s.takenCardID = cardID
+	if s.takeErr != nil {
+		return domain.StudyPrimerCard{}, s.takeErr
+	}
+	for i := range s.cards {
+		if s.cards[i].ID != cardID {
+			continue
+		}
+		if s.takeEmpty {
+			return s.cards[i], nil
+		}
+		if s.cards[i].MaterialID == "" {
+			for _, item := range s.todayMaterial {
+				if item.StudyItem == s.cards[i].StudyItem && item.State == domain.StudyMaterialReady {
+					s.cards[i].MaterialID = item.ID
+					break
+				}
+			}
+		}
+		return s.cards[i], nil
+	}
+	return domain.StudyPrimerCard{}, domain.ErrNotFound
 }
 
 func (s *primerStudyStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
@@ -126,6 +155,7 @@ func (s *primerStudyStore) DiscardStudyPrimerCard(_ context.Context, _, _, cardI
 func (s *primerStudyStore) StudyFrequencyTable(string) domain.StudyFrequencyTable { return nil }
 
 func (s *primerStudyStore) GetStudyMaterial(_ context.Context, _, id string) (domain.StudyMaterial, error) {
+	s.materialReads++
 	material, ok := s.material[id]
 	if !ok {
 		return domain.StudyMaterial{}, domain.ErrNotFound
@@ -353,13 +383,13 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 }
 
 // checklistCardStepStore is a guarded card-step fake: one checked eligible
-// card with ready material in a taken session.
+// card with its taken material in a taken session.
 func checklistCardStepStore() *primerStudyStore {
 	tisch := primerWord("tisch")
 	return &primerStudyStore{
 		session: domain.StudyPrimerBatch{ID: "session-1", Outcome: domain.StudyPrimerBatchTaken, Span: domain.PrimerSpanDefault},
 		cards: []domain.StudyPrimerCard{{
-			ID: "card-1", BatchID: "session-1", StudyItem: tisch, CheckedAt: primerTestNow,
+			ID: "card-1", BatchID: "session-1", StudyItem: tisch, MaterialID: "material-1", CheckedAt: primerTestNow,
 		}},
 		signals: domain.StudyPrimerSignals{
 			Source: domain.StudyPrimerSource{BookID: "book-1"},
@@ -412,6 +442,12 @@ func TestStudyChecklistComingUpRevealGuardsAndRecordsTheTurn(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Empty(t, unchecked.revealedID, "a card action never bypasses the Checklist pages")
 
+	unserved := checklistCardStepStore()
+	unserved.cards[0].MaterialID = ""
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, unserved, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, unserved.revealedID, "a card action never reaches a card that has not taken its material")
+
 	early := checklistCardStepStore()
 	early.cards = append(early.cards, domain.StudyPrimerCard{
 		ID: "card-2", BatchID: "session-1", StudyItem: primerWord("fenster"),
@@ -439,31 +475,111 @@ func TestStudyChecklistComingUpRevealGuardsAndRecordsTheTurn(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, response.Code)
 }
 
-// TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying checks the session's
-// count of the words still being prepared: it drops the words whose pending
-// material was already tried against this Primer source without a passing
-// sentence (ADR 0190 §3, §8).
-func TestStudyPrimerPreparingLeavesOutWordsTheLaneStoppedTrying(t *testing.T) {
+// TestStudyPrimerCardLoaderLeavesAWaiterWithNoMaterialUnloaded holds that a
+// card with no material makes no material read and is not rendered as a card:
+// the card step shows it as waiting instead (ADR 0191 §6).
+func TestStudyPrimerCardLoaderLeavesAWaiterWithNoMaterialUnloaded(t *testing.T) {
 	t.Parallel()
-	source := domain.StudyPrimerSource{BookID: "book-1"}
-	ready := primerWord("bereit")
-	pending := primerWord("wartend")
-	stopped := primerWord("aufgegeben")
-	words := []domain.StudyPrimerWord{
-		{StudyItem: ready, Ready: true},
-		{StudyItem: pending, Ready: false},
-		{StudyItem: stopped, Ready: false},
-	}
-	material := []domain.StudyMaterial{
-		{ID: "material-ready", StudyItem: ready, State: domain.StudyMaterialReady},
-		{ID: "material-pending", StudyItem: pending, State: domain.StudyMaterialPending},
-		{
-			ID: "material-stopped", StudyItem: stopped, State: domain.StudyMaterialPending,
-			ReadingEvidenceFingerprint: domain.StudyPrimerSourceFingerprint(source),
+	store := &primerStudyStore{}
+	h := newPrimerTestHandler(nil)
+	view := &studyPageView{Language: "de"}
+	card := domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: primerWord("tisch")}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/checklist/coming-up/session", nil)
+	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
+	assert.Nil(t, view.PrimerCard)
+	assert.Zero(t, store.materialReads, "a card with no material reads no Study material")
+}
+
+// TestStudyChecklistComingUpCardStepShowsPreparingCountInsteadOfACard holds the
+// waiting-only state: with only waiting Not-yet cards left, the step shows how
+// many are being prepared and no Primer card, and a served waiting card takes
+// its material and keeps it across reloads (ADR 0191 §6).
+func TestStudyChecklistComingUpCardStepShowsPreparingCountInsteadOfACard(t *testing.T) {
+	t.Parallel()
+	h := newPrimerTestHandler(nil)
+	tisch := primerWord("tisch")
+	fenster := primerWord("fenster")
+	store := &primerStudyStore{
+		session: domain.StudyPrimerBatch{ID: "session-1", Outcome: domain.StudyPrimerBatchTaken, Span: domain.PrimerSpanDefault},
+		cards: []domain.StudyPrimerCard{
+			{ID: "card-1", BatchID: "session-1", StudyItem: tisch, CheckedAt: primerTestNow},
+			{ID: "card-2", BatchID: "session-1", StudyItem: fenster, CheckedAt: primerTestNow},
 		},
+		signals: domain.StudyPrimerSignals{
+			Source: domain.StudyPrimerSource{BookID: "book-1"},
+			Words: map[domain.StudyItem]domain.StudyPrimerSignal{
+				tisch: {Count: 2, First: 0}, fenster: {Count: 2, First: 1},
+			},
+		},
+		todayMaterial: []domain.StudyMaterial{
+			{ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"},
+			{ID: "material-2", StudyItem: fenster, State: domain.StudyMaterialPending},
+		},
+		material: map[string]domain.StudyMaterial{
+			"material-1": {ID: "material-1", StudyItem: tisch, State: domain.StudyMaterialReady, Gloss: "table"},
+		},
+		placement: domain.StudyPlacement{Tier: domain.StudyTierFrequency},
 	}
-	assert.Equal(t, 1, studyPrimerPreparingCount(words, material, source),
-		"only the word the lane can still prepare counts")
+	// Only the waiting Not-yet card is left: the ready card is complete.
+	store.cards[0].GotItAt = primerTestNow
+	store.cards[0].FirstAnswer = domain.StudyPrimerAnswerGotIt
+
+	view := studyChecklistComingUpSessionView{Page: studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerSessionID: "session-1", PrimerSessionSpan: domain.PrimerSpanDefault, PrimerSessionTotal: 2,
+		PrimerSessionPreparing: 1,
+	}}
+	assert.Equal(t, "1 being prepared", studyChecklistComingUpPreparingText(1))
+	assert.Equal(t, "2 being prepared", studyChecklistComingUpPreparingText(2))
+
+	// Drive the real card-step loader with the waiting card's material pending.
+	stepCards := domain.StudyPrimerCardStepCards(store.cards, nil)
+	queue := domain.StudyPrimerCardStepQueue(stepCards, store.todayMaterial, store.signals.Source)
+	assert.Len(t, queue.Waiting, 1)
+	view.Page.PrimerSessionPreparing = len(queue.Waiting)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/checklist/coming-up/session?session=session-1", nil)
+	require.NoError(t, h.loadStudyChecklistComingUpNextCard(request, store, "owner", "de", &view.Page, queue))
+	assert.Nil(t, view.Page.PrimerCard, "while only waiting cards remain no card is shown")
+	assert.Equal(t, 1, view.Page.PrimerSessionPreparing)
+	assert.Empty(t, store.takenCardID, "no material is taken for a card still being prepared")
+
+	// Once the word's material is ready, the card takes it and shows its Gloss.
+	store.todayMaterial[1].State = domain.StudyMaterialReady
+	store.todayMaterial[1].Gloss = "window"
+	store.material["material-2"] = store.todayMaterial[1]
+	queue = domain.StudyPrimerCardStepQueue(stepCards, store.todayMaterial, store.signals.Source)
+	view = studyChecklistComingUpSessionView{Page: studyPageView{Language: "de", PrimerSessionID: "session-1"}}
+	require.NoError(t, h.loadStudyChecklistComingUpNextCard(request, store, "owner", "de", &view.Page, queue))
+	require.NotNil(t, view.Page.PrimerCard)
+	assert.Equal(t, "card-2", store.takenCardID)
+	require.NotNil(t, view.Page.PrimerBatch)
+	assert.Equal(t, 2, view.Page.PrimerBatch.Total, "N of M keeps the completed ready card in progress")
+	assert.Equal(t, 1, view.Page.PrimerBatch.Answered)
+
+	// If the ready material vanished before the take, the card stays waiting.
+	store.takeEmpty = true
+	store.cards[1].MaterialID = ""
+	view = studyChecklistComingUpSessionView{Page: studyPageView{Language: "de", PrimerSessionID: "session-1"}}
+	require.NoError(t, h.loadStudyChecklistComingUpNextCard(request, store, "owner", "de", &view.Page, queue))
+	assert.Nil(t, view.Page.PrimerCard)
+	assert.Equal(t, 1, view.Page.PrimerSessionPreparing)
+}
+
+// TestStudyChecklistComingUpCardStepTakeFailureIsReported holds that a failed
+// material take fails the session view rather than serving a card without its
+// material.
+func TestStudyChecklistComingUpCardStepTakeFailureIsReported(t *testing.T) {
+	t.Parallel()
+	h := newPrimerTestHandler(nil)
+	store := checklistCardStepStore()
+	store.cards[0].MaterialID = ""
+	store.takeErr = assert.AnError
+	queue := domain.StudyPrimerCardStepQueue(store.cards, store.todayMaterial, store.signals.Source)
+	require.Len(t, queue.Ready, 1)
+	view := &studyPageView{Language: "de", PrimerSessionID: "session-1"}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/checklist/coming-up/session", nil)
+	require.ErrorIs(t, h.loadStudyChecklistComingUpNextCard(request, store, "owner", "de", view, queue), assert.AnError)
+	assert.Nil(t, view.PrimerCard)
 }
 
 // TestStudyPrimerAnswerRecordsTheAnswer checks Again and Got it reach the store

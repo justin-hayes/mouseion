@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -208,7 +209,7 @@ func TestStudyChecklistComingUpPageReadFailures(t *testing.T) {
 
 // TestStudyChecklistComingUpStartAndOldPickerStartRedirectToCanonicalSession
 // holds session start from both the new and old pickers: a taken session with
-// its span, one card per ready word in rank order, and a redirect to the
+// its span, one card per qualifying word in rank order, and a redirect to the
 // canonical Checklist session (ADR 0191 §2, §8).
 func TestStudyChecklistComingUpStartAndOldPickerStartRedirectToCanonicalSession(t *testing.T) {
 	t.Parallel()
@@ -625,7 +626,7 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		assert.Contains(t, page, `id="study-checklist-coming-up-done"`)
 		assert.Contains(t, page, "Session done")
 	})
-	t.Run("zero-card session says No words are ready", func(t *testing.T) {
+	t.Run("zero-card session says No words are coming up", func(t *testing.T) {
 		t.Parallel()
 		store := fixtures.NewStore()
 		store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, map[domain.StudyItem]domain.StudyPrimerSignal{})
@@ -633,8 +634,110 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		sessionID := startComingUpSession(t, h, cookies, csrf)
 		page := getAs(t, h, studyChecklistComingUpSessionPath("de", sessionID), cookies).Body.String()
 		assert.Contains(t, page, `id="study-checklist-coming-up-empty"`)
-		assert.Contains(t, page, "No words are ready")
+		assert.Contains(t, page, "No words are coming up")
 	})
+}
+
+// TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard holds the
+// waiting-only view: the step says how many cards are being prepared and shows
+// neither a Primer card nor the session-done end state (ADR 0191 §6).
+func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testing.T) {
+	t.Parallel()
+	view := studyChecklistComingUpSessionView{Page: studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		PrimerSessionID: "session-1", PrimerSessionTotal: 2, PrimerSessionPreparing: 1,
+	}}
+	var body bytes.Buffer
+	require.NoError(t, StudyChecklistComingUpSession(domain.User{Username: "learner"}, "csrf", view).Render(t.Context(), &body))
+	page := body.String()
+	assert.Contains(t, page, `id="study-checklist-coming-up-preparing"`)
+	assert.Contains(t, page, "1 being prepared")
+	assert.NotContains(t, page, `id="study-primer-headword"`)
+	assert.NotContains(t, page, `id="study-checklist-coming-up-done"`)
+	assert.NotContains(t, page, `id="study-checklist-coming-up-end-heading"`)
+	assert.NotContains(t, page, "Session done")
+}
+
+// seedReadyCardWithoutMaterial starts a one-card session whose word's material
+// is ready but whose card holds none yet, and confirms the card Not yet, so the
+// card step takes the material on GET.
+func seedReadyCardWithoutMaterial(t *testing.T, store *fixtures.Store) string {
+	t.Helper()
+	require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
+	materials, err := store.ListCurrentStudyMaterial(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	var item domain.StudyItem
+	for _, material := range materials {
+		if material.State == domain.StudyMaterialReady {
+			item = material.StudyItem
+			break
+		}
+	}
+	require.NotEmpty(t, item.CanonicalLemma)
+	batch, err := store.StartStudyPrimerSession(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault, time.Now(),
+		[]domain.StudyBatchItem{{StudyItem: item}})
+	require.NoError(t, err)
+	cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", batch.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+	_, err = store.RecordStudyPrimerChecklistPage(t.Context(), fixtures.OwnerID, "de", batch.ID,
+		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, NotYet: []string{cards[0].ID}, AnsweredAt: time.Now()})
+	require.NoError(t, err)
+	return batch.ID
+}
+
+// TestStudyChecklistComingUpSessionMaterialFailures checks the card step's
+// material paths: taking material and reading the card's material both fail
+// the session view with 500.
+func TestStudyChecklistComingUpSessionMaterialFailures(t *testing.T) {
+	t.Parallel()
+	t.Run("take material failure is 500", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		sessionID := seedReadyCardWithoutMaterial(t, store)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = checklistTakeMaterialFailure{StudyStore: services.Store.Study, err: assert.AnError}
+		})
+		assert.Equal(t, http.StatusInternalServerError, getAs(t, h, studyChecklistComingUpSessionPath("de", sessionID), cookies).Code)
+	})
+	t.Run("read material failure is 500", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
+		sessionID := seedDirectComingUpSession(t, store)
+		cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
+		require.NoError(t, err)
+		require.NotEmpty(t, cards)
+		ids := make([]string, 0, len(cards))
+		for _, card := range cards {
+			ids = append(ids, card.ID)
+		}
+		_, err = store.RecordStudyPrimerChecklistPage(t.Context(), fixtures.OwnerID, "de", sessionID,
+			domain.StudyPrimerChecklistAnswer{Cards: ids, NotYet: ids, AnsweredAt: time.Now()})
+		require.NoError(t, err)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = checklistGetMaterialFailure{StudyStore: services.Store.Study, err: assert.AnError}
+		})
+		assert.Equal(t, http.StatusInternalServerError, getAs(t, h, studyChecklistComingUpSessionPath("de", sessionID), cookies).Code)
+	})
+}
+
+type checklistTakeMaterialFailure struct {
+	StudyStore
+	err error
+}
+
+func (s checklistTakeMaterialFailure) TakeStudyPrimerCardMaterial(context.Context, string, string, string, time.Time) (domain.StudyPrimerCard, error) {
+	return domain.StudyPrimerCard{}, s.err
+}
+
+type checklistGetMaterialFailure struct {
+	StudyStore
+	err error
+}
+
+func (s checklistGetMaterialFailure) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	return domain.StudyMaterial{}, s.err
 }
 
 type checklistSessionFailure struct{ StudyStore }

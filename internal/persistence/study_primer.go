@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -128,9 +129,10 @@ func countPrimerRows(words map[domain.StudyItem]domain.StudyPrimerSignal, langua
 // StartStudyPrimerSession records a Primer session and its cards. The session is
 // written taken with the span the learner chose, in word tokens, and both
 // timestamps are the start, since starting is the decision to take it
-// (ADR 0190 §3, §10). Cards are one per ready ranked word, in rank order, with
-// no size cap. A session with no ready word is still recorded: the learner
-// chose a span, and the session view says nothing is ready yet.
+// (ADR 0190 §3, §10). Cards are one per qualifying ranked word, in rank order,
+// with no size cap (ADR 0191 §2, §6): a ready word records its material, and an
+// unready word records none. A session with no qualifying word is still
+// recorded.
 func (s *PostgresStore) StartStudyPrimerSession(ctx context.Context, owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
@@ -176,13 +178,56 @@ func (s *PostgresStore) StudyPrimerSession(ctx context.Context, owner, language,
 
 // StudyPrimerSessionCards returns one named session's cards in rank order. A
 // batch that is not the learner's, is not in the language, or was not started
-// as a session is ErrNotFound; a session whose words were none ready holds no
-// cards.
+// as a session is ErrNotFound; a session started with no qualifying word holds
+// no cards. A card whose material is not ready yet reads with an empty
+// MaterialID.
 func (s *PostgresStore) StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
 	if _, err := s.StudyPrimerSession(ctx, owner, language, batchID); err != nil {
 		return nil, err
 	}
 	return listStudyPrimerSessionCards(ctx, s.queries(), owner, canonicalization.NormalizeLanguage(language), batchID)
+}
+
+// TakeStudyPrimerCardMaterial records the card's word's current ready Study
+// material on a card that holds none yet (ADR 0191 §6, §8). A card that
+// already holds material keeps it, and one whose word has no current ready
+// material is returned unchanged so it remains waiting. A card that is not the
+// learner's or not in the language is ErrNotFound.
+func (s *PostgresStore) TakeStudyPrimerCardMaterial(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
+	if !validUUID(cardID) {
+		return domain.StudyPrimerCard{}, ErrNotFound
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	var card domain.StudyPrimerCard
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		row, err := q.LockStudyPrimerCard(ctx, sqlcgen.LockStudyPrimerCardParams{Owner: owner, ID: cardID, Language: language})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock study primer card: %w", err)
+		}
+		card = studyPrimerCardFromRow(row)
+		if card.MaterialID != "" {
+			return nil
+		}
+		updated, err := q.TakeStudyPrimerCardMaterial(ctx, sqlcgen.TakeStudyPrimerCardMaterialParams{
+			Now: now.UTC(), Owner: owner, ID: cardID, Language: language,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("take study primer card material: %w", err)
+		}
+		card = studyPrimerCardFromRow(updated)
+		return nil
+	})
+	if err != nil {
+		return domain.StudyPrimerCard{}, err
+	}
+	return card, nil
 }
 
 // listStudyPrimerSessionCards reads a session's cards on the caller's query
@@ -462,16 +507,18 @@ func studyMaterialStates(material []domain.StudyMaterial) map[domain.StudyItem]d
 }
 
 // insertStudyPrimerCards writes one card per word, in the order given, as its
-// position. A word with no valid material leaves no card; the rest still do.
+// position. A word with no material, or no valid material ID, records a null
+// material_id (ADR 0191 §6, §8).
 func insertStudyPrimerCards(ctx context.Context, q *sqlcgen.Queries, owner, language, batchID string, words []domain.StudyBatchItem) error {
 	for position, word := range words {
-		if !validUUID(word.MaterialID) {
-			continue
+		var material pgtype.UUID
+		if validUUID(word.MaterialID) {
+			material = uuidArg(word.MaterialID)
 		}
 		if _, err := q.InsertStudyPrimerCard(ctx, sqlcgen.InsertStudyPrimerCardParams{
 			Owner: owner, Batch: batchID, Language: language,
 			CanonicalLemma: word.CanonicalLemma, Upos: string(word.UPOS), LexicalDiscriminator: word.LexicalDiscriminator,
-			Material: word.MaterialID, Position: position,
+			Material: material, Position: position,
 		}); err != nil {
 			return fmt.Errorf("insert study primer card: %w", err)
 		}
@@ -728,7 +775,7 @@ func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard 
 	card := domain.StudyPrimerCard{
 		ID: row.ID, OwnerID: row.OwnerID, BatchID: row.BatchID,
 		StudyItem:  domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator),
-		MaterialID: row.MaterialID, Position: row.Position,
+		MaterialID: uuidString(row.MaterialID), Position: row.Position,
 	}
 	if row.FirstAnswer.Valid {
 		card.FirstAnswer, _ = domain.ParseStudyPrimerAnswer(row.FirstAnswer.String)

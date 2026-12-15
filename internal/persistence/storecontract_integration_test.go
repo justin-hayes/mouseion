@@ -538,6 +538,10 @@ func (h *postgresHarness) StudyPrimerSessionCards(owner, language, batchID strin
 	return h.store.StudyPrimerSessionCards(h.ctx, owner, language, batchID)
 }
 
+func (h *postgresHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
+	return h.store.TakeStudyPrimerCardMaterial(h.ctx, owner, language, cardID, now)
+}
+
 func (h *postgresHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
 	return h.store.RecordStudyPrimerChecklistPage(h.ctx, owner, language, sessionID, answer)
 }

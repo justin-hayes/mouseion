@@ -54,7 +54,10 @@ func (b StudyPrimerBatch) Session() bool {
 // Already known is refused afterwards. An Again answer clears it, since the
 // repeat starts on the front (ADR 0190 §7, §10). CheckedAt is when the card's
 // word was confirmed on its Coming-up Checklist page; zero means the card is
-// still waiting for its Checklist page (ADR 0191 §3, §8).
+// still waiting for its Checklist page (ADR 0191 §3, §8). MaterialID is the
+// card's Study material; empty is the stored null, for a word whose material
+// was not ready when the session started and has not been taken yet (ADR 0191
+// §6, §8).
 type StudyPrimerCard struct {
 	ID, OwnerID, BatchID string
 	StudyItem

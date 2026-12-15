@@ -29,12 +29,37 @@ func primingBook() []testutil.CorpusWord {
 // with its words still unread, and prepares their Primer material.
 func (s *studyHarness) seedPrimingBook(t *testing.T) domain.Book {
 	t.Helper()
-	book := s.seedBook("priming", primingBook()...)
+	book := s.seedUnreadyPrimingBook(t, "priming", primingBook()...)
+	s.prepare("de")
+	return book
+}
+
+// seedUnreadyPrimingBook gives the harness a Started Book that is the Current
+// reading with its words still unread and no Primer material prepared yet.
+func (s *studyHarness) seedUnreadyPrimingBook(t *testing.T, key string, words ...testutil.CorpusWord) domain.Book {
+	t.Helper()
+	book := s.seedBook(key, words...)
 	s.clearBookReadText(t, book)
 	s.markStarted(t, book)
 	s.seedCurrentReadingPosition(t, book, 0)
-	s.prepare("de")
 	return book
+}
+
+// readyPrimingMaterial marks one word's material ready ahead of a Primer
+// session, so a test can start with a mix of ready and unready words.
+func (s *studyHarness) readyPrimingMaterial(t *testing.T, book domain.Book, lemma string) string {
+	t.Helper()
+	item := domain.WordItem("de", lemma, "NOUN", "")
+	id, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, item)
+	require.NoError(t, err)
+	require.True(t, created)
+	runID, corpusID, _ := s.screeningAnalysis(book)
+	require.NoError(t, s.store.RecordStudyMaterialReady(s.ctx, s.owner.ID, id, domain.StudyMaterialReadyContent{
+		BookID: book.ID, AnalysisRunID: runID, CorpusID: corpusID,
+		Sentence: "Der " + lemma + " steht hier.", TargetWord: lemma,
+		Gloss: "the " + lemma + " (gloss)", SentenceTranslation: "The " + lemma + " stands here.",
+	}))
+	return id
 }
 
 // startComingUpChecklistSession posts the span to a start endpoint (the new
@@ -131,7 +156,7 @@ SELECT outcome, span, offered_at = answered_at
 
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
-	require.Len(t, cards, 3, "every ready word in the span, in rank order")
+	require.Len(t, cards, 3, "every qualifying word in the span, in rank order")
 	assert.Equal(t, []int{0, 1, 2}, []int{cards[0].Position, cards[1].Position, cards[2].Position})
 
 	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
@@ -217,36 +242,125 @@ func TestStudyChecklistComingUpOldPickerStartsTheSameFlow(t *testing.T) {
 	require.Len(t, cards, 3)
 }
 
-// TestStudyChecklistComingUpSaysHowManyWordsAreStillBeingPrepared covers a
-// session started with no ready word ("No words are ready") and a later session
-// holding the prepared words; the card step reports words still being prepared
-// (ADR 0190 §3, §8; ADR 0191 §2).
-func TestStudyChecklistComingUpSaysHowManyWordsAreStillBeingPrepared(t *testing.T) {
+// TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared
+// covers a session holding words whose material is not ready: they appear on
+// the Checklist pages, their Not-yet cards wait behind ready cards with the
+// being-prepared count, become served once a real preparation job makes their
+// material ready, and record the material they take (ADR 0191 §2, §6).
+func TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
-	book := s.seedBook("priming-preparing", primingBook()...)
-	s.clearBookReadText(t, book)
-	s.markStarted(t, book)
-	s.seedCurrentReadingPosition(t, book, 0)
+	book := s.seedUnreadyPrimingBook(t, "priming-unready", primingBook()...)
+	baumMaterial := s.readyPrimingMaterial(t, book, "baum")
+
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
+	assert.Equal(t, 3, strings.Count(landing, `>3 words<`), "one count per span includes the unready words")
 
 	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
-	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
-	assert.Contains(t, page, "No words are ready")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3, "every qualifying word in the span has a card")
+	assert.Equal(t, []int{0, 1, 2}, []int{cards[0].Position, cards[1].Position, cards[2].Position})
+	assert.Equal(t, baumMaterial, cards[0].MaterialID, "a ready word records its material")
+	assert.Empty(t, cards[1].MaterialID, "an unready word records no material")
+	assert.Empty(t, cards[2].MaterialID)
+
+	checklist := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, checklist, `id="study-checklist-words"`)
+	assert.Equal(t, 3, strings.Count(checklist, `class="study-screening__word"`), "unready words are on the Checklist pages")
+	assert.Contains(t, checklist, ">Baum<")
+	assert.Contains(t, checklist, ">Blume<")
+	assert.Contains(t, checklist, ">Stern<")
+
+	words := s.confirmComingUp(t, sessionID, []string{cards[0].ID, cards[1].ID, cards[2].ID}, nil)
+	require.Len(t, words, 3)
+
+	first := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, first, `id="study-primer-headword"`)
+	assert.Contains(t, first, "Word 1 of 3", "ready and waiting Not-yet cards both count in N of M")
+	assert.Contains(t, first, `id="study-checklist-coming-up-preparing"`)
+	assert.Contains(t, first, "2 being prepared")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/checklist/coming-up/cards/grades", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, "grade": {"got-it"}, studyPrimerSessionParam: {sessionID},
+	}).Code)
+	waiting := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, waiting, `id="study-primer-headword"`, "while only waiting cards remain no card is shown")
+	assert.NotContains(t, waiting, `id="study-checklist-coming-up-done"`)
+	assert.Contains(t, waiting, "2 being prepared")
+
+	// Real Primer preparation jobs make the waiting words' material ready.
+	s.prepare("de")
+	providerBefore := s.provider.Calls()
+	servedPage := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, servedPage.Code)
+	served := servedPage.Body.String()
+	assert.Equal(t, providerBefore, s.provider.Calls(), "a page request makes no provider call")
+	assert.Contains(t, served, `id="study-primer-headword"`)
+	assert.Contains(t, served, "Word 2 of 3")
+	assert.Contains(t, served, "the blume (gloss)")
+	assert.NotContains(t, served, `id="study-checklist-coming-up-preparing"`)
+
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	blumeMaterial := stored[1].MaterialID
+	require.NotEmpty(t, blumeMaterial, "serving the waiting card records its material on the row in the same request")
+	assert.Equal(t, baumMaterial, stored[0].MaterialID)
+
+	reload := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, reload, "the blume (gloss)")
+	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, blumeMaterial, stored[1].MaterialID, "a reload keeps the taken material")
+}
+
+// TestStudyChecklistComingUpWaitingCardDropsWhenPreparationFindsNoSentence
+// covers a waiting Not-yet word whose preparation finds no passing upcoming
+// sentence: it leaves the card step and its "N of M" count (ADR 0191 §6, ADR
+// 0178 §6).
+func TestStudyChecklistComingUpWaitingCardDropsWhenPreparationFindsNoSentence(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum", "nebel")}))
+	s.seedUnreadyPrimingBook(t, "priming-drop",
+		testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "nebel", UPOS: "NOUN", Occurrences: 2, Fragment: true},
+	)
+
+	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	s.confirmComingUp(t, sessionID, []string{cards[0].ID, cards[1].ID}, nil)
+
+	waiting := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, waiting, "2 being prepared")
 
 	s.prepare("de")
-	freshID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
-	fresh := getAs(t, s.h, studyChecklistComingUpSessionPath("de", freshID), s.cookies).Body.String()
-	assert.Contains(t, fresh, `id="study-checklist-words"`)
-	assert.NotContains(t, fresh, `id="study-checklist-coming-up-preparing"`)
 
-	words := screeningFormWords(t, fresh)
-	response := s.post("/study/checklist/coming-up/confirm", url.Values{
-		"language": {"de"}, "session": {freshID}, "word": words, "not_yet": {words[0]},
-	})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	cardStep := getAs(t, s.h, studyChecklistComingUpSessionPath("de", freshID), s.cookies).Body.String()
-	assert.NotContains(t, cardStep, `id="study-checklist-coming-up-preparing"`)
-	assert.Contains(t, cardStep, "Word 1 of 1")
+	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, page, `id="study-primer-headword"`)
+	assert.Contains(t, page, ">Baum<")
+	assert.Contains(t, page, "Word 1 of 1", "the stopped waiting word leaves the N of M count")
+	assert.NotContains(t, page, `id="study-checklist-coming-up-preparing"`)
+
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range stored {
+		if card.CanonicalLemma == "nebel" {
+			assert.Empty(t, card.MaterialID, "the dropped card never took a material")
+		}
+	}
+	var material domain.StudyMaterial
+	materials, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	for _, item := range materials {
+		if item.CanonicalLemma == "nebel" {
+			material = item
+		}
+	}
+	assert.Equal(t, domain.StudyMaterialPending, material.State, "preparation leaves the material pending, not unpreparable")
+	assert.NotEmpty(t, material.ReadingEvidenceFingerprint, "the source it was tried against is recorded")
 }
 
 // TestStudyChecklistComingUpWithALongerSpanQueuesEachWordOnce covers starting a
@@ -267,8 +381,14 @@ func TestStudyChecklistComingUpWithALongerSpanQueuesEachWordOnce(t *testing.T) {
 		assert.Equal(t, 1, jobs, "the lane queues each word once: %s", material)
 	}
 
-	s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "15000")
+	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "15000")
 	assert.Equal(t, lane, s.livePrimerJobsByMaterial(t), "a longer span queues no word twice")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3, "the longer-span session holds its unready words too")
+	for _, card := range cards {
+		assert.Empty(t, card.MaterialID, "an unready word's card records no material")
+	}
 }
 
 // livePrimerJobsByMaterial counts the live Primer preparation jobs of the

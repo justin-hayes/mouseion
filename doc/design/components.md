@@ -228,7 +228,12 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   reload and an Again repeat starts on the front. Discard sits under the grades
   with its usual Undo on the next card.
 - **Progress.** The focus header shows the card step's progress over its
-  checked Not-yet words, one segment per word, with "N of M" wording.
+  checked Not-yet words, one segment per word, with "N of M" wording. Ready
+  cards come before waiting cards; while waiting cards remain the step shows
+  "N being prepared", and while only waiting cards remain it shows that count
+  instead of a card. A waiting word whose material cannot be prepared leaves the
+  step and its count. A card takes its word's current ready
+  Study material when first served and keeps it across reloads.
 - **Entry and session.** Coming up is a source of the Checklist landing page
   (`/{language}/study/checklist`) with the source Book and the span picker
   inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).

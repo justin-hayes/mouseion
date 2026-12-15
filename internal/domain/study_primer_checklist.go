@@ -65,6 +65,54 @@ func StudyPrimerCardStepCards(cards []StudyPrimerCard, discards []StudyDiscard) 
 	return StudyPrimerCardsWithoutDiscards(checked, discards)
 }
 
+// StudyPrimerCardQueue is the card step's queue: Cohort is every card that
+// remains in the step for "N of M" progress, in position order, with waiting
+// cards whose preparation can no longer produce a card removed; Ready holds the
+// cards ready to serve now, in order, and Waiting the cards still being
+// prepared, in order. Every ready card comes before every waiting one (ADR 0191
+// §6).
+type StudyPrimerCardQueue struct {
+	Cohort, Ready, Waiting []StudyPrimerCard
+}
+
+// StudyPrimerCardStepQueue divides the card step's checked cohort into ready
+// and waiting cards and drops the waiting cards whose word can no longer
+// produce a card (ADR 0191 §6). A card already holding material is ready and
+// keeps it; a card with no material whose word has current ready material is
+// ready and will take that material when served; a waiting card whose pending
+// material was already tried against this source without a passing upcoming
+// sentence, or whose material is unpreparable, leaves the step and its "N of
+// M" count.
+func StudyPrimerCardStepQueue(cards []StudyPrimerCard, material []StudyMaterial, source StudyPrimerSource) StudyPrimerCardQueue {
+	current := make(map[StudyItem]StudyMaterial, len(material))
+	for _, item := range material {
+		current[item.StudyItem] = item
+	}
+	queue := StudyPrimerCardQueue{
+		Cohort: make([]StudyPrimerCard, 0, len(cards)),
+		Ready:  make([]StudyPrimerCard, 0, len(cards)),
+	}
+	for _, card := range cards {
+		if card.MaterialID != "" {
+			queue.Cohort = append(queue.Cohort, card)
+			queue.Ready = append(queue.Ready, card)
+			continue
+		}
+		item := current[card.StudyItem]
+		switch {
+		case item.State == StudyMaterialReady:
+			queue.Cohort = append(queue.Cohort, card)
+			queue.Ready = append(queue.Ready, card)
+		case item.State == StudyMaterialUnpreparable || StudyPrimerTriedWithoutSentence(item, source):
+			// Preparation can no longer produce this card: it leaves the step.
+		default:
+			queue.Cohort = append(queue.Cohort, card)
+			queue.Waiting = append(queue.Waiting, card)
+		}
+	}
+	return queue
+}
+
 // StudyPrimerQualifyingWords returns the ranked Primer words that can still
 // become Primer words against source: every word in rank order except one whose
 // preparation was already tried against this source and found no passing

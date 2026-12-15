@@ -90,8 +90,7 @@ func (h *Handler) studyPriming(w http.ResponseWriter, r *http.Request) {
 
 // loadStudyPrimingView reads the span choice: the source Book and the default
 // span's Primer word count. The count is every qualifying Primer word in the
-// span, the ones still being prepared included; a session serves the ready ones
-// (ADR 0190 §2-§3).
+// span, ready or not; a session holds them all (ADR 0191 §2).
 func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingStore, owner, language, label string) (studyPrimingPageView, error) {
 	view := studyPrimingPageView{Language: language, LanguageLabel: label}
 	for _, span := range domain.StudyPrimerSpans {
@@ -167,11 +166,11 @@ func (h *Handler) studySessionFormBack(ctx context.Context, store primerSessionS
 }
 
 // loadStudyPrimingLink fills the Study page's link to Priming: the source Book
-// and the default span's Primer word count. A source Book with no word in the
-// default span still shows the link, with a zero count, since a longer span may
-// hold some and the session says when none is ready; only a language with no
-// source Book hides it (ADR 0190 §9). A failed read is a degraded capability,
-// not a failed page: the link is left out and the error logged.
+// and the default span's Primer word count, ready or not. A source Book with no
+// word in the default span still shows the link, with a zero count, since a
+// longer span may hold some; only a language with no source Book hides it (ADR
+// 0190 §9, ADR 0191 §2). A failed read is a degraded capability, not a failed
+// page: the link is left out and the error logged.
 func (h *Handler) loadStudyPrimingLink(ctx context.Context, owner string, view *studyPageView) {
 	if !h.studyPrimingOffered(view.Language, view.Status) {
 		return
