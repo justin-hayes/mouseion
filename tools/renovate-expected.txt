@@ -16,7 +16,6 @@ github-actions	.github/workflows/ci.yml	actions/setup-node
 github-actions	.github/workflows/ci.yml	actions/upload-artifact
 github-actions	.github/workflows/ci.yml	node
 github-actions	.github/workflows/ci.yml	renovate/renovate
-github-actions	.github/workflows/ci.yml	sqlc-dev/setup-sqlc
 github-actions	.github/workflows/ci.yml	ubuntu
 github-actions	.github/workflows/dependency-review.yml	actions/dependency-review-action
 github-actions	.github/workflows/dependency-review.yml	ubuntu
@@ -38,6 +37,7 @@ gomod	go.mod	github.com/andybalholm/brotli
 gomod	go.mod	github.com/bmatcuk/doublestar/v4
 gomod	go.mod	github.com/boumenot/gocover-cobertura
 gomod	go.mod	github.com/cenkalti/backoff/v4
+gomod	go.mod	github.com/cenkalti/backoff/v7
 gomod	go.mod	github.com/cespare/xxhash/v2
 gomod	go.mod	github.com/cli/browser
 gomod	go.mod	github.com/clipperhouse/uax29/v2
