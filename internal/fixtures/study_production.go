@@ -121,8 +121,12 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.studyProgressByIDLocked(owner, record.ProgressID) == nil {
+	word := s.studyProgressByIDLocked(owner, record.ProgressID)
+	if word == nil {
 		return errNotFound
+	}
+	if s.studyProductionChoiceExcludesLocked(owner, word.StudyItem) {
+		return domain.ErrStudyStale
 	}
 	if kind == domain.ReviewContextReview && !s.productionContextLocked(owner, record.ProgressID, record.ReviewContextID) {
 		return domain.ErrStudyStale
@@ -148,7 +152,6 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 		production.UpdatedAt = record.ReviewedAt.UTC()
 	}
 	stored := s.studyProductionByWordLocked(owner, record.ProgressID)
-	word := s.studyProgressByIDLocked(owner, record.ProgressID)
 	s.studyProductionLog = append(s.studyProductionLog, domain.StudyProductionReviewLog{
 		ID: fmt.Sprintf("fixture-study-production-review-%d", len(s.studyProductionLog)+1), OwnerID: owner,
 		ProductionID: stored.ID, MaterialID: word.MaterialID, Grade: record.Grade,
@@ -235,6 +238,13 @@ func (s *Store) studyProgressByIDLocked(owner, id string) *domain.StudyProgress 
 		}
 	}
 	return nil
+}
+
+// studyProductionChoiceExcludesLocked reports whether the learner's latest
+// Production choice for the word is exclude. The caller holds s.mu.
+func (s *Store) studyProductionChoiceExcludesLocked(owner string, identity domain.StudyItem) bool {
+	choice := s.studyProductionChoiceForItemLocked(owner, identity)
+	return choice != nil && choice.Choice == domain.StudyProductionExclude
 }
 
 // studyProductionByWordLocked is a word's Production progress, or nil. The

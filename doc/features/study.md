@@ -625,11 +625,27 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   makes a word practise production whatever its frequency, Latin and Ancient
   Greek included, once it meets the conditions above: a word added before it
   is Mature starts once it is Mature.
+- **Don't practise producing.** A word item's **Production card** answer side —
+  beneath its grades — and the recognition card's secondary actions of a word
+  that practises production (through the band or an include) offer **Don't
+  practise producing** *word* (part of speech); an Idiom is never offered it.
+  Choosing it records *exclude* and works without JavaScript. The word stops
+  practising production at once: its Production cards stop, and neither a
+  first production attempt nor a due Production review is served while it is
+  excluded. The latest choice wins; the word keeps its Production progress and
+  log, so choosing Practise producing later resumes them. The page after the
+  choice offers an immediate **Undo**, following the Discard undo pattern:
+  Undo puts the previous choice back (including its chosen time) or deletes
+  the row when there was none, and closes once another Study action, a later
+  Production choice for the same word or a Production grade in the language
+  follows. The recognition card of an excluded word offers Practise
+  producing again.
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
   progress, coverage or evidence page, and never removes Production progress:
   a word that stops practising resumes with its progress when included again.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
-  the word's recognition card.
+  the word's recognition card. The Production card's only secondary action is
+  Don't practise producing.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt. A production grade never changes Study
   progress, so it never makes a word Mature, ends its maturity, or changes

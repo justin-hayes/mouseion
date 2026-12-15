@@ -183,10 +183,14 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>`, "the word is present but hidden before the answer")
 		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
 	})
-	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
+	t.Run("the answer side offers only Don't practise producing as a secondary action", func(t *testing.T) {
 		t.Parallel()
+		require.Contains(t, page, `class="study-session__more"`)
+		require.Contains(t, page, `id="study-dont-practise-producing"`)
+		require.Contains(t, page, `<span>Don't practise producing <strong lang="de">Haus</strong> (noun)</span>`)
 		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
-		require.NotContains(t, page, `class="study-session__more"`, "a Production card offers neither Discard nor a report")
+		require.NotContains(t, page, `id="study-discard"`, "a Production card offers no Discard")
+		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
 	t.Run("the reason follows the Early review's rules", func(t *testing.T) {
 		t.Parallel()

@@ -1426,20 +1426,35 @@ The learner's answer to whether a word practises production (ADR 0192 §3,
 (Practise producing) or *exclude* (Don't practise producing). The latest
 choice wins. Include makes a word practise production whatever its language
 frequency, Latin and Ancient Greek included, once it is Mature; exclude stops
-it practising production even in the band or after an earlier include; with
-no choice the Production band decides. A choice changes no Study progress,
-coverage, evidence or Production progress.
+it practising production even in the band or after an earlier include, so no
+first attempt or due Production review is served while it stands; with no
+choice the Production band decides. An exclude offers an immediate **Undo**
+on the next card, restoring the previous choice and its chosen time or
+deleting the row when there was none; Undo closes once another Study action,
+a later Production choice for the same word or a Production grade in the
+language follows. A choice changes no Study progress, coverage, evidence or
+Production progress.
 _Avoid_: production override, production setting, opt-in.
 
 **Practise producing**:
-The control on a word's recognition card that records *include* for a word
-item that does not practise production, naming the word and its part of
-speech ("Practise producing *Gewissheit* (noun)"). It is never offered for an
-Idiom, returns the learner to the card they came from, and works without
-JavaScript. A word added before it is Mature starts production practice once
-it is Mature (ADR 0192 §4).
+The control in a word's recognition card secondary actions that records
+*include* for a word item that does not practise production, naming the word
+and its part of speech ("Practise producing *Gewissheit* (noun)"). It is never
+offered for an Idiom, returns the learner to the card they came from, and
+works without JavaScript. The recognition card of an excluded word offers it
+again. A word added before it is Mature starts production practice once it is
+Mature (ADR 0192 §4).
 _Avoid_: add to production, force production, production card (the card it
 leads to).
+
+**Don't practise producing**:
+The control on a Production card's answer side and in the recognition card's
+secondary actions of a word that practises production that records *exclude*,
+naming the word and its part of speech ("Don't practise producing
+*Gewissheit* (noun)"). It is never offered for an Idiom, returns the learner
+to the card they came from, keeps the word's Production progress, and works
+without JavaScript (ADR 0192 §4).
+_Avoid_: stop production, remove from production, exclude card.
 
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse

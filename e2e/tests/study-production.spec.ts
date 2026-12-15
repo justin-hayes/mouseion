@@ -69,6 +69,23 @@ test.describe('Production cards', () => {
     expect(answerStyle.borderTopWidth).toBe('0px');
     expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
+    // Don't practise producing on the answer side excludes the word and offers
+    // an immediate Undo on the next card. Undo deletes the row and restores
+    // the in-band word's Production card.
+    const dontPractise = page.locator('#study-dont-practise-producing');
+    await expect(dontPractise).toBeVisible();
+    await expect(dontPractise).toContainText("Don't practise producing Haus (noun)");
+    await dontPractise.click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && !!url.searchParams.get('production-undo'));
+    await expect(page.locator('#study-production-choice-undo')).toBeVisible();
+    await expect(page.locator('#study-production-choice-undo')).toContainText('Stopped practising producing Haus (noun).');
+    await expect(page.locator('#study-production-heading')).toHaveCount(0);
+    await page.locator('#study-production-choice-undo-button').click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && !url.searchParams.get('production-undo'));
+    await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.locator('#study-production-sentence')).toContainText('Haus');
+    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
+
     // Got it grades only the Production progress and stays in Keep going.
     await page.getByRole('button', { name: 'Got it' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
@@ -86,6 +103,21 @@ test.describe('Production cards', () => {
     await practise.click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && url.searchParams.get('keep-going') === '1');
     await expect(page.locator('.study-card__back')).toBeVisible();
+    await expect(page.locator('#study-practise-producing')).toHaveCount(0);
+    const dontPractiseWald = page.locator('#study-dont-practise-producing');
+    await expect(dontPractiseWald).toBeVisible();
+    await expect(dontPractiseWald).toContainText("Don't practise producing Wald (noun)");
+
+    // Excluding an included word from its recognition card offers Undo, which
+    // restores include and the revealed card.
+    await dontPractiseWald.click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && !!url.searchParams.get('production-undo'));
+    await expect(page.locator('#study-production-choice-undo')).toBeVisible();
+    await expect(page.locator('.study-card__back')).toBeVisible();
+    await page.locator('#study-production-choice-undo-button').click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && !url.searchParams.get('production-undo'));
+    await expect(page.locator('.study-card__back')).toBeVisible();
+    await expect(page.locator('#study-dont-practise-producing')).toBeVisible();
     await expect(page.locator('#study-practise-producing')).toHaveCount(0);
 
     // Grading the recognition card leaves its Production card in Keep going.

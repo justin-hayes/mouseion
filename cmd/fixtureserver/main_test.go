@@ -281,6 +281,36 @@ func TestSeedProductionIfRequested(t *testing.T) {
 	})
 }
 
+func TestSeedProductionChoiceIfRequested(t *testing.T) {
+	t.Run("seeds buch in the Production band as a recognition card due now", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedProductionChoiceIfRequested(store)
+		table := store.StudyFrequencyTable("de")
+		require.InDelta(t, 4.2, table["buch"], 1e-9)
+		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "buch", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "buch clears the band's low edge")
+		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "buch stays below the band's high edge")
+		require.InDelta(t, domain.StudyFrequencyTableFor("de")["haus"], table["haus"], 1e-9, "the rest of the German table is kept")
+		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
+
+		card, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		assert.Equal(t, "buch", card.Progress.CanonicalLemma)
+		assert.True(t, domain.IsStudyMature(card.Progress), "the recognition card word is Mature")
+		assert.True(t, card.Progress.Memory.Due.Before(now), "the recognition card word is due in Today")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE", "")
+		store := fixtures.NewStore()
+		seedProductionChoiceIfRequested(store)
+		require.Equal(t, domain.StudyFrequencyTableFor("de"), store.StudyFrequencyTable("de"))
+		_, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", time.Now())
+		require.ErrorIs(t, err, domain.ErrNotFound, "no recognition card is seeded")
+	})
+}
+
 func TestSeedProductionIdiomIfRequested(t *testing.T) {
 	t.Run("seeds a Mature Idiom recognition card due now", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM", "1")

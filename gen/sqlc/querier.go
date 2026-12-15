@@ -595,6 +595,9 @@ type Querier interface {
 	// One named Primer session: taken with a span. A session is always addressed by
 	// the ID starting it returned, never as "the latest" (ADR 0190 §3).
 	GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error)
+	// A learner's Production choice row by id, unlocked, so an undo can read the
+	// word's identity before it locks the word's Study progress.
+	GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
@@ -1708,6 +1711,9 @@ type Querier interface {
 	// transaction. The lock releases when the transaction ends.
 	LockStudyPlannerTrigger(ctx context.Context, lockKey string) error
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
+	// A learner's Production choice row by id, locked after the word's Study
+	// progress so an undo and a setting see the same serialized row.
+	LockStudyProductionChoiceByID(ctx context.Context, arg LockStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
 	// The learner's choice for a word, locked so setting or undoing it sees the
 	// choice that stands and no concurrent write changes it first.
 	LockStudyProductionChoiceOfIdentity(ctx context.Context, arg LockStudyProductionChoiceOfIdentityParams) (StudyProductionChoice, error)
@@ -1905,6 +1911,10 @@ type Querier interface {
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
 	StudyMaterialIsSuperseded(ctx context.Context, arg StudyMaterialIsSupersededParams) (bool, error)
+	// Whether any Production card was graded in the study language after the
+	// instant, so a Production choice's undo window has closed. Times are the
+	// database's own clock.
+	StudyProductionReviewSince(ctx context.Context, arg StudyProductionReviewSinceParams) (bool, error)
 	// Which of the given words the learner has Study progress in, so a page can
 	// mark a handful of words without reading every progress row in the language.
 	// An Idiom is no word here.

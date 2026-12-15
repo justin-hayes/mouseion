@@ -33,6 +33,9 @@ type studyProductionCardView struct {
 	// Reason is why Keep going offered the card, under the Early review's
 	// rules (ADR 0166 decision 7).
 	Reason *studyCardReason
+	// ProductionChoice is the answer side's Don't practise producing control
+	// (ADR 0192 §4).
+	ProductionChoice *productionChoiceActionView
 }
 
 // newStudyProductionCardView builds the card from the word, the sentence the
@@ -309,6 +312,11 @@ func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentenc
 		return false, err
 	}
 	view.Production.Reason = reason
+	headword, partOfSpeech := studyDiscardName(view.Language, candidate.Progress.StudyItem)
+	view.Production.ProductionChoice = &productionChoiceActionView{
+		ProgressID: candidate.Progress.ID, Choice: string(domain.StudyProductionExclude),
+		Source: studyProductionChoiceSourceProduction, Headword: headword, PartOfSpeech: partOfSpeech,
+	}
 	view.Batch = nil
 	return true, nil
 }

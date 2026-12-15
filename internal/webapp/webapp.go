@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -318,6 +319,11 @@ type Handler struct {
 	mux      *http.ServeMux
 	// languagePages are the per-language routes served under /{language}/.
 	languagePages map[string]languagePrefixed
+	// productionChoiceUndoOnce and productionChoiceUndoKey hold the
+	// process-local key that signs Production choice undo tokens.
+	productionChoiceUndoOnce sync.Once
+	productionChoiceUndoKey  []byte
+	productionChoiceUndoErr  error
 }
 
 // now returns the current time from the injected clock.

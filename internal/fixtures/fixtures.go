@@ -181,8 +181,12 @@ type Store struct {
 	studyProductionSeq int
 	// studyProductionChoices is every word's Production choice, and
 	// studyProductionChoiceSeq numbers its IDs, which are never reused.
-	studyProductionChoices   []domain.StudyProductionChoiceRecord
-	studyProductionChoiceSeq int
+	// studyProductionChoiceActions records how many Study actions there were
+	// when each row last changed, so Undo can tell whether another action or
+	// Production review followed.
+	studyProductionChoices       []domain.StudyProductionChoiceRecord
+	studyProductionChoiceActions map[string]int
+	studyProductionChoiceSeq     int
 	// studyReviewContexts are the Review contexts of mature words.
 	studyReviewContexts []domain.ReviewContext
 	// studyEvidence is the canned Study evidence a browser scenario seeds: the

@@ -45,11 +45,12 @@ func productionCardView(progress domain.StudyProgress, sentence domain.StudyProd
 			Memory: domain.StudyMemory{State: domain.StudyStateReview, Reps: 2},
 		},
 	}
-	return studyPageView{
-		Language:   "de",
-		KeepGoing:  true,
-		Production: newStudyProductionCardView("de", candidate, sentence, showAnswer),
+	card := newStudyProductionCardView("de", candidate, sentence, showAnswer)
+	card.ProductionChoice = &productionChoiceActionView{
+		ProgressID: progress.ID, Choice: string(domain.StudyProductionExclude),
+		Source: studyProductionChoiceSourceProduction, Headword: "Haus", PartOfSpeech: "noun",
 	}
+	return studyPageView{Language: "de", KeepGoing: true, Production: card}
 }
 
 // renderProductionView renders one Production card directly, so the card's
@@ -90,10 +91,17 @@ func TestStudyProductionCardBlanksTheWordAboveItsCue(t *testing.T) {
 		require.NotContains(t, page, "autofocus", "the card never steals focus from a full-page response")
 	})
 
-	t.Run("only the Production card's own controls are offered", func(t *testing.T) {
+	t.Run("the answer side offers only Don't practise producing as a secondary action", func(t *testing.T) {
 		t.Parallel()
+		require.Contains(t, page, `class="study-session__more"`)
+		require.Contains(t, page, `id="study-dont-practise-producing"`)
+		require.Contains(t, page, `<span>Don't practise producing <strong lang="de">Haus</strong> (noun)</span>`)
+		require.Contains(t, page, `<input type="hidden" name="choice" value="exclude">`)
+		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
+		require.NotContains(t, page, `id="study-practise-producing"`, "the Production card only offers Don't practise producing")
 		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
-		require.NotContains(t, page, `class="study-session__more"`, "a Production card offers neither Discard nor a report")
+		require.NotContains(t, page, `id="study-discard"`, "a Production card offers no Discard")
+		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
 
 	t.Run("the reason shows before the answer", func(t *testing.T) {

@@ -8,8 +8,9 @@ import "fmt"
 // speech below the translation. Show answer fills each blank in place with the
 // word marked, replaces the part-of-speech hint with the citation headword,
 // part of speech and forms row, and shows the Gloss beneath them in the same
-// face, with no back panel. Already known, Discard and the reports belong to
-// the word's recognition card and are not offered here.
+// face, with no back panel. Don't practise producing is its one secondary
+// action; Already known, Discard and the reports belong to the word's
+// recognition card and are not offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
@@ -49,6 +50,11 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				@studyProductionGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyProductionGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
+			if view.Production.ProductionChoice != nil {
+				<div class="study-session__more">
+					@studyProductionChoiceForm(csrf, view, *view.Production.ProductionChoice)
+				</div>
+			}
 		</div>
 		if !view.Production.ShowAnswer {
 			@studyRevealForm(view, "study-production-answer") {

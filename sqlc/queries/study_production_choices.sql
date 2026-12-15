@@ -34,6 +34,32 @@ ON CONFLICT (owner_id, language, canonical_lemma, upos, lexical_discriminator) D
  WHERE study_production_choice.choice IS DISTINCT FROM EXCLUDED.choice
 RETURNING *;
 
+-- name: GetStudyProductionChoiceByID :one
+-- A learner's Production choice row by id, unlocked, so an undo can read the
+-- word's identity before it locks the word's Study progress.
+SELECT * FROM study_production_choice
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: LockStudyProductionChoiceByID :one
+-- A learner's Production choice row by id, locked after the word's Study
+-- progress so an undo and a setting see the same serialized row.
+SELECT * FROM study_production_choice
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
+ FOR UPDATE;
+
+-- name: StudyProductionReviewSince :one
+-- Whether any Production card was graded in the study language after the
+-- instant, so a Production choice's undo window has closed. Times are the
+-- database's own clock.
+SELECT EXISTS (
+    SELECT 1
+      FROM study_production_review_log l
+      JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+      JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+     WHERE l.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+       AND l.created_at > sqlc.arg('since')::timestamptz
+)::boolean AS reviewed;
+
 -- name: DeleteStudyProductionChoice :execrows
 -- Undo of a choice that replaced none deletes the row (ADR 0192 §4, §5).
 DELETE FROM study_production_choice

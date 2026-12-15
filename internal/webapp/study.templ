@@ -52,6 +52,9 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
+			if view.ProductionChoiceUndo != nil {
+				@StudyProductionChoiceUndo(csrf, view)
+			}
 			@StudyStatusLine(view)
 			if view.Offer > 0 {
 				@StudyBatchOffer(csrf, view)
@@ -257,6 +260,9 @@ templ studyRevealForm(view studyPageView, focusTarget string) {
 			<input type="hidden" name="answer" value="1"/>
 			if view.KeepGoing && view.Card != nil {
 				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
+			}
+			if view.ProductionChoiceUndo != nil {
+				<input type="hidden" name={ studyProductionChoiceUndoParam } value={ view.ProductionChoiceUndo.Token }/>
 			}
 			{ children... }
 			@studyRevealButton()

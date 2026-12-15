@@ -274,6 +274,36 @@ func TestStudyProductionChoiceOverridesTheBandAfterTheStateGuard(t *testing.T) {
 		latin.StudyItem = WordItem("la", "dico", "VERB", "")
 		assert.True(t, StudyProductionEligible(latin, StudyProductionEligibility{Choice: StudyProductionInclude}))
 	})
+	t.Run("exclude overrides the band and an earlier include", func(t *testing.T) {
+		t.Parallel()
+		for name, mass := range map[string]float64{
+			"in the band":    math.Pow(10, 4.0),
+			"below the band": math.Pow(10, ProductionBandLow) / 2,
+			"above the band": math.Pow(10, ProductionBandHigh) * 2,
+			"no frequency":   0,
+		} {
+			assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: mass, Choice: StudyProductionExclude}), name)
+		}
+	})
+	t.Run("exclude keeps the state conditions ineligible", func(t *testing.T) {
+		t.Parallel()
+		for name, mutate := range map[string]func(*StudyProgress){
+			"not Mature":    func(p *StudyProgress) { p.Memory.ScheduledDays = MatureDays - 1 },
+			"lapsed":        func(p *StudyProgress) { p.Memory.State = StudyStateRelearning },
+			"held":          func(p *StudyProgress) { p.Held = true },
+			"withdrawn":     func(p *StudyProgress) { p.Withdrawn = true },
+			"reintroducing": func(p *StudyProgress) { p.Reintroducing = true },
+			"an Idiom":      func(p *StudyProgress) { p.StudyItem = IdiomItem("de", "auf jeden fall") },
+		} {
+			word := productionEligibleWord()
+			mutate(&word)
+			assert.False(t, StudyProductionEligible(word, StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionExclude}), name)
+		}
+	})
+	t.Run("an invalid choice never practises production", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionChoice("maybe")}))
+	})
 	t.Run("include still needs the state conditions", func(t *testing.T) {
 		t.Parallel()
 		include := StudyProductionEligibility{Choice: StudyProductionInclude}

@@ -26,9 +26,14 @@ templ studyKeepGoingSession(csrf string, view studyPageView) {
 	@studyKeepGoingHeader()
 	<main id="main-content" class="study-session" tabindex="-1">
 		<h1 class="sr-only">Keep going · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
-		if view.Discarded != nil {
+		if view.Discarded != nil || view.ProductionChoiceUndo != nil {
 			<div class="study-session__notices">
-				@StudyDiscardedOffer(csrf, view)
+				if view.Discarded != nil {
+					@StudyDiscardedOffer(csrf, view)
+				}
+				if view.ProductionChoiceUndo != nil {
+					@StudyProductionChoiceUndo(csrf, view)
+				}
 			</div>
 		}
 		if view.Reported != nil {
@@ -67,6 +72,9 @@ templ studyKeepGoingDone(user domain.User, csrf string, view studyPageView) {
 		@PageHeader("Keep going", "Review words ahead of their due date, chosen for how much they will help your reading.", nil)
 		if view.Discarded != nil {
 			@StudyDiscardedOffer(csrf, view)
+		}
+		if view.ProductionChoiceUndo != nil {
+			@StudyProductionChoiceUndo(csrf, view)
 		}
 		<section class="study-keep-going-done" aria-labelledby="study-keep-going-done-heading">
 			<h2 id="study-keep-going-done-heading">Nothing worth studying now</h2>

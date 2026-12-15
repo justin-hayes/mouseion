@@ -155,6 +155,9 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
 		return false, err
 	}
+	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
+		return false, err
+	}
 	if view.Reported != nil {
 		// The reported card is shown with Undo; it is not a new card or offer.
 		return true, nil
