@@ -284,6 +284,133 @@ func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanPara
 	return i, err
 }
 
+const lockStudyDayPlanOfDay = `-- name: LockStudyDayPlanOfDay :one
+SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+ WHERE owner_id = $1 AND language = $2::text
+   AND study_day = $3::date
+ FOR UPDATE
+`
+
+type LockStudyDayPlanOfDayParams struct {
+	Owner    string
+	Language string
+	StudyDay pgtype.Date
+}
+
+// Locks the learner's plan for a language and Study day, if one exists, after
+// the word's progress row is locked. A day with no plan returns no row.
+func (q *Queries) LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error) {
+	row := q.db.QueryRow(ctx, lockStudyDayPlanOfDay, arg.Owner, arg.Language, arg.StudyDay)
+	var i StudyDayPlan
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.NoNewWordsToday,
+		&i.AnswerCount,
+		&i.CreatedAt,
+		&i.StartedAt,
+	)
+	return i, err
+}
+
+const removeStudyDayPlanItemsForIdentity = `-- name: RemoveStudyDayPlanItemsForIdentity :execrows
+UPDATE study_day_plan_item i
+   SET removed_at = $1::timestamptz,
+       removed_reason = $2::text
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = $3 AND p.language = $4::text
+   AND p.study_day = $5::date
+   AND i.item_kind = $6::text
+   AND i.canonical_lemma = $7::text
+   AND i.upos = $8::text
+   AND i.lexical_discriminator = $9::text
+   AND i.completed_at IS NULL AND i.removed_at IS NULL
+`
+
+type RemoveStudyDayPlanItemsForIdentityParams struct {
+	RemovedAt            time.Time
+	RemovedReason        string
+	Owner                string
+	Language             string
+	StudyDay             pgtype.Date
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Marks a word's active entries in a day's plan as removed for a reason (§7).
+// Completed entries are history and stay as they are; a removed entry is not
+// marked again.
+func (q *Queries) RemoveStudyDayPlanItemsForIdentity(ctx context.Context, arg RemoveStudyDayPlanItemsForIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeStudyDayPlanItemsForIdentity,
+		arg.RemovedAt,
+		arg.RemovedReason,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restoreStudyDayPlanItemsForIdentity = `-- name: RestoreStudyDayPlanItemsForIdentity :execrows
+UPDATE study_day_plan_item i
+   SET removed_at = NULL,
+       removed_reason = NULL
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = $1 AND p.language = $2::text
+   AND p.study_day = $3::date
+   AND i.item_kind = $4::text
+   AND i.canonical_lemma = $5::text
+   AND i.upos = $6::text
+   AND i.lexical_discriminator = $7::text
+   AND i.completed_at IS NULL
+   AND i.removed_at IS NOT NULL
+   AND i.removed_reason = $8::text
+`
+
+type RestoreStudyDayPlanItemsForIdentityParams struct {
+	Owner                string
+	Language             string
+	StudyDay             pgtype.Date
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	RemovedReason        string
+}
+
+// Clears the removal of a word's entries removed for one reason in a day's
+// plan, for a same-day undo (§7). Entries completed or removed for another
+// reason stay as they are.
+func (q *Queries) RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg RestoreStudyDayPlanItemsForIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreStudyDayPlanItemsForIdentity,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.RemovedReason,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const showStudyDayPlanItem = `-- name: ShowStudyDayPlanItem :exec
 UPDATE study_day_plan_item
    SET shown_at = COALESCE(shown_at, $1::timestamptz)

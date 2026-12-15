@@ -26,8 +26,8 @@ func (h *contractHarness) RestoreStudyDiscard(owner, id string, now time.Time) e
 	return h.store.RestoreStudyDiscard(context.Background(), owner, id, now)
 }
 
-func (h *contractHarness) UndoStudyDiscard(owner, id string) error {
-	return h.store.UndoStudyDiscard(context.Background(), owner, id)
+func (h *contractHarness) UndoStudyDiscard(owner, id string, now time.Time) error {
+	return h.store.UndoStudyDiscard(context.Background(), owner, id, now)
 }
 
 func (h *contractHarness) StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error) {

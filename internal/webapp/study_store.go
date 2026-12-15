@@ -251,6 +251,6 @@ type StudyDiscardStore interface {
 // domain.ErrStudyStale once another Study action of the learner in the language
 // followed. StudyDiscardUndoable returns the discard while Undo is offered.
 type StudyDiscardUndoStore interface {
-	UndoStudyDiscard(ctx context.Context, owner, id string) error
+	UndoStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 	StudyDiscardUndoable(ctx context.Context, owner, id string) (domain.StudyDiscard, bool, error)
 }

@@ -79,12 +79,15 @@ func (s *Store) SupersedeStudyMaterial(_ context.Context, owner, materialID stri
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it
 // when withdrawn is false. Its progress is kept either way.
-func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID string, withdrawn bool, _ time.Time) error {
+func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID string, withdrawn bool, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.studyProgress {
 		if item := &s.studyProgress[i]; item.OwnerID == owner && item.ID == progressID {
 			item.Withdrawn, item.WithdrawnReason = withdrawn, ""
+			if withdrawn {
+				s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
+			}
 			return nil
 		}
 	}

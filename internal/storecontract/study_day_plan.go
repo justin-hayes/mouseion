@@ -45,7 +45,136 @@ func studyDayPlanScenarios() []Scenario {
 	return []Scenario{
 		{Name: "a daily plan is made idempotently, kept empty when nothing is due, and read in position order", Run: studyDayPlanMakeScenario},
 		{Name: "a daily plan answer completes its entry on Got it, counts Again without completing it, and counts each committed answer once", Run: studyDayPlanCompletionScenario},
+		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
+		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
 	}
+}
+
+// planEntry finds the plan's entry for a lemma.
+func planEntry(t *testing.T, plan domain.StudyDayPlan, lemma string) domain.StudyDayPlanItem {
+	t.Helper()
+	for _, item := range plan.Items {
+		if item.Item.CanonicalLemma == lemma {
+			return item
+		}
+	}
+	t.Fatalf("plan has no entry for %s", lemma)
+	return domain.StudyDayPlanItem{}
+}
+
+func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	actionAt := now.Add(time.Hour)
+	progress := dueReviewProgress(t, h, owner, now, "discard", "held", "reintroduced", "stay", "withdrawn")
+	byLemma := map[string]domain.StudyProgress{}
+	for _, word := range progress {
+		byLemma[word.CanonicalLemma] = word
+	}
+	planStore := h.StudyDayPlan()
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 5)
+	positions := map[string]int64{}
+	for _, item := range plan.Items {
+		positions[item.Item.CanonicalLemma] = item.Position
+	}
+
+	// Discard removes the entry in the discard's transaction; a same-day Undo
+	// clears the removal and keeps its place.
+	discard, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(byLemma["discard"]))
+	require.NoError(t, err)
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	removed := planEntry(t, stored, "discard")
+	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
+	assert.True(t, discard.DiscardedAt.Equal(removed.RemovedAt))
+	assert.Equal(t, positions["discard"], removed.Position)
+	assert.Equal(t, 4, stored.Remaining())
+	require.NoError(t, h.StudyDiscards().UndoStudyDiscard(owner, discard.ID, actionAt.Add(time.Minute)))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	restored := planEntry(t, stored, "discard")
+	assert.True(t, restored.RemovedAt.IsZero())
+	assert.Empty(t, restored.RemovedReason)
+	assert.True(t, restored.Active())
+	assert.Equal(t, positions["discard"], restored.Position, "the restored entry keeps its place")
+	assert.Equal(t, 5, stored.Remaining())
+
+	// A Wrong-word report holds the entry.
+	report, err := h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["held"], domain.StudyReportWrongWord, "wrong word"))
+	require.NoError(t, err)
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	held := planEntry(t, stored, "held")
+	assert.Equal(t, domain.StudyDayPlanRemovedHeld, held.RemovedReason)
+	assert.True(t, report.CreatedAt.Equal(held.RemovedAt))
+
+	// An Unsuitable-context report on the introducing material sends the entry
+	// to re-introduction.
+	report, err = h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["reintroduced"], domain.StudyReportUnsuitableContext, "bad sentence"))
+	require.NoError(t, err)
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	reintroduced := planEntry(t, stored, "reintroduced")
+	assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, reintroduced.RemovedReason)
+	assert.True(t, report.CreatedAt.Equal(reintroduced.RemovedAt))
+
+	// A correction withdrawal removes the entry too.
+	require.NoError(t, h.StudyCorrections().SetStudyWordWithdrawn(owner, byLemma["withdrawn"].ID, true, actionAt))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	withdrawn := planEntry(t, stored, "withdrawn")
+	assert.Equal(t, domain.StudyDayPlanRemovedWithdrawn, withdrawn.RemovedReason)
+	assert.True(t, actionAt.Equal(withdrawn.RemovedAt))
+
+	// Removed entries do not count and nothing replaces them; the untouched
+	// entry and the restored Discard still count.
+	assert.Equal(t, 2, stored.Remaining())
+	assert.False(t, stored.Finished())
+	assert.True(t, planEntry(t, stored, "stay").Active())
+	assert.True(t, planEntry(t, stored, "discard").Active())
+	for _, item := range stored.Items {
+		assert.Equal(t, positions[item.Item.CanonicalLemma], item.Position, "no removal moves another entry")
+	}
+}
+
+func studyDayPlanNextDayUndoScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	progress := dueReviewProgress(t, h, owner, now, "haus", "buch")
+	var haus domain.StudyProgress
+	for _, word := range progress {
+		if word.CanonicalLemma == "haus" {
+			haus = word
+		}
+	}
+	require.NotEmpty(t, haus.ID)
+	planStore := h.StudyDayPlan()
+	_, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	discard, err := h.StudyDiscards().DiscardStudyItem(owner, discardRecord(haus))
+	require.NoError(t, err)
+
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	removed := planEntry(t, stored, "haus")
+	require.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
+
+	// Undo on the next Study day lifts the discard but leaves yesterday's plan
+	// as it stands.
+	require.NoError(t, h.StudyDiscards().UndoStudyDiscard(owner, discard.ID, now.Add(24*time.Hour)))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	stillRemoved := planEntry(t, stored, "haus")
+	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, stillRemoved.RemovedReason)
+	assert.True(t, discard.DiscardedAt.Equal(stillRemoved.RemovedAt), "yesterday's plan is untouched")
+	assert.Equal(t, 1, stored.Remaining())
+	discards, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, discards, "the Undo itself lifts the discard")
 }
 
 func studyDayPlanMakeScenario(t *testing.T, h Harness) {

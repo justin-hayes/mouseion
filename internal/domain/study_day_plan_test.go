@@ -150,6 +150,22 @@ func TestStudyDayPlanRemainingAndFinished(t *testing.T) {
 	assert.True(t, empty.Finished())
 }
 
+func TestSameStudyDayUsesTheStudyDayBoundary(t *testing.T) {
+	t.Parallel()
+	beforeFive := berlin(11, 25, 4, 59)
+	atFive := berlin(11, 25, 5, 0)
+	evening := berlin(11, 25, 23, 0)
+	previousEvening := berlin(11, 24, 23, 0)
+	nextMorning := berlin(11, 26, 4, 59)
+	nextDay := berlin(11, 26, 5, 0)
+
+	assert.True(t, SameStudyDay(beforeFive, previousEvening), "04:59 and the evening before are the same Study day")
+	assert.True(t, SameStudyDay(atFive, nextMorning), "04:59 the next calendar morning still belongs to the Study day before")
+	assert.False(t, SameStudyDay(atFive, beforeFive), "05:00 starts the next Study day")
+	assert.False(t, SameStudyDay(evening, nextDay))
+	assert.False(t, SameStudyDay(previousEvening, evening), "the calendar date changes the Study day at 05:00, not midnight")
+}
+
 func TestNextStudyDayPlanItemCrossesTheStudyDay(t *testing.T) {
 	t.Parallel()
 	oldNow := berlin(11, 25, 4, 59)

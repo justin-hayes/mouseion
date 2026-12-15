@@ -98,6 +98,7 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 		s.supersedeReportedLocked(record.Kind, material.ID)
 	}
 	s.noteStudyActionLocked(owner, progress.Language)
+	s.removeReportedWordFromPlanLocked(owner, *progress, record)
 	if s.studyReportSeq == nil {
 		s.studyReportSeq = map[string]int{}
 	}
@@ -113,6 +114,20 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	}
 	s.studyReports = append(s.studyReports, report)
 	return report, nil
+}
+
+// removeReportedWordFromPlanLocked takes the reported word's active entry out
+// of the day's plan: a Wrong-word report holds it (§7 held), while an
+// Unsuitable-context report on its introducing material sends it to
+// re-introduction (§7 reintroduced). A Review-context report leaves the entry.
+// The caller holds s.mu.
+func (s *Store) removeReportedWordFromPlanLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) {
+	switch {
+	case record.Kind == domain.StudyReportWrongWord:
+		s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
+	case record.Kind == domain.StudyReportUnsuitableContext && record.ReviewContextID == "":
+		s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+	}
 }
 
 // repeatedOrStaleReportLocked is the check a report makes under the word's lock:

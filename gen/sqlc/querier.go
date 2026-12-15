@@ -1722,6 +1722,9 @@ type Querier interface {
 	// Locks the plan row so plan mutations serialize on it. Callers lock a word's
 	// Study progress first where one is involved, then the plan.
 	LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (StudyDayPlan, error)
+	// Locks the learner's plan for a language and Study day, if one exists, after
+	// the word's progress row is locked. A day with no plan returns no row.
+	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	// The Study planner's coalesced-trigger lock (ADR 0010). A trigger for one
 	// learner and language serializes with another so a job that has not started
@@ -1850,6 +1853,10 @@ type Querier interface {
 	// the Book's current analysis. The sentence, Gloss and translation are kept. A
 	// target occurrence the word already has a context for keeps the earlier row.
 	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
+	// Marks a word's active entries in a day's plan as removed for a reason (§7).
+	// Completed entries are history and stay as they are; a removed entry is not
+	// marked again.
+	RemoveStudyDayPlanItemsForIdentity(ctx context.Context, arg RemoveStudyDayPlanItemsForIdentityParams) (int64, error)
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or
 	// one made against the current pin, is left alone.
@@ -1874,6 +1881,10 @@ type Querier interface {
 	// open Wrong-word report, or whose material is not ready and current, returns
 	// no row.
 	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
+	// Clears the removal of a word's entries removed for one reason in a day's
+	// plan, for a same-day undo (§7). Entries completed or removed for another
+	// reason stay as they are.
+	RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg RestoreStudyDayPlanItemsForIdentityParams) (int64, error)
 	// Undo of a choice that replaced another writes the previous choice and its
 	// chosen_at back, keeping created_at and strictly advancing updated_at.
 	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)

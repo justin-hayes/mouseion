@@ -387,10 +387,11 @@ func isCurrentStudyMaterialConflict(err error) bool {
 }
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it
-// when withdrawn is false. Its progress is kept either way. A word already in
-// that state is left as it is; a missing or foreign word is ErrNotFound. A
-// withdrawal queues the check of the learner's withdrawn words in the same
-// transaction; see SetStudyWithdrawalReviewEnqueuer.
+// when withdrawn is false. Its progress is kept either way, and a withdrawal
+// removes the word's active entries from the day's daily plan (ADR 0193 §7). A
+// word already in that state is left as it is; a missing or foreign word is
+// ErrNotFound. A withdrawal queues the check of the learner's withdrawn words
+// in the same transaction; see SetStudyWithdrawalReviewEnqueuer.
 func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error {
 	if !validUUID(progressID) {
 		return ErrNotFound
@@ -411,6 +412,11 @@ func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progre
 		}
 		if !withdrawn || changed == 0 {
 			return nil
+		}
+		if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language,
+			studyItemOfPlanIdentity(progress.ItemKind, progress.Language, progress.CanonicalLemma, progress.Upos, progress.LexicalDiscriminator),
+			domain.StudyDayPlanRemovedWithdrawn, now); err != nil {
+			return err
 		}
 		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, progress.Language)
 	})

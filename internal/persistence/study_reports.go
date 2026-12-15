@@ -82,7 +82,24 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 			return domain.StudyReport{}, err
 		}
 	}
+	if err := removeReportedWordFromPlanTx(ctx, q, owner, record, progress); err != nil {
+		return domain.StudyReport{}, err
+	}
 	return studyReportFromRow(created), nil
+}
+
+// removeReportedWordFromPlanTx takes the reported word's active entry out of
+// the day's plan: a Wrong-word report holds it (§7 held), while an
+// Unsuitable-context report on its introducing material sends it to
+// re-introduction (§7 reintroduced). A Review-context report leaves the entry.
+func removeReportedWordFromPlanTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	switch {
+	case record.Kind == domain.StudyReportWrongWord:
+		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
+	case record.Kind == domain.StudyReportUnsuitableContext && record.ReviewContextID == "":
+		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+	}
+	return nil
 }
 
 // retireReportedSentence applies what an introducing report changes besides the

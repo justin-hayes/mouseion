@@ -74,6 +74,7 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		s.removeStudyProgressLocked(owner, progress.ID)
 	}
 	s.storeStudyDiscardLocked(discard)
+	s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedDiscarded, record.DiscardedAt)
 	return discard, nil
 }
 
@@ -128,7 +129,7 @@ func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now tim
 // It is domain.ErrStudyStale once another Study action of the learner in the
 // language followed the discard. When the word's material is no longer ready
 // and current the discard is still lifted.
-func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string) error {
+func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	index := s.studyDiscardIndexLocked(owner, id)
@@ -140,6 +141,7 @@ func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string) error {
 		return domain.ErrStudyStale
 	}
 	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
+	s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, discard.DiscardedAt, now)
 	if !discard.RemovedProgress() {
 		return nil
 	}

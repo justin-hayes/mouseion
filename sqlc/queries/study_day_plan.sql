@@ -77,3 +77,47 @@ UPDATE study_day_plan_item i
 UPDATE study_day_plan
    SET answer_count = answer_count + 1
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: LockStudyDayPlanOfDay :one
+-- Locks the learner's plan for a language and Study day, if one exists, after
+-- the word's progress row is locked. A day with no plan returns no row.
+SELECT * FROM study_day_plan
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')::text
+   AND study_day = sqlc.arg('study_day')::date
+ FOR UPDATE;
+
+-- name: RemoveStudyDayPlanItemsForIdentity :execrows
+-- Marks a word's active entries in a day's plan as removed for a reason (§7).
+-- Completed entries are history and stay as they are; a removed entry is not
+-- marked again.
+UPDATE study_day_plan_item i
+   SET removed_at = sqlc.arg('removed_at')::timestamptz,
+       removed_reason = sqlc.arg('removed_reason')::text
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
+   AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND i.completed_at IS NULL AND i.removed_at IS NULL;
+
+-- name: RestoreStudyDayPlanItemsForIdentity :execrows
+-- Clears the removal of a word's entries removed for one reason in a day's
+-- plan, for a same-day undo (§7). Entries completed or removed for another
+-- reason stay as they are.
+UPDATE study_day_plan_item i
+   SET removed_at = NULL,
+       removed_reason = NULL
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
+   AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND i.completed_at IS NULL
+   AND i.removed_at IS NOT NULL
+   AND i.removed_reason = sqlc.arg('removed_reason')::text;

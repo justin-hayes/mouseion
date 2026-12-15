@@ -202,10 +202,19 @@ the plan started and the entry shown; Show answer and grading do not move those
 marks. An entry is complete when its card is answered Got it; an answer Again
 leaves it incomplete and repeats it later in the session among the plan's
 entries, as below. A grade is recorded on the plan day's entry and increments
-the plan's answer count in the same transaction as the review. An entry whose
-word is held, withdrawn, being re-introduced or whose context was reported is
-skipped when serving, so no unservable card is shown. Once the plan has no
-active review, the transitional New-word batches follow as today.
+the plan's answer count in the same transaction as the review.
+
+An entry leaves the plan with a reason when its word is Discarded
+(`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
+(`withdrawn`), or sent to re-introduction by an Unsuitable-context report on
+its introducing material (`reintroduced`). The removal is written in the same
+transaction as that action. A removed entry is not served, does not count in
+Today's finish line or "N left", and nothing replaces it. Undoing a Discard the
+same Study day clears the removal and the entry is served again in its place;
+an Undo on a later Study day leaves the old plan as it stands. An active entry
+whose word is unanswerable is skipped when serving, so no unservable card is
+shown. Once the plan has no active review, the transitional New-word batches
+follow as today.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
@@ -356,7 +365,8 @@ as it stands, with unfinished entries kept as history.
 
 ### The finish line
 
-Today counts how many of the daily plan's entries are still incomplete. It is
+Today counts how many of the daily plan's entries are still incomplete; an
+entry that left the plan is not counted. It is
 finished once every entry still in the plan is complete, including the same-day
 repeats the plan's reviews cause: a repeat waits behind the reviews still due
 and is served at once when none is, so a session ends only on a Got it. It stays
@@ -914,7 +924,8 @@ checks that its introducing occurrence still resolves to the word's identity.
   material is prepared, the card is marked as corrected, the Learned meaning is
   re-anchored to the new sentence, and the learner's Study progress is kept.
 - **If the identity has no valid occurrence left in the library,** the word is
-  **withdrawn by a correction**. It stops coming up for review and is shown as
+  **withdrawn by a correction**. It stops coming up for review, leaves today's
+  daily plan (`withdrawn`), and is shown as
   such, its progress is kept, and it returns if evidence reappears. Opening
   Study does not check withdrawn words: a background check does, after an
   Analysis update, a confirmed correction or exclusion, a withdrawal, and at
@@ -931,7 +942,8 @@ picks one of two kinds and may add a note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
-  - The word is **held**. It gets no reviews, is not part of Today's
+  - The word is **held**. It gets no reviews, leaves today's daily plan
+    (`held`), is not part of Today's
     finish line, and does not fall overdue. Its Study progress is kept. A new word that
     is held is not offered in New-word batches, and the batch takes the next
     candidate.
@@ -951,8 +963,10 @@ picks one of two kinds and may add a note.
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
     material or Review context. On the introducing material the
-    word is re-introduced from another context on the next Study day; on a
-    Review context the word's Study material is unaffected, nothing is
+    word leaves today's daily plan (`reintroduced`) and is re-introduced from
+    another context on the next Study day; on a
+    Review context the word's Study material is unaffected, its daily plan entry
+    stays, nothing is
     re-introduced, and the next Mature review uses the next Review context.
   - The learner can undo the report while the card is still shown.
   - The rejected context's Gloss and translation are kept as evidence.
@@ -986,9 +1000,11 @@ on one of its reviews in Today, and a word on its Primer card (ADR 0178).
 - **In a taken batch**, a discarded new word shrinks the batch: nothing
   replaces it, and it does not count against the day's cap.
 - **An item in study is held.** It keeps its Study progress and Learned
-  meaning, gets no reviews, is not part of Today's finish line and
-  does not fall overdue. Restoring it resumes where it was, its due date moved
-  later by the time it was Discarded.
+  meaning, leaves today's daily plan (`discarded`), gets no reviews, is not
+  part of Today's finish line and does not fall overdue. Undoing the Discard
+  the same Study day restores the plan entry in its place; an Undo on a later
+  Study day leaves the old plan as it stands. Restoring it resumes where it
+  was, its due date moved later by the time it was Discarded.
 - **Coverage.** Discarded words leave a Book's analyzable-token total, so they
   count neither for nor against its coverage. Occurrence exclusions still stay
   in the total.

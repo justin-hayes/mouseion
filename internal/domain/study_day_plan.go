@@ -105,6 +105,12 @@ func PlanStudyDayReviews(progress []StudyProgress, dayStart time.Time) []StudyDa
 	return items
 }
 
+// Active reports whether the entry still belongs to the plan: it is neither
+// completed nor removed (§5, §7).
+func (i StudyDayPlanItem) Active() bool {
+	return i.CompletedAt.IsZero() && i.RemovedAt.IsZero()
+}
+
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
 // incomplete entries only, reusing Today's due, learn-ahead and answerability
 // rules over the plan's members. A review outside the plan is never served. An
@@ -143,7 +149,7 @@ func planMemberProgress(plan StudyDayPlan, progress []StudyProgress, now time.Ti
 	members := make([]StudyProgress, 0, len(plan.Items))
 	itemOf := make(map[StudyItem]StudyDayPlanItem, len(plan.Items))
 	for _, entry := range plan.Items {
-		if !entry.CompletedAt.IsZero() || !entry.RemovedAt.IsZero() {
+		if !entry.Active() {
 			continue
 		}
 		identity := entry.Item
@@ -184,7 +190,7 @@ func progressForPlanItem(byIdentity map[StudyItem]StudyProgress, identity StudyI
 func (p StudyDayPlan) Remaining() int {
 	remaining := 0
 	for _, item := range p.Items {
-		if item.CompletedAt.IsZero() && item.RemovedAt.IsZero() {
+		if item.Active() {
 			remaining++
 		}
 	}
