@@ -250,22 +250,22 @@ COMPLEXIPY_PATHS := nlp/src nlp/scripts tools/*.py calibre-plugin/mouseion_push
 python-complexity: tools
 	$(MISE_PATH) $(UV) tool run --python "$$(cat .python-version)" complexipy==$(COMPLEXIPY_VERSION) $(COMPLEXIPY_PATHS) --max-complexity-allowed 15 --failed --cache-dir .tmp/complexipy
 
-# First-party JavaScript is linted and format-checked by the pinned Biome
-# binary, which tools/biome.sh downloads and checksum-verifies like the CSS build
-# tools; no npm packages are involved. biome.jsonc limits the scope to the static
-# sources and their tests and excludes vendored files.
+# First-party JavaScript is linted and format-checked by the Biome binary mise
+# installs from mise.lock (make tools); no npm packages are involved.
+# biome.jsonc limits the scope to the static sources and their tests and excludes
+# vendored files.
 #
 # tools/*.py sit outside nlp/, where ruff finds no configuration beside them,
 # so the NLP service's rule set is named explicitly. That is a separate
 # invocation so nlp/src keeps its tests/** per-file-ignores.
-lint: lint-go calibre-plugin-check koreader-plugin-check python-complexity e2e-typecheck
+lint: tools lint-go calibre-plugin-check koreader-plugin-check python-complexity e2e-typecheck
 	$(VENV_BIN)/ruff check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff format --check nlp/src nlp/tests nlp/scripts
 	$(VENV_BIN)/ruff check --config nlp/pyproject.toml tools/*.py
 	$(VENV_BIN)/ruff format --check --config nlp/pyproject.toml tools/*.py
 	$(VENV_BIN)/mypy --config-file nlp/pyproject.toml nlp/src nlp/scripts tools/*.py
-	tools/biome.sh lint
-	tools/biome.sh format
+	$(MISE_PATH) biome lint
+	$(MISE_PATH) biome format
 
 # Fails on call-reachable vulnerabilities in the module's dependencies and in
 # the Go standard library or toolchain. govulncheck is pinned through the tool
