@@ -37,8 +37,10 @@ test.describe('Study Checklist', () => {
     const overviewLink = row.locator('.study-overview__checklist');
     await expect(overviewLink).toBeVisible();
     await expect(overviewLink).toHaveAttribute('href', '/de/study/checklist');
-    await expect(overviewLink).toHaveAttribute('aria-label', 'Checklist for German');
-    await expect(overviewLink).toHaveText('Checklist');
+    await expect(overviewLink).toHaveAttribute('aria-label', 'Checklist for German: 12 coming up in Der lange Weg nach Hause · 42 common words to check · 0 words checked');
+    await expect(overviewLink).toContainText('Checklist');
+    await expect(overviewLink.locator('#study-checklist-link-coming-up')).toHaveText('12 coming up in Der lange Weg nach Hause');
+    await expect(overviewLink.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
     await expect(row.locator('.study-overview__priming')).toHaveCount(0);
   });
 
@@ -136,7 +138,16 @@ test.describe('Study Checklist', () => {
       await expect(toggle).not.toBeChecked();
 
       // Every word also offers its own Discard answer, unchecked by default.
-      await expect(page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' })).not.toBeChecked();
+      const discard = page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' });
+      await expect(discard).not.toBeChecked();
+
+      // Confirming the page with no script records it and lands on the next
+      // page, which holds the two words the page could not show.
+      await discard.check();
+      await page.locator('#study-checklist-confirm').click();
+      await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+      await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
+      await expect(page.locator('#study-checklist-count')).toHaveText('2 words.');
     });
 
     test('Coming up is a plain picker, Checklist page and card step without script', async ({ page }) => {
@@ -162,13 +173,15 @@ test.describe('Study Checklist', () => {
     });
   });
 
-  // This test answers the whole source, so it runs last: the fixture server is
-  // shared by every test in this file and keeps the confirmed state.
-  test('a word turns to Not yet, another is discarded, and confirming answers the rest', async ({ page }) => {
+  // This test answers the rest of the source, so it runs last: the fixture
+  // server is shared by every test in this file and keeps the confirmed state.
+  test('a word turns to Not yet and confirming answers the rest of the source', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study/checklist');
+    await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('2 words waiting');
+    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('39 words checked');
     await page.locator('#study-checklist-most-common-start').click();
-    await expect(page.locator('#study-checklist-words > li')).toHaveCount(40);
+    await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
 
     // A word turns to Not yet and back before the page is confirmed.
     const toggle = page.locator('#study-checklist-words > li').nth(1).getByRole('checkbox', { name: /Not yet/ });
@@ -177,19 +190,8 @@ test.describe('Study Checklist', () => {
     await toggle.uncheck();
     await expect(toggle).not.toBeChecked();
 
-    // One word is Discarded, so it leaves the source and Study with the rest
-    // answered Already known (ADR 0179 §10).
-    await page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' }).check();
-    await page.locator('#study-checklist-confirm').click();
-
-    // Confirming a full page lands on the next one, which holds the words the
-    // page could not show.
-    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
-    await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
-    await expect(page.locator('#study-checklist-count')).toHaveText('2 words.');
-
     // Confirming the next page reaches the empty state: every waiting word was
-    // answered.
+    // answered, and the word discarded earlier left Study.
     await page.locator('#study-checklist-confirm').click();
     await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
     await expect(page.getByRole('heading', { name: 'No words left to check' })).toBeVisible();

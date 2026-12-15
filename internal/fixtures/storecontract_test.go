@@ -108,6 +108,14 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	return bookID
 }
 
+// SeedPrimerSource gives the language a Primer span holding the given words,
+// as a fixture's seeded source Book does.
+func (h *contractHarness) SeedPrimerSource(_ *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string {
+	bookID := "contract-primer-book-" + language
+	h.store.SeedStudyPrimerSignals(owner, language, bookID, words)
+	return bookID
+}
+
 // contractSignals are the analysis signals of a seeded acquired Book: analysed,
 // or with its content only when the seed leaves it unanalysed.
 func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {

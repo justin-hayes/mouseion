@@ -100,27 +100,27 @@ func TestRetiredStudyFormEndpointsRedirectAndRecordNothing(t *testing.T) {
 		{
 			"old Primer grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}, "grade": {"got-it"}},
-			"/de/study/checklist/coming-up/session?session=session-1",
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer Already-known grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}, "grade": {"already-known"}},
-			"/de/study/checklist/coming-up/session?session=session-1",
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer reveal", "/study/primer/reveals",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}},
-			"/de/study/checklist/coming-up/session?session=session-1",
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer discard", "/study/primer/discards",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}},
-			"/de/study/checklist/coming-up/session?session=session-1",
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer Already-known undo", "/study/primer/already-known/undo",
 			url.Values{"language": {"de"}, "session": {"session-1"}, "card": {"card-1"}},
-			"/de/study/checklist/coming-up/session?session=session-1",
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer form without a session", "/study/primer/reveals",

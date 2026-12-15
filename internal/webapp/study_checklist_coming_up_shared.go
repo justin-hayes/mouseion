@@ -37,7 +37,7 @@ type studyChecklistComingUpStartStore interface {
 func (h *Handler) studyBookTitle(ctx context.Context, owner, bookID string) string {
 	book, err := h.services.Store.Reading.GetBook(ctx, owner, bookID)
 	if err != nil {
-		log.Printf("mouseion: load Priming source Book: %v", err)
+		log.Printf("mouseion: load Checklist Coming-up source Book: %v", err)
 		return ""
 	}
 	return strings.TrimSpace(book.Title)

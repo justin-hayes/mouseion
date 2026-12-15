@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -112,13 +113,20 @@ func (h *Handler) studyChecklistMostCommonFigures(ctx context.Context, owner, la
 // never shown as a false zero, and the entry is left nil when every offered
 // source's figure is unavailable or no source is offered (ADR 0191 §7).
 func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view *studyPageView) {
-	sources := h.studyChecklistSources(view.Language, view.Status)
+	view.Checklist = h.studyChecklistLink(ctx, owner, view.Language, view.Status)
+}
+
+// studyChecklistLink builds the one Checklist entry shared by the Study page,
+// Done page and Study overview row: each offered source's figures, or nil when
+// no source is offered or every figure read failed.
+func (h *Handler) studyChecklistLink(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
+	sources := h.studyChecklistSources(language, status)
 	if !sources.MostCommon && !sources.ComingUp {
-		return
+		return nil
 	}
 	entry := &studyChecklistEntry{}
 	if sources.MostCommon {
-		figures, err := h.studyChecklistMostCommonFigures(ctx, owner, view.Language, view.Status)
+		figures, err := h.studyChecklistMostCommonFigures(ctx, owner, language, status)
 		if err != nil {
 			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
 		} else {
@@ -126,7 +134,7 @@ func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view
 		}
 	}
 	if sources.ComingUp {
-		figures, err := h.loadStudyChecklistComingUpLink(ctx, owner, view.Language)
+		figures, err := h.loadStudyChecklistComingUpLink(ctx, owner, language)
 		if err != nil {
 			log.Printf("mouseion: load Coming up figures for the Checklist link: %v", err)
 		} else {
@@ -134,9 +142,27 @@ func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view
 		}
 	}
 	if entry.MostCommon == nil && entry.ComingUp == nil {
-		return
+		return nil
 	}
-	view.Checklist = entry
+	return entry
+}
+
+// studyChecklistEntryPlainText is the Checklist entry's figures as plain text,
+// for a link's accessible name; the template renders the same wording as
+// markup.
+func studyChecklistEntryPlainText(entry studyChecklistEntry) string {
+	parts := make([]string, 0, 2)
+	if entry.ComingUp != nil {
+		text := checklistComingUpLinkText(entry.ComingUp.Words)
+		if entry.ComingUp.BookTitle != "" {
+			text += " in " + entry.ComingUp.BookTitle
+		}
+		parts = append(parts, text)
+	}
+	if entry.MostCommon != nil {
+		parts = append(parts, checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // loadStudyChecklistComingUpLink reads the Coming up source's entry figures: the
@@ -211,11 +237,7 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 	}
 	sources := h.studyChecklistSources(language, status)
 	if !sources.MostCommon {
-		target := studyLanguagePath(pageKindStudy, language)
-		if sources.ComingUp {
-			target = studyLanguagePath(pageKindStudyChecklist, language)
-		}
-		redirect(w, r, target)
+		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
 		return
 	}
 	candidates, err := h.studyScreeningCandidates(r.Context(), owner, language, status)
@@ -260,11 +282,7 @@ func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http
 	}
 	sources := h.studyChecklistSources(language, status)
 	if !sources.MostCommon {
-		target := studyLanguagePath(pageKindStudy, language)
-		if sources.ComingUp {
-			target = studyLanguagePath(pageKindStudyChecklist, language)
-		}
-		redirect(w, r, target)
+		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
 		return
 	}
 	skipped, ok := h.recordScreeningAnswer(w, r, language)

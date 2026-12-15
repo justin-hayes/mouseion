@@ -99,8 +99,11 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 
 		row := s.overviewRow("de")
 		assert.Contains(t, row, `href="/de/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for German"`)
-		assert.Contains(t, row, `>Checklist</a>`)
+		assert.Contains(t, row, `aria-label="Checklist for German: 2 coming up in Study priming · 3 common words to check · 0 words checked"`)
+		assert.Contains(t, row, `id="study-checklist-link-coming-up"`)
+		assert.Contains(t, row, "2 coming up")
+		assert.Contains(t, row, "Study priming")
+		assert.Contains(t, row, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
 		assert.NotContains(t, row, `href="/de/study/priming"`)
 		assert.NotContains(t, row, `href="/de/study/screening"`)
 
@@ -126,7 +129,10 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 
 		row := s.overviewRow("de")
 		assert.Contains(t, row, `href="/de/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for German"`)
+		assert.Contains(t, row, `aria-label="Checklist for German: 2 coming up in Study priming"`)
+		assert.Contains(t, row, "2 coming up")
+		assert.Contains(t, row, "Study priming")
+		assert.NotContains(t, row, `id="study-checklist-link-most-common"`, "Most common is not offered")
 	})
 
 	t.Run("Paused offers no source", func(t *testing.T) {
@@ -145,6 +151,7 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		row := s.overviewRow("de")
 		assert.NotContains(t, row, `href="/de/study/checklist"`)
 		assert.NotContains(t, row, `href="/de/study/priming"`)
+		assert.NotContains(t, row, "common words to check")
 	})
 
 	t.Run("a language without External frequency evidence offers only Coming up", func(t *testing.T) {
@@ -167,7 +174,10 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 
 		row := s.overviewRow("nl")
 		assert.Contains(t, row, `href="/nl/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for Dutch"`)
+		assert.Contains(t, row, `aria-label="Checklist for Dutch: 1 coming up in Study dutch-priming"`)
+		assert.Contains(t, row, "1 coming up")
+		assert.Contains(t, row, "Study dutch-priming")
+		assert.NotContains(t, row, `id="study-checklist-link-most-common"`, "Dutch has no External frequency evidence")
 	})
 
 	for name, language := range map[string]string{"Latin": "la", "Ancient Greek": "grc"} {
@@ -189,6 +199,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 			row := s.overviewRow(language)
 			assert.NotContains(t, row, `href="/`+language+`/study/checklist"`)
 			assert.NotContains(t, row, `href="/`+language+`/study/priming"`)
+			assert.NotContains(t, row, "coming up")
+			assert.NotContains(t, row, "common words to check")
 		})
 	}
 }

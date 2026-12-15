@@ -13,6 +13,9 @@ templ StudyChecklistComingUp(user domain.User, csrf string, view studyChecklistC
 	@ShellLayout("Coming up", &user, csrf, NavigationStudy) {
 		@PageHeader("Coming up", "Words coming up in the reading ahead, to meet before you read them.", nil)
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a></p>
+		if view.NoWords {
+			<p id="study-checklist-coming-up-notice" class="study-status" role="status">That span has no qualifying words. Choose another span.</p>
+		}
 		@studyChecklistComingUpSection(csrf, view.Language, view.BookTitle, &view.Picker)
 	}
 }

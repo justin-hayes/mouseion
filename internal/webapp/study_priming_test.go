@@ -130,6 +130,9 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 	preScreened := domain.WordItem("de", "tisch", "NOUN", "")
 	ordinary := domain.WordItem("de", "stuhl", "NOUN", "")
+	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, map[domain.StudyItem]domain.StudyPrimerSignal{
+		preScreened: {Count: domain.UpcomingMinCount},
+	})
 	readyFixtureWord(t, store, preScreened)
 	readyFixtureWord(t, store, ordinary)
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: preScreened})
@@ -222,4 +225,37 @@ func TestStudyPrimingSessionWaitsForUnreadyCardThenTakesItsMaterial(t *testing.T
 			assert.Equal(t, taken, card.MaterialID, "a reload keeps the recorded material")
 		}
 	}
+}
+
+// A waiting card becomes served once preparation makes its material ready even
+// when the current span has no signals left (ADR 0191 §6).
+func TestStudyPrimingSessionServesReadyMaterialWithEmptySpanSignals(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+	require.NoError(t, err)
+	kamin := domain.WordItem("de", "kamin", "NOUN", "")
+	signals.Words[kamin] = domain.StudyPrimerSignal{Count: 2, First: 12}
+	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", signals.Source.BookID, signals.Words)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, nil)
+
+	sessionID := startComingUpSessionAs(t, h, cookies, csrf, "6000")
+	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
+	values := screeningFormWords(t, getAs(t, h, sessionPath, cookies).Body.String())
+	require.Len(t, values, 13)
+	confirm := readingTestRequest(t, h, "/study/checklist/coming-up/confirm", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID},
+		"word": values, "not_yet": {values[12]},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, confirm.Code)
+	waiting := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, waiting, "1 being prepared")
+	assert.NotContains(t, waiting, `id="study-primer-headword"`)
+
+	readyFixtureWord(t, store, kamin)
+	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", "", nil)
+	served := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.NotContains(t, served, `id="study-checklist-coming-up-preparing"`, "no card is waiting")
+	assert.Contains(t, served, `id="study-primer-headword"`, "a ready card is served with no span signals")
+	assert.Contains(t, served, "the meaning", "the card shows the ready material's Gloss")
 }

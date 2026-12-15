@@ -82,7 +82,7 @@ var legacyLanguagePages = map[string]legacyLanguagePage{
 	"vocabulary/concordance":          {successor: pageKindConcordance},
 	"vocabulary/concordance/sentence": {successor: pageKindSentenceStudy},
 	"study/screening":                 {successor: pageKindStudyChecklistMostCommon},
-	"study/priming":                   {successor: pageKindStudyChecklistComingUp},
+	"study/priming":                   {successor: pageKindStudyChecklistComingUp, dropQuery: true},
 	"study/priming/session":           {successor: pageKindStudyChecklistComingUp, dropQuery: true},
 }
 

@@ -12,8 +12,8 @@ const (
 	// StudyPrimerAnswerGotIt retires the word from priming.
 	StudyPrimerAnswerGotIt StudyPrimerAnswer = "got-it"
 	// StudyPrimerAnswerAlreadyKnown pre-screens the word: it claims nothing yet
-	// and leaves Primer and Screening; a confirmed Coming-up Checklist page
-	// records it (ADR 0190 §5; ADR 0191 §4, §6).
+	// and leaves Priming; a confirmed Coming-up Checklist page records it
+	// (ADR 0190 §5; ADR 0191 §4, §6).
 	StudyPrimerAnswerAlreadyKnown StudyPrimerAnswer = "already-known"
 )
 
